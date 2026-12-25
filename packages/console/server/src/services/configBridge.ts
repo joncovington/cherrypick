@@ -113,8 +113,8 @@ const UNAVAILABLE = "config bridge unavailable — the orchestrator package must
 const TIMEOUT_MS = 20_000;
 /**
  * An addition to the full set asks the backtest planner twice, then the automations module (its run).
- * The library's read parses every result whole and answers in megabytes: seconds on an idle host and
- * past the general limit on a busy one (#2207). Its limit stays under the orchestrator's own for the
+ * The library's read answers in megabytes and works out again each result that changed, every one after
+ * an update: seconds on an idle host and past the general limit on a busy one (#2207). Its limit stays under the orchestrator's own for the
  * same question (60 s), so this bridge's message is the one a person reads.
  */
 const SLOW_OPS: Partial<Record<BridgeRequest["op"], number>> = { fullset_add: 90_000, fullset_plan: 45_000, library_results: 45_000 };

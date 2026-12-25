@@ -44,6 +44,10 @@ cheaply and drafts a register row only for a survivor, which then gets one held-
   on a signal is declared only once its placebo answers yes, and one whose signal keeps filters only once
   its filtered control does too (`why_not_declared`); a result whose plan cannot be read is never
   declared.
+- **A read keeps a summary of each result** (`_summarize`, `summaries.py`), in a `summaries` folder
+  inside the result's own, so a read with nothing changed opens no result file. It holds what that one
+  result and the files beside it say, each point's net per design session included, and never what
+  depends on the rest of the library: the trial count, a deflated Sharpe, a rank or the ranking.
 - **Fixes for a candidate our data does not cover** (`fixes`): for each need the module's suggestion
   left uncovered, what could cover it, from the suggestion alone and keyed on the need's shape:
   adding the underlying to the full set, the store that comes nearest, monthlies (a different
@@ -58,14 +62,14 @@ import hashlib
 import json
 import re
 import time
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from contextlib import closing
 from pathlib import Path
 from typing import Any
 
 from cherrypick.core import automationkey, db, jsonio
 
-from . import exitgrid, ideasearch, ledger, paths, placebo, splitrule, stats, variantgrid
+from . import exitgrid, ideasearch, ledger, paths, placebo, splitrule, stats, summaries, variantgrid
 
 #: The scout's batch kind (`advisor.scout.KIND_BATCH`), held to its source by `tests/test_library.py`.
 KIND_BATCH = "advisor-scout-batch"
@@ -390,7 +394,13 @@ def tried(docs: Iterable[tuple[Path, Mapping[str, Any], bool]] | None = None) ->
     A point planned and not yet replayed counts alone, so a run that dies is never a free look."""
     if not ledger_path().exists():
         return 0
-    written = _written_points(_docs() if docs is None else docs)
+    return _tried(_written_points(_docs() if docs is None else docs))
+
+
+def _tried(written: Mapping[tuple[str, ...], str | None]) -> int:
+    """`tried`, from the points the written results hold (`_written_points`)."""
+    if not ledger_path().exists():
+        return 0
     with _ledger() as conn:
         rows = conn.execute("SELECT batch, candidate, point, first, last FROM trials").fetchall()
     seen: set[tuple[str, ...]] = set()
@@ -647,10 +657,16 @@ def reasons_file(path: Path) -> Path:
     return path.with_name(f"{path.stem}{REASONS_SUFFIX}")
 
 
-def entries_of(path: Path, doc: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+#: How a file beside a result is read: `summaries.read_json`, or an `Inputs` that notes what it opened.
+Read = Callable[[Path], Any]
+
+
+def entries_of(
+    path: Path, doc: Mapping[str, Any], read: Read = summaries.read_json
+) -> dict[str, dict[str, Any]]:
     """Each point's kept reasons (`ENTRY_KEYS`): its row's own, else its result's sidecar's, else none."""
     try:
-        side = json.loads(reasons_file(path).read_text(encoding="utf-8"))
+        side = read(reasons_file(path))
     except (OSError, ValueError):
         side = None
     later = (side.get("points") or {}) if isinstance(side, dict) and side.get("kind") == KIND_REASONS else {}
@@ -684,14 +700,19 @@ def placebo_points(doc: Mapping[str, Any]) -> list[str]:
 
 
 def _placebo_of(
-    path: Path, doc: Mapping[str, Any], signal: bool | None, *, filtered: bool = False
+    path: Path,
+    doc: Mapping[str, Any],
+    signal: bool | None,
+    *,
+    filtered: bool = False,
+    read: Read = summaries.read_json,
 ) -> dict[str, Any]:
     """Each point's "beats a random entry time?": its answer once the placebo file is written, "not
     run" before for each point it replays, none for a fixed-time entry or a point it does not. With
     `filtered`, the filtered control's, `signal` then saying whether the candidate's signal keeps filters."""
     kind, question = placebo.CONTROLS[filtered].kind, placebo.CONTROLS[filtered].question
     try:
-        written = json.loads(placebo.file_for(path, filtered=filtered).read_text(encoding="utf-8"))
+        written = read(placebo.file_for(path, filtered=filtered))
     except (OSError, ValueError):
         written = None
     if isinstance(written, dict) and written.get("kind") == kind:
@@ -701,18 +722,23 @@ def _placebo_of(
     return {pid: {"question": question, "answer": placebo.NOT_RUN} for pid in placebo_points(doc)}
 
 
-def _inside_of(path: Path, doc: Mapping[str, Any], plan: Mapping[str, Any] | None) -> dict[str, Any] | None:
+def _inside_of(
+    path: Path,
+    doc: Mapping[str, Any],
+    plan: Mapping[str, Any] | None,
+    read: Read = summaries.read_json,
+) -> dict[str, Any] | None:
     """Each point's filtered control (`_placebo_of`), or None where the candidate's signal keeps no
     filters (or its plan cannot be read): what `why_not_declared` reads as `inside`."""
     if plan is None or placebo.filters_of(plan.get("arm") or {}) is None:
         return None
-    return _placebo_of(path, doc, True, filtered=True)
+    return _placebo_of(path, doc, True, filtered=True, read=read)
 
 
-def sealed_plan(name: str) -> dict[str, Any]:
+def sealed_plan(name: str, read: Read = summaries.read_json) -> dict[str, Any]:
     """Result `name`'s plan as it was written, refused where it is missing or was changed."""
     try:
-        plan = json.loads(plan_file(name).read_text(encoding="utf-8"))
+        plan = read(plan_file(name))
     except (OSError, ValueError) as exc:  # the reason names no path: a reader shows it
         raise Refused("its plan cannot be read") from exc
     if not isinstance(plan, dict) or plan.get("kind") != KIND_PLAN or plan.get("sha256") != sealed(plan):
@@ -720,43 +746,39 @@ def sealed_plan(name: str) -> dict[str, Any]:
     return plan
 
 
-def plan_read(name: str) -> tuple[dict[str, Any] | None, bool | None, str | None]:
+def plan_read(
+    name: str, read: Read = summaries.read_json
+) -> tuple[dict[str, Any] | None, bool | None, str | None]:
     """(result `name`'s sealed plan, whether its entry waits on a signal, why the plan was refused):
     the plan and the signal read are None where it was."""
     try:
-        plan = sealed_plan(name)
+        plan = sealed_plan(name, read)
     except Refused as exc:
         return None, None, str(exc)
     return plan, placebo.is_signal(plan.get("arm") or {}), None
 
 
-def automations(plan: Mapping[str, Any], batches: dict[str, Any] | None = None) -> dict[str, dict[str, Any]]:
+def automations(plan: Mapping[str, Any], read: Read = summaries.read_json) -> dict[str, dict[str, Any]]:
     """Each point of a plan as an automation a person can save, by id: the candidate as the scout wrote
     it, read from its sealed batch, and each setting that automation with its one change
     (`exitgrid.setting`). Refused where the batch is gone or no longer the one the plan was made from.
-    `batches` keeps each batch read, by its written path, for a caller reading many plans."""
+    `read` opens the batches: a caller reading many plans gives one that opens each once."""
     from . import ideafiles
 
-    batches = {} if batches is None else batches
-    where = str(plan.get("batch"))
-    if where not in batches:
-        try:
-            batches[where] = json.loads(ideafiles.from_home(where).read_text(encoding="utf-8"))
-        except (OSError, ValueError) as exc:
-            raise Refused("its scout batch cannot be read") from exc
-    batch = batches[where]
+    try:
+        batch = read(ideafiles.from_home(str(plan.get("batch"))))
+    except (OSError, ValueError) as exc:
+        raise Refused("its scout batch cannot be read") from exc
     if not isinstance(batch, dict) or batch.get("sha256") != plan.get("batch_sha256"):
         raise Refused("its scout batch is not the one it was planned from")
     cid = str((plan.get("candidate") or {}).get("id"))
     if batch.get("kind") == KIND_ADAPTED:
         # A copy: its parent's scout batch is read too, and the copy checked as its named change.
-        parent_at = str((batch.get("parent") or {}).get("batch"))
-        if parent_at not in batches:
-            try:
-                batches[parent_at] = json.loads(ideafiles.from_home(parent_at).read_text(encoding="utf-8"))
-            except (OSError, ValueError) as exc:
-                raise Refused("its parent's scout batch cannot be read") from exc
-        cand = adapted_candidate(batches[parent_at], batch, cid)
+        try:
+            scout = read(ideafiles.from_home(str((batch.get("parent") or {}).get("batch"))))
+        except (OSError, ValueError) as exc:
+            raise Refused("its parent's scout batch cannot be read") from exc
+        cand = adapted_candidate(scout, batch, cid)
     else:
         cand = candidate(batch, cid)
     base = cand["automation"]
@@ -807,9 +829,9 @@ def why_not_declared(
 BESIDE = (REASONS_SUFFIX, *(control.suffix for control in placebo.CONTROLS.values()))
 
 
-def _docs() -> list[tuple[Path, dict[str, Any], bool]]:
-    """Every library result on this machine, once: (path, document, licensed). An unreadable one is
-    skipped, and a file kept beside a result (`BESIDE`) is never opened."""
+def _result_files() -> list[tuple[Path, bool]]:
+    """Every file named as a library result on this machine, once: (path, licensed). A file kept beside
+    a result (`BESIDE`) is not one."""
     out, seen = [], set()
     for licensed in (True, False):
         folder = paths.library_dir(licensed)
@@ -817,68 +839,134 @@ def _docs() -> list[tuple[Path, dict[str, Any], bool]]:
             if path.name.endswith(BESIDE) or path.resolve() in seen:
                 continue
             seen.add(path.resolve())
-            try:
-                doc = json.loads(path.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
+            out.append((path, licensed))
+    return out
+
+
+def _result_at(path: Path, read: Read = summaries.read_json) -> dict[str, Any] | None:
+    """The result a file holds, or None where it cannot be read or is not one."""
+    try:
+        doc = read(path)
+    except (OSError, ValueError):
+        return None
+    return doc if isinstance(doc, dict) and doc.get("kind") == KIND_RESULT else None
+
+
+def _docs() -> list[tuple[Path, dict[str, Any], bool]]:
+    """Every library result on this machine, once: (path, document, licensed). An unreadable one is
+    skipped, and a file kept beside a result (`BESIDE`) is never opened."""
+    return [(p, doc, lic) for p, lic in _result_files() if (doc := _result_at(p)) is not None]
+
+
+#: What a summary holds (`_summarize`): one that lacks a key is built again.
+SUMMARY_KEYS = ("name", "head", "trials_when_written", "window_rule", "unreplayed", "rows", "tried")
+
+
+def _summarize(path: Path, read: summaries.Inputs) -> dict[str, Any] | None:
+    """What one result, its plan, its batch and the files beside it say, all of it JSON's own values:
+    the read's fields for it, and per point its row, its net per design session, its kept reasons, its
+    placebos, its automation and why it cannot be declared. Nothing here depends on another result or
+    on the ledger: `results` works those out each time. None where the file holds no result."""
+    doc = _result_at(path, read)
+    if doc is None:
+        return None
+    name, trades = doc.get("name"), doc.get("trades") or {}
+    split = (doc.get("window") or {}).get("split", "")
+    entries = entries_of(path, doc, read)
+    plan, signal, refused = plan_read(str(name), read)
+    beats = _placebo_of(path, doc, signal, read=read)
+    inside = _inside_of(path, doc, plan, read)
+    saved, unsaved = {}, refused
+    if plan is not None:
+        try:
+            saved = automations(plan, read.shared)
+        except Refused as exc:
+            unsaved = str(exc)
+    return {
+        "name": name,
+        "head": {
+            **{k: doc.get(k) for k in ("batch", "symbol", "source", "window", "replayed", "generated_at",
+                                       "earlier")},
+            "candidate": {k: (doc.get("candidate") or {}).get(k)
+                          for k in ("id", "name", "title", "mechanism", "sources", "adapted")},
+            "signal": signal,
+            "automations_refused": unsaved,
+            "declared": [d.get("point") for d in doc.get("declared") or []],
+        },
+        "trials_when_written": doc.get("library_trials"),
+        "window_rule": doc.get("window_rule") or SUGGESTED,
+        "unreplayed": "replayed" in doc and doc["replayed"] is None,
+        "rows": [
+            {"row": r,
+             "values": session_values(trades.get(r["id"]) or [], split),
+             "entry": entries.get(r["id"]),
+             "placebo": beats.get(r["id"]),
+             "placebo_filtered": None if inside is None else inside.get(r["id"]),
+             "automation": saved.get(r["id"]),
+             "why_not": why_not_declared(doc, r, beats, signal, refused, inside)}
+            for r in doc.get("rows") or []
+        ],
+        "tried": [[list(key), alike] for key, alike in _written_points([(path, doc, False)]).items()],
+    }  # fmt: skip
+
+
+def _summaries() -> list[tuple[dict[str, Any], bool]]:
+    """Each result's summary, with whether the result is licensed: the kept one while nothing it was
+    built from has changed, else built and kept. A summary whose result is gone is removed."""
+    files, out, batches, writable = _result_files(), [], {}, True
+    for path, licensed in files:
+        body = summaries.load(path, SUMMARY_KEYS)
+        if body is None:
+            read = summaries.Inputs(batches)
+            body = _summarize(path, read)
+            if body is None:
                 continue
-            if isinstance(doc, dict) and doc.get("kind") == KIND_RESULT:
-                out.append((path, doc, licensed))
+            # A folder that refused one write is not asked again this read: each refusal can wait.
+            writable = writable and (not read.sure or summaries.save(path, body, read))
+        out.append((body, licensed))
+    for licensed in (True, False):
+        folder = paths.library_dir(licensed)
+        summaries.sweep(folder, {path.name for path, _lic in files if path.parent == folder})
     return out
 
 
 def results() -> dict[str, Any]:
     """Every library result as a person reads it: the candidate, its window and each point's design
     read with its rank and its placebo, never the trades; the library's trial count now; and every
-    ranked point, best first."""
-    docs = _docs()
-    trials = tried(docs)
-    kept = {doc.get("name"): entries_of(path, doc) for path, doc, _lic in docs}
+    ranked point, best first. What one result says comes from its summary (`_summaries`); the count, the
+    ranks and the ranking are worked out here on every read."""
+    kept = _summaries()
+    trials = _tried({tuple(key): alike for one, _lic in kept for key, alike in one["tried"]})
+    entries = {one["name"]: {p["row"]["id"]: p["entry"] for p in one["rows"]} for one, _lic in kept}
     points = {
-        (doc.get("name"), r["id"]): {
-            "trades": r.get("trades", 0),
-            "values": session_values(
-                (doc.get("trades") or {}).get(r["id"]) or [], (doc.get("window") or {}).get("split", "")
-            ),
-            "entry": kept[doc.get("name")].get(r["id"]),
-            "unreplayed": "replayed" in doc and doc["replayed"] is None,
-            "rule": doc.get("window_rule") or SUGGESTED,
+        (one["name"], p["row"]["id"]): {
+            "trades": p["row"].get("trades", 0),
+            "values": p["values"],
+            "entry": entries[one["name"]].get(p["row"]["id"]),
+            "unreplayed": one["unreplayed"],
+            "rule": one["window_rule"],
         }
-        for _path, doc, _lic in docs
-        for r in doc.get("rows") or []
+        for one, _lic in kept
+        for p in one["rows"]
     }
     ranked = ranks(points, trials)
-    rows, batches = [], {}
-    for path, doc, licensed in docs:
-        plan, signal, refused = plan_read(str(doc.get("name")))
-        beats = _placebo_of(path, doc, signal)
-        inside = _inside_of(path, doc, plan)
-        saved, unsaved = {}, refused
-        if plan is not None:
-            try:
-                saved = automations(plan, batches)
-            except Refused as exc:
-                unsaved = str(exc)
-        rows.append({
-            **{k: doc.get(k) for k in ("name", "batch", "symbol", "source", "window", "replayed",
-                                       "library_trials", "generated_at")},
-            "window_rule": doc.get("window_rule") or SUGGESTED,
-            "earlier": doc.get("earlier"),
+    rows = [
+        {
+            "name": one["name"],
+            **one["head"],
+            "library_trials": one["trials_when_written"],
+            "window_rule": one["window_rule"],
             "licensed": licensed,
-            "candidate": {k: (doc.get("candidate") or {}).get(k)
-                          for k in ("id", "name", "title", "mechanism", "sources", "adapted")},
-            "signal": signal,
-            "automations_refused": unsaved,
             "rows": [
-                {**r, **(kept[doc.get("name")].get(r["id"]) or {}),
-                 "window_rule": doc.get("window_rule") or SUGGESTED,
-                 "rank": ranked[(doc.get("name"), r["id"])], "placebo": beats.get(r["id"]),
-                 "placebo_filtered": None if inside is None else inside.get(r["id"]),
-                 "automation": saved.get(r["id"]),
-                 "why_not": why_not_declared(doc, r, beats, signal, refused, inside)}
-                for r in doc.get("rows") or []
+                {**p["row"], **(entries[one["name"]].get(p["row"]["id"]) or {}),
+                 "window_rule": one["window_rule"],
+                 "rank": ranked[(one["name"], p["row"]["id"])],
+                 **{k: p[k] for k in ("placebo", "placebo_filtered", "automation", "why_not")}}
+                for p in one["rows"]
             ],
-            "declared": [d.get("point") for d in doc.get("declared") or []],
-        })  # fmt: skip
+        }
+        for one, licensed in kept
+    ]  # fmt: skip
     ranking = sorted(
         (
             {"result": k[0], "point": k[1], "dsr": v["dsr"], "window_rule": points[k]["rule"]}

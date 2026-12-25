@@ -529,7 +529,15 @@ batch; it is counted in the ledger when it is planned, as any candidate is; its 
 register row say "adapted", never "as published", and the draft's `library` block names the parent and
 the change.
 `library results` lists every result's rows with their rank and placebo, the ranking and the ledger's
-count, never a trade. Each row also carries **its automation as a person can save it**
+count, never a trade. **It keeps a summary of each result** (`library._summarize`, `summaries.py`) in a
+`summaries` folder inside the result's own, so a licensed result's sits under `results/` and `purge
+--derived` removes it, and a read with nothing changed opens no result file. A summary holds what that
+result and its plan, batch, sidecar and placebo files say, each point's net per design session among it,
+and never what depends on the rest of the library: the trial count, a deflated Sharpe, a rank and the
+ranking are worked out on every read. It is used only while every file it was built from keeps its
+modification time and size, one that was not there included, and only by the code that wrote it (a hash
+of the modules that build one); otherwise it is built again. Deleting the folder costs one slower read.
+Each row also carries **its automation as a person can save it**
 (`library.automations`): the candidate as the scout wrote it, read from its sealed batch, and each
 setting that automation with its one change (`exitgrid.setting`, the function the grid itself builds
 its settings with), so a setting loads to the trade the plan counted; a result whose plan or batch is
