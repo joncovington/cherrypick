@@ -11,7 +11,7 @@ and Linux.
 ## What you see when it works
 
 - `run.py doctor` is green, or shows only warnings you understand. See [troubleshooting.md](troubleshooting.md).
-- The status bar's `watchdog` chip reads `OK` with a small number of minutes.
+- The console's top bar shows no `watchdog` warning.
 - After a reboot the suite is running again before you sign in (service mode), or as soon as you do
   (the default).
 

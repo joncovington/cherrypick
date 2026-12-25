@@ -63,8 +63,8 @@ python scripts/demo_console.py --home ~/demo-home --keepalive
 The home names its own port, `5391`, in `config/console.json`. The launcher refuses port 5070, any
 port your real console config names, a home with no marker, and a `CHERRYPICK_HOME` that resolves to
 your real home. It starts the server with the Python keyring set to the null backend, the Node keyring
-binding replaced by an empty one, and credential-looking environment variables removed, so the footer
-reads `dxlink idle` and every price on a page is the demo's. `--keepalive` also runs the heartbeat
+binding replaced by an empty one, and credential-looking environment variables removed, so the fixed
+futures read a dash and every price on a page is the demo's. `--keepalive` also runs the heartbeat
 writer (`demo_home.py --keepalive`), without which System reads stale. Ctrl-C stops both processes it
 started and nothing else.
 

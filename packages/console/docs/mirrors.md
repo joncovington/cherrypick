@@ -134,3 +134,7 @@ a mirror with a test against the module itself. These are the current ones.
   refused before a process starts. `server/test/automations-day.test.ts` pins the shape and, last,
   runs the module's own `day.read` over a ledger the paper loop's own test world writes (this checkout's
   source), skipping visibly when Python cannot.
+- **The ticker tape's symbol list** (`readers/tape.ts`, `requestedSymbols`) reads the stream request files as
+  the streamer does: `core.streamrequests.union_symbols` plus the non-option part of `union_legs`, without
+  running a `leg_sources` query. `server/test/tape-requests-mirror.test.ts` runs core's own functions (this
+  checkout's source) over the same folder and holds the two equal, skipping visibly when Python cannot.

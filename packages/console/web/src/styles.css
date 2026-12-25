@@ -169,7 +169,7 @@
   outline-offset: 2px;
 }
 
-:is(.study-tab, .bt-row, .vr-row, .al-row, .al-fold, .th-sort, .row-open, .ga-over-row, .sc-c, .er-slot, .b-sec > summary):focus-visible {
+:is(.study-tab, .bt-row, .vr-row, .al-row, .al-fold, .th-sort, .row-open, .ga-over-row, .sc-c, .er-slot, .tape-item, .tape-pause, .b-sec > summary):focus-visible {
   outline-offset: -2px;
 }
 
@@ -378,7 +378,7 @@ a:where(:hover) {
   white-space: nowrap;
 }
 
-/* A chip rendered as a link (e.g. LivenessChips' per-module rows) keeps its chip look rather than
+/* A chip rendered as a link (`ModuleChipLink`) keeps its chip look rather than
    the browser's visited-purple/underline default -- the tone class (chip-ok/chip-missing) still
    carries the state; the link only adds the click target. */
 a.chip,
@@ -527,77 +527,269 @@ a.chip:hover {
   flex-wrap: wrap;
 }
 
-/* The top bar's futures ticker: symbol, price and the day's change per contract, on one line with no
-   frame. The change carries the day's direction in its color; the tick flash (.flash-up/.flash-down)
-   rides over the entry. */
+/* The top bar's problem list (HeaderProblems): a dot and its words in amber or red, errors first. Only
+   what is wrong is drawn, so an empty left side is the good reading. */
+.header-problems {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-20);
+  min-width: 0;
+  position: relative;
+  font-size: var(--fs-12);
+}
+.header-problem {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-6);
+  min-width: 0;
+  white-space: nowrap;
+  text-decoration: none;
+}
+/* A long reading is cut short before it reaches the controls: the hover and the list hold all of it. */
+.header-problem-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.header-problem::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.header-problem-warn {
+  color: var(--warn);
+}
+.header-problem-error {
+  color: var(--neg);
+}
+a.header-problem:hover {
+  text-decoration: underline;
+}
+/* The bar shows three (HeaderProblems' SHOWN); fewer on a narrower one, below. The button carries one
+   count for each width that leaves something out, and shows only where its width does. */
+.header-problems-more {
+  display: none;
+  flex: none;
+  padding: var(--sp-4) 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.header-problems-more:hover {
+  text-decoration: underline;
+}
+.header-problems-more > span,
+.header-problems-more.more-tablet > .more-count-tablet,
+.header-problems-more.more-phone > .more-count-phone {
+  display: none;
+}
+.header-problems-more.more-wide,
+.header-problems-more.more-wide > .more-count-wide {
+  display: inline;
+}
+.header-problems-list {
+  position: absolute;
+  top: calc(100% + var(--sp-8));
+  left: 0;
+  width: min(26rem, calc(100vw - 88px));
+  max-height: 70vh;
+  overflow-y: auto;
+  padding: var(--sp-12) var(--sp-16);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-l);
+  background: var(--surface-raised);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+.header-problems-list ul {
+  margin: var(--sp-8) 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--sp-8);
+}
+.header-problems-list .header-problem {
+  white-space: normal;
+}
+.header-problems-list p {
+  margin: var(--sp-2) 0 0 var(--sp-12);
+  color: var(--text-muted);
+}
+
+/* The status bar's fixed futures: symbol, price and the day's change per contract, on one line with no
+   frame. The change carries the day's direction in its arrow and color; the tick flash
+   (.flash-up/.flash-down) rides over the entry. */
 .futures-ticker {
   display: flex;
   align-items: center;
-  gap: var(--sp-16);
-  min-width: 0;
-  overflow-x: auto;
+  gap: var(--sp-20);
+  flex: none;
+  padding-right: var(--sp-16);
+  border-right: 1px solid var(--border-strong);
   font-family: var(--num-face);
   font-variant-numeric: tabular-nums;
 }
-
-.futures-chip {
+.futures-chip,
+.tape-item {
   display: inline-flex;
   align-items: baseline;
   gap: var(--sp-6);
   flex: none;
-  padding: 0;
-  border: 0;
   border-radius: var(--r-s);
   font-size: var(--fs-12);
   color: var(--text);
+  text-decoration: none;
+  white-space: nowrap;
 }
-
-.futures-chip-symbol {
+a.futures-chip:hover {
+  background: var(--surface-hover);
+}
+.futures-chip-symbol,
+.tape-symbol {
   font-family: var(--text-face);
   color: var(--text-muted);
 }
-
-.futures-chip-change {
+.futures-chip-change,
+.tape-change {
   color: var(--text-muted);
 }
-
-.futures-chip-up .futures-chip-change {
+.futures-chip-up .futures-chip-change,
+.tape-up .tape-change {
   color: var(--pos);
 }
-
-.futures-chip-down .futures-chip-change {
+.futures-chip-down .futures-chip-change,
+.tape-down .tape-change {
   color: var(--neg);
 }
-
-.futures-chip-cached {
+.futures-chip-cached,
+.tape-muted {
   color: var(--text-muted);
 }
 
-/* The top bar on a smaller screen. The short market word only shows below 1300px. */
-.status-short {
+/* The scrolling tape (TickerTape). Two laps side by side move left by one lap's width, so the join never
+   shows. The length here is TickerTape's BASE_LAP_S; its playback rate sets the real speed. */
+.tape-box {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+  flex: 1 1 0;
+  min-width: 0;
+}
+.tape {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  container: tape / inline-size;
+  font-family: var(--num-face);
+  font-variant-numeric: tabular-nums;
+  mask-image: linear-gradient(90deg, transparent, var(--canvas) 24px, var(--canvas) calc(100% - 24px), transparent);
+}
+.tape-empty {
+  display: flex;
+  align-items: center;
+  mask-image: none;
+  font-family: var(--text-face);
+}
+.tape-run {
+  display: flex;
+  width: max-content;
+  animation: ticker-tape 100s linear infinite;
+}
+@keyframes ticker-tape {
+  to {
+    transform: translateX(-50%);
+  }
+}
+/* At least as wide as the bar, so a short list still fills it. */
+.tape-lap {
+  display: flex;
+  align-items: center;
+  flex: none;
+  min-width: 100cqw;
+}
+.tape-item {
+  padding: var(--sp-4) var(--sp-12);
+}
+.tape-item:hover,
+.tape-item:focus-visible {
+  background: var(--surface-hover);
+}
+.tape-group {
+  flex: none;
+  margin-left: var(--sp-12);
+  padding: 0 var(--sp-8) 0 var(--sp-12);
+  border-left: 1px solid var(--border-strong);
+  font-family: var(--text-face);
+  font-size: var(--fs-11);
+  color: var(--text-dim);
+}
+/* /GC and /ZB ride the tape only where the bar has no room to fix them (below). */
+.tape-narrow {
   display: none;
 }
-/* The cut-offs below measure the top bar itself, not the window: the rail beside it is 64px or
-   222px depending on the window and the toggle, and the ticker only has what the bar has left.
-   A bar under 1010px (a tablet in landscape, a laptop with the rail open): the market chip says
-   one word and the clock drops the date, which leaves the whole ticker room beside them. */
-.status-header {
-  container: topbar / inline-size;
+/* Keyboard focus and not a click's: a followed link keeps its focus, which would hold the tape for good. */
+.is-paused .tape-run,
+.tape:has(:focus-visible) .tape-run {
+  animation-play-state: paused;
 }
-@container topbar (max-width: 1010px) {
-  .status-header .status-long {
-    display: none;
-  }
-  .status-header .status-short {
-    display: inline;
+@media (hover: hover) {
+  .tape:hover .tape-run {
+    animation-play-state: paused;
   }
 }
-/* A bar under 860px (a tablet in portrait) has no room for the change, so the price takes its color. */
-@container topbar (max-width: 860px) {
-  .futures-ticker {
-    gap: var(--sp-12);
+.tape-pause {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-m);
+  background: none;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+.tape-pause:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+.tape-tip {
+  position: fixed;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  max-width: 260px;
+  padding: var(--sp-8) var(--sp-12);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-m);
+  background: var(--surface-raised);
+  color: var(--text-muted);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+.tape-tip > :first-child {
+  color: var(--text);
+}
+/* Reduced motion: one lap (TickerTape draws no second and no pause button) that scrolls by hand. */
+@media (prefers-reduced-motion: reduce) {
+  .tape-run {
+    animation: none;
   }
-  .futures-chip-change {
+  .tape {
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+}
+/* Under 1320px the fixed futures drop the percent, and the price takes its color beside the arrow. */
+@media (max-width: 1319px) {
+  .futures-chip-pct {
     display: none;
   }
   .futures-chip-up .futures-chip-price {
@@ -607,22 +799,82 @@ a.chip:hover {
     color: var(--neg);
   }
 }
-/* A phone: the ticker takes rows of its own below the view switch, three to a row, so every contract
-   shows without scrolling. */
+/* A tablet fixes three; the other two lead the tape. */
+@media (max-width: 1099px) {
+  .futures-ticker {
+    gap: var(--sp-16);
+  }
+  .futures-ticker > :nth-child(n + 4) {
+    display: none;
+  }
+  .tape-item.tape-narrow {
+    display: inline-flex;
+  }
+  .tape-group.tape-narrow {
+    display: inline;
+  }
+}
+
+/* The top bar on a smaller screen. The short market word only shows below 1300px. */
+.status-short {
+  display: none;
+}
+/* The cut-offs below measure the top bar itself, not the window: the rail beside it is 64px or
+   222px depending on the window and the toggle, and the problem list only has what the bar has left.
+   A bar under 1010px (a tablet in landscape, a laptop with the rail open): the market chip says
+   one word, the clock drops the date, and two problems show instead of three. The z-index is for the
+   open problem list, which hangs over the page and stays under an expanded rail. */
+.status-header {
+  container: topbar / inline-size;
+  z-index: 25;
+}
+@container topbar (max-width: 1010px) {
+  .status-header .status-long {
+    display: none;
+  }
+  .status-header .status-short {
+    display: inline;
+  }
+}
+@container topbar (max-width: 1010px) {
+  .header-problems {
+    gap: var(--sp-12);
+  }
+  .header-problems > .header-problem:nth-child(n + 3) {
+    display: none;
+  }
+  .header-problems-more.more-wide > .more-count-wide {
+    display: none;
+  }
+  .header-problems-more.more-tablet,
+  .header-problems-more.more-tablet > .more-count-tablet {
+    display: inline;
+  }
+}
+/* A phone: the problems take a row of their own below the view switch, and show one. */
 @media (max-width: 760px) {
   .status-header {
     flex-wrap: wrap;
     row-gap: var(--sp-6);
     padding: 0.5rem 1rem;
   }
-  .futures-ticker {
+  .status-right {
+    flex: 1 0 100%;
+    justify-content: space-between;
+  }
+  .header-problems {
     order: 2;
     flex-basis: 100%;
-    display: grid;
-    grid-template-columns: repeat(3, auto);
-    justify-content: space-between;
-    gap: var(--sp-4) var(--sp-12);
-    overflow: visible;
+  }
+  .header-problems > .header-problem ~ .header-problem {
+    display: none;
+  }
+  .header-problems-more.more-phone > .more-count-tablet {
+    display: none;
+  }
+  .header-problems-more.more-phone,
+  .header-problems-more.more-phone > .more-count-phone {
+    display: inline;
   }
 }
 
@@ -3683,10 +3935,7 @@ button.sc-c {
   margin-bottom: 0.35rem;
 }
 
-/* The shell's bottom bar, on every page. It used to be held to one line because it sat INSIDE the
-   Overview, where a second row pushed it below the fold; as the shell's own row it can wrap, and a
-   second row only takes its height from the content area above, which scrolls. A clipped health
-   chip was the worse failure: a stale producer's warning scrolled out of sight. */
+/* The shell's bottom bar, on every page: the fixed futures, the tape and the version. */
 .statusbar-wrap {
   /* The shell grid's LAST row, both columns: auto-placement would otherwise drop this into the
      row-3 slot under the rail (column 1) and leave the content column's foot empty. */
@@ -3698,52 +3947,23 @@ button.sc-c {
 .statusbar {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: var(--sp-6) var(--sp-20);
+  gap: var(--sp-8);
   border-top: 1px solid var(--border);
   background: var(--canvas);
-  padding: 0.5rem 1.5rem;
+  padding: var(--sp-4) 1.5rem;
   font-size: var(--fs-12);
   color: var(--text-dim);
 }
-
-/* A dot and its words: gray while a part is well, amber or red when it is not, so a problem is the only
-   color in the bar. */
-.statusbar .chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-6);
+.statusbar .version-chip {
+  flex: none;
   padding: 0;
   border: 0;
   background: none;
   font-size: var(--fs-12);
   color: var(--text-dim);
-  flex-shrink: 0;
 }
-.statusbar .chip::before {
-  content: "";
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-}
-.statusbar .chip.chip-warn {
+.statusbar .version-chip.chip-warn {
   color: var(--warn);
-}
-.statusbar .chip.chip-missing {
-  color: var(--neg);
-}
-.statusbar .version-chip {
-  margin-left: auto;
-}
-.statusbar .version-chip::before {
-  display: none;
-}
-
-.statusbar-sep {
-  width: 1px;
-  height: 14px;
-  background: var(--border);
 }
 
 /* A manifest's `persistentTop` content (MEIC's era note, Config's lock): pinned above the page
@@ -4281,17 +4501,32 @@ button.sc-c {
     gap: var(--sp-8);
     padding: 0.4rem 0.6rem;
   }
-  /* The ticker and the view switch stay; the clock and the market chip are the status bar's
-     business on a phone. */
+  /* The problems, the session and the view switch stay; a phone has its own clock. */
   .status-clock,
   .status-right > .chip {
     display: none;
   }
-  /* One row that scrolls sideways, not four wrapped rows of chips eating the screen. */
+  /* Two rows: the fixed futures, then the tape. The version shows only while an update is out. */
   .statusbar {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    padding: 0.3rem 0.6rem;
+    flex-wrap: wrap;
+    gap: 0 var(--sp-8);
+    padding: var(--sp-4) 0.6rem;
+  }
+  .futures-ticker {
+    flex: 1 0 100%;
+    justify-content: space-between;
+    padding: var(--sp-4) 0;
+    border-right: 0;
+  }
+  .tape-box {
+    height: 32px;
+  }
+  .tape-pause {
+    width: 44px;
+    height: 44px;
+  }
+  .statusbar span.version-chip {
+    display: none;
   }
   .mf-sub {
     padding: 0.75rem 0.75rem 0.5rem;

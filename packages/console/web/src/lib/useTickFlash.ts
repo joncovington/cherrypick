@@ -25,7 +25,7 @@ export function flashFor(input: { q: QuoteState; now: number; lastFlashAt: numbe
 
 /**
  * Flash `ref`'s element green or red on each new tick of `q`, by `flashFor`'s rules. `enabled`
- * false (a position card out of the session) never flashes. Used by the top bar's futures chips
+ * false (a position card out of the session) never flashes. Used by the status bar's fixed futures
  * and the position cards' spot.
  */
 export function useTickFlash(ref: RefObject<HTMLElement | null>, q: QuoteState | undefined, enabled = true): void {

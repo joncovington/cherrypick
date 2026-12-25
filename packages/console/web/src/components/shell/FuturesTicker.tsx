@@ -1,15 +1,18 @@
 import { useRef } from "react";
+import { Link } from "react-router-dom";
 import type { FuturesTickerEntry } from "@console/shared";
 import { useFuturesTicker } from "../../lib/api";
 import { useQuote } from "../../lib/useQuote";
 import { useTickFlash } from "../../lib/useTickFlash";
 import type { QuoteState } from "../../lib/wsClient";
+import { chartHref } from "../../pages/Chart/chartRoute";
 
 /**
- * The top bar's futures ticker: /ES /NQ /CL /GC /ZB as chips, each with its live price and its
- * change on the day in percent, green when up and red when down, flashing on every tick; the change in
- * points is on the hover. In a top bar under 860px (styles.css) the percent goes and the price takes its
- * color; on a phone the ticker takes its own rows, three contracts to a row.
+ * The fixed futures at the left of the status bar: /ES /NQ /CL /GC /ZB, each with its live price and its
+ * change on the day in percent, green with an up arrow or red with a down one, flashing on every tick, and
+ * a link to its chart; the change in points is on the hover. In a window under 1320px (styles.css) the
+ * percent goes and the price takes the color beside its arrow; under 1100px /GC and /ZB move into the
+ * scrolling tape (`TickerTape`), and on a phone the three left take a row of their own.
  *
  * The contract for each product comes from the server (`state/futures_contracts.json`, the broker's
  * own answer, never assembled here); the prices ride the ordinary quote socket, so a contract the
@@ -36,8 +39,15 @@ function thirtySeconds(v: number): string {
   return `${String(whole)}'${String(ticks).padStart(2, "0")}`;
 }
 
+/** The 10-year note trades in halves of a 32nd, written with a plus: 105.984375 prints as 105'31+. */
+function halfThirtySeconds(v: number): string {
+  const halves = Math.round(v * 64);
+  return `${thirtySeconds(Math.floor(halves / 2) / 32)}${halves % 2 === 1 ? "+" : ""}`;
+}
+
 export function formatPrice(product: string, v: number): string {
   if (product === "ZB") return thirtySeconds(v);
+  if (product === "ZN") return halfThirtySeconds(v);
   return v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
@@ -75,33 +85,36 @@ export function chipState(q: QuoteState | undefined): ChipState {
   return { price, change, changePct, tone };
 }
 
+/** What a contract's hover says, one fact a line. */
+export function quoteTitle(entry: FuturesTickerEntry, q: QuoteState | undefined): string[] {
+  if (entry.reason !== null) return [`${entry.name}: ${REASONS[entry.reason] ?? entry.reason}`];
+  const { change } = chipState(q);
+  return [
+    `${entry.name} · ${entry.contract ?? entry.streamerSymbol ?? ""}`,
+    entry.expiration !== null ? `expires ${entry.expiration}` : null,
+    q?.prevClose !== undefined ? `prior settle ${formatPrice(entry.product, q.prevClose)}` : null,
+    change !== undefined ? `${formatChange(entry.product, change)} points on the day` : null,
+    q !== undefined && q.source !== "dxlink" ? "cached price (live feed down), no change shown" : null,
+  ].filter((s) => s !== null);
+}
+
 function Tick({ entry }: { entry: FuturesTickerEntry }) {
   const q = useQuote(entry.streamerSymbol ?? "");
-  const chipRef = useRef<HTMLSpanElement>(null);
+  const chipRef = useRef<HTMLAnchorElement>(null);
   useTickFlash(chipRef, q);
 
   const { price, change, changePct, tone } = chipState(q);
-  const live = q?.source === "dxlink";
-
-  const title =
-    entry.reason !== null
-      ? `${entry.name}: ${REASONS[entry.reason] ?? entry.reason}`
-      : [
-          `${entry.name} · ${entry.contract ?? entry.streamerSymbol ?? ""}`,
-          entry.expiration !== null ? `expires ${entry.expiration}` : null,
-          q?.prevClose !== undefined ? `prior settle ${formatPrice(entry.product, q.prevClose)}` : null,
-          change !== undefined ? `${formatChange(entry.product, change)} points on the day` : null,
-          q !== undefined && !live ? "cached price (live feed down), no change shown" : null,
-        ]
-          .filter((s) => s !== null)
-          .join(" · ");
-
   return (
-    <span ref={chipRef} className={`chip futures-chip ${tone}`} title={title}>
+    <Link ref={chipRef} to={chartHref(entry.label, "5m")} className={`futures-chip ${tone}`} title={quoteTitle(entry, q).join(" · ")}>
       <span className="futures-chip-symbol">{entry.label}</span>
       <span className="futures-chip-price">{price !== undefined ? formatPrice(entry.product, price) : "—"}</span>
-      <span className="futures-chip-change">{change !== undefined && changePct !== undefined ? formatPct(changePct) : " "}</span>
-    </span>
+      {change !== undefined && changePct !== undefined && (
+        <span className="futures-chip-change">
+          {change > 0 ? "▲" : change < 0 ? "▼" : ""}
+          <span className="futures-chip-pct">{Math.abs(changePct).toFixed(2)}%</span>
+        </span>
+      )}
+    </Link>
   );
 }
 
@@ -109,7 +122,7 @@ export function FuturesTicker() {
   const { data } = useFuturesTicker();
   if (data === undefined) return null;
   return (
-    <div className="futures-ticker" aria-label="futures ticker">
+    <div className="futures-ticker" role="group" aria-label="futures">
       {data.entries.map((e) => (
         <Tick key={e.product} entry={e} />
       ))}

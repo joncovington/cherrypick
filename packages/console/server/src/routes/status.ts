@@ -46,7 +46,7 @@ export function registerStatusRoutes(app: FastifyInstance, config: ConsoleConfig
     };
   });
 
-  // The stock universe's nightly build and watchlist sync, judged for the status bar's chip. Its own
+  // The stock universe's nightly build and watchlist sync, judged for the top bar's problem list. Its own
   // route, polled every few minutes, so /api/status (every 5s) reads no more files than it did.
   app.get("/api/universe/age", async (): Promise<UniverseAgePayload> => readUniverseAge(config));
 

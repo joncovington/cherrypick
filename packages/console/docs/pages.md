@@ -47,18 +47,37 @@ Keyboard: `g` plus the page's key for suite pages, a bare digit for the six modu
 The sections below are the working notes for each page. Read the section for a page before changing it.
 
 **Shell.** A grid, not a stack: the brand head and the top bar are row 1's two
-halves (ticker, the session in words, the simple/detail view switch, clock; the top bar is a size container,
-so as it narrows the session shortens to one word and the clock drops the date (under 1010px), the
-ticker drops the day's change and colors the price by it (under 860px), and on a phone the ticker takes
-rows of its own, three contracts to a row), the rail and the content pane are row
-2's, the status bar (health chips, watchdog/session/morning phase, logs, and the suite version
-last) is row 3. The version chip (`shell/VersionChip.tsx`, `/api/version`) is plain while this
+halves (what is wrong with the suite, the session in words, the simple/detail view switch, clock; the top
+bar is a size container, so under 1010px the session shortens to one word, the clock drops the date and two
+problems show instead of three, and on a phone they take a row of their own and show one), the rail and the
+content pane are row 2's, the status bar (the fixed futures, the scrolling tape and the suite version last)
+is row 3.
+
+The problem list (`shell/HeaderProblems.tsx`) draws only what is in error or warning, errors first: the
+console API, its own DXLink session, a read-only credential, a producer over its cadence, unknown module
+switches, the watchdog, a yellow or red morning, the stock universe and the flies alert daemon. A part that
+is well, idle or loading has no reading and no count, so an empty left side is the good one. What does not
+fit folds behind "+N more", which opens the whole list. The universe's problems (`readers/universeAge.ts`,
+`/api/universe/age`, polled every five minutes) are there only when the nightly build or its watchlist sync
+missed the night the liquidity verdict ran (four days at most), or the sync was refused or did not read back
+as sent; a switch that is off is never judged.
+
+The tape (`shell/TickerTape.tsx`, `/api/tape`, `readers/tape.ts`) lists what the streamer's request files ask
+for now, options left out, never what the cache still holds, and prices it from the cache in one keyed read
+every five seconds. A change is drawn only while the trade's own time (`event_at`) is within 15 minutes: an
+index's stored change is reset to 0 overnight, which is not an unchanged market. The fixed futures
+(`shell/FuturesTicker.tsx`) stay on the quote socket; under 1320px they drop the percent and color the price,
+and under 1100px /GC and /ZB move into the tape. Which symbols are indexes, volatility, funds and sectors is
+a list in the reader, so a new fund reads as a stock until it is named there. The speed is
+`tape.speed_px_per_second` in console.json, read on every request; the page applies it as the animation's
+playback rate, because changing an animation's length moves it to another place mid-lap. The tape stops on
+hover, on keyboard focus and on its pause button, and under reduced motion it is one still lap that scrolls
+by hand.
+
+The version chip (`shell/VersionChip.tsx`, `/api/version`) is plain while this
 checkout is at or past GitHub's latest release, and an amber link to the release notes, "vX · vY
-available", once a newer one is out — the one place a release is announced. The universe chip
-(`UniverseAgeChip`, `readers/universeAge.ts`, `/api/universe/age`, polled every five minutes) shows only
-when the stock universe's nightly build or its watchlist sync missed the night the liquidity verdict
-ran (four days at most), or the sync was refused or did not read back as sent; a switch that is off is
-never judged. The rail and its
+available", once a newer one is out — the one place a release is announced. On a phone it shows only then.
+The rail and its
 brand head sit on the page's own near-black, with no rule beside the content; the open tab is a filled
 row, and hairlines part the groups on the icon strip. A status chip is a dot and its words: gray while
 that part is well, amber or red when it is not. **The rail is the one nav** (mounted in
@@ -159,7 +178,7 @@ the technicals cards or a narrative is on comes **only** from the orchestrator's
 toggle; `GET /api/features`), never from reading the config here — `enabled` already folds in
 capabilities like Dolt and Claude Code. Every web rule is in `lib/visibility.ts`; the desk
 rows and the default log sources are filtered on the server with the same answer. **Fail open:**
-loading, `{ok: false}` or an id the reply does not name all show the thing, with a status-bar chip on
+loading, `{ok: false}` or an id the reply does not name all show the thing, with a warning in the top bar on
 failure. A Live tab named for a module (flies) follows that module's live master switch,
 which the same reply carries as `live`, but only once that loop is idle: it hides on an
 explicit `false` AND a read Live Today payload reporting nothing for the loop (no open position,
@@ -1303,10 +1322,10 @@ net per period, the intraday series and the broker account. Rules, stated on the
   `resolveLiveSession`), and says so. "Opened" is evidence, not a calendar — the rule
   `sessionPeakWorst` holds by: a `fly_snapshots` row at or past 09:30 ET in either ledger, or a live
   position dated today.
-- **The flies order-alert daemon's health** is a chip in the Live page's header, on every tab
-  (`components/AlertDaemonChip.tsx`, `services/alertDaemon.ts`, on `/api/system`), read off the daemon's own pid and status
-  files: ok, stale (alive but no heartbeat for three 30 s slices — the silent-websocket case), down
-  (dead on an armed day) or off. Amber at worst, never red: a dead daemon costs fill latency only.
+- **The flies order-alert daemon** (`services/alertDaemon.ts`, on `/api/system`), read off its own pid and
+  status files, is ok, stale (alive but no heartbeat for three 30 s slices — the silent-websocket case), down
+  (dead on an armed day) or off. Stale and down are warnings in the top bar's problem list; ok and off show
+  nothing. Never an error: a dead daemon costs fill latency only.
 - **Return on session peak risk** is settled net over the session's peak open worst case — the
   gate's own figure, so a day that recycles its budget can exceed 100%. Never call it "max risk":
   that reads as the buying-power cap, which is a limit, not a use. One implementation,
@@ -1812,8 +1831,8 @@ each a flag that disagrees with the figures beside it, both ways, and was shown 
 re-derived from them.
 
 **There is no Overview page**: `/` redirects to `/live`, whose `today` tab is
-the every-loop summary. The morning phase chip is in the status bar and the alert-daemon chip in
-the Live header. `readers/liveBooks.ts` stays, because `liveToday`
+the every-loop summary. A yellow or red morning phase and a stale or down alert daemon are in the
+top bar's problem list. `readers/liveBooks.ts` stays, because `liveToday`
 reads bwb's ledger status through its `LIVE_BOOKS` specs and `live-books.test.ts` covers them.
 
 **Flies intraday agent tab** (`/flies/agent`, `pages/Flies/AgentSlide.tsx` over

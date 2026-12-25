@@ -19,7 +19,7 @@ export interface StatusPayload {
   /** The console's OWN DXLink websocket state -- separate from `marketData`, which also folds in
    *  the shared stream cache's freshness. "disconnected" here is the normal idle state when no
    *  browser client is subscribed to live quotes (the console connects lazily, ref-counted), not
-   *  necessarily a fault -- see `LivenessChips`' own "streamer" chip for the shared cache's health. */
+   *  necessarily a fault -- the top bar's own "streamer" reading is the shared cache's health. */
   dxlink: "disconnected" | "connecting" | "connected" | "error";
   /** The suite credential's detected scope; null = no credential or never probed. */
   credentialScope: "read" | "trade" | null;
@@ -41,8 +41,8 @@ export interface AlertDaemonHealth {
   lastAlertAt: string | null;
 }
 
-/** The stock universe's build and its watchlist sync, judged for the status bar. `problems` is empty
- *  when both ran the night the liquidity verdict did; the chip shows only when it is not. */
+/** The stock universe's build and its watchlist sync, judged for the top bar. `problems` is empty
+ *  when both ran the night the liquidity verdict did; the warning shows only when it is not. */
 export interface UniverseAgePayload {
   problems: string[];
   /** The New York day of the last build and the last sync, or null when there is none. */

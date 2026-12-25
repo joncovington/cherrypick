@@ -231,7 +231,7 @@ alone):
   credentials** — the one setting path is `python -m cherrypick.core.auth setup`; the console CLI's
   `set` prints that pointer, `probe` re-validates, `clear` touches only the pre-unification Node
   slots. Scope is detected per process by a dry-run probe, never persisted; a **read-only** refresh
-  token gets a loud warning, a read-only status-bar chip, and every write-oriented function disables
+  token gets a loud warning, a warning in the top bar, and every write-oriented function disables
   itself. **No order-placement code path exists here**, and it never touches any module's
   `enable_live_trading`.
 - **Detail lives in [docs/reference.md](docs/reference.md):** the Builder's save, groups, backtest, idea-search, settings-grid and variant routes, the changes and costs tabs, the MEIC arm page, the retired advisor loop, the ladder's Live mode, the screen bridge, the preferences mirror and the market-data session. Read the entry before changing one; the rules here outrank it.
