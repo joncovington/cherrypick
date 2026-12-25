@@ -21,8 +21,8 @@ what it may write. The package's own CLAUDE.md holds the detail.
   (`live_loop.py`) takes one contract of each iron condor picked from the paper arm
   `filtered:iron_condor`. It ships off and in dry-run, and **it sends no order whatever
   `live.dry_run` says**: it asks the broker for a dry run of each order and journals the answer in
-  its own ledger, `live_trades.db`. The gate is `live.enabled` with `live.gate0_confirmed`, a per-day
-  arm, a designated account (the shared one only) and four limits with no default. The supervisor's
+  its own ledger, `live_trades.db`. The gate is `live.enabled` with `live.gate0_confirmed`, an arm
+  (per-day, or standing until disarmed when the guarded `live.arm_persists` is true), a designated account (the shared one only) and four limits with no default. The supervisor's
   `earnings-live` job runs it, unarmed too on trading days, since the arm gates new entries only;
   `--arm` refuses while the suite config has no `live` block for it. A leftover
   `enable_live_trading` in its config is ignored and `run.py doctor` flags it. `earnings_trades.db`

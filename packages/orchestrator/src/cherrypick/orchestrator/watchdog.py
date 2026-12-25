@@ -1144,8 +1144,8 @@ def _standing_arms_of_disabled_modules(cfg: dict[str, Any]) -> list[Finding]:
                 OK,
                 f"{name.capitalize()} standing arm ended (module switched off)",
                 f"The module is off in the suite config, so its standing arm from {rec.get('date')} was "
-                "removed. Switching it back on needs a fresh arm. A resting buy at the broker stays "
-                "until its session ends: check it.",
+                "removed. Switching it back on needs a fresh arm. While it is off nothing manages what it "
+                "holds, and a resting order stays at the broker until its session ends: check both.",
             )
         )
     return findings
@@ -2381,7 +2381,7 @@ def _check_live(
         armed_desc = f"task '{task_name}' registered"
     armed_for = (status or {}).get("armed_for")
     today = now_et.date().isoformat()
-    # A standing arm (ladder's `live.arm_persists`) is valid on every trading day: its record's date is
+    # A standing arm (`live.arm_persists`, ladder and earnings) is valid on every trading day: its record's date is
     # the day it was given, never stale on its own, and it outlives each day's window by design.
     standing = login is None and jobspec.record_stands(name, arm_rec)
 

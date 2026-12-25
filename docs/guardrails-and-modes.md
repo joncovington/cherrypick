@@ -45,7 +45,8 @@ shipped value, it places nothing.
 paper arm `filtered:iron_condor`, one contract each. It is not a fifth way to place an order: every
 order it builds goes to the broker's dry run and into the journal, whatever `live.dry_run` says. Its
 gates are in place. `live.enabled`, a `live.gate0_confirmed` attestation, `modules.earnings.enabled`
-and a designated account block everything. The per-day arm record, the four limits, the kill block,
+and a designated account block everything. The arm record (per-day, or standing until
+disarmed when the guarded `live.arm_persists` is true), the four limits, the kill block,
 the halt flag and a half day block new entries only, so an open position is managed without them.
 The `earnings-live` job ticks it every minute while armed, and unarmed on trading days from the open to
 the cutoff; `--arm` refuses while the suite config has no `live` block for it.

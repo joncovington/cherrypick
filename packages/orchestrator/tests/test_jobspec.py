@@ -2006,8 +2006,8 @@ def _ladder_live_with(cfg, now, record):
 
 
 def test_record_stands_needs_the_stamp_and_a_persisting_module():
-    assert jobspec.ARM_PERSISTS == frozenset({"ladder"})
-    assert jobspec.record_stands("ladder", STANDING)
+    assert jobspec.ARM_PERSISTS == frozenset({"earnings", "ladder"})
+    assert jobspec.record_stands("ladder", STANDING) and jobspec.record_stands("earnings", STANDING)
     assert not jobspec.record_stands("ladder", {"date": "2026-11-18"})
     assert not jobspec.record_stands("ladder", {**STANDING, "persists": "true"})
     assert not jobspec.record_stands("meic", STANDING)

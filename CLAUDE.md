@@ -20,10 +20,11 @@ Packages: `packages/orchestrator`, `packages/meic`, `packages/earnings`, `packag
   journals the orders it would send and places nothing. Its arm is per-day too unless the
   hand-set, guarded `live.arm_persists` is true, when an arm stands every trading day until a person
   disarms it. earnings has a live path for one iron-condor arm that ships off and in dry-run and
-  sends no order yet: it journals the broker's dry run of each one.
+  sends no order yet: it journals the broker's dry run of each one. Its arm is per-day too unless its
+  own guarded `live.arm_persists` is true.
 - **orchestrator** drives modules by subprocess, never by import. It places no order and never flips
   a live gate. It runs a live loop only while that day's human-written arm record is valid, or
-  ladder's standing arm record (MEIC's and earnings' also run unarmed, to manage their books; only
+  ladder's or earnings' standing arm record (MEIC's and earnings' also run unarmed, to manage their books; only
   entries need the arm). Its live-config actions are
   onboarding/account selection and choosing which arm MEIC's live loop runs; neither arms anything.
 - **streamer** is the only writer of the stream cache. Modules declare symbols in

@@ -963,6 +963,53 @@ MUTANTS: tuple[Mutant, ...] = (
         replacement="nothing",
     ),
     Mutant(
+        id="earnings-arm-persists-literal",
+        breaks="an earnings arm stands across days with live.arm_persists anything but a literal true",
+        package="earnings",
+        tests=(
+            "tests/test_live_gates.py::test_arm_persists_is_true_only_for_a_literal_true",
+            "tests/test_live_loop.py::test_the_arm_stands_only_while_arm_persists_is_true",
+        ),
+        module="cherrypick.earnings.live_gates",
+        attr="arm_persists",
+        replacement="always_true",
+    ),
+    Mutant(
+        id="earnings-standing-needs-stamp",
+        breaks="an earnings arm stands across days without its stamp or with arm_persists off",
+        package="earnings",
+        tests=(
+            "tests/test_live_tick.py::test_a_stale_or_finished_arm_is_removed_before_any_read",
+            "tests/test_live_tick.py::test_a_standing_arm_ends_when_a_person_changes_what_it_was_given_for",
+        ),
+        module="cherrypick.earnings.live_gates",
+        attr="standing_arm",
+        replacement="always_true",
+    ),
+    Mutant(
+        id="earnings-dry-run-stamp",
+        breaks="a standing earnings arm given in dry-run holds once live.dry_run goes false",
+        package="earnings",
+        tests=(
+            "tests/test_live_gates.py::test_an_arm_stands_only_when_stamped_and_the_key_is_on",
+            "tests/test_live_tick.py::test_a_standing_arm_ends_when_a_person_changes_what_it_was_given_for",
+        ),
+        module="cherrypick.earnings.live_gates",
+        attr="dry_run_went_live",
+        replacement="always_false",
+    ),
+    Mutant(
+        id="earnings-switch-off-ends-standing",
+        breaks="a standing earnings arm survives the live switch or attestation going off",
+        package="earnings",
+        tests=(
+            "tests/test_live_tick.py::test_a_standing_arm_ends_when_a_person_changes_what_it_was_given_for",
+        ),
+        module="cherrypick.earnings.live_gates",
+        attr="switched_off",
+        replacement="no_blockers",
+    ),
+    Mutant(
         id="earnings-live-arm-refuses-halted",
         breaks="live earnings arms under the halt flag",
         package="earnings",

@@ -155,7 +155,13 @@ says:** each order goes to the broker's dry run and the answer into the journal.
 - **The gates.** `live.enabled`, `live.gate0_confirmed`, `modules.earnings.enabled` and a designated
   account block everything, and no broker is read while one is unmet. The arm record, the four limits,
   the kill block, the halt flag and a half day block new entries only. `--status` lists each one.
-- **The arm** lasts one day, needs a literal `YES`, and ends at `disarm_at`. `--arm` refuses while the
+- **The arm** needs a literal `YES`. It lasts one day and ends at `disarm_at`, unless
+  `live.arm_persists` is true when it is given: then it stands every trading day, with no entries from
+  `disarm_at` to the next session, until `--disarm`. A standing arm also ends when the live switch, its
+  attestation or `modules.earnings.enabled` goes off, when `arm_persists` goes back to false (at the
+  next day's first tick), and when `live.dry_run` goes false, because the `YES` was given for a dry run.
+  A bad limit or the halt flag stops entries and leaves it standing. `--status` shows `arm_persists`,
+  `standing`, `standing_reason` and `armed_since`. `--arm` refuses while the
   halt flag is up, while the live switch, its attestation or `modules.earnings.enabled` is unmet, and
   while the suite config has no `live` block for earnings,
   since nothing would tend the arm.

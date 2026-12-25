@@ -6,7 +6,9 @@ refuses a real submission whatever the caller passes and whatever `live.dry_run`
 
 The tick, in order (`run_once`):
 
-1. **The arm.** A record dated another day, or past `live.disarm_at`, is removed before anything is read.
+1. **The arm.** A per-day record dated another day, or past `live.disarm_at`, is removed before anything
+   is read. A standing one (`live.arm_persists`) stays, and allows entries only until `live.disarm_at`;
+   it is removed when a person switches the path off, or when `live.dry_run` goes false under it.
 2. **Gates.** While a gate that blocks everything is unmet, nothing is read from the broker. A position
    held then is unmanaged, which is recorded as a critical.
 3. **Flat and unarmed** ends here, with no broker call.
@@ -621,6 +623,30 @@ def holding(held: dict) -> bool:
     return bool(held["trades"] or held["orders"])
 
 
+def _arm_holds(config: dict, *, day: str, now_min: int, out: dict) -> bool:
+    """Whether the arm holds right now. Removes a record that no longer can, and says so in `out`."""
+    record = live_loop.arm_record()
+    if record is None:
+        return False
+    standing = live_gates.standing_arm(config, record)
+    off = live_gates.switched_off(config, suite_switch=live_loop.suite_switch()) if standing else []
+    problem = live_gates.arm_problem(
+        config, armed_for=record.get("date"), today=day, now_min=now_min, standing=standing
+    )
+    if live_gates.dry_run_went_live(config, record):
+        why, slug = "the standing arm was given in dry-run and live.dry_run is now false", "dry_run_went_live"
+    elif off:
+        why, slug = f"switched off ({', '.join(off)}), ending the standing arm", "switched_off"
+    elif problem and not standing:
+        why, slug = problem, _live.disarm_slug(problem)
+    else:
+        return problem is None  # past disarm_at a standing arm rests until the next trading day
+    log(f"self-disarm: {why}")
+    live_loop.disarm(actor="earnings-tick", reason=slug)
+    out["disarmed"] = True
+    return False
+
+
 def run_once(
     config: dict,
     *,
@@ -639,14 +665,8 @@ def run_once(
     if not _cal.is_trading_day(when.date()):
         return {**out, "skipped": "not_a_trading_day"}
 
-    armed_for = live_loop.arm_date()
-    if armed_for is not None:
-        why = live_gates.arm_problem(config, armed_for=armed_for, today=day, now_min=minute_of_day(when))
-        if why:
-            log(f"self-disarm: {why}")
-            live_loop.disarm(actor="earnings-tick", reason=_live.disarm_slug(why))
-            out["disarmed"], armed_for = True, None
-    out["armed_today"] = armed_for == day
+    armed = _arm_holds(config, day=day, now_min=minute_of_day(when), out=out)
+    out["armed_today"] = armed
 
     account = designated if designated is not None else credentials.live_account()
     gates = live_loop.gates_now(config, designated=account, when=when)
@@ -660,7 +680,7 @@ def run_once(
         if holding(held):
             _unmanaged(when, len(held["trades"]), blocked)
         return out
-    if armed_for is None and not holding(held):
+    if not armed and not holding(held):
         return {**out, "skipped": "flat_and_unarmed"}
 
     lock = _beside("live_once.lock")
