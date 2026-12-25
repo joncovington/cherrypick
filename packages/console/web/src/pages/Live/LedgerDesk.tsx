@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactElement } from "react";
+import { useRef, useState, type ReactElement, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import type { ManageLedger, ManageLedgerBucket, ManageLedgerLot, ManageLedgerWindow } from "@console/shared";
 import { LEDGER_WINDOWS } from "@console/shared";
@@ -18,6 +18,8 @@ import {
 import { CardLightbox, LightboxFrame, useOpenParam, type LightboxTab } from "../Backtest/CardLightbox";
 import { GuideLink } from "../../components/GuideLink";
 import { WarnChip } from "../../components/WarnChip";
+import { Lead, Sums } from "./PortfolioCards";
+import { feesPaid } from "./manageParts";
 
 /**
  * Live → wheel's ledger (2026-11-04): what each name has earned over the account's whole history, read
@@ -69,63 +71,89 @@ function download(name: string, text: string): void {
   URL.revokeObjectURL(url);
 }
 
-function Tile({ label, v, sub, big = false }: { label: string; v: number; sub?: string; big?: boolean }) {
-  return (
-    <div className={big ? "ldg-tile is-big" : "ldg-tile"}>
-      <span className="ldg-tile-label">{label}</span>
-      <span className={`ldg-tile-value ${tone(v)}`}>{fmtCash(v)}</span>
-      {sub ? <span className="ldg-tile-sub">{sub}</span> : null}
-    </div>
-  );
+function Cash({ v }: { v: number }): ReactNode {
+  return <span className={tone(v)}>{fmtCash(v)}</span>;
 }
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** "Aug" from `2026-08`; the first label of each year carries it ("Jan 27") once the labels span two. */
+export function monthLabel(month: string, i: number, months: string[]): string {
+  const name = MONTHS[Number(month.slice(5, 7)) - 1] ?? month;
+  const years = new Set(months.map((m) => m.slice(0, 4))).size;
+  return years > 1 && month.slice(0, 4) !== months[i - 1]?.slice(0, 4) ? `${name} ${month.slice(2, 4)}` : name;
+}
+
+// The bars' box beside the figures, and the one a phone draws: each near the width it is shown at, so
+// the labels keep their size.
+const BARS = { card: { w: 620, h: 236 }, phone: { w: 290, h: 210 } };
+
 /** Each month's net as a bar above or below zero; the sources are in its title. */
-function MonthBars({ months }: { months: ManageLedger["months"] }) {
-  if (months.length === 0) return null;
-  const W = 720;
-  const H = 180;
-  const pad = 18;
+function MonthBars({ months, size }: { months: ManageLedger["months"]; size: "card" | "phone" }) {
+  const { w: W, h: H } = BARS[size];
+  const foot = 40;
+  const head = 20;
   const top = Math.max(0, ...months.map((m) => m.net));
   const bot = Math.min(0, ...months.map((m) => m.net));
   const span = top - bot || 1;
-  const y = (v: number) => pad + ((top - v) / span) * (H - 2 * pad);
+  const y = (v: number) => head + ((top - v) / span) * (H - head - foot);
   const slot = W / months.length;
-  const bw = Math.min(56, slot * 0.6);
+  const bw = Math.min(44, slot * 0.62);
+  // A month takes about 34 units: with less room the months thin out and a bar's figure is left to its title.
+  const every = Math.ceil(34 / slot);
+  const figure = (net: number) => fmtCash(Math.round(net)).replace(".00", "");
+  // The figures stand in 11px mono, about 6.7 units a character.
+  const figures = slot >= Math.max(34, 6.7 * Math.max(...months.map((m) => figure(m.net).length)) + 2);
+  const named = months.filter((_, i) => i % every === 0).map((m) => m.month);
   return (
-    <>
-      <svg className="ldg-months" viewBox={`0 0 ${W} ${H + 18}`} role="img" aria-label="Net by month">
-        <line x1={0} x2={W} y1={y(0)} y2={y(0)} className="ldg-zero" />
-        {months.map((m, i) => {
-          const x = i * slot + (slot - bw) / 2;
-          const y0 = y(Math.max(0, m.net));
-          const h = Math.max(1, Math.abs(y(m.net) - y(0)));
-          return (
-            <g key={m.month}>
-              <title>
-                {`${m.month}: net ${fmtCash(m.net)} · puts ${fmtCash(m.puts)} · calls ${fmtCash(m.calls)} · shares ${fmtCash(m.shares)} · dividends ${fmtCash(m.dividends)} · fees ${fmtCash(m.fees)}`}
-              </title>
-              <rect x={x} y={y0} width={bw} height={h} rx={3} className={m.net < 0 ? "ldg-bar is-neg" : "ldg-bar"} />
-              <text x={x + bw / 2} y={m.net < 0 ? y(m.net) + 12 : y0 - 4} textAnchor="middle" className="ldg-bar-label">
-                {m.net === 0 ? "" : fmtCash(Math.round(m.net))}
+    <svg className={`ldg-months is-${size}`} viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Net by month">
+      <line x1={0} x2={W} y1={y(0)} y2={y(0)} className="ldg-zero" />
+      {months.map((m, i) => {
+        const x = i * slot + slot / 2;
+        const at = y(Math.max(0, m.net));
+        const h = Math.abs(y(m.net) - y(0));
+        return (
+          <g key={m.month}>
+            <title>
+              {`${m.month}: net ${fmtCash(m.net)} · puts ${fmtCash(m.puts)} · calls ${fmtCash(m.calls)} · shares ${fmtCash(m.shares)} · dividends ${fmtCash(m.dividends)} · fees ${fmtCash(m.fees)}`}
+            </title>
+            {m.net === 0 ? null : (
+              <rect x={x - bw / 2} y={at} width={bw} height={Math.max(1, h)} rx={3} className={m.net < 0 ? "ldg-bar is-neg" : "ldg-bar"} />
+            )}
+            {m.net === 0 || !figures ? null : (
+              <text x={x} y={m.net < 0 ? at + h + 14 : at - 6} textAnchor="middle" className="ldg-bar-label">
+                {figure(m.net)}
               </text>
-              <text x={x + bw / 2} y={H + 14} textAnchor="middle" className="ldg-axis">
-                {m.month.slice(2)}
+            )}
+            {i % every === 0 ? (
+              <text x={x} y={H - 4} textAnchor="middle" className="ldg-axis">
+                {monthLabel(m.month, i / every, named)}
               </text>
-            </g>
-          );
-        })}
-      </svg>
+            ) : null}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+function MonthChart({ months }: { months: ManageLedger["months"] }) {
+  if (months.length === 0) return null;
+  return (
+    <div>
+      <MonthBars months={months} size="card" />
+      <MonthBars months={months} size="phone" />
       <div className="pf-legend ldg-legend">
         <span>
           <span className="pf-swatch ldg-swatch" aria-hidden="true" />
-          net gain in the month
+          Net gain in the month
         </span>
         <span>
           <span className="pf-swatch ldg-swatch is-neg" aria-hidden="true" />
-          net loss in the month
+          Net loss
         </span>
       </div>
-    </>
+    </div>
   );
 }
 
@@ -256,6 +284,13 @@ const WINDOW_WORDS: Record<ManageLedgerWindow, string> = {
   ALL: "since the history starts",
 };
 
+/** What the headline figure covers: the window, or the month the history starts. */
+export function windowUnit(win: ManageLedgerWindow, historyFrom: string | null): string {
+  if (win === "ALL")
+    return historyFrom === null ? "net" : `net since ${MONTHS[Number(historyFrom.slice(5, 7)) - 1]} ${historyFrom.slice(0, 4)}`;
+  return win === "YTD" ? "net, year to date" : `net, last ${WINDOW_WORDS[win].replace(/^1 /, "")}`;
+}
+
 /** The ledger's explanation, behind its ?: where the figures come from and what was left out. */
 export function ledgerHelp(ledger: Pick<ManageLedger, "scope" | "historyFrom" | "rows">): CardHelpContent {
   return {
@@ -318,8 +353,9 @@ export function ledgerHeadWords(ledger: Pick<ManageLedger, "scope" | "historyFro
   return `${names}read from the account's ${ledger.rows ?? "?"} history rows since ${ledger.historyFrom ?? "?"} · by closing day`;
 }
 
-/** The ledger: tiles for the window, the months, a button a name. The window, the order of the names
- *  and the CSV sit behind filter and sort; a name's button opens its spans in a lightbox. */
+/** The ledger: the window's net and what it is made of, the months beside it, a link a name. The window,
+ *  the order of the names and the CSV sit behind filter and sort; a name's link opens its spans in a
+ *  lightbox. */
 export function LedgerDesk({ ledger }: { ledger: ManageLedger | null }) {
   const [params, setParams] = useSearchParams();
   const lightbox = useOpenParam("ledger");
@@ -329,8 +365,8 @@ export function LedgerDesk({ ledger }: { ledger: ManageLedger | null }) {
   if (ledger === null) return null;
   if (ledger.error)
     return (
-      <Card title="ledger">
-        <p className="muted">ledger: {ledger.error}</p>
+      <Card title="Ledger" className="wh-wide">
+        <p className="muted">The ledger could not be read: {ledger.error}</p>
       </Card>
     );
   const win = ledgerWindow(params.get(WINDOW_PARAM));
@@ -356,28 +392,43 @@ export function LedgerDesk({ ledger }: { ledger: ManageLedger | null }) {
   };
   return (
     <Card
-      title="ledger"
+      title="Ledger"
       collapseKey="wheel-ledger"
+      className="pf-cq wh-wide"
       help={ledgerHelp(ledger)}
-      controls={<FilterSortButton changed={changed} open={panel} onOpen={() => setPanel(!panel)} anchor={anchor} />}
-      warnings={ledgerWarnings(ledger)}
+      warnings={
+        <>
+          {ledgerWarnings(ledger)}
+          <FilterSortButton changed={changed} open={panel} onOpen={() => setPanel(!panel)} anchor={anchor} />
+        </>
+      }
     >
-      <FilterSummary
-        parts={[WINDOW_WORDS[win], `by ${option?.label ?? sort.id}${sort.reversed ? ", reversed" : ""}`]}
-        changed={changed}
-        onOpen={() => setPanel(true)}
-        onReset={reset}
-      />
-      {all ? (
-        <div className="ldg-tiles">
-          <Tile big label={`net · ${win}`} v={all.net} sub={`${all.legs} closed · after ${fmtCash(all.fees)} in fees`} />
-          <Tile label="puts" v={all.puts} />
-          <Tile label="calls" v={all.calls} />
-          <Tile label="shares" v={all.shares} />
-          <Tile label="dividends" v={all.dividends} />
-        </div>
+      {changed > 0 ? (
+        <FilterSummary
+          parts={[WINDOW_WORDS[win], `by ${option?.label ?? sort.id}${sort.reversed ? ", reversed" : ""}`]}
+          changed={changed}
+          onOpen={() => setPanel(true)}
+          onReset={reset}
+        />
       ) : null}
-      <MonthBars months={months} />
+      <div className="ldg-body">
+        {all ? (
+          <div>
+            <Lead value={<Cash v={all.net} />} unit={windowUnit(win, ledger.historyFrom)}>
+              {all.legs} leg{all.legs === 1 ? "" : "s"} closed, after {feesPaid(all.fees)} in fees
+            </Lead>
+            <Sums
+              rows={[
+                { label: "puts", value: <Cash v={all.puts} /> },
+                { label: "calls", value: <Cash v={all.calls} /> },
+                { label: "shares", value: <Cash v={all.shares} /> },
+                { label: "dividends", value: <Cash v={all.dividends} /> },
+              ]}
+            />
+          </div>
+        ) : null}
+        <MonthChart months={months} />
+      </div>
       {shown.length === 0 ? (
         <p className="muted">nothing closed in {win}</p>
       ) : (

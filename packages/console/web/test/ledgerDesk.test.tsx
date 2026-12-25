@@ -3,7 +3,7 @@ import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import type { ManageLedger, ManageLedgerBucket } from "@console/shared";
 import { sortRows } from "../src/components/FilterSort";
-import { LEDGER_SORTS, LedgerDesk, ledgerCsv, ledgerHeadWords, ledgerWindow, lotLeg } from "../src/pages/Live/LedgerDesk";
+import { LEDGER_SORTS, LedgerDesk, ledgerCsv, ledgerHeadWords, ledgerWindow, lotLeg, monthLabel } from "../src/pages/Live/LedgerDesk";
 
 /**
  * Live → wheel's ledger draws packages/manage's `ledger` and decides nothing: every figure is manage's
@@ -84,17 +84,17 @@ describe("the ledger", () => {
   it("shows manage's figures for the window, never a sum worked out here", () => {
     // ALL's net (382) is manage's; its parts add to 382 here, but the 1M net below is 40 with puts 40.
     const out = render(ledger());
-    expect(out).toContain("net · ALL +$382.00");
+    expect(out).toContain("+$382.00 net since May 2026");
     expect(out).toContain("puts +$300.00");
-    expect(out).toContain("30 closed · after -$40.00 in fees");
+    expect(out).toContain("30 legs closed, after $40.00 in fees");
     // A net that does not equal its parts is still shown as manage wrote it.
     const odd = render(ledger({ windows: { ALL: bucket({ puts: 10, net: 999, legs: 1 }) } }));
-    expect(odd).toContain("net · ALL +$999.00");
+    expect(odd).toContain("+$999.00 net since May 2026");
   });
 
   it("takes its window from the URL, and lists only the names with something closed in it", () => {
     const out = render(ledger(), "/live/wheel?lw=1M");
-    expect(out).toContain("net · 1M +$40.00");
+    expect(out).toContain("+$40.00 net, last month");
     expect(out).toContain("AAA");
     expect(out).not.toMatch(/BBB/);
     expect(render(ledger())).toMatch(/BBB/);
@@ -108,10 +108,11 @@ describe("the ledger", () => {
     );
     expect(ledgerHeadWords(ledger({ scope: [] }))).toContain("no wheel names · read from the account's");
     expect(ledgerHeadWords(ledger())).toMatch(/^read from the account's 1200 history rows since 2026-05-13/);
-    // On the card the window and the order are in the summary line, the window and the CSV in the panel.
+    // The window and the CSV are in the panel; a choice that is not the default is said on the card.
     const card = render(ledger());
     expect(card).toContain("filter & sort");
-    expect(card).toContain("since the history starts");
+    expect(card).not.toContain("since the history starts");
+    expect(render(ledger(), "/live/wheel?lw=3M")).toContain("3 months");
     expect(card).not.toContain("Download CSV");
   });
 
@@ -144,7 +145,17 @@ describe("the ledger", () => {
 
   it("an evaluation without a ledger draws nothing, and one whose history failed says so", () => {
     expect(render(null)).toBe("");
-    expect(render(ledger({ error: "HTTP 503" }))).toContain("ledger: HTTP 503");
+    expect(render(ledger({ error: "HTTP 503" }))).toContain("The ledger could not be read: HTTP 503");
+  });
+
+  it("labels the months by name, with a year where the history spans two", () => {
+    const one = ["2026-11", "2026-12"];
+    expect(one.map((m, i) => monthLabel(m, i, one))).toEqual(["Nov", "Dec"]);
+    const two = ["2026-11", "2026-12", "2027-01", "2027-02"];
+    expect(two.map((m, i) => monthLabel(m, i, two))).toEqual(["Nov 26", "Dec", "Jan 27", "Feb"]);
+    // Thinned to every other month, January is not drawn: the next label carries the year.
+    const thin = ["2026-10", "2026-12", "2027-02", "2027-04"];
+    expect(thin.map((m, i) => monthLabel(m, i, thin))).toEqual(["Oct 26", "Dec", "Feb 27", "Apr"]);
   });
 
   it("names a leg and writes the CSV as manage wrote the spans", () => {

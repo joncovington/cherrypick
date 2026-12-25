@@ -134,7 +134,7 @@ const STATUS_CHIP: Record<string, string> = {
   complete: "chip chip-hold",
   unreconciled: "chip chip-warn",
 };
-const STATUS_LABEL: Record<string, string> = { waiting: "flat · waiting for a put" };
+const STATUS_LABEL: Record<string, string> = { waiting: "waiting for a put" };
 
 /** A wheel cycle's or a PMCC's status: open, waiting (a wheel cycle flat at a loss, nothing held),
  *  complete, or unreconciled (amber). */

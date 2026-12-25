@@ -712,12 +712,14 @@ describe("ScenarioCards", () => {
     expect(html).toMatch(/>KO<small>21 Oct, 2 trades</);
   });
 
-  it("tints the matrix by sign, outlines its origin and orders IV-up on top", () => {
+  it("tints the matrix by sign, outlines the column at no move and orders IV-up on top", () => {
     const html = render(<RiskMatrixCard p={reading()} />);
     expect(html.indexOf("IV +5 pts")).toBeLessThan(html.indexOf("IV unchanged"));
     expect(html.indexOf("IV unchanged")).toBeLessThan(html.indexOf("IV −5 pts"));
-    // One cell is the origin (no move, IV unchanged), in the wide grid and in the phone's.
-    expect(html.match(/pf-matrix-origin/g)).toHaveLength(2);
+    // The whole column at no move is outlined: a cell a line, in the wide grid and in the phone's.
+    const lines = html.match(/<th scope="row"[^>]*>IV /g)!.length;
+    expect(lines).toBeGreaterThan(2);
+    expect(html.match(/pf-matrix-origin/g)).toHaveLength(lines * 2);
     expect(html).toContain("var(--neg)");
     expect(html).toContain("-$1,437");
     // How the IV rows are weighted is behind the ?.
