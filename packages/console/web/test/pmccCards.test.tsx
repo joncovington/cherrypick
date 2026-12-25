@@ -4,6 +4,11 @@ import { MemoryRouter } from "react-router-dom";
 import type { ManageAccount, ManagePmcc, ManagePmccPosition, ManageTrade } from "@console/shared";
 import {
   NO_PMCC,
+  WidthLine,
+  assignedWords,
+  pmccBoxId,
+  pmccHasContent,
+  splitLeg,
   PmccBody,
   PmccCards,
   chainWords,
@@ -123,6 +128,7 @@ function position(over: Partial<ManagePmccPosition> = {}): ManagePmccPosition {
     chainSince: "2026-04-01",
     continued: [],
     possibleRoll: null,
+    net: -45.3,
     netCash: -762,
     fees: -3.3,
     longCost: 1512,
@@ -264,7 +270,7 @@ function render(a: ManageAccount): string {
 }
 
 describe("the pmcc tab", () => {
-  it("puts the diagonals manage still asks about above the PMCCs it has recognised", () => {
+  it("puts what needs action first, then the diagonals manage still asks about, then the rest", () => {
     const asked = {
       tradeId: "XYZ-261001-1",
       underlying: "XYZ",
@@ -281,11 +287,14 @@ describe("the pmcc tab", () => {
       attention: { nearPct: 0.03, expiringDays: 7, items: [], expiring: [], intent: [asked] },
     };
     const out = render(a);
-    expect(out).toContain("Which diagonals ask if they are a PMCC?");
-    const below = out.search(/Which PMCC needs action\?|Is each PMCC healthy\?/);
-    expect(below).toBeGreaterThan(-1);
-    expect(out.indexOf("Which diagonals ask")).toBeLessThan(below);
-    expect(render(account(view({ positions: [position()] })))).not.toContain("Which diagonals ask");
+    expect(out).toContain("XYZ 2028-01-21 40C no intent yet diagonal, short 2026-12-18 55C, no suggestion Answer");
+    // One that needs action first, then the question, then the rest.
+    const calm = { ...position({ tradeIds: ["XYZ#9"] }), underlying: "CALM" };
+    const both = render({ ...a, pmcc: view({ positions: [calm, position()] }) });
+    expect(both.indexOf("Proposed roll")).toBeLessThan(both.indexOf("Is it a PMCC?"));
+    expect(both.indexOf("Is it a PMCC?")).toBeLessThan(both.indexOf("Is each PMCC healthy?"));
+    expect(both.indexOf("Is each PMCC healthy?")).toBeLessThan(both.indexOf("CALM"));
+    expect(render(account(view({ positions: [position()] })))).not.toContain("Is it a PMCC?");
   });
 
   it("says how a PMCC is recognised when there is none, and why when the view has an error", () => {
@@ -293,9 +302,9 @@ describe("the pmcc tab", () => {
     expect(empty).toContain(NO_PMCC);
     expect(empty).toContain("0.80 delta or more");
     expect(empty).toContain('intent: "pmcc"');
-    expect(empty).not.toContain("no PMCC view for this account");
+    expect(empty).not.toContain("No PMCC view for this account");
     const failed = render(account(view({ positions: [], error: "no trade history in this snapshot" })));
-    expect(failed).toContain("no PMCC view for this account: no trade history in this snapshot");
+    expect(failed).toContain("No PMCC view for this account: no trade history in this snapshot");
   });
 
   it("an evaluation from before the PMCC view says so, rather than claiming there is no PMCC", () => {
@@ -306,7 +315,7 @@ describe("the pmcc tab", () => {
 
   it("a recognised PMCC shows the long, the width check, the shorts sold, the yield and its rules", () => {
     const out = render(account(view()));
-    expect(out).toContain("XYZ · PMCC");
+    expect(out).toContain("recognised yes");
     expect(out).toContain("delta at entry 0.82");
     expect(out).toContain("delta today 0.71");
     expect(out).toContain("extrinsic 5.00 a share (63% of its price)");
@@ -366,7 +375,7 @@ describe("the pmcc tab", () => {
     expect(render(account(view()))).toContain('intent none set · trades key "XYZ 280121C00040000"');
   });
 
-  it("the collapsed row names what manage decided: PMCC, diagonal, or not yet decided", () => {
+  it("the card names what manage decided: PMCC, diagonal, or not decided yet", () => {
     const unknown = position({
       recognized: false,
       recognition: "unknown",
@@ -378,10 +387,14 @@ describe("the pmcc tab", () => {
       recognizedBy: "entered at 0.40 delta (under 0.70): a diagonal",
     });
     const out = render(account(view({ positions: [position(), diagonal, unknown] })));
-    expect(out).toContain("XYZ · PMCC");
-    expect(out).toContain("XYZ · PMCC? not yet decided");
-    // A decided diagonal is a time spread: no card here, named in the line that opens the positions board.
-    expect(out).not.toContain("XYZ · diagonal");
+    expect(out).toContain("not decided yet");
+    // A decided diagonal is a time spread: no card here, named in the box the evaluation's head opens.
+    const cards = renderToString(
+      <MemoryRouter>
+        <PmccCards a={account(view({ positions: [diagonal, unknown] }), [])} />
+      </MemoryRouter>,
+    );
+    expect(cards.match(/<h2>XYZ<\/h2>/g)?.length).toBe(1);
     expect(notPmccBox([account(view({ positions: [position(), diagonal, unknown] }))])?.title).toBe("1 call time spread is not a PMCC");
     // An undecided candidate is never called a diagonal, on the row or in the card.
     expect(kindOf(unknown)).toEqual({
@@ -601,32 +614,32 @@ describe("the pmcc tab, what needs action", () => {
   it("lists a PMCC with a fired PMCC rule under its own heading first, with an amber chip, the rule, why and the proposed roll", () => {
     const html = page(account(view()));
     const out = text(html);
-    expect(out.indexOf("needs action")).toBeGreaterThanOrEqual(0);
+    expect(out).toContain("What needs a look?");
     // The action is a chip at the card's top right; the rule, why and evidence are in its hover card.
     expect(html).toContain('class="card-warns"');
     expect(html).toContain("chip chip-warn warn-chip-btn");
-    expect(out).toContain("roll or close · width");
+    expect(out).toContain("roll or close, width");
     expect(out).toContain("pmcc.width");
     expect(out).toContain("confidence 65");
     expect(out).toContain("an assignment there loses $262");
     // The roll is drawn as an order chain: BTC the old short, STO the new, at manage's prices.
-    expect(out).toContain("proposed roll");
+    expect(out).toContain("Proposed roll check-roll ok 0.00 a share");
     expect(html).toContain('aria-label="the proposed roll"');
-    expect(out).toContain("BTC 1 2026-11-20 45C @ 0.80");
-    expect(out).toContain("STO 1 2026-12-18 48C @ 0.80");
+    expect(out).toContain("BTC 1 2026-11-20 45C 0.80");
+    expect(out).toContain("STO 1 2026-12-18 48C quoted 0.75 / 0.85 0.80");
     // Roll candidates open from the block, and the rules a PMCC fired do not sit on the page.
     expect(html).not.toContain("pmcc.roll_long");
-    // The one PMCC is under "needs action" and not again under the healthy heading.
-    expect(out).not.toContain("each pmcc");
+    // The one PMCC is there and not again under the healthy heading.
+    expect(out).not.toContain("Is each PMCC healthy?");
   });
 
   it("with nothing fired the PMCC goes under the healthy heading, with no action block and no account tiles", () => {
     const quiet = trade({ fired: [], action: "HOLD", confidence: null, rule: "none" });
-    const html = page(account(view(), [quiet]));
+    const html = page(account(view({ bandsMissing: null }), [quiet]));
     const out = text(html);
     expect(html).not.toContain("warn-chip");
-    expect(out).not.toContain("needs action");
-    expect(out).toContain("each pmcc");
+    expect(out).not.toContain("What needs a look?");
+    expect(out).toContain("Is each PMCC healthy?");
     expect(out).not.toContain("net liq");
   });
 
@@ -655,6 +668,96 @@ describe("the pmcc tab, what needs action", () => {
     expect(text(renderToString(<PmccBody p={position()} trades={[trade()]} tab="rolls" />))).toContain("roll to");
     expect(pmccTabs(position()).map((t) => t.id)).toEqual(["shorts", "rolls", "long", "rules", "recognised"]);
     expect(pmccTabs(position({ rolls: null })).map((t) => t.id)).not.toContain("rolls");
+  });
+
+  it("leads with the server's net, never the open trades' sum, and says when it is unknown", () => {
+    expect(text(page(account(view(), [trade({ pnlNet: 999 })])))).toContain("-$45.30 net Called away at 45");
+    expect(text(page(account(view({ positions: [position({ net: null })] }))))).toContain("— net unknown");
+  });
+
+  it("an undecided PMCC links to its recognition, where its question is answered", () => {
+    const html = page(account(view({ positions: [position({ recognized: null, recognition: "unknown", rolls: null })] }), []));
+    expect(text(html)).toContain("Recognition");
+  });
+
+  it("leaves the thin label off where a cost of several widths would push it into the 0", () => {
+    const p = position();
+    expect(text(renderToString(<WidthLine p={p} />))).toContain("thin at 75%");
+    expect(text(renderToString(<WidthLine p={{ ...p, width: { ...p.width, costShare: 5 } }} />))).not.toContain("thin at 75%");
+  });
+
+  it("says what being called away would lock in, in manage's net figure, never the gross one", () => {
+    expect(assignedWords(position())).toBe("Called away at 45, it would lock in -$265.30 net");
+    const p = position();
+    p.width = { ...p.width, pnlIfAssignedNet: null };
+    expect(assignedWords(p)).toBe("Called away at 45, what it would lock in is not known");
+  });
+
+  it("marks the cost on the width's line, amber on manage's verdict alone", () => {
+    const line = (over: Partial<ManagePmccPosition["width"]>) => {
+      const p = position();
+      p.width = { ...p.width, ...over };
+      return renderToString(<WidthLine p={p} />);
+    };
+    // Over the width by the figures but passed by manage, then under it and failed: the flag decides.
+    expect(line({ costShare: 1.2, passes: true, thin: false })).not.toContain("is-out");
+    expect(line({ costShare: 0.4, passes: false, thin: false })).toContain("pa-line-mark is-out");
+    expect(line({ costShare: 0.8, passes: true, thin: true })).toContain("pa-line-mark is-out");
+    // Past the whole width the line grows to hold the marker, and marks where the width ends.
+    expect(line({ costShare: 1.2 })).toContain("100%");
+    expect(line({ costShare: 0.8 })).not.toContain(">100%<");
+    // No cost to judge: no line.
+    expect(line({ costShare: null })).toBe("");
+  });
+
+  it("chips a width that fails or is thin where no rule fired, so the color is not the only sign", () => {
+    const p = position();
+    const quiet = [trade({ fired: [], action: "HOLD" })];
+    expect(text(page(account(view({ positions: [p] }), quiet)))).toContain("width fails");
+    p.width = { ...p.width, passes: true, thin: true };
+    expect(text(page(account(view({ positions: [p] }), quiet)))).toContain("thin hold");
+  });
+
+  it("reads a leg line's parts, and keeps one it cannot read whole", () => {
+    expect(splitLeg("1 2026-12-18 48C @ 0.80 (quoted 0.75/0.85)")).toEqual({
+      leg: "1 2026-12-18 48C",
+      price: "0.80",
+      quote: "0.75 / 0.85",
+    });
+    expect(splitLeg("1 2026-11-20 45C @ 1.54")).toEqual({ leg: "1 2026-11-20 45C", price: "1.54", quote: null });
+    expect(splitLeg("1 2026-11-20 45C at market")).toEqual({ leg: "1 2026-11-20 45C at market", price: null, quote: null });
+  });
+
+  it("gives each lightbox tab its own address, the first tab the PMCC's alone", () => {
+    expect(pmccBoxId(position(), "shorts")).toBe("XYZ-XYZ 280121C00040000");
+    expect(pmccBoxId(position(), "long")).toBe("XYZ-XYZ 280121C00040000:long");
+    const html = (pm: string) =>
+      text(
+        renderToString(
+          <MemoryRouter initialEntries={[`/live/pmcc?pm=${encodeURIComponent(pm)}`]}>
+            <PmccCards a={account(view())} />
+          </MemoryRouter>,
+        ),
+      );
+    expect(html("")).toContain("Shorts sold › Long and width › Rules › Recognition ›");
+    expect(html("")).toContain("Roll candidates 1 ›");
+  });
+
+  it("leaves an account with nothing to say out of several, and heads the others by name", () => {
+    expect(pmccHasContent(account(view()))).toBe(true);
+    expect(pmccHasContent(account(null))).toBe(true);
+    const none = view({ positions: [], bandsMissing: null });
+    expect(pmccHasContent(account(none))).toBe(false);
+    expect(pmccHasContent(account({ ...none, bandsMissing: "no bands" }))).toBe(false);
+    expect(pmccHasContent(account({ ...none, error: "no history" }))).toBe(true);
+    const named = (on: boolean) =>
+      renderToString(
+        <MemoryRouter>
+          <PmccCards a={account(view())} named={on} />
+        </MemoryRouter>,
+      );
+    expect(named(true)).toContain('class="wh-account"');
+    expect(named(false)).not.toContain('class="wh-account"');
   });
 
   it("reads the long's delta floor from the ruleset, and none when the evaluation embeds none", () => {
@@ -724,7 +827,9 @@ describe("the pmcc tab holds PMCCs; time spreads go to positions", () => {
         </MemoryRouter>,
       );
       expect(html.match(/class="tr-row"/g)?.length).toBe(2);
-      expect(text(html)).toContain("PMCC? not yet decided");
+      // Short enough to fit the row: a figure cut off mid-number reads as another figure.
+      expect(text(html)).toContain("if called: -$265.30");
+      expect(text(html)).toContain("not decided yet");
     } finally {
       void writePref("view.pmcc", "cards");
     }

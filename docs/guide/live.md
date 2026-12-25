@@ -198,15 +198,19 @@ spans entered mid-position; beside the cycle choices, cash-settled names such as
 
 ### pmcc
 
-Each poor man's covered call on the account: which needs action, then a card per position with the
-long leg's state, a width check, the money and the rules that fired. A position counts once its long
+Each poor man's covered call on the account: what needs a look, then a card per position. A card leads
+with its net, every short sold against the long included, and what being called away would lock in. The line under them is the width check: the long's
+net cost as a share of the width between the strikes, green up to the ruleset's thin mark, its marker
+amber once the check is thin or fails. The shorts sold, the long and width, and the rules open from the
+links at its foot. A position counts once its long
 call was bought deep enough (the entry delta in your ruleset, 0.70 by default); one whose entry delta
-is not known yet is listed as `PMCC? not yet decided` until it is. A call calendar or diagonal that is
-not a PMCC is judged as a time spread, not by the PMCC rules, so it is not drawn here: a blue
-`not PMCCs (n)` chip in the header names them and opens the positions tab's `time spreads` filter. A
+is not known yet carries a `not decided yet` chip until it is. A call calendar or diagonal that is
+not a PMCC is judged as a time spread, not by the PMCC rules, so it is not drawn here: the
+`Not PMCCs` link in the header names them and opens the positions tab's `time spreads` filter. A
 PMCC that needs action carries the action as an amber chip at its card's top right; hover or tap it
-for the rule, why and its evidence grade. The two icons switch the PMCCs between cards and
-rows. Above them, a `needs a look` section lists each call diagonal still asked whether it is a PMCC,
+for the rule, why and its evidence grade. The proposed roll sits beside its figures, with its price, its
+legs and what check-roll says of it. The two icons switch the PMCCs between cards and
+rows. `Is it a PMCC?` lists each call diagonal still asked,
 with the evaluation's suggestion and a link to the trade's `intent` tab on positions, where it is
 answered. A PMCC's own card has the same choice in its `recognised` tab, on the `intent` row, while the
 evaluation still asks; once answered the row says what is set and links to change it.

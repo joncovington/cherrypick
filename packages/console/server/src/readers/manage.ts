@@ -448,6 +448,17 @@ function pmccShort(v: unknown): ManagePmccShort {
   };
 }
 
+/** A PMCC's net to date on the given marks: the linked orders' cash and fees, plus what both legs are worth.
+ *  The orders are those manage's called-away figure rests on, so a short sold and closed earlier counts in
+ *  both; a trade's own net misses it, since a short sold after the last one ended starts its own chain. */
+export function pmccNet(p: Record<string, unknown>, longMid: number | null, shortMid: number | null): number | null {
+  const cash = num(p["net_cash"]);
+  const fees = num(p["fees"]);
+  const quantity = num(rec(p["long"])["quantity"]);
+  if (p["reconciled"] !== true || cash === null || fees === null || quantity === null || longMid === null || shortMid === null) return null;
+  return cash + fees + (longMid - shortMid) * 100 * Math.abs(quantity);
+}
+
 function pmccPosition(v: unknown): ManagePmccPosition {
   const p = rec(v);
   const w = rec(p["width"]);
@@ -498,6 +509,7 @@ function pmccPosition(v: unknown): ManagePmccPosition {
     chainSince: str(p["chain_since"]),
     continued: strs(p["continued"]),
     possibleRoll: possibleRollOf(p["possible_roll"]),
+    net: pmccNet(p, num(rec(p["long"])["mid"]), num(rec(p["short"])["mid"])),
     netCash: num(p["net_cash"]),
     fees: num(p["fees"]),
     longCost: num(p["long_cost"]),

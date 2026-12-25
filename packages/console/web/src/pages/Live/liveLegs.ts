@@ -75,8 +75,8 @@ export function liveWheel(a: ManageAccount, live: ManageLivePayload | null): Man
 }
 
 /** A PMCC on live quotes: the spot, the long's and the short's mids, and their intrinsic and
- *  extrinsic as pmcc.py works them (calls). The width check, the roll rules and `tested` stay manage's. */
-export function livePmcc(p: ManagePmccPosition, live: ManageLivePayload): ManagePmccPosition {
+ *  extrinsic as pmcc.py works them (calls). The net is the server's, moved only when it had both legs live. The width check, the roll rules and `tested` stay manage's. */
+export function livePmcc(p: ManagePmccPosition, live: ManageLivePayload, account: string | null): ManagePmccPosition {
   const spotLive = spotOf(live, p.underlying);
   const longMark = markOf(live, p.long.symbol);
   const shortMark = markOf(live, p.short.symbol);
@@ -87,9 +87,11 @@ export function livePmcc(p: ManagePmccPosition, live: ManageLivePayload): Manage
   const lext = lmid !== null && lintr !== null ? lmid - lintr : null;
   const smid = shortMark ?? p.short.mid;
   const sintr = intrinsic(spot, p.short.strike, "C");
+  const net = liveAccountOf(live, account)?.pmccNets?.[`${contractKey(p.long.symbol)}/${contractKey(p.short.symbol)}`];
   return {
     ...p,
     spot,
+    net: net ?? p.net,
     long: { ...p.long, mid: lmid, intrinsic: lintr, extrinsic: lext, extrinsicShare: lext === null || !lmid ? null : lext / lmid },
     short: { ...p.short, mid: smid, intrinsic: sintr, extrinsic: smid !== null && sintr !== null ? smid - sintr : null },
   };
@@ -98,7 +100,7 @@ export function livePmcc(p: ManagePmccPosition, live: ManageLivePayload): Manage
 /** The account's PMCC view on live quotes. */
 export function livePmccs(a: ManageAccount, live: ManageLivePayload | null): ManageAccount {
   if (live === null || a.pmcc === null) return a;
-  return { ...a, pmcc: { ...a.pmcc, positions: a.pmcc.positions.map((p) => livePmcc(p, live)) } };
+  return { ...a, pmcc: { ...a.pmcc, positions: a.pmcc.positions.map((p) => livePmcc(p, live, a.account)) } };
 }
 
 /** The live greeks for one account, where the payload has them. */

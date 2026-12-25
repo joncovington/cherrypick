@@ -5,7 +5,7 @@ import type { ManageLiveAccount, ManageLivePayload, ManageLiveTrade } from "@con
 import type { ConsoleConfig } from "../config.js";
 import { accountName } from "./accountName.js";
 import { num, obj as rec } from "./db.js";
-import { listSessions } from "./manage.js";
+import { listSessions, pmccNet } from "./manage.js";
 import { readEvalDoc } from "./evalDoc.js";
 
 /**
@@ -218,6 +218,19 @@ function liveTrade(t: Rec, fresh: Fresh): ManageLiveTrade {
   };
 }
 
+/** Each PMCC's net on live marks, only where both legs have one: never one live leg beside an old one. */
+function livePmccNets(a: Rec, fresh: Fresh): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const raw of arr(rec(a["pmcc"])["positions"])) {
+    const p = rec(raw);
+    const long = String(rec(p["long"])["symbol"] ?? "");
+    const short = String(rec(p["short"])["symbol"] ?? "");
+    const net = pmccNet(p, fresh.mids.get(occToStreamer(long)) ?? null, fresh.mids.get(occToStreamer(short)) ?? null);
+    if (net !== null) out[`${contractKey(long)}/${contractKey(short)}`] = net;
+  }
+  return out;
+}
+
 function liveAccount(a: Rec, fresh: Fresh): ManageLiveAccount {
   const p = rec(a["portfolio"]);
   const bench = typeof p["benchmark"] === "string" ? p["benchmark"] : null;
@@ -271,6 +284,7 @@ function liveAccount(a: Rec, fresh: Fresh): ManageLiveAccount {
     dayPl: total > 0 ? dayPl : null,
     netLiqEstimate: total > 0 && moved !== null && netLiq !== null ? netLiq + moved : null,
     legsLeftOut: leftOut,
+    pmccNets: livePmccNets(a, fresh),
   };
 }
 
