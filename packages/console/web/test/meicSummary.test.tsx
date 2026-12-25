@@ -5,25 +5,21 @@ import { NAV_DECL } from "../src/lightbox/navGroups";
 import type { MeicSummarySlice } from "@console/shared";
 
 /**
- * The trade-summary slide reads `useMeicSummary` — the one-read endpoint (readers/meic.ts, "The
- * summary slide's one read"). The tests mock that hook (the chartPage pattern: no jsdom here, so
- * renderToString over a mocked query hook) and pin what the CONTRACT promises:
+ * The today tab reads `useMeicSummary`, the one-read endpoint (readers/meic.ts, "The summary slide's one
+ * read"). The tests mock that hook and render to a string, and pin what the page promises:
  *
- *   - the payload's own figures survive to the DOM verbatim (a styling pass must not move a
- *     number, and the slide must not re-derive money the reader already computed);
- *   - a card whose slice is empty says "no rows in this window" — never a zero, which would read
- *     as "traded and broke even";
- *   - the prototype badge is GONE: the fixture phase is over, and a badge claiming fixture data
- *     over real figures would be its own lie. Shown to fail during the wiring when the badge was
- *     still rendered above real numbers.
+ *   - the payload's own figures reach the page verbatim, and the money column adds up;
+ *   - a figure the ledger cannot give reads n/r, never zero;
+ *   - the head card holds every control in every state, an error and an empty window included.
  */
 
 const { useMeicSummaryMock } = vi.hoisted(() => ({ useMeicSummaryMock: vi.fn() }));
-vi.mock("../src/lib/api", () => ({
+vi.mock("../src/lib/api", async (original) => ({
+  ...(await original<typeof import("../src/lib/api")>()),
   useMeicSummary: useMeicSummaryMock,
 }));
 
-const { MeicSummary, openSuffix, weekdayShort } = await import("../src/pages/Meic/SummarySlide");
+const { MeicSummary, openSuffix, columnShort, dayLabel, leadingArms, windowWords } = await import("../src/pages/Meic/SummarySlide");
 const { etToday } = await import("../src/components/table/DateRange");
 
 const html = (node: React.ReactElement) =>
@@ -42,9 +38,14 @@ function render(url: string, node: React.ReactElement): string {
 
 const PROPS = {
   mode: "paper" as const,
+  onMode: () => {},
   day: null,
+  onDay: () => {},
+  sessions: ["2026-10-09", "2026-10-08", "2026-10-07"],
+  session: "2026-10-09",
   onDayStep: () => {},
-  canStepDay: true,
+  pickers: <span>the pickers</span>,
+  integrity: <p>the breaks</p>,
 };
 
 function slice(over: Partial<MeicSummarySlice> = {}): MeicSummarySlice {
@@ -60,7 +61,7 @@ function slice(over: Partial<MeicSummarySlice> = {}): MeicSummarySlice {
       settlement: 24,
       slippage: 0,
       net: 1401.88,
-      credit: 1938.75,
+      credit: 2278.75,
       winPct: 80,
       wins: 8,
       daysWon: 1,
@@ -74,9 +75,10 @@ function slice(over: Partial<MeicSummarySlice> = {}): MeicSummarySlice {
     captureRawPct: 72.3,
     returnOnRisk: { capitalAtRisk: 7561.25, rorPct: 18.5, rorRawPct: 18.5404, coverage: "10/10" },
     legs: [
-      { side: "put", credit: 1200, expired: 9, stopped: 1, settled: 0, other: 0, stopCost: 150 },
-      { side: "call", credit: 738.75, expired: 10, stopped: 0, settled: 0, other: 0, stopCost: 0 },
+      { side: "put", credit: 1200, expired: 9, stopped: 1, settled: 0, other: 0, stopCost: 150, settleCost: 0, paidBack: 150 },
+      { side: "call", credit: 1078.75, expired: 9, stopped: 0, settled: 1, other: 0, stopCost: 0, settleCost: 190, paidBack: 190 },
     ],
+    exits: { premium: 2278.75, stops: 150, settled: 190, early: 0, earlyTrades: 0 },
     pairs: { trades: 10, clean: 9, cleanPct: 90, doubleStopPct: 0, breakevenBarPct: 26.5 },
     entryTime: [
       { hour: "9", label: "09:00-10:00", offSession: false, net: 900, count: 6, avg: 150, winPct: 83.3 },
@@ -103,479 +105,416 @@ function slice(over: Partial<MeicSummarySlice> = {}): MeicSummarySlice {
     ],
     wing: [{ bucket: "50-wide", trades: 10, winPct: 80, avgNet: 140.2 }],
     weekday: [{ bucket: "Fri", trades: 10, winPct: 80, avgNet: 140.2 }],
-    entries: {
-      rows: [
-        { time: "15:26", arm: "bp-1000", symbol: "SPX", credit: 515, structure: "expired OTM", net: 202, provisional: false },
-        { time: "09:46", arm: "control", symbol: "SPX", credit: 505, structure: "stopped/closed", net: -158, provisional: false },
-      ],
-      total: 10,
-      pages: 1,
-      page: 1,
-    },
     ...over,
   };
 }
 
+/** The hook's answer: a payload, or none in one of its states. */
+const answer = (data: MeicSummarySlice | null | undefined, over = {}) =>
+  useMeicSummaryMock.mockReturnValue({ data, isLoading: false, isError: false, error: null, ...over });
+
 beforeEach(() => {
   useMeicSummaryMock.mockReset();
-  useMeicSummaryMock.mockReturnValue({ data: slice(), isLoading: false, isError: false, error: null });
+  answer(slice());
 });
 
-describe("MeicSummary (trade summary, the one-read slide)", () => {
-  it("renders the payload's figures verbatim — no re-derivation", () => {
-    const page = render("/", <MeicSummary {...PROPS} />);
-    const words = text(page);
-    // The strip: five tiles, each figure once.
-    expect(words).toContain("closed net+$1,401.88");
-    expect(words).toContain("10 condors · after every cost");
-    expect(words).toContain("opennone");
-    expect(words).toContain("net per condor+$140.19");
-    expect(words).toContain("95% +$61.50 to +$218.88");
-    expect(words).toContain("won8 of 10");
-    expect(words).toContain("80% of condors · 1 of 1 session");
-    expect(words).toContain("filled10 of 772");
-    expect(words).toContain("762 evaluations refused");
-    // The cost line adds up to the net; slippage is already inside the fills.
-    expect(words).toContain("gross +$1,938.75 − fees $512.87 − settlement $24.00 = net +$1,401.88");
-    expect(words).toContain("slippage $0.00, already in the fills");
-    // The statistics line: the old gauges' figures, unclamped, each with its denominator.
-    expect(words).toContain("premium capture 72.3%");
-    expect(words).toContain("return on risk 18.5% of $7,561.25 at risk (10/10 settled rows)");
-    expect(words).toContain("fee drag 26.5%");
-    expect(words).toContain("open risk $0.00");
-    // The old net card and gauges are gone: no figure appears twice.
-    expect(words).not.toContain("net p&l");
-    expect(words).not.toContain("kept after fees");
-    expect(words.split("+$1,938.75").length - 1).toBe(1); // gross once, in the cost line
-    expect(words.split("+$1,401.88").length - 1).toBe(2); // net twice: its tile and the cost line's total
-    expect(page).toContain("credit +$1,200.00"); // put wing's credit sold
-    expect(page).toContain("avg +$150.00/trade"); // per-trade bars, not totals
-    expect(page).toContain("6"); // the evidence strip's own count, beside its bar
-    expect(words).toContain("Below it, in gray: how many condors were entered, with the count under each bar"); // the grey bars say what they are
-    expect(page).toContain("clean 90.0%");
-    expect(page).toContain("double-stop 0.0%");
-    expect(page).toContain("fee bar 26.5% of credit");
+const page = (props = {}, url = "/") => render(url, <MeicSummary {...PROPS} {...props} />);
+const words = (props = {}, url = "/") => text(page(props, url));
+/** One card's words, by its title: from its heading to the next card's. */
+function card(title: string, props = {}, url = "/"): string {
+  const parts = page(props, url).split("<h2>");
+  const found = parts.find((p) => p.startsWith(`${title}</h2>`));
+  if (found === undefined) throw new Error(`no card ${title}`);
+  return text(found);
+}
+
+describe("the head card", () => {
+  it("holds the ledger, the range, the session, the pickers and the caveats", () => {
+    const html = page();
+    expect(html).toMatch(/aria-pressed="true"[^>]*>Paper</);
+    expect(html).toMatch(/aria-pressed="false"[^>]*>Live</);
+    for (const r of ["day", "week", "month", "year", "all"]) expect(html).toContain(`>${r}</button>`);
+    expect(text(html)).toContain("the pickers");
+    expect(text(html)).toContain("no tested edge");
+    expect(text(html)).toContain("measurement integrity");
+    expect(text(html)).not.toContain("the breaks"); // shut until asked for
   });
 
-  it("open rows on a past day read 'still open'; 'settling at the close' only while that close is ahead", () => {
-    const openHero = { ...slice().hero, openTrades: 2 };
-    useMeicSummaryMock.mockReturnValue({ data: slice({ hero: openHero }), isLoading: false, isError: false, error: null });
-    const past = text(render("/", <MeicSummary {...PROPS} />)); // the fixture's window is 2026-10-09
-    expect(past).toContain("2 still open");
-    expect(past).not.toContain("settling at the close");
-    const today = etToday();
-    useMeicSummaryMock.mockReturnValue({
-      data: slice({ hero: openHero, window: { from: today, to: today, label: "day" } }),
-      isLoading: false,
-      isError: false,
-      error: null,
+  it("offers the sessions, the latest first and once", () => {
+    const options = [...page().matchAll(/<option value="([^"]*)"[^>]*>([^<]*)</g)].map((m) => [m[1], m[2]]);
+    expect(options).toEqual([
+      ["", dayLabel("2026-10-09")],
+      ["2026-10-08", dayLabel("2026-10-08")],
+      ["2026-10-07", dayLabel("2026-10-07")],
+    ]);
+  });
+
+  it("says when the latest session is not today, and not when a session was picked", () => {
+    expect(words()).toContain("Nothing traded today");
+    expect(words({ day: "2026-10-09" })).not.toContain("Nothing traded today");
+  });
+
+  it("names a wider window in words and steps no day in it", () => {
+    answer(slice({ window: { from: "2026-10-05", to: "2026-10-11", label: "week of 2026-10-05" } }));
+    const html = page({}, "/?range=week");
+    expect(text(html)).toContain(windowWords("week of 2026-10-05"));
+    expect(html).not.toContain('aria-label="previous day"');
+    expect(windowWords("week of 2026-10-05")).toMatch(/^Week of Oct 5/);
+    expect(windowWords("all time")).toBe("All time");
+  });
+
+  it("gives a day its year only when it is not this one", () => {
+    expect(dayLabel("2026-10-09", "2026-12-25")).toBe("Fri, Oct 9");
+    expect(dayLabel("2026-10-09", "2027-01-04")).toBe("Fri, Oct 9, 2026");
+  });
+
+  it("cannot step with no sessions to step through", () => {
+    expect(page({ sessions: [], session: null })).toMatch(/aria-label="previous day" disabled=""/);
+  });
+
+  it("stands in every state, so a window that reads nothing can be left", () => {
+    answer(undefined, { isError: true, error: new Error("HTTP 503") });
+    expect(words()).toContain("the summary read failed: HTTP 503");
+    expect(words()).toContain("the pickers");
+    expect(words()).not.toContain("no rows in this window");
+    answer(null);
+    expect(words()).toContain("no rows in this window");
+    expect(words()).toContain("the pickers");
+    expect(words()).not.toContain("Net and costs");
+    answer(undefined, { isLoading: true });
+    expect(words()).toContain("reading the ledger");
+    expect(words()).not.toContain("no rows in this window");
+  });
+});
+
+describe("the read", () => {
+  it("takes the page's mode, scope and day, and the range off the URL", () => {
+    page({ mode: "live", day: "2026-10-08", scope: { profile: "pm-200", symbol: "SPX", era: "advisor" } }, "/?range=week");
+    expect(useMeicSummaryMock.mock.calls[0]![0]).toEqual({
+      mode: "live",
+      symbol: "SPX",
+      profile: "pm-200",
+      era: "advisor",
+      day: "2026-10-08",
+      range: "week",
     });
-    const live = text(render("/", <MeicSummary {...PROPS} />));
-    expect(live).toContain("2 open, settling at the close");
+  });
+
+  it("falls through to the day on a range it does not know", () => {
+    page({}, "/?range=fortnight");
+    expect(useMeicSummaryMock.mock.calls[0]![0].range).toBe("day");
+  });
+});
+
+describe("net and costs", () => {
+  /** The money column, label then figure, as the page prints it. */
+  const column = () => [...page().matchAll(/<div[^>]*><dt>([^<]*)<\/dt><dd>(.*?)<\/dd><\/div>/g)].map((m) => [m[1]!, text(m[2]!)] as const);
+  const figure = (label: string) => column().find(([k]) => k === label)?.[1];
+  const cents = (v: string) => Math.round(Number(v.replace(/[$,+]/g, "")) * 100);
+
+  it("walks from premium sold to the net, and the rows add up", () => {
+    const c = column();
+    const at = (label: string) => c.findIndex(([k]) => k === label);
+    const order = ["Premium sold", "Stopped legs bought back", "Settled in the money", "Gross", "Fees", "Settlement fees", "Net"];
+    expect(order.map(at)).toEqual([...order.map(at)].sort((a, b) => a - b));
+    expect(figure("Settled in the money")).toBe("-$190.00");
+    const sum = (...labels: string[]) => labels.reduce((n, l) => n + cents(figure(l)!), 0);
+    expect(sum("Premium sold", "Stopped legs bought back", "Settled in the money")).toBe(cents(figure("Gross")!));
+    expect(sum("Gross", "Fees", "Settlement fees")).toBe(cents(figure("Net")!));
+  });
+
+  it("gives closing early its own line only when a condor was", () => {
+    expect(figure("Closed early")).toBeUndefined();
+    answer(slice({ exits: { premium: 2278.75, stops: 150, settled: 130, early: 60, earlyTrades: 1 } }));
+    expect(figure("Closed early")).toBe("-$60.00");
+  });
+
+  it("states the interval, the wins and the rates, unclamped", () => {
+    const c = card("Net and costs");
+    expect(c).toContain("+$1,401.88 net");
+    expect(c).toContain("8 of 10 condors won, after every cost");
+    expect(page()).toContain('aria-label="net per condor +$140.19, 95% interval +$61.50 to +$218.88"');
+    expect(figure("Return on risk")).toBe("18.5%");
+    expect(figure("Premium kept")).toBe("72.3%");
+    expect(figure("Fees of premium")).toBe("22.5%");
+    expect(figure("Still open")).toBe("none");
+    expect(c).toContain("slippage $0.00, in the fills");
+  });
+
+  it("counts the sessions up over a window of several", () => {
+    answer(slice({ hero: { ...slice().hero, sessions: 3, daysWon: 1 } }));
+    expect(card("Net and costs")).toContain("1 of 3 sessions up");
+  });
+
+  it("a net over condors whose fees were never recorded is n/r, never gross less $0", () => {
+    answer(
+      slice({
+        hero: { ...slice().hero, net: null, winPct: null, feesMissing: 2, shape: undefined },
+        captureRawPct: null,
+        returnOnRisk: { capitalAtRisk: 7561.25, rorPct: null, rorRawPct: null, coverage: "10/10" },
+      }),
+    );
+    expect(card("Net and costs")).toContain("fees not recorded on 2 of 10 condors");
+    for (const label of ["Fees", "Settlement fees", "Net", "Return on risk", "Premium kept", "Fees of premium"]) {
+      expect([label, figure(label)]).toEqual([label, "n/r"]);
+    }
+    expect(figure("Gross")).toBe("+$1,938.75");
+  });
+
+  it("says where settlement fees are when their split was never recorded", () => {
+    answer(slice({ hero: { ...slice().hero, settlement: null } }));
+    expect(figure("Settlement fees")).toBe("n/r");
+    expect(figure("Fees, settlement included")).toBe("-$512.87");
+  });
+
+  it("marks what is held while its close is ahead", () => {
+    const today = etToday();
+    const mark = { value: -310.5, at: "2026-10-09T17:05:00.000Z", unmarked: 0, basis: "" };
+    answer(
+      slice({
+        hero: { ...slice().hero, openTrades: 2, openRisk: 820, openMark: mark },
+        window: { from: today, to: today, label: "day" },
+      }),
+    );
+    expect(card("Net and costs")).toContain("2 open, settling at the close");
+    expect(card("Net and costs")).toContain("marked 13:05");
+    expect(figure("Open, marked")).toBe("-$310.50");
+    expect(figure("Marked net")).toBe("+$1,091.38");
+  });
+
+  it("reads n/r with a held condor it could not mark, and shows the risk of one it does not mark", () => {
+    answer(slice({ hero: { ...slice().hero, openTrades: 3, openMark: { value: null, at: null, unmarked: 1, basis: "" } } }));
+    expect(card("Net and costs")).toContain("1 of 3 condors held could not be marked");
+    expect(figure("Marked net")).toBe("n/r");
+    answer(slice({ hero: { ...slice().hero, openTrades: 2, openRisk: 820, openMark: null } }));
+    expect(figure("Open risk")).toBe("$820.00");
+    expect(figure("Marked net")).toBeUndefined();
+    expect(card("Net and costs")).toContain("2 still open"); // the fixture's session is past
     expect(openSuffix(1, "2026-10-09", "2026-10-10")).toBe("1 still open");
     expect(openSuffix(1, "2026-10-10", "2026-10-10")).toBe("1 open, settling at the close");
   });
 
-  it("a window with no usable capital says so — never a zero-gauge reading as 'broke even'", () => {
-    useMeicSummaryMock.mockReturnValue({
-      data: slice({ returnOnRisk: { capitalAtRisk: null, rorPct: null, rorRawPct: null, coverage: null } }),
-      isLoading: false,
-      isError: false,
-      error: null,
-    });
-    const words = text(render("/", <MeicSummary {...PROPS} />));
-    expect(words).toContain("return on risk n/r: no capital at risk recorded");
+  it("links to the trades, positions and attempts behind it, with their counts", () => {
+    const html = page();
+    for (const to of ["/meic/history", "/meic/positions", "/meic/attempts"]) expect(html).toContain(`href="${to}"`);
+    expect(card("Net and costs")).toContain("Closed trades 10");
+    expect(card("Net and costs")).toContain("Every attempt 772");
+  });
+});
+
+describe("a window with nothing closed", () => {
+  const none = {
+    ...slice().hero,
+    trades: 0,
+    sessions: 0,
+    gross: 0,
+    fees: 0,
+    settlement: 0,
+    net: 0,
+    credit: 0,
+    wins: 0,
+    winPct: null,
+    shape: undefined,
+  };
+  const today = etToday();
+
+  it("says so and keeps only the refusals, waiting while a close is ahead", () => {
+    answer(slice({ hero: none, window: { from: today, to: today, label: "day" } }));
+    const w = words({ scope: { profile: "pm-200" } });
+    expect(w).toContain("No closes");
+    expect(w).toContain("The figures fill in when pm-200 settles a condor.");
+    expect(w).not.toContain("Premium sold"); // no column over nothing: "net $0.00" would read as broke even
+    for (const c of ["By arm", "By entry time", "Leg outcomes"]) expect(w).not.toContain(c);
+    expect(card("Entries refused")).toContain("10 of 772 evaluations filled");
   });
 
-  it("labels the window the reader states — the day's session by name, wider ranges verbatim", () => {
-    const page = render("/", <MeicSummary {...PROPS} />);
-    expect(page).toContain("Friday, October 9, 2026"); // 2026-10-09, the day window
-    useMeicSummaryMock.mockReturnValue({
-      data: slice({ window: { from: "2026-10-05", to: null, label: "week of 2026-10-05" } }),
-      isLoading: false,
-      isError: false,
-      error: null,
-    });
-    const week = render("/", <MeicSummary {...PROPS} />);
-    expect(week).toContain("week of 2026-10-05");
+  it("does not wait on a window that is over", () => {
+    answer(slice({ hero: none }));
+    expect(words()).toContain("Nothing closed in this window.");
+    expect(words()).not.toContain("fill in when");
   });
 
-  it("keeps the refusal ledger honest: payload order, dominant detail, neutral bars", () => {
-    const page = text(render("/", <MeicSummary {...PROPS} />));
-    expect(page).toContain("10 filled of 772 evaluated");
-    expect(page).toContain("762 refused");
-    expect(page).toContain("outside_entry_window"); // dominant detail carried, not re-derived
-    expect(page).toContain("at refusal: GEX− 61% of refusals · median IV rank 0.38 · session quality normal");
+  it("keeps every card while condors are held", () => {
+    answer(slice({ hero: { ...none, openTrades: 2, openRisk: 820 } }));
+    for (const c of ["By arm", "By entry time", "Leg outcomes"]) expect(words()).toContain(c);
   });
 
-  it("by arm carries identity and the dominant refusal; net is the reader's own", () => {
-    const page = render("/", <MeicSummary {...PROPS} />);
-    expect(page).toContain("+$1,231.27");
-    expect(page).toContain("+$170.61");
-    expect(page).toContain("window blocked");
-    // The comparison card states that it does not narrow.
-    expect(page).toContain("the comparison card does not narrow");
+  it("keeps the by-arm card when only the set-apart arms traded", () => {
+    answer(slice({ hero: none, setApart: [{ group: "control", arms: 1, trades: 9, net: 1231.27 }] }));
+    expect(card("By arm")).toContain("control +$1,231.27 on 9 trades");
+  });
+});
+
+describe("by arm", () => {
+  const row = (arm: string, net: number | null, symbol = "SPX") => ({
+    arm,
+    symbol,
+    evaluated: 386,
+    filled: 9,
+    refused: 377,
+    dominant: "window_blocked",
+    net,
   });
 
-  it("by arm sorts by its identity, counts and net; the refusal label stays plain", () => {
-    const page = render("/", <MeicSummary {...PROPS} />);
-    const sortable = [...page.matchAll(/<button type="button" class="th-sort">([^<]*)/g)].map((m) => m[1]);
-    expect(sortable).toEqual(expect.arrayContaining(["arm", "sym", "eval", "filled", "net"]));
-    expect(sortable).not.toContain("dominant refusal");
+  it("names each arm, its fills, its main refusal and its net, with the set-apart ones last and barless", () => {
+    const c = card("By arm");
+    expect(c.indexOf("bp-1000")).toBeLessThan(c.indexOf("control"));
+    expect(c).toContain("1 of 386gate");
+    expect(c).toContain("+$170.61");
+    expect(c).toContain("+$1,231.27");
+    expect(page()).toContain('href="/meic/arm/bp-1000"');
+    const control = page().match(/<tr class="is-apart">.*?<\/tr>/s)![0];
+    expect(control).toContain("set apart");
+    expect(control).not.toContain("mt-zero");
   });
 
-  it("a missing payload says so for the whole slide — never a wall of zeros", () => {
-    useMeicSummaryMock.mockReturnValue({ data: null, isLoading: false, isError: false, error: null });
-    const page = render("/", <MeicSummary {...PROPS} />);
-    expect(page).toContain("no rows in this window");
-    expect(page).not.toContain("+$");
-    expect(page).not.toContain("closed net");
+  it("reads n/r where one of an arm's condors has no fees recorded", () => {
+    answer(
+      slice({ arms: [row("bp-1000", 170.61), row("control", null)], setApart: [{ group: "control", arms: 1, trades: 9, net: null }] }),
+    );
+    expect(page().match(/<tr class="is-apart">.*?<\/tr>/s)![0]).toMatch(/mt-arm-net"><span class="muted">n\/r</);
+    expect(card("By arm")).toContain("control n/r on 9 trades");
   });
 
-  it("an error page reads as a failure, not as an empty window", () => {
-    useMeicSummaryMock.mockReturnValue({ data: undefined, isLoading: false, isError: true, error: new Error("HTTP 503") });
-    const page = render("/", <MeicSummary {...PROPS} />);
-    expect(page).toContain("the summary read failed");
-    expect(page).toContain("HTTP 503");
-    expect(page).not.toContain("no rows in this window");
+  it("names the symbol only when there is more than one", () => {
+    expect(card("By arm")).not.toContain("SPX");
+    answer(slice({ arms: [row("bp-1000", 170.61), row("bp-1000", 12, "XSP")] }));
+    expect(card("By arm")).toContain("XSP");
   });
 
-  it("the range selection reaches the query, and the slide keeps the day contract", () => {
-    // Render once and inspect the query args the hook received.
-    render("/", <MeicSummary {...PROPS} />);
-    const arg = useMeicSummaryMock.mock.calls[0][0];
-    expect(arg.range).toBe("day");
-    expect(arg.mode).toBe("paper");
-    expect(arg.day).toBeNull();
-    expect(arg.symbol).toBeNull();
-    expect(arg.profile).toBeNull();
+  it("cuts a long list by the size of the net, so a cut cannot hide the losses", () => {
+    const rows = [...[500, 40, 30, 20, 10, 5, 4, 3, 2].map((n, i) => row(`a${i}`, n)), row("big-loss", -9000), row("control", 7)];
+    const kept = leadingArms(rows).map((a) => a.arm);
+    expect(kept).toHaveLength(8);
+    expect(kept.slice(-2)).toEqual(["big-loss", "control"]);
+    expect(leadingArms(rows.slice(0, 8))).toHaveLength(8);
+    answer(slice({ arms: rows }));
+    expect(card("By arm")).toContain("3 more rows");
+  });
+});
+
+describe("by entry time", () => {
+  it("draws net per condor by hour, with the count and the total one press away", () => {
+    const c = card("By entry time");
+    expect(c).toContain("+$150.00");
+    expect(c).toContain("09:006 condors");
+    expect(page()).toContain('title="09:00-10:00 · +$150.00 a condor, +$900.00 in total, 83% won · 6 condors"');
   });
 
-  it("the range rides the URL — ?range=week selects the week segment and reaches the query", () => {
-    const page = render("/?range=week", <MeicSummary {...PROPS} />);
-    expect(page).toContain('aria-selected="false" class="">day</button>'); // day off
-    expect(page).toContain('aria-selected="true" class="ts-seg-on">week</button>'); // week on
-    const arg = useMeicSummaryMock.mock.calls[0][0];
-    expect(arg.range).toBe("week");
-  });
-
-  it("an unrecognised range falls through to the day, like the header's day select", () => {
-    render("/?range=fortnight", <MeicSummary {...PROPS} />);
-    const arg = useMeicSummaryMock.mock.calls[0][0];
-    expect(arg.range).toBe("day");
-  });
-
-  it("a condor without recorded fees reads n/r in its entries row and its entry-hour bar (#1829)", () => {
+  it("a condor without recorded fees reads n/r and draws no bar (#1829)", () => {
     const base = slice();
-    const feeless = {
-      ...base,
-      entryTime: [{ ...base.entryTime[0]!, net: null, avg: null, winPct: null }, base.entryTime[1]!],
-      entries: { ...base.entries, rows: [{ ...base.entries.rows[0]!, net: null }, base.entries.rows[1]!] },
-    };
-    useMeicSummaryMock.mockReturnValueOnce({ data: feeless, isLoading: false, isError: false, error: null });
-    const page = render("/", <MeicSummary {...PROPS} />);
-    expect(page).toMatch(/<span class="ts-muted" title="fees not recorded">n\/r<\/span>/);
-    expect(page).toContain('title="09:00-10:00 · n/r: fees not recorded on a condor here · 6 entries"');
-    expect(page).toMatch(/<div class="ts-time-area"><span class="ts-muted">n\/r<\/span><\/div>/);
-    // The hour with fees keeps its figures.
-    expect(page).toContain("total +$501.88");
+    answer(slice({ entryTime: [{ ...base.entryTime[0]!, net: null, avg: null, winPct: null }, base.entryTime[1]!] }));
+    expect(page()).toContain('title="09:00-10:00 · n/r: fees not recorded on a condor here · 6 condors"');
+    expect(page()).toMatch(/<div class="mt-col-up"><span class="mt-col-v muted">n\/r<\/span><\/div>/);
+    expect(card("By entry time")).toContain("+$125.47");
   });
 
-  it("a weekday with a condor without recorded fees reads n/r and draws no bar (#1829)", () => {
-    const week = slice({
-      window: { from: "2026-10-05", to: "2026-10-09", label: "week of 2026-10-05" },
-      weekday: [
-        { bucket: "Thu", trades: 0, winPct: null, avgNet: null },
-        { bucket: "Fri", trades: 10, winPct: null, avgNet: null },
-      ],
-    });
-    useMeicSummaryMock.mockReturnValueOnce({ data: week, isLoading: false, isError: false, error: null });
-    const page = render("/", <MeicSummary {...PROPS} />);
-    expect(page).toContain('title="Fri · n/r: fees not recorded on a condor here · 10 trades · nothing settled"');
-    expect(page).toMatch(/<div class="ts-wday-axis" style="height:90px"><\/div><div class="ts-wday-label"><span class="ts-wday-day">Fri/);
-    expect(page).toContain('<div class="ts-wday-sub">n/r</div>');
-    // A day that did not trade is no figure to miss: $0.
-    expect(page).toMatch(/Thu[\s\S]*?<div class="ts-wday-sub">\+\$0\.00<\/div>/);
-  });
-
-  it("a weekday figure of $1,000 or more carries its short form for a phone, a smaller one only itself (#1839)", () => {
-    expect(weekdayShort(1234.56)).toBe("+$1,235");
-    expect(weekdayShort(-1000)).toBe("-$1,000");
-    expect(weekdayShort(-999.99)).toBeNull();
-    // Whole dollars up to $100,000, so a figure near it never rounds to a misleading "$100.0K".
-    expect(weekdayShort(99_960)).toBe("+$99,960");
-    expect(weekdayShort(-123_456.78)).toBe("-$123K");
-    const week = slice({
-      window: { from: "2026-10-05", to: "2026-10-09", label: "week of 2026-10-05" },
-      weekday: [
-        { bucket: "Thu", trades: 4, winPct: 50, avgNet: -1234.56 },
-        { bucket: "Fri", trades: 10, winPct: 80, avgNet: 140.2 },
-      ],
-    });
-    useMeicSummaryMock.mockReturnValueOnce({ data: week, isLoading: false, isError: false, error: null });
-    const page = render("/", <MeicSummary {...PROPS} />);
-    expect(page).toContain(
-      '<div class="ts-wday-sub"><span class="ts-wday-full">-$1,234.56</span><span class="ts-wday-short">-$1,235</span></div>',
-    );
-    expect(page).toContain('<div class="ts-wday-sub">+$140.20</div>');
-    // The columns sit in the container the narrow-card layout is keyed to (`meicWeekdayPhone.test.ts`).
-    expect(page).toContain('<div class="ts-week-box"><div class="ts-week">');
-  });
-
-  it("the entries page rides the URL — ?page=2 reaches the query and the pager renders", () => {
-    render("/?page=2", <MeicSummary {...PROPS} />);
-    const arg = useMeicSummaryMock.mock.calls[0][0];
-    expect(arg.page).toBe(2);
-    const withPages = { ...slice(), entries: { ...slice().entries, pages: 3, page: 2 } };
-    useMeicSummaryMock.mockReturnValueOnce({ data: withPages, isLoading: false, isError: false, error: null });
-    const page = render("/?page=2", <MeicSummary {...PROPS} />);
-    expect(page).toContain("page 2 of 3");
-    expect(page).toContain('aria-label="previous page"');
-    expect(page).toContain('aria-label="next page"');
-    // The clamp: ?page=9 comes back as the reader's clamped page 3 of 3, next arrow off
-    // (React omits disabled when false).
-    const clamped = { ...slice(), entries: { ...slice().entries, pages: 3, page: 3 } };
-    useMeicSummaryMock.mockReturnValueOnce({ data: clamped, isLoading: false, isError: false, error: null });
-    const last = render("/?page=9", <MeicSummary {...PROPS} />);
-    expect(last).toContain("page 3 of 3");
-    expect(last).toContain('aria-label="next page" disabled=""');
-  });
-
-  it("a page that is not a positive integer falls through to the first", () => {
-    render("/?page=0", <MeicSummary {...PROPS} />);
-    expect(useMeicSummaryMock.mock.calls[0][0].page).toBe(1);
-    render("/?page=-2", <MeicSummary {...PROPS} />);
-    expect(useMeicSummaryMock.mock.calls[1][0].page).toBe(1);
-    render("/?page=spam", <MeicSummary {...PROPS} />);
-    expect(useMeicSummaryMock.mock.calls[2][0].page).toBe(1);
-  });
-
-  it("one page means no pager at all", () => {
-    const page = render("/", <MeicSummary {...PROPS} />);
-    expect(page).not.toContain("ts-pager");
-  });
-
-  it("the prototype badge is gone — real figures must not carry it", () => {
-    const page = render("/", <MeicSummary {...PROPS} />);
-    expect(page).not.toContain("fixture");
-    expect(page).not.toContain("prototype");
-  });
-
-  it("a net over condors whose fees were never recorded is n/r, never gross less $0", () => {
-    useMeicSummaryMock.mockReturnValue({
-      // As the reader returns it: the net and every rate read over it are null.
-      data: slice({
-        hero: { ...slice().hero, net: null, winPct: null, feesMissing: 2 },
-        capturePct: null,
-        captureRawPct: null,
-        returnOnRisk: { capitalAtRisk: 7561.25, rorPct: null, rorRawPct: null, coverage: "10/10" },
-      }),
-      isLoading: false,
-      isError: false,
-      error: null,
-    });
-    const words = text(render("/", <MeicSummary {...PROPS} />));
-    expect(words).toContain("closed netn/r");
-    expect(words).toContain("fees not recorded on 2 of 10 condors");
-    expect(words).toContain("= net n/r");
-    expect(words).not.toContain("+$1,401.88");
-    expect(words).toContain("wonn/r"); // the win count reads those fees as $0 too
-    expect(words).toContain("fee drag n/r"); // the recorded fees alone understate it
-    expect(words).toContain("− fees n/r"); // a partial fee sum is never shown as the total
-    expect(words).toContain("return on risk n/r: fees not recorded on every condor");
-  });
-
-  it("an arm row or set-apart line over condors whose fees were never recorded reads n/r, as the hero does", () => {
-    useMeicSummaryMock.mockReturnValue({
-      data: slice({
-        arms: [
-          { arm: "control", symbol: "SPX", evaluated: 386, filled: 9, refused: 377, dominant: "window_blocked", net: null },
-          { arm: "bp-1000", symbol: "SPX", evaluated: 386, filled: 1, refused: 385, dominant: "gate_blocked", net: 170.61 },
+  it("draws a loss under the line, as far as it lost on the gains' own scale", () => {
+    const base = slice().entryTime[0]!;
+    answer(
+      slice({
+        entryTime: [
+          { ...base, avg: 100 },
+          { ...base, hour: "10", avg: -50 },
         ],
-        setApart: [{ group: "control", arms: 1, trades: 9, net: null }],
       }),
-      isLoading: false,
-      isError: false,
-      error: null,
-    });
-    const words = text(render("/", <MeicSummary {...PROPS} />));
-    expect(words).toContain("control n/r on 9 trades");
-    expect(words).toContain("+$170.61");
-    expect(words).toContain("n/r: fees not recorded on one of that row's condors");
-    const page = render("/", <MeicSummary {...PROPS} />);
-    // The control row's own net cell.
-    expect(page).toMatch(
-      /<td>control<span class="ts-muted"> · set apart<\/span><\/td>(?:(?!<\/tr>).)*<td class="num"><span class="ts-muted">n\/r<\/span><\/td><\/tr>/s,
     );
+    const [up, down] = [
+      /mt-col-up">(?:(?!<\/div>).)*height:(\d+)px/.exec(page())![1],
+      /mt-col-down"><i style="height:(\d+)px/.exec(page())![1],
+    ];
+    expect(Number(up) / Number(down)).toBeCloseTo(2, 1);
   });
 
-  it("an open condor is counted with its risk, and the strip says it is not marked here", () => {
-    useMeicSummaryMock.mockReturnValue({
-      data: slice({ hero: { ...slice().hero, openTrades: 2, openRisk: 820 } }),
-      isLoading: false,
-      isError: false,
-      error: null,
-    });
-    const words = text(render("/", <MeicSummary {...PROPS} />));
-    expect(words).toContain("open2 held");
-    expect(words).toContain("open risk $820.00 · not marked here");
+  it("shortens a figure for a phone without rounding it to nothing", () => {
+    expect(columnShort(1234.56, 5)).toBe("+$1,235");
+    expect(columnShort(-1234.56, 6)).toBe("-$1.2K");
+    expect(columnShort(-123_456.78, 5)).toBe("-$123K");
+    expect(columnShort(-0.34, 5)).toBe("-$0.34");
+    expect(columnShort(-88.4, 5)).toBe("-$88");
+  });
+});
+
+describe("wing, delta and weekday", () => {
+  const week = { from: "2026-10-05", to: "2026-10-11", label: "week of 2026-10-05" };
+
+  it("show for a window wider than a day only", () => {
+    expect(words()).not.toContain("By wing width");
+    answer(slice({ window: week }));
+    expect(card("By short-call delta")).toContain("0.10-0.154 condors, 75% won");
+    expect(card("By weekday")).toContain("+$140.20");
   });
 
-  it("a held book marked today shows its mark and the marked net in place of net per condor", () => {
-    const basis = "unrealised net if bought back now";
-    useMeicSummaryMock.mockReturnValue({
-      data: slice({
-        hero: {
-          ...slice().hero,
-          openTrades: 2,
-          openRisk: 820,
-          openMark: { value: -310.5, at: "2026-10-09T17:05:00.000Z", unmarked: 0, basis },
-        },
+  it("list the wings by width, not by the first digit", () => {
+    const wing = ["10-wide", "2-wide", "5-wide"].map((bucket) => ({ bucket, trades: 1, winPct: 0, avgNet: 1 }));
+    answer(slice({ window: week, wing }));
+    const c = card("By wing width");
+    expect(c.indexOf("2-wide")).toBeLessThan(c.indexOf("5-wide"));
+    expect(c.indexOf("5-wide")).toBeLessThan(c.indexOf("10-wide"));
+  });
+
+  it("a bucket with a condor without recorded fees reads n/r; a day that did not trade is $0", () => {
+    answer(
+      slice({
+        window: week,
+        weekday: [
+          { bucket: "Thu", trades: 0, winPct: null, avgNet: null },
+          { bucket: "Fri", trades: 10, winPct: null, avgNet: null },
+        ],
       }),
-      isLoading: false,
-      isError: false,
-      error: null,
-    });
-    const words = text(render("/", <MeicSummary {...PROPS} />));
-    expect(words).toContain("open, marked-$310.50");
-    expect(words).toContain("2 condors held · marked 13:05");
-    expect(words).toContain("marked net+$1,091.38"); // +$1,401.88 closed − $310.50 open
-    expect(words).toContain("closed + open, before closing costs");
-    expect(words).not.toContain("net per condor+$140.19"); // the tile, not the entry-time caption
-    expect(words).not.toContain("not marked here");
+    );
+    expect(page()).toContain('title="Fri · n/r: fees not recorded on a condor here · 10 condors"');
+    expect(card("By weekday")).toContain("$0.00");
+  });
+});
+
+describe("how the legs ended", () => {
+  it("counts each side's endings and what they cost", () => {
+    const c = card("Leg outcomes");
+    expect(c).toContain("Put side 9 worthless, 1 stopped");
+    expect(c).toContain("Call side 9 worthless, 1 settled");
+    expect(c).toContain("Paid back-$190.00");
+    expect(page()).toContain('title="stops $0.00, settled in the money $190.00"');
+    expect(c).not.toContain("closed early");
   });
 
-  it("a held book with a condor it could not mark reads n/r, and says how many", () => {
-    useMeicSummaryMock.mockReturnValue({
-      data: slice({
-        hero: { ...slice().hero, openTrades: 3, openRisk: 900, openMark: { value: null, at: null, unmarked: 1, basis: "" } },
-      }),
-      isLoading: false,
-      isError: false,
-      error: null,
-    });
-    const words = text(render("/", <MeicSummary {...PROPS} />));
-    expect(words).toContain("open, markedn/r");
-    expect(words).toContain("1 of 3 condors held could not be marked or have no fees recorded");
-    expect(words).toContain("marked netn/r");
+  it("names a side closed early, and puts it in the legend", () => {
+    const legs = slice().legs.map((l) => ({ ...l, expired: l.expired - 2, other: 2 }));
+    answer(slice({ legs }));
+    expect(card("Leg outcomes")).toContain("settled in the moneyclosed early");
+    expect(card("Leg outcomes")).toContain("7 worthless, 1 stopped, 2 closed early");
   });
 
-  it("a window with nothing closed or held folds its empty cards into one waiting line", () => {
-    const empty = {
-      ...slice().hero,
-      trades: 0,
-      sessions: 0,
-      gross: 0,
-      fees: 0,
-      settlement: 0,
-      net: 0,
-      credit: 0,
-      winPct: null,
-      wins: 0,
-      daysWon: 0,
-      shape: undefined,
-    };
-    useMeicSummaryMock.mockReturnValue({
-      // Today's session, so the close the line waits on is still ahead.
-      data: slice({
-        hero: empty,
-        window: { from: etToday(), to: etToday(), label: "day" },
-        legs: [],
-        entryTime: [],
-        entries: { rows: [], total: 0, pages: 0, page: 1 },
-      }),
-      isLoading: false,
-      isError: false,
-      error: null,
-    });
-    const words = text(render("/", <MeicSummary {...PROPS} scope={{ profile: "pm-200" }} />));
-    expect(words).toContain("closed netno closes");
-    expect(words).not.toContain("= net"); // no cost line over nothing closed: "net $0.00" would contradict "no closes"
-    expect(words).toContain("Waiting on a close: leg outcomes, by arm, by entry time and the entries fill in when pm-200 settles a condor");
-    expect(words).not.toContain("no rows in this window");
-    expect(words).toContain("10 filled of 772 evaluated"); // the gate's ledger has figures, so it keeps its card
+  it("an older server's payload has no cost to state", () => {
+    answer(slice({ exits: undefined, legs: slice().legs.map(({ settleCost: _s, paidBack: _p, ...l }) => l) }));
+    expect(card("Leg outcomes")).toContain("Paid backn/r");
+    expect(card("Net and costs")).not.toContain("Settled in the money");
+  });
+});
+
+describe("entries refused", () => {
+  it("ranks the refusals and says what most of a mixed one was", () => {
+    const c = card("Entries refused");
+    expect(c).toContain("762 refused");
+    expect(c).toContain("10 of 772 evaluations filled");
+    expect(c.indexOf("Outside the entry window")).toBeLessThan(c.indexOf("Stopped by a gate"));
+    expect(c.indexOf("Stopped by a gate")).toBeLessThan(c.indexOf("Waiting between entries"));
+    expect(c).toContain("mostly max open bp reached");
+    expect(c).not.toContain("mostly outside entry window"); // the outcome's own words say it
+    expect(c).toContain("Negative gamma at refusal61%");
+    expect(c).toContain("Median IV rank at refusal0.38");
   });
 
-  it("a window with condors held and none closed is not waiting: its cards stay", () => {
-    const heldOnly = {
-      ...slice().hero,
-      trades: 0,
-      net: 0,
-      gross: 0,
-      fees: 0,
-      wins: 0,
-      winPct: null,
-      openTrades: 2,
-      openRisk: 820,
-      shape: undefined,
-    };
-    useMeicSummaryMock.mockReturnValue({ data: slice({ hero: heldOnly }), isLoading: false, isError: false, error: null });
-    const words = text(render("/", <MeicSummary {...PROPS} />));
-    expect(words).not.toContain("Waiting on a close");
-    expect(words).toContain("open2 held");
-    expect(words).toContain("10 filled of 772 evaluated");
-    expect(words).toContain("the comparison card does not narrow"); // by arm
+  it("ranks by count whatever order the reader sends", () => {
+    const ev = slice().evaluations;
+    answer(slice({ evaluations: { ...ev, outcomes: [...ev.outcomes].reverse() } }));
+    const c = card("Entries refused");
+    expect(c.indexOf("Outside the entry window")).toBeLessThan(c.indexOf("Waiting between entries"));
   });
+});
 
-  it("a window where only the set-apart arms traded keeps the by-arm card the set-apart line points to", () => {
-    const none = { ...slice().hero, trades: 0, net: 0, gross: 0, fees: 0, wins: 0, winPct: null, shape: undefined };
-    useMeicSummaryMock.mockReturnValue({
-      data: slice({ hero: none, setApart: [{ group: "control", arms: 1, trades: 9, net: 1231.27 }] }),
-      isLoading: false,
-      isError: false,
-      error: null,
-    });
-    const words = text(render("/", <MeicSummary {...PROPS} />));
-    expect(words).toContain("on its own row in by arm");
-    expect(words).toContain("the comparison card does not narrow");
-    expect(words).not.toMatch(/Waiting on a close[^.]*by arm/);
-  });
-
-  it("a past window with nothing closed says so rather than waiting", () => {
-    const none = { ...slice().hero, trades: 0, net: 0, gross: 0, fees: 0, wins: 0, winPct: null, shape: undefined };
-    useMeicSummaryMock.mockReturnValue({ data: slice({ hero: none }), isLoading: false, isError: false, error: null });
-    const words = text(render("/", <MeicSummary {...PROPS} />)); // the fixture's window is 2026-10-09, past
-    expect(words).toContain("Nothing closed in this window");
-    expect(words).not.toContain("Waiting on a close");
-  });
-
-  it("the won tile counts every session with a close, a flat one included", () => {
-    useMeicSummaryMock.mockReturnValue({
-      data: slice({ hero: { ...slice().hero, sessions: 2, daysWon: 1, daysLost: 0 } }),
-      isLoading: false,
-      isError: false,
-      error: null,
-    });
-    expect(text(render("/", <MeicSummary {...PROPS} />))).toContain("1 of 2 sessions");
-  });
-
-  it("the strip links to the trades, positions and attempts behind it", () => {
-    const page = render("/", <MeicSummary {...PROPS} />);
-    expect(page).toContain('href="/meic/history"');
-    expect(page).toContain('href="/meic/positions"');
-    expect(page).toContain('href="/meic/attempts"');
-  });
-
-  it("the entries sit behind a fold that names their count, open when a page is asked for", () => {
-    const shut = render("/", <MeicSummary {...PROPS} />);
-    expect(text(shut)).toContain("entries · 10 condors");
-    expect(shut).toMatch(/<details class="ts-fold">/);
-    const open = render("/?page=2", <MeicSummary {...PROPS} />);
-    expect(open).toMatch(/<details class="ts-fold" open="">/);
-  });
-
-  it("one read-window line names the mode, the scope and the era", () => {
-    const words = text(render("/", <MeicSummary {...PROPS} scope={{ era: "advisor" }} />));
-    expect(words).toContain("Paper · the arms · era advisor");
-    expect(words).not.toContain("trade summary");
-    useMeicSummaryMock.mockReturnValue({ data: slice({ mode: "live" }), isLoading: false, isError: false, error: null });
-    const live = text(render("/", <MeicSummary {...PROPS} mode="live" scope={{ profile: "pm-200", symbol: "SPX" }} />));
-    expect(live).toContain("Live · pm-200 · SPX · every era");
-  });
-
-  it("nav still pins the summary slide in MEIC's today group", () => {
-    // NAV_DECL is a Record keyed by module; the today group's ids carry the slide order.
-    const group = NAV_DECL.meic.groups.find((g) => g.label === "today");
-    expect(group?.ids).toContain("summary");
+describe("the nav", () => {
+  it("still pins the summary slide in MEIC's today group", () => {
+    expect(NAV_DECL.meic.groups.find((g) => g.label === "today")?.ids).toContain("summary");
   });
 });

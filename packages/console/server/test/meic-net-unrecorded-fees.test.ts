@@ -67,8 +67,8 @@ function figures(fees: number | null) {
   const deep = readMeicDeepAnalytics(config, "paper", ALL);
   const analytics = readMeicAnalytics(config, "paper", ALL);
   const forest = readMeicForest(config, "paper", TODAY, ALL);
-  const summary = readMeicSummary(config, "paper", ALL, "day", TODAY, 1);
-  const allTime = readMeicSummary(config, "paper", ALL, "all", null, 1);
+  const summary = readMeicSummary(config, "paper", ALL, "day", TODAY);
+  const allTime = readMeicSummary(config, "paper", ALL, "all", null);
   return {
     sessionNet: meic.summaries[0]?.netPnl,
     sessionWin: meic.summaries[0]?.winRatePct,
@@ -100,7 +100,6 @@ function figures(fees: number | null) {
     daysLost: summary.hero.daysLost,
     summaryArmNet: summary.arms[0]?.net,
     weekdayAvg: allTime.weekday.find((d) => d.trades > 0)?.avgNet,
-    entryNets: summary.entries.rows.map((r) => r.net),
     feeBar: summary.pairs.breakevenBarPct,
   };
 }

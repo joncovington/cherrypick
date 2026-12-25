@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import Database from "better-sqlite3";
 import type { ConsoleConfig } from "../src/config.js";
-import { readMeicSummary } from "../src/readers/meic.js";
+import { readMeicSummary, summarizeExits } from "../src/readers/meic.js";
 
 /**
  * The summary slide's money, pinned on a fixture ledger against the suite's money layout: stop
@@ -105,7 +105,7 @@ beforeAll(() => {
 
 describe("the MEIC summary's money", () => {
   it("prices the stop as a whole-position debit and counts only settled condors' legs", () => {
-    const s = readMeicSummary(config, "paper", ALL_ERAS, "day", DAY, 1);
+    const s = readMeicSummary(config, "paper", ALL_ERAS, "day", DAY);
     const put = s.legs.find((l) => l.side === "put")!;
     expect(put.stopCost).toBe(150); // 1.50 a share x 100 x 1, not 1.5
     expect(put.stopped).toBe(1);
@@ -113,19 +113,19 @@ describe("the MEIC summary's money", () => {
   });
 
   it("states settlement when every row recorded it, and n/r with fees holding the total when one did not", () => {
-    const day = readMeicSummary(config, "paper", ALL_ERAS, "day", DAY, 1);
+    const day = readMeicSummary(config, "paper", ALL_ERAS, "day", DAY);
     expect(day.hero.settlement).toBe(3);
     expect(day.hero.fees).toBe(12); // 15 total less the 3 recorded settlement
     expect(day.hero.net).toBe(135);
-    const week = readMeicSummary(config, "paper", ALL_ERAS, "week", DAY, 1);
+    const week = readMeicSummary(config, "paper", ALL_ERAS, "week", DAY);
     expect(week.hero.settlement).toBeNull();
     expect(week.hero.fees).toBe(18); // the whole fee total, settlement unsplit inside it
     expect(week.hero.net).toBe(152);
   });
 
   it("counts the settled condors whose fees were never recorded, so a net is never gross less $0", () => {
-    expect(readMeicSummary(config, "paper", ALL_ERAS, "day", DAY, 1).hero.feesMissing).toBe(0);
-    const aug = readMeicSummary(config, "paper", ALL_ERAS, "day", "2026-08-04", 1);
+    expect(readMeicSummary(config, "paper", ALL_ERAS, "day", DAY).hero.feesMissing).toBe(0);
+    const aug = readMeicSummary(config, "paper", ALL_ERAS, "day", "2026-08-04");
     expect(aug.hero.trades).toBe(1);
     expect(aug.hero.feesMissing).toBe(1);
     expect(aug.hero.net).toBeNull();
@@ -140,21 +140,21 @@ describe("the MEIC summary's money", () => {
   });
 
   it("widens week, month and year from the page's session, not from today", () => {
-    expect(readMeicSummary(config, "paper", ALL_ERAS, "week", DAY, 1).window).toMatchObject({ from: "2026-10-12", to: "2026-10-18" });
-    expect(readMeicSummary(config, "paper", ALL_ERAS, "month", DAY, 1).window).toMatchObject({ from: "2026-10-01", to: "2026-10-31" });
-    expect(readMeicSummary(config, "paper", ALL_ERAS, "year", DAY, 1).window).toMatchObject({ from: "2026-01-01", to: "2026-12-31" });
-    expect(readMeicSummary(config, "paper", ALL_ERAS, "week", "2026-09-01", 1).hero.trades).toBe(1); // t5's own week
+    expect(readMeicSummary(config, "paper", ALL_ERAS, "week", DAY).window).toMatchObject({ from: "2026-10-12", to: "2026-10-18" });
+    expect(readMeicSummary(config, "paper", ALL_ERAS, "month", DAY).window).toMatchObject({ from: "2026-10-01", to: "2026-10-31" });
+    expect(readMeicSummary(config, "paper", ALL_ERAS, "year", DAY).window).toMatchObject({ from: "2026-01-01", to: "2026-12-31" });
+    expect(readMeicSummary(config, "paper", ALL_ERAS, "week", "2026-09-01").hero.trades).toBe(1); // t5's own week
   });
 
   it("averages an entry hour over its settled trades only", () => {
-    const s = readMeicSummary(config, "paper", ALL_ERAS, "day", DAY, 1);
+    const s = readMeicSummary(config, "paper", ALL_ERAS, "day", DAY);
     const noon = s.entryTime.find((b) => b.hour === "12")!;
     expect(noon.count).toBe(2); // t1 settled, t2 open
     expect(noon.avg).toBe(90); // t1's 100 - 10, not (90 + 0) / 2
   });
 
   it("keeps every arm on the by-arm card when an arm is selected, with gate counts per arm and symbol", () => {
-    const s = readMeicSummary(config, "paper", { ...ALL_ERAS, profile: "bp-25k" }, "day", DAY, 1);
+    const s = readMeicSummary(config, "paper", { ...ALL_ERAS, profile: "bp-25k" }, "day", DAY);
     expect(s.hero.trades).toBe(1); // the hero DOES narrow to bp-25k
     const rows = s.arms.map((a) => `${a.arm}/${a.symbol}`).sort();
     expect(rows).toEqual(["bp-25k/SPX", "live-shadow/XSP"]);
@@ -165,25 +165,91 @@ describe("the MEIC summary's money", () => {
 
   it("foots the by-arm card to the hero, leaving an open condor's entry fees out of both", () => {
     for (const range of ["day", "week", "month"] as const) {
-      const s = readMeicSummary(config, "paper", ALL_ERAS, range, DAY, 1);
+      const s = readMeicSummary(config, "paper", ALL_ERAS, range, DAY);
       const arms = s.arms.reduce((sum, a) => sum + a.net!, 0);
       expect(Math.round(arms * 100)).toBe(Math.round(s.hero.net! * 100));
     }
     // Every era takes in t6, whose fees were never recorded: its net is n/r, with nothing to foot to.
-    const all = readMeicSummary(config, "paper", ALL_ERAS, "all", DAY, 1);
+    const all = readMeicSummary(config, "paper", ALL_ERAS, "all", DAY);
     expect(all.hero.net).toBeNull();
     // An arm with a fee-less condor is n/r too, as the hero is: a sum would count t6's fees at $0.
     expect(all.arms.find((a) => a.arm === "bp-25k")!.net).toBeNull();
     // An arm whose every condor recorded its fees keeps its own sum, never plugged to a null total.
     expect(all.arms.find((a) => a.arm === "live-shadow")!.net).toBe(45);
-    const bp = readMeicSummary(config, "paper", ALL_ERAS, "day", DAY, 1).arms.find((a) => a.arm === "bp-25k")!;
+    const bp = readMeicSummary(config, "paper", ALL_ERAS, "day", DAY).arms.find((a) => a.arm === "bp-25k")!;
     expect(bp.net).toBe(90); // t1's 100 - 10; t2's 4 of entry fees wait for it to settle
   });
 
   it("reads a ledger with no entry_attempts table instead of blanking the slide", () => {
-    const s = readMeicSummary(config, "live", ALL_ERAS, "day", DAY, 1);
+    const s = readMeicSummary(config, "live", ALL_ERAS, "day", DAY);
     expect(s.hero.trades).toBe(2);
     expect(s.evaluations.evaluated).toBe(0);
     expect(s.arms.map((a) => a.arm).sort()).toEqual(["bp-25k", "live-shadow"]);
+  });
+});
+
+describe("how the premium became the gross", () => {
+  const row = (over: Record<string, unknown>) => ({
+    pnl: 100,
+    status: "expired",
+    exit_reason: "expired_settlement",
+    net_credit: 1.0,
+    put_credit: 0.4,
+    call_credit: 0.6,
+    mult: 100,
+    put_stop_cost: null,
+    call_stop_cost: null,
+    put_settle_value: 0,
+    call_settle_value: 0,
+    ...over,
+  });
+  const foots = (rows: Array<Record<string, unknown>>) => {
+    const { total } = summarizeExits(rows);
+    const gross = rows.reduce((n, r) => n + Number(r["pnl"]), 0);
+    expect(total.premium - total.stops - total.settled - total.early).toBeCloseTo(gross, 6);
+    return summarizeExits(rows);
+  };
+
+  it("counts a side held to the bell and settled in the money at its settle value", () => {
+    const e = foots([row({}), row({ call_settle_value: 5, pnl: -400 })]);
+    expect(e.total).toEqual({ premium: 200, stops: 0, settled: 500, early: 0, earlyTrades: 0 });
+    expect(e.settledBySide).toEqual({ put: 0, call: 500 });
+  });
+
+  it("counts a stopped side at its stop, never also at what holding it would have cost", () => {
+    const e = foots([
+      row({ status: "stopped", exit_reason: "stopped+expired_settlement", put_stop_cost: 1.5, put_settle_value: 3, pnl: -50 }),
+    ]);
+    expect(e.total).toEqual({ premium: 100, stops: 150, settled: 0, early: 0, earlyTrades: 0 });
+  });
+
+  it("never counts a force-closed condor's settle value: what closing cost is on the early line", () => {
+    const e = foots([row({ status: "force_closed", exit_reason: "force_close_fomc", call_settle_value: 5, pnl: 28 })]);
+    expect(e.total).toEqual({ premium: 100, stops: 0, settled: 0, early: 72, earlyTrades: 1 });
+  });
+
+  it("foots where the rounded credit and its sides differ by a cent", () => {
+    // 0.333 + 0.333 = 0.666, recorded as 0.67: the sides are what the gross was booked on.
+    const e = foots([row({ net_credit: 0.67, put_credit: 0.333, call_credit: 0.333, pnl: 66.6 })]);
+    expect(e.total.early).toBe(0);
+  });
+
+  it("reads a leg the ledger calls expired as settled when it finished in the money", () => {
+    const db = new Database(path.join(config.paths.meicDir, "paper_trades.db"));
+    db.prepare(
+      `INSERT INTO ic_trades (ic_order_id, trade_date, arm, symbol, status, exit_reason, pnl, fees, settlement_fees, net_credit,
+         dollar_multiplier, quantity, wing_width, put_credit, call_credit, put_settle_value, call_settle_value, entry_time)
+       VALUES ('t9', '2026-07-14', 'bp-25k', 'SPX', 'expired', 'expired_settlement', -400, 7, 5, 1.0, 100, 1, 5, 0.5, 0.5, 0, 5, '2026-07-14T12:00:00')`,
+    ).run();
+    for (const side of ["put", "call"]) {
+      db.prepare("INSERT INTO ic_spread_legs (ic_order_id, side, status) VALUES ('t9', ?, 'expired')").run(side);
+    }
+    db.close();
+    const s = readMeicSummary(config, "paper", ALL_ERAS, "day", "2026-07-14");
+    expect(s.legs.find((l) => l.side === "call")).toMatchObject({ expired: 0, settled: 1, settleCost: 500, stopCost: 0 });
+    expect(s.legs.find((l) => l.side === "put")).toMatchObject({ expired: 1, settled: 0, settleCost: 0 });
+    expect(s.exits).toEqual({ premium: 100, stops: 0, settled: 500, early: 0, earlyTrades: 0 });
+    expect(s.hero.gross).toBe(-400);
+    expect(s.pairs).toMatchObject({ trades: 1, clean: 0 }); // one side settled in the money: not a clean pair
   });
 });

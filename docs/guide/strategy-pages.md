@@ -27,7 +27,9 @@ Here is the MEIC `today` tab as a worked example.
 
 ![MEIC today tab: net on the session, positions, costs and evaluations tiles, then a trade summary with net P&L, premium capture, return on risk and win rate](../images/meic-summary.png)
 
-The four tiles across the top are net on the session, positions, costs and evaluations. Below them, the trade summary can be set to a day, week, month, year or all time. The net P&L card shows gross captured, then fees, settlement and open risk, so you can see how the net was reached. Beside the day it counts trades still open: on today's session they are "settling at the close", and on a past day they read "still open", a trade a settle missed. Premium capture, return on risk and win rate are the gauges beneath it.
+The first card picks what the page reads: paper or live, a day, week, month, year or all time, the session, and the symbol, arm and era. **Net and costs** shows how the net was reached: premium sold, less what stopped legs cost to buy back and what legs in the money cost at settlement, is the gross; less fees and settlement fees, it is the net. A **closed early** line appears when condors were closed before the bell without a stop. Beside it are net per condor with its 95% interval, return on risk, the share of premium kept, and the share fees took. A chip counts trades still open: on today's session they are "settling at the close", and on a past day they read "still open", a trade a settle missed.
+
+Below it, **By arm** and **By entry time** show where the net came from, **Leg outcomes** how each side ended (expired worthless, stopped, settled in the money) and what it paid back, and **Entries refused** why the other checks did not become trades. A week or longer adds the splits by wing width, short-call delta and weekday. Every card's **?** explains its figures.
 
 ### Arms
 

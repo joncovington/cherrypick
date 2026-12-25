@@ -9,4 +9,7 @@ export interface SlideDef {
    *  keyboard/arrow stepping. */
   available?: boolean;
   unavailableReason?: string;
+  /** The slide draws the module's controls and integrity strip itself, so the frame's header keeps only
+   *  the title, the ledger's badge and, at its right, the loop pill. */
+  ownControls?: boolean;
 }
