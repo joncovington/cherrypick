@@ -268,3 +268,89 @@ export interface JadeLizardPayload {
   rule: { putDelta: number | null; maxLoss: number | null; tested: string | null };
   rows: JadeLizardRow[];
 }
+
+/** The debit-spread list (`packages/technicals` `debitspreads.py`, list version 5): the chart setups'
+ *  fresh entries bought as verticals on names whose own IV rank is low. Debits are per share at the
+ *  working price, stored positive; max loss and max profit are whole-position dollars for one contract. */
+export interface DebitSpreadLeg {
+  strike: number;
+  delta: number;
+  bid: number | null;
+  ask: number | null;
+}
+
+export interface DebitSpreadWidth {
+  short: DebitSpreadLeg;
+  width: number;
+  debit: number;
+  debitMid: number | null;
+  debitNatural: number | null;
+  rewardRisk: number;
+  breakeven: number;
+  maxLoss: number;
+  maxProfitDollars: number;
+  passes: boolean | null;
+}
+
+export interface DebitSpreadRow {
+  symbol: string;
+  type: string | null;
+  spread: "call" | "put";
+  setups: string[];
+  conflict: boolean;
+  spot: number;
+  expiry: string;
+  dte: number;
+  window: string | null;
+  ivRank: number;
+  ivRankSource: string | null;
+  ivRankDate: string | null;
+  /** Fractions, shown and never a gate. */
+  ivIndex: number | null;
+  hv30: number | null;
+  long: DebitSpreadLeg;
+  /** Every width paying the reward floor, narrowest first. */
+  widths: DebitSpreadWidth[];
+  earnings: IncomeEarnings;
+  earningsDate: string | null;
+  earningsEstimated: boolean | null;
+  /** Null on a put spread, whose short leg is a put. */
+  exDividend: IncomeExDividend | null;
+  exDividendDate: string | null;
+  leveraged: string | null;
+  fair: FairValueFields | null;
+}
+
+/** What manage says one debit spread may cost on the account (`debit_spread_budget`). */
+export interface DebitSpreadAccount {
+  name: string | null;
+  capPct: number | null;
+  availableBp: number | null;
+  /** Null when net liq or buying power is unknown. */
+  dollars: number | null;
+}
+
+export interface DebitSpreadPayload {
+  day: string | null;
+  days: string[];
+  builtAt: string | null;
+  chainTakenAt: string | null;
+  chainComplete: boolean | null;
+  chainProblem: string | null;
+  names: number;
+  dropped: Record<string, number>;
+  /** False for a session built before the list existed (before version 5). */
+  built: boolean;
+  /** Null when no evaluation judged the session. */
+  account: DebitSpreadAccount | null;
+  rule: {
+    recentSessions: number | null;
+    ivRankMax: number | null;
+    longDelta: number | null;
+    /** The furthest short the widths run to. */
+    shortDelta: number | null;
+    minReward: number | null;
+    tested: string | null;
+  };
+  rows: DebitSpreadRow[];
+}

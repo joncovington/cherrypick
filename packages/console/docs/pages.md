@@ -16,7 +16,7 @@ A page the suite has switched off is not shown (see *What is off is not shown* b
 | Charts | `/charts` | chart, setups | One chart for every symbol (live intraday candles with the recorded sessions' Market Profiles under them, or the technicals daily chart), and the setups the technicals package finds. |
 | GEX | `/gex` | gex, iv skew | Dealer gamma by strike for the recorded day, and the IV skew. Reads the market; trades nothing. |
 | GEX panel | `/gexpanel` | panel | Experimental, SPX only: a walls panel on the recorded data. |
-| Screeners | `/screeners` | two groups, eight tabs. Screens: earnings, signal board, skate. Income lists: puts & calls, credit spreads, time spreads, jade lizards, fair value | The suite's own screens and income lists. The Dolt-backed tabs show a set-up card, not a blank, without Dolt. |
+| Screeners | `/screeners` | two groups, nine tabs. Screens: earnings, signal board, skate. Income lists: puts & calls, credit spreads, time spreads, jade lizards, debit spreads, fair value | The suite's own screens and income lists. The Dolt-backed tabs show a set-up card, not a blank, without Dolt. |
 | Compare | `/compare` | scorecard, arms, calendar, portfolio, slices, studies, signals, settings | Every arm and automation scored, every arm side by side, research studies side by side window by window, signals studied on the underlying, and any runs' settings side by side. The scorecard is the orchestrator's `scorecard` (`/api/compare/scorecard`, `readers/scorecard.ts`), passed through. Left off the rail in the simple view. |
 | Backtest | `/backtest` | studies, library, queue, sources, runs, data | Research studies and the queue. Fails closed: hidden unless the suite says the backtest feature is on (licensed data). Left off the rail in the simple view. |
 | System | `/system` | health, supervisor, data, environment, logs | The suite's own health, read-only. Left off the rail in the simple view. |
@@ -514,7 +514,7 @@ symbol, and the setups watchlist:
   (`names=all` is the way out). With no label it cuts nothing, because an unknown flag would empty
   it.
 
-**Screeners** (`/screeners`; `lightbox/manifests/ScreenersLightbox.tsx`) — eight tabs in two
+**Screeners** (`/screeners`; `lightbox/manifests/ScreenersLightbox.tsx`) — nine tabs in two
 groups, `screens` and `income lists`. Our own screens first: the earnings calendar, the signal
 board and skate. Then the income lists: short puts, covered calls and credit spreads, one tab each. 
 - **Jade lizards** (`JadeLizardTab.tsx`): technicals' `jade-lizards` list (income-lists version 4,
@@ -527,6 +527,18 @@ board and skate. Then the income lists: short puts, covered calls and credit spr
   by credit or return. Warnings are chips, no caption line. A fallback-window chip (`28-63`) sits once at
   the top when every row shares it, and on each card only when the rows mix windows; credit spreads do
   the same. Not behind Dolt. **No tested edge**: item 140.
+- **Debit spreads** (`DebitSpreadTab.tsx`): technicals' `debit-spreads` list (income-lists version 5,
+  `debitspreads.py`) through `readDebitSpreadList` (`GET /api/screeners/own/debit-spreads[?day=]`), beside
+  manage's `debit_spread_budget` for the evaluation's first account, the account the jade lizards are sized
+  to. A row carries every width; `lead` picks the widest that passes the leg bars and whose max loss is
+  within `dollars`, equal to it included. None fitting leads with the narrowest, `too big`; no evaluation or
+  an unknown amount leads with the narrowest, `not sized`, never hidden for size. No percentage is worked out
+  here. Filters: side, earnings in the cycle (`without`, `with`, `any`; an unknown date shows under
+  `without` and `any`) and **Fits the account**, on by default; each hidden row is counted once. Sort by
+  symbol, max loss or expiry, never by reward or max profit. The blue chip opens the widths table, the
+  shown, too-big and thin ones marked. Warnings are chips, no caption line; the shared fallback window sits
+  once at the top. Behind `NeedsDolt`: the setups come from the history store. **No tested edge**: no setup
+  passed item 17, and item 172 is the test by IV rank.
 - **Time spreads** (`TimeSpreadsTab.tsx`; manage's README, "Time spreads"): the day's
   calendars and diagonals on the names whose front week is priced rich to the back month, unsized,
   from `scripts/fetch_time_spreads.py`'s file through `readers/timeSpreads.ts`

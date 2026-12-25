@@ -138,4 +138,12 @@ describe("the screeners nav declaration", () => {
     expect(income?.ids.slice(2, 4)).toEqual(["time-spreads", "jade-lizards"]);
     expect(decl.simple).toContain("jade-lizards");
   });
+
+  it("puts debit spreads directly after jade lizards, in both modes", () => {
+    const decl = NAV_DECL.screeners;
+    const income = decl.groups.find((g) => g.label === "income lists");
+    for (const ids of [income?.ids ?? [], decl.simple as readonly string[]]) {
+      expect(ids[ids.indexOf("jade-lizards") + 1]).toBe("debit-spreads");
+    }
+  });
 });

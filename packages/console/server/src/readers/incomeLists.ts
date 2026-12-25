@@ -12,6 +12,11 @@ import type {
   CreditSpreadRow,
   CreditSpreadSelectionPick,
   CreditSpreadWidth,
+  DebitSpreadAccount,
+  DebitSpreadLeg,
+  DebitSpreadPayload,
+  DebitSpreadRow,
+  DebitSpreadWidth,
   FairValueFields,
   IncomeEarnings,
   IncomeExDividend,
@@ -458,5 +463,145 @@ export function readJadeLizardList(config: ConsoleConfig, dayParam: string | nul
     account: judged ? { name: accountName(acct), basis: judged.basis.basis, availableBp: judged.basis.availableBp } : null,
     rule: { putDelta: num(rule["put_delta"]), maxLoss: num(rule["max_loss"]), tested: str(rule["tested"]) },
     rows: (Array.isArray(raw) ? raw : []).map((r) => toLizard(r, judged ? judged.fit : null)).filter((r): r is JadeLizardRow => r !== null),
+  };
+}
+
+export const DEBIT_SPREADS = "debit-spreads";
+
+function toDebitLeg(v: unknown): DebitSpreadLeg | null {
+  const r = rec(v);
+  const strike = num(r["strike"]);
+  const delta = num(r["delta"]);
+  return strike === null || delta === null ? null : { strike, delta, bid: num(r["bid"]), ask: num(r["ask"]) };
+}
+
+function toDebitWidth(v: unknown): DebitSpreadWidth | null {
+  const r = rec(v);
+  const short = toDebitLeg(r["short"]);
+  const width = num(r["width"]);
+  const debit = num(r["debit"]);
+  const rewardRisk = num(r["reward_risk"]);
+  const breakeven = num(r["breakeven"]);
+  const maxLoss = num(r["max_loss"]);
+  const maxProfitDollars = num(r["max_profit_dollars"]);
+  if (short === null || width === null || debit === null || rewardRisk === null) return null;
+  if (breakeven === null || maxLoss === null || maxProfitDollars === null) return null;
+  return {
+    short,
+    width,
+    debit,
+    debitMid: num(r["debit_mid"]),
+    debitNatural: num(r["debit_natural"]),
+    rewardRisk,
+    breakeven,
+    maxLoss,
+    maxProfitDollars,
+    passes: bool(r["passes"]),
+  };
+}
+
+function toDebitSpread(v: unknown): DebitSpreadRow | null {
+  const r = rec(v);
+  const symbol = str(r["symbol"]);
+  const spot = num(r["spot"]);
+  const spread = str(r["spread"]);
+  const ivRank = num(r["iv_rank"]);
+  const long = toDebitLeg(r["long"]);
+  const widths = (Array.isArray(r["widths"]) ? r["widths"] : []).map(toDebitWidth).filter((w): w is DebitSpreadWidth => w !== null);
+  if (symbol === null || spot === null || ivRank === null || long === null || widths.length === 0) return null;
+  if (spread !== "call" && spread !== "put") return null;
+  const earnings = str(r["earnings"]) as IncomeEarnings | null;
+  const ex = str(r["ex_dividend"]) as IncomeExDividend | null;
+  return {
+    symbol,
+    type: str(r["type"]),
+    spread,
+    setups: (Array.isArray(r["setups"]) ? r["setups"] : []).map(str).filter((s): s is string => s !== null),
+    conflict: r["conflict"] === true,
+    spot,
+    expiry: str(r["expiry"]) ?? "",
+    dte: num(r["dte"]) ?? 0,
+    window: str(r["window"]),
+    ivRank,
+    ivRankSource: str(r["iv_rank_source"]),
+    ivRankDate: str(r["iv_rank_date"]),
+    ivIndex: num(r["iv_index"]),
+    hv30: num(r["hv_30"]),
+    long,
+    widths,
+    // An unknown spelling is unknown, never clear.
+    earnings: earnings !== null && EARNINGS.includes(earnings) ? earnings : "unknown",
+    earningsDate: str(r["earnings_date"]),
+    earningsEstimated: bool(r["earnings_estimated"]),
+    exDividend: spread === "call" ? (ex !== null && EX_DIVIDEND.includes(ex) ? ex : "unknown") : null,
+    exDividendDate: str(r["ex_dividend_date"]),
+    leveraged: str(r["leveraged"]),
+    fair: fairOf(r),
+  };
+}
+
+/** What manage says one debit spread may cost on the evaluation's first account, the account the jade
+ *  lizard list is sized to; null when the session has no evaluation or one from before the budget. */
+function debitBudget(config: ConsoleConfig, day: string): DebitSpreadAccount | null {
+  const dir = config.paths.manageDir;
+  const doc = dir ? readEvalDoc(dir, day) : null;
+  const acct = rec(Array.isArray(doc?.["accounts"]) ? (doc!["accounts"] as unknown[])[0] : null);
+  const cands = rec(rec(acct["portfolio"])["candidates"]);
+  if (!("debit_spread_budget" in cands)) return null;
+  const b = rec(cands["debit_spread_budget"]);
+  return { name: accountName(acct), capPct: num(b["cap_pct"]), availableBp: num(b["available_bp"]), dollars: num(b["dollars"]) };
+}
+
+/** The debit-spread list for `dayParam` (else the newest session), every width as written, beside the
+ *  account's budget: the page picks the width. A session built before the list has no key: `built`
+ *  false, never an empty list. */
+export function readDebitSpreadList(config: ConsoleConfig, dayParam: string | null): DebitSpreadPayload {
+  const dir = path.join(config.paths.technicalsDir, "income-lists");
+  const all = days(dir);
+  const day = dayParam !== null && DAY.test(dayParam) && all.includes(dayParam) ? dayParam : (all[0] ?? null);
+  const empty: DebitSpreadPayload = {
+    day: null,
+    days: all,
+    builtAt: null,
+    chainTakenAt: null,
+    chainComplete: null,
+    chainProblem: null,
+    names: 0,
+    dropped: {},
+    built: false,
+    account: null,
+    rule: { recentSessions: null, ivRankMax: null, longDelta: null, shortDelta: null, minReward: null, tested: null },
+    rows: [],
+  };
+  if (day === null) return empty;
+  const doc = readJson(path.join(dir, `${day}.json`));
+  if (doc === null) return { ...empty, day };
+  const rule = rec(rec(doc["rule"])["debit_spreads"]);
+  const dropped: Record<string, number> = {};
+  for (const [k, v] of Object.entries(rec(rec(doc["dropped"])[DEBIT_SPREADS]))) {
+    const n = num(v);
+    if (n !== null) dropped[k] = n;
+  }
+  const raw = rec(doc["lists"])[DEBIT_SPREADS];
+  return {
+    day,
+    days: all,
+    builtAt: str(doc["built_at"]),
+    chainTakenAt: str(doc["chain_taken_at"]),
+    chainComplete: bool(doc["chain_complete"]),
+    chainProblem: str(doc["chain_problem"]),
+    names: num(doc["names"]) ?? 0,
+    dropped,
+    built: Array.isArray(raw),
+    account: debitBudget(config, day),
+    rule: {
+      recentSessions: num(rule["recent_sessions"]),
+      ivRankMax: num(rule["iv_rank_max"]),
+      longDelta: num(rule["long_delta"]),
+      shortDelta: num(rule["short_delta"]),
+      minReward: num(rule["min_reward"]),
+      tested: str(rule["tested"]),
+    },
+    rows: (Array.isArray(raw) ? raw : []).map(toDebitSpread).filter((r): r is DebitSpreadRow => r !== null),
   };
 }

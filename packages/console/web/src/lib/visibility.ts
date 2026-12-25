@@ -179,8 +179,15 @@ export function offReason(id: string, f: Features): OffReason | null {
  * "no data today" -- the confusion that started this (a fresh install with no Dolt saw empty
  * screeners and was told it needed a vendor).
  */
-// credit-spreads (2026-10-24): its setups are walked over the history store, which Dolt fills.
-export const SCREENERS_NEED_DOLT: ReadonlySet<string> = new Set(["earnings", "board", "skate", "credit-spreads", "valuation"]);
+// The credit-spread and debit-spread setups are walked over the history store, which Dolt fills.
+export const SCREENERS_NEED_DOLT: ReadonlySet<string> = new Set([
+  "earnings",
+  "board",
+  "skate",
+  "credit-spreads",
+  "debit-spreads",
+  "valuation",
+]);
 
 /** Why a Dolt-backed Screeners tab has nothing to show, or null when it does (or when that is
  *  unknown: loading or a failed bridge shows the tab, as every rule here does). */
