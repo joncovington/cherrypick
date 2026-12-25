@@ -75,7 +75,7 @@ describe("the decisions tab", () => {
   it("says there were no decisions rather than drawing an empty chart", () => {
     const out = html(<JournalBody rows={[]} date="2026-11-06" loading={false} />);
     expect(out).toContain("no decisions recorded for this day");
-    expect(out).not.toContain("<svg");
+    expect(out.slice(out.indexOf("view-fade"))).not.toContain("<svg"); // the card's own caret is an svg
   });
 });
 

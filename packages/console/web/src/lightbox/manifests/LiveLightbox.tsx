@@ -73,7 +73,7 @@ function SuiteBadge() {
   const { data } = useLiveToday();
   if (!data) return null;
   const n = data.suite.armed.length;
-  const cls = data.halted ? "pnl-neg" : n > 0 ? "pnl-pos" : "muted";
+  const cls = data.halted ? "chip-bad" : n > 0 ? "chip-cherry" : "muted";
   const attention = data.attention.length;
   return (
     <span

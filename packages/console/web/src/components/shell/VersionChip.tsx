@@ -32,7 +32,7 @@ export function VersionChip() {
   if (data.updateAvailable && data.check.latestTag !== null) {
     return (
       <a
-        className="chip chip-warn"
+        className="chip chip-warn version-chip"
         href={data.check.latestUrl ?? RELEASES_URL}
         target="_blank"
         rel="noreferrer"
@@ -43,7 +43,7 @@ export function VersionChip() {
     );
   }
   return (
-    <span className="chip" title={`${installedLine} ${checkLine(data.check)}`}>
+    <span className="chip version-chip" title={`${installedLine} ${checkLine(data.check)}`}>
       {label}
     </span>
   );

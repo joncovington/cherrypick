@@ -153,7 +153,7 @@ describe("the strip's model", () => {
     });
     const m = stripModel(ended, sw("ladder"), null, false);
     expect(m).toMatchObject({ state: "unarmed", on: false, title: "Armed today 02:11–20:00" });
-    expect(m.sub).toBe("TQQQ · arm session · self-disarmed at 20:00. Arm again for the next session.");
+    expect(m.sub).toBe("TQQQ, arm session, self-disarmed at 20:00. Arm again for the next session.");
     const byHand = loop("ladder", { arm: { ...ended.arm, endedToday: { armedAt: "02:11", endedAt: "11:00", reason: null } } });
     expect(stripModel(byHand, sw("ladder"), null, false).sub).toContain("disarmed at 11:00");
   });
@@ -164,15 +164,15 @@ describe("the strip's model", () => {
     });
     const m = stripModel(standing, sw("ladder"), null, false);
     expect(m).toMatchObject({ state: "armed", on: true, title: "Armed until switched off", standing: true });
-    expect(m.sub).toBe("SOXL · arm session · stands every trading day · buys end 20:00 ET each session");
-    expect(m.sub).not.toContain("self-disarms");
+    expect(m.sub).toBe("SOXL, arm session. Stands every trading day; buys end 20:00 ET.");
+    expect(m.sub).not.toContain("Disarms itself");
     const out = clean(renderToString(<ArmStrip l={standing} sw={sw("ladder")} attempt={null} halted={false} />));
     expect(out).toContain('aria-label="Switch ladder off (ends the standing arm)"');
     expect(out).not.toContain("for today");
     // A per-day arm keeps its words.
     const perDay = stripModel(loop("ladder", { arm: { ...base.arm, armed: true } }), sw("ladder"), null, false);
     expect(perDay).toMatchObject({ title: "Armed for today", standing: false });
-    expect(perDay.sub).toContain("self-disarms");
+    expect(perDay.sub).toContain("Disarms itself");
   });
   it("switching a standing arm off says it ends the arm, not the day", () => {
     const wrap = (node: React.ReactNode) => renderToString(<QueryClientProvider client={new QueryClient()}>{node}</QueryClientProvider>);
@@ -220,6 +220,22 @@ describe("guard: the switches are absent when live_arming is off", () => {
     expect(armFor(flies, d, ON)).toBeUndefined();
     expect(armFor(bwb, d, ON)).toBeUndefined();
     expect(armFor(loop("meic", { retired: true }), d, ON)).toBeUndefined();
+  });
+  it("the card names the day's one arm and symbol itself whenever the strip's line does not", () => {
+    const base = loop("meic");
+    const day = loop("meic", {
+      pairs: [{ arm: base.arm.arm, symbol: base.arm.symbol, open: 0, today: { ...base.today!, trades: 1, gross: 10, net: 10 } }],
+    } as Partial<LiveTodayLoop>);
+    const line = 'class="lt-pairs';
+    expect(html(payload([day]), ON)).not.toContain(line); // "SPX, arm x. Disarms itself at ..." says it
+    expect(html(payload([day], true), ON)).toContain(line); // halted: the strip says only how to clear it
+    expect(html(payload([day]), undefined)).toContain(line); // no strip
+  });
+  it("sits under the loop's figures, above the card's foot", () => {
+    const out = html(payload([loop("meic")]), ON);
+    const at = ["pf-hero", "stat-label", "lt-brk", "live-arm-strip", "Orders and detail"].map((s) => out.lastIndexOf(s));
+    expect(at.every((x) => x > 0)).toBe(true);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
   });
   it("shows a second login's switch locked, with its blocker, and no way to arm", () => {
     const out = html(payload([loop("meic.margin")]), ON);

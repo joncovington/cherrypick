@@ -5,10 +5,10 @@ import { VersionChip } from "./VersionChip";
 import { useFeaturesFailure } from "../../lib/useFeatures";
 
 const DXLINK_LABEL: Record<string, string> = {
-  connected: "● dxlink connected",
+  connected: "dxlink connected",
   connecting: "dxlink connecting…",
-  disconnected: "○ dxlink idle",
-  error: "⚠ dxlink error",
+  disconnected: "dxlink idle",
+  error: "dxlink error",
 };
 
 /**
@@ -41,7 +41,7 @@ function MorningChip() {
       morning {phase.phase.toUpperCase()}
       {phase.gatesMeasured !== null &&
         phase.gatesTotal !== null &&
-        ` · ${String(phase.gatesMet ?? 0)} of ${String(phase.gatesTotal)} measured gates met`}
+        `, ${String(phase.gatesMet ?? 0)} of ${String(phase.gatesTotal)} measured gates met`}
     </span>
   );
 }
@@ -79,7 +79,7 @@ export function StatusBar() {
                 browser client is watching live quotes; it connects lazily, ref-counted, and is
                 not itself a fault the way "error" is. */}
             <span
-              className={`chip ${dxlink === "connected" ? "chip-ok" : dxlink === "error" ? "chip-warn" : ""}`}
+              className={`chip ${dxlink === "connected" ? "chip-ok" : dxlink === "error" ? "chip-missing" : ""}`}
               title="The console opens its own DXLink session only while a page is watching live quotes. Otherwise it reads the shared stream cache (see the streamer chip) -- idle here does not mean the data is stale."
             >
               {DXLINK_LABEL[dxlink] ?? dxlink}
@@ -109,7 +109,7 @@ export function StatusBar() {
             title={wd.ageSeconds !== null ? `the watchdog last ran ${String(Math.round(wd.ageSeconds / 60))} min ago` : undefined}
           >
             watchdog {wd.overall}
-            {wd.ageSeconds !== null && ` · ${Math.round(wd.ageSeconds / 60)}m`}
+            {wd.ageSeconds !== null && `, ${Math.round(wd.ageSeconds / 60)}m`}
           </span>
         )}
         <MorningChip />

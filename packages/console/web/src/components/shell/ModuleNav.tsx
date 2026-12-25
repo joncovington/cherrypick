@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode } from "react";
 import { NavLink, useSearchParams } from "react-router-dom";
-import { type ModuleId, isExperimental } from "../../lightbox/moduleOrder";
+import { type ModuleId } from "../../lightbox/moduleOrder";
 import { NAV_DECL, navGroups, viewSlides } from "../../lightbox/navGroups";
 import { useViewMode } from "../../lib/viewMode";
 import { CONFIG_LINK, railHalves, suiteLinksFor, tabShortcut, visibleNavLinks, type NavLinkDef } from "./navLinks";
@@ -219,16 +219,20 @@ export function ModuleNav({ module, slide }: { module: ModuleId | null; slide: s
           the page's root (the root is what an icon names). A name per link (aria-label) because
           the glyph carries no text; the expanded list stays as the tab order's text links. */}
           <div className="mf-nav-icons" hidden={expanded}>
-            {[...above, ...modules, ...below, CONFIG_LINK].map((l) => (
-              <NavLink key={l.to} to={l.to} className="mf-nav-ic-wrap" aria-label={l.label} title={shortcutTitle(l, modules.includes(l))}>
-                <NavIcon to={l.to} />
-                {l.to === "/config" && dirty > 0 && <span className="nav-dot" />}
-                {l.to === "/live" && arming && <ArmingDot />}
-                {l.to === "/live" && <HaltDot halted={halted} />}
-                {isExperimental(l.to.slice(1)) && <span className="mf-nav-ic-exp" />}
-                {l.to.slice(1) === module && <span className="mf-nav-ic-on" />}
-              </NavLink>
-            ))}
+            {[above, modules, research, [...suitePages, CONFIG_LINK]].flatMap((group, g) =>
+              group.map((l, i) => (
+                <Fragment key={l.to}>
+                  {g > 0 && i === 0 && <span className="mf-nav-ic-sep" aria-hidden="true" />}
+                  <NavLink to={l.to} className="mf-nav-ic-wrap" aria-label={l.label} title={shortcutTitle(l, modules.includes(l))}>
+                    <NavIcon to={l.to} />
+                    {l.to === "/config" && dirty > 0 && <span className="nav-dot" />}
+                    {l.to === "/live" && arming && <ArmingDot />}
+                    {l.to === "/live" && <HaltDot halted={halted} />}
+                    {l.to.slice(1) === module && <span className="mf-nav-ic-on" />}
+                  </NavLink>
+                </Fragment>
+              )),
+            )}
           </div>
         </div>
         <button

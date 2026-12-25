@@ -42,6 +42,6 @@ describe("BandsHistoryView", () => {
   it("says how many evaluations it has rather than drawing one point as a trend", () => {
     const html = render([session("19", band(3, true))]);
     expect(html).toContain("needs two evaluations with bands; 1 so far");
-    expect(html).not.toContain("<svg");
+    expect(html.slice(html.indexOf("view-fade"))).not.toContain("<svg"); // the card's own caret is an svg
   });
 });

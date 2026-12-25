@@ -10,25 +10,24 @@ import type {
   ManagePayload,
 } from "@console/shared";
 import { latestAttempt, useLiveArming } from "../../lib/liveArming";
-import { ArmStrip } from "./ArmSwitch";
+import { stripNamesArm, ArmStrip } from "./ArmSwitch";
 import { Card, PnlCell, fmtNum } from "../../components/DataTable";
 import { HelpSection, HelpWarn, type CardHelpContent } from "../../components/CardHelp";
 import { type Column } from "../../components/columns";
-import { fmtMoney } from "../../lib/format";
+import { fmtCash, fmtMoney } from "../../lib/format";
 import { etClock } from "../../lib/etTime";
 import { useLiveToday } from "../../lib/useLiveToday";
 import { Tile } from "../Flies/PerformanceTab";
 import { CardLightbox, LightboxFrame, useOpenParam, type LightboxTab } from "../Backtest/CardLightbox";
 import { useManage } from "./ManagePage";
-import { tone } from "./manageParts";
 import { BrokerSummaryCard } from "./WhatToDo";
 import { AttentionChip, kindWords } from "./AttentionChip";
 import { HandCard, handHasContent, handHasTrades } from "./HandToday";
 import { LoopOrders } from "./LiveTodayOrders";
 import { Section } from "../../components/Section";
-import { Meter, StateLine } from "./liveParts";
+import { Meter, StateLine, dayTone } from "./liveParts";
 import { GuideLink } from "../../components/GuideLink";
-import { DryRunChip } from "./DryRunChip";
+import { DryRunChip, DryRunTip } from "./DryRunChip";
 
 /**
  * The Live page's `today` tab (2026-10-15): every live loop's day on one page -- what is armed,
@@ -63,7 +62,7 @@ export function suiteBadgeText(d: LiveTodayPayload): string {
 function armWords(l: LiveTodayLoop): { text: string; cls: string } {
   const a = l.arm;
   if (a.armed && a.pastDisarm) return { text: "past disarm", cls: "muted" };
-  if (a.armed) return { text: "ARMED", cls: "pnl-pos" };
+  if (a.armed) return { text: "armed", cls: "lt-armed" };
   if (a.stale) return { text: "stale arm", cls: "muted" };
   if (a.endedToday) return { text: `armed, ended ${a.endedToday.endedAt}`, cls: "muted" };
   return { text: "not armed", cls: "muted" };
@@ -99,6 +98,42 @@ function loopStateWords(l: LiveTodayLoop): string {
   return age === null ? l.loopState.state : `${l.loopState.state} · ${age < 120 ? `${Math.round(age)}s` : `${Math.round(age / 60)}m`} ago`;
 }
 
+/** The breaker on the card, beside its own label: the figure against the limit, and the word only when it
+ *  is tripped or could not be read. The detail tab says "ok" too. */
+export function breakerFigure(l: LiveTodayLoop): string {
+  return l.breaker.limit === null ? "no limit set" : breakerWords(l).replace(/^ok · /, "");
+}
+
+/** The card's foot: when the loop last ran, naming its state unless it is simply running. */
+export function lastSeen(l: LiveTodayLoop): string {
+  const s = l.loopState;
+  if (s === null || s.state === "no-data" || s.ageSeconds === null) return loopStateWords(l);
+  return loopStateWords(l)
+    .replace(" · ", ", ")
+    .replace(/^live, /, "checked ");
+}
+
+/** A loop's name in a sentence or a list: MEIC is an acronym, the rest are words. */
+export function loopName(loop: string): string {
+  return loop.startsWith("meic") ? loop.replace("meic", "MEIC") : loop;
+}
+
+/** What the net is made of, under it: gross, each cost with its sign, so the line adds up to the net, then
+ *  the loop's own counts for the day. Settlement is named when there was any, or when it was not recorded. */
+export function dayParts(l: LiveTodayLoop): string {
+  const t = l.today;
+  if (t === null) return "";
+  const cost = (v: number | null) => (v === null ? "n/r" : fmtCash(-v));
+  const parts =
+    t.trades === 0
+      ? ["nothing closed today"]
+      : [`gross ${fmtCash(t.gross)}`, `fees ${cost(t.fees)}`, ...(t.settlementFees === 0 ? [] : [`settlement ${cost(t.settlementFees)}`])];
+  // A loop with no counts of its own (MEIC) says how many positions resolved.
+  const resolved = t.trades > 0 && l.dayLines === undefined ? [`${t.trades} resolved`] : [];
+  const counts = (l.dayLines ?? []).filter((d) => /^\d+$/.test(d.value)).map((d) => `${d.label.toLowerCase()} ${d.value}`);
+  return [...parts, ...resolved, ...counts].join(", ");
+}
+
 /** The hand row's net, stated beside the suite total and never in it. */
 export function handNote(d: LiveTodayPayload): string {
   const h = d.hand;
@@ -116,14 +151,14 @@ export interface OpenAtMark {
 }
 
 /**
- * What is open now, at each loop's own mark (2026-11-07): a loop holding something, or with a mark,
+ * What is open now, at each loop's own mark (2026-11-07): a loop holding something
  * is listed with its figure and the mark's basis; the hand trades are listed while a leg is held.
  * These are the parts of the suite's unrealised total (`suite.unrealised`, every loop net of fees to
  * date); the hand trades are listed beside it, never in it. Empty when nothing is open anywhere.
  */
 export function openAtMark(d: LiveTodayPayload): OpenAtMark[] {
   const out: OpenAtMark[] = d.loops
-    .filter((l) => !l.retired && l.ledger === "ok" && (l.open > 0 || (l.mark?.value ?? null) !== null))
+    .filter((l) => !l.retired && l.ledger === "ok" && l.open > 0)
     .map((l) => ({
       key: l.loop,
       label: l.loop,
@@ -316,7 +351,7 @@ export function armName(arm: string | null): string {
 /** A pair's net today: n/r where any of its rows never recorded fees, never a partial sum. */
 function pairNet(p: LiveTodayPair): { text: string; cls: string } {
   if (p.today.trades === 0) return { text: "—", cls: "muted" };
-  return p.today.net === null ? { text: "n/r", cls: "muted" } : { text: fmtMoney(p.today.net), cls: tone(p.today.net) };
+  return p.today.net === null ? { text: "n/r", cls: "muted" } : { text: fmtCash(p.today.net), cls: dayTone(p.today.net) };
 }
 
 /**
@@ -448,9 +483,9 @@ function LoopDialog({
           title={l.loop}
           chips={
             <>
-              <span className={`chip ${l.arm.armed && !l.arm.pastDisarm ? "chip-ok" : ""}`}>{arm.text}</span>
+              <span className={`chip ${l.arm.armed && !l.arm.pastDisarm ? "chip-cherry" : ""}`}>{arm.text}</span>
               <span className="chip">{loopStateWords(l)}</span>
-              <span className={`chip ${tone(net)}`}>net today {l.today !== null && net === null ? "n/r" : fmtMoney(net)}</span>
+              <span className={`chip ${dayTone(net)}`}>net today {l.today !== null && net === null ? "n/r" : fmtCash(net)}</span>
             </>
           }
           tabs={tabs}
@@ -512,6 +547,9 @@ const LOOP_HELP: CardHelpContent = {
           streamer has a fresh one; the total then says so beside it, since the other loops stand at their last mark from the close.
         </p>
       </HelpSection>
+      <HelpSection title="Dry run or live">
+        <DryRunTip />
+      </HelpSection>
       <HelpSection title="Loss breaker">
         <p>
           The day&apos;s loss against the loop&apos;s own limit. A tripped breaker stops new entries. No limit configured reads as &quot;no
@@ -520,8 +558,8 @@ const LOOP_HELP: CardHelpContent = {
       </HelpSection>
       <HelpSection title="Orders and detail">
         <p>
-          Opens the loop&apos;s orders today, one chain per position, and every field the card leaves out: the gate, the counts and the
-          net&apos;s parts.
+          Opens the loop&apos;s orders today, one chain per position, and every field, with the ones the card leaves out, such as the gate
+          and the entries.
         </p>
       </HelpSection>
       <GuideLink to="/help/live#today" />
@@ -561,52 +599,62 @@ function LoopParentCard({
   const arm = armWords(l);
   const t = l.today;
   const net = t?.net ?? null;
-  const losing = net !== null && net < 0;
   const flagged = l.breaker.tripped === true || l.ledger === "failed";
   const share = breakerShare(l.breaker);
-  const tiles = [
+  const mark = l.mark?.value ?? null;
+  const markTone = mark === null || mark === 0 ? undefined : mark > 0 ? ("pos" as const) : ("neg" as const);
+  const tiles: { label: string; value: string; title?: string; tone?: "pos" | "neg" }[] = [
     { label: "open", value: openWords(l), title: undefined },
     ...(showWorking ? [{ label: "working", value: l.ledger === "ok" ? fmtNum(l.working, 0) : "—", title: l.workingBasis }] : []),
     l.holding !== undefined
       ? { label: "open cost", value: fmtMoney(l.holding.cost), title: HOLDING_TITLE }
       : { label: "worst case", value: fmtMoney(l.worstCase), title: l.worstCaseBasis },
-    { label: l.holding !== undefined ? "unrealized" : "mark", value: l.mark === null ? "—" : fmtMoney(l.mark.value), title: l.mark?.basis },
+    { label: l.holding !== undefined ? "unrealized" : "mark", value: fmtCash(l.mark?.value ?? null), title: l.mark?.basis, tone: markTone },
   ];
+  // The dry-run loop's unsent buys stay lines of their own; the counts join the net's parts.
+  const lines = (l.dayLines ?? []).filter((d) => !/^\d+$/.test(d.value));
+  // One line per arm and symbol, unless the day's one pair is what the arm strip already names.
+  const only = l.pairs.length === 1 ? l.pairs[0]! : null;
+  const named =
+    armSwitch !== undefined &&
+    only !== null &&
+    only.arm === l.arm.arm &&
+    only.symbol === l.arm.symbol &&
+    stripNamesArm(l, armSwitch.sw, armSwitch.attempt, armSwitch.halted);
+  const pairs = named ? [] : l.pairs;
   return (
     <Card
       id={loopCardId(l.loop)}
       title={<Link to={l.to}>{l.loop}</Link>}
       collapseKey={`${l.loop} loop`}
-      className={["lv-4", "pf-cq", "lt-loop", losing ? "is-neg" : "", flagged ? "is-flagged" : "", found ? "is-found" : ""]
-        .filter(Boolean)
-        .join(" ")}
+      className={["lv-4", "pf-cq", "lt-loop", flagged ? "is-flagged" : "", found ? "is-found" : ""].filter(Boolean).join(" ")}
       help={LOOP_HELP}
       controls={
-        <>
+        <span className="lt-chips">
           {attention > 0 && (
             <span className="chip chip-bad">
               {attention} need{attention === 1 ? "s" : ""} attention
             </span>
           )}
-          <span className={`chip ${l.arm.armed && !l.arm.pastDisarm ? "chip-ok" : ""}`}>{arm.text}</span>
+          <span className={`chip ${l.arm.armed && !l.arm.pastDisarm ? "chip-cherry" : ""}`}>{arm.text}</span>
           {l.dryRun != null && <DryRunChip state={l.dryRun} />}
-        </>
+        </span>
       }
     >
-      {armSwitch !== undefined ? <ArmStrip l={l} sw={armSwitch.sw} attempt={armSwitch.attempt} halted={armSwitch.halted} /> : null}
-      <div className={`pf-hero ${t !== null && net === null ? "muted" : tone(net)}`} title={netTitleOf(l)}>
-        {t !== null && net === null ? "n/r" : fmtMoney(net)}
+      <div className={`pf-hero ${dayTone(net)}`} title={netTitleOf(l)}>
+        {t !== null && net === null ? "n/r" : fmtCash(net)}
         <span className="pf-unit"> net today</span>
       </div>
+      {t !== null ? <p className="lt-parts">{dayParts(l)}</p> : null}
       {l.ledger !== "ok" ? (
         <StateLine tone={l.ledger === "failed" ? "bad" : "note"} title={l.ledgerError ?? undefined}>
           {l.ledger === "absent" ? "no ledger" : "read failed"}
         </StateLine>
       ) : null}
-      <PairLines pairs={l.pairs} />
-      {l.dayLines !== undefined && l.dayLines.length > 0 && (
+      <PairLines pairs={pairs} />
+      {lines.length > 0 && (
         <dl className="lt-daylines" aria-label="today">
-          {l.dayLines.map((d, i) => (
+          {lines.map((d, i) => (
             <div key={`${d.label}-${String(i)}`}>
               <dt>{d.label}</dt>
               <dd className="mono">{d.value}</dd>
@@ -616,19 +664,22 @@ function LoopParentCard({
       )}
       <div className={`pf-tiles pf-tiles-${tiles.length > 3 ? 4 : 3}`}>
         {tiles.map((x) => (
-          <Tile key={x.label} label={x.label} value={x.value} title={x.title} />
+          <Tile key={x.label} label={x.label} value={x.value} title={x.title} tone={x.tone} />
         ))}
       </div>
-      <span className="lv-lab">loss breaker</span>
-      {share !== null ? <Meter pct={share} title={l.breaker.basis} /> : null}
-      <p className={`pf-caption ${l.breaker.tripped === true ? "pnl-neg" : "muted"}`} title={l.breaker.basis}>
-        {breakerWords(l)}
-      </p>
-      <p className="muted pf-caption">{loopStateWords(l)}</p>
-      <div className="pf-mores pf-push">
-        <button type="button" className="pf-more" onClick={onOpen} aria-label={`${l.loop}: open its orders and detail`}>
-          orders and detail <span aria-hidden="true">›</span>
-        </button>
+      <div className="lt-brk" title={l.breaker.basis}>
+        <span>Loss breaker</span>
+        <span className={`mono ${l.breaker.tripped === true ? "pnl-neg" : ""}`}>{breakerFigure(l)}</span>
+      </div>
+      {share !== null ? <Meter pct={share} title={l.breaker.basis} /> : <div className="lt-nometer" />}
+      <div className="lt-floor">
+        {armSwitch !== undefined ? <ArmStrip l={l} sw={armSwitch.sw} attempt={armSwitch.attempt} halted={armSwitch.halted} /> : null}
+        <div className="lt-foot">
+          <span className="muted">{lastSeen(l)}</span>
+          <button type="button" className="lt-link" onClick={onOpen} aria-label={`${l.loop}: open its orders and detail`}>
+            Orders and detail <span aria-hidden="true">›</span>
+          </button>
+        </div>
       </div>
     </Card>
   );
@@ -649,30 +700,57 @@ export function overnightNote(u: LiveTodayPayload["suite"]["unrealised"]): strin
   return `${u.overnight.join(", ")} at the overnight bid${rest.length === 0 ? "" : `; ${rest.join(", ")} at the close`}`;
 }
 
-/** The open-at-mark line under the realised net: the loops' unrealised total, then each loop's part
- *  in its own tone with its basis on hover, then the hand trades beside it. */
-function OpenLine({ items, total }: { items: OpenAtMark[]; total: LiveTodayPayload["suite"]["unrealised"] }) {
+/** The net's parts as rows that add up to it (each cost with its sign), then what is open at mark: the
+ *  loops' unrealised total, each loop's part in its own tone with its basis on hover. The hand trades are a row
+ *  of their own that says it is outside both. */
+function SuiteSums({ d }: { d: LiveTodayPayload }) {
+  const s = d.suite;
+  const open = openAtMark(d);
+  const items = open.filter((i) => i.key !== "hand");
+  const hand = open.find((i) => i.key === "hand");
+  const total = s.unrealised;
+  const cost = (v: number | null) => (v === null ? "n/r" : fmtCash(-v));
+  // A loop that could not be read may hold something, so only a known total of nothing is "nothing open".
+  const nothing = items.length === 0 && total.value !== null;
+  const note = items.length === 0 ? null : overnightNote(total);
   return (
-    <p className="lt-open" aria-label="open at mark">
-      <span className="lt-open-lab">open at mark</span>
-      {items.length === 0 ? (
-        <span className="muted">nothing open</span>
-      ) : (
-        <>
-          <span className="lt-open-total" title={unrealisedTitle(total)}>
-            <span className={total.value === null ? "muted" : tone(total.value)}>
-              {total.value === null ? "n/r" : fmtMoney(total.value)}
-            </span>
-          </span>
-          {items.map((i) => (
-            <span key={i.key} className="lt-open-item" title={i.title}>
-              {i.label} <span className={i.value === null ? "muted" : tone(i.value)}>{i.value === null ? "n/r" : fmtMoney(i.value)}</span>
-            </span>
-          ))}
-          {overnightNote(total) !== null && <span className="muted lt-open-note">{overnightNote(total)}</span>}
-        </>
+    <dl className="lt-sums">
+      <div>
+        <dt>Gross</dt>
+        <dd>{s.gross === null ? "n/r" : fmtCash(s.gross)}</dd>
+      </div>
+      <div>
+        <dt>Fees</dt>
+        <dd>{s.gross === null ? "n/r" : cost(s.fees)}</dd>
+      </div>
+      <div>
+        <dt>Settlement</dt>
+        <dd>{s.gross === null ? "n/r" : cost(s.settlementFees)}</dd>
+      </div>
+      <div className="lt-sums-open">
+        <dt>Open at mark</dt>
+        <dd className={dayTone(total.value)} title={nothing ? undefined : unrealisedTitle(total)}>
+          {nothing ? "nothing open" : total.value === null ? "n/r" : fmtCash(total.value)}
+        </dd>
+      </div>
+      {items.map((i) => (
+        <div key={i.key} className="lt-sums-part" title={i.title}>
+          <dt>{loopName(i.label)}</dt>
+          <dd className={dayTone(i.value)}>{i.value === null ? "n/r" : fmtCash(i.value)}</dd>
+        </div>
+      ))}
+      {note !== null && (
+        <div className="lt-sums-note">
+          <dt>{note}</dt>
+        </div>
       )}
-    </p>
+      {hand !== undefined && (
+        <div title={hand.title}>
+          <dt>By hand, not in the totals</dt>
+          <dd className={dayTone(hand.value)}>{hand.value === null ? "n/r" : fmtCash(hand.value)}</dd>
+        </div>
+      )}
+    </dl>
   );
 }
 
@@ -718,39 +796,36 @@ export function LiveTodayView({ data: d, manage, arming }: { data: LiveTodayPayl
       : `Realised net today over ${s.summed.join(", ") || "no loop"}: gross − fees − settlement, positions resolved today.` +
         (s.excluded.length > 0 ? ` Left out: ${s.excluded.map((e) => `${e.loop} (${e.reason})`).join(", ")}.` : ""));
   return (
-    <div className="pf-layout">
-      <Section concept="stand" question="What needs attention?">
-        <Card title="net today · all loops" collapseKey="today-net" className="lv-4 lt-summary" help={NET_HELP} flag="realised, not marked">
-          <div className={`pf-hero ${s.net === null ? "muted" : tone(s.net)}`} title={netTitle}>
-            {s.net === null ? "n/r" : fmtMoney(s.net)}
+    <div className="pf-layout pf-plain">
+      <Section tag={null} concept="stand" question="What needs attention?">
+        <Card title="Net today, all loops" collapseKey="today-net" className="lv-4 lt-summary" help={NET_HELP} flag="realised, not marked">
+          <div className={`pf-hero ${dayTone(s.net)}`} title={netTitle}>
+            {s.net === null ? "n/r" : fmtCash(s.net)}
             <span className="pf-unit">
               {" "}
-              {s.gross === null
-                ? "n/r"
-                : `gross ${fmtMoney(s.gross)} · fees ${s.fees === null ? "n/r" : fmtMoney(s.fees)} · settlement ${s.settlementFees === null ? "n/r" : fmtMoney(s.settlementFees)}`}{" "}
-              · {s.trades === null ? "n/r" : String(s.trades)} resolved
+              {s.trades === null ? "n/r" : String(s.trades)} resolved, {d.session}
             </span>
           </div>
-          <OpenLine items={openAtMark(d)} total={s.unrealised} />
-          <span className="lt-hero-chips">
-            <span
-              className={`chip ${s.armed.length > 0 ? "chip-ok" : ""}`}
-              title="A loop is armed when its arm record is dated today and the disarm time has not passed."
-            >
-              armed · {d.session}: {s.armed.length === 0 ? `none of ${s.loops}` : `${s.armed.length} of ${s.loops} · ${s.armed.join(", ")}`}
+          {d.attention.length > 0 && (
+            <span className="lt-hero-chips">
+              <AttentionChip items={d.attention} hasCard={(loop) => active.some((l) => l.loop === loop)} onGo={goToLoop} />
             </span>
-            <span
-              className={`chip ${d.halted ? "chip-bad" : ""}`}
-              title="state/halt-live.flag, suite-wide: blocks new entries on every loop."
-            >
-              halt flag {d.halted ? "HALTED" : "clear"}
+          )}
+          <SuiteSums d={d} />
+          <div className="lt-foot">
+            <span className="muted" title="A loop is armed when its arm record is dated today and the disarm time has not passed.">
+              {s.armed.length === 0
+                ? `None of ${s.loops} armed`
+                : `${s.armed.length} of ${s.loops} armed: ${s.armed.map(loopName).join(", ")}`}
             </span>
-            <AttentionChip items={d.attention} hasCard={(loop) => active.some((l) => l.loop === loop)} onGo={goToLoop} />
-          </span>
+            <span className={d.halted ? "pnl-neg" : "muted"} title="state/halt-live.flag, suite-wide: blocks new entries on every loop.">
+              {d.halted ? "HALTED: no new entries" : "Halt flag clear"}
+            </span>
+          </div>
         </Card>
         <BrokerSummaryCard className="lv-8 lt-summary" manage={manage} />
       </Section>
-      <Section concept="income" question="How is each loop doing?">
+      <Section tag={null} concept="income" question="How is each loop doing?">
         {active.map((l) => (
           <LoopParentCard
             key={l.loop}
@@ -767,7 +842,7 @@ export function LiveTodayView({ data: d, manage, arming }: { data: LiveTodayPayl
           or overdue (or an arm record for today) brings its card back. The by-hand section shows only the
           accounts that have something to say: trades, a warning, or a view that could not be read. */}
       {handsShown.length > 0 && (
-        <Section concept="add" question="What was traded by hand?">
+        <Section tag={null} concept="add" question="What was traded by hand?">
           {handsShown.map((h, i) => (
             <HandCard
               key={h.account ?? `main-${String(i)}`}
