@@ -149,6 +149,12 @@ def arm_persists(config: dict) -> bool:
     return live_block(config).get("arm_persists") is True
 
 
+def next_arm_stands(config: dict) -> bool:
+    """Whether an arm given now would stand across days. With `live.dry_run` already false a dry-run stamp
+    would not stand, so that arm is for today."""
+    return arm_persists(config) and live_block(config).get("dry_run") is not False
+
+
 def dry_run_went_live(config: dict, record: dict | None) -> bool:
     """A standing arm given in dry-run, with `live.dry_run` now false. That YES was for orders that send
     nothing, so it never holds for real ones, whatever its date."""

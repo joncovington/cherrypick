@@ -212,3 +212,12 @@ def test_only_the_tick_can_reach_a_broker(name):
 
 def test_the_fence_catches_an_import():
     assert trading_imports("from cherrypick.core import execution\n") == ["cherrypick.core.execution"]
+
+
+def test_status_says_whether_an_arm_given_now_would_stand(capsys, tmp_path):
+    """The console tells the person this before the YES, so it is the arm's own rule."""
+    for over in ({}, {"arm_persists": True}, {"arm_persists": True, "dry_run": False}):
+        said = live_loop.status(config(**over), when=NOW)["next_arm_stands"]
+        _, doc, _ = run(capsys, tmp_path, "--arm", "--confirm", "YES", cfg=config(**over))
+        assert doc["standing"] is said is (over == {"arm_persists": True})
+        live_loop.disarm()

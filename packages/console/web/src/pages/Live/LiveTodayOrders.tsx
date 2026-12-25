@@ -2,12 +2,14 @@ import type {
   BwbCycleRow,
   BwbOpenPosition,
   LadderLivePayload,
-  LiveLoopId,
   LiveMeicOpenRow,
   LiveMeicPayload,
+  LiveTodayDecision,
+  LiveTodayLoop,
   MeicTradeRow,
 } from "@console/shared";
 import { useBwb, useBwbHistory, useLadderLive } from "../../lib/api";
+import { etClock } from "../../lib/etTime";
 import { fmtCash, fmtMoney } from "../../lib/format";
 import { tone } from "./manageParts";
 import { useLiveMeic } from "./MeicLivePage";
@@ -310,8 +312,46 @@ function BwbOrders({ session }: { session: string }) {
   return <DayChains chains={bwbChains(live.data.openPositions, hist.data.rows, session)} empty="Nothing open and nothing closed today." />;
 }
 
+/** A loop's own journal for the day, in the order it decided: earnings, whose orders have no tab of their own. */
+export function JournalTable({ rows }: { rows: readonly LiveTodayDecision[] }) {
+  if (rows.length === 0) return <p className="muted">The loop has decided nothing today.</p>;
+  return (
+    <div className="table-scroll">
+      <table className="data-table">
+        <thead>
+          <tr>
+            <th>time (ET)</th>
+            <th>symbol</th>
+            <th>decision</th>
+            <th>why</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r, i) => (
+            <tr key={i}>
+              <td className="mono">{r.at === null ? "—" : etClock(r.at, "—")}</td>
+              <td>{r.symbol ?? "—"}</td>
+              <td>{r.action.replace(/_/g, " ")}</td>
+              <td>{r.reason ?? "—"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 /** The loop lightbox's orders tab. */
-export function LoopOrders({ loop, session }: { loop: LiveLoopId; session: string }) {
+export function LoopOrders({ l, session }: { l: LiveTodayLoop; session: string }) {
+  const loop = l.loop;
+  if (loop === "earnings") {
+    if (l.journal !== undefined) return <JournalTable rows={l.journal} />;
+    return l.ledger === "failed" ? (
+      <p className="muted">The live ledger could not be read, so what the loop decided today is unknown.</p>
+    ) : (
+      <p className="muted">No live ledger on this machine yet: the loop has recorded nothing.</p>
+    );
+  }
   if (loop === "meic") return <MeicOrders />;
   // A MEIC live account on another broker login: `meic.<login>`.
   if (loop.startsWith("meic.")) return <MeicOrders login={loop.slice("meic.".length)} />;

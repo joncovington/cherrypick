@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import type {
   ArmAttempt,
   LiveArmingState,
@@ -10,7 +10,7 @@ import type {
   ManagePayload,
 } from "@console/shared";
 import { latestAttempt, useLiveArming } from "../../lib/liveArming";
-import { stripNamesArm, ArmStrip } from "./ArmSwitch";
+import { ArmStrip, endsWord, pinned, stripNamesArm } from "./ArmSwitch";
 import { Card, PnlCell, fmtNum } from "../../components/DataTable";
 import { HelpSection, HelpWarn, type CardHelpContent } from "../../components/CardHelp";
 import { type Column } from "../../components/columns";
@@ -37,12 +37,12 @@ import { DryRunChip, DryRunTip } from "./DryRunChip";
  * portfolio tab's layout, in three sections by question: what needs attention (two summary cards: the
  * live loops' net, open book and attention chip, whose list opens in place and leads to each loop's card;
  * and the broker positions' counts, the first three to act on and a way into Positions,
- * `WhatToDo.tsx`), how each loop is doing (a parent card per loop with its breaker as a meter, which opens a
- * lightbox with the loop's orders today as chains, `LiveTodayOrders.tsx`, and every field the old table's
- * detail view carried), and what was traded by hand (trade cards, only where there is something to say).
- * A module that is off and holds nothing has no card and no line. The net's method sits behind the
+ * `WhatToDo.tsx`), how each loop is doing (a list of the live loops, and beside it the picked one's card with
+ * its breaker as a meter, which opens a lightbox with the loop's orders today, `LiveTodayOrders.tsx`, and
+ * every field the old table's detail view carried), and what was traded by hand (trade cards, only where there is something to say).
+ * A module that is off and holds nothing is not listed. The net's method sits behind the
  * card's ?. There is no button here that touches an order. The one control is the arm-for-today strip
- * on a MEIC (main account) or ladder card (`ArmSwitch.tsx`), drawn only while the server says
+ * on the card of a live loop (`ArmSwitch.tsx`), working where that loop is enabled, drawn only while the server says
  * `live_arming` is on (it ships off); it asks the module's own command to write or delete the day's
  * arm record, and never clears the halt flag.
  *
@@ -119,20 +119,35 @@ export function loopName(loop: string): string {
   return loop.startsWith("meic") ? loop.replace("meic", "MEIC") : loop;
 }
 
-/** What the net is made of, under it: gross, each cost with its sign, so the line adds up to the net, then
- *  the loop's own counts for the day. Settlement is named when there was any, or when it was not recorded. */
-export function dayParts(l: LiveTodayLoop): string {
+/** What happened today, under the net: how many positions resolved, then the loop's own counts for the day.
+ *  The net's parts are rows of their own beside it. */
+export function dayCounts(l: LiveTodayLoop): string {
   const t = l.today;
   if (t === null) return "";
-  const cost = (v: number | null) => (v === null ? "n/r" : fmtCash(-v));
-  const parts =
-    t.trades === 0
-      ? ["nothing closed today"]
-      : [`gross ${fmtCash(t.gross)}`, `fees ${cost(t.fees)}`, ...(t.settlementFees === 0 ? [] : [`settlement ${cost(t.settlementFees)}`])];
-  // A loop with no counts of its own (MEIC) says how many positions resolved.
-  const resolved = t.trades > 0 && l.dayLines === undefined ? [`${t.trades} resolved`] : [];
-  const counts = (l.dayLines ?? []).filter((d) => /^\d+$/.test(d.value)).map((d) => `${d.label.toLowerCase()} ${d.value}`);
-  return [...parts, ...resolved, ...counts].join(", ");
+  const own = (l.dayLines ?? []).filter((d) => /^\d+$/.test(d.value)).map((d) => `${d.label.toLowerCase()} ${d.value}`);
+  return [t.trades === 0 ? "nothing closed today" : `${String(t.trades)} resolved`, ...own].join(", ");
+}
+
+/** A cost as the signed cash it moved, so a column of parts adds up to its net. */
+const cost = (v: number | null): string => (v === null ? "n/r" : fmtCash(-v));
+
+/** The card's rows: the net's parts, each cost with its sign so the three add up to the net, then what the
+ *  loop did and may do. A loop whose ledger could not be read has a dash, never a zero. */
+export function loopFacts(l: LiveTodayLoop): { label: string; value: string; title?: string }[] {
+  const t = l.today;
+  const count = (v: number) => (l.ledger === "ok" ? fmtNum(v, 0) : "—");
+  return [
+    { label: "Gross", value: t === null ? "—" : fmtCash(t.gross), title: t?.basis },
+    {
+      label: "Fees",
+      value: t === null ? "—" : cost(t.fees),
+      title: t !== null && t.fees === null ? `fees recorded on ${t.feesTrades} of ${t.trades} trades resolved today` : undefined,
+    },
+    { label: "Settlement", value: t === null ? "—" : cost(t.settlementFees) },
+    { label: "Entries today", value: count(l.entriesToday) },
+    { label: "Orders working", value: count(l.working), title: l.workingBasis },
+    { label: "Live switch", value: gateWords(l.arm.liveEnabled), title: "the module's live master switch" },
+  ];
 }
 
 /** The hand row's net, stated beside the suite total and never in it. */
@@ -176,11 +191,6 @@ export function openAtMark(d: LiveTodayPayload): OpenAtMark[] {
     });
   }
   return out;
-}
-
-/** True when any loop has a working order: the simple view then shows the `working` column too. */
-export function anyWorking(loops: readonly LiveTodayLoop[]): boolean {
-  return loops.some((l) => !l.retired && l.ledger === "ok" && (l.working ?? 0) > 0);
 }
 
 /** What a loop's net today is made of, or why it is n/r: the net's hover wherever it is shown. */
@@ -234,7 +244,7 @@ function loopColumns(working: boolean, l?: LiveTodayLoop): Column<LiveTodayLoop>
             className={arm.cls}
             title={
               l.arm.standing === true
-                ? `standing arm given ${l.arm.date ?? "?"}; buys end ${l.arm.disarmTime} ET each session`
+                ? `standing arm given ${l.arm.date ?? "?"}; ${endsWord(l)} end ${l.arm.disarmTime} ET each session`
                 : `arm record ${l.arm.date ?? "none"}${l.arm.at !== null ? ` (written ${l.arm.at})` : ""}; disarm ${l.arm.disarmTime} ET`
             }
           >
@@ -497,7 +507,7 @@ function LoopDialog({
           onNext={nav.next}
           onClose={onClose}
         >
-          {tab === "orders" ? <LoopOrders loop={l.loop} session={data.session} /> : <LoopDetail l={l} attention={data.attention} />}
+          {tab === "orders" ? <LoopOrders l={l} session={data.session} /> : <LoopDetail l={l} attention={data.attention} />}
         </LightboxFrame>
       )}
     </CardLightbox>
@@ -517,17 +527,17 @@ const NET_HELP: CardHelpContent = {
       <HelpSection title="Open at mark">
         <p>
           What the loops still hold, at mark, net of fees to date: flies at the loop&apos;s own mid mark, bwb at its usable mark, MEIC at
-          the stream cache&apos;s mid, the ladder at the latest bid the paper loop recorded for each fund (the live loop stores none). The
-          first figure totals the loops; each loop&apos;s part follows. A loop holding something it cannot mark (or whose fees are
-          unrecorded) reads n/r, and so does the total, rather than a part that reads as the whole. By hand is the day&apos;s net with its
-          held legs at mark, beside the total and never in it.
+          the stream cache&apos;s mid, the ladder at the latest bid the paper loop recorded for each fund (the live loop stores none),
+          earnings at its loop&apos;s latest usable mark. The first figure totals the loops; each loop&apos;s part follows. A loop holding
+          something it cannot mark (or whose fees are unrecorded) reads n/r, and so does the total, rather than a part that reads as the
+          whole. By hand is the day&apos;s net with its held legs at mark, beside the total and never in it.
         </p>
       </HelpSection>
       <HelpSection title="Armed and halt">
         <p>
           A loop is armed when its arm record is dated today and the disarm time has not passed. The halt flag is suite-wide and blocks new
-          entries on every loop; clearing it arms nothing. Where the console&apos;s arm switches are turned on (<code>live_arming</code>), a
-          loop&apos;s card has one; arming is refused while the halt is up.
+          entries on every loop; clearing it arms nothing. Where the console&apos;s arm switches are turned on (<code>live_arming</code>),
+          an enabled loop&apos;s card has one; arming is refused while the halt is up.
         </p>
       </HelpSection>
       <GuideLink to="/help/live#today" />
@@ -559,8 +569,28 @@ const LOOP_HELP: CardHelpContent = {
       </HelpSection>
       <HelpSection title="Orders and detail">
         <p>
-          Opens the loop&apos;s orders today, one chain per position, and every field, with the ones the card leaves out, such as the gate
-          and the entries.
+          Opens the loop&apos;s orders today, one chain per position, and every field. Earnings shows its journal: what it picked, what it
+          refused and why, and the broker&apos;s dry run of each order.
+        </p>
+      </HelpSection>
+      <GuideLink to="/help/live#today" />
+    </>
+  ),
+};
+
+const LIST_HELP: CardHelpContent = {
+  title: "The live loops",
+  body: (
+    <>
+      <HelpSection title="What is listed">
+        <p>
+          Every module with a live path that is switched on, and each further MEIC login. A module that is off is not listed, unless it
+          still holds something: a position, a working order, an arm for today.
+        </p>
+      </HelpSection>
+      <HelpSection title="Net today">
+        <p>
+          Realised, after fees and settlement. n/r means a trade resolved today never recorded its fees; a dash means no ledger was read.
         </p>
       </HelpSection>
       <GuideLink to="/help/live#today" />
@@ -577,18 +607,85 @@ export function breakerShare(b: LiveTodayLoop["breaker"]): number | null {
 /** The loop card's element id, where the attention list's "Go to" scrolls. A loop id may hold a dot (`meic.<login>`). */
 export const loopCardId = (loop: string) => `loop-card-${loop}`;
 
-/** A loop's parent card: its net today, what is open and what it can lose, the breaker as a meter, and
- *  a button to its orders and detail. */
-function LoopParentCard({
+/** The chips a loop carries on its row and on its card: whether it is armed, and whether it sends orders. */
+function PostureChips({ l }: { l: LiveTodayLoop }) {
+  return (
+    <>
+      <span className={`chip ${l.arm.armed && !l.arm.pastDisarm ? "chip-cherry" : ""}`}>{armWords(l).text}</span>
+      {l.dryRun != null && <DryRunChip state={l.dryRun} />}
+    </>
+  );
+}
+
+/** What a loop trades, under its name in the list. */
+export const tradesWords = (l: LiveTodayLoop): string => (l.loop === "earnings" ? "Iron condors" : pinned(l));
+
+/** The live loops, one row each. The picked row's card is beside the list. */
+function LoopList({
+  loops,
+  picked,
+  attention,
+  onPick,
+}: {
+  loops: LiveTodayLoop[];
+  picked: string;
+  attention: LiveTodayPayload["attention"];
+  onPick: (loop: string) => void;
+}) {
+  return (
+    <Card
+      title="Live loops"
+      collapseKey="live-loops"
+      className="lv-4 lt-list"
+      help={LIST_HELP}
+      controls={<span className="lt-chips lt-list-head">net today</span>}
+    >
+      <ul className="lt-rows">
+        {loops.map((l) => {
+          const t = l.today;
+          const net = t?.net ?? null;
+          const n = attention.filter((a) => a.loop === l.loop).length;
+          return (
+            <li key={l.loop}>
+              <button type="button" className="lt-row" aria-pressed={l.loop === picked} onClick={() => onPick(l.loop)}>
+                <span className="lt-row-name">
+                  <b>{l.loop}</b>
+                  <small>{tradesWords(l)}</small>
+                </span>
+                <span className="lt-row-chips">
+                  {n > 0 && (
+                    <span className="chip chip-bad" aria-label={`${n} need${n === 1 ? "s" : ""} attention`} title="needs attention">
+                      {n}
+                    </span>
+                  )}
+                  <PostureChips l={l} />
+                </span>
+                <span className={`lt-row-net ${dayTone(net)}`}>{t !== null && net === null ? "n/r" : fmtCash(net)}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </Card>
+  );
+}
+
+/** The loop the page opens on: the first that needs attention, else the first armed, else the first. */
+export function firstPick(loops: readonly LiveTodayLoop[], attention: LiveTodayPayload["attention"]): string | null {
+  const l = loops.find((x) => attention.some((a) => a.loop === x.loop)) ?? loops.find((x) => x.arm.armed && !x.arm.pastDisarm) ?? loops[0];
+  return l?.loop ?? null;
+}
+
+/** The picked loop's card: its net today, what is open and what it can lose, the breaker as a meter, its arm
+ *  switch, the net's parts and the day's counts, and a button to its orders and detail. */
+function LoopCard({
   l,
-  showWorking,
   attention,
   found,
   onOpen,
   armSwitch,
 }: {
   l: LiveTodayLoop;
-  showWorking: boolean;
   /** What needs attention on this loop, from the same list the chip opens. */
   attention: number;
   /** The chip's list just led here: outline the card for a moment. */
@@ -597,7 +694,6 @@ function LoopParentCard({
   /** The arm-for-today strip's inputs: present only while `live_arming` is on and the loop has a switch. */
   armSwitch?: { sw: LiveLoopSwitch; attempt: ArmAttempt | null; halted: boolean };
 }) {
-  const arm = armWords(l);
   const t = l.today;
   const net = t?.net ?? null;
   const flagged = l.breaker.tripped === true || l.ledger === "failed";
@@ -606,7 +702,6 @@ function LoopParentCard({
   const markTone = mark === null || mark === 0 ? undefined : mark > 0 ? ("pos" as const) : ("neg" as const);
   const tiles: { label: string; value: string; title?: string; tone?: "pos" | "neg" }[] = [
     { label: "open", value: openWords(l), title: undefined },
-    ...(showWorking ? [{ label: "working", value: l.ledger === "ok" ? fmtNum(l.working, 0) : "—", title: l.workingBasis }] : []),
     l.holding !== undefined
       ? { label: "open cost", value: fmtMoney(l.holding.cost), title: HOLDING_TITLE }
       : { label: "worst case", value: fmtMoney(l.worstCase), title: l.worstCaseBasis },
@@ -628,7 +723,7 @@ function LoopParentCard({
       id={loopCardId(l.loop)}
       title={<Link to={l.to}>{l.loop}</Link>}
       collapseKey={`${l.loop} loop`}
-      className={["lv-4", "pf-cq", "lt-loop", flagged ? "is-flagged" : "", found ? "is-found" : ""].filter(Boolean).join(" ")}
+      className={["lv-8", "pf-cq", "lt-loop", flagged ? "is-flagged" : "", found ? "is-found" : ""].filter(Boolean).join(" ")}
       help={LOOP_HELP}
       controls={
         <span className="lt-chips">
@@ -637,50 +732,59 @@ function LoopParentCard({
               {attention} need{attention === 1 ? "s" : ""} attention
             </span>
           )}
-          <span className={`chip ${l.arm.armed && !l.arm.pastDisarm ? "chip-cherry" : ""}`}>{arm.text}</span>
-          {l.dryRun != null && <DryRunChip state={l.dryRun} />}
+          <PostureChips l={l} />
         </span>
       }
     >
-      <div className={`pf-hero ${dayTone(net)}`} title={netTitleOf(l)}>
-        {t !== null && net === null ? "n/r" : fmtCash(net)}
-        <span className="pf-unit"> net today</span>
-      </div>
-      {t !== null ? <p className="lt-parts">{dayParts(l)}</p> : null}
-      {l.ledger !== "ok" ? (
-        <StateLine tone={l.ledger === "failed" ? "bad" : "note"} title={l.ledgerError ?? undefined}>
-          {l.ledger === "absent" ? "no ledger" : "read failed"}
-        </StateLine>
-      ) : null}
-      <PairLines pairs={pairs} />
-      {lines.length > 0 && (
-        <dl className="lt-daylines" aria-label="today">
-          {lines.map((d, i) => (
-            <div key={`${d.label}-${String(i)}`}>
-              <dt>{d.label}</dt>
-              <dd className="mono">{d.value}</dd>
+      <div className="lt-cols">
+        <div className="lt-main">
+          <div className={`pf-hero ${dayTone(net)}`} title={netTitleOf(l)}>
+            {t !== null && net === null ? "n/r" : fmtCash(net)}
+            <span className="pf-unit"> net today</span>
+          </div>
+          {t !== null ? <p className="lt-parts">{dayCounts(l)}</p> : null}
+          {l.ledger !== "ok" ? (
+            <StateLine tone={l.ledger === "failed" ? "bad" : "note"} title={l.ledgerError ?? undefined}>
+              {l.ledger === "absent" ? "no ledger" : "read failed"}
+            </StateLine>
+          ) : null}
+          <PairLines pairs={pairs} />
+          {lines.length > 0 && (
+            <dl className="lt-daylines" aria-label="today">
+              {lines.map((d, i) => (
+                <div key={`${d.label}-${String(i)}`}>
+                  <dt>{d.label}</dt>
+                  <dd className="mono">{d.value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          <div className="pf-tiles pf-tiles-3">
+            {tiles.map((x) => (
+              <Tile key={x.label} label={x.label} value={x.value} title={x.title} tone={x.tone} />
+            ))}
+          </div>
+          <div className="lt-brk" title={l.breaker.basis}>
+            <span>Loss breaker</span>
+            <span className={`mono ${l.breaker.tripped === true ? "pnl-neg" : ""}`}>{breakerFigure(l)}</span>
+          </div>
+          {share !== null ? <Meter pct={share} title={l.breaker.basis} /> : <div className="lt-nometer" />}
+          {armSwitch !== undefined ? <ArmStrip l={l} sw={armSwitch.sw} attempt={armSwitch.attempt} halted={armSwitch.halted} /> : null}
+        </div>
+        <dl className="lt-sums lt-facts">
+          {loopFacts(l).map((f) => (
+            <div key={f.label} title={f.title}>
+              <dt>{f.label}</dt>
+              <dd>{f.value}</dd>
             </div>
           ))}
         </dl>
-      )}
-      <div className={`pf-tiles pf-tiles-${tiles.length > 3 ? 4 : 3}`}>
-        {tiles.map((x) => (
-          <Tile key={x.label} label={x.label} value={x.value} title={x.title} tone={x.tone} />
-        ))}
       </div>
-      <div className="lt-brk" title={l.breaker.basis}>
-        <span>Loss breaker</span>
-        <span className={`mono ${l.breaker.tripped === true ? "pnl-neg" : ""}`}>{breakerFigure(l)}</span>
-      </div>
-      {share !== null ? <Meter pct={share} title={l.breaker.basis} /> : <div className="lt-nometer" />}
-      <div className="lt-floor">
-        {armSwitch !== undefined ? <ArmStrip l={l} sw={armSwitch.sw} attempt={armSwitch.attempt} halted={armSwitch.halted} /> : null}
-        <div className="lt-foot">
-          <span className="muted">{lastSeen(l)}</span>
-          <button type="button" className="lt-link" onClick={onOpen} aria-label={`${l.loop}: open its orders and detail`}>
-            Orders and detail <span aria-hidden="true">›</span>
-          </button>
-        </div>
+      <div className="lt-foot">
+        <span className="muted">{lastSeen(l)}</span>
+        <button type="button" className="lt-link" onClick={onOpen} aria-label={`${l.loop}: open its orders and detail`}>
+          Orders and detail <span aria-hidden="true">›</span>
+        </button>
       </div>
     </Card>
   );
@@ -710,7 +814,6 @@ function SuiteSums({ d }: { d: LiveTodayPayload }) {
   const items = open.filter((i) => i.key !== "hand");
   const hand = open.find((i) => i.key === "hand");
   const total = s.unrealised;
-  const cost = (v: number | null) => (v === null ? "n/r" : fmtCash(-v));
   // A loop that could not be read may hold something, so only a known total of nothing is "nothing open".
   const nothing = items.length === 0 && total.value !== null;
   const note = items.length === 0 ? null : overnightNote(total);
@@ -756,7 +859,7 @@ function SuiteSums({ d }: { d: LiveTodayPayload }) {
 }
 
 /** A loop's arm strip, or nothing: the switches are drawn only while `live_arming` is on, and only for a
- *  loop the server gave a switch (flies and bwb have none). */
+ *  loop the server gave a switch (retired modules have none). */
 export function armFor(
   l: LiveTodayLoop,
   d: LiveTodayPayload,
@@ -775,18 +878,40 @@ export function LiveTodayView({ data: d, manage, arming }: { data: LiveTodayPayl
   const allHands = [...(d.hand !== undefined ? [d.hand] : []), ...(d.handOthers ?? [])];
   const handsShown = allHands.filter(handHasContent);
   const index = active.findIndex((l) => l.loop === lightbox.open);
-  const showWorking = anyWorking(d.loops);
-  // The attention list's "Go to": scroll to the loop's card and outline it for a moment.
+  // The picked loop is in the URL. The page's own choice is made once, when it opens: a poll that arms
+  // another loop never swaps the card (or an arm dialog open on it) from under the reader.
+  const [params, setParams] = useSearchParams();
+  const [opening] = useState(() => firstPick(active, d.attention));
+  const asked = [params.get("show"), opening].find((id) => active.some((l) => l.loop === id));
+  const shown = active.find((l) => l.loop === asked) ?? active[0];
+  const pick = (loop: string) =>
+    setParams(
+      (now) => {
+        const next = new URLSearchParams(now);
+        next.set("show", loop);
+        return next;
+      },
+      { replace: true },
+    );
+  // The attention list's "Go to": show the loop's card, scroll to it and outline it for a moment.
   const [found, setFound] = useState<string | null>(null);
+  // The pick reaches the page a render after `found` does, so it waits for that loop's card to be drawn.
+  const drawn = shown?.loop ?? null;
   useEffect(() => {
-    if (found === null) return;
+    if (found === null || drawn !== found) return;
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document.getElementById(loopCardId(found))?.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "center" });
     const t = setTimeout(() => setFound(null), 2500);
     return () => clearTimeout(t);
-  }, [found]);
+  }, [found, drawn]);
   const goToLoop = (loop: string) => {
-    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    document.getElementById(loopCardId(loop))?.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "center" });
+    pick(loop);
     setFound(loop);
+  };
+  // A pick by hand ends a "Go to" still outlining its card.
+  const pickRow = (loop: string) => {
+    setFound(null);
+    pick(loop);
   };
   const netTitle =
     `${handNote(d)} ` +
@@ -827,20 +952,24 @@ export function LiveTodayView({ data: d, manage, arming }: { data: LiveTodayPayl
         <BrokerSummaryCard className="lv-8 lt-summary" manage={manage} />
       </Section>
       <Section tag={null} concept="income" question="How is each loop doing?">
-        {active.map((l) => (
-          <LoopParentCard
-            key={l.loop}
-            l={l}
-            showWorking={showWorking}
-            attention={d.attention.filter((a) => a.loop === l.loop).length}
-            found={found === l.loop}
-            onOpen={() => lightbox.show(l.loop)}
-            armSwitch={armFor(l, d, arming)}
-          />
-        ))}
+        {shown === undefined ? (
+          <p className="muted">No module with a live path is switched on.</p>
+        ) : (
+          <>
+            <LoopList loops={active} picked={shown.loop} attention={d.attention} onPick={pickRow} />
+            <LoopCard
+              key={shown.loop}
+              l={shown}
+              attention={d.attention.filter((a) => a.loop === shown.loop).length}
+              found={found === shown.loop}
+              onOpen={() => lightbox.show(shown.loop)}
+              armSwitch={armFor(shown, d, arming)}
+            />
+          </>
+        )}
       </Section>
-      {/* A disabled module holding nothing has no card and no line; anything open, working, held, orphaned
-          or overdue (or an arm record for today) brings its card back. The by-hand section shows only the
+      {/* A disabled module holding nothing is not listed; anything open, working, held, orphaned
+          or overdue (or an arm record for today) brings it back. The by-hand section shows only the
           accounts that have something to say: trades, a warning, or a view that could not be read. */}
       {handsShown.length > 0 && (
         <Section tag={null} concept="add" question="What was traded by hand?">

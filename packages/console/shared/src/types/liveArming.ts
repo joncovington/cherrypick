@@ -3,9 +3,9 @@
 // arm record (`services/liveArmingBridge.ts`); nothing here arms by itself, places an order or clears
 // the halt flag. Shown only while `live_arming` is true in console.json.
 
-/** The loops a person can arm from here. Every other live loop (flies and bwb are retired, a second
- *  login's MEIC account) has no working switch. */
-export type ArmableLoop = "meic" | "ladder";
+/** The loops a person can arm from here: MEIC on the main login, MEIC on another broker login
+ *  (`meic.<login>`), the ladder and earnings. Flies and bwb are retired and have no switch. */
+export type ArmableLoop = "meic" | "ladder" | "earnings" | `meic.${string}`;
 
 /** One line of what the loop will do once armed, in the module's own figures. */
 export interface LiveArmFact {
@@ -37,12 +37,13 @@ export interface LiveArmReadout {
   warnings: string[];
   halted: boolean;
   armedToday: boolean;
-  /** The arm, once given, stands every trading day until switched off (the ladder's `live.arm_persists`).
+  /** The arm, once given, stands every trading day until switched off (the ladder's and earnings'
+   *  `live.arm_persists`).
    *  MEIC's is always false: its arm is per-day. */
   standing: boolean;
   supervisorFresh: boolean | null;
   facts: LiveArmFact[];
-  /** The ladder only: `dry-run` places and cancels nothing, `live` does. */
+  /** The ladder and earnings: `dry-run` places and cancels nothing, `live` does. */
   mode: "dry-run" | "live" | null;
   modeNote: string | null;
   /** DISCLAIMER.md, read on the server, byte for byte. Null when the file is missing: no arm without it. */
@@ -64,7 +65,7 @@ export interface ArmAttempt {
   step: "writing" | "waiting" | "verifying" | "done";
   /** The arm record exists (the module's command answered ok). */
   recordWritten: boolean;
-  /** MEIC ticks under the supervisor's `meic-live` job; the ladder has no job to wait for yet. */
+  /** MEIC's arm waits for the supervisor to enable its job. The ladder's and earnings' wait for none. */
   needsSupervisor: boolean;
   /** Armed already when asked: nothing was run. */
   noop: boolean;

@@ -1,6 +1,6 @@
 /**
- * The Live page's `today` tab (2026-10-15): every live loop's day on one payload -- flies, MEIC, bwb and
- * the ladder -- composed from the readers that already serve them. Nothing here is a new money rule:
+ * The Live page's `today` tab (2026-10-15): every live loop's day on one payload -- flies, MEIC, bwb,
+ * the ladder and earnings -- composed from the readers that already serve them. Nothing here is a new money rule:
  *
  * - **flies**: the arm record and halt flag are `services/liveLock`, the loop pill
  *   `readFliesLoopStatus`, today's positions and mark `fliesLive.ts`'s `positionsFor` /
@@ -48,6 +48,7 @@ import type {
   LiveMeicOpenRow,
   LiveMeicReadiness,
   LiveTodayArm,
+  LiveTodayDecision,
   LadderLivePayload,
   LiveTodayLoop,
   LiveTodayMoney,
@@ -75,11 +76,12 @@ import {
 } from "./meicLive.js";
 import { meicOpenMark } from "./meicMark.js";
 import { readBwb, readBwbHistory } from "./bwb.js";
-import { readLadderLive } from "./ladderLive.js";
+import { readLadderLive, redactAccounts } from "./ladderLive.js";
 import { readLiveHandAll } from "./liveHand.js";
-import { meicLoopState } from "./meic.js";
+import { jobLoopState, meicLoopState } from "./meic.js";
 import { LIVE_BOOKS } from "./liveBooks.js";
 import { armStands, readLockStatus, readModuleGate } from "../services/liveLock.js";
+import { isoStamp } from "../services/report.js";
 import { MAX_PAGE } from "./paging.js";
 import { moduleIds } from "./system.js";
 
@@ -721,6 +723,193 @@ function readLadderToday(config: ConsoleConfig, now: Date, session: string, minu
   };
 }
 
+// --------------------------------------------------------------------------- earnings
+/** `live_gates`' `disarm_at` as the example config ships it: a missing one fails the module's own gate. */
+const EARNINGS_DISARM_AT = "16:00";
+/** The paper arm the live loop picks its condors from (`live_loop`'s docstring). */
+const EARNINGS_PICKED_FROM = "filtered:iron_condor";
+
+interface EarningsLedger {
+  open: Array<{ risk: number | null; entryFees: number | null; mark: { value: number; at: string | null } | null; overdue: string | null }>;
+  openedToday: number;
+  working: number;
+  closedToday: Array<{ gross: number | null; fees: number | null; settlementFees: number | null }>;
+  journal: LiveTodayDecision[];
+}
+
+/** Why, in words: the module's reason, then what the broker's dry run of an order said (`live_tick.submit`:
+ *  `ok`, `validated`, `error`, `problems`), which the module keeps in the row's detail and not in its reason. */
+function decisionWhy(reason: string | null, raw: unknown): string | null {
+  let d: Record<string, unknown> = {};
+  try {
+    const v = JSON.parse(str(raw) ?? "{}") as unknown;
+    if (typeof v === "object" && v !== null && !Array.isArray(v)) d = v as Record<string, unknown>;
+  } catch {
+    // A detail that does not read leaves the reason to stand alone.
+  }
+  const out = reason === null ? [] : [/^[a-z_]+$/.test(reason) ? reason.replace(/_/g, " ") : reason];
+  if (typeof d["validated"] === "boolean") {
+    const price = num(d["price"]);
+    if (price !== null) out.push(`priced at ${price.toFixed(2)}`);
+    out.push(
+      !d["validated"]
+        ? "the broker was not asked"
+        : d["ok"] === true
+          ? "the broker's dry run accepted it"
+          : "the broker's dry run refused it",
+    );
+    const said = [d["error"], ...(Array.isArray(d["problems"]) ? (d["problems"] as unknown[]) : [])];
+    for (const s of new Set(said.map((x) => (typeof x === "string" || x === undefined ? x : JSON.stringify(x))))) if (s) out.push(s);
+  }
+  const worst = num(d["worst_case"]);
+  if (worst !== null) out.push(`worst case $${Math.abs(worst).toFixed(2)}`);
+  return out.length === 0 ? null : redactAccounts(out.join("; "));
+}
+
+/** An epoch stamp's ET day: a UTC date would move an evening close into tomorrow. */
+function etDay(v: unknown): string | null {
+  const iso = isoStamp(v);
+  return iso === null ? null : etParts(new Date(iso)).session;
+}
+
+/**
+ * Earnings' live day, from its own live ledger (`live_db`: `data/earnings/live_trades.db`, never the
+ * `earnings_trades.db` of the old hand orders). The version that ships sends no order, so the ledger may
+ * not exist, and what a day holds is its journal: the picks, the refusals and the broker's dry runs.
+ * `pnl` is gross and the fees are `entry_cost` and `exit_cost`, whole-position dollars. No daily-loss
+ * limit: its kill criterion is a drawdown over the arm's life, which the module's own gates read.
+ */
+function readEarningsToday(config: ConsoleConfig, now: Date, session: string, minute: number): LoopRead {
+  // `live_db.ledger_path` pins this folder and ignores EARNINGS_DATA_DIR, so the console's override does not move it either.
+  const dir = path.join(config.paths.cherrypick, "data", "earnings");
+  const live = liveBlock(readJson(path.join(config.paths.cherrypick, "config", "earnings.json")));
+  const record = readJson(path.join(config.paths.cherrypick, "state", "earnings-live-arm.json"));
+  const arm = armFrom(
+    record,
+    session,
+    minute,
+    { arm: EARNINGS_PICKED_FROM, disarm_time: str(live["disarm_at"]) ?? EARNINGS_DISARM_AT },
+    readModuleGate(config, "earnings").liveEnabled,
+    null,
+  );
+  arm.standing = armStands("earnings", live, record);
+  if (arm.standing) {
+    arm.armed = true;
+    arm.stale = false;
+    arm.pastDisarm = false;
+  }
+  arm.endedToday = endedArm(config, "earnings", session);
+  const orphans = readOrphans(dir);
+  const base = {
+    loop: "earnings" as const,
+    to: "/earnings",
+    arm,
+    loopState: jobLoopState(config, now, "earnings-live"),
+    workingBasis: "entry and closing orders working at the broker",
+    worstCaseBasis: "each open condor's largest loss at expiry, summed, before fees",
+    orphans: { at: orphans.at, count: orphans.orders.length },
+    held: heldCount(dir),
+    brokerHealth: readBrokerHealth(dir),
+    breaker: breakerOf(
+      null,
+      null,
+      "no daily-loss limit: the earnings kill criterion is a drawdown over the arm's life that stops new entries (`live.kill`)",
+    ),
+    pairs: [],
+  };
+  const r = readOnlyDb(path.join(dir, "live_trades.db"), (db): EarningsLedger => {
+    const all = <T>(table: string, sql: string, ...args: string[]): T[] =>
+      hasTable(db, table) ? (db.prepare(sql).all(...args) as T[]) : [];
+    type Row = Record<string, unknown>;
+    const trades = all<Row>("trades", "SELECT * FROM trades");
+    const markOf = hasTable(db, "position_marks")
+      ? db.prepare<[string], Row>(
+          "SELECT marked_at, unrealized_pnl FROM position_marks WHERE order_id = ? AND usable = 1 ORDER BY marked_at DESC LIMIT 1",
+        )
+      : null;
+    const isOpen = (t: Row) => t["closed_at"] === null;
+    return {
+      open: trades.filter(isOpen).map((t) => {
+        const m = markOf?.get(String(t["order_id"]));
+        const value = num(m?.["unrealized_pnl"]);
+        const expiration = str(t["expiration"]);
+        return {
+          risk: num(t["capital_at_risk"]),
+          entryFees: num(t["entry_cost"]),
+          mark: value === null ? null : { value, at: isoStamp(m?.["marked_at"]) },
+          overdue: expiration !== null && expiration < session ? expiration : null,
+        };
+      }),
+      openedToday: trades.filter((t) => etDay(t["opened_at"]) === session).length,
+      working: all("live_orders", "SELECT client_id FROM live_orders WHERE final = 0").length,
+      closedToday: trades
+        .filter((t) => !isOpen(t) && etDay(t["closed_at"]) === session)
+        .map((t) => {
+          const paid = [num(t["entry_cost"]), num(t["exit_cost"])];
+          // `exit_cost` already holds the settlement part (the module's rule), so it comes out of the fees.
+          const settled = num(t["settlement_fees"]) ?? 0;
+          return {
+            gross: num(t["pnl"]),
+            fees: paid.includes(null) ? null : round2(paid[0]! + paid[1]! - settled),
+            settlementFees: settled,
+          };
+        }),
+      journal: all<Row>(
+        "live_decisions",
+        "SELECT decided_at, symbol, action, reason, detail_json FROM live_decisions WHERE session_date = ? ORDER BY id",
+        session,
+      ).map((d) => ({
+        at: isoStamp(d["decided_at"]),
+        symbol: str(d["symbol"]),
+        action: str(d["action"]) ?? "?",
+        reason: decisionWhy(str(d["reason"]), d["detail_json"]),
+      })),
+    };
+  });
+  if (r.status !== "ok") {
+    return {
+      ...base,
+      ledger: r.status,
+      ledgerError: r.status === "failed" ? r.error : null,
+      open: 0,
+      working: 0,
+      worstCase: null,
+      entriesToday: 0,
+      today: null,
+      mark: null,
+      overdue: [],
+    };
+  }
+  const b = r.value;
+  const overdue = new Map<string, LiveTodayOverdue>();
+  for (const o of b.open) {
+    if (o.overdue === null) continue;
+    const row = overdue.get(o.overdue) ?? { session: o.overdue, positions: 0, pendingEntries: 0 };
+    row.positions += 1;
+    overdue.set(o.overdue, row);
+  }
+  const marks = b.open.map((o) => (o.mark === null || o.entryFees === null ? null : o.mark.value - o.entryFees));
+  const risks = b.open.map((o) => o.risk);
+  const ats = b.open.flatMap((o) => (o.mark?.at ? [o.mark.at] : [])).sort();
+  return {
+    ...base,
+    ledger: "ok",
+    ledgerError: null,
+    open: b.open.length,
+    working: b.working,
+    worstCase: risks.includes(null) ? null : round2(0 - risks.reduce<number>((s, v) => s + v!, 0)),
+    entriesToday: b.openedToday,
+    today: moneyOf(b.closedToday, "condors closed today, gross − fees, at the broker's fills"),
+    journal: b.journal,
+    mark: {
+      value: marks.includes(null) ? null : round2(marks.reduce<number>((s, v) => s + v!, 0)),
+      at: ats[0] ?? null,
+      basis: "each held condor at the loop's latest usable mark, less its entry's fees; n/r while any has no mark or no recorded fee",
+    },
+    overdue: [...overdue.values()].sort((a, c) => a.session.localeCompare(c.session)),
+  };
+}
+
 // --------------------------------------------------------------------------- attention and suite
 function attentionFor(l: LiveTodayLoop): LiveAttentionItem[] {
   const out: LiveAttentionItem[] = [];
@@ -805,7 +994,7 @@ export function suiteOf(loops: LiveTodayLoop[]): LiveTodaySuite {
   // A loop unread makes the total n/r; so does nothing read at all -- no ledger anywhere is not a flat day.
   if (failed || summed.length === 0)
     return {
-      loops: loops.length,
+      loops: loops.filter((l) => !l.retired).length,
       armed,
       net: null,
       gross: null,
@@ -825,7 +1014,7 @@ export function suiteOf(loops: LiveTodayLoop[]): LiveTodaySuite {
   const feesUnrecorded = read.filter((l) => l.today!.net === null || l.today!.fees === null).map((l) => l.loop);
   const whole = feesUnrecorded.length === 0;
   return {
-    loops: loops.length,
+    loops: loops.filter((l) => !l.retired).length,
     armed,
     net: whole ? sum((m) => m.net ?? 0) : null,
     gross: sum((m) => m.gross),
@@ -882,10 +1071,11 @@ export function readLiveToday(
     ...meicLiveAccounts(config).map((login) => readMeicToday(config, now, login)),
     readBwbToday(config, session, minute),
     readLadderToday(config, now, session, minute, ladderMarks),
+    readEarningsToday(config, now, session, minute),
   ].map((l): LiveTodayLoop => {
     // A MEIC live account on another login is MEIC's: the module's switch is its switch.
     const withSwitch = { ...l, moduleEnabled: enabled.get(l.loop.split(".")[0]!) ?? null };
-    const hasDryRun = l.loop === "ladder" || l.loop.split(".")[0] === "meic";
+    const hasDryRun = l.loop === "ladder" || l.loop === "earnings" || l.loop.split(".")[0] === "meic";
     return { ...withSwitch, retired: isRetired(withSwitch), dryRun: hasDryRun ? (dryRuns[l.loop] ?? "unknown") : null };
   });
   // One hand view per account that carries one (another broker login's accounts after the first).

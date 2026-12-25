@@ -37,11 +37,11 @@ Nothing on the other pages is real money unless a module is live and armed.
 
 Under the page name, a chip sums up trading status. On the account tabs and `today` it reads
 `none armed` or, say, `1 armed`, with `HALTED` added when the halt flag is up, and `needs attention`
-when something wants you. On a loop's card it is that loop's own arm record, such as `not armed`. MEIC's and the ladder's cards also carry a `dry run`, `live` or `unknown` chip, armed or not: a dry run builds each entry and checks it against the real account and sends nothing (a position already held is still managed), `live` sends real entries, and `unknown` means the loop's status could not be read. The card's ? explains it. The setting is `live.dry_run`, changed by hand in the module's config, never from the console.
+when something wants you. On a loop's card it is that loop's own arm record, such as `not armed`. MEIC's, the ladder's and earnings' cards also carry a `dry run`, `live` or `unknown` chip, armed or not: a dry run builds each entry and checks it against the real account and sends nothing (a position already held is still managed), `live` sends real entries, and `unknown` means the loop's status could not be read. The card's ? explains it. The setting is `live.dry_run`, changed by hand in the module's config, never from the console.
 On `flies` it is the pilot's. Hover for the detail. Each live loop is armed separately, which is why
 one chip does not cover all of them.
 
-![Live today: the loops' net, the broker positions, and a card for each live loop](../images/live-today.png)
+![Live today: the loops' net, the broker positions, and the live loops](../images/live-today.png)
 
 ### today
 
@@ -51,25 +51,29 @@ mark, and at its foot what is armed and whether the halt flag is clear. When ite
 beside the net counts them and opens their list over the page, each with the loop, what is wrong and a link that scrolls to the loop's card.
 The second is your broker positions: how many trades the evaluation says to act on, how many shorts
 expire this week and how many report before they do, the first three to act on in the evaluation's own
-order with their net P&L, and a link to every one on the `positions` tab. **How is each loop doing?** is a card per loop: its
-net today, open count, worst case, mark, and a loss-breaker meter, with a button to its orders and
-every detail. Live results are read per arm and per symbol, never pooled: under the net, each arm and
+order with their net P&L, and a link to every one on the `positions` tab. **How is each loop doing?** lists
+every module with a live path that is switched on, each with its arm, its dry-run state and its net today.
+Pick one and its card shows beside the list: net today and the gross, fees and settlement that add up to
+it, open count, worst case, mark, a loss-breaker meter, entries and working orders, with a button to its
+orders and every detail. For earnings the orders are its journal: what it picked, what it refused and
+why, and the broker's dry run of each order. The page opens on the loop that needs attention, else the
+first armed one, and the link in the address bar keeps your pick. Live results are read per arm and per symbol, never pooled: under the net, each arm and
 symbol the loop traded or holds today is its own line with its own net, and the detail lists them in
 full. A day that ran one arm shows one line, or none when the arm switch below already names it; a loop with nothing resolved or held shows none. A loop
-that is switched off and holds nothing is not shown. **What was traded by hand?**
+that is switched off and holds nothing is not listed. **What was traded by hand?**
 shows your own 0DTE trades, stated beside the total and never in it, and only on a day you made some
 (or when something about them needs a look).
 
 **The arm switch** is on a loop's card only while `live_arming` is `true` in `console.json`; it ships
-off and the cards are then as described above. With it on, MEIC's main account and the ladder show an
-"Armed for today / Not armed today" strip with a switch; a standing ladder arm reads "Armed until switched
+off and the cards are then as described above. With it on, every enabled live loop's card shows an
+"Armed for today / Not armed today" strip with a switch; a standing arm (the ladder's or earnings') reads "Armed until switched
 off" and switching it off ends the standing arm. The strip sits at the foot of the card, under the
 loop's figures. Switching on opens a dialog that shows the
 loop's own readiness, then the disclaimer in full, then asks you to type `YES`; arming then runs on the
 server and you can leave the page (an amber dot on Live in the rail and a notice tell you when it is
 done). Switching off asks a plain question and stops new entries without placing an order. While the
-halt flag is up the switches are locked, and arming never clears the halt. A second login's account
-shows a locked switch with its blocker. How it works, and what it will not do, is in
+halt flag is up the switches are locked, and arming never clears the halt. A loop whose module or live
+switch is off, or a second MEIC login that is not enabled, shows a locked switch with the reason. How it works, and what it will not do, is in
 [going-live.md](going-live.md#from-the-console-the-live-pages-switches). In the demo above, nothing is armed,
 the net reads `n/r` and the MEIC card says `no ledger`, because no live session has been recorded.
 

@@ -15,5 +15,5 @@
   },
 
   "live_arming": false,
-  "_live_arming_note": "Off unless this is the literal true. When true, MEIC's main account and the ladder get an arm-for-today switch on the Live page's today tab, behind the module's own readiness, the disclaimer and a typed YES. The console never clears the halt flag and places no order. The slash commands and live_loop --arm work either way."
+  "_live_arming_note": "Off unless this is the literal true. When true, every enabled live loop (MEIC, each further MEIC login, the ladder, earnings) gets an arm switch on the Live page's today tab, behind the module's own readiness, the disclaimer and a typed YES. The console never clears the halt flag and places no order. The slash commands and live_loop --arm work either way."
 }

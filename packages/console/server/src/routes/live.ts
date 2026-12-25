@@ -6,6 +6,7 @@ import { readMeicLiveGap } from "../readers/meicLiveGap.js";
 import type { LiveDryRun } from "@console/shared";
 import { dryRunOfLadder, dryRunOfMeic, readLiveToday } from "../readers/liveToday.js";
 import fs from "node:fs";
+import { readEarningsDryRun } from "../services/earningsLiveBridge.js";
 import { readLadderLiveStatus } from "../services/ladderLiveBridge.js";
 import { readLadderLiveMarks } from "../services/ladderBridge.js";
 import { ladderDbPath } from "../readers/ladder.js";
@@ -66,6 +67,14 @@ export function registerLiveRoutes(app: FastifyInstance, config: ConsoleConfig):
       ...meics.map(async ([id, login]) => {
         dryRuns[id] = await readMeicReadiness(Date.now(), login).then(dryRunOfMeic, () => "unknown" as const);
       }),
+      readEarningsDryRun().then(
+        (d) => {
+          dryRuns["earnings"] = d;
+        },
+        () => {
+          dryRuns["earnings"] = "unknown";
+        },
+      ),
       readLadderLiveStatus().then(
         (s) => {
           dryRuns["ladder"] = dryRunOfLadder(s);

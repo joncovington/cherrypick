@@ -107,7 +107,7 @@ GUARDED: dict[str, dict[str, str]] = {
     # earnings' live path ships off and in dry-run. The whole block is guarded: its times decide which
     # paper trades are seen and when an entry stops, so they are live settings here, not schedule.
     "earnings": {
-        "/live/enabled": "earnings live is armed from a terminal; this flag is a hand-edited step",
+        "/live/enabled": "live master switch — hand-edit deliberately, never from here",
         "/live/arm_persists": "whether an arm stands across days — hand-edit deliberately, never from here",
         "/live/gate0_confirmed": "a human attestation string — write it by hand, with the checklist open",
         "/live/dry_run": "whether earnings sends real orders — hand-edit deliberately, never from here",

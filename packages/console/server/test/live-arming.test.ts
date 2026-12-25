@@ -43,6 +43,7 @@ const HALT = () => path.join(tmp, "state", "halt-live.flag");
 /** MEIC's `--status` as the module prints it, one knob at a time. */
 let meic: Record<string, unknown>;
 let ladder: Record<string, unknown>;
+let earnings: Record<string, unknown>;
 
 function meicStatus(over: Record<string, unknown> = {}): Record<string, unknown> {
   return {
@@ -98,6 +99,40 @@ function ladderStatus(over: Record<string, unknown> = {}): Record<string, unknow
   };
 }
 
+/** Earnings' `--status` as the module prints it, unarmed and otherwise ready. */
+function earningsStatus(over: Record<string, unknown> = {}): Record<string, unknown> {
+  const gate = (name: string, ok = true, reason = "ok", blocks = "all") => ({ name, ok, reason, blocks });
+  const halted = fs.existsSync(HALT());
+  return {
+    ok: true,
+    today: TODAY,
+    dry_run: true,
+    note: "this version sends no order",
+    account: "9999991234",
+    armed_today: false,
+    arm_persists: true,
+    next_arm_stands: true,
+    halt_flag: halted,
+    broker_held: { unresolved: [], unrecorded: {} },
+    open_positions: 0,
+    working_orders: 0,
+    gates: [
+      gate("live.enabled"),
+      gate("arm.record", false, "not armed", "entries"),
+      gate("live.limits", true, "ok", "entries"),
+      gate("halt.flag", !halted, "halt", "entries"),
+    ],
+    ...over,
+  };
+}
+
+/** MEIC's config and the suite's, naming a second login. */
+function secondLogin(entry: Record<string, unknown>): void {
+  fs.mkdirSync(path.join(tmp, "config"), { recursive: true });
+  fs.writeFileSync(path.join(tmp, "config", "meic.json"), JSON.stringify({ live_accounts: { margin: entry } }));
+  fs.writeFileSync(path.join(tmp, "config.json"), JSON.stringify({ broker: { logins: [{ name: "margin" }] } }));
+}
+
 const outcome = (doc: Record<string, unknown>, status = 0, pre = ""): RunResult => ({
   status,
   stdout: `${pre}${JSON.stringify(doc, null, 2)}\n`,
@@ -113,9 +148,9 @@ function installRunner(effect: (argv: string[]) => RunResult | Promise<RunResult
   });
 }
 
-const writeJobs = (next: string | null, enabled = true) => {
+const writeJobs = (next: string | null, enabled = true, id = "meic-live") => {
   fs.mkdirSync(path.join(tmp, "state"), { recursive: true });
-  fs.writeFileSync(path.join(tmp, "state", "supervisor-jobs.json"), JSON.stringify({ jobs: { "meic-live": { enabled, next_run: next } } }));
+  fs.writeFileSync(path.join(tmp, "state", "supervisor-jobs.json"), JSON.stringify({ jobs: { [id]: { enabled, next_run: next } } }));
 };
 const future = () => new Date(Date.now() + 60_000).toISOString();
 
@@ -189,11 +224,17 @@ beforeEach(() => {
   setFlag(true);
   meic = {};
   ladder = {};
+  earnings = {};
+  for (const f of ["config/meic.json", "config/earnings.json", "config.json"]) fs.rmSync(path.join(tmp, f), { force: true });
   // At rest the runner is a stub that fails the test: nothing here may start a real command.
   setArmRunner(() => {
     throw new Error("the arm runner was called without the test installing one");
   });
-  setArmStatusCaller((loop) => ({ ok: true, json: loop === "meic" ? meicStatus(meic) : ladderStatus(ladder), error: null }));
+  setArmStatusCaller((loop) => ({
+    ok: true,
+    json: loop === "ladder" ? ladderStatus(ladder) : loop === "earnings" ? earningsStatus(earnings) : meicStatus(meic),
+    error: null,
+  }));
   setAccountProbe(() => ({ ok: true, json: { account: "****1234" }, error: null }));
   // Any attempt to touch the halt flag through the config editor is recorded here.
   setBridgeCaller((req) => {
@@ -236,10 +277,22 @@ describe("the flag: off ships, and off means every route is shut", () => {
     expect((await get("/api/live/arming/ladder/readout")).statusCode).toBe(403);
   });
 
-  it("is on for a literal true, with a working switch for meic and the ladder", async () => {
+  it("is on for a literal true, with a working switch for meic, the ladder and earnings", async () => {
     const s = (await get("/api/live/arming")).json() as { enabled: boolean; switches: Array<{ loop: string; state: string }> };
     expect(s.enabled).toBe(true);
-    expect(s.switches.map((x) => `${x.loop}:${x.state}`)).toEqual(["meic:armable", "ladder:armable"]);
+    expect(s.switches.map((x) => `${x.loop}:${x.state}`)).toEqual(["meic:armable", "ladder:armable", "earnings:armable"]);
+  });
+
+  it("locks the switch of a loop that is known to be off, and says which switch", async () => {
+    fs.writeFileSync(path.join(tmp, "config", "earnings.json"), JSON.stringify({ live: { enabled: false } }));
+    fs.writeFileSync(path.join(tmp, "config", "meic.json"), JSON.stringify({ enable_live_trading: true }));
+    fs.writeFileSync(path.join(tmp, "config.json"), JSON.stringify({ modules: { meic: { enabled: true }, ladder: { enabled: false } } }));
+    const s = (await get("/api/live/arming")).json() as { switches: Array<{ loop: string; state: string; lockedReason: string | null }> };
+    const by = Object.fromEntries(s.switches.map((x) => [x.loop, x]));
+    expect(by["meic"]).toMatchObject({ state: "armable", lockedReason: null });
+    expect(by["ladder"]).toMatchObject({ state: "locked", lockedReason: "The ladder module is off in the suite config." });
+    expect(by["earnings"]!.state).toBe("locked");
+    expect(by["earnings"]!.lockedReason).toContain("earnings.json");
   });
 });
 
@@ -266,29 +319,120 @@ describe("retired and unknown loops have no switch and refuse", () => {
     );
   });
 
-  it("shows a second login's account as a locked switch, with its blocker", async () => {
-    fs.mkdirSync(path.join(tmp, "config"), { recursive: true });
-    fs.writeFileSync(path.join(tmp, "config", "meic.json"), JSON.stringify({ live_accounts: { margin: { enabled: true } } }));
-    fs.writeFileSync(path.join(tmp, "config.json"), JSON.stringify({ broker: { logins: [{ name: "margin" }] } }));
+  it("shows a second login that is not enabled as a locked switch, with its blocker", async () => {
+    secondLogin({ enabled: false });
+    fs.mkdirSync(path.join(tmp, "meic", "margin"), { recursive: true });
+    fs.writeFileSync(path.join(tmp, "meic", "margin", "meic_trades.db"), "x"); // listed for its ledger alone
     setMeicStatusCaller(() => ({
       ok: true,
-      json: meicStatus({ arm_ready: { ready: false, blockers: ["live gate unmet: kill criteria"], warnings: [] } }),
-      error: null,
-    }));
-    setArmStatusCaller((loop) => ({
-      ok: true,
-      json:
-        loop === "meic"
-          ? meicStatus({ arm_ready: { ready: false, blockers: ["live gate unmet: kill criteria"], warnings: [] } })
-          : ladderStatus(),
+      json: meicStatus({ arm_ready: { ready: false, blockers: ["live gate unmet: enabled is not true"], warnings: [] } }),
       error: null,
     }));
     const s = (await get("/api/live/arming")).json() as { switches: Array<{ loop: string; state: string; lockedReason: string }> };
-    const margin = s.switches.find((x) => x.loop === "meic.margin");
-    expect(margin).toMatchObject({ state: "locked", lockedReason: "live gate unmet: kill criteria" });
-    expect((await post("/api/live/arming/meic.margin/arm", { confirm: "YES", dialogId: "x" })).statusCode).toBe(403);
-    fs.rmSync(path.join(tmp, "config", "meic.json"));
-    fs.rmSync(path.join(tmp, "config.json"));
+    expect(s.switches.find((x) => x.loop === "meic.margin")).toMatchObject({
+      state: "locked",
+      lockedReason: "live gate unmet: enabled is not true",
+    });
+    fs.rmSync(path.join(tmp, "meic"), { recursive: true, force: true });
+  });
+});
+
+describe("a second MEIC login that is enabled has a working switch of its own", () => {
+  beforeEach(() => secondLogin({ enabled: true, symbol: "XSP" }));
+
+  it("reads, arms and disarms that login, and waits for that login's job", async () => {
+    const asked: Array<string | null> = [];
+    setAccountProbe((login) => {
+      asked.push(login);
+      return { ok: true, json: { account: "****5678" }, error: null };
+    });
+    const s = (await get("/api/live/arming")).json() as { switches: Array<{ loop: string; state: string }> };
+    expect(s.switches.find((x) => x.loop === "meic.margin")!.state).toBe("armable");
+    installRunner((argv) => {
+      if (argv.includes("--arm")) {
+        meic = { armed_for: TODAY };
+        writeJobs(future(), true, "meic-live.margin");
+      }
+      return outcome({ ok: true });
+    });
+    const r = await readout("meic.margin");
+    expect(r.title).toBe("meic.margin · SPX");
+    expect(r.facts.find((f) => f.label === "account")!.value).toBe("****5678");
+    expect(asked).toEqual(["margin"]);
+    const res = await post("/api/live/arming/meic.margin/arm", { confirm: "YES", dialogId: r.dialogId });
+    expect(res.statusCode).toBe(202);
+    expect(await settled((res.json() as { attempt: ArmAttempt }).attempt.id)).toMatchObject({ state: "done", loop: "meic.margin" });
+    expect((await post("/api/live/arming/meic.margin/disarm", { disarm: true })).statusCode).toBe(200);
+    const mod = ["-m", "cherrypick.meic.live_loop"];
+    expect(runs).toEqual([
+      [...mod, "--arm", "--confirm", "YES", "--login", "margin"],
+      [...mod, "--disarm", "--login", "margin"],
+    ]);
+  });
+
+  it("a token for one login never arms the other, and a login the config does not name runs nothing", async () => {
+    installRunner(() => outcome({ ok: true }));
+    const main = await readout("meic");
+    expect((await post("/api/live/arming/meic.margin/arm", { confirm: "YES", dialogId: main.dialogId })).statusCode).toBe(409);
+    for (const loop of ["meic.other", "meic.", "meic.main", "meic.margin%20--x"]) {
+      expect((await post(`/api/live/arming/${loop}/arm`, { confirm: "YES", dialogId: "x" })).statusCode).toBe(403);
+      expect((await post(`/api/live/arming/${loop}/disarm`, { disarm: true })).statusCode).toBe(403);
+    }
+    expect(runs).toEqual([]);
+  });
+});
+
+describe("earnings", () => {
+  it("states that it is a dry run and that the arm stands, and masks the account", async () => {
+    const r = await readout("earnings");
+    expect(r).toMatchObject({ ready: true, mode: "dry-run", standing: true, blockers: [], warnings: [] });
+    expect(r.dialogId).not.toBeNull();
+    expect(JSON.stringify(r)).not.toContain("9999991234");
+    earnings = { next_arm_stands: false };
+    expect((await readout("earnings")).standing).toBe(false);
+    // A status that does not say is never shown as a dry run.
+    earnings = { dry_run: undefined };
+    expect((await readout("earnings")).mode).toBe("live");
+  });
+
+  it("a gate that stops the loop blocks the arm; one that stops entries only is a warning", async () => {
+    const gate = (blocks: string) => ({ gates: [{ name: "live.x", ok: false, reason: "not written", blocks }] });
+    earnings = gate("all");
+    expect(await readout("earnings")).toMatchObject({ ready: false, blockers: ["live.x: not written"], dialogId: null });
+    earnings = gate("something new");
+    expect(await readout("earnings")).toMatchObject({ ready: false, dialogId: null });
+    earnings = gate("entries");
+    const r = await readout("earnings");
+    expect(r.ready).toBe(true);
+    expect(r.warnings[0]).toContain("live.x: not written");
+  });
+
+  it("arms and disarms with its own module and waits for no job", async () => {
+    installRunner((argv) => {
+      if (argv.includes("--arm")) earnings = { armed_today: true };
+      return outcome({ ok: true });
+    });
+    const r = await readout("earnings");
+    const res = await post("/api/live/arming/earnings/arm", { confirm: "YES", dialogId: r.dialogId });
+    const a = await settled((res.json() as { attempt: ArmAttempt }).attempt.id);
+    expect(a).toMatchObject({ state: "done", needsSupervisor: false, armedToday: true });
+    await post("/api/live/arming/earnings/disarm", { disarm: true });
+    const mod = ["-m", "cherrypick.earnings.live_loop"];
+    expect(runs).toEqual([
+      [...mod, "--arm", "--confirm", "YES"],
+      [...mod, "--disarm"],
+    ]);
+  });
+
+  it("is refused under a halt, with no token", async () => {
+    fs.mkdirSync(path.join(tmp, "state"), { recursive: true });
+    const r = await readout("earnings");
+    fs.writeFileSync(HALT(), "x");
+    expect((await readout("earnings")).dialogId).toBeNull();
+    installRunner(() => outcome({ ok: true }));
+    const res = await post("/api/live/arming/earnings/arm", { confirm: "YES", dialogId: r.dialogId });
+    expect([res.statusCode, (res.json() as { code: string }).code]).toEqual([409, "halted"]);
+    expect(runs).toEqual([]);
   });
 });
 
