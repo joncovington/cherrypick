@@ -32,6 +32,10 @@ shared code shows on every result it touched without a re-run. Files that only f
 report progress (`NOT_RESULT_BEARING`) never do. A reproduce run that finds a result `identical`
 re-stamps it (`restamp`): it came out the same on the code now.
 
+**What a study can reach** (`reached`) is the wider reading, imports followed to the end: the reproduce
+step asks it which packages a study runs on, so a merge elsewhere does not spoil a re-run. A stamp
+never records it.
+
 **A package's log** (#1597). Direct imports miss code a study reaches through a package's own
 modules: items 97 and 98 import the automations driver, and the half-day rule changed its engine.
 A change to a package's shared replay is logged in `cherrypick/<package>/corrections.py`, a
@@ -216,6 +220,81 @@ def dependencies(script: Path, root: Path) -> list[str]:
                 if found and sib.resolve() != p:
                     todo.append(sib.resolve())
     return sorted(q.relative_to(root).as_posix() for q in seen if root in q.parents)
+
+
+#: A `cherrypick` module named in a string: what a subprocess is started with (`-m cherrypick.meic.db`).
+MODULE_NAME = re.compile(r"^cherrypick(\.\w+)+$")
+#: The start of one built as the code runs, and the package it is in when that much is written out.
+BUILT_NAME = re.compile(r"^cherrypick\.(?:(\w+)\.(?:\w+\.)*)?$")
+
+
+def reached(scripts: list[Path], root: Path) -> list[str] | None:
+    """Every repo file `scripts` can reach, repo-relative and sorted: their `dependencies`, and from
+    each of those every import followed to the end, every `cherrypick` module and study script a string
+    names, and every package a file that builds paths under `packages` names. None when a file builds a
+    module's name as it runs, so what it reaches cannot be read: take it as everything.
+
+    For the reproduce step, which asks which packages a study runs on (`reproduce_studies.py`). A
+    stamp's `depends` stays the direct imports, or every core change would mark every result stale."""
+    root = Path(root).resolve()
+    packages = {p.name for p in (root / "packages").glob("*") if p.is_dir()}
+    # Listed once: asking the disk about every string of every file takes minutes.
+    named: dict[str, list[Path]] = {}
+    for f in [*(root / "packages").glob("*/scripts/*.py"), *(root / "scripts").glob("*.py")]:
+        named.setdefault(f.stem, []).append(f)
+    bases = [root / "packages/core", *(root / "packages").glob("*/src")]
+    modules: dict[str, Path | None] = {}
+
+    def module(name: str) -> Path | None:
+        if name not in modules:
+            modules[name] = _module_file(name, root)
+        return modules[name]
+
+    def script(name: str) -> list[Path]:
+        return named.get(name.removesuffix(".py"), [])
+
+    seen: set[Path] = set()
+    todo = [root / rel for s in scripts for rel in dependencies(s, root)]
+    while todo:
+        p = todo.pop().resolve()
+        if p in seen or root not in p.parents:
+            continue
+        seen.add(p)
+        try:
+            tree = ast.parse(p.read_text(encoding="utf-8"))
+        except (OSError, SyntaxError):
+            continue
+        words: set[str] = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for a in node.names:
+                    todo += [f for f in [module(a.name)] if f] + script(a.name)
+            elif isinstance(node, ast.ImportFrom) and node.level:
+                base = p.parents[node.level - 1].joinpath(*(node.module or "").split("."))
+                for c in (base, *(base / a.name for a in node.names)):
+                    todo += [f for f in (c.with_suffix(".py"), c / "__init__.py") if f.is_file()]
+            elif isinstance(node, ast.ImportFrom):
+                names = (node.module, *(f"{node.module}.{a.name}" for a in node.names))
+                todo += [f for f in map(module, names) if f] + script(node.module)
+            elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+                words.add(node.value)
+        for w in words:
+            if MODULE_NAME.match(w):
+                todo += [f for f in [module(w)] if f]
+            # `f"cherrypick.earnings.strategies.{x}"` can be any module of earnings; `"cherrypick." + x`
+            # any of all.
+            if built := BUILT_NAME.match(w):
+                if not built[1]:
+                    return None
+                todo += (f for b in bases for f in (b / "cherrypick" / built[1]).rglob("*.py"))
+            # A bare name is a script only in a script, as `dependencies` reads it: a package's module
+            # says `idea_search` for a progress label. One written `x.py` is a script anywhere.
+            if p.parent.name == "scripts" or w.endswith(".py"):
+                todo += script(w.rsplit("/", 1)[-1])
+        pieces = {piece for w in words if len(w) < 200 and not re.search(r"\s", w) for piece in w.split("/")}
+        if "packages" in pieces:
+            todo += [f for n in pieces & packages for f in (root / "packages" / n).glob("pyproject.toml")]
+    return sorted(q.relative_to(root).as_posix() for q in seen)
 
 
 #: Folders a rename moved, old repo-relative prefix -> new. A stamp written before the move names the

@@ -106,7 +106,9 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   folder is kept beside the re-run). A changed verdict never is: the owner runs
   `reproduce_studies.py accept --study X`, or keeps the recorded result with `queue-dismiss`, and until
   then the queue takes no new row for that study. `accept` leaves the register's verdict as it was.
-  The conditions are in the script's docstring. **A change to a package's shared replay
+  The conditions are in the script's docstring. **Merging while a study runs** spoils its re-run only
+  when the merge touches the code that study runs on: its own scripts and every package they reach
+  (`studyversion.reached`). An automations study reaches everything. **A change to a package's shared replay
   that moves results** (the automations engine's half-day rule) gets an entry in that package's
   `corrections.py` once its moves are read and put down to it, so each study it moved reads
   `expected`, not `differs`. An entry explains every later move in that package's studies stamped
