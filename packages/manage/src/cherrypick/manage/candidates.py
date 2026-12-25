@@ -674,6 +674,20 @@ def lizard_fit(
     return out
 
 
+def debit_spread_budget(
+    net_liq: float | None, available: float | None, cfg: dict[str, Any]
+) -> dict[str, Any]:
+    """What one debit spread may cost on this account, for the Screeners debit-spread list: the
+    `debit spread` per-trade cap of net liq, and never more than the buying power available. `dollars`
+    is None when either is unknown. A debit is the whole of the trade's risk and of its buying power,
+    so the two caps are read against one figure. One trade's size only: how full the book is, the delta
+    and theta bands and a name already held are not judged."""
+    pct = _rules.per_trade_risk_pct(cfg, "debit spread")
+    cap = round(pct * net_liq, 2) if net_liq else None
+    dollars = None if cap is None or available is None else round(max(min(cap, available), 0.0), 2)
+    return {"cap_pct": pct, "cap": cap, "available_bp": available, "dollars": dollars}
+
+
 def earnings_bp(trades: list[dict[str, Any]]) -> dict[str, Any]:
     """The buying power the account's earnings trades (`earnings_trade`: held for a report and closed
     after the call, so a few days at most) tie up, for sizing as if it were already free.
@@ -712,11 +726,13 @@ def suggest(
     cfg = rules["portfolio"]["candidates"]
     if cfg.get("enabled") is False:
         return None
+    budget = debit_spread_budget(book.get("net_liq"), available_bp, cfg)
     if not income or not income.get("symbols"):
         return {
             "error": (income or {}).get("error") or "the snapshot carries no income reading",
             "fits": [],
             "too_big": [],
+            "debit_spread_budget": budget,
         }
     rate = float(rules["pricing"]["rate"])
     bars = {**legbars.LEG_BARS, **(income.get("bars") or {})}
@@ -882,6 +898,7 @@ def suggest(
         # Whether each Screeners trade fits the account (`screen_fit`), against this much buying power.
         "available_bp": available_bp,
         "screen_fit": fit,
+        "debit_spread_budget": budget,
         "error": None,
         "ex_earnings": None,
     }
@@ -908,7 +925,7 @@ def suggest(
                     orders,
                     ex_earnings=False,
                 )
-                for k in ("screen_fit", "available_bp", "ex_earnings"):
+                for k in ("screen_fit", "available_bp", "debit_spread_budget", "ex_earnings"):
                     sub.pop(k, None)
                 out["ex_earnings"] = {**eb, **sub}
     return out
