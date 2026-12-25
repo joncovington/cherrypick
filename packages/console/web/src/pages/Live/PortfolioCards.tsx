@@ -644,7 +644,7 @@ export function ContributionCard({ p, figure }: { p: ManagePortfolio; figure: "b
         : `${signed(c.bwdGap)} sh`
       : c.thetaGap === null
         ? null
-        : `${fmtCash(c.thetaGap)} per day`
+        : fmtCash(c.thetaGap)
     : null;
   return (
     <Card
