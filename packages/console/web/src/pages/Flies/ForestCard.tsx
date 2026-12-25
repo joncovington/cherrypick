@@ -339,7 +339,7 @@ export function ForestCard({
         {niceTicks(yMin, yMax, 5).map((v) => (
           <g key={`y${v}`}>
             <line x1={pad.l} y1={Y(v)} x2={width - pad.r} y2={Y(v)} stroke={Math.abs(v) < 1e-9 ? CHART_GRID_STRONG : CHART_GRID} />
-            <text x={4} y={Y(v) + 3} fontSize={9} fill={AXIS_MUTED} fontFamily="Consolas, monospace">
+            <text x={4} y={Y(v) + 3} fontSize={9} fill={AXIS_MUTED} fontFamily="var(--num-face)">
               {fmtMoney(v)}
             </text>
           </g>
@@ -349,7 +349,7 @@ export function ForestCard({
             <line x1={X(v)} y1={pad.t} x2={X(v)} y2={height - pad.b} stroke={CHART_GRID} />
             {/* a tick label under the axis title would collide with it — the gridline still shows */}
             {X(v) < width - pad.r - 64 && (
-              <text x={X(v)} y={height - 8} fontSize={9} fill={AXIS_MUTED} textAnchor="middle" fontFamily="Consolas, monospace">
+              <text x={X(v)} y={height - 8} fontSize={9} fill={AXIS_MUTED} textAnchor="middle" fontFamily="var(--num-face)">
                 {v.toFixed(0)}
               </text>
             )}
@@ -412,7 +412,7 @@ export function ForestCard({
                     opacity={0.85}
                   />
                   {s.center >= xMin && s.center <= xMax && (
-                    <text x={X(s.center) + 3} y={labelY} fontSize={8.5} fill={color} opacity={0.9} fontFamily="Consolas, monospace">
+                    <text x={X(s.center) + 3} y={labelY} fontSize={8.5} fill={color} opacity={0.9} fontFamily="var(--num-face)">
                       {structureLabel(s)}
                     </text>
                   )}

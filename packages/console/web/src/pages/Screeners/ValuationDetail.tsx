@@ -255,7 +255,7 @@ export function RangeBar({ low, base, high, price }: { low: number; base: number
           High ${fmtGrouped(high)}
         </text>
         <circle cx={X(base)} cy={y} r={8} fill="var(--accent)" stroke="var(--surface)" strokeWidth={2} />
-        <text x={X(base)} y={y - 16} textAnchor="middle" {...AXIS_FONT} fontSize={12} fill="var(--text)" fontWeight={700}>
+        <text x={X(base)} y={y - 16} textAnchor="middle" {...AXIS_FONT} fontSize={12} fill="var(--text)" fontWeight="var(--fw-strong)">
           Base ${fmtGrouped(base)}
         </text>
         <line x1={X(price)} y1={y - 12} x2={X(price)} y2={y + 12} stroke="var(--text)" strokeWidth={2.5} />
@@ -346,7 +346,7 @@ export function ForecastBars({ r }: { r: ValuationRow }) {
 
 function Line({ label, value, strong, tone }: { label: ReactNode; value: string; strong?: boolean; tone?: "pos" | "neg" }) {
   return (
-    <tr style={strong ? { fontWeight: 700 } : undefined}>
+    <tr style={strong ? { fontWeight: "var(--fw-strong)" } : undefined}>
       <td>{label}</td>
       <td
         className={`num${tone === "pos" ? " pnl-pos" : tone === "neg" ? " pnl-neg" : ""}`}
@@ -433,7 +433,9 @@ export function ValuationDetail({ r, rule, section }: { r: ValuationRow; rule?: 
                   beyond its record
                 </span>
               </div>
-              <div style={{ fontSize: 22, fontWeight: 700, fontFamily: "var(--num-face)" }}>{stretchText(s)}</div>
+              <div style={{ fontSize: "var(--fs-20)", fontWeight: "var(--fw-strong)", fontFamily: "var(--num-face)" }}>
+                {stretchText(s)}
+              </div>
               <div className="muted" style={{ fontSize: 12 }}>
                 {s === null
                   ? "no margin record to measure against"
@@ -455,14 +457,16 @@ export function ValuationDetail({ r, rule, section }: { r: ValuationRow; rule?: 
                 ]}
                 label={`model value vs price ${signedPct(vs)}`}
               />
-              <div style={{ fontSize: 22, fontWeight: 700, fontFamily: "var(--num-face)" }}>{signedPct(vs)}</div>
+              <div style={{ fontSize: "var(--fs-20)", fontWeight: "var(--fw-strong)", fontFamily: "var(--num-face)" }}>{signedPct(vs)}</div>
               <div className="muted" style={{ fontSize: 12 }}>
                 {vs === null ? DASH : vs >= 0 ? "the model's value sits above the price" : "the model's value sits below the price"}.{" "}
                 <strong>Tested 2018–26: no edge</strong> as a way to pick names.
               </div>
             </Card>
             <Card title="Forecast inputs">
-              <div style={{ fontSize: 15, fontWeight: 700 }}>{r.consensusUsed ? "Analyst consensus, then history" : "Company history"}</div>
+              <div style={{ fontSize: "var(--fs-16)", fontWeight: "var(--fw-strong)" }}>
+                {r.consensusUsed ? "Analyst consensus, then history" : "Company history"}
+              </div>
               <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
                 Year-one revenue growth {signedPct(r.growthY1)} from{" "}
                 {r.consensusUsed ? "the current-year revenue consensus" : "the five-year growth"}, faded to {fmtFrac(r.terminalGrowth, 1)}{" "}
@@ -589,7 +593,7 @@ function Row3({ label, value, source }: { label: string; value: string; source: 
   );
 }
 
-const TH = { textAlign: "left" as const, fontWeight: 600 };
+const TH = { textAlign: "left" as const, fontWeight: "var(--fw-strong)" };
 
 /** The model's whole working: every input with its source, the discount-rate build, the year-by-year
  *  forecast to the stable year, the share count and the history the ratios are medians of. */
@@ -610,7 +614,7 @@ function Advanced({ r, m }: { r: ValuationRow; m: ValuationModel }) {
   const f = r.forecast ?? [];
   return (
     <details>
-      <summary style={{ cursor: "pointer", fontWeight: 600 }}>Advanced: every input and where it came from</summary>
+      <summary style={{ cursor: "pointer", fontWeight: "var(--fw-strong)" }}>Advanced: every input and where it came from</summary>
       <div style={{ display: "grid", gap: 10, marginTop: 8 }}>
         <Card title="Every input and where it came from">
           <table className="data-table" style={{ width: "100%" }}>

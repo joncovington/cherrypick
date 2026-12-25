@@ -108,7 +108,7 @@ export function CumulativeCard({
     if (el === null) return;
     const chart = createChart(el, {
       autoSize: true,
-      layout: { background: { color: "transparent" }, textColor: PAL.textMuted },
+      layout: { background: { color: "transparent" }, textColor: PAL.textMuted, fontFamily: PAL.numFace },
       grid: { vertLines: { color: PAL.grid }, horzLines: { color: PAL.grid } },
       // Extra top margin: break markers render `aboveBar`, and with no headroom a marker aligned
       // near a line's local peak collides with the card's own header.

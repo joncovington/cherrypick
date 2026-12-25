@@ -1052,7 +1052,7 @@ function GammaBody({ levels }: { levels: MorningLevels }) {
       <LevelStrip
         levels={[
           { label: "put wall", value: levels.putWall, color: "var(--neg)" },
-          { label: "flip", value: levels.zeroGamma, color: "var(--accent)" },
+          { label: "flip", value: levels.zeroGamma, color: "var(--accent-text)" },
           { label: "call wall", value: levels.callWall, color: "var(--pos)" },
         ]}
         marker={{

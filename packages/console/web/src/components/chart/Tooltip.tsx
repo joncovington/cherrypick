@@ -31,13 +31,21 @@ export function SpotMarker({
   right: number;
   width: number;
 }) {
-  const lw = label.length * 5.6 + 12;
+  const lw = label.length * 5.8 + 12;
   const lx = Math.min(Math.max(x - lw / 2, left), width - right - lw);
   return (
     <>
       <line x1={x} y1={top} x2={x} y2={bottom} stroke={SPOT_COLOR} strokeWidth={2} opacity={0.9} />
       <rect x={lx} y={1} width={lw} height={15} rx={4} fill="var(--surface-sunken)" stroke={SPOT_COLOR} strokeWidth={1} />
-      <text x={lx + lw / 2} y={12} fontSize={9.5} fontWeight={700} fill={SPOT_COLOR} textAnchor="middle" fontFamily="Consolas, monospace">
+      <text
+        x={lx + lw / 2}
+        y={12}
+        fontSize={9.5}
+        fontWeight="var(--fw-strong)"
+        fill={SPOT_COLOR}
+        textAnchor="middle"
+        fontFamily="var(--num-face)"
+      >
         {label}
       </text>
     </>
@@ -65,7 +73,7 @@ export function HoverReadout({
     <>
       <rect x={bx} y={boxTop} width={bw} height={bh} rx={5} fill="var(--surface-sunken)" stroke="var(--border)" />
       {lines.map((l, i) => (
-        <text key={i} x={bx + 6} y={textY0 + i * 12} fontSize={9.5} fill={lineColor(i)} fontFamily="Consolas, monospace">
+        <text key={i} x={bx + 6} y={textY0 + i * 12} fontSize={9.5} fill={lineColor(i)} fontFamily="var(--num-face)">
           {l}
         </text>
       ))}

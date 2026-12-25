@@ -113,8 +113,11 @@ export function ScreenRejections({ mode, era }: { mode: TradingMode; era: string
                         />
                       </div>
                     </td>
-                    <td style={{ textAlign: "right", fontFamily: "var(--num-face)", fontSize: 11.5 }}>{r.total}</td>
-                    <td className={r.sole > 0 ? "" : "muted"} style={{ textAlign: "right", fontFamily: "var(--num-face)", fontSize: 11.5 }}>
+                    <td style={{ textAlign: "right", fontFamily: "var(--num-face)", fontSize: "var(--fs-12)" }}>{r.total}</td>
+                    <td
+                      className={r.sole > 0 ? "" : "muted"}
+                      style={{ textAlign: "right", fontFamily: "var(--num-face)", fontSize: "var(--fs-12)" }}
+                    >
                       {r.sole}
                     </td>
                   </tr>

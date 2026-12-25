@@ -86,8 +86,8 @@ const OVERLAY: OverlayColours = {
   pocFill: tokenAlpha("--amber-line", 0.45),
 };
 
-const UP = hexOf("--pos", "#3af3a0");
-const DOWN = hexOf("--neg", "#ee6760");
+const UP = hexOf("--pos", "#4ccf94");
+const DOWN = hexOf("--neg", "#f07d74");
 const UP_VOL = tokenAlpha("--pos", 0.35);
 const DOWN_VOL = tokenAlpha("--neg", 0.35);
 /** Bars in view when the history lands; the rest is a scroll away. */
@@ -395,7 +395,7 @@ function LiveCandles({
     const precision = PRECISION[entry.product] ?? 2;
     const chart = createChart(el, {
       autoSize: true,
-      layout: { background: { color: "transparent" }, textColor: PAL.textMuted },
+      layout: { background: { color: "transparent" }, textColor: PAL.textMuted, fontFamily: PAL.numFace },
       grid: { vertLines: { color: PAL.grid }, horzLines: { color: PAL.grid } },
       rightPriceScale: { borderColor: PAL.gridMid },
       timeScale: {

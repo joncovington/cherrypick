@@ -446,7 +446,7 @@ export function AutomationsPerformancePage({ perf }: { perf: AutomationsPerforma
           )}
         >
           {rows.map(([arm, l, open]) => (
-            <tr key={arm} style={arm === COMBINED ? { fontWeight: 600 } : undefined}>
+            <tr key={arm} style={arm === COMBINED ? { fontWeight: "var(--fw-strong)" } : undefined}>
               <td>
                 <RowName name={arm} by={by} />
                 {arm === COMBINED ? null : (
@@ -518,7 +518,7 @@ export function AutomationsCosts({ perf }: { perf: AutomationsPerformance | unde
           )}
         >
           {rows.map(([arm, l]) => (
-            <tr key={arm} style={arm === COMBINED ? { fontWeight: 600 } : undefined}>
+            <tr key={arm} style={arm === COMBINED ? { fontWeight: "var(--fw-strong)" } : undefined}>
               <td>
                 <RowName name={arm} by={by} />
                 {arm === COMBINED ? null : (

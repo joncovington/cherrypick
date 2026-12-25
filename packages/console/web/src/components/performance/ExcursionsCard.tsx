@@ -147,7 +147,7 @@ export function ExcursionsCard({ excursions, arm = null }: { excursions: Excursi
         {niceTicks(yMin, yMax, 5).map((v) => (
           <g key={`y${v}`}>
             <line x1={pad.l} y1={Y(v)} x2={width - pad.r} y2={Y(v)} stroke={Math.abs(v) < 1e-9 ? CHART_GRID_STRONG : CHART_GRID} />
-            <text x={4} y={Y(v) + 3} fontSize={9} fill={AXIS_MUTED} fontFamily="Consolas, monospace">
+            <text x={4} y={Y(v) + 3} fontSize={9} fill={AXIS_MUTED} fontFamily="var(--num-face)">
               {fmtMoney(v)}
             </text>
           </g>
@@ -155,7 +155,7 @@ export function ExcursionsCard({ excursions, arm = null }: { excursions: Excursi
         {niceTicks(xMin, xMax, 6).map((v) => (
           <g key={`x${v}`}>
             <line x1={X(v)} y1={pad.t} x2={X(v)} y2={height - pad.b} stroke={Math.abs(v) < 1e-9 ? CHART_GRID_STRONG : CHART_GRID} />
-            <text x={X(v)} y={height - 8} fontSize={9} fill={AXIS_MUTED} textAnchor="middle" fontFamily="Consolas, monospace">
+            <text x={X(v)} y={height - 8} fontSize={9} fill={AXIS_MUTED} textAnchor="middle" fontFamily="var(--num-face)">
               {v.toFixed(0)}
             </text>
           </g>

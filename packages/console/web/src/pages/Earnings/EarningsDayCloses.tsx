@@ -84,7 +84,7 @@ export function EarningsDayCloses({ mode, window, label }: { mode: TradingMode; 
                     <td data-l="slippage" className="num pnl-neg">
                       {money(cost(r.slippage))}
                     </td>
-                    <td data-l="net" className={`num ${sign(r.net)}`} style={{ fontWeight: 600 }}>
+                    <td data-l="net" className={`num ${sign(r.net)}`} style={{ fontWeight: "var(--fw-strong)" }}>
                       {money(r.net)}
                     </td>
                   </tr>

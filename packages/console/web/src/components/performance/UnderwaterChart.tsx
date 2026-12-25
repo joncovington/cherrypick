@@ -15,7 +15,7 @@ export function UnderwaterChart({ depths }: { depths: Array<[string, number]> })
     if (el === null) return;
     const chart = createChart(el, {
       autoSize: true,
-      layout: { background: { color: "transparent" }, textColor: PAL.textMuted },
+      layout: { background: { color: "transparent" }, textColor: PAL.textMuted, fontFamily: PAL.numFace },
       grid: { vertLines: { color: PAL.grid }, horzLines: { color: PAL.grid } },
       rightPriceScale: { borderColor: PAL.gridMid, scaleMargins: { top: 0.02, bottom: 0.05 } },
       timeScale: { borderColor: PAL.gridMid },

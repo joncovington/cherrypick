@@ -57,7 +57,7 @@ export function LevelsChart({
     const pal = canvasPalette();
     const chart = createChart(el, {
       autoSize: true,
-      layout: { background: { color: "transparent" }, textColor: pal.textMuted },
+      layout: { background: { color: "transparent" }, textColor: pal.textMuted, fontFamily: pal.numFace },
       grid: { vertLines: { color: pal.grid }, horzLines: { color: pal.grid } },
       rightPriceScale: { borderColor: pal.gridMid },
       // ~1,500 samples a session: the default 0.5 px minimum spacing cannot fit the day in a card, and
@@ -72,7 +72,7 @@ export function LevelsChart({
       localization: { timeFormatter: (t: number) => `${etClock(t)} ET`, priceFormatter: (v: number) => v.toFixed(2) },
     });
     const line = chart.addSeries(LineSeries, {
-      color: hexOf("--text", "#ffffff"),
+      color: hexOf("--text", "#f1f2f4"),
       lineWidth: 1,
       priceLineVisible: false,
       autoscaleInfoProvider: (base: () => { priceRange: { minValue: number; maxValue: number } } | null) => {
