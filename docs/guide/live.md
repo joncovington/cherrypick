@@ -46,16 +46,16 @@ one chip does not cover all of them. On the right sits the alert-daemon chip.
 ### today
 
 Three questions, in order. **What needs attention?** has two cards. The first is the loops' report: the
-net for today over all loops, with what is still open at mark beneath it, and chips for what is armed,
-whether the halt flag is clear and how many items need attention. When there are some, that chip opens
-their list over the page, each with the loop, what is wrong and a link that scrolls to the loop's card.
+net for today over all loops, the gross, fees and settlement that add up to it, what is still open at
+mark, and at its foot what is armed and whether the halt flag is clear. When items need attention, a chip
+beside the net counts them and opens their list over the page, each with the loop, what is wrong and a link that scrolls to the loop's card.
 The second is your broker positions: how many trades the evaluation says to act on, how many shorts
 expire this week and how many report before they do, the first three to act on in the evaluation's own
 order with their net P&L, and a link to every one on the `positions` tab. **How is each loop doing?** is a card per loop: its
 net today, open count, worst case, mark, and a loss-breaker meter, with a button to its orders and
 every detail. Live results are read per arm and per symbol, never pooled: under the net, each arm and
 symbol the loop traded or holds today is its own line with its own net, and the detail lists them in
-full. A day that ran one arm shows one line; a loop with nothing resolved or held shows none. A loop
+full. A day that ran one arm shows one line, or none when the arm switch below already names it; a loop with nothing resolved or held shows none. A loop
 that is switched off and holds nothing is not shown. **What was traded by hand?**
 shows your own 0DTE trades, stated beside the total and never in it, and only on a day you made some
 (or when something about them needs a look).
@@ -63,7 +63,8 @@ shows your own 0DTE trades, stated beside the total and never in it, and only on
 **The arm switch** is on a loop's card only while `live_arming` is `true` in `console.json`; it ships
 off and the cards are then as described above. With it on, MEIC's main account and the ladder show an
 "Armed for today / Not armed today" strip with a switch; a standing ladder arm reads "Armed until switched
-off" and switching it off ends the standing arm. Switching on opens a dialog that shows the
+off" and switching it off ends the standing arm. The strip sits at the foot of the card, under the
+loop's figures. Switching on opens a dialog that shows the
 loop's own readiness, then the disclaimer in full, then asks you to type `YES`; arming then runs on the
 server and you can leave the page (an amber dot on Live in the rail and a notice tell you when it is
 done). Switching off asks a plain question and stops new entries without placing an order. While the

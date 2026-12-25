@@ -26,12 +26,12 @@ export function StatusHeader() {
             trading day", which is what a fresh install showed on a weekday for its first minutes. */}
         {wd && wd.ts !== null && (
           <span
-            className={`chip ${wd.inSession ? "chip-ok" : ""}`}
+            className="status-session"
             title={wd.isTradingDay ? (wd.inSession ? "market open" : "trading day, closed") : "non-trading day"}
           >
             {/* The short word is for a tablet, where the ticker needs the room (styles.css). */}
             <span className="status-long">
-              {wd.isTradingDay ? (wd.inSession ? "market open" : "trading day, closed") : "non-trading day"}
+              {wd.isTradingDay ? (wd.inSession ? "Trading day, open" : "Trading day, closed") : "Not a trading day"}
             </span>
             <span className="status-short">{wd.isTradingDay ? (wd.inSession ? "open" : "closed") : "no session"}</span>
           </span>

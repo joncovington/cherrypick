@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 
 /**
  * A page's cards under the question they answer (2026-11-06 redesign): a tag naming the concept in its
@@ -20,7 +20,8 @@ const NAME: Record<Concept, string> = {
   edge: "edge",
 };
 
-/** `tag` names the section in the colour of `concept`, where another tab's own words fit better. */
+/** `tag` names the section in the colour of `concept`, where another tab's own words fit better; null draws
+ *  the question alone. */
 export function Section({
   concept,
   question,
@@ -30,15 +31,20 @@ export function Section({
 }: {
   concept: Concept;
   question: string;
-  tag?: string;
+  tag?: string | null;
   id?: string;
   children: ReactNode;
 }) {
+  const headId = useId();
   return (
-    <section id={id} className={`pf-sec pf-c-${concept}`} aria-label={tag ?? NAME[concept]}>
+    <section
+      id={id}
+      className={`pf-sec pf-c-${concept}`}
+      {...(tag === null ? { "aria-labelledby": headId } : { "aria-label": tag ?? NAME[concept] })}
+    >
       <div className="pf-sec-head">
-        <span className="pf-tag">{tag ?? NAME[concept]}</span>
-        <h3>{question}</h3>
+        {tag === null ? null : <span className="pf-tag">{tag ?? NAME[concept]}</span>}
+        <h3 id={tag === null ? headId : undefined}>{question}</h3>
       </div>
       <div className="pf-row">{children}</div>
     </section>

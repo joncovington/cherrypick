@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import type { ManagePayload, ManageTrade } from "@console/shared";
-import { BrokerSummaryCard, WHAT_TO_DO_HELP, actionChip, brokerSummary } from "../src/pages/Live/WhatToDo";
+import { BrokerSummaryCard, WHAT_TO_DO_HELP, actionWords, brokerSummary } from "../src/pages/Live/WhatToDo";
 
 /**
  * The broker positions card: a summary of the position evaluation. Every action, reason and net is
@@ -92,13 +92,11 @@ describe("brokerSummary", () => {
   });
 });
 
-describe("actionChip", () => {
-  it("words manage's action and tones it: an exit red, a profit green, a review blue, the rest amber", () => {
-    expect(actionChip("CLOSE")).toEqual({ text: "close", cls: "chip-bad" });
-    expect(actionChip("CLOSE_LEGS").cls).toBe("chip-bad");
-    expect(actionChip("TAKE_PROFIT").cls).toBe("chip-ok");
-    expect(actionChip("REVIEW").cls).toBe("chip-hold");
-    expect(actionChip("ROLL_FOR_CREDIT")).toEqual({ text: "roll", cls: "chip-warn" });
+describe("actionWords", () => {
+  it("words manage's action, and one it has no word for as manage wrote it", () => {
+    expect(actionWords("CLOSE_LEGS")).toBe("close legs");
+    expect(actionWords("ROLL_FOR_CREDIT")).toBe("roll");
+    expect(actionWords("SOME_NEW_ACTION")).toBe("some new action");
   });
 });
 
@@ -129,12 +127,12 @@ describe("BrokerSummaryCard", () => {
         2,
       ),
     );
-    expect(html).toContain("broker positions");
-    expect(html).toContain("as evaluated 2026-10-30");
-    expect(html).toContain("loss has reached the stop");
+    expect(html).toContain("Broker positions");
+    expect(html).toContain("evaluated 2026-10-30");
+    expect(html).toContain(">Loss has reached the stop<");
     expect(html).toContain("-$294.28");
-    expect(html).toContain("1 more to act on, in the same order");
-    expect(html).toContain("All 4 on Positions →");
+    expect(html).toContain("1 more, in the same order");
+    expect(html).toContain("All 4 on Positions ›");
     expect(html).toContain('href="/live/positions"');
     expect(html).toContain('href="/live/portfolio"'); // the income tile
     expect(html).not.toContain("DDD"); // the fourth is on Positions

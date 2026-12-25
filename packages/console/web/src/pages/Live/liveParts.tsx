@@ -19,6 +19,11 @@ export function StateLine({ tone = "note", title, children }: { tone?: "bad" | "
   );
 }
 
+/** A day's figure in its sign's colour: green up, red down, and grey at nothing, which is neither. */
+export function dayTone(v: number | null | undefined): string {
+  return v === null || v === undefined || v === 0 ? "muted" : v > 0 ? "pnl-pos" : "pnl-neg";
+}
+
 /** A share of a limit, 0-100, as a bar; amber past `warnAt`. */
 export function Meter({ pct, warnAt = 80, title }: { pct: number; warnAt?: number; title?: string }) {
   const w = Math.max(0, Math.min(100, pct));

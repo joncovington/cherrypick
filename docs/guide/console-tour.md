@@ -37,10 +37,10 @@ for your install drops off the list.
 
 From left to right:
 
-- **The futures ticker**: ES, NQ, CL, GC and ZB, each with a price and its change. A dash means no
-  price has arrived yet. On a tablet the change shows as a percentage only. On a phone the ticker
-  gets its own row, and prices of 1,000 or more are shown without cents.
-- **The session chip**: `market open`, `trading day, closed` or `non-trading day`, from the watchdog.
+- **The futures ticker**: ES, NQ, CL, GC and ZB, each with a price and its change in percent; hover for the
+  change in points. A dash means no price has arrived yet. On a tablet or a phone the percentage goes and
+  the price itself is green or red. On a phone the ticker gets rows of its own.
+- **The session**: `Trading day, open`, `Trading day, closed` or `Not a trading day`, from the watchdog.
   It does not appear until the watchdog has reported once. On a narrower screen it shortens to `open`,
   `closed` or `no session`, and the clock shows the time without the date.
 - **The simple and detail switch.** See below.
@@ -53,9 +53,9 @@ does anything to your account.
 
 | Chip | What it says |
 | --- | --- |
-| `dxlink` | The console's own live-quote connection. `idle` is normal when no page is watching live quotes: the console then reads the shared stream cache. `error` is amber and worth a look. |
+| `dxlink` | The console's own live-quote connection. `idle` is normal when no page is watching live quotes: the console then reads the shared stream cache. `error` is red and worth a look. |
 | `read-only credential` | Amber. The saved broker credential cannot place orders, so the broker dry-run check is off. Nothing else is affected. |
-| One chip per producer | `streamer`, `meic`, `earnings`, `ladder`, `gex` and so on, each with the age of its last event, for example `streamer 13s`. Green is on time against that producer's own schedule; red with a warning mark is over its limit. Click one to open its page. |
+| One chip per producer | `streamer`, `meic`, `earnings`, `ladder`, `gex` and so on, each with the age of its last event, for example `streamer 13s`. Grey is on time against that producer's own schedule; red with a warning mark is over its limit. Click one to open its page. |
 | `module switches unknown` | Amber. The console could not read which modules are on, so it shows every page, including any that are off. |
 | `watchdog OK` | The watchdog's verdict and how many minutes since it last ran. Anything other than OK is amber. |
 | `morning GREEN`, `YELLOW` or `RED` | The morning report's phase, with how many of its measured gates were met. |

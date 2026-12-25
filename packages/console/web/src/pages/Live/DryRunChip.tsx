@@ -1,4 +1,3 @@
-import { useState } from "react";
 import type { LiveDryRun } from "@console/shared";
 
 /**
@@ -8,12 +7,12 @@ import type { LiveDryRun } from "@console/shared";
  */
 
 export function dryRunChipWords(state: LiveDryRun): { text: string; cls: string } {
-  if (state === "live") return { text: "live", cls: "chip chip-warn" };
+  if (state === "live") return { text: "live", cls: "chip chip-cherry" };
   if (state === "dry-run") return { text: "dry run", cls: "chip" };
   return { text: "unknown", cls: "chip muted" };
 }
 
-/** The ? tip's plain-words explanation. */
+/** The plain-words explanation, a section of the loop card's ?. */
 export function DryRunTip() {
   return (
     <>
@@ -34,29 +33,10 @@ export function DryRunTip() {
 }
 
 export function DryRunChip({ state }: { state: LiveDryRun }) {
-  const [open, setOpen] = useState(false);
   const w = dryRunChipWords(state);
   return (
-    <span className="lt-dryrun">
-      <span className={w.cls} data-dry-run={state}>
-        {w.text}
-      </span>
-      <span className="grp-tipwrap">
-        <button
-          type="button"
-          className={open ? "wiz-q is-open" : "wiz-q"}
-          aria-label="What is a dry run?"
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-        >
-          ?
-        </button>
-        {open && (
-          <span className="grp-tip-pop is-left lt-dryrun-tip" role="note">
-            <DryRunTip />
-          </span>
-        )}
-      </span>
+    <span className={w.cls} data-dry-run={state}>
+      {w.text}
     </span>
   );
 }

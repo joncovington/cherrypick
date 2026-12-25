@@ -213,7 +213,9 @@ export function Card({
           aria-expanded={!collapsed}
           aria-label={collapsed ? "expand" : "collapse"}
         >
-          ▸
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+            <path d="M4.5 2.5L8 6l-3.5 3.5" />
+          </svg>
         </button>
         <h2>{title}</h2>
         {help ? <CardHelpButton cardTitle={typeof title === "string" ? title : key} help={help} flag={flag} /> : null}

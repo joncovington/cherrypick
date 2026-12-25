@@ -49,8 +49,8 @@ The sections below are the working notes for each page. Read the section for a p
 **Shell.** A grid, not a stack: the brand head and the top bar are row 1's two
 halves (ticker, session chip, the simple/detail view switch, clock; the top bar is a size container,
 so as it narrows the session chip shortens to one word and the clock drops the date (under 1010px), the
-chips stack symbol, price and percent (under 860px), and on a phone the ticker takes a row of its own
-with prices of 1,000 or more shown without cents), the rail and the content pane are row
+ticker drops the day's change and colors the price by it (under 860px), and on a phone the ticker takes
+rows of its own, three contracts to a row), the rail and the content pane are row
 2's, the status bar (health chips, watchdog/session/morning phase, logs, and the suite version
 last) is row 3. The version chip (`shell/VersionChip.tsx`, `/api/version`) is plain while this
 checkout is at or past GitHub's latest release, and an amber link to the release notes, "vX · vY
@@ -58,10 +58,10 @@ available", once a newer one is out — the one place a release is announced. Th
 (`UniverseAgeChip`, `readers/universeAge.ts`, `/api/universe/age`, polled every five minutes) shows only
 when the stock universe's nightly build or its watchlist sync missed the night the liquidity verdict
 ran (four days at most), or the sync was refused or did not read back as sent; a switch that is off is
-never judged. The brand
-head's underline is the same grid track as the top bar's — one rule across the window in both
-rail widths — and the rail's vertical is the brand head's right border continued by the nav's,
-unbroken from the top of the window to the status bar. **The rail is the one nav** (mounted in
+never judged. The rail and its
+brand head sit on the page's own near-black, with no rule beside the content; the open tab is a filled
+row, and hairlines part the groups on the icon strip. A status chip is a dot and its words: grey while
+that part is well, amber or red when it is not. **The rail is the one nav** (mounted in
 the shell, on every page; collapsed to a 64px icon strip by default, its own
 toggle at its foot — the top bar holds no menu and never opens one). Below 1000px the rail's
 column stays the icon strip and an expanded rail opens over the content. There is no command palette: the keyboard hints
@@ -1481,8 +1481,8 @@ in the reader whatever the ledger holds. Pinned by `server/test/ladder-live-read
 
 **The Live page's `today` tab** (`pages/Live/LiveTodayPage.tsx` over `GET /api/live/today` →
 `readers/liveToday.ts`) opens `/live`. It is a mosaic: two summary cards and a card per live loop. The loops card
-(the suite's net and its parts, what is open at mark, armed, the halt flag and a `needs attention` chip)
-is the loops' report; with attention items the chip is a button that opens their list in place, over the
+(the suite's net, its parts as rows that add up to it, what is open at mark, armed and the halt flag)
+is the loops' report; with attention items it carries a `needs attention` chip, a button that opens their list in place, over the
 cards below (`AttentionChip.tsx`): each item is the loop, the condition and the module's own sentence, in
 the order the reader gave them, with a link that scrolls to and outlines that loop's card, or goes to the
 loop's own page when the module is off and has no card. A loop's card carries its own count as a badge.
@@ -1499,7 +1499,7 @@ with each pair's open positions, rows with no recorded arm first. MEIC takes the
 `ic_trades.live_arm`, written at entry, and where that is empty from the live ledger's filled entry attempt,
 joined by order id (`registryArm` in `readers/meicLive.ts`): the ledger's own `arm` column is the constant
 `live`, not the strategy arm, so a trade with neither (before attempts were journaled) has no recorded arm. The ladder takes it from its lots; flies and bwb report
-none. The card shows one line per pair (`PairLines`) and the detail a table (`PairTable`); a loop with no
+none. The card shows one line per pair (`PairLines`; a single pair that is the arm and symbol the arm strip names is not repeated) and the detail a table (`PairTable`); a loop with no
 pair shows neither. The pairs add back up to the loop's day, so the loop's net stays the day's figure and
 the split loses nothing. A loop's card opens the shared lightbox
 (`?loop=`): *orders*, the loop's positions today as chains from its own live read
@@ -1507,18 +1507,18 @@ the split loses nothing. A loop's card opens the shared lightbox
 live payload and its history for the session; the ladder's `/api/ladder/live`, each held lot with the
 sell resting at the broker, then the lots sold today; entry, a stopped side or the add-on, then how it ended
 or "now"), and *detail*, every field the old table's detail view carried plus what on the loop needs
-attention. A losing loop's card has a red edge, a tripped breaker or failed read a red border. The hand
+attention. A tripped breaker or a failed read gives the card a red border. The hand
 trades are a card of their own beside the loops (never in the total) with their orders card below, shown
 only for an account that has something to say (`handHasContent`: trades, a warning, or a view that could
 not be read; an empty day has no section); a retired loop (module off, holding nothing) has no card and
 no line. Beside the armed chip, MEIC's and the ladder's cards carry a **dry-run chip**, shown whether or not the loop
-is armed: `dry run` (no entry is sent), `live` (amber: entries are sent) or `unknown` when the loop's status could
+is armed: `dry run` (no entry is sent), `live` (cherry: entries are sent) or `unknown` when the loop's status could
 not be read, which is never shown as dry run. It is the loop's own `--status` answer (MEIC's `dry_run`, per login; the
 ladder's `mode`), read by the route through the same memoised bridges as the arm switch
 (`dryRunOfMeic`, `dryRunOfLadder`), never derived from the config here; a status that omits `dry_run` is `unknown`.
-Its ? (`DryRunChip.tsx`) says in plain words what a dry run is, that a held position is still managed, that
+The card's ? (`DryRunTip`) says in plain words what a dry run is, that a held position is still managed, that
 `live.dry_run` changes by hand in the module's config and never from the console, and what the other states mean.
-Flies and bwb have no such setting and no chip. Header badge: `2 armed · HALTED`. It **composes** the
+Flies and bwb have no such setting and no chip. The arm switch (`ArmSwitch.tsx`, only while `live_arming` is on) sits under the figures, above the card's foot. The page takes the plain look (`.pf-plain` on its `.pf-layout`, `tag={null}` on its sections): no section tags, sentence-case titles, filled chips, figures without boxes, a zero in grey. Header badge: `2 armed · HALTED`. It **composes** the
 per-loop readers (`fliesLive`/`flies`, `readMeicLive`, `readBwb`/`readBwbHistory` in live mode,
 `liveBooks`' bwb read for absent-vs-failed, `readLadderLive` for the ladder) and adds only each loop's own `daily_loss_tripped` and
 flies' `overdue_settlement` queries, mirrored and named. Attention: orphaned orders, held
@@ -1551,7 +1551,7 @@ stops, force-closes or settles. It reads TODAY's manage evaluation's `zero_dte` 
 (`manage/zerodte.py`) and splits, reconciles and sums nothing: a fill is a loop's when its order id is
 one a loop has published for its orphan sweep, and a held leg today's fills cannot explain makes the
 mark and net null rather than part-counted. Its net is stated beside the suite total (the tile's hover
-and the footnote) and **never added to it**; the card below lists each hand order and the legs still
+and the open-at-mark rows) and **never added to it**; the card below lists each hand order and the legs still
 held. Fills are as fresh as manage's last snapshot (every 30 minutes), marks as its last re-mark.
 On the card, red is kept for what puts today's figures in doubt (a leg that does not reconcile, a fill
 after the loops' last publish). manage's caveats, and the earlier session's expired legs the broker

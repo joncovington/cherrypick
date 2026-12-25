@@ -34,14 +34,17 @@ export interface StripModel {
   standing: boolean;
 }
 
+/** What the loop is pinned to: "SPX, arm pm-200". */
+const pinned = (l: LiveTodayLoop): string => `${l.arm.symbol ?? "no symbol"}, arm ${l.arm.arm ?? "not set"}`;
+
 /** What the strip says, from the loop's own reading and the server's attempt. Pure. */
 export function stripModel(l: LiveTodayLoop, sw: LiveLoopSwitch, attempt: ArmAttempt | null, halted: boolean): StripModel {
   const standing = l.arm.standing === true && l.arm.armed;
   const armed = l.arm.armed && !l.arm.pastDisarm;
-  const base = `${l.arm.symbol ?? "no symbol"} · arm ${l.arm.arm ?? "not set"}`;
+  const base = pinned(l);
   const where = standing
-    ? `${base} · stands every trading day · buys end ${l.arm.disarmTime} ET each session`
-    : `${base} · self-disarms ${l.arm.disarmTime} ET`;
+    ? `${base}. Stands every trading day; buys end ${l.arm.disarmTime} ET.`
+    : `${base}. Disarms itself at ${l.arm.disarmTime} ET.`;
   const model = stripState(l, sw, attempt, halted, armed, where);
   return { ...model, standing, ...(standing && model.state === "armed" ? { title: "Armed until switched off" } : {}) };
 }
@@ -78,7 +81,7 @@ function stripState(
       state: "unarmed",
       on: false,
       title: `Armed today ${ended.armedAt ?? "?"}–${ended.endedAt}`,
-      sub: `${l.arm.symbol ?? "no symbol"} · arm ${l.arm.arm ?? "not set"} · ${how} at ${ended.endedAt}. Arm again for the next session.`,
+      sub: `${pinned(l)}, ${how} at ${ended.endedAt}. Arm again for the next session.`,
       lockedReason: null,
     };
   }
@@ -86,7 +89,7 @@ function stripState(
     state: "unarmed",
     on: false,
     title: "Not armed today",
-    sub: `${l.arm.symbol ?? "no symbol"} · arm ${l.arm.arm ?? "not set"} · self-disarms ${l.arm.disarmTime} ET`,
+    sub: where,
     lockedReason: null,
   };
 }

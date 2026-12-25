@@ -269,8 +269,8 @@ a:where(:hover) {
 }
 
 /* The brand head — the rail's HALF of the shell's header row (2026-10-12): its own grid item in
-   row 1, column 1, NOT a row inside the nav, so its bottom border sits on the same track as the
-   top bar's and the two read as one continuous rule across the window, in both widths. It is
+   row 1, column 1, NOT a row inside the nav, so it shares the top bar's height in both
+   widths. The rail and its head sit on the page's own plane: no rule and no other shade beside the content. It is
    NOT a menu: the rail is the one nav.
    The cherry (two berries, one knot, a leaf) is one of the three cherry roles: brand, LIVE,
    alert. */
@@ -282,13 +282,7 @@ a:where(:hover) {
   /* Left padding on the icon column so the cherry sits over the nav glyphs, and the wordmark
      over the labels — one clean vertical, constant when the rail folds. */
   padding: 0.55rem 0.9rem 0.55rem var(--nav-ic-col);
-  border-bottom: 1px solid var(--border);
-  /* The rail's vertical, top segment: the brand head is the rail's row-1 half, so IT carries
-     the right border here — the nav's own border continues it from row 2 down. Without this
-     the vertical started at the header rule and left the brand head floating against the
-     header's line. */
-  border-right: 1px solid var(--border);
-  background: var(--surface-sunken);
+  background: var(--canvas);
   text-decoration: none;
   overflow: hidden;
 }
@@ -322,10 +316,10 @@ a:where(:hover) {
   display: flex;
   align-items: center;
   gap: var(--sp-16);
-  padding: 0.5rem 1.25rem;
-  background: var(--surface-sunken);
+  padding: 0.5rem 1.5rem;
+  background: var(--canvas);
   border-bottom: 1px solid var(--border);
-  min-height: 2.6rem;
+  min-height: 48px;
   flex-shrink: 0;
   grid-column: 2;
   grid-row: 1;
@@ -335,15 +329,22 @@ a:where(:hover) {
   margin-left: auto;
   display: flex;
   align-items: center;
-  gap: var(--sp-8);
+  gap: var(--sp-20);
   flex-shrink: 0;
+}
+
+.status-session {
+  font-size: var(--fs-12);
+  color: var(--text-muted);
+  white-space: nowrap;
 }
 
 .status-clock {
   font-family: var(--num-face);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  font-size: var(--fs-13);
+  font-size: var(--fs-12);
+  color: var(--text-muted);
 }
 
 .status-items {
@@ -510,62 +511,50 @@ a.chip:hover {
   flex-wrap: wrap;
 }
 
-/* The top bar's futures ticker: one chip per contract beside the menu. The chip carries the
-   day's direction in its colour; the tick flash (.flash-up/.flash-down) rides over it. The
-   strip itself is layout only — the chips are already pills, and a pill around pills read
-   as double-framed. */
+/* The top bar's futures ticker: symbol, price and the day's change per contract, on one line with no
+   frame. The change carries the day's direction in its colour; the tick flash (.flash-up/.flash-down)
+   rides over the entry. */
 .futures-ticker {
   display: flex;
   align-items: center;
-  gap: var(--sp-6);
+  gap: var(--sp-16);
   min-width: 0;
   overflow-x: auto;
   font-family: var(--num-face);
   font-variant-numeric: tabular-nums;
 }
 
-/* Symbol on the left spanning both rows; price over change on the right. */
 .futures-chip {
-  display: inline-grid;
-  grid-template-columns: auto auto;
-  grid-template-rows: auto auto;
-  column-gap: var(--sp-8);
-  align-items: center;
-  padding: 0.1rem 0.55rem;
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--sp-6);
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-s);
   font-size: var(--fs-12);
-  line-height: 1.2;
   color: var(--text);
 }
 
 .futures-chip-symbol {
-  grid-row: 1 / span 2;
+  font-family: var(--text-face);
   color: var(--text-muted);
 }
 
-.futures-chip-price {
-  font-weight: var(--fw-strong);
-  text-align: right;
-}
-
 .futures-chip-change {
-  font-size: var(--fs-11);
-  text-align: right;
-  white-space: pre; /* the placeholder space keeps the row's height before the settle arrives */
+  color: var(--text-muted);
 }
 
-.futures-chip-up {
+.futures-chip-up .futures-chip-change {
   color: var(--pos);
-  border-color: color-mix(in srgb, var(--pos) 45%, transparent);
 }
 
-.futures-chip-down {
+.futures-chip-down .futures-chip-change {
   color: var(--neg);
-  border-color: color-mix(in srgb, var(--neg) 45%, transparent);
 }
 
 .futures-chip-cached {
   color: var(--text-muted);
-  border-style: dashed;
 }
 
 /* The top bar on a smaller screen. The short market word only shows below 1300px. */
@@ -587,54 +576,37 @@ a.chip:hover {
     display: inline;
   }
 }
-/* A bar under 860px (a tablet in portrait): the five chips stack symbol, price and percent in one
-   narrow column and drop the change in points. */
+/* A bar under 860px (a tablet in portrait) has no room for the change, so the price takes its colour. */
 @container topbar (max-width: 860px) {
   .futures-ticker {
-    gap: var(--sp-4);
-  }
-  .futures-chip {
-    grid-template-columns: auto;
-    grid-template-rows: none;
-    justify-items: center;
-    padding: 0.1rem 0.45rem;
-    border-radius: var(--r-l);
-    line-height: 1.15;
-  }
-  .futures-chip-symbol {
-    grid-row: auto;
-    font-size: var(--fs-11);
-  }
-  .futures-chip-price {
-    font-size: var(--fs-12);
+    gap: var(--sp-12);
   }
   .futures-chip-change {
-    font-size: var(--fs-11);
-  }
-  .futures-chip-points {
     display: none;
+  }
+  .futures-chip-up .futures-chip-price {
+    color: var(--pos);
+  }
+  .futures-chip-down .futures-chip-price {
+    color: var(--neg);
   }
 }
-/* A phone: the ticker takes a row of its own below the view switch, five equal columns across the
-   width, so every contract shows without scrolling, and a price of 1,000 or more drops its cents. */
+/* A phone: the ticker takes rows of its own below the view switch, three to a row, so every contract
+   shows without scrolling. */
 @media (max-width: 760px) {
-  .futures-chip-cents {
-    display: none;
-  }
   .status-header {
     flex-wrap: wrap;
     row-gap: var(--sp-6);
+    padding: 0.5rem 1rem;
   }
   .futures-ticker {
     order: 2;
     flex-basis: 100%;
     display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
+    grid-template-columns: repeat(3, auto);
+    justify-content: space-between;
+    gap: var(--sp-4) var(--sp-12);
     overflow: visible;
-  }
-  .futures-chip {
-    padding: 0.1rem 0.15rem;
   }
 }
 
@@ -3636,19 +3608,45 @@ select.text-input {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--sp-6) var(--sp-8);
+  gap: var(--sp-6) var(--sp-20);
   border-top: 1px solid var(--border);
-  background: var(--surface-sunken);
-  padding: 0.35rem 1rem;
+  background: var(--canvas);
+  padding: 0.5rem 1.5rem;
   font-size: var(--fs-12);
-  color: var(--text-muted);
-  font-family: var(--num-face);
+  color: var(--text-dim);
 }
 
+/* A dot and its words: grey while a part is well, amber or red when it is not, so a problem is the only
+   colour in the bar. */
 .statusbar .chip {
-  padding: 0.05rem 0.45rem;
-  font-size: var(--fs-11);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-6);
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: var(--fs-12);
+  color: var(--text-dim);
   flex-shrink: 0;
+}
+.statusbar .chip::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.statusbar .chip.chip-warn {
+  color: var(--warn);
+}
+.statusbar .chip.chip-missing {
+  color: var(--neg);
+}
+.statusbar .version-chip {
+  margin-left: auto;
+}
+.statusbar .version-chip::before {
+  display: none;
 }
 
 .statusbar-sep {
@@ -3902,8 +3900,7 @@ select.text-input {
   color: var(--text);
 }
 .mf-nav {
-  border-right: 1px solid var(--border);
-  background: var(--surface-sunken);
+  background: var(--canvas);
   min-height: 0;
   /* Column 1, row 2: beneath the brand head (its own grid row, sharing row 1 with the top
      bar). Three rows inside the nav: the scrollable link list (flex 1), the toggle (pinned
@@ -3921,14 +3918,16 @@ select.text-input {
 }
 /* The link list owns its vertical padding (the brand head and the toggle carry their own). */
 #mf-nav-links {
-  padding: 0.4rem 0 0.75rem;
+  padding: 0.6rem 0.75rem 0.75rem;
 }
 .mf-nav-link {
   display: flex;
   white-space: nowrap;
   align-items: center;
   gap: var(--sp-8);
-  padding: 0.3rem 0.9rem 0.3rem var(--nav-ic-col);
+  min-height: 32px;
+  padding: 0 0.5rem 0 calc(var(--nav-ic-col) - 0.75rem);
+  border-radius: var(--r-m);
   font-size: var(--fs-13);
   color: var(--text-muted);
   text-decoration: none;
@@ -3945,8 +3944,8 @@ select.text-input {
 
 /* The collapsed strip (2026-10, the icon rail): one Link per page, navigable with the rail
    folded — the glyph is the link, `aria-label` names it. Tooltips repeat the name on hover;
-   focus shows the ring. The active page wears the blue left rule the expanded rail uses; an
-   experimental module wears the amber corner; Config's dirty dot rides along as in the menu. */
+   focus shows the ring. The active page is filled; a hairline
+   parts the groups the expanded rail names; Config's dirty dot rides along as in the menu. */
 .mf-nav-icons {
   display: flex;
   flex-direction: column;
@@ -3975,27 +3974,21 @@ select.text-input {
   background: var(--surface-hover);
 }
 .mf-nav-ic-on {
-  position: absolute;
-  left: -12px;
-  top: 7px;
-  bottom: 7px;
-  width: 3px;
-  border-radius: var(--r-bar);
-  background: var(--accent);
+  display: none;
+}
+.mf-nav-ic-wrap:has(> .mf-nav-ic-on) {
+  color: var(--text);
+  background: var(--surface-hover);
+}
+.mf-nav-ic-sep {
+  width: 24px;
+  margin: 6px 0;
+  border-top: 1px solid var(--border);
 }
 .mf-nav-ic-wrap:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
   color: var(--text);
-}
-.mf-nav-ic-exp {
-  position: absolute;
-  top: 3px;
-  right: 3px;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--warn);
 }
 .mf-nav-link:hover {
   color: var(--text);
@@ -4003,35 +3996,31 @@ select.text-input {
 }
 .mf-nav-link.active {
   color: var(--text);
-  background: color-mix(in srgb, var(--accent) 15%, transparent);
-  box-shadow: inset 3px 0 0 var(--accent);
 }
 /* The current module is a heading rather than a link -- see ModuleNav. */
 .mf-nav-current {
   font-weight: var(--fw-strong);
   color: var(--text);
-  background: color-mix(in srgb, var(--accent) 15%, transparent);
-  box-shadow: inset 3px 0 0 var(--accent);
-  margin-top: 0.2rem;
 }
 .mf-nav-section {
   font-size: var(--fs-11);
-  letter-spacing: 0.11em;
-  text-transform: uppercase;
   color: var(--text-dim);
-  padding: 0.7rem 0.9rem 0.25rem var(--nav-ic-col);
+  padding: 0.9rem 0.5rem 0.25rem 0.5rem;
 }
 .mf-nav-group {
   font-size: var(--fs-11);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
   color: var(--text-dim);
-  padding: 0.45rem 0.9rem 0.15rem var(--nav-label);
+  padding: 0.45rem 0.5rem 0.15rem calc(var(--nav-label) - 0.75rem);
+}
+.mf-nav-group::first-letter {
+  text-transform: uppercase;
 }
 .mf-nav-slide {
   display: block;
-  padding: 0.25rem 0.9rem 0.25rem calc(var(--nav-label) + 0.5rem);
-  font-size: var(--fs-12);
+  margin-left: calc(var(--nav-label) - 1.25rem);
+  padding: 0.25rem 0.5rem;
+  border-radius: var(--r-m);
+  font-size: var(--fs-13);
   color: var(--text-muted);
   text-decoration: none;
   transition: background-color 150ms ease, color 150ms ease;
@@ -4042,9 +4031,7 @@ select.text-input {
 }
 .mf-nav-slide.active {
   color: var(--text);
-  font-weight: var(--fw-strong);
   background: var(--surface-hover);
-  box-shadow: inset 2px 0 0 var(--accent);
 }
 
 .mf-layout {
@@ -4058,22 +4045,40 @@ select.text-input {
   align-items: center;
   gap: var(--sp-8);
   flex-wrap: wrap;
-  padding: 0.45rem 1rem;
-  border-bottom: 1px solid var(--border);
+  padding: 1rem 1.5rem 0.75rem;
   flex-shrink: 0;
 }
 .mf-crumb {
   display: inline-flex;
   align-items: baseline;
-  font-size: var(--fs-16);
+  font-size: var(--fs-20);
+  letter-spacing: -0.01em;
+}
+.mf-crumb strong {
+  font-weight: 400;
+  color: var(--text-dim);
 }
 .mf-crumb-sep {
   color: var(--text-dim);
   white-space: pre;
 }
 .mf-crumb-slide {
-  font-size: var(--fs-13);
-  color: var(--text-muted);
+  font-weight: var(--fw-strong);
+  color: var(--text);
+}
+.mf-sub .chip {
+  border-color: transparent;
+  background-color: var(--surface-hover);
+  font-size: var(--fs-11);
+}
+.mf-sub .chip.chip-warn {
+  background-color: color-mix(in srgb, var(--warn) 14%, var(--surface));
+}
+.mf-sub .chip.chip-bad {
+  background-color: color-mix(in srgb, var(--neg) 16%, var(--surface));
+}
+.mf-sub .chip.chip-cherry {
+  background-color: color-mix(in srgb, var(--accent-live) 20%, var(--surface));
 }
 /* The module's own selects push to the right, so the breadcrumb stays the leftmost thing on
    every tab and the controls stay where a reader last used them. */
@@ -4123,7 +4128,12 @@ select.text-input {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 0.8rem 1rem 1rem;
+  padding: 0.5rem 1.5rem 1.5rem;
+}
+@media (max-width: 760px) {
+  .mf-body {
+    padding: 0.5rem 0.75rem 1rem;
+  }
 }
 .mf-slide {
   min-height: 0;
@@ -4195,7 +4205,7 @@ select.text-input {
     padding: 0.3rem 0.6rem;
   }
   .mf-sub {
-    padding: 0.4rem 0.6rem;
+    padding: 0.75rem 0.75rem 0.5rem;
   }
   /* Config rows stack: the label above, the control below and free to wrap. */
   .cfg-row {
@@ -7983,10 +7993,6 @@ select.text-input {
   gap: var(--sp-6);
 }
 
-.lt-loop.is-neg {
-  border-color: color-mix(in srgb, var(--neg) 45%, var(--border));
-}
-
 .lt-loop.is-flagged {
   border-color: var(--neg);
 }
@@ -9650,6 +9656,24 @@ button.chip[aria-pressed][data-hue="special"],
 }
 .mode-toggle:not(:has(> .mode-pill)) > .mode-btn.mode-btn-live {
   --hue: var(--accent-live);
+}
+/* The top bar's simple/detail switch is a filled segment: it chooses a view, not a value on the page. */
+.status-right .mode-toggle.view-toggle:not(:has(> .mode-pill)) {
+  padding: 2px;
+  border: 0;
+  background: var(--surface-raised);
+}
+.status-right .mode-toggle.view-toggle:not(:has(> .mode-pill)) > .mode-btn {
+  border: 0;
+  border-radius: var(--r-s);
+}
+.status-right .mode-toggle.view-toggle:not(:has(> .mode-pill)) > .mode-btn:hover {
+  box-shadow: none;
+}
+.status-right .mode-toggle.view-toggle:not(:has(> .mode-pill)) > .mode-btn.active {
+  font-weight: 400;
+  background: var(--border-strong);
+  box-shadow: none;
 }
 @media (prefers-reduced-motion: reduce) {
   .mode-toggle > .mode-btn,
@@ -11379,30 +11403,6 @@ a.lk-sub {
   gap: var(--sp-24);
 }
 
-/* redesign: today-open (Live > today: what is open at each loop's mark, under the realised net) */
-.lt-open {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--sp-4) var(--sp-12);
-  margin: 0.2rem 0 0.6rem;
-  font-size: var(--fs-13);
-}
-.lt-open-lab {
-  color: var(--text-muted);
-  font-size: var(--fs-11);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-.lt-open-item {
-  font-family: var(--num-face);
-}
-.lt-open-total {
-  font-family: var(--num-face);
-  font-size: var(--fs-16);
-  font-weight: var(--fw-strong);
-}
-
 /* Live > today: the attention chip's list (opens in place, over the cards below) and the broker
    positions card (counts, the first three to act on, a way into Positions). */
 /* The list anchors to the chip row (`.lt-hero-chips`), not to the chip, and is never wider than it:
@@ -11502,47 +11502,39 @@ button.att-go {
 
 .bp-tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
-  gap: var(--sp-8);
-  margin-bottom: 0.7rem;
+  grid-template-columns: repeat(auto-fit, minmax(76px, 1fr));
+  gap: var(--sp-12);
+  margin-bottom: 0.9rem;
 }
 .bp-tile {
   display: flex;
   flex-direction: column;
+  justify-content: space-between;
   gap: var(--sp-4);
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-m);
-  background: var(--surface-raised);
   text-decoration: none;
-}
-.bp-tile:hover {
-  border-color: var(--accent);
 }
 .bp-n {
   font-family: var(--num-face);
   font-size: var(--fs-20);
   font-weight: var(--fw-strong);
-  line-height: 1;
+  line-height: 1.3;
   color: var(--text);
 }
-.bp-tile-act .bp-n {
-  color: var(--neg);
+.bp-tile:hover .bp-n {
+  color: var(--accent-text);
 }
-.bp-lab {
-  font-size: var(--fs-11);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+.bp-tile-act .bp-n {
+  color: var(--warn);
+}
+.bp-lab,
+.bp-head {
+  font-size: var(--fs-12);
   color: var(--text-muted);
 }
 .bp-head {
   display: flex;
   justify-content: space-between;
-  font-size: var(--fs-11);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-  margin-bottom: 2px;
+  margin-bottom: 4px;
 }
 .bp-urgent ul {
   list-style: none;
@@ -11551,10 +11543,10 @@ button.att-go {
 }
 .bp-urgent li {
   display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr) auto;
-  gap: var(--sp-4) var(--sp-8);
+  grid-template-columns: 6.6rem 5.5rem minmax(0, 1fr) auto;
+  gap: var(--sp-4) var(--sp-12);
   align-items: baseline;
-  padding: 7px 0;
+  padding: 10px 0;
   border-top: 1px solid var(--border);
   font-size: var(--fs-13);
 }
@@ -11573,19 +11565,249 @@ button.att-go {
   overflow: hidden;
 }
 .bp-net {
+  min-width: 4.5rem;
   font-family: var(--num-face);
-  font-weight: var(--fw-strong);
   text-align: right;
 }
-.bp-foot {
+@container pf (max-width: 560px) {
+  .bp-urgent li {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .bp-reason {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    -webkit-line-clamp: 4;
+  }
+}
+
+/* The plain look (`.pf-plain` on a page's `.pf-layout`): the question alone over its cards, titles in
+   sentence case, filled chips at the head's right, and figures without a box each. A page takes it whole. */
+.pf-layout.pf-plain {
+  gap: var(--sp-24);
+  line-height: 1.5;
+}
+.pf-plain .pf-sec {
+  gap: var(--sp-12);
+}
+.pf-plain .pf-sec + .pf-sec {
+  margin-top: 8px;
+}
+.pf-plain .pf-sec-head {
+  padding: 0;
+}
+.pf-plain .card-head .collapse-toggle {
+  margin-left: -4px;
+  padding: 4px;
+  border: 0;
+}
+.pf-plain .pf-row {
+  gap: var(--sp-16);
+}
+.pf-plain .pf-row > .card {
+  padding: 16px 20px;
+}
+.pf-plain .pf-row > .card .card-head {
+  min-height: 24px;
+}
+.pf-plain .pf-row > .card .card-head h2 {
+  font-size: var(--fs-13);
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--text);
+}
+.pf-plain .pf-row > .card .card-head h2::before {
+  display: none;
+}
+.pf-plain .card-head h2 a {
+  color: var(--text);
+}
+.pf-plain .card-asof {
+  font-family: inherit;
+  font-size: var(--fs-12);
+  opacity: 1;
+}
+.pf-plain .help-q {
+  border-color: transparent;
+}
+.pf-plain .help-flag {
+  margin-left: auto;
+  border: 0;
+  border-radius: var(--r-pill);
+  padding: 2px 8px;
+  font-size: var(--fs-11);
+  background: var(--surface-hover);
+  color: var(--text-muted);
+}
+.pf-plain .chip {
+  border-color: transparent;
+  padding: 2px 8px;
+  font-size: var(--fs-11);
+  letter-spacing: normal;
+  background-color: var(--surface-hover);
+}
+/* A live state that is on: armed, or sending real orders. The cherry is the console's word for live money. */
+.chip.chip-cherry {
+  border-color: transparent;
+  color: var(--accent-live-text);
+  background-color: color-mix(in srgb, var(--accent-live) 20%, var(--surface));
+}
+.pf-plain .chip.chip-bad {
+  background-color: color-mix(in srgb, var(--neg) 16%, var(--surface));
+}
+.pf-plain .chip.chip-warn {
+  background-color: color-mix(in srgb, var(--warn) 14%, var(--surface));
+}
+.pf-plain .pf-hero {
+  margin: 0;
+  line-height: 1.3;
+  letter-spacing: -0.03em;
+}
+.pf-plain .pf-hero .pf-unit {
+  margin-left: 4px;
+  font-family: var(--text-face);
+  letter-spacing: normal;
+}
+.pf-plain .stat-tile {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: 0;
+  border: 0;
+}
+.pf-plain .stat-tile .stat-label {
+  font-size: var(--fs-12);
+  letter-spacing: normal;
+  text-transform: none;
+}
+.pf-plain .stat-tile .stat-label::first-letter {
+  text-transform: uppercase;
+}
+.pf-plain .stat-tile .stat-value {
+  font-size: var(--fs-14);
+  font-weight: var(--fw-strong);
+  white-space: nowrap;
+}
+.pf-plain .pf-tiles {
+  gap: var(--sp-12);
+}
+
+/* Live > today's cards: the net's parts as rows, a loop's breaker line, and what sits on a card's floor. */
+.lt-chips {
+  margin-left: auto;
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--sp-4);
+}
+.pf-plain .pf-row > .lt-loop .card-head h2 {
+  text-transform: uppercase;
+}
+.lt-armed {
+  color: var(--accent-live-text);
+}
+.lt-sums {
+  margin: 16px 0 0;
+}
+.lt-sums > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-12);
+  padding: 6px 0;
+  border-top: 1px solid var(--border);
+}
+.lt-sums dt {
+  font-size: var(--fs-12);
+  color: var(--text-muted);
+}
+.lt-sums dd {
+  margin: 0;
+  font-family: var(--num-face);
+}
+.lt-sums dt::first-letter {
+  text-transform: uppercase;
+}
+.lt-sums .lt-sums-open dt {
+  color: var(--text);
+}
+.lt-sums > .lt-sums-part,
+.lt-sums > .lt-sums-note {
+  border-top: 0;
+  padding: 2px 0 2px 16px;
+}
+.pf-plain .lt-loop .lv-state {
+  margin: 0 0 12px;
+}
+.lt-parts {
+  margin: 0 0 16px;
+  font-size: var(--fs-12);
+  color: var(--text-muted);
+}
+.lt-brk > :first-child {
+  flex: none;
+}
+.lt-brk > :last-child {
+  text-wrap: balance;
+  text-align: right;
+}
+.lt-brk {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-12);
+  margin: 16px 0 6px;
+  font-size: var(--fs-12);
+  color: var(--text-muted);
+}
+.pf-plain .lt-loop .pf-meter,
+.lt-nometer {
+  height: 4px;
+  margin-bottom: 16px;
+}
+/* The arm strip and the foot sit on the card's floor, so they line up along a row of loops. */
+.lt-floor {
+  margin-top: auto;
+}
+.lt-floor > .live-arm-progress,
+.lt-floor > .live-arm-failed {
+  margin-bottom: 12px;
+}
+.lt-foot {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  gap: var(--sp-8);
-  margin: 0.5rem 0 0;
-  padding-top: 0.5rem;
+  gap: var(--sp-12);
+  margin-top: auto;
+  padding-top: 12px;
   border-top: 1px solid var(--border);
-  font-size: var(--fs-13);
+  font-size: var(--fs-12);
+}
+.lt-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-text);
+  font-size: var(--fs-12);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.lt-link:hover {
+  text-decoration: underline;
+}
+.lt-link:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
+}
+@media (max-width: 1000px) {
+  .lt-foot > a,
+  .lt-link {
+    padding: 12px 0;
+    margin: -12px 0;
+  }
+}
+@media (max-width: 600px) {
+  .pf-plain .pf-row > .card {
+    padding: 16px;
+  }
 }
 
 /* help-tables (2026-11-07): a table inside a card's ? scrolls in its own box instead of widening the
@@ -15269,21 +15491,21 @@ span.b-start {
 
 /* ----------------------------------------------------------------------------------------------
    The Live page's arm-for-today strip and its dialogs (ArmSwitch.tsx). Shown only while live_arming is
-   on. The strip sits at the top of a live loop's card; the dialogs are portalled to <body>. At 560px and
-   under the dialog is a full-width sheet; every control is at least 44px. */
+   on. The strip sits under a live loop's figures, on the card's floor; the dialogs are portalled to <body>.
+   At 560px and under the dialog is a full-width sheet; every control is at least 44px. */
 .live-arm-strip {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--sp-12);
-  padding: 10px 12px;
-  border-radius: var(--r-m);
-  background: var(--surface-sunken);
-  border: 1px solid var(--border);
+  gap: var(--sp-16);
+  min-height: 86px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
 }
-.live-arm-strip.is-on {
-  border-color: color-mix(in srgb, var(--accent-live) 55%, var(--border));
-  background: color-mix(in srgb, var(--accent-live) 8%, var(--surface-sunken));
+@container pf (max-width: 1000px) {
+  .live-arm-strip {
+    min-height: 0;
+  }
 }
 .live-arm-strip-text {
   display: flex;
@@ -15302,11 +15524,11 @@ span.b-start {
 }
 .live-arm-switch-btn {
   flex: none;
-  min-width: 56px;
+  min-width: 52px;
   min-height: 44px;
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-end;
   background: none;
   border: 0;
   padding: 0;
@@ -15321,28 +15543,41 @@ span.b-start {
 .live-arm-switch {
   position: relative;
   display: block;
-  width: 52px;
-  height: 30px;
+  width: 44px;
+  height: 24px;
   border-radius: var(--r-pill);
-  border: 1px solid var(--chart-grid-strong);
-  background: var(--surface-hover);
+  background: var(--border-strong);
 }
 .live-arm-switch i {
   position: absolute;
   top: 3px;
   left: 3px;
-  width: 22px;
-  height: 22px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
   background: var(--text-muted);
 }
 .live-arm-switch.on {
   background: var(--accent-live);
-  border-color: var(--accent-live);
 }
 .live-arm-switch.on i {
-  left: 25px;
+  left: 23px;
   background: #fff;
+}
+@media (max-width: 600px) {
+  .live-arm-switch {
+    width: 52px;
+    height: 32px;
+  }
+  .live-arm-switch i {
+    top: 4px;
+    left: 4px;
+    width: 24px;
+    height: 24px;
+  }
+  .live-arm-switch.on i {
+    left: 24px;
+  }
 }
 .live-arm-switch.locked {
   opacity: 0.4;
@@ -15622,27 +15857,6 @@ span.b-start {
   }
 }
 
-/* The dry-run chip's ? note (Live > today): the card head can sit at the right edge of a narrow page, so on a
-   tablet or phone the note is a sheet inside the content area rather than a popover that would be clipped. */
-.lt-dryrun {
-  display: inline-flex;
-  align-items: center;
-}
-.lt-dryrun-tip p {
-  margin: 0 0 6px;
-}
-.lt-dryrun-tip p:last-child {
-  margin-bottom: 0;
-}
-@media (max-width: 820px) {
-  .lt-dryrun-tip {
-    position: fixed;
-    top: 120px;
-    left: 76px;
-    right: 12px;
-    width: auto;
-  }
-}
 
 /* ---------------------------------------------------------------------------------------------- */
 /* The ladder's today tab told as what happened (LadderDay.tsx): the day stepper, the session's    */

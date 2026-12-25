@@ -2,7 +2,17 @@ import { describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import type { LiveMeicPayload, LiveTodayHand, LiveTodayLoop, LiveTodayPayload } from "@console/shared";
-import { LiveTodayView, LoopDetail, openAtMark, overnightNote, suiteBadgeText, unrealisedTitle } from "../src/pages/Live/LiveTodayPage";
+import {
+  LiveTodayView,
+  LoopDetail,
+  breakerFigure,
+  dayParts,
+  lastSeen,
+  openAtMark,
+  overnightNote,
+  suiteBadgeText,
+  unrealisedTitle,
+} from "../src/pages/Live/LiveTodayPage";
 import { DayChains, bwbChains, meicChains } from "../src/pages/Live/LiveTodayOrders";
 import { expiredWords, handHasContent, handModel } from "../src/pages/Live/HandToday";
 import { inView } from "./viewTables";
@@ -171,7 +181,7 @@ const detailOf = (l: LiveTodayLoop) =>
   );
 
 describe("LiveTodayView", () => {
-  it("shows each loop's dry-run posture beside its arm chip, armed or not: live amber, unknown never dry run", () => {
+  it("shows each loop's dry-run posture beside its arm chip, armed or not: live cherry, unknown never dry run", () => {
     const html = render(
       payload({
         loops: [
@@ -184,15 +194,13 @@ describe("LiveTodayView", () => {
     );
     expect(html.match(/data-dry-run="/g)?.length).toBe(3);
     expect(html).toMatch(/<span class="chip" data-dry-run="dry-run">dry run<\/span>/);
-    expect(html).toMatch(/<span class="chip chip-warn" data-dry-run="live">live<\/span>/);
+    expect(html).toMatch(/<span class="chip chip-cherry" data-dry-run="live">live<\/span>/);
     expect(html).toMatch(/<span class="chip muted" data-dry-run="unknown">unknown<\/span>/);
     expect(html).not.toMatch(/data-dry-run="unknown">dry run/);
-    expect(html).toContain('aria-label="What is a dry run?"');
   });
 
-  it("the ? tip explains dry run in plain words once opened", () => {
-    const tip = renderToString(<DryRunChip state="dry-run" />);
-    expect(tip).not.toContain("live.dry_run"); // closed until pressed
+  it("explains dry run in plain words behind the card's ?, not on the chip", () => {
+    expect(renderToString(<DryRunChip state="dry-run" />)).not.toContain("live.dry_run");
     const open = renderToString(<DryRunTip />).replace(/&rsquo;|’/g, "'");
     for (const s of [
       "sends nothing",
@@ -205,10 +213,9 @@ describe("LiveTodayView", () => {
     }
   });
 
-  it("says plainly when nothing needs attention", () => {
+  it("draws no attention chip and no badge when nothing needs attention", () => {
     const html = render(payload());
-    expect(html).toContain("needs attention · 0");
-    expect(html).not.toContain("att-chip"); // a plain label, not a button
+    expect(html).not.toContain("att-chip");
     expect(html).not.toContain("needs attention</span>"); // and no loop card carries a badge
     expect(html).toContain('href="/live/flies"');
     expect(html).toContain('href="/live/meic"');
@@ -278,7 +285,7 @@ describe("LiveTodayView", () => {
     // settlement and fees are the detail tab's fields (2026-11-04)
     expect(detailOf(flies)).toContain("n/r (1 of 2)");
     expect(html).toContain("read failed");
-    expect(html).toMatch(/net today · all loops[\s\S]*?n\/r/);
+    expect(html).toMatch(/Net today, all loops[\s\S]*?n\/r/);
   });
 
   it("reads a trade's unrecorded fees as n/r, never gross less $0, and says why the suite net is n/r", () => {
@@ -328,8 +335,40 @@ describe("LiveTodayView", () => {
         ],
       }),
     );
-    expect(html).toContain("ok · $4.00 gross of −$300.00");
-    expect(html).toContain("ok · -$40.00 of −$500.00");
+    expect(html).toContain(">$4.00 gross of −$300.00<");
+    expect(html).toContain(">-$40.00 of −$500.00<");
+  });
+
+  it("drops the breaker's ok, never a trip, an unknown or a missing limit", () => {
+    const b = (over: Partial<LiveTodayLoop["breaker"]>) =>
+      breakerFigure(loop("meic", { breaker: { limit: 200, figure: 0, figureKind: "gross", tripped: false, basis: "", ...over } }));
+    expect(b({})).toBe("$0.00 gross of −$200.00");
+    expect(b({ figure: -212.4, tripped: true })).toBe("TRIPPED · -$212.40 gross of −$200.00");
+    expect(b({ figure: null, tripped: null })).toContain("unknown");
+    expect(b({ limit: null })).toBe("no limit set");
+  });
+
+  it("the line under a net adds up to it: settlement is named when there was any, or when it was not recorded", () => {
+    const day = (over: object) => loop("meic", { today: { ...loop("meic").today!, trades: 1, gross: 10, fees: 2, net: 8, ...over } });
+    expect(dayParts(day({}))).toBe("gross +$10.00, fees -$2.00");
+    expect(dayParts(day({ settlementFees: 5, net: 3 }))).toBe("gross +$10.00, fees -$2.00, settlement -$5.00");
+    expect(dayParts(day({ settlementFees: null, net: null }))).toBe("gross +$10.00, fees -$2.00, settlement n/r");
+    expect(dayParts(day({ fees: null, net: null }))).toContain("fees n/r");
+    expect(dayParts(loop("meic"))).toBe("nothing closed today");
+  });
+
+  it("the foot names a loop's state unless it is running", () => {
+    const at = (state: "live" | "idle" | "no-data", ageSeconds: number | null) =>
+      lastSeen(loop("meic", { loopState: { state, lastAt: null, ageSeconds } }));
+    expect(at("live", 22)).toBe("checked 22s ago");
+    expect(at("idle", 2760)).toBe("idle, 46m ago");
+    expect(at("no-data", null)).toBe("no iterations");
+  });
+
+  it("a net of nothing is grey, not a gain", () => {
+    const html = render(payload());
+    expect(html).toContain('class="pf-hero muted"');
+    expect(html).not.toContain("pnl-pos");
   });
 
   it("names MEIC's missing supervisor job rather than a missing loop record", () => {
@@ -357,7 +396,7 @@ describe("the loop cards and their detail", () => {
     const html = render(payload({ loops: [loop("meic")], hand: undefined }));
     const card = tileLabels(html);
     expect(card).toEqual(["open", "worst case", "mark"]);
-    expect(html).toContain("loss breaker");
+    expect(html).toContain("Loss breaker");
     expect(html).toContain("no meic-live job");
     for (const h of ["gate · symbol", "entries", "resolved", "settlement", "working"]) expect(html).not.toContain(`>${h}<`);
     const detail = labels(
@@ -452,7 +491,7 @@ describe("the loop cards and their detail", () => {
     ).not.toContain("today by arm and symbol");
   });
 
-  it("marks a losing loop's card red, and names what needs attention in its detail", () => {
+  it("draws a losing loop's net red, and names what needs attention in its detail", () => {
     const meic = loop("meic", {
       today: {
         trades: 1,
@@ -467,7 +506,7 @@ describe("the loop cards and their detail", () => {
         basis: "",
       },
     });
-    expect(render(payload({ loops: [meic] }))).toContain("lt-loop is-neg");
+    expect(render(payload({ loops: [meic] })).replace(/<!-- -->/g, "")).toMatch(/class="pf-hero pnl-neg"[^>]*>-\$52\.00/);
     const detail = renderToString(
       <MemoryRouter>
         <LoopDetail
@@ -633,7 +672,7 @@ describe("the hand row", () => {
     expect(html).toContain("by hand");
     expect(html).toContain("By hand: $168.00 at mark, not in the loops&#x27; total.");
     // the loops' total is still the loops' alone
-    expect(html).toMatch(/net today · all loops[\s\S]*?class="pf-hero pnl-pos"[^>]*>\$0\.00</);
+    expect(html).toMatch(/Net today, all loops[\s\S]*?class="pf-hero muted"[^>]*>\$0\.00</);
   });
 
   it("lists each hand order with its legs, net price, cash and fees", () => {
@@ -770,13 +809,11 @@ describe("the hand row", () => {
       ["by hand", 168],
     ]);
     const html = render(d).replace(/<!-- -->/g, "");
-    expect(html).toMatch(
-      /aria-label="open at mark"><span class="lt-open-lab">open at mark<\/span><span class="lt-open-total"[^>]*><span class="pnl-pos">\$30\.00/,
-    );
-    expect(html).toMatch(/meic <span class="pnl-pos">\$50\.00/);
+    expect(html).toMatch(/<dt>Open at mark<\/dt><dd class="pnl-pos"[^>]*>\+\$30\.00/);
+    expect(html).toMatch(/<dt>MEIC<\/dt><dd class="pnl-pos">\+\$50\.00/);
     // the hand trades' 168 is beside the total, never in it, and the realised total is untouched
     expect(html).not.toContain("$198.00");
-    expect(html).toMatch(/net today · all loops[\s\S]*?class="pf-hero pnl-pos"[^>]*>\$0\.00</);
+    expect(html).toMatch(/Net today, all loops[\s\S]*?class="pf-hero muted"[^>]*>\$0\.00</);
     expect(unrealisedTitle(d.suite.unrealised)).toContain("over flies, meic");
   });
 
@@ -784,7 +821,7 @@ describe("the hand row", () => {
     const d = payload({ loops: [loop("bwb", { open: 1, mark: { value: null, at: null, basis: "n/r when any is unmarked" } })] });
     d.suite.unrealised = { value: null, at: null, summed: [], unmarked: [{ loop: "bwb", reason: "1 open, not all marked" }] };
     const html = render(d).replace(/<!-- -->/g, "");
-    expect(html).toMatch(/class="lt-open-total" title="Not totalled: bwb — 1 open, not all marked"><span class="muted">n\/r/);
+    expect(html).toMatch(/<dd class="muted" title="Not totalled: bwb — 1 open, not all marked">n\/r/);
   });
 
   it("says nothing is open when no loop holds anything and no hand leg is held", () => {
