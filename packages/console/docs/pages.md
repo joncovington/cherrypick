@@ -54,8 +54,8 @@ content pane are row 2's, the status bar (the fixed futures, the scrolling tape 
 is row 3.
 
 The problem list (`shell/HeaderProblems.tsx`) draws only what is in error or warning, errors first: the
-console API, its own DXLink session, a read-only credential, a producer over its cadence, unknown module
-switches, the watchdog, a yellow or red morning, the stock universe and the flies alert daemon. A part that
+console API, its own DXLink session, a read-only credential, a paper loop gone quiet (past its
+`freshness_minutes` while the market is open by the suite's calendar, the watchdog's rule), unknown module switches, the watchdog, a yellow or red morning, the stock universe and the flies alert daemon. A part that
 is well, idle or loading has no reading and no count, so an empty left side is the good one. What does not
 fit folds behind "+N more", which opens the whole list. The universe's problems (`readers/universeAge.ts`,
 `/api/universe/age`, polled every five minutes) are there only when the nightly build or its watchlist sync
