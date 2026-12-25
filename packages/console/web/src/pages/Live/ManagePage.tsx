@@ -525,14 +525,25 @@ function PortfolioAccount({
   a,
   oversize,
   rules,
+  alone,
 }: {
   a: ManageAccount;
   oversize: number | null;
   rules: Record<string, unknown> | null | undefined;
+  /** The only account drawn: its figures are in the evaluation card. */
+  alone: boolean;
 }) {
   return (
     <PortfolioBoxes a={a} rules={rules}>
-      <AccountTiles a={a} oversize={oversize} />
+      {alone ? null : (
+        <div className="pf-layout pf-plain">
+          <div className="pf-row">
+            <Card title={accountTitle(a)} collapseKey={`portfolio-account-${a.account ?? "?"}`} className="lv-12">
+              <AccountTiles a={a} oversize={oversize} named={false} />
+            </Card>
+          </div>
+        </div>
+      )}
       {a.portfolio ? (
         <PortfolioLayout a={a} />
       ) : (
@@ -602,7 +613,10 @@ export function snapshotLate(snapMs: number | null, nowMs: number, tradingDay: b
   return age > LATE_AFTER_MIN ? age : null;
 }
 
-/** The evaluation header, under its question on the positions tab (the other tabs draw it bare). */
+/** The tabs in the plain look: the evaluation header sits under its question and holds the account's figures. */
+const PLAIN_VIEWS: ReadonlyArray<string> = ["positions", "portfolio"];
+
+/** The evaluation header, under its question on the plain tabs (the other tabs draw it bare). */
 function EvalHead({ card, wrap }: { card: ReactNode; wrap: boolean }) {
   if (!wrap) return <>{card}</>;
   return (
@@ -719,6 +733,7 @@ export function pickAccount(names: string[], asked: string | null): string | nul
  */
 function EvaluationPage({ view }: { view: keyof typeof VIEW_TITLE }) {
   const title = VIEW_TITLE[view];
+  const plain = PLAIN_VIEWS.includes(view);
   const [session, setSession] = useState<string | undefined>(undefined);
   const { data, isLoading, isError } = useManage(session);
   const tradingDay = useOverview().data?.watchdog?.isTradingDay ?? null;
@@ -793,12 +808,12 @@ function EvaluationPage({ view }: { view: keyof typeof VIEW_TITLE }) {
           {/* The card's "as of" is the snapshot's time, not the browser's last poll: the poll re-reads
           the same file every minute, and its clock said nothing about how old the marks were. */}
           <EvalHead
-            wrap={view === "positions"}
+            wrap={plain}
             card={
               <Card
-                title={view === "positions" ? "Position evaluation" : title}
+                title={view === "positions" ? "Position evaluation" : view === "portfolio" ? "Portfolio" : title}
                 collapseKey={view === "positions" ? "positions-evaluation" : title}
-                className={view === "positions" ? "lv-12" : undefined}
+                className={plain ? "lv-12" : undefined}
                 updatedAt={snapMs ?? undefined}
                 isError={isError}
                 help={evalHelp(view, data)}
@@ -877,14 +892,12 @@ function EvaluationPage({ view }: { view: keyof typeof VIEW_TITLE }) {
                   </>
                 }
               >
+                {plain && alone !== null ? <AccountTiles a={alone} oversize={oversize} named={accounts.length === 1} /> : null}
                 {view === "positions" ? (
-                  <>
-                    {alone !== null && <AccountTiles a={alone} oversize={oversize} named={accounts.length === 1} />}
-                    <div className="lt-foot pe-foot">
-                      <BoxButton id="ruleset">Ruleset</BoxButton>
-                      <BoxButton id="pricing">Pricing</BoxButton>
-                    </div>
-                  </>
+                  <div className="lt-foot pe-foot">
+                    <BoxButton id="ruleset">Ruleset</BoxButton>
+                    <BoxButton id="pricing">Pricing</BoxButton>
+                  </div>
                 ) : null}
               </Card>
             }
@@ -894,7 +907,7 @@ function EvaluationPage({ view }: { view: keyof typeof VIEW_TITLE }) {
               view === "positions" ? (
                 <PositionsAccount key={a.account ?? "?"} a={a} loading={isLoading} oversize={oversize} alone={alone !== null} />
               ) : view === "portfolio" ? (
-                <PortfolioAccount key={a.account ?? "?"} a={a} oversize={oversize} rules={data?.rules} />
+                <PortfolioAccount key={a.account ?? "?"} a={a} oversize={oversize} rules={data?.rules} alone={alone !== null} />
               ) : view === "wheel" ? (
                 <WheelCards key={a.account ?? "?"} a={a} />
               ) : (

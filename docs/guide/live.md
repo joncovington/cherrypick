@@ -115,30 +115,35 @@ the first time.
 
 ### portfolio
 
-![Live portfolio: the account tiles and the income dial](../images/live-portfolio.png)
+![Live portfolio: the account figures and the income card](../images/live-portfolio.png)
 
-The same evaluation read as one book, in five questions: am I being paid enough (the income dial and
-where the theta comes from), which way am I leaning (the direction dial and where the delta comes
-from), what happens if it moves (a stress table, a graph with its legend under it, and the risk
-matrix), do I have room to act (buying power against a limit that rises with VIX on margin; on a cash
-account or IRA a flat total, with its stock, spread and stress parts listed, and what expires when),
-and what could I add. A card compares the suite's greeks with the broker's own.
+The same evaluation read as one book, in five questions: am I being paid enough (theta and
+where it comes from), which way am I leaning (delta and where it comes
+from), what happens if it moves (what the book loses on set moves, a graph with its legend under it, and
+the risk matrix), do I have room to act (buying power, your limits, and what expires when),
+and what could I add. Theta, delta and buying power each sit over a line: the green part is where your
+band allows it, the marker is where it is now, and the marker turns amber when it is outside.
+
+Buying power is held to a limit that rises with VIX on margin; on a cash account or IRA it is a flat
+total, and its stock, spread and stress parts are judged one by one. The table under it lists each limit
+as what it is now against what is allowed, the ones you are outside of first and in amber. Click a date
+under what expires when for the trades behind it. A card compares the suite's greeks with the broker's own.
 
 What needs attention sits on the cards themselves, as chips at the top right of a card's head. Each
 portfolio rule the book is outside of today is an amber chip on the card whose figure it judges:
 theta and break-even on income, delta on direction, concentration on where the delta comes from,
 buying power on room to act, a crowded expiry on what expires when, and stress, volatility expansion,
-names moved apart and earnings on if the market moves. "outside band" joins them. Hover a chip, tab to
-it, or tap it for its hover card: the rule's reason, its evidence grade, the names driving it, and the
-caveat that no published evidence stands behind these bands. The evaluation card's head does the same
+names moved apart and earnings on if the market moves. "outside band" joins them, and
+room to act counts the limits you are outside of. A card with nothing wrong has no chip. Hover a chip, tab to it, or tap it for its hover card: the rule's reason, its evidence
+grade, the names driving it, and the caveat that no published evidence stands behind these bands. The evaluation card's head does the same
 for what qualifies the reading: closing marks, trades without a live mark, legs with no quote (red,
 since they dash the day's P&L and net liq), a late or pre-open snapshot, a default ruleset or a rule
 warning.
 
-The risk matrix's **ideas** button opens the ideas for the matrix in a lightbox, flagged there as
+The risk matrix's **Ideas** link opens the ideas for the matrix in a lightbox, flagged there as
 having no published evidence.
 
-The direction card's **ideas** button answers "how do I move delta without closing anything?". It
+The direction card's **Ideas** link answers "how do I move delta without closing anything?". It
 opens on two tabs, add delta and cut delta, with the one that moves you toward the middle of your band
 first. Each tab lists the trades that drive your delta, then the rolls that would move it, largest
 first, each drawn as the order you would enter:

@@ -9501,10 +9501,6 @@ select.text-input {
   .pf-tiles-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .pf-tiles-8 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
-.pf-graph-small {
-  width: 100%;
-  max-height: 240px;
-}
 /* The small graph and its legend, one cell of the stress card's grid. */
 .pf-graph-wrap {
   min-width: 0;
@@ -11592,6 +11588,10 @@ button.att-go {
 .pf-plain .pf-sec + .pf-sec {
   margin-top: 8px;
 }
+/* The evaluation header is a layout of its own above the page's: the same space as between sections. */
+.pf-layout.pf-plain + .pf-layout.pf-plain {
+  margin-top: 16px;
+}
 .pf-plain .pf-sec-head {
   padding: 0;
 }
@@ -11961,6 +11961,385 @@ button.att-go {
 @media (max-width: 600px) {
   .pf-plain .pf-row > .card {
     padding: 16px;
+  }
+}
+
+/* Live > portfolio: each card leads with one figure over a line that marks it against its band, and
+   what explains it opens from links at the card's foot. */
+.pa-layout .pf-mores {
+  gap: var(--sp-8) var(--sp-20);
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.pa-layout .pf-mores:empty {
+  display: none;
+}
+.pa-layout .pf-more,
+.pa-layout .pf-more:hover {
+  gap: var(--sp-4);
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: var(--fs-12);
+}
+.pa-layout .pf-more:hover {
+  text-decoration: underline;
+}
+.pa-sub {
+  margin: 0;
+  font-size: var(--fs-12);
+  color: var(--text-muted);
+  white-space: normal;
+}
+.pa-line {
+  position: relative;
+  height: 8px;
+  margin: 20px 0 32px;
+  border-radius: var(--r-pill);
+  background: var(--track);
+}
+.pa-line-zone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--pos) 38%, var(--track));
+}
+.pa-line-mark {
+  position: absolute;
+  top: -5px;
+  width: 3px;
+  height: 18px;
+  margin-left: -1.5px;
+  border-radius: var(--r-pill);
+  background: var(--text);
+}
+.pa-line-mark.is-out {
+  background: var(--warn);
+}
+.pa-tick {
+  position: absolute;
+  top: 14px;
+  transform: translateX(-50%);
+  font-family: var(--num-face);
+  font-size: var(--fs-11);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.pa-tick.is-start {
+  left: 0;
+  transform: none;
+}
+/* An edge label whose middle is too near the start to centre on. */
+.pa-tick.is-edge {
+  transform: none;
+}
+.pa-tick.is-end {
+  right: 0;
+  transform: none;
+}
+.pa-sums {
+  margin: 0 0 16px;
+}
+.pa-sums dd {
+  text-align: right;
+  white-space: nowrap;
+  font-weight: var(--fw-strong);
+}
+.pa-hint {
+  margin-bottom: 16px;
+}
+/* Name, bar, figure on one line. The bars' color is not a verdict: long and short, and which name
+   pays most, are neither good nor bad. An expiry's bar is what it can lose. */
+.pa-bars {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+}
+.pa-bars li {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) 76px;
+  gap: var(--sp-12);
+  align-items: center;
+  padding: 8px 0;
+  font-size: var(--fs-13);
+}
+.pa-bars li + li,
+.pa-cols + .pa-bars > li:first-child {
+  border-top: 1px solid var(--border);
+}
+.pa-bars-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pa-bars-name small {
+  display: block;
+  font-size: var(--fs-12);
+  color: var(--text-muted);
+}
+.pa-doubt {
+  color: var(--warn);
+}
+.pa-track {
+  position: relative;
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: var(--track);
+}
+.pa-bars.is-split .pa-track::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  background: var(--chart-grid-strong);
+}
+.pa-track > span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--accent-text) 70%, var(--text-muted));
+}
+.pa-track.is-loss > span {
+  background: color-mix(in srgb, var(--neg) 75%, var(--track));
+}
+.pa-bars-num {
+  font-family: var(--num-face);
+  font-size: var(--fs-12);
+  font-weight: var(--fw-strong);
+  text-align: right;
+  white-space: nowrap;
+}
+.pa-expiries li {
+  grid-template-columns: 158px minmax(0, 1fr) 76px;
+}
+.pa-reports li {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.pa-cols {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  padding: 4px 0 6px;
+  font-size: var(--fs-12);
+  font-weight: 400;
+  color: var(--text-muted);
+}
+.pa-bars + .pa-cols,
+.tr-list + .pa-cols {
+  margin-top: 12px;
+}
+.pa-date {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.pa-date:hover {
+  text-decoration: underline;
+}
+/* The limits: the measure, now, allowed. Only a limit that is passed has a colored chip. */
+.pa-limits {
+  width: 100%;
+  margin-bottom: 12px;
+  border-collapse: collapse;
+  font-size: var(--fs-13);
+}
+.pa-limits th,
+.pa-limits td {
+  padding: 8px 0 8px 12px;
+  border-bottom: 1px solid var(--border);
+  text-align: right;
+  font-weight: 400;
+}
+.pa-limits tr > :first-child {
+  padding-left: 0;
+  text-align: left;
+}
+.pa-limits thead th {
+  padding-top: 0;
+  padding-bottom: 6px;
+  font-size: var(--fs-12);
+  color: var(--text-muted);
+}
+.pa-limits tbody tr:last-child > * {
+  border-bottom: 0;
+}
+.pa-limits tbody th::first-letter {
+  text-transform: uppercase;
+}
+.pa-limits td {
+  font-family: var(--num-face);
+  font-size: var(--fs-12);
+  font-weight: var(--fw-strong);
+  white-space: nowrap;
+}
+.pa-limits .pa-state {
+  font-family: inherit;
+  font-weight: 400;
+}
+.pa-limits .pa-allowed {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* If the market moves: two figures to a line beside the graph, four over it once it stacks. */
+.pa-layout .pf-stress {
+  gap: var(--sp-20) var(--sp-24);
+  margin-bottom: 16px;
+}
+.pa-layout .pf-stress .pf-tiles {
+  gap: var(--sp-20) var(--sp-16);
+}
+.pa-layout .pf-stress .stat-value {
+  font-size: var(--fs-16);
+}
+.pa-graph-phone,
+.pa-matrix-narrow {
+  display: none;
+}
+.pa-layout .pf-matrix {
+  margin-bottom: 12px;
+}
+.pa-layout .pf-matrix thead th:first-child,
+.pa-layout .pf-matrix tbody th {
+  padding-left: 0;
+  text-align: left;
+  font-family: var(--text-face);
+  font-weight: 400;
+}
+.pa-layout .pf-matrix-real > * {
+  border-top: 0;
+}
+@container pfcard (min-width: 820px) {
+  .pa-layout .pf-stress .pf-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container pfcard (max-width: 620px) {
+  .pa-matrix-wide {
+    display: none;
+  }
+  .pa-matrix-narrow {
+    display: table;
+  }
+}
+@container pfcard (max-width: 439.99px) {
+  .pa-graph-card {
+    display: none;
+  }
+  .pa-graph-phone {
+    display: block;
+  }
+  .pa-matrix-narrow th,
+  .pa-matrix-narrow td {
+    padding: 0.45rem 0.25rem;
+    font-size: var(--fs-11);
+  }
+}
+/* Adding trades: the caveat in amber, the size chips quiet, and what a cap stopped as a link at the foot. */
+.pf-plain .pa-add .help-flag {
+  background: color-mix(in srgb, var(--warn) 14%, var(--surface));
+  color: var(--warn);
+}
+.pa-add .pos-controls > .mode-toggle {
+  margin: 0 auto 0 0;
+}
+.pa-layout :is(.pf-more, .pa-date, summary):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--r-s);
+}
+.pa-add .pos-controls {
+  margin-bottom: 8px;
+}
+.pa-add .chip.chip-ok {
+  color: var(--text-muted);
+}
+.pa-add .pos-bar-fill.tc-bar-cap {
+  background: color-mix(in srgb, var(--accent-text) 70%, var(--text-muted));
+}
+.pa-add .pf-too-big {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.pa-add .pf-too-big summary {
+  list-style: none;
+  width: fit-content;
+  color: var(--accent-text);
+}
+.pa-add .pf-too-big summary::-webkit-details-marker {
+  display: none;
+}
+.pa-add .pf-too-big summary::after {
+  content: " ›" / "";
+}
+.pa-add .pf-too-big summary:hover {
+  text-decoration: underline;
+}
+@media (max-width: 1000px) {
+  .pa-layout .pf-more,
+  .pa-date {
+    padding: 12px 0;
+    margin: -12px 0;
+  }
+  .pa-layout .pf-mores {
+    row-gap: var(--sp-20);
+  }
+}
+@media (max-width: 600px) {
+  .pa-tick.is-start,
+  .pa-tick.is-end {
+    display: none;
+  }
+  .pa-sums dt {
+    min-width: 0;
+  }
+  /* An expiry's bar takes the line under its date; a limit's allowance the line under its name. */
+  .pa-bars li {
+    grid-template-columns: 60px minmax(0, 1fr) 72px;
+  }
+  .pa-expiries li,
+  .pa-reports li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: var(--sp-6);
+  }
+  .pa-expiries .pa-track {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .pa-limits,
+  .pa-limits tbody {
+    display: block;
+  }
+  .pa-limits thead {
+    display: none;
+  }
+  .pa-limits tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--sp-2) var(--sp-12);
+    padding: 8px 0;
+    border-top: 1px solid var(--border);
+  }
+  .pa-limits tbody tr > * {
+    padding: 0;
+    border: 0;
+  }
+  .pa-limits .pa-allowed {
+    text-align: left;
   }
 }
 

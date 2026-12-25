@@ -136,7 +136,7 @@ describe("adding trades' filter and sort", () => {
     candidate({ underlying: "AAA", dte: 50, perUnit: { ...candidate({}).perUnit, stressLoss: 300 } }),
     candidate({ underlying: "CCC", dte: 40, perUnit: { ...candidate({}).perUnit, stressLoss: 100 } }),
   ]);
-  const syms = (html: string) => [...html.matchAll(/class="pos-card-sym">([A-Z]+)</g)].map((m) => m[1]);
+  const syms = (html: string) => [...html.matchAll(/class="tr-sym">([A-Z]+)</g)].map((m) => m[1]);
 
   it("lists by symbol by default and says what is on in the summary line", () => {
     const html = renderToString(<AddingTradesCard c={c} t={null} netLiq={10000} />);
