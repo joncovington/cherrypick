@@ -131,7 +131,8 @@ def queue(
 
 
 def results(cfg: dict[str, Any], req: dict[str, Any], *, backtest: Backtest = _backtest) -> dict[str, Any]:
-    """Every library result as a person reads it, never a trade. Reads only."""
+    """Every library result as a person reads it, never a trade. Writes nothing here; the backtest keeps
+    its own summary of each result beside it."""
     out = backtest(["library", "results"])
     if out is None:
         return _err(UNAVAILABLE, "unavailable")

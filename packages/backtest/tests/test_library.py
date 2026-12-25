@@ -18,7 +18,7 @@ from pathlib import Path
 import pytest
 from cherrypick.core import automationkey
 
-from cherrypick.backtest import ideafiles, library, paths, placebo
+from cherrypick.backtest import ideafiles, library, paths, placebo, purge, summaries
 
 ROOT = Path(__file__).resolve().parents[3]
 ADVISOR_SCOUT = ROOT / "packages" / "advisor" / "src" / "cherrypick" / "advisor" / "scout.py"
@@ -657,11 +657,10 @@ def test_the_ranking_lists_the_best_corrected_point_first(monkeypatch):
                    for i, v in enumerate(_values(50, held_out, 1.0))]  # fmt: skip
         body = {"name": name, "window": {"split": split}, "trades": {library.BASE: trades},
                 "rows": [{"id": library.BASE, "trades": 60}]}  # fmt: skip
-        return Path(f"{name}.json"), body, False
+        return body
 
     # c1's held-out sessions would put it first if they were read
-    docs = [doc("library-1-c1", 1.0, held_out=500.0), doc("library-1-c2", 9.0)]
-    monkeypatch.setattr(library, "_docs", lambda: docs)
+    _on_disk(doc("library-1-c1", 1.0, held_out=500.0), doc("library-1-c2", 9.0))
     monkeypatch.setattr(library, "count", lambda: 20)
     out = library.results()
     assert [p["result"] for p in out["ranking"]] == ["library-1-c2", "library-1-c1"]
@@ -1374,10 +1373,19 @@ def test_a_point_the_replay_could_not_build_reads_not_tested_never_too_few():
     assert all(out[k]["dsr"] is None for k in pts)
 
 
+def _on_disk(*bodies):
+    """Each body written as a library result over our own recording."""
+    folder = paths.library_dir(False)
+    folder.mkdir(parents=True, exist_ok=True)
+    for body in bodies:
+        doc = {"kind": library.KIND_RESULT, **body}
+        (folder / f"{body['name']}.json").write_text(json.dumps(doc), encoding="utf-8")
+
+
 def test_a_result_that_replayed_no_session_says_so(monkeypatch):
     body = {"name": "library-1-c1", "window": {"split": SPLIT}, "replayed": None, "trades": {},
             "rows": [{"id": library.BASE, "trades": 0}]}  # fmt: skip
-    monkeypatch.setattr(library, "_docs", lambda: [(Path("library-1-c1.json"), body, False)])
+    _on_disk(body)
     monkeypatch.setattr(library, "count", lambda: 3)
     rank = library.results()["results"][0]["rows"][0]["rank"]
     assert rank["read"] == library.NOT_TESTED and rank["why"] == "no session replayed"
@@ -1877,3 +1885,312 @@ def test_results_rank_at_the_count_of_points_that_entered(world, monkeypatch):
     idle = [r["id"] for r in doc["rows"] if not r["trades"]]
     assert idle and len(idle) < len(doc["rows"]), doc["rows"]
     assert library.results()["library_trials"] == library.count() - len(idle) == library.tried()
+
+
+# --------------------------------------------------------------------------- the kept summaries (#2209)
+def _varied(n, mean, session0="2025-01-02", arm="scout-x"):
+    nets = _values(n, mean)
+    return [{**t, "arm": arm, "net": {"verdict": v}}
+            for t, v in zip(_trades(n, 0.0, session0), nets, strict=True)]  # fmt: skip
+
+
+def _shelve(cid, batch_path, automation, trades, *, licensed=False, rescreen=False, first=FIRST, **extra):
+    """One candidate's sealed plan and its written result, made up."""
+    name, win = library.result_name(STAMP, cid, rescreen), library.window(first, LAST)
+    batch = json.loads(batch_path.read_text(encoding="utf-8"))
+    plan = {
+        "kind": library.KIND_PLAN,
+        "batch": ideafiles.home_path(batch_path),
+        "batch_sha256": batch["sha256"],
+        "candidate": {"id": cid},
+        "arm": automation,
+        "grid": {"stop=2": {"axis": "stop", "value": 2, "words": "stop at 2x"}},
+    }
+    plan["sha256"] = library.sealed(plan)
+    library.plan_file(name).parent.mkdir(parents=True, exist_ok=True)
+    library.plan_file(name).write_text(json.dumps(plan), encoding="utf-8")
+    library.record(STAMP, cid, {point: f"{cid}-{point}" for point in trades}, win)
+    doc = {
+        "kind": library.KIND_RESULT, "name": name, "batch": plan["batch"], "symbol": "SPY",
+        "window": win, "library_trials": 3, "candidate": {"id": cid, "name": f"made-up-{cid}"},
+        "rows": [{"id": point, **library.read(mine, win["split"])} for point, mine in trades.items()],
+        "trades": trades, **extra,
+    }  # fmt: skip
+    path = paths.library_dir(licensed) / f"{name}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    return path
+
+
+@pytest.fixture
+def shelf(managed_home):
+    """A made-up library with every kind of file a read opens: a declared candidate with a reasons
+    sidecar over the vendor's store, its re-screen, a signal with both controls, an adapted copy, and a
+    result whose plan is gone."""
+    batch = managed_home / "data" / "advisor" / f"scout-{STAMP}.json"
+    batch.parent.mkdir(parents=True)
+    cands = [
+        {**_batch()["candidates"][0], "id": cid, "automation": auto,
+         "trade_sha256": automationkey.spec_sha(auto)}
+        for cid, auto in (("c1", ADAPTABLE), ("c2", FILTERED))
+    ]  # fmt: skip
+    doc = {"kind": library.KIND_BATCH, "candidates": cands, "refused": []}
+    doc["sha256"] = library.sealed(doc)
+    batch.write_text(json.dumps(doc), encoding="utf-8")
+    derived = library.adapted_file(STAMP, "c1a1")
+    library.write_adapted(
+        derived,
+        library.adapted_batch(doc, ideafiles.home_path(batch), cands[0], "monthly", "c1a1", now="now"),
+    )
+    good, thin = _varied(60, 6.0), _varied(5, 1.0)
+    at = types.SimpleNamespace(batch=batch, derived=derived)
+    at.c1 = _shelve("c1", batch, ADAPTABLE, {"base": good, "stop=2": thin}, licensed=True,
+                    declared=[{"point": "base", "at": "now", "row": {}}])  # fmt: skip
+    library.reasons_file(at.c1).write_text(
+        json.dumps({"kind": library.KIND_REASONS, "points": {"stop=2": ls.entered({"no_spot": 4})}}),
+        encoding="utf-8",
+    )
+    _shelve("c1", batch, ADAPTABLE, {"base": _varied(70, 5.0), "stop=2": thin}, licensed=True, rescreen=True,
+            first="2023-01-03", window_rule=library.STORE_SPAN)  # fmt: skip
+    at.c2 = _shelve("c2", batch, FILTERED, {"base": _varied(50, 7.0), "stop=2": good})
+    for filtered, control in placebo.CONTROLS.items():
+        placebo.file_for(at.c2, filtered=filtered).write_text(
+            json.dumps({"kind": control.kind, "arms": {"base": {"answer": placebo.YES}}}), encoding="utf-8"
+        )
+    _shelve("c1a1", derived, library.adapted(ADAPTABLE, "monthly"), {"base": _varied(40, 4.0)})
+    _shelve("c3", batch, ADAPTABLE, {"base": thin})
+    library.plan_file(library.result_name(STAMP, "c3")).unlink()
+    return at
+
+
+def _kept_files():
+    return sorted(p for lic in (True, False) for p in (paths.library_dir(lic) / summaries.FOLDER).glob("*"))
+
+
+def _unaided(monkeypatch):
+    """The answer worked out from the files, with no summary read or written."""
+    with monkeypatch.context() as m:
+        m.setattr(summaries, "load", lambda *_a: None)
+        m.setattr(summaries, "save", lambda *_a: True)
+        return library.results()
+
+
+def _by_name(answer):
+    return {r["name"].removeprefix(f"library-{STAMP}-"): r for r in answer["results"]}
+
+
+def test_a_read_with_nothing_changed_opens_no_result_and_works_nothing_out_again(shelf, monkeypatch):
+    """Shown to fail: with `summaries.load` answering None every result is parsed and worked out."""
+    library.results()
+    called, opened, read_text = Counter(), [], Path.read_text
+    for name in ("traded_alike", "session_values", "automations", "sealed_plan", "_summarize"):
+        real = getattr(library, name)
+        monkeypatch.setattr(
+            library, name, lambda *a, _n=name, _f=real, **k: called.update([_n]) or _f(*a, **k)
+        )
+    monkeypatch.setattr(
+        Path, "read_text", lambda self, *a, **k: opened.append(self) or read_text(self, *a, **k)
+    )
+    library.results()
+    assert not called and len(opened) == 5 and {p.parent.name for p in opened} == {summaries.FOLDER}
+
+
+def test_the_cold_and_the_warm_read_are_the_answer_worked_out_from_the_files(shelf, monkeypatch):
+    """Shown to fail: a figure changed by hand in one summary is in the warm answer."""
+    want = _unaided(monkeypatch)
+    assert not _kept_files()
+    assert library.results() == want and len(_kept_files()) == 5
+    assert library.results() == want
+    got = _by_name(want)
+    assert set(got) == {"c1", "c1w", "c2", "c1a1", "c3"} and want["library_trials"] == library.tried()
+    assert got["c1"]["declared"] == ["base"] and got["c1"]["licensed"] and not got["c2"]["licensed"]
+    assert got["c1"]["rows"][1]["reasons"] == {"no_spot": 4}
+    assert got["c2"]["rows"][0]["placebo_filtered"] == got["c2"]["rows"][0]["placebo"]
+    assert got["c1a1"]["rows"][0]["automation"]["expiry"]["monthly"] is True
+    assert got["c3"]["automations_refused"] == "its plan cannot be read"
+    assert any(r["rank"]["dsr"] for r in got["c1"]["rows"]) and len(want["ranking"]) >= 4
+    kept = summaries.file_for(shelf.c2)
+    doc = json.loads(kept.read_text(encoding="utf-8"))
+    doc["body"]["rows"][0]["row"]["net"] = -1
+    kept.write_text(json.dumps(doc), encoding="utf-8")
+    assert library.results() != want, "the warm answer is the summaries'"
+
+
+def _edit(path, change):
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    change(doc)
+    path.write_text(json.dumps(doc), encoding="utf-8")
+
+
+#: Each file a summary is built from: the file, a change to it, and what the read then says.
+CHANGED = {
+    "result": (
+        lambda at: at.c2,
+        lambda d: d.setdefault("declared", []).append({"point": "stop=2"}),
+        lambda got: got["c2"]["declared"] == ["stop=2"],
+    ),
+    "reasons": (
+        lambda at: library.reasons_file(at.c1),
+        lambda d: d["points"]["stop=2"].update(reasons={"no_chain": 11}),
+        lambda got: got["c1"]["rows"][1]["reasons"] == {"no_chain": 11},
+    ),
+    "placebo": (
+        lambda at: placebo.file_for(at.c2),
+        lambda d: d["arms"]["base"].update(answer="too few"),
+        lambda got: got["c2"]["rows"][0]["placebo"]["answer"] == "too few",
+    ),
+    "filtered placebo": (
+        lambda at: placebo.file_for(at.c2, filtered=True),
+        lambda d: d["arms"]["base"].update(answer="too few"),
+        lambda got: got["c2"]["rows"][0]["placebo_filtered"]["answer"] == "too few",
+    ),
+    "plan": (
+        lambda at: library.plan_file(at.c2.stem),
+        lambda d: d.update(edited=True),
+        lambda got: "its plan was changed" in str(got["c2"]["automations_refused"]),
+    ),
+    "batch": (
+        lambda at: at.batch,
+        lambda d: d.update(sha256="0"),
+        lambda got: "not the one it was planned from" in str(got["c2"]["automations_refused"]),
+    ),
+    "a copy's batch": (
+        lambda at: at.derived,
+        lambda d: d.update(sha256="0"),
+        lambda got: "not the one it was planned from" in str(got["c1a1"]["automations_refused"]),
+    ),
+    "a copy's parent batch": (
+        lambda at: at.batch,
+        lambda d: d.update(edited=True),
+        lambda got: "the batch was changed" in str(got["c1a1"]["automations_refused"]),
+    ),
+}
+
+
+@pytest.mark.parametrize("which", CHANGED)
+def test_a_change_to_any_file_a_summary_is_built_from_shows_at_the_next_read(shelf, monkeypatch, which):
+    """Each shown to fail in place: with that one file's stamp brought up to date in the summaries, and
+    nothing else, the read still gives the answer from before the change."""
+    find, change, shows = CHANGED[which]
+    before, path = library.results(), find(shelf)
+    assert not shows(_by_name(before))
+    _edit(path, change)
+    asked = {kept: kept.read_text(encoding="utf-8") for kept in _kept_files()}
+    for kept, text in asked.items():
+        doc = json.loads(text)
+        if ideafiles.home_path(path) in doc["inputs"]:
+            doc["inputs"][ideafiles.home_path(path)] = summaries.stamp(path)
+            kept.write_text(json.dumps(doc), encoding="utf-8")
+    assert library.results() == before, "nothing but this file's stamp notices the change"
+    for kept, text in asked.items():
+        kept.write_text(text, encoding="utf-8")
+    after = library.results()
+    assert shows(_by_name(after)) and after == _unaided(monkeypatch)
+
+
+@pytest.mark.parametrize("which", ["reasons", "placebo", "filtered placebo", "plan"])
+def test_a_file_that_appears_after_the_summary_shows_at_the_next_read(shelf, monkeypatch, which):
+    """Shown to fail: a summary that keeps no stamp for a file that was not there never looks again."""
+    path = CHANGED[which][0](shelf)
+    text = path.read_text(encoding="utf-8")
+    path.unlink()
+    without = library.results()
+    path.write_text(text, encoding="utf-8")
+    after = library.results()
+    assert after != without and after == _unaided(monkeypatch)
+
+
+def test_a_new_try_moves_the_count_and_every_deflated_sharpe_and_rebuilds_nothing(shelf, monkeypatch):
+    """Shown to fail: with the count kept in a summary, the ranks stand still."""
+    before = library.results()
+    monkeypatch.setattr(library, "_summarize", lambda *_a: pytest.fail("rebuilt"))
+    library.record(STAMP, "c9", {f"p{i}": f"other-{i}" for i in range(20)}, library.window(FIRST, LAST))
+    after = library.results()
+    assert after["library_trials"] == before["library_trials"] + 20
+
+    def dsrs(answer):
+        return {(r["result"], r["point"]): r["dsr"] for r in answer["ranking"]}
+
+    was, now = dsrs(before), dsrs(after)
+    assert was.keys() == now.keys() and all(now[k] <= was[k] for k in was)
+    assert any(now[k] < was[k] for k in was)
+
+
+@pytest.mark.parametrize("damage", ["not json", "other kind", "a key gone", "another result's", "other code"])
+def test_a_summary_that_cannot_be_used_is_built_again(shelf, monkeypatch, damage):
+    """Each shown to fail: without that check in `summaries.load` the read uses the summary."""
+    want = library.results()
+    kept, other = summaries.file_for(shelf.c2), summaries.file_for(shelf.c1)
+    good = kept.read_text(encoding="utf-8")
+    doc = json.loads(other.read_text(encoding="utf-8") if damage == "another result's" else good)
+    doc["body"]["head"]["symbol"] = "planted"
+    if damage == "other kind":
+        doc["kind"] = "other"
+    elif damage == "a key gone":
+        del doc["body"]["tried"]
+    elif damage == "other code":
+        doc["code"] = "0" * 64
+    kept.write_text(good[:-20] if damage == "not json" else json.dumps(doc), encoding="utf-8")
+    assert library.results() == want and kept.read_text(encoding="utf-8") == good
+
+
+def test_a_folder_that_takes_no_summary_still_gives_the_whole_answer(shelf, monkeypatch):
+    want, tries, write = _unaided(monkeypatch), [], summaries.jsonio.write_json_atomic
+    (paths.library_dir(False) / summaries.FOLDER).write_text("in the way", encoding="utf-8")
+    (paths.library_dir(True) / summaries.FOLDER).write_text("in the way", encoding="utf-8")
+    monkeypatch.setattr(
+        summaries.jsonio, "write_json_atomic", lambda *a, **k: tries.append(a) or write(*a, **k)
+    )
+    assert library.results() == want and len(tries) == 1, "asked once a read, never once a result"
+
+
+def test_what_was_built_while_a_file_was_held_is_not_kept(shelf, monkeypatch):
+    """Shown to fail: with `Inputs.sure` ignored, the read after it still lacks the reasons."""
+    want, held, read_text = _unaided(monkeypatch), library.reasons_file(shelf.c1), Path.read_text
+
+    def refused(self, *a, **k):
+        if self == held:
+            raise PermissionError(self)
+        return read_text(self, *a, **k)
+
+    with monkeypatch.context() as m:
+        m.setattr(Path, "read_text", refused)
+        assert library.results() != want
+    assert not summaries.file_for(shelf.c1).exists() and summaries.file_for(shelf.c2).exists()
+    assert library.results() == want
+
+
+def test_a_summary_goes_with_its_result(shelf):
+    """Shown to fail: without `summaries.sweep` the summary outlives the result."""
+    library.results()
+    shelf.c2.unlink()
+    assert "c2" not in _by_name(library.results())
+    assert not summaries.file_for(shelf.c2).exists() and len(_kept_files()) == 4
+
+
+def test_no_summary_holds_what_depends_on_the_rest_of_the_library(shelf):
+    library.results()
+
+    def keys(value):
+        if isinstance(value, dict):
+            yield from value
+        for inner in value.values() if isinstance(value, dict) else value if isinstance(value, list) else ():
+            yield from keys(inner)
+
+    for kept in _kept_files():
+        held = set(keys(json.loads(kept.read_text(encoding="utf-8"))))
+        assert "values" in held and not held & {"dsr", "rank", "ranking", "library_trials"}
+
+
+def test_a_summary_sits_apart_from_the_results_and_goes_in_a_purge(shelf):
+    """Shown to fail: written beside the result, a summary matches the results' own glob."""
+    docs = library._docs()
+    library.results()
+    assert [p for p, _d, _l in library._docs()] == [p for p, _d, _l in docs]
+    assert {p.parent for p in _kept_files()} == {
+        paths.library_dir(lic) / summaries.FOLDER for lic in (True, False)
+    }
+    listed = {f["path"] for f in purge.plan({"vendor": {"name": "made-up"}}, derived=True)["listing"]}
+    for kept in _kept_files():
+        assert (str(kept) in listed) is kept.is_relative_to(paths.results_dir())
+    assert str(summaries.file_for(shelf.c1)) in listed

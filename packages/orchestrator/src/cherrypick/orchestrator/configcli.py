@@ -231,7 +231,8 @@ def handle(req: dict[str, Any]) -> dict[str, Any]:
         # Saves no automation and writes no config.
         return libraryqueue.queue(cfg, req)
     if op == "library_results":
-        # Every library result's rows, rank and placebo (#1733). Reads only.
+        # Every library result's rows, rank and placebo (#1733). Writes nothing here; the backtest
+        # keeps its own summaries.
         return libraryqueue.results(cfg, req)
     if op == "library_uncovered":
         # Each candidate refused because our data did not cover it, with possible fixes. Reads only:
