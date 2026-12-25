@@ -1166,7 +1166,7 @@ function pmccRow(p: ManagePmccPosition, trades: ManageTrade[], floor: number | n
     symbol: p.underlying,
     shape: `${p.long.leg} / ${p.short.leg}`,
     cash: pmccNet(p, trades),
-    label: assignedWords(p),
+    label: p.width.pnlIfAssignedNet === null ? "if called: not known" : `if called: ${fmtCash(p.width.pnlIfAssignedNet)}`,
     after: `${costWords(p)}, short ${expiryWords(p.short.dte)}`,
     chips: <PmccChips p={p} trades={trades} acts={[]} />,
     card: <PmccCard p={p} trades={trades} floor={floor} />,

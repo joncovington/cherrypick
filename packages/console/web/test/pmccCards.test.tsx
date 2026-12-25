@@ -820,6 +820,8 @@ describe("the pmcc tab holds PMCCs; time spreads go to positions", () => {
         </MemoryRouter>,
       );
       expect(html.match(/class="tr-row"/g)?.length).toBe(2);
+      // Short enough to fit the row: a figure cut off mid-number reads as another figure.
+      expect(text(html)).toContain("if called: -$265.30");
       expect(text(html)).toContain("not decided yet");
     } finally {
       void writePref("view.pmcc", "cards");
