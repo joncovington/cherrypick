@@ -115,15 +115,20 @@ const attempt = (over: Partial<ArmAttempt> = {}): ArmAttempt => ({
 
 const ON: LiveArmingState = {
   enabled: true,
-  switches: [sw("meic"), sw("ladder"), sw("meic.margin", { state: "locked", lockedReason: "kill criteria not written for this arm" })],
+  switches: [
+    sw("meic"),
+    sw("ladder"),
+    sw("earnings"),
+    sw("meic.margin", { state: "locked", lockedReason: "kill criteria not written for this arm" }),
+  ],
   attempts: [],
 };
 
 const clean = (s: string): string => s.replace(/<!-- -->/g, "");
-const html = (d: LiveTodayPayload, arming?: LiveArmingState) =>
+const html = (d: LiveTodayPayload, arming?: LiveArmingState, show?: string) =>
   clean(
     renderToString(
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[show === undefined ? "/live/today" : `/live/today?show=${show}`]}>
         <LiveTodayView data={d} arming={arming} />
       </MemoryRouter>,
     ),
@@ -174,6 +179,13 @@ describe("the strip's model", () => {
     expect(perDay).toMatchObject({ title: "Armed for today", standing: false });
     expect(perDay.sub).toContain("Disarms itself");
   });
+  it("a standing earnings arm says its entries end, and what it trades", () => {
+    const arm = { ...loop("earnings").arm, armed: true, standing: true, arm: "filtered:iron_condor", symbol: null, disarmTime: "16:00" };
+    const m = stripModel(loop("earnings", { arm }), sw("earnings"), null, false);
+    expect(m.title).toBe("Armed until switched off");
+    expect(m.sub).toBe("Iron condors, from filtered:iron_condor. Stands every trading day; entries end 16:00 ET.");
+  });
+
   it("switching a standing arm off says it ends the arm, not the day", () => {
     const wrap = (node: React.ReactNode) => renderToString(<QueryClientProvider client={new QueryClient()}>{node}</QueryClientProvider>);
     const standing = clean(wrap(<DisarmDialog loop="ladder" standing onClose={() => undefined} />));
@@ -212,11 +224,12 @@ describe("guard: the switches are absent when live_arming is off", () => {
     expect(armFor(loop("meic"), d, undefined)).toBeUndefined();
     expect(armFor(loop("meic"), d, { enabled: false, switches: ON.switches, attempts: [] })).toBeUndefined();
   });
-  it("is drawn for meic and the ladder when on, and for no loop the server gave no switch", () => {
+  it("is drawn on the card of each loop the server gave a switch, and on no other", () => {
     const flies = loop("flies");
     const bwb = loop("bwb");
-    const out = html(payload([loop("meic"), loop("ladder"), flies, bwb]), ON);
-    expect(out.match(/live-arm-strip"|live-arm-strip /g)?.length).toBe(2);
+    const all = payload([loop("meic"), loop("ladder"), loop("earnings"), flies, bwb]);
+    const strips = (show: string) => html(all, ON, show).match(/live-arm-strip"|live-arm-strip /g)?.length ?? 0;
+    expect(["meic", "ladder", "earnings", "flies", "bwb"].map(strips)).toEqual([1, 1, 1, 0, 0]);
     expect(armFor(flies, d, ON)).toBeUndefined();
     expect(armFor(bwb, d, ON)).toBeUndefined();
     expect(armFor(loop("meic", { retired: true }), d, ON)).toBeUndefined();

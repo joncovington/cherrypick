@@ -1510,18 +1510,23 @@ in the reader whatever the ledger holds. Pinned by `server/test/ladder-live-read
 `ladder-live-no-write.test.ts` and `web/test/ladderLive.test.tsx`.
 
 **The Live page's `today` tab** (`pages/Live/LiveTodayPage.tsx` over `GET /api/live/today` →
-`readers/liveToday.ts`) opens `/live`. It is a mosaic: two summary cards and a card per live loop. The loops card
+`readers/liveToday.ts`) opens `/live`. It is two summary cards, then the list of live loops with the picked loop's card beside it. The loops card
 (the suite's net, its parts as rows that add up to it, what is open at mark, armed and the halt flag)
 is the loops' report; with attention items it carries a `needs attention` chip, a button that opens their list in place, over the
 cards below (`AttentionChip.tsx`): each item is the loop, the condition and the module's own sentence, in
-the order the reader gave them, with a link that scrolls to and outlines that loop's card, or goes to the
-loop's own page when the module is off and has no card. A loop's card carries its own count as a badge.
+the order the reader gave them, with a link that picks that loop, scrolls to its card and outlines it, or goes to the
+loop's own page when the module is off and has no card. A loop's row and card carry its own count as a badge.
 The broker positions card (`WhatToDo.tsx`) summarizes the position evaluation: counts of the trades it
 says to act on, of held shorts expiring within a week and of reports before expiry (and the income
 trades that fit, to Portfolio), each opening Live → positions; the first three to act on in manage's own
 urgency order with its reason and net P&L, and "All N on Positions". It re-ranks nothing and says so
-when the evaluation has not been read. A card per live loop has the simple view's fields (arm, state, open,
-worst case, mark, net, loss breaker, working when any is). **Live results are read per arm and per
+when the evaluation has not been read. **The list** (`LoopList`) has every module with a live path but the retired: name, what it trades, arm and
+dry-run chips, attention count, net today. The pick is `?show=` (replaced, not pushed; `?loop=` is the
+lightbox's), and with none the page opens on the first loop that needs attention, else the first armed, else
+the first (`firstPick`), chosen once so a poll never swaps the card or an arm dialog open on it. **The card**
+(`LoopCard`) has net today with the day's counts, open, worst case, mark, the loss breaker and the arm switch;
+beside them the net's parts as rows, entries, working orders and the live switch (`loopFacts`). The list sits
+above the card from tablet width down. **Live results are read per arm and per
 symbol, never pooled** (a loop may run a different arm from day to day, and one figure over two arms
 describes neither): each loop read carries `pairs` (`LiveTodayPair`, built by `pairsOf` in
 `readers/liveToday.ts`): today's resolved rows grouped by (arm, symbol) in the loop's own money layout,
@@ -1536,21 +1541,21 @@ the split loses nothing. A loop's card opens the shared lightbox
 (`pages/Live/LiveTodayOrders.tsx`: MEIC's `/api/live/meic` open rows and today's resolved rows; bwb's
 live payload and its history for the session; the ladder's `/api/ladder/live`, each held lot with the
 sell resting at the broker, then the lots sold today; entry, a stopped side or the add-on, then how it ended
-or "now"), and *detail*, every field the old table's detail view carried plus what on the loop needs
+or "now"; earnings' own journal for the day, from the loop's `journal`), and *detail*, every field the old table's detail view carried plus what on the loop needs
 attention. A tripped breaker or a failed read gives the card a red border. The hand
 trades are a card of their own beside the loops (never in the total) with their orders card below, shown
 only for an account that has something to say (`handHasContent`: trades, a warning, or a view that could
-not be read; an empty day has no section); a retired loop (module off, holding nothing) has no card and
-no line. Beside the armed chip, MEIC's and the ladder's cards carry a **dry-run chip**, shown whether or not the loop
+not be read; an empty day has no section); a retired loop (module off, holding nothing) is not
+listed. Beside the armed chip, MEIC's, the ladder's and earnings' rows and cards carry a **dry-run chip**, shown whether or not the loop
 is armed: `dry run` (no entry is sent), `live` (cherry: entries are sent) or `unknown` when the loop's status could
 not be read, which is never shown as dry run. It is the loop's own `--status` answer (MEIC's `dry_run`, per login; the
-ladder's `mode`), read by the route through the same memoised bridges as the arm switch
+ladder's `mode`; earnings' `dry_run`, `services/earningsLiveBridge.ts`), read by the route through the same memoised bridges as the arm switch
 (`dryRunOfMeic`, `dryRunOfLadder`), never derived from the config here; a status that omits `dry_run` is `unknown`.
 The card's ? (`DryRunTip`) says in plain words what a dry run is, that a held position is still managed, that
 `live.dry_run` changes by hand in the module's config and never from the console, and what the other states mean.
-Flies and bwb have no such setting and no chip. The arm switch (`ArmSwitch.tsx`, only while `live_arming` is on) sits under the figures, above the card's foot. The page takes the plain look (`.pf-plain` on its `.pf-layout`, `tag={null}` on its sections): no section tags, plain titles, filled chips, figures without boxes, a zero in gray. Header badge: `2 armed · HALTED`. It **composes** the
+Flies and bwb have no such setting and no chip. The arm switch (`ArmSwitch.tsx`, only while `live_arming` is on) sits under the figures, above the card's foot, working on every enabled loop. The page takes the plain look (`.pf-plain` on its `.pf-layout`, `tag={null}` on its sections): no section tags, plain titles, filled chips, figures without boxes, a zero in gray. Header badge: `2 armed · HALTED`. It **composes** the
 per-loop readers (`fliesLive`/`flies`, `readMeicLive`, `readBwb`/`readBwbHistory` in live mode,
-`liveBooks`' bwb read for absent-vs-failed, `readLadderLive` for the ladder) and adds only each loop's own `daily_loss_tripped` and
+`liveBooks`' bwb read for absent-vs-failed, `readLadderLive` for the ladder; `readEarningsToday` reads earnings' `live_trades.db` itself: fees are the entry and exit cost, the worst case the capital at risk, the mark the loop's latest usable one less the entry cost, and it has no daily-loss breaker) and adds only each loop's own `daily_loss_tripped` and
 flies' `overdue_settlement` queries, mirrored and named. Attention: orphaned orders, held
 submissions, a tripped breaker, overdue settlement, failing broker contact, an unreadable ledger;
 "no limit" is never shown as a clear breaker. The suite total sums **only today's realised net**

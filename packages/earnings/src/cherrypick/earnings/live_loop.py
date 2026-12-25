@@ -159,6 +159,7 @@ def status(config: dict, *, designated: str | None = None, when=None) -> dict:
         "armed_today": standing or armed_since == today,
         "armed_since": armed_since,
         "arm_persists": live_gates.arm_persists(config),
+        "next_arm_stands": live_gates.next_arm_stands(config),
         "standing": standing,
         "standing_reason": live_gates.standing_reason(config, record),
         "account": _redact.mask_account(account) if account else None,
@@ -211,8 +212,7 @@ def arm(config: dict) -> dict:
             "was armed. Copy the `live` block of modules.earnings from "
             "packages/orchestrator/config.example.json into your suite config",
         }
-    # With `live.dry_run` already false a dry-run stamp would not stand, so the arm is for today.
-    persists = live_gates.arm_persists(config) and live_gates.live_block(config).get("dry_run") is not False
+    persists = live_gates.next_arm_stands(config)
     out = _live.arm(
         MODULE,
         date=now_et().date().isoformat(),

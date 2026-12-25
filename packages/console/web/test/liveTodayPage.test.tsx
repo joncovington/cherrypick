@@ -6,14 +6,16 @@ import {
   LiveTodayView,
   LoopDetail,
   breakerFigure,
-  dayParts,
+  dayCounts,
+  firstPick,
   lastSeen,
+  loopFacts,
   openAtMark,
   overnightNote,
   suiteBadgeText,
   unrealisedTitle,
 } from "../src/pages/Live/LiveTodayPage";
-import { DayChains, bwbChains, meicChains } from "../src/pages/Live/LiveTodayOrders";
+import { DayChains, JournalTable, bwbChains, meicChains } from "../src/pages/Live/LiveTodayOrders";
 import { expiredWords, handHasContent, handModel } from "../src/pages/Live/HandToday";
 import { inView } from "./viewTables";
 import { DryRunChip, DryRunTip } from "../src/pages/Live/DryRunChip";
@@ -166,9 +168,9 @@ const HAND_IC: Partial<LiveTodayHand> = {
   netBasis: "at mark: held legs at mid, not yet settled",
 };
 
-const render = (d: LiveTodayPayload) =>
+const render = (d: LiveTodayPayload, show?: string) =>
   renderToString(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[show === undefined ? "/live/today" : `/live/today?show=${show}`]}>
       <LiveTodayView data={d} />
     </MemoryRouter>,
   );
@@ -192,6 +194,7 @@ describe("LiveTodayView", () => {
         ],
       }),
     );
+    // On each loop's row; the open card is flies', which has none.
     expect(html.match(/data-dry-run="/g)?.length).toBe(3);
     expect(html).toMatch(/<span class="chip" data-dry-run="dry-run">dry run<\/span>/);
     expect(html).toMatch(/<span class="chip chip-cherry" data-dry-run="live">live<\/span>/);
@@ -217,17 +220,17 @@ describe("LiveTodayView", () => {
     const html = render(payload());
     expect(html).not.toContain("att-chip");
     expect(html).not.toContain("needs attention</span>"); // and no loop card carries a badge
-    expect(html).toContain('href="/live/flies"');
-    expect(html).toContain('href="/live/meic"');
+    expect(html).not.toContain('title="needs attention"'); // nor a row
   });
 
-  it("leaves a retired loop out entirely: no card, no line", () => {
-    const html = render(payload({ loops: [loop("flies", { moduleEnabled: false, retired: true }), loop("meic")] }));
+  it("leaves a retired loop out entirely: no row, no card, even when the link asks for it", () => {
+    const html = render(payload({ loops: [loop("flies", { moduleEnabled: false, retired: true }), loop("meic")] }), "flies");
     expect(html).not.toContain("module disabled");
     expect(html).not.toContain('href="/live/flies"');
     expect(html).not.toContain("loop-card-flies");
     expect(html).toContain("loop-card-meic");
-    expect(html.match(/not armed/g)?.length).toBe(1); // only meic's card
+    expect(html).not.toContain("<b>flies</b>");
+    expect(html.match(/not armed/g)?.length).toBe(2); // meic's row and its card
   });
 
   it("opens an attention item from the chip, and marks its loop's card", () => {
@@ -239,6 +242,7 @@ describe("LiveTodayView", () => {
     expect(html).toContain("att-chip"); // the chip is a button when there is something to open
     expect(html).toContain("needs attention · 1");
     expect(html).toContain('id="loop-card-meic"'); // where the list's "Go to meic" scrolls
+    expect(html).toContain('aria-label="1 needs attention"'); // so does its row
     expect(html).toContain("1 needs attention</span>"); // the loop's own card carries the count
     expect(html.match(/needs attention<\/span>/g)).toHaveLength(1); // flies and bwb carry none
   });
@@ -267,7 +271,7 @@ describe("LiveTodayView", () => {
     });
     const html = render(
       payload({
-        loops: [flies, loop("meic"), loop("bwb", { ledger: "failed", ledgerError: "boom", today: null })],
+        loops: [loop("bwb", { ledger: "failed", ledgerError: "boom", today: null }), flies, loop("meic")],
         suite: {
           loops: 3,
           unrealised: { value: 0, at: null, summed: [], overnight: [], unmarked: [] },
@@ -307,7 +311,7 @@ describe("LiveTodayView", () => {
     });
     const html = render(
       payload({
-        loops: [loop("flies"), meic],
+        loops: [meic, loop("flies")],
         suite: {
           loops: 2,
           unrealised: { value: 0, at: null, summed: [], overnight: [], unmarked: [] },
@@ -329,16 +333,14 @@ describe("LiveTodayView", () => {
   });
 
   it("labels MEIC's breaker figure gross, and a net breaker without a label", () => {
-    const html = render(
-      payload({
-        loops: [
-          loop("flies", { breaker: { limit: 500, figure: -40, figureKind: "net", tripped: false, basis: "" } }),
-          loop("meic", { breaker: { limit: 300, figure: 4, figureKind: "gross", tripped: false, basis: "" } }),
-        ],
-      }),
-    );
-    expect(html).toContain(">$4.00 gross of −$300.00<");
-    expect(html).toContain(">-$40.00 of −$500.00<");
+    const d = payload({
+      loops: [
+        loop("flies", { breaker: { limit: 500, figure: -40, figureKind: "net", tripped: false, basis: "" } }),
+        loop("meic", { breaker: { limit: 300, figure: 4, figureKind: "gross", tripped: false, basis: "" } }),
+      ],
+    });
+    expect(render(d, "meic")).toContain(">$4.00 gross of −$300.00<");
+    expect(render(d, "flies")).toContain(">-$40.00 of −$500.00<");
   });
 
   it("drops the breaker's ok, never a trip, an unknown or a missing limit", () => {
@@ -350,13 +352,70 @@ describe("LiveTodayView", () => {
     expect(b({ limit: null })).toBe("no limit set");
   });
 
-  it("the line under a net adds up to it: settlement is named when there was any, or when it was not recorded", () => {
+  it("the rows beside a net add up to it, each cost with its sign, and n/r where one was not recorded", () => {
     const day = (over: object) => loop("meic", { today: { ...loop("meic").today!, trades: 1, gross: 10, fees: 2, net: 8, ...over } });
-    expect(dayParts(day({}))).toBe("gross +$10.00, fees -$2.00, 1 resolved");
-    expect(dayParts(day({ settlementFees: 5, net: 3 }))).toBe("gross +$10.00, fees -$2.00, settlement -$5.00, 1 resolved");
-    expect(dayParts(day({ settlementFees: null, net: null }))).toBe("gross +$10.00, fees -$2.00, settlement n/r, 1 resolved");
-    expect(dayParts(day({ fees: null, net: null }))).toContain("fees n/r");
-    expect(dayParts(loop("meic"))).toBe("nothing closed today");
+    const rows = (l: LiveTodayLoop) => loopFacts(l).map((f) => `${f.label} ${f.value}`);
+    expect(rows(day({ settlementFees: 5, net: 3 }))).toEqual([
+      "Gross +$10.00",
+      "Fees -$2.00",
+      "Settlement -$5.00",
+      "Entries today 0",
+      "Orders working 0",
+      "Live switch on",
+    ]);
+    expect(rows(day({ settlementFees: null, net: null }))).toContain("Settlement n/r");
+    expect(rows(day({ fees: null, net: null }))).toContain("Fees n/r");
+    // No ledger is not a flat day: a dash, never a zero.
+    expect(
+      rows(loop("earnings", { ledger: "absent", today: null }))
+        .slice(0, 5)
+        .every((x) => x.endsWith("—")),
+    ).toBe(true);
+  });
+
+  it("the line under a net counts the day", () => {
+    expect(dayCounts(loop("meic"))).toBe("nothing closed today");
+    expect(dayCounts(loop("meic", { today: { ...loop("meic").today!, trades: 2 } }))).toBe("2 resolved");
+    expect(
+      dayCounts(
+        loop("ladder", {
+          dayLines: [
+            { label: "Bought", value: "3" },
+            { label: "Would buy", value: "TQQQ" },
+          ],
+        }),
+      ),
+    ).toBe("nothing closed today, bought 3");
+  });
+
+  it("lists every loop, and draws the card of the picked one only", () => {
+    const loops = [loop("meic"), loop("ladder"), loop("earnings")];
+    const html = render(payload({ loops }), "earnings");
+    for (const id of ["meic", "ladder", "earnings"]) expect(html).toContain(`<b>${id}</b>`);
+    expect(html.match(/id="loop-card-/g)).toHaveLength(1);
+    expect(html).toContain('id="loop-card-earnings"');
+    expect(html.match(/aria-pressed="true"/g)).toHaveLength(1);
+    // A link to a loop that is not there falls back to the page's own pick.
+    expect(render(payload({ loops }), "nope")).toContain('id="loop-card-meic"');
+    expect(render(payload({ loops: [] }))).toContain("No module with a live path is switched on.");
+  });
+
+  it("opens on what needs attention, then what is armed, then the first", () => {
+    const armed = loop("ladder", { arm: { ...loop("ladder").arm, armed: true } });
+    const past = loop("meic", { arm: { ...loop("meic").arm, armed: true, pastDisarm: true } });
+    const all = [past, armed, loop("earnings")];
+    expect(firstPick(all, [{ loop: "earnings", kind: "held_submission", detail: "", to: "" }])).toBe("earnings");
+    expect(firstPick(all, [])).toBe("ladder");
+    expect(firstPick([loop("meic"), loop("earnings")], [])).toBe("meic");
+    expect(firstPick([], [])).toBeNull();
+  });
+
+  it("earnings' orders tab is its journal, and says so when it decided nothing", () => {
+    const html = renderToString(
+      <JournalTable rows={[{ at: "2026-10-15T19:50:00Z", symbol: "KO", action: "dry_run", reason: "broker accepted the check" }]} />,
+    );
+    for (const w of ["15:50", "KO", "dry run", "broker accepted the check"]) expect(html).toContain(w);
+    expect(renderToString(<JournalTable rows={[]} />)).toContain("decided nothing today");
   });
 
   it("the foot names a loop's state unless it is running", () => {
@@ -388,9 +447,9 @@ describe("LiveTodayView", () => {
   });
 
   it("names MEIC's missing supervisor job rather than a missing loop record", () => {
-    const html = render(payload({ loops: [loop("meic"), loop("bwb")] }));
-    expect(html).toContain("no meic-live job");
-    expect(html).toContain("no loop record");
+    const loops = [loop("meic"), loop("bwb")];
+    expect(render(payload({ loops }), "meic")).toContain("no meic-live job");
+    expect(render(payload({ loops }), "bwb")).toContain("no loop record");
   });
 });
 
@@ -408,13 +467,14 @@ describe("the loop cards and their detail", () => {
 
   const tileLabels = (html: string) => [...html.matchAll(/<span class="stat-label">([^<]*)<\/span>/g)].map((m) => m[1]!);
 
-  it("a card shows the open count, worst case, mark and breaker; the gate, counts and the net's parts wait for the detail", () => {
+  it("a card shows the open count, worst case, mark and breaker, and the net's parts and counts as rows", () => {
     const html = render(payload({ loops: [loop("meic")], hand: undefined }));
     const card = tileLabels(html);
     expect(card).toEqual(["open", "worst case", "mark"]);
     expect(html).toContain("Loss breaker");
     expect(html).toContain("no meic-live job");
-    for (const h of ["gate · symbol", "entries", "resolved", "settlement", "working"]) expect(html).not.toContain(`>${h}<`);
+    for (const h of ["Gross", "Fees", "Settlement", "Entries today", "Orders working", "Live switch"])
+      expect(html).toContain(`<dt>${h}</dt>`);
     const detail = labels(
       renderToString(
         <MemoryRouter>
@@ -451,13 +511,8 @@ describe("the loop cards and their detail", () => {
     expect(tileLabels(render(payload({ loops: [loop("meic")], hand: undefined })))).toEqual(["open", "worst case", "mark"]);
   });
 
-  it("shows `working` on the cards whenever a loop has an order working", () => {
-    const d = payload({ loops: [loop("flies"), loop("meic", { working: 1 }), loop("bwb")], hand: undefined });
-    expect(tileLabels(render(d))).toContain("working");
-  });
-
   it("the broker positions card links to Live → positions, and a loop card to its own page", () => {
-    const html = render(payload());
+    const html = render(payload(), "meic");
     expect(html).toContain('href="/live/positions"');
     expect(html).toContain('href="/live/meic"');
   });

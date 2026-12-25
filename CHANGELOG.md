@@ -13,6 +13,10 @@ beyond the latest release.
 
 ### In detail
 
+- **Live today lists the live loops, with the picked one's card beside the list.** Every module with a live
+  path that is switched on is a row: its arm, dry-run state and net today. Earnings is new there, with its
+  journal of dry runs as its orders. With `live_arming` on, every enabled live loop has a working arm
+  switch, earnings and further MEIC logins included; one that is off shows its switch locked, and why.
 - **A merge no longer spoils a study's re-run unless it touches that study's code.** `reproduce_studies.py`
   refused to record a re-run when any package changed while it ran. It now reads which packages the
   study reaches and asks only about those, and `accept` takes a run refused that way when the code it

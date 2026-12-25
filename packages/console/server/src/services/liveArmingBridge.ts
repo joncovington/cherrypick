@@ -7,6 +7,7 @@ import type { ArmableLoop, LiveArmFact, LiveArmReadout } from "@console/shared";
 import { REPO_ROOT } from "../config.js";
 import { maskAccount, redactAccounts } from "../readers/ladderLive.js";
 import { etDate } from "../readers/ladder.js";
+import { shapeEarningsStatus } from "./earningsLiveBridge.js";
 import { shapeStatus } from "./ladderLiveBridge.js";
 import { shapeReadiness } from "./meicStatusBridge.js";
 import { pythonArgv, spawnModuleCliAsync, type SpawnedJson } from "./moduleCli.js";
@@ -26,19 +27,39 @@ import { pythonArgv, spawnModuleCliAsync, type SpawnedJson } from "./moduleCli.j
  * The two argv builders below are the only verbs this file can run besides `--status`.
  */
 
-export const ARMABLE: readonly ArmableLoop[] = ["meic", "ladder"];
+export const ARMABLE = ["meic", "ladder", "earnings"] as const;
 
-const MODULE_OF: Record<ArmableLoop, string> = { meic: "cherrypick.meic.live_loop", ladder: "cherrypick.ladder.live_loop" };
+type ArmableModule = (typeof ARMABLE)[number];
 
-export const isArmable = (loop: string): loop is ArmableLoop => (ARMABLE as readonly string[]).includes(loop);
+const MODULE_OF: Record<ArmableModule, string> = {
+  meic: "cherrypick.meic.live_loop",
+  ladder: "cherrypick.ladder.live_loop",
+  earnings: "cherrypick.earnings.live_loop",
+};
+
+/** `logins` is MEIC's further live accounts as its config names them (`meicLiveAccounts`): `meic.<login>`
+ *  is a loop only for one of those, so a name from a request never reaches a command line. */
+export const isArmable = (loop: string, logins: readonly string[]): loop is ArmableLoop =>
+  (ARMABLE as readonly string[]).includes(loop) || logins.some((l) => loop === `meic.${l}`);
+
+/** The broker login of a `meic.<login>` loop, or null for a loop on the main one. */
+export const loginOf = (loop: ArmableLoop): string | null => (loop.startsWith("meic.") ? loop.slice("meic.".length) : null);
+
+const moduleOf = (loop: ArmableLoop): ArmableModule => (loginOf(loop) === null ? (loop as ArmableModule) : "meic");
+
+/** `python -m <module> <verbs>`, with `--login` for MEIC on another broker login. */
+function loopArgv(loop: ArmableLoop, ...verbs: string[]): string[] {
+  const login = loginOf(loop);
+  return ["-m", MODULE_OF[moduleOf(loop)], ...verbs, ...(login === null ? [] : ["--login", login])];
+}
 
 /** The module's own command for the person's arm. The word is a literal, never taken from a request. */
 export function armArgv(loop: ArmableLoop): string[] {
-  return ["-m", MODULE_OF[loop], "--arm", "--confirm", "YES"];
+  return loopArgv(loop, "--arm", "--confirm", "YES");
 }
 
 export function disarmArgv(loop: ArmableLoop): string[] {
-  return ["-m", MODULE_OF[loop], "--disarm"];
+  return loopArgv(loop, "--disarm");
 }
 
 // ------------------------------------------------------------------------------ the subprocess
@@ -176,12 +197,13 @@ export async function runDisarm(loop: ArmableLoop): Promise<CommandOutcome> {
 
 type StatusCaller = (loop: ArmableLoop) => SpawnedJson | Promise<SpawnedJson>;
 
-const UNAVAILABLE: Record<ArmableLoop, string> = {
+const UNAVAILABLE: Record<ArmableModule, string> = {
   meic: "MEIC status unavailable — the meic package must be installed (pip install -e packages/meic)",
   ladder: "ladder live status unavailable — is cherrypick-ladder installed?",
+  earnings: "earnings live status unavailable — is cherrypick-earnings installed?",
 };
 
-const spawnStatus: StatusCaller = (loop) => spawnModuleCliAsync(["-m", MODULE_OF[loop], "--status"], UNAVAILABLE[loop]);
+const spawnStatus: StatusCaller = (loop) => spawnModuleCliAsync(loopArgv(loop, "--status"), UNAVAILABLE[moduleOf(loop)]);
 
 let statusCaller: StatusCaller = spawnStatus;
 
@@ -190,15 +212,18 @@ export function setArmStatusCaller(fn?: StatusCaller): void {
   statusCaller = fn ?? spawnStatus;
 }
 
-export type AccountProbe = () => SpawnedJson | Promise<SpawnedJson>;
+export type AccountProbe = (login: string | null) => SpawnedJson | Promise<SpawnedJson>;
 
 // MEIC's `--status` names no account, and the arming command says to. This reads the designated
 // account's number from the keyring the module reads, and prints only the masked form. No broker call.
+// `activate` makes it the login named in argv, as the loop itself does; with none it changes nothing.
 const ACCOUNT_CODE =
-  "import json;from cherrypick.meic import credentials as c;from cherrypick.core.redact import mask_account as m;" +
+  "import json,sys;from cherrypick.meic import live_account as l;l.activate(sys.argv[1] if len(sys.argv)>1 else None);" +
+  "from cherrypick.meic import credentials as c;from cherrypick.core.redact import mask_account as m;" +
   "a=c.store.designated_account();print(json.dumps({'account':m(a) if a else None}))";
 
-const spawnAccount: AccountProbe = () => spawnModuleCliAsync(["-c", ACCOUNT_CODE], "the designated account is not readable here");
+const spawnAccount: AccountProbe = (login) =>
+  spawnModuleCliAsync(["-c", ACCOUNT_CODE, ...(login === null ? [] : [login])], "the designated account is not readable here");
 
 let accountProbe: AccountProbe = spawnAccount;
 
@@ -255,12 +280,12 @@ function blank(loop: ArmableLoop, error: string): Readout {
   };
 }
 
-async function meicReadout(res: SpawnedJson, disclaimer: string | null): Promise<Readout> {
+async function meicReadout(loop: ArmableLoop, res: SpawnedJson, disclaimer: string | null): Promise<Readout> {
   const verdict = shapeReadiness(res);
-  if (!verdict.ok || res.json === null) return blank("meic", verdict.ok ? "no answer" : verdict.error);
+  if (!verdict.ok || res.json === null) return blank(loop, verdict.ok ? "no answer" : verdict.error);
   const d = res.json;
   const session = text(d["date"]) ?? etDate();
-  const probe = await accountProbe();
+  const probe = await accountProbe(loginOf(loop));
   const account = probe.ok && probe.json !== null ? maskAccount(probe.json["account"]) : null;
   const symbol = text(d["symbol"]);
   const armName = text(d["arm"]);
@@ -313,7 +338,7 @@ async function meicReadout(res: SpawnedJson, disclaimer: string | null): Promise
   ];
   const warnings = [...verdict.warnings];
   if (d["breaker_tripped"] === true) facts.push({ label: "breaker", value: "TRIPPED today: no new condor" });
-  return finish("meic", {
+  return finish(loop, {
     session,
     ready: verdict.ready,
     blockers: verdict.blockers,
@@ -325,7 +350,7 @@ async function meicReadout(res: SpawnedJson, disclaimer: string | null): Promise
     facts,
     mode: null,
     modeNote: null,
-    title: `meic · ${symbol ?? "no symbol"}`,
+    title: `${loop} · ${symbol ?? "no symbol"}`,
     disclaimer,
   });
 }
@@ -363,6 +388,50 @@ function ladderReadout(res: SpawnedJson, disclaimer: string | null): Readout {
     mode: s.mode,
     modeNote: s.note,
     title: "ladder",
+    disclaimer,
+  });
+}
+
+function earningsReadout(res: SpawnedJson, disclaimer: string | null): Readout {
+  const shaped = shapeEarningsStatus(res);
+  if (!shaped.ok) return blank("earnings", shaped.error);
+  const s = shaped.status;
+  // As the ladder: the arm record cannot hold before arming, so it is no reason not to arm. The halt flag
+  // is said on its own, and refuses on its own.
+  const failing = s.gates.filter((g) => !g.ok && g.name !== "arm.record" && g.name !== "halt.flag");
+  const words = (g: { name: string; reason: string }) => `${g.name}: ${g.reason}`;
+  const blockers = failing.filter((g) => g.blocks === "all").map(words);
+  const warnings = failing.filter((g) => g.blocks === "entries").map((g) => `no new entry while this stands: ${words(g)}`);
+  if (s.held) warnings.push("a submission is held: an uncertain order is still unresolved");
+  // Only the module's own `true` is a dry run here: a status that does not say is read as sending orders.
+  const live = s.dryRun !== true;
+  const count = (n: number | null): string => (n === null ? "?" : String(n));
+  const facts: LiveArmFact[] = [
+    { label: "account", value: maskAccount(s.account) ?? "no designated account" },
+    { label: "trades", value: "iron condors over earnings, one contract each, picked from the paper arm filtered:iron_condor" },
+    {
+      label: "mode",
+      value: live ? "LIVE: places and cancels real orders" : "dry-run: asks the broker for a dry run of each order and journals it",
+    },
+    { label: "held now", value: `${count(s.openPositions)} open · ${count(s.workingOrders)} working` },
+    ...s.gates
+      .filter((g) => g.name !== "arm.record" && g.name !== "halt.flag")
+      .map((g) => ({ label: g.name, value: `${g.ok ? "ok" : "FAILING"} · ${g.reason}` })),
+    { label: "halt flag", value: s.halted ? "SET" : "clear" },
+  ];
+  return finish("earnings", {
+    session: s.today ?? etDate(),
+    ready: blockers.length === 0,
+    blockers,
+    warnings,
+    halted: s.halted,
+    armedToday: s.armedToday,
+    standing: s.nextArmStands,
+    supervisorFresh: null,
+    facts,
+    mode: live ? "live" : "dry-run",
+    modeNote: s.note,
+    title: "earnings",
     disclaimer,
   });
 }
@@ -407,7 +476,14 @@ function finish(loop: ArmableLoop, core: Core): Readout {
 export async function buildReadout(loop: ArmableLoop, root: string = REPO_ROOT): Promise<Readout> {
   const res = await statusCaller(loop);
   const disclaimer = readDisclaimer(root);
-  return loop === "meic" ? meicReadout(res, disclaimer) : ladderReadout(res, disclaimer);
+  switch (moduleOf(loop)) {
+    case "meic":
+      return meicReadout(loop, res, disclaimer);
+    case "ladder":
+      return ladderReadout(res, disclaimer);
+    case "earnings":
+      return earningsReadout(res, disclaimer);
+  }
 }
 
 /** A fresh `--status` reduced to what an attempt verifies: armed today, and the module's date. */
@@ -415,7 +491,7 @@ export async function readArmedToday(loop: ArmableLoop): Promise<{ ok: boolean; 
   const res = await statusCaller(loop);
   if (!res.ok || res.json === null) return { ok: false, armed: false, session: etDate(), error: res.error ?? "no answer" };
   const d = res.json;
-  if (loop === "meic") {
+  if (moduleOf(loop) === "meic") {
     const session = text(d["date"]) ?? etDate();
     return { ok: true, armed: text(d["armed_for"]) === session, session, error: null };
   }

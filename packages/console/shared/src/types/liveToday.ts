@@ -6,8 +6,8 @@
 
 import type { LiveMeicBrokerHealth } from "./liveMeic.js";
 
-/** A live loop: flies, bwb, or one of MEIC's live accounts -- `meic` (the main login) or `meic.<login>`. */
-export type LiveLoopId = "flies" | "meic" | "bwb" | "ladder" | `meic.${string}`;
+/** A live loop: flies, bwb, the ladder, earnings, or one of MEIC's live accounts -- `meic` (the main login) or `meic.<login>`. */
+export type LiveLoopId = "flies" | "meic" | "bwb" | "ladder" | "earnings" | `meic.${string}`;
 
 export interface LiveTodayArm {
   /** Armed means armed FOR TODAY: the loop's arm record is present and dated today's ET session. */
@@ -21,8 +21,9 @@ export interface LiveTodayArm {
   disarmTime: string;
   /** Past the disarm time today: an armed record is one the next tick deletes. Never true while the arm stands. */
   pastDisarm: boolean;
-  /** The ladder's standing arm (`live_gates.standing_arm`): armed every trading day until a person
-   *  switches it off. The disarm time then ends each session's buys, not the arm. Absent on the other loops. */
+  /** A standing arm (the ladder's and earnings' `live_gates.standing_arm`): armed every trading day until
+   *  a person switches it off. The disarm time then ends each session's entries, not the arm. Absent on
+   *  the other loops. */
   standing?: boolean;
   /** The module's live master switch (`enable_live_trading` or `live.enabled`); null = unreadable, never "off". */
   liveEnabled: boolean | null;
@@ -108,6 +109,9 @@ export interface LiveTodayLoop {
   /** What the session did beside its money, a line each, where the loop's read says (the ladder: lots
    *  bought and sold, and the buys a dry-run loop would have rested). Absent elsewhere. */
   dayLines?: { label: string; value: string }[];
+  /** What the loop decided today, oldest first, where it keeps a journal of its own and its orders are not
+   *  on a tab of theirs (earnings: `live_decisions`, the broker's dry run of each order included). */
+  journal?: LiveTodayDecision[];
   /** Today by (arm, symbol), one entry per pair that resolved a row today or holds a position; empty
    *  where the loop's ledger names no arm (flies, bwb) or nothing traded. Hidden on the page when empty. */
   pairs: LiveTodayPair[];
@@ -140,6 +144,14 @@ export interface LiveTodayLoop {
   dryRun?: LiveDryRun | null;
 }
 
+/** One line of a loop's own journal: what it decided, on what, and why, in the module's words. */
+export interface LiveTodayDecision {
+  at: string | null;
+  symbol: string | null;
+  action: string;
+  reason: string | null;
+}
+
 /** What a loop's new entries do, as its own status says. */
 export type LiveDryRun = "dry-run" | "live" | "unknown";
 
@@ -154,6 +166,7 @@ export interface LiveAttentionItem {
 }
 
 export interface LiveTodaySuite {
+  /** The loops the page lists: every one but the retired. */
   loops: number;
   armed: LiveLoopId[];
   /** Summed over the loops whose ledger was read; null when any loop's read failed (a partial total is not a total). */

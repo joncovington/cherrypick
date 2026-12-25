@@ -30,12 +30,16 @@ export interface StripModel {
   title: string;
   sub: string;
   lockedReason: string | null;
-  /** The arm stands across days (the ladder's `live.arm_persists`): switching off ends it, not a day. */
+  /** The arm stands across days (the ladder's and earnings' `live.arm_persists`): switching off ends it, not a day. */
   standing: boolean;
 }
 
-/** What the loop is pinned to: "SPX, arm pm-200". */
-const pinned = (l: LiveTodayLoop): string => `${l.arm.symbol ?? "no symbol"}, arm ${l.arm.arm ?? "not set"}`;
+/** What the loop is pinned to: "SPX, arm pm-200". Earnings is pinned to no symbol: it takes what its paper arm picks. */
+export const pinned = (l: LiveTodayLoop): string =>
+  l.loop === "earnings" ? `Iron condors, from ${l.arm.arm ?? "no arm"}` : `${l.arm.symbol ?? "no symbol"}, arm ${l.arm.arm ?? "not set"}`;
+
+/** What a standing arm's disarm time ends each session: the ladder's buys, the other loops' entries. */
+export const endsWord = (l: LiveTodayLoop): string => (l.loop === "ladder" ? "buys" : "entries");
 
 /** What the strip says, from the loop's own reading and the server's attempt. Pure. */
 export function stripModel(l: LiveTodayLoop, sw: LiveLoopSwitch, attempt: ArmAttempt | null, halted: boolean): StripModel {
@@ -43,7 +47,7 @@ export function stripModel(l: LiveTodayLoop, sw: LiveLoopSwitch, attempt: ArmAtt
   const armed = l.arm.armed && !l.arm.pastDisarm;
   const base = pinned(l);
   const where = standing
-    ? `${base}. Stands every trading day; buys end ${l.arm.disarmTime} ET.`
+    ? `${base}. Stands every trading day; ${endsWord(l)} end ${l.arm.disarmTime} ET.`
     : `${base}. Disarms itself at ${l.arm.disarmTime} ET.`;
   const model = stripState(l, sw, attempt, halted, armed, where);
   return { ...model, standing, ...(standing && model.state === "armed" ? { title: "Armed until switched off" } : {}) };
@@ -470,7 +474,8 @@ export function ConfirmDialog({
       setBusy(false);
     }
   };
-  const live = r.loop === "ladder" ? r.mode === "live" : true;
+  // MEIC states no mode here (its facts say what an entry does); only a stated dry-run is one.
+  const live = r.mode !== "dry-run";
   return (
     <Sheet
       kick="Step 1 of 2 · read this, then confirm"
