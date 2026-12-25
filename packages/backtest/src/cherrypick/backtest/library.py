@@ -802,14 +802,19 @@ def why_not_declared(
 
 
 # --------------------------------------------------------------------------- results and Declare
+#: The files kept beside a result under its name, which the results' glob also matches: each has its
+#: own reader (`entries_of`, `_placebo_of`), and a result's name never ends in one (`RESULT_NAME`).
+BESIDE = (REASONS_SUFFIX, *(control.suffix for control in placebo.CONTROLS.values()))
+
+
 def _docs() -> list[tuple[Path, dict[str, Any], bool]]:
     """Every library result on this machine, once: (path, document, licensed). An unreadable one is
-    skipped."""
+    skipped, and a file kept beside a result (`BESIDE`) is never opened."""
     out, seen = [], set()
     for licensed in (True, False):
         folder = paths.library_dir(licensed)
         for path in sorted(folder.glob(f"{PREFIX}*.json")) if folder.exists() else []:
-            if path.resolve() in seen:
+            if path.name.endswith(BESIDE) or path.resolve() in seen:
                 continue
             seen.add(path.resolve())
             try:

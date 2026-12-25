@@ -1432,6 +1432,48 @@ def test_results_read_a_rows_reasons_or_its_sidecars(world, monkeypatch):
     assert "reasons" not in row and row["rank"]["read"] == library.TOO_FEW
 
 
+def test_the_results_verb_prints_its_answer_on_one_line(world, monkeypatch):
+    """Shown to fail: with `_emit`'s indentation the answer runs to a line per value."""
+    from cherrypick.backtest import __main__ as cli
+
+    _screened(world, monkeypatch, {"entered": 1, "no_chain": 9})
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        code = cli.cmd_library(types.SimpleNamespace(verb="results", id=None, point=None))
+    printed = buf.getvalue()
+    assert code == 0 and printed.endswith("\n") and "\n" not in printed[:-1] and ": " not in printed[:40]
+    answer = library.results()
+    assert answer["results"] and json.loads(printed) == json.loads(json.dumps(answer, default=str))
+
+
+def test_the_other_verbs_keep_their_indented_answer(capsys):
+    from cherrypick.backtest import __main__ as cli
+
+    cli._emit({"a": {"b": 1}})
+    assert capsys.readouterr().out == '{\n "a": {\n  "b": 1\n }\n}\n'
+
+
+def test_a_sidecar_or_placebo_file_is_never_parsed_as_a_candidate_result(world, monkeypatch):
+    """Shown to fail: without the name check `_docs` reads each one whole before dropping it by kind."""
+    _batch_path, _seen, path = _screened(world, monkeypatch, {"entered": 1, "no_chain": 9})
+    beside = [library.reasons_file(path), *(placebo.file_for(path, filtered=f) for f in (False, True))]
+    for other in beside:
+        other.write_text(json.dumps({"kind": "other"}), encoding="utf-8")
+    assert all(other.name.startswith(library.PREFIX) for other in beside), "each matches the results' glob"
+    read, read_text = [], Path.read_text
+
+    def counted(self, *args, **kwargs):
+        read.append(self.name)
+        return read_text(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", counted)
+    docs = library._docs()
+    assert [p for p, _doc, _lic in docs] == [path] and read == [path.name]
+    read.clear()
+    library.results()
+    assert all(read.count(other.name) <= 1 for other in beside), "each read by its own reader alone"
+
+
 @pytest.mark.parametrize("case", ["other-trades", "no-store"])
 def test_reasons_from_a_replay_that_differs_are_refused(world, monkeypatch, case):
     """Shown to fail: mutant `library-reasons-other-trades` (the comparison removed)."""

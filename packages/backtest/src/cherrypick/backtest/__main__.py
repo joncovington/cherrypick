@@ -38,6 +38,11 @@ def _emit(obj: dict) -> None:
     print(json.dumps(obj, indent=1, default=str))
 
 
+def _emit_compact(obj: dict) -> None:
+    """A large answer a program reads, on one line: indented, it takes a line for every value."""
+    print(json.dumps(obj, separators=(",", ":"), default=str))
+
+
 def _vendor_sessions(s: dict) -> int:
     """How many vendor month files exist. A count of files, not of validated sessions: the store's
     own coverage table arrives with the fetch."""
@@ -830,7 +835,9 @@ def cmd_library(args) -> int:
 
     if args.verb == "results":
         out = library.results()
-    elif not (args.id and args.point):
+        _emit_compact(out)
+        return 0 if out.get("ok") else 1
+    if not (args.id and args.point):
         out = {"ok": False, "error": "declare needs --id and --point"}
     else:
         out = library.declare(args.id, args.point, now=now_et().isoformat(timespec="seconds"))
