@@ -1664,7 +1664,7 @@ export interface MeicSummarySlice {
     stopped: number;
     /** Held to the bell and settled in the money, whatever status the ledger gave the leg. */
     settled: number;
-    /** Closed before the bell without a stop, or a state a newer ledger added. */
+    /** Closed before the bell without a stop (a half-stopped condor's held side is not counted), or a state a newer ledger added. */
     other: number;
     stopCost: number;
     /** What settling in the money cost, and that plus `stopCost`, whole-position dollars. Optional for an
@@ -1678,7 +1678,7 @@ export interface MeicSummarySlice {
    *  early cost (with any old row whose exits were never split by side) is `early`, over `earlyTrades`.
    *  Optional for an older server. */
   exits?: { premium: number; stops: number; settled: number; early: number; earlyTrades: number };
-  /** The leg-pair identity the module's margin read is built on: clean = both expired worthless, double-stop
+  /** Both sides together, with legs settled in the money told apart from worthless ones: clean = both expired worthless, double-stop
    *  = both stopped, fee bar = avg fee over avg credit sold. Nulls when no legs are recorded. */
   pairs: { trades: number; clean: number; cleanPct: number | null; doubleStopPct: number | null; breakevenBarPct: number | null };
   /** Entry-hour bands (ET), the deep-analytics bucket verbatim, over the window. `net` is the

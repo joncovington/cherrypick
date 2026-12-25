@@ -12761,6 +12761,7 @@ button.att-go {
   padding-top: 12px;
   border-top: 1px solid var(--border);
 }
+.mt-day select.is-pick,
 .pf-plain .mt-pickers .review-session-select {
   appearance: none;
   field-sizing: content;
@@ -13199,8 +13200,13 @@ button.att-go {
   }
 }
 @media (max-width: 600px) {
-  .mt-head .mode-btn {
-    padding-inline: 9px;
+  .mt-head .mt-pick {
+    flex-wrap: nowrap;
+    width: 100%;
+  }
+  .mt-head .mt-pick .mode-btn {
+    flex: 1 1 auto;
+    padding-inline: 4px;
   }
 }
 

@@ -159,6 +159,9 @@ describe("the head card", () => {
     const html = page({}, "/?range=week");
     expect(text(html)).toContain(windowWords("week of 2026-10-05"));
     expect(html).not.toContain('aria-label="previous day"');
+    expect(html).toContain('aria-label="session"'); // the week is the one holding it, so it is picked here too
+    expect(page({}, "/?range=all")).not.toContain('aria-label="session"');
+    expect(windowWords("month of 2026-10")).toBe("October 2026");
     expect(windowWords("week of 2026-10-05")).toMatch(/^Week of Oct 5/);
     expect(windowWords("all time")).toBe("All time");
   });
@@ -236,7 +239,7 @@ describe("net and costs", () => {
     expect(page()).toContain('aria-label="net per condor +$140.19, 95% interval +$61.50 to +$218.88"');
     expect(figure("Return on risk")).toBe("18.5%");
     expect(figure("Premium kept")).toBe("72.3%");
-    expect(figure("Fees of premium")).toBe("22.5%");
+    expect(figure("Fee drag")).toBe("22.5%");
     expect(figure("Still open")).toBe("none");
     expect(c).toContain("slippage $0.00, in the fills");
   });
@@ -255,7 +258,7 @@ describe("net and costs", () => {
       }),
     );
     expect(card("Net and costs")).toContain("fees not recorded on 2 of 10 condors");
-    for (const label of ["Fees", "Settlement fees", "Net", "Return on risk", "Premium kept", "Fees of premium"]) {
+    for (const label of ["Fees", "Settlement fees", "Net", "Return on risk", "Premium kept", "Fee drag"]) {
       expect([label, figure(label)]).toEqual([label, "n/r"]);
     }
     expect(figure("Gross")).toBe("+$1,938.75");
@@ -299,6 +302,9 @@ describe("net and costs", () => {
     for (const to of ["/meic/history", "/meic/positions", "/meic/attempts"]) expect(html).toContain(`href="${to}"`);
     expect(card("Net and costs")).toContain("Closed trades 10");
     expect(card("Net and costs")).toContain("Every attempt 772");
+    // Those tabs read one session: a week's count is not what they list.
+    answer(slice({ window: { from: "2026-10-05", to: "2026-10-11", label: "week of 2026-10-05" } }));
+    expect(card("Net and costs")).not.toContain("Closed trades 10");
   });
 });
 
@@ -388,6 +394,7 @@ describe("by arm", () => {
     expect(kept).toHaveLength(8);
     expect(kept.slice(-2)).toEqual(["big-loss", "control"]);
     expect(leadingArms(rows.slice(0, 8))).toHaveLength(8);
+    expect(leadingArms(rows, "a8").map((a) => a.arm)).toContain("a8"); // the picked arm is never cut
     answer(slice({ arms: rows }));
     expect(card("By arm")).toContain("3 more rows");
   });
@@ -407,6 +414,13 @@ describe("by entry time", () => {
     expect(page()).toContain('title="09:00-10:00 · n/r: fees not recorded on a condor here · 6 condors"');
     expect(page()).toMatch(/<div class="mt-col-up"><span class="mt-col-v muted">n\/r<\/span><\/div>/);
     expect(card("By entry time")).toContain("+$125.47");
+  });
+
+  it("an hour whose condors are all still open reads open, not $0.00", () => {
+    const base = slice().entryTime;
+    answer(slice({ entryTime: [base[0]!, { ...base[1]!, net: 0, avg: null, winPct: null }] }));
+    expect(card("By entry time")).toContain("open10:00");
+    expect(card("By entry time")).not.toContain("$0.00");
   });
 
   it("draws a loss under the line, as far as it lost on the gains' own scale", () => {
@@ -453,7 +467,7 @@ describe("wing, delta and weekday", () => {
     expect(c.indexOf("5-wide")).toBeLessThan(c.indexOf("10-wide"));
   });
 
-  it("a bucket with a condor without recorded fees reads n/r; a day that did not trade is $0", () => {
+  it("a bucket with a condor without recorded fees reads n/r; a day that did not trade has no figure", () => {
     answer(
       slice({
         window: week,
@@ -464,7 +478,8 @@ describe("wing, delta and weekday", () => {
       }),
     );
     expect(page()).toContain('title="Fri · n/r: fees not recorded on a condor here · 10 condors"');
-    expect(card("By weekday")).toContain("$0.00");
+    expect(card("By weekday")).toContain("—Thu0 condors");
+    expect(card("By weekday")).not.toContain("$0.00");
   });
 });
 
@@ -483,6 +498,7 @@ describe("how the legs ended", () => {
     answer(slice({ legs }));
     expect(card("Leg outcomes")).toContain("settled in the moneyclosed early");
     expect(card("Leg outcomes")).toContain("7 worthless, 1 stopped, 2 closed early");
+    expect(card("Leg outcomes")).toContain("Paid back at stops and settlement"); // what closing early cost is not on record by side
   });
 
   it("an older server's payload has no cost to state", () => {

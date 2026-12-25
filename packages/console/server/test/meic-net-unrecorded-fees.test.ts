@@ -110,8 +110,7 @@ describe("a settled condor without recorded fees has no net (#1829)", () => {
   it("reads every net-built figure with the fees recorded", () => {
     const f = figures(3);
     for (const [name, v] of Object.entries(f)) {
-      if (name === "entryNets") expect(v).toEqual([-13, -203, 47, 77]);
-      else expect([name, v]).toEqual([name, expect.any(Number)]);
+      expect([name, v]).toEqual([name, expect.any(Number)]);
     }
     expect(f.winsListed).toBe(2);
     expect(f.lossesListed).toBe(2);
@@ -119,10 +118,8 @@ describe("a settled condor without recorded fees has no net (#1829)", () => {
 
   it("reads each of them n/r while one condor's fees are unrecorded", () => {
     const f = figures(null);
-    const { winsListed, lossesListed, entryNets, ...gated } = f;
+    const { winsListed, lossesListed, ...gated } = f;
     for (const [name, v] of Object.entries(gated)) expect([name, v]).toEqual([name, null]);
-    // The row itself is n/r; the one with fees keeps its net.
-    expect(entryNets).toEqual([null, -203, null, 77]);
     // A row with no net is neither a win nor a loss.
     expect(winsListed).toBe(1);
     expect(lossesListed).toBe(1);

@@ -1237,17 +1237,18 @@ measurement-integrity strip. It stands in every state, an error and an empty win
 
 "How did it go?" is one card. On the left: the closed net with the condors won and, over several
 sessions, the sessions up; net per condor on a line with its 95% interval; what is open, return on risk,
-premium kept and trading fees of premium. On the right a column that adds up to the cent: premium sold,
+premium kept and fee drag. On the right a column that adds up to the cent: premium sold,
 less stopped legs bought back and legs settled in the money, is the gross; less fees and settlement fees,
-it is the net. The reader derives the first part (`exits`, `summarizeExits`): a side held to the bell
+it is the net. The reader derives the first part (`exits`, `summariseExits`): a side held to the bell
 costs its recorded settle value; a stopped side costs its stop, never also its settle value; and a
 force-closed condor's settle value was never paid, so what closing it early cost is a line of its own,
-**closed early**, shown only when there is one. An old row whose exits were never split by side is on that
+**closed early**, shown only when there is one. A half-stopped condor counts its stopped side alone, as the
+ledger's gross does, until the held side ends. An old row whose exits were never split by side is on that
 line too. Slippage is a chip: it is already in the fills.
 
 While any settled condor in the window never recorded its fees the reader returns the net null
 (`feesMissing` says how many), and every figure read over it is n/r too: net per condor, the win rate,
-fees, fees of premium, premium kept and return on risk. By arm takes the same rule row by row, as do an
+fees, fee drag, premium kept and return on risk. By arm takes the same rule row by row, as do an
 entry hour, a delta, wing or weekday bucket, the sessions won and lost and the pairs' fee bar. Every MEIC
 reader builds a net through `readers/meicNet.ts` (`MEIC_NET`, NULL without fees, and the `FEES_MISSING`
 count beside it), so the performance tab's arm table, the calendar periods line, the sessions table and

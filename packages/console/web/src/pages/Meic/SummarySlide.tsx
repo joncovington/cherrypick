@@ -93,9 +93,14 @@ export function dayLabel(iso: string, today: string = etToday()): string {
   });
 }
 
-/** The reader's window label with its date in words: "week of 2026-10-05" → "Week of Oct 5". */
+/** The reader's window label with its date in words: "week of 2026-10-05" → "Week of Oct 5",
+ *  "month of 2026-10" → "October 2026". */
 export function windowWords(label: string): string {
-  const words = label.replace(/\d{4}-\d{2}-\d{2}/, (iso) => dayLabel(iso).replace(/^\w+, /, ""));
+  const words = label
+    .replace(/\d{4}-\d{2}-\d{2}/, (iso) => dayLabel(iso).replace(/^\w+, /, ""))
+    .replace(/^month of (\d{4}-\d{2})$/, (_, month: string) =>
+      new Date(`${month}-15T12:00:00Z`).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }),
+    );
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
@@ -198,6 +203,8 @@ interface Bar {
   label: string;
   notes: string[];
   value: number | null;
+  /** What stands in the figure's place when there is none. */
+  blank?: string;
   tip: string;
 }
 
@@ -225,7 +232,7 @@ function Columns({ bars, label }: { bars: Bar[]; label: string }) {
         <li key={b.key} title={b.tip}>
           <div className="mt-col" style={{ gridTemplateRows: rows }}>
             <div className="mt-col-up">
-              {b.value === null ? <span className="mt-col-v muted">n/r</span> : null}
+              {b.value === null ? <span className="mt-col-v muted">{b.blank ?? "n/r"}</span> : null}
               {b.value !== null && b.value >= 0 ? (
                 <>
                   {figure(b.value)}
@@ -362,36 +369,37 @@ function HeadCard({
           <ModeToggle mode={p.mode} onChange={p.onMode} underlined />
           <Pick label="range" options={RANGES} value={range} onPick={onRange} />
           <span className="mt-day">
-            {isDay ? (
-              <>
-                <button type="button" aria-label="previous day" disabled={!canStep} onClick={() => p.onDayStep(-1)}>
-                  ‹
-                </button>
-                {p.sessions.length > 0 ? (
-                  <select
-                    aria-label="session"
-                    value={p.day ?? ""}
-                    onChange={(e) => p.onDay(e.target.value === "" ? null : e.target.value)}
-                    title="The session every MEIC tab reads"
-                  >
-                    <option value="">{latest === null ? "latest session" : dayLabel(latest)}</option>
-                    {p.sessions
-                      .filter((d) => d !== latest)
-                      .map((d) => (
-                        <option key={d} value={d}>
-                          {dayLabel(d)}
-                        </option>
-                      ))}
-                  </select>
-                ) : (
-                  <b>{latest === null ? "no session yet" : dayLabel(latest)}</b>
-                )}
-                <button type="button" aria-label="next day" disabled={!canStep} onClick={() => p.onDayStep(1)}>
-                  ›
-                </button>
-              </>
-            ) : (
-              <b>{s === null ? "…" : windowWords(s.window.label)}</b>
+            {!isDay && <b>{s === null ? "…" : windowWords(s.window.label)}</b>}
+            {isDay && (
+              <button type="button" aria-label="previous day" disabled={!canStep} onClick={() => p.onDayStep(-1)}>
+                ‹
+              </button>
+            )}
+            {/* A week, month or year is the one holding the session, so the session is picked there too. */}
+            {range === "all" ? null : p.sessions.length > 0 ? (
+              <select
+                className={isDay ? undefined : "is-pick"}
+                aria-label="session"
+                value={p.day ?? ""}
+                onChange={(e) => p.onDay(e.target.value === "" ? null : e.target.value)}
+                title={isDay ? "The session every MEIC tab reads" : `The session whose ${range} this reads`}
+              >
+                <option value="">{latest === null ? "latest session" : dayLabel(latest)}</option>
+                {p.sessions
+                  .filter((d) => d !== latest)
+                  .map((d) => (
+                    <option key={d} value={d}>
+                      {dayLabel(d)}
+                    </option>
+                  ))}
+              </select>
+            ) : isDay ? (
+              <b>{latest === null ? "no session yet" : dayLabel(latest)}</b>
+            ) : null}
+            {isDay && (
+              <button type="button" aria-label="next day" disabled={!canStep} onClick={() => p.onDayStep(1)}>
+                ›
+              </button>
             )}
           </span>
         </>
@@ -454,8 +462,8 @@ const NET_HELP: CardHelpContent = {
       </HelpSection>
       <HelpSection title="The rates">
         <p>
-          Return on risk is the net over the wings&apos; capital at risk. Premium kept is the net over premium sold. Fees of premium is
-          trading fees over premium sold; settlement fees are outside it.
+          Return on risk is the net over the wings&apos; capital at risk. Premium kept is the net over premium sold. Fee drag is trading
+          fees over premium sold; settlement fees are outside it.
         </p>
       </HelpSection>
       <HelpSection title="Open condors">
@@ -517,6 +525,8 @@ function NetCard({ s, waiting }: { s: MeicSummarySlice; waiting: string | null }
   const e = s.exits;
   const r = s.returnOnRisk;
   const none = h.trades === 0;
+  // Those tabs read one session, so a wider window's count is not what they list.
+  const day = oneDay(s);
   const mean = h.shape?.mean ?? null;
   const ci = h.shape?.ci95 ?? null;
   const mark = h.openMark ?? null;
@@ -570,7 +580,7 @@ function NetCard({ s, waiting }: { s: MeicSummarySlice; waiting: string | null }
           </Fig>
           <Fig label="Premium kept">{pct(s.captureRawPct)}</Fig>
           {/* The recorded fees alone would understate it while any went unrecorded. */}
-          <Fig label="Fees of premium">{pct(h.net === null ? null : feeDragPct(h.fees, h.credit))}</Fig>
+          <Fig label="Fee drag">{pct(h.net === null ? null : feeDragPct(h.fees, h.credit))}</Fig>
         </>
       )}
     </dl>
@@ -631,11 +641,11 @@ function NetCard({ s, waiting }: { s: MeicSummarySlice; waiting: string | null }
         </div>
       )}
       <Foot>
-        <More to="/meic/history" n={h.trades}>
+        <More to="/meic/history" n={day ? h.trades : undefined}>
           Closed trades
         </More>
         <More to="/meic/positions">Every position</More>
-        <More to="/meic/attempts" n={s.evaluations.evaluated}>
+        <More to="/meic/attempts" n={day ? s.evaluations.evaluated : undefined}>
           Every attempt
         </More>
       </Foot>
@@ -673,24 +683,24 @@ const ARM_ROWS = 8;
 type ArmRow = MeicSummarySlice["arms"][number];
 
 /** The rows of a long list worth showing first: the arms that moved the net most, whichever way, and
- *  `control`, in the list's own order. A cut from the top would show the gains and hide the losses. */
-export function leadingArms(rows: ArmRow[], keep: number = ARM_ROWS): ArmRow[] {
+ *  `control`, and the arm picked, in the list's own order. A cut from the top would show the gains and hide the losses. */
+export function leadingArms(rows: ArmRow[], picked: string | null = null, keep: number = ARM_ROWS): ArmRow[] {
   if (rows.length <= keep) return rows;
   const size = (a: ArmRow) => (a.net === null ? Infinity : Math.abs(a.net));
   const control = rows.filter((a) => meicSetApartGroup(a.arm) === "control").slice(0, 1);
   const own = rows.filter((a) => meicSetApartGroup(a.arm) === null).sort((a, b) => (size(a) === size(b) ? 0 : size(b) - size(a)));
-  const kept = new Set([...control, ...own.slice(0, keep - control.length)]);
+  const kept = new Set([...control, ...own.slice(0, keep - control.length), ...rows.filter((a) => a.arm === picked)]);
   return rows.filter((a) => kept.has(a));
 }
 
-function ByArm({ s, className }: { s: MeicSummarySlice; className: string }) {
+function ByArm({ s, picked, className }: { s: MeicSummarySlice; picked: string | null; className: string }) {
   const [all, setAll] = useState(false);
   const own = s.arms.filter((a) => meicSetApartGroup(a.arm) === null);
   const rows = [...own, ...s.arms.filter((a) => meicSetApartGroup(a.arm) !== null)];
   const max = Math.max(...own.map((a) => Math.abs(a.net ?? 0)), 1);
   const symbols = new Set(rows.map((a) => a.symbol)).size > 1;
   const groups = setApartWords(s.setApart ?? []);
-  const shown = all ? rows : leadingArms(rows);
+  const shown = all ? rows : leadingArms(rows, picked);
   return (
     <Card title="By arm" collapseKey="meic-today-arms" className={`pf-cq ${className}`} help={ARM_HELP}>
       {rows.length === 0 ? (
@@ -767,17 +777,22 @@ const TIME_HELP: CardHelpContent = {
 function ByEntryTime({ s }: { s: MeicSummarySlice }) {
   const [face, , setFace] = useFace("breakdown:by entry time", FACES);
   const bars = s.entryTime.map((b): Bar => {
-    const value = b.net === null ? null : face === "total" ? b.net : (b.avg ?? 0);
+    // Entered and not yet closed: $0.00 would read as broke even.
+    const allOpen = b.net !== null && b.winPct === null;
+    const value = b.net === null || allOpen ? null : face === "total" ? b.net : (b.avg ?? 0);
     return {
       key: b.hour,
       label: `${b.hour.padStart(2, "0")}:00`,
       notes: [condors(b.count), ...(b.offSession ? ["off session"] : [])],
       value,
+      ...(allOpen ? { blank: "open" } : {}),
       tip: [
         b.label,
         b.net === null
           ? "n/r: fees not recorded on a condor here"
-          : `${fmtUsd(b.avg ?? 0)} a condor, ${fmtUsd(b.net)} in total, ${b.winPct === null ? "nothing settled" : `${b.winPct.toFixed(0)}% won`}`,
+          : b.winPct === null
+            ? "nothing closed yet"
+            : `${fmtUsd(b.avg ?? 0)} a condor, ${fmtUsd(b.net)} in total, ${b.winPct.toFixed(0)}% won`,
         condors(b.count),
       ].join(" · "),
     };
@@ -853,17 +868,20 @@ function Split({ title, rows, help }: { title: string; rows: Bucket[]; help: Car
 function ByWeekday({ s }: { s: MeicSummarySlice }) {
   const [face, , setFace] = useFace("breakdown:by weekday", FACES);
   const bars = s.weekday.map((r): Bar => {
-    const value = faceOf(r, face);
+    const value = r.trades === 0 ? null : faceOf(r, face);
     return {
       key: r.bucket,
       label: r.bucket,
       notes: [condors(r.trades), ...(r.winPct === null ? [] : [wonWords(r)])],
       value,
+      ...(r.trades === 0 ? { blank: "—" } : {}),
       tip: [
         r.bucket,
-        value === null
-          ? "n/r: fees not recorded on a condor here"
-          : `${fmtUsd(r.avgNet ?? 0)} a condor, ${fmtUsd((r.avgNet ?? 0) * r.trades)} in total`,
+        r.trades === 0
+          ? "none entered"
+          : value === null
+            ? "n/r: fees not recorded on a condor here"
+            : `${fmtUsd(r.avgNet ?? 0)} a condor, ${fmtUsd((r.avgNet ?? 0) * r.trades)} in total`,
         condors(r.trades),
       ].join(" · "),
     };
@@ -983,7 +1001,8 @@ function LegOutcomes({ s }: { s: MeicSummarySlice }) {
                         : `stops ${fmtUsdPlain(l.stopCost)}, settled in the money ${fmtUsdPlain(l.settleCost)}`
                     }
                   >
-                    <dt>Paid back</dt>
+                    {/* What closing early cost is on record for the condor, not for the side. */}
+                    <dt>{l.other > 0 ? "Paid back at stops and settlement" : "Paid back"}</dt>
                     <dd>
                       <Cost v={l.paidBack ?? null} />
                     </dd>
@@ -1134,7 +1153,7 @@ export function MeicSummary(p: MeicSummaryProps) {
           </Section>
           {armsShown && (
             <Section concept="edge" tag={null} question={held ? "Which arms and hours made it?" : "What did the arms do?"}>
-              <ByArm s={s} className={held ? "fl-w6" : "lv-12"} />
+              <ByArm s={s} picked={p.scope?.profile ?? null} className={held ? "fl-w6" : "lv-12"} />
               {held && <ByEntryTime s={s} />}
             </Section>
           )}

@@ -431,10 +431,14 @@ export function meicTradeCash(
 const forcedOut = (r: Record<string, unknown>): boolean =>
   str(r["status"]) === "force_closed" || (str(r["exit_reason"]) ?? "").includes("force");
 
+/** Whether a side is over: on a half-stopped condor only the stopped one is. */
+const sideDone = (r: Record<string, unknown>, side: "put" | "call"): boolean =>
+  str(r["status"]) !== "partial" || num(r[`${side}_stop_cost`]) !== null;
+
 /** What one side paid at settlement, a share: 0 unless it was held to the bell and finished in the money.
  *  A stopped side's settle value is what holding would have cost, and a force-closed one's likewise. */
 function heldSettle(r: Record<string, unknown>, side: "put" | "call"): number {
-  if (forcedOut(r) || num(r[`${side}_stop_cost`]) !== null) return 0;
+  if (!sideDone(r, side) || forcedOut(r) || num(r[`${side}_stop_cost`]) !== null) return 0;
   return num(r[`${side}_settle_value`]) ?? 0;
 }
 
@@ -442,13 +446,16 @@ function heldSettle(r: Record<string, unknown>, side: "put" | "call"): number {
  * How closed condors' premium became their gross. Each row is rounded per side as the write path rounds
  * it (`meicEntryCash`), so a row held to the bell or stopped foots to its `pnl` to the cent; what a row
  * does not explain (a forced close, an old row with no split by side) is `early`, never spread over the
- * other lines.
+ * other lines. A `partial` row has one side stopped and one still held, and its `pnl` is the stopped
+ * side's alone, so only that side's premium is counted (`sideDone`).
  */
-export function summarizeExits(rows: Array<Record<string, unknown>>): {
+export function summariseExits(rows: Array<Record<string, unknown>>): {
   total: NonNullable<MeicSummarySlice["exits"]>;
+  premiumBySide: { put: number; call: number };
   stopBySide: { put: number; call: number };
   settledBySide: { put: number; call: number };
 } {
+  const sold = { put: 0, call: 0 };
   const stop = { put: 0, call: 0 };
   const settled = { put: 0, call: 0 };
   let premium = 0;
@@ -456,11 +463,16 @@ export function summarizeExits(rows: Array<Record<string, unknown>>): {
   let earlyTrades = 0;
   for (const r of rows) {
     const mult = num(r["mult"]) ?? 100;
-    const entry = meicEntryCash(num(r["net_credit"]), num(r["put_credit"]), num(r["call_credit"]), mult, 1) ?? 0;
+    const sideCash = (side: "put" | "call") => (sideDone(r, side) ? round2((num(r[`${side}_credit`]) ?? 0) * mult) : 0);
+    const entry =
+      sideDone(r, "put") && sideDone(r, "call")
+        ? (meicEntryCash(num(r["net_credit"]), num(r["put_credit"]), num(r["call_credit"]), mult, 1) ?? 0)
+        : round2(sideCash("put") + sideCash("call"));
     let paid = 0;
     for (const side of ["put", "call"] as const) {
       const debit = round2((num(r[`${side}_stop_cost`]) ?? 0) * mult);
       const settle = round2(heldSettle(r, side) * mult);
+      sold[side] += sideCash(side);
       stop[side] += debit;
       settled[side] += settle;
       paid += debit + settle;
@@ -479,6 +491,7 @@ export function summarizeExits(rows: Array<Record<string, unknown>>): {
       early: round2(early),
       earlyTrades,
     },
+    premiumBySide: bySide(sold),
     stopBySide: bySide(stop),
     settledBySide: bySide(settled),
   };
@@ -2441,16 +2454,8 @@ export function readMeicSummary(
           GROUP BY t.ic_order_id`,
         )
         .all(...params);
-      // Per-side credit SOLD — the wings' split of the entry cash, the same multiplicands the
-      // hero's credit sums. Per-side NET is not computed anywhere: pnl is the condor's.
-      const creditSums = db
-        .prepare<string[], { put: number; call: number }>(
-          `SELECT COALESCE(SUM(put_credit * ${mult}), 0) AS put,
-                COALESCE(SUM(call_credit * ${mult}), 0) AS call
-           FROM ic_trades WHERE ${where} AND pnl IS NOT NULL`,
-        )
-        .get(...params) ?? { put: 0, call: 0 };
-      const exits = summarizeExits(
+      // Per-side credit SOLD. Per-side NET is not computed anywhere: pnl is the condor's.
+      const exits = summariseExits(
         db
           .prepare<string[], Record<string, unknown>>(
             `SELECT pnl, status, net_credit, put_credit, call_credit, ${mult} AS mult,
@@ -2463,7 +2468,7 @@ export function readMeicSummary(
       );
       const legs = (["put", "call"] as const).map((side) => {
         const stopped = legRows.filter((r) => str(r[`${side}_status`]) === "stopped").length;
-        const known = legRows.filter((r) => str(r[`${side}_status`]) !== null).length;
+        const known = legRows.filter((r) => str(r[`${side}_status`]) !== null && sideDone(r, side)).length;
         // The ledger calls a leg held to the bell "expired" in or out of the money, so the settle value
         // tells the two apart (`heldSettle`).
         const settledItm = (r: Record<string, unknown>) => heldSettle(r, side) > 0;
@@ -2471,7 +2476,7 @@ export function readMeicSummary(
         const expired = legRows.filter((r) => str(r[`${side}_status`]) === "expired" && !settledItm(r)).length;
         return {
           side,
-          credit: Math.round((side === "put" ? creditSums.put : creditSums.call) * 100) / 100,
+          credit: exits.premiumBySide[side],
           expired,
           stopped,
           settled,

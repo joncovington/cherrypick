@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import Database from "better-sqlite3";
 import type { ConsoleConfig } from "../src/config.js";
-import { readMeicSummary, summarizeExits } from "../src/readers/meic.js";
+import { readMeicSummary, summariseExits } from "../src/readers/meic.js";
 
 /**
  * The summary slide's money, pinned on a fixture ledger against the suite's money layout: stop
@@ -204,10 +204,10 @@ describe("how the premium became the gross", () => {
     ...over,
   });
   const foots = (rows: Array<Record<string, unknown>>) => {
-    const { total } = summarizeExits(rows);
+    const { total } = summariseExits(rows);
     const gross = rows.reduce((n, r) => n + Number(r["pnl"]), 0);
     expect(total.premium - total.stops - total.settled - total.early).toBeCloseTo(gross, 6);
-    return summarizeExits(rows);
+    return summariseExits(rows);
   };
 
   it("counts a side held to the bell and settled in the money at its settle value", () => {
@@ -226,6 +226,29 @@ describe("how the premium became the gross", () => {
   it("never counts a force-closed condor's settle value: what closing cost is on the early line", () => {
     const e = foots([row({ status: "force_closed", exit_reason: "force_close_fomc", call_settle_value: 5, pnl: 28 })]);
     expect(e.total).toEqual({ premium: 100, stops: 0, settled: 0, early: 72, earlyTrades: 1 });
+  });
+
+  it("counts only the stopped side of a condor whose other side is still held", () => {
+    // The ledger books the stopped side alone: (0.40 − 1.50) × 100.
+    const e = foots([
+      row({ status: "partial", exit_reason: null, put_stop_cost: 1.5, put_settle_value: null, call_settle_value: null, pnl: -110 }),
+    ]);
+    expect(e.total).toEqual({ premium: 40, stops: 150, settled: 0, early: 0, earlyTrades: 0 });
+    expect(e.premiumBySide).toEqual({ put: 40, call: 0 });
+  });
+
+  it("leaves a half-stopped condor's held side out of the leg outcomes", () => {
+    const db = new Database(path.join(config.paths.meicDir, "paper_trades.db"));
+    db.prepare(
+      `INSERT INTO ic_trades (ic_order_id, trade_date, arm, symbol, status, pnl, fees, net_credit, dollar_multiplier, quantity, wing_width,
+         put_credit, call_credit, put_stop_cost, entry_time)
+       VALUES ('t10', '2026-06-16', 'bp-25k', 'SPX', 'partial', -110, 7, 1.0, 100, 1, 5, 0.4, 0.6, 1.5, '2026-06-16T12:00:00')`,
+    ).run();
+    db.prepare("INSERT INTO ic_spread_legs (ic_order_id, side, status) VALUES ('t10', 'put', 'stopped'), ('t10', 'call', 'open')").run();
+    db.close();
+    const s = readMeicSummary(config, "paper", ALL_ERAS, "day", "2026-06-16");
+    expect(s.legs.find((l) => l.side === "put")).toMatchObject({ credit: 40, stopped: 1, other: 0, paidBack: 150 });
+    expect(s.legs.find((l) => l.side === "call")).toMatchObject({ credit: 0, expired: 0, settled: 0, other: 0, paidBack: 0 });
   });
 
   it("foots where the rounded credit and its sides differ by a cent", () => {
