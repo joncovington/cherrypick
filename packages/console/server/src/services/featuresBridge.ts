@@ -59,6 +59,24 @@ export function parseFeatures(raw: BridgeResult): SuiteFeatures {
   return ok;
 }
 
+/** How long past its TTL a kept answer may still draw a page while it refreshes. */
+export const PAGE_STALE_MS = 5 * 60_000;
+
+/**
+ * The answer a page is drawn from (`/api/features`, `/api/desk`): past the TTL the kept one is served
+ * at once and refreshed behind it, so no page load waits on python. An open page polls every 15 s, so
+ * a change made outside the console shows one poll later. A save or the halt flag still drops it.
+ *
+ * Never for a licence gate: those ask `getFeatures`, whose answer is at most `TTL_MS` old.
+ */
+export function getPageFeatures(now: number = Date.now()): Promise<SuiteFeatures> {
+  const kept = memo;
+  const read = getFeatures(now);
+  if (kept === null || !kept.value.ok || now - kept.at >= TTL_MS + PAGE_STALE_MS) return read;
+  void read.catch(() => undefined);
+  return Promise.resolve(kept.value);
+}
+
 /** The read in flight, and the memo generation it belongs to: an invalidation orphans it. */
 let inflight: { generation: number; read: Promise<SuiteFeatures> } | null = null;
 let generation = 0;

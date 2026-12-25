@@ -9,6 +9,7 @@ import type {
   StudyRunFigures,
   StudyRunSummaries,
 } from "@console/shared";
+import { AsyncMemo } from "./asyncMemo.js";
 import { spawnModuleCliAsync, type SpawnedJson } from "./moduleCli.js";
 import { obj as rec } from "../readers/db.js";
 
@@ -108,29 +109,32 @@ export function setBacktestCaller(fn?: (req: BacktestRequest) => Promise<Spawned
 
 export const TTL_MS = 30_000;
 const cache = new Map<string, { at: number; value: Promise<SpawnedJson> }>();
+/** The two reads every visit to the Backtest page asks for, served stale while they refresh. The
+ *  licence gate is asked on every request, before either is reached. */
+const boards = new AsyncMemo<SpawnedJson>();
 
 /** Drop the memoised responses. Tests only. */
 export function resetBacktestCache(): void {
   cache.clear();
+  boards.clear();
 }
 
 function memo(req: BacktestRequest, now: number): Promise<SpawnedJson> {
+  if (req.kind === "overview" || req.kind === "fullset") return boards.get(req.kind, TTL_MS, now, () => caller(req));
   const key =
-    req.kind === "overview" || req.kind === "fullset"
-      ? req.kind
-      : req.kind === "trades"
-        ? `trades|${req.id}|${req.arm}`
-        : req.kind === "path"
-          ? `path|${req.id}|${req.arm}|${req.session}|${req.position}`
-          : req.kind === "summaries"
-            ? `summaries|${req.ids.join(",")}`
-            : req.kind === "reading"
-              ? `reading|${req.name}|${req.run}|${String(req.declared ?? "")}`
-              : req.kind === "groupBudget"
-                ? `groupBudget|${req.pairs.join(",")}`
-                : req.kind === "readings"
-                  ? `readings|${req.pairs.join(",")}`
-                  : `run|${req.id}|${String(req.capital ?? "")}|${String(req.riskPct ?? "")}|${req.riskUnit ?? ""}|${String(req.ddPct ?? "")}`;
+    req.kind === "trades"
+      ? `trades|${req.id}|${req.arm}`
+      : req.kind === "path"
+        ? `path|${req.id}|${req.arm}|${req.session}|${req.position}`
+        : req.kind === "summaries"
+          ? `summaries|${req.ids.join(",")}`
+          : req.kind === "reading"
+            ? `reading|${req.name}|${req.run}|${String(req.declared ?? "")}`
+            : req.kind === "groupBudget"
+              ? `groupBudget|${req.pairs.join(",")}`
+              : req.kind === "readings"
+                ? `readings|${req.pairs.join(",")}`
+                : `run|${req.id}|${String(req.capital ?? "")}|${String(req.riskPct ?? "")}|${req.riskUnit ?? ""}|${String(req.ddPct ?? "")}`;
   const hit = cache.get(key);
   if (hit !== undefined && now - hit.at < TTL_MS) return hit.value;
   // Expired entries go when anything is read, so the map holds at most a window's worth of ids.

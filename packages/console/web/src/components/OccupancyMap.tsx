@@ -62,6 +62,7 @@ function useOccupancy(module: "meic" | "flies", mode: TradingMode, date: string 
       return getJson<{ tradeDate: string | null; legs: OccupancyLeg[] }>(`/api/${module}/occupancy?${attemptsQuery(mode, date, scope)}`);
     },
     refetchInterval: 30_000,
+    enabled: scope.ready !== false,
   });
 }
 
@@ -226,7 +227,7 @@ export function OccupancyMap({
   date?: string | null;
   scope?: AttemptsScope;
 }) {
-  const { data: occupancy, isLoading } = useOccupancy(module, mode, date, scope);
+  const { data: occupancy, isPending } = useOccupancy(module, mode, date, scope);
   const { data: attempts } = useAttempts(module, mode, date, scope);
   const [sort, setSort] = useSortChoice(`occupancy-${module}`, "name");
   const [refusedOnly, setRefusedOnly] = useState(false);
@@ -263,7 +264,7 @@ export function OccupancyMap({
       help={OCCUPANCY_HELP}
       controls={all.length > 0 ? <FilterSortButton changed={changed} open={panel} onOpen={() => setPanel(!panel)} anchor={anchor} /> : null}
     >
-      {isLoading ? (
+      {isPending ? (
         <span className="skeleton skeleton-text" style={{ width: "50%" }} />
       ) : all.length === 0 ? (
         <p className="muted">no open legs on this day</p>

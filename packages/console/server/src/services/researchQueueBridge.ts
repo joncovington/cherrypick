@@ -17,8 +17,9 @@ import { obj as rec } from "../readers/db.js";
  * is the orchestrator's: this renames the reply and decides nothing.
  *
  * Memoised 2 s: the page polls every 2 s while a row runs and a job writes its progress at most once
- * a second, so the memo only folds together tabs polling at once (`queue-list` costs ~0.3 s). The caller is NOT the gate: the route refuses before
- * reaching here unless the suite says `backtest: true`.
+ * a second, so the memo only folds together tabs polling at once. A read still running is shared
+ * past that, so a slow one never has a second started beside it. The caller is NOT the gate: the route
+ * refuses before reaching here unless the suite says `backtest: true`.
  */
 
 const UNAVAILABLE = "research queue read unavailable — the orchestrator must be installed";
@@ -32,7 +33,7 @@ export function setResearchQueueCaller(fn?: () => Promise<SpawnedJson>): void {
 }
 
 export const TTL_MS = 2_000;
-let cached: { at: number; value: Promise<SpawnedJson> } | null = null;
+let cached: { at: number; value: Promise<SpawnedJson>; settled: boolean } | null = null;
 
 /** Drop the memoised response. Tests only. */
 export function resetResearchQueueCache(): void {
@@ -179,6 +180,13 @@ export function shapeQueue(res: SpawnedJson): BridgedResult<ResearchQueue> {
 }
 
 export async function readResearchQueue(now = Date.now()): Promise<BridgedResult<ResearchQueue>> {
-  if (cached === null || now - cached.at >= TTL_MS) cached = { at: now, value: caller() };
+  if (cached === null || (cached.settled && now - cached.at >= TTL_MS)) {
+    const entry = { at: now, value: caller(), settled: false };
+    cached = entry;
+    const done = (): void => {
+      entry.settled = true;
+    };
+    void entry.value.then(done, done);
+  }
   return shapeQueue(await cached.value);
 }

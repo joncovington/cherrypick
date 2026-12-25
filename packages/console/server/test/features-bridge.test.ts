@@ -8,7 +8,15 @@ import type { ConsoleConfig } from "../src/config.js";
 import { registerSecurity, CSRF_TOKEN } from "../src/security.js";
 import { registerConfigRoutes, RESUME_CONFIRMATION } from "../src/routes/configOps.js";
 import { setBridgeCaller, type BridgeRequest, type BridgeResult } from "../src/services/configBridge.js";
-import { getFeatures, invalidateFeatures, moduleOn, parseFeatures, TTL_MS } from "../src/services/featuresBridge.js";
+import {
+  getFeatures,
+  getPageFeatures,
+  invalidateFeatures,
+  moduleOn,
+  PAGE_STALE_MS,
+  parseFeatures,
+  TTL_MS,
+} from "../src/services/featuresBridge.js";
 import { readDesk } from "../src/readers/desk.js";
 import { readLogTail } from "../src/readers/logs.js";
 
@@ -107,6 +115,39 @@ describe("the memo", () => {
     invalidateFeatures();
     await getFeatures(6);
     expect(calls).toHaveLength(2);
+  });
+});
+
+describe("the answer a page is drawn from", () => {
+  const off = { ...REPLY, features: { ...REPLY.features, backtest_results: false } };
+  const on = { ...REPLY, features: { ...REPLY.features, backtest_results: true } };
+  const results = (f: SuiteFeatures) => (f as SuiteFeaturesOk).features["backtest_results"];
+
+  it("serves the kept answer past its TTL and refreshes behind it, while a licence gate waits for the new one", async () => {
+    fakeBridge(() => on);
+    expect(results(await getPageFeatures(0))).toBe(true);
+    fakeBridge(() => off);
+    const page = getPageFeatures(TTL_MS);
+    const gate = getFeatures(TTL_MS);
+    expect(results(await page)).toBe(true);
+    expect(results(await gate)).toBe(false); // the gate never reads the old answer
+    expect(calls).toHaveLength(2); // one refresh between them
+    expect(results(await getPageFeatures(TTL_MS + 1))).toBe(false);
+  });
+
+  it("waits for a fresh one once the kept answer is too old, failed, or was dropped by a save", async () => {
+    fakeBridge(() => on);
+    await getPageFeatures(0);
+    fakeBridge(() => off);
+    expect(results(await getPageFeatures(TTL_MS + PAGE_STALE_MS))).toBe(false);
+    invalidateFeatures();
+    fakeBridge(() => on);
+    expect(results(await getPageFeatures(TTL_MS + PAGE_STALE_MS + 1))).toBe(true);
+    invalidateFeatures();
+    fakeBridge(() => ({ ok: false, code: "unavailable", error: "no python" }));
+    await getPageFeatures(0);
+    fakeBridge(() => on);
+    expect((await getPageFeatures(TTL_MS)).ok).toBe(true);
   });
 });
 

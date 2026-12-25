@@ -15,6 +15,7 @@ import type {
   StudyVerdict,
   StudyVersion,
 } from "@console/shared";
+import { AsyncMemo } from "./asyncMemo.js";
 import { spawnModuleCliAsync, type SpawnedJson } from "./moduleCli.js";
 import { obj as rec } from "../readers/db.js";
 
@@ -24,8 +25,10 @@ import { obj as rec } from "../readers/db.js";
  * and its queue rows. Every rule is the orchestrator's: the group, the summary word, which status
  * wins. This renames the reply, drops a result file's full path for its name, and decides nothing.
  *
- * Memoised ~30 s, as the queue is. The caller is NOT the gate: the route refuses before reaching
- * here unless the suite says `backtest: true` (the result files are licensed).
+ * Memoised 30 s, then served stale while it refreshes (`AsyncMemo`): the board reads every result file,
+ * ~10 s. The orchestrator takes a licensed result's figures out while the results gate is closed, so
+ * the caller says which way the gate stands and each way keeps its own answer: a board read while it
+ * was open is never served once it has closed.
  */
 
 const UNAVAILABLE = "studies board read unavailable — the orchestrator must be installed";
@@ -40,11 +43,11 @@ export function setStudiesCaller(fn?: () => Promise<SpawnedJson>): void {
 }
 
 export const TTL_MS = 30_000;
-let cached: { at: number; value: Promise<SpawnedJson> } | null = null;
+const memo = new AsyncMemo<SpawnedJson>();
 
 /** Drop the memoised response. Tests only. */
 export function resetStudiesCache(): void {
-  cached = null;
+  memo.clear();
 }
 
 function s(v: unknown): string | null {
@@ -251,7 +254,6 @@ export function shapeStudies(res: SpawnedJson): BridgedResult<StudiesBoard> {
   return { ok: true, data: { rows, unregistered }, error: null };
 }
 
-export async function readStudies(now = Date.now()): Promise<BridgedResult<StudiesBoard>> {
-  if (cached === null || now - cached.at >= TTL_MS) cached = { at: now, value: caller() };
-  return shapeStudies(await cached.value);
+export async function readStudies(resultsOn: boolean, now = Date.now()): Promise<BridgedResult<StudiesBoard>> {
+  return shapeStudies(await memo.get(resultsOn ? "open" : "closed", TTL_MS, now, caller));
 }

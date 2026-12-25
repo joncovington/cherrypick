@@ -104,7 +104,7 @@ export function MeicArmPage({
             <Section concept="stand" tag="positions" question="What did it enter on this session?">
               <MeicPositionsTable mode={mode} scope={scope} />
             </Section>
-            <AttemptsTab module="meic" mode={mode} date={day} scope={{ arm: name, symbol, era: resolvedEra }} />
+            <AttemptsTab module="meic" mode={mode} date={day} scope={{ arm: name, symbol, era: resolvedEra, ready }} />
           </>
         )}
       </div>

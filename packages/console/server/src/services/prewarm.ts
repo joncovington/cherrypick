@@ -33,7 +33,16 @@ export const PREWARM_URLS = [
   "/api/compare/scorecard",
   // Not a bridge: its first read after a restart counts every pmcc mark (see readers/pmcc.ts).
   "/api/pmcc",
+  // The Backtest page's boards. The gated two answer 404 while the results gate is closed.
+  "/api/backtest/studies",
+  "/api/backtest/library",
+  "/api/backtest/library/uncovered",
+  "/api/backtest/overview",
+  "/api/backtest/fullset",
 ] as const;
+
+/** Reads behind the licence gate: closed, they answer 404 by design, which is no failure to log. */
+const GATED: ReadonlySet<string> = new Set(["/api/backtest/overview", "/api/backtest/fullset"]);
 
 const FIRST_PASS_DELAY_MS = 10_000;
 export const INTERVAL_MS = 30 * 60_000;
@@ -43,7 +52,7 @@ export async function prewarmOnce(app: FastifyInstance, urls: readonly string[] 
   for (const url of urls) {
     try {
       const res = await app.inject({ method: "GET", url, headers: { host: "127.0.0.1" } });
-      if (res.statusCode >= 400) failed += 1;
+      if (res.statusCode >= 400 && !(res.statusCode === 404 && GATED.has(url))) failed += 1;
     } catch {
       failed += 1;
     }

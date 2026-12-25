@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { TradingMode } from "@console/shared";
 import { Card } from "../../components/DataTable";
 import { HelpSection, type CardHelpContent } from "../../components/CardHelp";
+import { CardWait } from "../../components/CardWait";
 import { Section } from "../../components/Section";
 import { SessionCalendar, calendarUntil } from "../../components/performance/SessionCalendar";
 import { getJson, useModulePerformance } from "../../lib/api";
@@ -151,7 +152,7 @@ function MeicSessionsCalendar({
     [nets, groups],
   );
   // Held until the marks land, so a holiday never reads unknown and then turns closed.
-  if (isLoading || netsLoading) return <span className="skeleton skeleton-text" style={{ width: "40%" }} />;
+  if (isLoading || netsLoading) return <CardWait height="24rem" width="40%" />;
   return (
     <>
       <SessionCalendar days={days} until={picked === undefined ? null : calendarUntil(picked)} onPick={onPick} />

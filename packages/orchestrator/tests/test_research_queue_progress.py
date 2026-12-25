@@ -80,6 +80,26 @@ def test_queue_list_reads_progress_files_and_shows_hand_started_runs(db, monkeyp
     assert out["by_hand"][0]["file"] == f"backtest-run-meic-{os.getpid()}"
 
 
+def test_only_a_queue_rows_progress_carries_its_symbol_counts(db, monkeypatch, capsys):
+    """Finished full-set runs hold thousands of them each, and no page shows a hand run's."""
+    from cherrypick import cli
+
+    rq.add("item19", "script", {}, step="study", path=db)
+    with rq.connect(db) as conn:
+        task_id = conn.execute("SELECT id FROM tasks").fetchone()[0]
+    for path in (rq.progress_file(task_id), None):
+        monkeypatch.delenv(progress.ENV, raising=False)  # a reporter leaves its file for its children
+        job = progress.Reporter("backtest-fetch", path=path, throttle_s=0)
+        job.phase("days", total=2)
+        job.advance("days", 1, key="SPX")
+    cli.cmd_queue_list({}, SimpleNamespace(study=None))
+    out = json.loads(capsys.readouterr().out)
+    assert out["tasks"][0]["progress"]["by_symbol"]["SPX"]["done"] == 1
+    assert [v["job"] for v in out["by_hand"]] == ["backtest-fetch"]
+    hand = out["by_hand"][0]
+    assert "by_symbol" not in hand and "by" not in hand["phases"][0] and hand["phases"][0]["done"] == 1
+
+
 def test_queue_list_says_a_row_waits_for_the_running_one_that_writes_its_output(db, monkeypatch, capsys):
     from cherrypick import cli
 

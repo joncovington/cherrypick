@@ -312,9 +312,29 @@ describe("weeklyput's models", () => {
       cycle({ expiration: "2026-11-06", cycleNetBp: 5 }),
       cycle({ expiration: "2026-11-20", finished: false, cycleNetBp: null }),
     ]);
-    expect(pts).toEqual([
-      { x: "2026-11-06", y: 5 },
-      { x: "2026-11-13", y: 2 },
+    expect(pts.map((l) => l.points)).toEqual([
+      [
+        { x: "2026-11-06", y: 5 },
+        { x: "2026-11-13", y: 2 },
+      ],
+    ]);
+  });
+
+  it("gives each arm its own line, so no line holds two points on one expiry", () => {
+    const lines = cumulativeBp([
+      cycle({ arm: "spread-long3", expiration: "2026-12-11", cycleNetBp: 7 }),
+      cycle({ arm: "unhedged", expiration: "2026-12-11", cycleNetBp: 20 }),
+      cycle({ arm: "unhedged", expiration: "2026-12-04", cycleNetBp: 10 }),
+    ]);
+    expect(lines).toEqual([
+      {
+        arm: "unhedged",
+        points: [
+          { x: "2026-12-04", y: 10 },
+          { x: "2026-12-11", y: 30 },
+        ],
+      },
+      { arm: "spread-long3", points: [{ x: "2026-12-11", y: 7 }] },
     ]);
   });
 

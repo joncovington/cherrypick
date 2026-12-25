@@ -4,6 +4,19 @@ import { AsyncMemo, STALE_MS } from "../src/services/asyncMemo.js";
 /** The bridges' shared memo: a value per key for its TTL, and one load per key at a time. */
 
 describe("AsyncMemo", () => {
+  it("never stores a load that was in flight when the memo was cleared", async () => {
+    const memo = new AsyncMemo<string>();
+    let release!: (v: string) => void;
+    const old = memo.get("k", 1_000, 0, () => new Promise<string>((res) => (release = res)));
+    await new Promise((res) => setTimeout(res, 0));
+    memo.clear();
+    const fresh = memo.get("k", 1_000, 1, () => "after the write");
+    release("before the write");
+    expect(await old).toBe("before the write"); // whoever waited still gets an answer
+    expect(await fresh).toBe("after the write");
+    expect(await memo.get("k", 1_000, 2, () => "unread")).toBe("after the write");
+  });
+
   it("runs one load for concurrent requests of a key, and serves the rest from memory", async () => {
     const memo = new AsyncMemo<number>();
     let loads = 0;

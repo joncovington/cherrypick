@@ -167,7 +167,7 @@ export function registerBacktestRoutes(app: FastifyInstance, config?: ConsoleCon
   // The studies board (orchestrator `hypotheses-board`). Open: the register's rows and verdict words
   // are already public, and while the results gate is closed the board itself takes a licensed
   // result's figures out (`hypotheses.withhold_licensed`). A study's report stays gated.
-  app.get("/api/backtest/studies", async (): Promise<BridgedResult<StudiesBoard>> => readStudies());
+  app.get("/api/backtest/studies", async (): Promise<BridgedResult<StudiesBoard>> => readStudies(backtestResultsOn(await getFeatures())));
 
   // The studies active since a date, with their verdict counts (orchestrator `study-report --since`):
   // the studies tab's This week. Open, as the board is: register words and verdict counts, no figures.

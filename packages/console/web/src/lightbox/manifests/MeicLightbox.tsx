@@ -218,7 +218,7 @@ export function MeicLightbox({ slide }: { slide: string }) {
   // The attempts cards take the arm/symbol/era scope too, so the header's dropdowns narrow this page
   // the way they already narrow the session, forest, history and calibration slides. The shared
   // attempts transport spells the arm `arm` (MEIC's own scope calls it `profile`).
-  const attemptsScope = { arm: profile, symbol, era: resolvedEra };
+  const attemptsScope = { arm: profile, symbol, era: resolvedEra, ready: eraKnown };
   const reasons = (a?.exitReasons ?? []).map((r) => r.reason);
   // The daily summaries are the newest 20 the reader returns; a sort ranks those 20, and the
   // card's title says so.
@@ -368,7 +368,7 @@ export function MeicLightbox({ slide }: { slide: string }) {
       render: () => (
         <>
           <PerformanceSlide module="meic" mode={mode} arm={profile} armCards={false} setApart={meicSetApartGroup} />
-          <MeicPerformanceTab mode={mode} symbol={symbol} profile={profile} era={resolvedEra} />
+          <MeicPerformanceTab mode={mode} symbol={symbol} profile={profile} era={resolvedEra} ready={eraKnown} />
         </>
       ),
     },

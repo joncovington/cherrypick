@@ -62,4 +62,21 @@ describe("the sessions tab's deep read waits for the page's era (#1739)", () => 
     render(<MeicLightbox slide="sessions" />, c);
     expect(deepAsks().map((o) => [o.enabled, o.queryKey[4]])).toEqual([[true, "e1"]]);
   });
+
+  it("holds the performance and attempts tabs' reads the same way, drawing their skeletons meanwhile", () => {
+    const reads = { performance: ["meic-performance"], attempts: ["attempts", "occupancy"] };
+    const known = new QueryClient();
+    known.setQueryData(["meic-scope", "paper", null], { symbols: [], arms: [], eras: [{ era: "e1", trades: 3 }], currentEra: "e1" });
+    for (const [slide, keys] of Object.entries(reads)) {
+      const enabled = () => asked.filter((o) => keys.includes(String(o.queryKey[0]))).map((o) => o.enabled);
+      asked.length = 0;
+      const out = render(<MeicLightbox slide={slide} />);
+      expect(new Set(enabled()), slide).toEqual(new Set([false]));
+      expect(out).toContain("skeleton");
+      expect(out).not.toContain("nothing recorded for this day");
+      asked.length = 0;
+      render(<MeicLightbox slide={slide} />, known);
+      expect(new Set(enabled()), slide).toEqual(new Set([true]));
+    }
+  });
 });

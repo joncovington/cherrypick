@@ -3,7 +3,7 @@ import { ARM_NAME, MECHANISM_MAX } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { callConfigCli, statusForCode, type BridgeOk, type BridgeRequest, type BridgeResult } from "../services/configBridge.js";
 import { readLockStatus } from "../services/liveLock.js";
-import { backtestResultsOn, getFeatures, invalidateFeatures } from "../services/featuresBridge.js";
+import { backtestResultsOn, getFeatures, getPageFeatures, invalidateFeatures } from "../services/featuresBridge.js";
 import { invalidateAutomationsBuilder } from "../services/automationsBuilderBridge.js";
 import { invalidateAutomationReadiness } from "../readers/automationReadiness.js";
 import { invalidateAutomationGroups } from "../services/automationsGroupsBridge.js";
@@ -145,7 +145,7 @@ export function registerConfigRoutes(app: FastifyInstance, config: ConsoleConfig
    * header, the Overview and the turned-off card read. Always 200: a failed bridge is `{ok: false,
    * error}` in the body, and the browser shows everything beside a warning chip (fail open).
    */
-  app.get("/api/features", async () => getFeatures());
+  app.get("/api/features", async () => getPageFeatures());
 
   /** The lock hero's read: file-only, cheap enough to poll every few seconds. */
   app.get("/api/config/lock", async () => readLockStatus(config));
