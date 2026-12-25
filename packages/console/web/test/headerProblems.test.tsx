@@ -57,6 +57,13 @@ describe("listProblems", () => {
     ]);
   });
 
+  it("puts a critical watchdog among the errors", () => {
+    expect(listProblems({ ...WELL, watchdog: { overall: "CRITICAL", ageSeconds: 60 }, readOnlyCredential: true })[0]).toMatchObject({
+      key: "watchdog",
+      tone: "error",
+    });
+  });
+
   it("counts a red morning as an error and a stale alert daemon as a warning", () => {
     expect(listProblems({ ...WELL, morning: phase("red") })[0]?.tone).toBe("error");
     expect(listProblems({ ...WELL, alertDaemon: daemon("stale") })).toMatchObject([{ tone: "warn", text: "alert daemon stale, 10m ago" }]);

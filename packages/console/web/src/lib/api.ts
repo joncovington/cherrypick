@@ -267,7 +267,7 @@ export function useOverview() {
   });
 }
 
-/** The suite matrix (liveness, exposure, entries, evidence clock, EOD) the shell's liveness chips
+/** The suite matrix (liveness, exposure, entries, evidence clock, EOD) the top bar's problem list
  *  read -- same cadence as the per-module dashboards, since it composes their own readers. */
 export function useDesk() {
   return useQuery<DeskPayload>({

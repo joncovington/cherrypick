@@ -9,7 +9,7 @@ panel, `/gexpanel` (one tab, `/gexpanel/panel`), is experimental. None of them c
 ### What you see
 
 - **Chart** (`/charts/chart`) is one chart for any symbol. At the top, a symbol box takes any name, and
-  buttons pick a live symbol (SPX, SPY, NDX, QQQ and the futures in the ticker strip, such as `/ES` and
+  buttons pick a live symbol (SPX, SPY, NDX, QQQ and the five futures at the left of the status bar, such as `/ES` and
   `/NQ`) and the timeframe (`1m`, `5m`, `15m` or `1d`). It opens on `/ES` at `5m`. A symbol the live feed
   does not carry, such as a stock, opens on `1d`. A timeframe that cannot draw the symbol is greyed out,
   and hovering over it says why.

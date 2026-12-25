@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { AlertDaemonHealth, DeskLiveness, MorningPhase, WatchdogSnapshot } from "@console/shared";
 import { useAlertDaemon, useDesk, useMorningReport, useOverview, useStatus, useUniverseAge } from "../../lib/api";
 import { ageLabel } from "../../lib/format";
@@ -123,10 +123,12 @@ export function listProblems(p: ProblemInput): Problem[] {
     });
   }
   if (p.watchdog?.overall && p.watchdog.overall !== "OK") {
+    // The System page's own split: these two are its red findings.
+    const bad = p.watchdog.overall === "CRITICAL" || p.watchdog.overall === "ERROR";
     const min = p.watchdog.ageSeconds !== null ? String(Math.round(p.watchdog.ageSeconds / 60)) : null;
     all.push({
       key: "watchdog",
-      tone: "warn",
+      tone: bad ? "error" : "warn",
       text: `watchdog ${p.watchdog.overall}${min !== null ? `, ${min}m` : ""}`,
       detail: min !== null ? `the watchdog last ran ${min} min ago` : null,
     });
@@ -146,7 +148,7 @@ export const SHOWN = { wide: 3, tablet: 2, phone: 1 } as const;
 function ProblemText({ p }: { p: Problem }) {
   return (
     <>
-      {p.text}
+      <span className="header-problem-text">{p.text}</span>
       {p.tone === "error" && " ⚠"}
     </>
   );
@@ -169,13 +171,19 @@ export function ProblemList({ problems, initiallyOpen = false }: { problems: Pro
   const [open, setOpen] = useState(initiallyOpen);
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
-  usePopover(box, open, () => setOpen(false), { returnTo: button });
-  if (problems.length === 0) return null;
   const n = problems.length;
+  // Closed the moment nothing is left to fold, so the list neither holds the keyboard shortcuts after it is
+  // gone nor opens by itself when a problem comes back.
+  const folds = n > SHOWN.phone;
+  usePopover(box, open && folds, () => setOpen(false), { returnTo: button });
+  useEffect(() => {
+    if (!folds) setOpen(false);
+  }, [folds]);
+  if (n === 0) return null;
   // One count for each width's own remainder; the stylesheet shows the one that applies.
   const counts = (Object.keys(SHOWN) as (keyof typeof SHOWN)[]).filter((w) => n > SHOWN[w]);
   return (
-    <div className="header-problems" role="status" ref={box}>
+    <div className="header-problems" role="group" aria-label="problems" ref={box}>
       {problems.slice(0, SHOWN.wide).map((p) => (
         <ProblemItem key={p.key} p={p} title={p.detail ?? undefined} />
       ))}
@@ -195,7 +203,14 @@ export function ProblemList({ problems, initiallyOpen = false }: { problems: Pro
         </button>
       )}
       {open && counts.length > 0 && (
-        <div className="header-problems-list" role="group" aria-label="needs a look">
+        <div
+          className="header-problems-list"
+          role="group"
+          aria-label="needs a look"
+          onClick={(e) => {
+            if (e.target instanceof Element && e.target.closest("a") !== null) setOpen(false);
+          }}
+        >
           <strong>Needs a look</strong>
           <ul>
             {problems.map((p) => (

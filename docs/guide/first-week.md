@@ -129,7 +129,7 @@ You do not need to do anything else. Do not judge an arm on one day.
 
 - **`watchdog` is not OK for more than about 20 minutes,** or its age keeps growing. Something has
   stopped, and the supervisor is the first thing to check.
-- **The streamer chip is red during market hours,** or its warning repeats tick after tick. One stale
+- **A red `streamer` reading is in the top bar during market hours,** or its warning repeats tick after tick. One stale
   warning is cleared by the automatic restart; repeated ones mean the feed or the broker login is broken.
 - **A module's loop "did not tick"** on the review, on a day it should have.
 - **A critical notification,** such as `supervisor.down`, an earnings entry that did not run by 16:20,

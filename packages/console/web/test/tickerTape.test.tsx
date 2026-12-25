@@ -83,6 +83,8 @@ describe("TickerTape", () => {
     expect(render()).toContain("no streamed symbols yet");
     tape = { speedPxPerSecond: 65, groups: [], degraded: { reason: "locked" } };
     expect(render()).toContain("ticker tape unavailable");
+    // /GC and /ZB have left the fixed futures on a narrow bar whether or not there is a tape to join.
+    expect(render()).toContain("symbol=/GC");
   });
 });
 

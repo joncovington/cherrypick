@@ -56,7 +56,7 @@ These are the readings it can show. They only report; none of them does anything
 | `morning RED` or `YELLOW` | The morning report's phase, with how many of its measured gates were met. Red counts as an error, yellow as a warning. |
 | `read-only credential` | Amber. The saved broker credential cannot place orders, so the broker dry-run check is off. Nothing else is affected. |
 | `module switches unknown` | Amber. The console could not read which modules are on, so it shows every page, including any that are off. |
-| `watchdog WARN` | Amber. The watchdog's verdict is something other than OK, with the minutes since it last ran. |
+| `watchdog WARN` | The watchdog's verdict is something other than OK, with the minutes since it last ran. Amber, or red for `CRITICAL` or `ERROR`. |
 | `universe not rebuilt` | Amber. The stock universe's nightly build, or its watchlist sync, missed a night. |
 | `alert daemon stale` or `down` | Amber. Flies' fills are noticed later, by the loop's own poll. Nothing is lost. |
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FocusEvent, type PointerEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { FuturesTickerEntry, TapeEntry, TapeGroup } from "@console/shared";
 import { useFuturesTicker, useTape } from "../../lib/api";
@@ -28,6 +28,9 @@ export function playbackRate(lapWidth: number, pxPerSecond: number): number {
   return lapWidth > 0 ? (BASE_LAP_S * pxPerSecond) / lapWidth : 1;
 }
 
+/** The stylesheet's fade at each end of the tape. */
+const EDGE_FADE_PX = 24;
+
 /** Fixed on the left of a wide bar only (`FuturesTicker`'s fourth and fifth). */
 const NARROW_ONLY = new Set(["GC", "ZB"]);
 
@@ -51,7 +54,21 @@ function detailLines(e: TapeEntry): string[] {
   ].filter((s) => s !== null);
 }
 
-type Show = (el: HTMLElement | null, lines: string[]) => void;
+/** Shows an element's detail, or hides it; `reveal` first moves the tape so the element is in view. */
+type Show = (el: HTMLElement | null, lines: string[], reveal?: boolean) => void;
+
+/**
+ * Move the tape so a focused item is in view. An item that has gone past the left edge is out of reach of
+ * the browser's own scroll to focus, and focus stops the tape where it is.
+ */
+function revealItem(run: HTMLElement | null, el: HTMLElement): void {
+  const lap = run?.firstElementChild;
+  const moving = run?.getAnimations()[0];
+  if (!run || !lap || moving === undefined) return;
+  const into = el.getBoundingClientRect().left - run.getBoundingClientRect().left - EDGE_FADE_PX;
+  moving.currentTime = (Math.max(0, into) / lap.getBoundingClientRect().width) * BASE_LAP_S * 1000;
+  if (run.parentElement) run.parentElement.scrollLeft = 0;
+}
 
 /** One symbol: a link to its chart where there is one, and its detail on hover or keyboard focus. */
 function Item({
@@ -91,10 +108,12 @@ function Item({
   );
   const on = {
     className: cls,
-    onMouseEnter: (ev: { currentTarget: HTMLElement }) => show(ev.currentTarget, lines),
-    onMouseLeave: () => show(null, []),
-    onFocus: (ev: { currentTarget: HTMLElement }) => show(ev.currentTarget, lines),
+    // A mouse or the keyboard only: a tap also enters and focuses, and nothing would take the card away.
+    onPointerEnter: (ev: PointerEvent<HTMLElement>) => ev.pointerType === "mouse" && show(ev.currentTarget, lines),
+    onPointerLeave: () => show(null, []),
+    onFocus: (ev: FocusEvent<HTMLElement>) => ev.currentTarget.matches(":focus-visible") && show(ev.currentTarget, lines, true),
     onBlur: () => show(null, []),
+    onClick: () => show(null, []),
   };
   return href === null ? (
     <span {...on}>{body}</span>
@@ -185,21 +204,25 @@ export function TickerTape() {
     return () => watch.disconnect();
   }, [speed, hasTape, still]);
 
-  if (data === undefined) return <div className="tape" />;
-  if (!hasTape) {
-    return (
-      <div className="tape tape-empty" title={data.degraded?.reason}>
-        {data.degraded !== undefined ? "ticker tape unavailable" : "no streamed symbols yet"}
-      </div>
-    );
-  }
-
-  const show: Show = (el, lines) => {
+  const show: Show = (el, lines, reveal = false) => {
     if (el === null) return setTip(null);
+    if (reveal) revealItem(run.current, el);
     const r = el.getBoundingClientRect();
     setTip({ left: Math.max(8, Math.min(r.left, window.innerWidth - 268)), bottom: window.innerHeight - r.top + 8, lines });
   };
   const quoted = (contracts?.entries ?? []).filter((e) => NARROW_ONLY.has(e.product));
+  if (!hasTape) {
+    return (
+      <div className="tape tape-empty" title={data?.degraded?.reason}>
+        {/* A narrow bar has hidden these two from the fixed futures, tape or no tape. */}
+        {quoted.map((e) => (
+          <QuotedItem key={e.product} entry={e} copy={false} show={() => undefined} />
+        ))}
+        {data !== undefined && <span>{data.degraded !== undefined ? "ticker tape unavailable" : "no streamed symbols yet"}</span>}
+      </div>
+    );
+  }
+
   return (
     <div className={paused ? "tape-box is-paused" : "tape-box"}>
       <div

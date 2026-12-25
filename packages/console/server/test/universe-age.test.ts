@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { judgeUniverseAge } from "../src/readers/universeAge.js";
 
 /**
- * The universe age chip shows only when something is wrong. The reference for "a night was missed" is
+ * The universe age warning shows only when something is wrong. The reference for "a night was missed" is
  * the liquidity verdict's day: it runs at 18:57 ET, after the universe build (18:00) and the watchlist
  * sync (18:30), and only on trading days, so the console needs no trading calendar of its own.
  */

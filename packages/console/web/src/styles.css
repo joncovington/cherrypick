@@ -362,7 +362,7 @@ a:where(:hover) {
   white-space: nowrap;
 }
 
-/* A chip rendered as a link (e.g. LivenessChips' per-module rows) keeps its chip look rather than
+/* A chip rendered as a link (`ModuleChipLink`) keeps its chip look rather than
    the browser's visited-purple/underline default -- the tone class (chip-ok/chip-missing) still
    carries the state; the link only adds the click target. */
 a.chip,
@@ -525,8 +525,15 @@ a.chip:hover {
   display: inline-flex;
   align-items: center;
   gap: var(--sp-6);
+  min-width: 0;
   white-space: nowrap;
   text-decoration: none;
+}
+/* A long reading is cut short before it reaches the controls: the hover and the list hold all of it. */
+.header-problem-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .header-problem::before {
   content: "";
@@ -667,6 +674,8 @@ a.futures-chip:hover {
   mask-image: linear-gradient(90deg, transparent, var(--canvas) 24px, var(--canvas) calc(100% - 24px), transparent);
 }
 .tape-empty {
+  display: flex;
+  align-items: center;
   mask-image: none;
   font-family: var(--text-face);
 }
@@ -762,7 +771,7 @@ a.futures-chip:hover {
   }
   .tape {
     overflow-x: auto;
-    scrollbar-width: none;
+    scrollbar-width: thin;
   }
 }
 /* Under 1320px the fixed futures drop the percent, and the price takes its color beside the arrow. */
