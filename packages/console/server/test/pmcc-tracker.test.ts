@@ -106,7 +106,8 @@ const cliWorks =
   fs.existsSync(LEDGER) &&
   spawnSync("python", ["-m", "cherrypick.pmcc.cli", "--db", LEDGER, "tracker-index"], { encoding: "utf-8", timeout: 60_000 }).status === 0;
 
-describe.skipIf(!cliWorks)("the module's tracker against the real ledger", () => {
+// One python per position, so under the suite's parallel load this gets more than vitest's 5 s default.
+describe.skipIf(!cliWorks)("the module's tracker against the real ledger", { timeout: 60_000 }, () => {
   it("states every closed position's net exactly as the ledger does", async () => {
     const db = new Database(LEDGER, { readonly: true });
     const closed = db
@@ -117,8 +118,9 @@ describe.skipIf(!cliWorks)("the module's tracker against the real ledger", () =>
       .all();
     db.close();
     expect(closed.length).toBeGreaterThan(0);
-    for (const row of closed) {
-      const out = await readPmccTracker(LEDGER, row.position_id);
+    const trackers = await Promise.all(closed.map((row) => readPmccTracker(LEDGER, row.position_id)));
+    for (const [i, row] of closed.entries()) {
+      const out = trackers[i]!;
       expect(out.ok, out.error ?? "").toBe(true);
       const t = out.data!;
       // The header is the ledger's own result; the last weekly row is the header.
