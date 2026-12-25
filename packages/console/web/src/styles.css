@@ -169,7 +169,7 @@
   outline-offset: 2px;
 }
 
-:is(.study-tab, .bt-row, .vr-row, .al-row, .al-fold, .th-sort, .row-open, .ga-over-row, .sc-c, .er-slot, .tape-item, .b-sec > summary):focus-visible {
+:is(.study-tab, .bt-row, .vr-row, .al-row, .al-fold, .th-sort, .row-open, .ga-over-row, .sc-c, .er-slot, .tape-item, .tape-pause, .b-sec > summary):focus-visible {
   outline-offset: -2px;
 }
 
