@@ -357,7 +357,7 @@ def suite_module_switch(module: str) -> bool | None:
     """``modules.<module>.enabled`` as the suite config states it, or None when the config cannot be
     read (missing, unparseable, caught mid-write) or does not name the module. Unlike
     ``suite_module_enabled`` it keeps "switched off" apart from "could not tell", for a caller that
-    must act only on a person's switch (the ladder's standing arm)."""
+    must act only on a person's switch (a standing arm)."""
     try:
         with open(_home.config_path(), encoding="utf-8") as f:
             cfg = json.load(f)

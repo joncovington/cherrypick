@@ -158,7 +158,8 @@ says:** each order goes to the broker's dry run and the answer into the journal.
 - **The arm** needs a literal `YES`. It lasts one day and ends at `disarm_at`, unless
   `live.arm_persists` is true when it is given: then it stands every trading day, with no entries from
   `disarm_at` to the next session, until `--disarm`. A standing arm also ends when the live switch, its
-  attestation or `modules.earnings.enabled` goes off, when `arm_persists` goes back to false (at the
+  attestation or `modules.earnings.enabled` is off at a tick (switch it back on before the next
+  session's first tick and the arm still stands; use `--disarm` to end it at once), when `arm_persists` goes back to false (at the
   next day's first tick), and when `live.dry_run` goes false, because the `YES` was given for a dry run.
   A bad limit or the halt flag stops entries and leaves it standing. `--status` shows `arm_persists`,
   `standing`, `standing_reason` and `armed_since`. `--arm` refuses while the

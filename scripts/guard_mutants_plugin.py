@@ -1010,6 +1010,18 @@ MUTANTS: tuple[Mutant, ...] = (
         replacement="no_blockers",
     ),
     Mutant(
+        id="earnings-standing-read-failure-keeps-arm",
+        breaks="a bad limit or a suite config caught mid-write ends a standing earnings arm",
+        package="earnings",
+        tests=(
+            "tests/test_live_tick.py::"
+            "test_a_bad_limit_or_an_unreadable_suite_config_does_not_end_a_standing_arm",
+        ),
+        module="cherrypick.earnings.live_gates",
+        attr="switched_off",
+        replacement="every_blocker_a_switch",
+    ),
+    Mutant(
         id="earnings-live-arm-refuses-halted",
         breaks="live earnings arms under the halt flag",
         package="earnings",

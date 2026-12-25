@@ -1069,7 +1069,7 @@ MANAGES_WHILE_DISARMED = frozenset({"earnings", "meic"})
 MANAGE_WINDOW_START = "09:30"
 
 
-# Live loops whose arm may stand across days (ladder and earnings, `live.arm_persists`): a record the module's arm
+# Live loops whose arm may stand across days (`live.arm_persists`): a record the module's arm
 # command stamped `persists` enables the job every trading day from STANDING_WINDOW_START to the disarm
 # cutoff until a person disarms. The module decides whether its record stands (its own config, which
 # the orchestrator never reads); a stamp on any other module's record is ignored.

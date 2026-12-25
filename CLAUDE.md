@@ -24,9 +24,9 @@ Packages: `packages/orchestrator`, `packages/meic`, `packages/earnings`, `packag
   own guarded `live.arm_persists` is true.
 - **orchestrator** drives modules by subprocess, never by import. It places no order and never flips
   a live gate. It runs a live loop only while that day's human-written arm record is valid, or
-  ladder's or earnings' standing arm record (MEIC's and earnings' also run unarmed, to manage their books; only
-  entries need the arm). Its live-config actions are
-  onboarding/account selection and choosing which arm MEIC's live loop runs; neither arms anything.
+  ladder's or earnings' standing arm record (MEIC's and earnings' also run unarmed, to manage their
+  books; only entries need the arm). Its live-config actions are onboarding/account
+  selection and choosing which arm MEIC's live loop runs; neither arms anything.
 - **streamer** is the only writer of the stream cache. Modules declare symbols in
   `state/stream_requests/`.
 - **console** holds no path that touches an order. Its writes are paper-only config edits through

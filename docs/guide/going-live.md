@@ -7,7 +7,8 @@ all before you arm anything.
 Only MEIC has a live loop that ships on. Flies and bwb have live code too, but both are retired and
 switched off, and their live loops refuse to arm while the module is off. The ladder has a live path
 too; it ships in dry-run and off, and its arm can stand every trading day until you disarm it when the
-guarded `live.arm_persists` is true. Every other module is paper-only or read-only. The rest of this
+guarded `live.arm_persists` is true. Earnings has a live path that ships off and sends no order yet; its
+arm can stand the same way. Every other module is paper-only or read-only. The rest of this
 page is about MEIC.
 
 ## What live means here

@@ -245,7 +245,7 @@ are conservative by design:
   tmp-then-`os.replace`).
 - **Guarded fields are read-only, in both directions.** `enable_live_trading` (meic),
   flies' and bwb's `live.enabled` and `live.gate0_confirmed` (a human attestation string), bwb's
-  `live.arm`, floor, caps and breakers, the ladder's `live.enabled`, `live.gate0_confirmed`, `live.dry_run` and `live.arm_persists`, MEIC's `live.symbol`, `live.gate0_confirmed`, `live.arm`, caps
+  `live.arm`, floor, caps and breakers, the ladder's `live.enabled`, `live.gate0_confirmed`, `live.dry_run` and `live.arm_persists`, earnings' whole `live` block, MEIC's `live.symbol`, `live.gate0_confirmed`, `live.arm`, caps
   and breakers, and every live loss/deploy-limit field cannot be changed from this surface — arming or
   de-risking live trading stays on its existing deliberate path (`/live-meic-start`,
   `/live-flies-start`, `/live-bwb-start`, `/live-ladder-start`, hand-editing the live gates with the plan doc open). The UI shows each locked field with a pointer to where it's actually changed; a direct API
