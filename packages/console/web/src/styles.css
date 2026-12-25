@@ -169,7 +169,7 @@
   outline-offset: 2px;
 }
 
-:is(.study-tab, .bt-row, .vr-row, .al-row, .al-fold, .th-sort, .row-open, .ga-over-row, .sc-c, .er-slot, .b-sec > summary):focus-visible {
+:is(.study-tab, .bt-row, .vr-row, .al-row, .al-fold, .th-sort, .row-open, .ga-over-row, .sc-c, .er-slot, .tape-item, .b-sec > summary):focus-visible {
   outline-offset: -2px;
 }
 
@@ -718,9 +718,6 @@ a.futures-chip:hover {
 .tape-item:hover,
 .tape-item:focus-visible {
   background: var(--surface-hover);
-}
-.tape-item:focus-visible {
-  outline-offset: -2px;
 }
 .tape-group {
   flex: none;
