@@ -26,6 +26,7 @@ import { ReportTab } from "./StudyReport";
 import { StudyTradeReportTab } from "./StudyTradeReport";
 import { WeekSummary, mondayOf, useStudyDigest } from "./StudyWeek";
 import { BtRows, type BtRow } from "./BtRows";
+import { Beam } from "../../components/Beam";
 import { useListView } from "../../components/ViewSwitch";
 import { WarnChip } from "../../components/WarnChip";
 import { TaskDetail, ago, etMs, etNowMs, queuePollMs, resultLine, stamp } from "./QueueTab";
@@ -496,6 +497,7 @@ export function StudyTile({
       aria-label={`Open ${row.study}: ${row.title}`}
       onClick={onOpen}
     >
+      {m.kind === "running" && m.running ? <Beam /> : null}
       <span className="study-tile-top">
         {m.kind === "verdict" ? (
           <span className={`study-tile-word${m.tone ? ` tone-${m.tone}` : ""}`}>{m.word}</span>

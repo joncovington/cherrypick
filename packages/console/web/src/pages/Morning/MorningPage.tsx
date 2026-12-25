@@ -24,6 +24,7 @@ import { Card, SortTh, sortRows, useSort } from "../../components/DataTable";
 import { HelpSection, type CardHelpContent } from "../../components/CardHelp";
 import { FilterGroup } from "../../components/FilterSort";
 import { Section } from "../../components/Section";
+import { TabStrip } from "../../components/TabStrip";
 import { useFilterPanel } from "../useFilterPanel";
 import { CardLightbox, LightboxFrame, useOpenParam } from "../Backtest/CardLightbox";
 import { MorningBrief, type BriefDetail } from "./MorningBrief";
@@ -1297,7 +1298,7 @@ export function MorningPage({ tabs }: { tabs?: ReactNode } = {}) {
 
       {current && (
         <>
-          <div className="study-tabs mb-tabs" role="tablist" aria-label="Morning report sections">
+          <TabStrip className="mb-tabs" label="Morning report sections">
             {views.map((v) => (
               <button
                 key={v.id}
@@ -1310,7 +1311,7 @@ export function MorningPage({ tabs }: { tabs?: ReactNode } = {}) {
                 {v.label}
               </button>
             ))}
-          </div>
+          </TabStrip>
 
           <div className="pf-layout" role="tabpanel" aria-label={views.find((v) => v.id === view)?.label}>
             {view === "brief" && <MorningBrief pack={current} onOpen={(d) => detail.show(d)} onView={pick} />}

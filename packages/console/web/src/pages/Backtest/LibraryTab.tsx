@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import type { BuilderSchema, LibraryBoard, LibraryResult, LibraryRow } from "@console/shared";
 import { Card } from "../../components/DataTable";
+import { TabStrip } from "../../components/TabStrip";
 import { WarnChip } from "../../components/WarnChip";
 import { toneOf } from "../../lib/attribution";
 import { fmtCash } from "../../lib/format";
@@ -637,7 +638,7 @@ export function LibraryBody({
         {counts.worth} worth a look, {counts.declared} declared, {counts.out} screened out. {hand.length} hand-built.
         {board.withheld > 0 ? <span className="muted"> {board.withheld} more withheld while licensed results are.</span> : null}
       </p>
-      <div className="study-tabs" role="tablist">
+      <TabStrip>
         {TABS.map((t) => (
           <button
             key={t.id}
@@ -668,7 +669,7 @@ export function LibraryBody({
         >
           Not covered {uncovered.data?.candidates.length ?? ""}
         </button>
-      </div>
+      </TabStrip>
       {tab === UNCOVERED ? (
         uncovered.data !== undefined ? (
           <UncoveredList board={uncovered.data} />
