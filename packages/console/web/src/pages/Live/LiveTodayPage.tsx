@@ -151,14 +151,14 @@ export interface OpenAtMark {
 }
 
 /**
- * What is open now, at each loop's own mark (2026-11-07): a loop holding something, or with a mark,
+ * What is open now, at each loop's own mark (2026-11-07): a loop holding something
  * is listed with its figure and the mark's basis; the hand trades are listed while a leg is held.
  * These are the parts of the suite's unrealised total (`suite.unrealised`, every loop net of fees to
  * date); the hand trades are listed beside it, never in it. Empty when nothing is open anywhere.
  */
 export function openAtMark(d: LiveTodayPayload): OpenAtMark[] {
   const out: OpenAtMark[] = d.loops
-    .filter((l) => !l.retired && l.ledger === "ok" && (l.open > 0 || (l.mark?.value ?? null) !== null))
+    .filter((l) => !l.retired && l.ledger === "ok" && l.open > 0)
     .map((l) => ({
       key: l.loop,
       label: l.loop,
@@ -558,8 +558,8 @@ const LOOP_HELP: CardHelpContent = {
       </HelpSection>
       <HelpSection title="Orders and detail">
         <p>
-          Opens the loop&apos;s orders today, one chain per position, and every field the card leaves out: the gate, the counts and the
-          net&apos;s parts.
+          Opens the loop&apos;s orders today, one chain per position, and every field, with the ones the card leaves out, such as the gate
+          and the entries.
         </p>
       </HelpSection>
       <GuideLink to="/help/live#today" />
@@ -710,6 +710,8 @@ function SuiteSums({ d }: { d: LiveTodayPayload }) {
   const hand = open.find((i) => i.key === "hand");
   const total = s.unrealised;
   const cost = (v: number | null) => (v === null ? "n/r" : fmtCash(-v));
+  // A loop that could not be read may hold something, so only a known total of nothing is "nothing open".
+  const nothing = items.length === 0 && total.value !== null;
   const note = items.length === 0 ? null : overnightNote(total);
   return (
     <dl className="lt-sums">
@@ -727,8 +729,8 @@ function SuiteSums({ d }: { d: LiveTodayPayload }) {
       </div>
       <div className="lt-sums-open">
         <dt>Open at mark</dt>
-        <dd className={dayTone(items.length === 0 ? null : total.value)} title={items.length === 0 ? undefined : unrealisedTitle(total)}>
-          {items.length === 0 ? "nothing open" : total.value === null ? "n/r" : fmtCash(total.value)}
+        <dd className={dayTone(total.value)} title={nothing ? undefined : unrealisedTitle(total)}>
+          {nothing ? "nothing open" : total.value === null ? "n/r" : fmtCash(total.value)}
         </dd>
       </div>
       {items.map((i) => (

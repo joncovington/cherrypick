@@ -270,6 +270,7 @@ describe("LiveTodayView", () => {
         loops: [flies, loop("meic"), loop("bwb", { ledger: "failed", ledgerError: "boom", today: null })],
         suite: {
           loops: 3,
+          unrealised: { value: 0, at: null, summed: [], overnight: [], unmarked: [] },
           armed: [],
           net: null,
           gross: null,
@@ -309,6 +310,7 @@ describe("LiveTodayView", () => {
         loops: [loop("flies"), meic],
         suite: {
           loops: 2,
+          unrealised: { value: 0, at: null, summed: [], overnight: [], unmarked: [] },
           armed: [],
           net: null,
           gross: 2,
@@ -363,6 +365,20 @@ describe("LiveTodayView", () => {
     expect(at("live", 22)).toBe("checked 22s ago");
     expect(at("idle", 2760)).toBe("idle, 46m ago");
     expect(at("no-data", null)).toBe("no iterations");
+  });
+
+  it("says nothing is open only when it knows: an unread ledger is n/r, and a mark left on a flat loop is no part", () => {
+    const base = payload();
+    const unread = payload({
+      suite: {
+        ...base.suite,
+        unrealised: { ...base.suite.unrealised, value: null, unmarked: [{ loop: "meic", reason: "the live ledger could not be read" }] },
+      },
+    });
+    expect(render(base)).toContain("nothing open");
+    expect(render(unread)).not.toContain("nothing open");
+    const flat = loop("meic", { open: 0, mark: { value: 12, at: null, basis: "" } });
+    expect(openAtMark(payload({ loops: [flat] }))).toEqual([]);
   });
 
   it("a net of nothing is gray, not a gain", () => {

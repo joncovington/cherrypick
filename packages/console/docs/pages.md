@@ -1518,7 +1518,7 @@ ladder's `mode`), read by the route through the same memoised bridges as the arm
 (`dryRunOfMeic`, `dryRunOfLadder`), never derived from the config here; a status that omits `dry_run` is `unknown`.
 The card's ? (`DryRunTip`) says in plain words what a dry run is, that a held position is still managed, that
 `live.dry_run` changes by hand in the module's config and never from the console, and what the other states mean.
-Flies and bwb have no such setting and no chip. The arm switch (`ArmSwitch.tsx`, only while `live_arming` is on) sits under the figures, above the card's foot. The page takes the plain look (`.pf-plain` on its `.pf-layout`, `tag={null}` on its sections): no section tags, sentence-case titles, filled chips, figures without boxes, a zero in gray. Header badge: `2 armed · HALTED`. It **composes** the
+Flies and bwb have no such setting and no chip. The arm switch (`ArmSwitch.tsx`, only while `live_arming` is on) sits under the figures, above the card's foot. The page takes the plain look (`.pf-plain` on its `.pf-layout`, `tag={null}` on its sections): no section tags, plain titles, filled chips, figures without boxes, a zero in gray. Header badge: `2 armed · HALTED`. It **composes** the
 per-loop readers (`fliesLive`/`flies`, `readMeicLive`, `readBwb`/`readBwbHistory` in live mode,
 `liveBooks`' bwb read for absent-vs-failed, `readLadderLive` for the ladder) and adds only each loop's own `daily_loss_tripped` and
 flies' `overdue_settlement` queries, mirrored and named. Attention: orphaned orders, held
