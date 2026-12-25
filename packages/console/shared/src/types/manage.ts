@@ -349,6 +349,9 @@ export interface ManagePmccPosition {
   /** A long call sold close to this long's purchase that nothing links: possibly a roll in two orders,
    * whose cash the chain leaves out until it is confirmed. */
   possibleRoll: { symbol: string; leg: string; closed: string } | null;
+  /** What the position has made, net: every linked order's cash and fees, with both legs at their marks.
+   *  Null where the orders do not reconcile or a figure is missing. */
+  net: number | null;
   netCash: number | null;
   fees: number | null;
   longCost: number | null;
@@ -1434,6 +1437,9 @@ export interface ManageLiveAccount {
   netLiqEstimate: number | null;
   /** Legs the ruleset left out of the evaluation (the live loops' 0DTE), which the estimate does not move. */
   legsLeftOut: number;
+  /** Each PMCC's net on live marks, keyed by its long's and short's contracts ("LONG/SHORT", padding
+   *  collapsed). Only those with both legs quoted. Optional: a server older than the page sends none. */
+  pmccNets?: Record<string, number>;
 }
 
 export interface ManageLivePayload {

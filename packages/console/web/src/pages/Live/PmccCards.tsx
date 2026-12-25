@@ -59,9 +59,9 @@ import type { Box } from "./PortfolioBox";
  * same thing (today's check on a short, the skate yield, the rules and their rolls).
  *
  * It computes nothing. The delta at entry and today, the width check, the P&L if assigned and the
- * skate yield are manage's; "passes", "exposed", "tested", "beyond the band", "inside its life" and
- * the long's roll are manage's flags, never worked out here from the figures beside them. Money is in
- * the suite's layout: signed whole-position cash (+ received), fees a cost shown once, and every
+ * skate yield are manage's, and the net the server's (`readers/manage.ts`); "passes", "exposed", "tested",
+ * "beyond the band", "inside its life" and the long's roll are manage's flags, never worked out here
+ * from the figures beside them. Money is in the suite's layout: signed whole-position cash (+ received), fees a cost shown once, and every
  * per-share figure says so.
  */
 
@@ -779,17 +779,6 @@ function PmccActionChip({ acts }: { acts: ReturnType<typeof pmccActions> }) {
   );
 }
 
-/** What the PMCC has made, net: every linked order's cash and fees, and both legs at their marks. The same
- *  orders the called-away figure rests on, so a short sold and closed earlier counts in both. A trade's own
- *  net would miss it: a short sold after the last one ended starts its own chain. Null where the orders do
- *  not reconcile or a figure is missing. */
-export function pmccNet(p: ManagePmccPosition): number | null {
-  const { mid: long, quantity } = p.long;
-  const short = p.short.mid;
-  if (p.reconciled !== true || p.netCash === null || p.fees === null || long === null || short === null || quantity === null) return null;
-  return p.netCash + p.fees + (long - short) * 100 * Math.abs(quantity);
-}
-
 /** What an assignment at the short strike would leave, in manage's figure. */
 export function assignedWords(p: ManagePmccPosition): string {
   const v = p.width.pnlIfAssignedNet;
@@ -876,7 +865,7 @@ function PmccChips({ p, trades, acts }: { p: ManagePmccPosition; trades: ManageT
 export function PmccCard({ p, trades, floor = null }: { p: ManagePmccPosition; trades: ManageTrade[]; floor?: number | null }) {
   const acts = useContext(VerdictsHeld) === null ? pmccActions(p, trades) : [];
   const roll = acts.length > 0 ? proposedRoll(p) : null;
-  const net = pmccNet(p);
+  const net = p.net;
   const { long, short } = p;
   const candidates = p.rolls?.candidates.length ?? 0;
   const entry = long.deltaAtEntry === null ? "entry not known" : `was ${delta(long.deltaAtEntry)} at entry`;
@@ -1133,7 +1122,7 @@ export function notPmccSpreads(accounts: ManageAccount[]): { account: string; p:
 }
 
 /**
- * The call time spreads that are not PMCCs (2026-12-11), behind the "not PMCCs (n)" chip in the
+ * The call time spreads that are not PMCCs (2026-12-11), behind the "Not PMCCs" link in the
  * evaluation's head: each named, and a link that opens them on the positions board.
  */
 export function notPmccBox(accounts: ManageAccount[]): Box | null {
@@ -1173,7 +1162,7 @@ function pmccRow(p: ManagePmccPosition, trades: ManageTrade[], floor: number | n
     key: pmccKey(p),
     symbol: p.underlying,
     shape: `${p.long.leg} / ${p.short.leg}`,
-    cash: pmccNet(p),
+    cash: p.net,
     label: p.width.pnlIfAssignedNet === null ? "if called: not known" : `if called: ${fmtCash(p.width.pnlIfAssignedNet)}`,
     after: `${costWords(p)}, short ${expiryWords(p.short.dte)}`,
     chips: <PmccChips p={p} trades={trades} acts={[]} />,

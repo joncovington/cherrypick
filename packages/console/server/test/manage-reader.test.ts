@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { ConsoleConfig } from "../src/config.js";
-import { readManage } from "../src/readers/manage.js";
+import { pmccNet, readManage } from "../src/readers/manage.js";
 
 /**
  * The position evaluation reader passes packages/manage's verdicts through and derives nothing. The
@@ -1517,6 +1517,8 @@ describe("readManage", () => {
       tradeIds: ["KO"],
     });
     expect(p).toMatchObject({ intent: "pmcc", intentSource: "contract", intentKey: "XYZ 280121C00040000" });
+    // -762 cash and -3.30 fees, with the expired short in the cash, plus the legs at (8 - 0.80) x 100.
+    expect(p.net).toBeCloseTo(-45.3);
     expect(p).toMatchObject({
       chainSince: "2026-04-01",
       continued: ["XYZ 271217C00035000"],
@@ -1736,5 +1738,22 @@ describe("readManage", () => {
     (bare["accounts"] as Array<Record<string, unknown>>)[0]!["pmcc"] = { positions: [] };
     fs.writeFileSync(path.join(tmp, "manage", "eval-2026-10-21.json"), JSON.stringify(bare));
     expect(readManage(config).accounts[0]!.pmcc!.recognize).toBeNull();
+  });
+});
+
+describe("pmccNet", () => {
+  const p = { reconciled: true, net_cash: -1524, fees: -6.6, long: { quantity: 2 } };
+
+  it("adds the linked orders' cash and fees to both legs at the marks, whole position", () => {
+    expect(pmccNet(p, 8, 0.8)).toBeCloseTo(-90.6);
+  });
+
+  it("is unknown where the orders do not reconcile or a figure is missing", () => {
+    expect(pmccNet({ ...p, reconciled: false }, 8, 0.8)).toBeNull();
+    expect(pmccNet({ ...p, net_cash: null }, 8, 0.8)).toBeNull();
+    expect(pmccNet({ ...p, fees: null }, 8, 0.8)).toBeNull();
+    expect(pmccNet({ ...p, long: {} }, 8, 0.8)).toBeNull();
+    expect(pmccNet(p, null, 0.8)).toBeNull();
+    expect(pmccNet(p, 8, null)).toBeNull();
   });
 });

@@ -126,6 +126,28 @@ describe("readManageLive", () => {
     expect(live.marks).toEqual({ "GLW 261120C00155000": 0.6 });
   });
 
+  it("re-marks a PMCC's net only with both legs quoted, never one live leg beside an old one", () => {
+    const doc = evalDoc();
+    const long = { symbol: "GLW   261120C00150000", quantity: 1, mid: 1.97 };
+    const short = { symbol: "GLW   261120C00155000", quantity: -1, mid: 1.41 };
+    (doc["accounts"] as Array<Record<string, unknown>>)[0]!["pmcc"] = {
+      positions: [{ reconciled: true, net_cash: -100, fees: -4, long, short }],
+    };
+    fs.writeFileSync(path.join(tmp, "manage", "eval-2026-10-22.json"), JSON.stringify(doc));
+    cache(
+      [
+        [".GLW261120C150", 1.9, 2.1, 5],
+        [".GLW261120C155", 0.5, 0.7, 5],
+      ],
+      [],
+    );
+    // -100 - 4 + (2.00 - 0.60) x 100
+    expect(readManageLive(config, NOW).accounts[0]!.pmccNets!["GLW 261120C00150000/GLW 261120C00155000"]).toBeCloseTo(36);
+    fs.rmSync(path.join(tmp, "stream_cache.db"));
+    cache([[".GLW261120C150", 1.9, 2.1, 5]], []);
+    expect(readManageLive(config, NOW).accounts[0]!.pmccNets).toEqual({});
+  });
+
   it("does not use a quote older than the cutoff", () => {
     cache([[".KO261120P87.5", 1.0, 1.2, 600]], []);
     expect(readManageLive(config, NOW).trades.find((t) => t.tradeId === "KO")!.value).toBeNull();

@@ -121,12 +121,13 @@ describe("livePmcc", () => {
   const p = {
     underlying: "XYZ",
     spot: 16,
+    net: 50,
     long: { symbol: "XYZ   270319C00013000", strike: 13, mid: 4, intrinsic: 3, extrinsic: 1, extrinsicShare: 0.25 },
     short: { symbol: "XYZ   261218C00019000", strike: 19, mid: 0.3, intrinsic: 0, extrinsic: 0.3, tested: false },
   } as unknown as ManagePmccPosition;
 
   it("moves the spot and both legs to live quotes, with intrinsic and extrinsic redone as pmcc.py does", () => {
-    const out = livePmcc(p, payload({ spots: { XYZ: 17 }, marks: { "XYZ 270319C00013000": 4.6, "XYZ 261218C00019000": 0.4 } }));
+    const out = livePmcc(p, payload({ spots: { XYZ: 17 }, marks: { "XYZ 270319C00013000": 4.6, "XYZ 261218C00019000": 0.4 } }), "****1234");
     expect(out.spot).toBe(17);
     expect(out.long.mid).toBe(4.6);
     expect(out.long.intrinsic).toBe(4);
@@ -137,8 +138,19 @@ describe("livePmcc", () => {
     expect(out.short.tested).toBe(false);
   });
 
+  it("takes the server's live net for its own account, and keeps the evaluation's where there is none", () => {
+    const nets = { "XYZ 270319C00013000/XYZ 261218C00019000": 62 };
+    const live = payload({
+      spots: { XYZ: 17 },
+      marks: { "XYZ 270319C00013000": 4.6 },
+      accounts: [{ account: "****1234", pmccNets: nets }, { account: "****5678" }] as unknown as ManageLivePayload["accounts"],
+    });
+    expect(livePmcc(p, live, "****1234").net).toBe(62);
+    expect(livePmcc(p, live, "****5678").net).toBe(50);
+  });
+
   it("is the evaluation's position with nothing fresh", () => {
-    expect(livePmcc(p, payload())).toBe(p);
+    expect(livePmcc(p, payload(), "****1234")).toBe(p);
   });
 });
 

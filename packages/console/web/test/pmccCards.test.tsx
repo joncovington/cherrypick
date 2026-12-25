@@ -8,7 +8,6 @@ import {
   assignedWords,
   pmccBoxId,
   pmccHasContent,
-  pmccNet,
   splitLeg,
   PmccBody,
   PmccCards,
@@ -129,6 +128,7 @@ function position(over: Partial<ManagePmccPosition> = {}): ManagePmccPosition {
     chainSince: "2026-04-01",
     continued: [],
     possibleRoll: null,
+    net: -45.3,
     netCash: -762,
     fees: -3.3,
     longCost: 1512,
@@ -670,24 +670,9 @@ describe("the pmcc tab, what needs action", () => {
     expect(pmccTabs(position({ rolls: null })).map((t) => t.id)).not.toContain("rolls");
   });
 
-  it("leads with the net of every linked order, not of the open trades alone", () => {
-    // -762 cash, -3.30 fees, and the legs worth (8 - 0.80) x 100. The expired May short is in the cash.
-    expect(pmccNet(position())).toBeCloseTo(-45.3, 6);
+  it("leads with the server's net, never the open trades' sum, and says when it is unknown", () => {
     expect(text(page(account(view(), [trade({ pnlNet: 999 })])))).toContain("-$45.30 net Called away at 45");
-    const two = position({ netCash: -1524, fees: -6.6 });
-    two.long = { ...two.long, quantity: 2 };
-    expect(pmccNet(two)).toBeCloseTo(-90.6, 6);
-  });
-
-  it("says the net is unknown where the orders do not reconcile or a figure is missing", () => {
-    const p = position();
-    expect(pmccNet(position({ reconciled: false }))).toBeNull();
-    expect(pmccNet(position({ netCash: null }))).toBeNull();
-    expect(pmccNet(position({ fees: null }))).toBeNull();
-    expect(pmccNet({ ...p, long: { ...p.long, mid: null } })).toBeNull();
-    const noShort = { ...p, short: { ...p.short, mid: null } };
-    expect(pmccNet(noShort)).toBeNull();
-    expect(text(page(account(view({ positions: [noShort] }))))).toContain("— net unknown");
+    expect(text(page(account(view({ positions: [position({ net: null })] }))))).toContain("— net unknown");
   });
 
   it("an undecided PMCC links to its recognition, where its question is answered", () => {
