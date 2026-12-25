@@ -128,11 +128,13 @@ export function dayCounts(l: LiveTodayLoop): string {
   return [t.trades === 0 ? "nothing closed today" : `${String(t.trades)} resolved`, ...own].join(", ");
 }
 
+/** A cost as the signed cash it moved, so a column of parts adds up to its net. */
+const cost = (v: number | null): string => (v === null ? "n/r" : fmtCash(-v));
+
 /** The card's rows: the net's parts, each cost with its sign so the three add up to the net, then what the
  *  loop did and may do. A loop whose ledger could not be read has a dash, never a zero. */
 export function loopFacts(l: LiveTodayLoop): { label: string; value: string; title?: string }[] {
   const t = l.today;
-  const cost = (v: number | null) => (v === null ? "n/r" : fmtCash(-v));
   const count = (v: number) => (l.ledger === "ok" ? fmtNum(v, 0) : "—");
   return [
     { label: "Gross", value: t === null ? "—" : fmtCash(t.gross), title: t?.basis },
@@ -812,7 +814,6 @@ function SuiteSums({ d }: { d: LiveTodayPayload }) {
   const items = open.filter((i) => i.key !== "hand");
   const hand = open.find((i) => i.key === "hand");
   const total = s.unrealised;
-  const cost = (v: number | null) => (v === null ? "n/r" : fmtCash(-v));
   // A loop that could not be read may hold something, so only a known total of nothing is "nothing open".
   const nothing = items.length === 0 && total.value !== null;
   const note = items.length === 0 ? null : overnightNote(total);
@@ -894,16 +895,23 @@ export function LiveTodayView({ data: d, manage, arming }: { data: LiveTodayPayl
     );
   // The attention list's "Go to": show the loop's card, scroll to it and outline it for a moment.
   const [found, setFound] = useState<string | null>(null);
+  // The pick reaches the page a render after `found` does, so it waits for that loop's card to be drawn.
+  const drawn = shown?.loop ?? null;
   useEffect(() => {
-    if (found === null) return;
+    if (found === null || drawn !== found) return;
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     document.getElementById(loopCardId(found))?.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "center" });
     const t = setTimeout(() => setFound(null), 2500);
     return () => clearTimeout(t);
-  }, [found]);
+  }, [found, drawn]);
   const goToLoop = (loop: string) => {
     pick(loop);
     setFound(loop);
+  };
+  // A pick by hand ends a "Go to" still outlining its card.
+  const pickRow = (loop: string) => {
+    setFound(null);
+    pick(loop);
   };
   const netTitle =
     `${handNote(d)} ` +
@@ -948,7 +956,7 @@ export function LiveTodayView({ data: d, manage, arming }: { data: LiveTodayPayl
           <p className="muted">No module with a live path is switched on.</p>
         ) : (
           <>
-            <LoopList loops={active} picked={shown.loop} attention={d.attention} onPick={pick} />
+            <LoopList loops={active} picked={shown.loop} attention={d.attention} onPick={pickRow} />
             <LoopCard
               key={shown.loop}
               l={shown}

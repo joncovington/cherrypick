@@ -12069,12 +12069,12 @@ button.att-go {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(72px, auto);
   align-items: center;
-  gap: 4px 10px;
+  gap: var(--sp-4) var(--sp-12);
   width: 100%;
   min-height: 52px;
   padding: 6px 12px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--r-m);
   background: none;
   color: var(--text);
   font: inherit;
@@ -12093,7 +12093,7 @@ button.att-go {
 .lt-row-name b {
   display: block;
   font-size: var(--fs-13);
-  font-weight: 560;
+  font-weight: var(--fw-strong);
   text-transform: uppercase;
 }
 .lt-row-name small {
@@ -12117,7 +12117,7 @@ button.att-go {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   flex: 1;
-  gap: 32px;
+  gap: var(--sp-24);
   margin-bottom: 12px;
 }
 .lt-main {
@@ -12133,7 +12133,7 @@ button.att-go {
 }
 .lt-sums.lt-facts {
   margin: 0;
-  padding-left: 32px;
+  padding-left: var(--sp-24);
   border-left: 1px solid var(--border);
 }
 .lt-facts > div {
@@ -12173,7 +12173,7 @@ button.att-go {
   }
   .lt-cols {
     grid-template-columns: minmax(0, 1fr);
-    gap: 12px;
+    gap: var(--sp-12);
   }
   .lt-sums.lt-facts {
     padding-left: 0;
