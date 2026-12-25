@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import type { BuilderSchema, LibraryBoard, LibraryResult, LibraryRow } from "@console/shared";
@@ -814,16 +814,19 @@ export function LibraryCard({
   );
 }
 
+/** Held outside the component: leaving the page and coming back mounts the failed read as pending
+ *  again, and the reason must still be on the chip. */
+let lastReason: string | null = null;
+
 export function BacktestLibraryTab() {
   const q = useLibraryBoard();
   const schema = useBuilderSchema().data?.schema ?? null;
   const hand = useHandBuilt();
-  const held = useRef<string | null>(null);
-  held.current = heldReason(held.current, q);
+  lastReason = heldReason(lastReason, q);
   return (
     <>
       <p className="lib-q">Which automations are under test, and which survived?</p>
-      <LibraryCard board={q.data} reason={held.current} updatedAt={q.dataUpdatedAt} schema={schema} hand={hand.rows} handNote={hand.note} />
+      <LibraryCard board={q.data} reason={lastReason} updatedAt={q.dataUpdatedAt} schema={schema} hand={hand.rows} handNote={hand.note} />
     </>
   );
 }

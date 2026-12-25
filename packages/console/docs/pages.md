@@ -989,7 +989,7 @@ name) and the log's tail. A study's finished rows are on its card in the studies
 line (`run.py queue-add`), never from here. `library` (`pages/Backtest/LibraryTab.tsx`,
 `libraryView.ts`, `routes/library.ts`, #1733): every candidate the scout admitted and the library
 screened, through `GET /api/backtest/library` → configcli `library_results` → `backtest library
-results`. The read has 45 s at the config bridge, the page's longest, and is asked again once when it
+results`. The read has 45 s at the config bridge and is asked again once when it
 fails. A failed read is a red chip at the card's top right, "library read failed", with the server's
 reason in its hover card (`LibraryCard`, `heldReason`): the last good board stays drawn under it with
 its own "as of", and with no board yet the body says there is no read to show. The chip stays while

@@ -153,8 +153,9 @@ export function spawnBridge(req: BridgeRequest, argv: string[], timeoutMs: numbe
     child.stderr.setEncoding("utf-8").on("data", (d: string) => (stderr += d));
     let cutOff = false;
     const timer = setTimeout(() => {
-      cutOff = true;
-      child.kill();
+      // Only a child this timer ended counts: one that had already exited as the limit passed
+      // (its `close` not yet delivered) keeps its own answer, a write that landed included.
+      cutOff = child.kill();
     }, timeoutMs);
     child.on("error", (err) => {
       clearTimeout(timer);
@@ -162,7 +163,7 @@ export function spawnBridge(req: BridgeRequest, argv: string[], timeoutMs: numbe
     });
     child.on("close", (status) => {
       clearTimeout(timer);
-      if (cutOff) {
+      if (cutOff && status !== 0) {
         resolve({ ok: false, code: "unavailable", error: timedOut(UNAVAILABLE, timeoutMs) });
         return;
       }
