@@ -40,7 +40,9 @@ export function TrRow({
     <div className="tr-row" data-open={open ? "true" : undefined}>
       <button type="button" className="tr-caret" aria-expanded={open} aria-label={`${open ? "Close" : "Open"} ${label}`} onClick={onToggle}>
         <span className="tr-caret-glyph" aria-hidden="true">
-          ▸
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5">
+            <path d="M4.5 2.5L8 6l-3.5 3.5" />
+          </svg>
         </span>
       </button>
       {children}

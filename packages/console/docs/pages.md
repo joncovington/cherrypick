@@ -1571,21 +1571,21 @@ and its broker order chain down the card (open, rolls, then "now, close at mid" 
 took in), from manage's own `chain`. A trade with no reconciled chain shows its opening alone and
 wears an amber "no chain" chip (the dialog's says earlier rolls are not counted). The ladder's shares
 are one card and row a name, `SOXL · ladder` (an opened row shows the lots' table straight under it, the
-card's five columns on a tablet or phone), from manage's `ladder` block: a blue `ladder` chip in place
+card's five columns on a tablet or phone), from manage's `ladder` block: a gray `ladder` chip in place
 of a verdict, the lots' mark P&L at the bid before fees (so labelled; at the last session's closing bid, named with its time, when there is no bid) where a trade shows its net, the
 next target and how far the bid is from it, and in place of the chain a table of the lots (cost, sell to
 close limit, to target, mark P&L) whose total row adds them up, with the broker's share count against the
 ladder's (amber when they differ, on the leftover shares' own row too). A minute re-mark of the cache's
 mids never moves it: its figures are the evaluation's, which manage's minute re-mark moves. The evaluation's
 closing order, proposed roll and "what it can still do" cards carry their basis as a chip at the
-card head ("at mid", "modelled", "modelled at <date>") with the caveat in its hover card. A losing trade is red, edge included. Chips filter (all, needs action, rolled, and time
+card head ("at mid", "modelled", "modelled at <date>") with the caveat in its hover card. Both sections take the plain look (`.pf-plain`): a trade's P&L carries its sign and color and its card's edge does not repeat it, a zero is gray, and `hold` and `ladder` chips are gray so that only a trade that needs something has a colored chip. With one account drawn its figures (`AccountTiles`) are in the evaluation card, whose foot links the ruleset and the pricing; with every account, each has a card of its own. Chips filter (all, needs action, rolled, and time
 spreads: every trade manage shapes `calendar` or `diagonal`, `TIME_SPREAD_SHAPES`) and sort by
 P&L net either way (`?show=`, `?pnl=asc`), a trade with no net last; a card opens the shared
 lightbox (`?trade=`) with the whole chain, every leg, each order's fees and the chain's running total
 (the sum of its own signed cash, nothing re-priced), and the evaluation's detail. The ruleset follows;
 `portfolio` is
 the account as one book. Both open with the same evaluation
-header (its caveats qualify both) and the same six-tile account strip. **The portfolio
+header (its caveats qualify both) and the same account figures. **The portfolio
 tab is laid out by question** (`pages/Live/PortfolioLayout.tsx`): am I paid enough (an income card, theta's dial beside the premium pace's target, and where
 the theta comes from), which way am I leaning (a direction card, delta's dial with what 1% is worth and,
 while delta is outside its band, the sized hedge's headline, with an ideas button, and where the delta

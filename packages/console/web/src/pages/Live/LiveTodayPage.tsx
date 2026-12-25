@@ -25,7 +25,8 @@ import { AttentionChip, kindWords } from "./AttentionChip";
 import { HandCard, handHasContent, handHasTrades } from "./HandToday";
 import { LoopOrders } from "./LiveTodayOrders";
 import { Section } from "../../components/Section";
-import { Meter, StateLine, dayTone } from "./liveParts";
+import { Meter, StateLine } from "./liveParts";
+import { dayTone } from "./manageParts";
 import { GuideLink } from "../../components/GuideLink";
 import { DryRunChip, DryRunTip } from "./DryRunChip";
 

@@ -307,7 +307,7 @@ describe("Live → positions", () => {
     const html = page(manage());
     expect(html).not.toContain("oversize_multiple");
     expect(html).not.toContain("<pre");
-    expect(html).toMatch(/<button[^>]*class="pf-more"[^>]*>ruleset/);
+    expect(html).toMatch(/class="lt-foot pe-foot"><button[^>]*class="pf-more"[^>]*>Ruleset/);
     expect(html).toContain("Is the reading current?");
     expect(html).toContain("What does each trade need?");
   });
@@ -329,7 +329,7 @@ describe("Live → positions", () => {
   it("moves the method line behind the header's ?", () => {
     const html = page(manage());
     expect(html).not.toContain("advice only: marks are mids");
-    expect(html).toContain("About position evaluation");
+    expect(html).toContain("About Position evaluation");
   });
 
   it("the ruleset lightbox lists each setting, then the raw JSON", () => {
@@ -367,14 +367,18 @@ describe("Live → positions", () => {
   it("draws one account at a time, the first unless the select names another", () => {
     const first = pageAt("/live/positions", twoAccounts());
     expect(first).toContain('aria-label="account"');
-    expect(first).toContain("net liq · ****1234");
-    expect(first).not.toContain("net liq · other ****7777");
+    // The picker says whose figures these are, so the label does not; they sit in the evaluation card.
+    expect(first).toContain(">net liq<");
+    expect(first).toContain("$100,000.00");
+    expect(first).not.toContain("$5,000.00");
+    expect(first.indexOf("$100,000.00")).toBeLessThan(first.indexOf("What does each trade need?"));
     const second = pageAt("/live/positions?acct=other%20****7777", twoAccounts());
-    expect(second).toContain("net liq · other ****7777 (Other)");
-    expect(second).not.toContain("net liq · ****1234");
+    expect(second).toContain("$5,000.00");
+    expect(second).not.toContain("$100,000.00");
     const all = pageAt("/live/positions?acct=all", twoAccounts());
-    expect(all).toContain("net liq · ****1234");
-    expect(all).toContain("net liq · other ****7777");
+    // Every account: each has its own titled card, and none is drawn in the evaluation card.
+    expect(all).toMatch(/<h2>\*\*\*\*1234<\/h2>[\s\S]*\$100,000\.00[\s\S]*<h2>other \*\*\*\*7777 \(Other\)<\/h2>[\s\S]*\$5,000\.00/);
+    expect(all.split("$100,000.00").length - 1).toBe(1);
   });
 
   it("draws no account select with one account", () => {
