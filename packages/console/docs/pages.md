@@ -242,6 +242,13 @@ a page added to `moduleOrder.ts` without both does not compile.
 - **A tab change is a handoff, not a remount.** The frame body stays mounted, the slide subtree is
   keyed with a 120ms settle, scroll resets explicitly, and `Shell` keys its outlet on the module
   segment, not the whole pathname (or every tab change refetches the module).
+- **Motion means something changed, and each effect is written once** (`styles.css`, the `--t-*` steps).
+  A border fades under the pointer (150 ms). The keyboard's focus ring is one global rule and appears at
+  once; a page adds none of its own (`web/test/motion.test.ts`). The underline of a `TabStrip` slides to
+  the picked tab (200 ms). A live value flashes for 650 ms, on the few figures that call `useTickFlash` or
+  `useFlashOnChange`. A light goes round a card (`Beam`) only while its job runs now: the running tiles of
+  the Backtest queue and studies. With reduced motion set, none of it moves, and a running tile has a plain
+  blue edge.
 - **Nothing opens an overlay; cards link to pages.** A card with a denser form sets `to`
   (`GridCard`/`StatTile`): title and ⤢ link there **carrying the current query string** (mode, date,
   arm, era). Dense tables are rail pages (flies' `tables` group), reloadable and shareable.
