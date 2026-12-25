@@ -27,11 +27,13 @@ import { obj as rec } from "../readers/db.js";
  *
  * Memoised 30 s, then served stale while it refreshes (`AsyncMemo`): the board reads every result file,
  * ~10 s. The orchestrator takes a licensed result's figures out while the results gate is closed, so
- * the caller says which way the gate stands and each way keeps its own answer: a board read while it
- * was open is never served once it has closed.
+ * the caller says which way the gate stands and each way keeps its own answer. The caller's word and the
+ * orchestrator's can differ for a moment (a features read that failed counts as closed), so with the gate
+ * closed only a board the orchestrator itself marked `withheld` is kept or served.
  */
 
 const UNAVAILABLE = "studies board read unavailable — the orchestrator must be installed";
+const GATE_UNSETTLED = "studies board not shown: whether licensed results may be shown is being read again";
 const GROUPS: readonly StudyGroup[] = ["in_progress", "declared", "finished", "observation"];
 const ARGV = ["-m", "cherrypick.cli", "hypotheses-board"];
 
@@ -254,6 +256,18 @@ export function shapeStudies(res: SpawnedJson): BridgedResult<StudiesBoard> {
   return { ok: true, data: { rows, unregistered }, error: null };
 }
 
+/** The closed gate's read. A board with its figures still in is thrown away: a load that rejects is never kept. */
+async function withheldOnly(): Promise<SpawnedJson> {
+  const res = await caller();
+  if (res.json?.["ok"] === true && res.json["withheld"] !== true) throw new Error(GATE_UNSETTLED);
+  return res;
+}
+
 export async function readStudies(resultsOn: boolean, now = Date.now()): Promise<BridgedResult<StudiesBoard>> {
-  return shapeStudies(await memo.get(resultsOn ? "open" : "closed", TTL_MS, now, caller));
+  if (resultsOn) return shapeStudies(await memo.get("open", TTL_MS, now, caller));
+  try {
+    return shapeStudies(await memo.get("closed", TTL_MS, now, withheldOnly));
+  } catch (err) {
+    return { ok: false, data: null, error: err instanceof Error ? err.message : UNAVAILABLE };
+  }
 }

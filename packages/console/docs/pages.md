@@ -791,7 +791,7 @@ the others (`foldThinBuckets` in `lib/power.tsx`): it has no row, and a line und
 with its trades and sessions. A cut left with nothing to compare is one line at the card's foot
 (`powerNote`). On the sessions, performance and attempts tabs the era's reads wait until the page knows its era (`ready`),
 so each runs once and nothing is drawn, dropped and drawn again; a card still waiting holds about its own
-height (`components/CardWait.tsx`). On the sessions tab the deep read does so, and the calendar's marks are read beside it, not after it.
+height (`components/CardWait.tsx`). The sessions tab's calendar marks are read beside the deep read, not after it.
 
 The analysis slide's first section on the page is "the run", so it does not repeat the reading's
 "the record".
@@ -925,7 +925,7 @@ its licensed pieces fail closed (above). `GET /api/backtest/overview` and
 `/api/backtest/runs/:id` (`routes/backtest.ts` → `services/backtestBridge.ts` → `python -m
 cherrypick.backtest read overview|run --id`, async, memoised 30 s; the overview, the full set's progress,
 the studies board and the library's two reads are then served stale for up to an hour while they refresh
-(`AsyncMemo`), and are prewarmed, while a Declare or a Save always reads the library fresh) each 404 with the unknown-API body
+(`AsyncMemo`), and are prewarmed, while a Declare or a Save acts on a library read at most 30 s old) each 404 with the unknown-API body
 unless the features answer says `backtest_results: true`; a run id is checked against the runner's shape
 (`BACKTEST_RUN_ID` in `@console/shared`) and anything else is a 400 that spawns nothing. A bridge,
 not a mirror: every check, the paired interval and `no_exposure` are the module's.

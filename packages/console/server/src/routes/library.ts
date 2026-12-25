@@ -19,8 +19,9 @@ import { ARM_NAME, WITHHELD, mechanismOf, sendBridgeFailure } from "./configOps.
  * `POST /api/backtest/library/save`: the Backtest page's library tab (#1733).
  *
  * The read is the backtest package's own (`backtest library results`), asked through the
- * orchestrator's config CLI as every other request-path question is, and kept ~30 s (`TTL_MS`), one
- * read shared by every page and action in that time; a Declare drops it. **A licensed result is shown,
+ * orchestrator's config CLI as every other request-path question is, and kept (`kept`): a
+ * page may get a copy up to an hour old while a new one is read, a Declare or a Save one at most ~30 s
+ * old (`TTL_MS`); a Declare drops it. **A licensed result is shown,
  * declared from or saved from only while licensed results may be shown** (`backtestResultsOn`), fail
  * closed: withheld, the result, its rows and its place in the ranking never leave the server, and only
  * their count does.

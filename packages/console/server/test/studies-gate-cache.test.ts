@@ -12,12 +12,21 @@ afterEach(() => {
   resetStudiesCache();
 });
 
-const board = (word: string) => async () => ({ ok: true, json: { ok: true, rows: [], unregistered: [word] }, error: null });
+const board =
+  (word: string, withheld = false) =>
+  async () => ({ ok: true, json: { ok: true, rows: [], unregistered: [word], ...(withheld ? { withheld } : {}) }, error: null });
 
 it("keeps a board per gate state, and serves a stale one only to the same state", async () => {
   setStudiesCaller(board("with figures"));
   await readStudies(true, 0);
-  setStudiesCaller(board("withheld"));
+  setStudiesCaller(board("withheld", true));
   expect((await readStudies(false, 1)).data?.unregistered).toEqual(["withheld"]);
   expect((await readStudies(true, TTL_MS)).data?.unregistered).toEqual(["with figures"]); // stale, refreshing
+});
+
+it("never serves or keeps a board with its figures in while the caller says the gate is closed", async () => {
+  setStudiesCaller(board("with figures"));
+  expect(await readStudies(false, 0)).toMatchObject({ ok: false, data: null });
+  setStudiesCaller(board("withheld", true));
+  expect((await readStudies(false, 1)).data?.unregistered).toEqual(["withheld"]);
 });
