@@ -186,6 +186,13 @@ describe("the strip's model", () => {
     expect(m.sub).toBe("Iron condors, from filtered:iron_condor. Stands every trading day; entries end 16:00 ET.");
   });
 
+  it("an unarmed ladder or earnings loop never says its next arm ends by itself: it may stand", () => {
+    const sub = (id: "ladder" | "earnings" | "meic") => stripModel(loop(id), sw(id), null, false).sub;
+    expect(sub("earnings")).toMatch(/^Iron condors, from .*\. Entries end \d\d:\d\d ET\.$/);
+    expect(sub("ladder")).toMatch(/\. Buys end \d\d:\d\d ET\.$/);
+    expect(sub("meic")).toContain("Disarms itself at");
+  });
+
   it("switching a standing arm off says it ends the arm, not the day", () => {
     const wrap = (node: React.ReactNode) => renderToString(<QueryClientProvider client={new QueryClient()}>{node}</QueryClientProvider>);
     const standing = clean(wrap(<DisarmDialog loop="ladder" standing onClose={() => undefined} />));

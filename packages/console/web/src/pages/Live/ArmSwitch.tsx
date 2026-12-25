@@ -39,7 +39,8 @@ export const pinned = (l: LiveTodayLoop): string =>
   l.loop === "earnings" ? `Iron condors, from ${l.arm.arm ?? "no arm"}` : `${l.arm.symbol ?? "no symbol"}, arm ${l.arm.arm ?? "not set"}`;
 
 /** What a standing arm's disarm time ends each session: the ladder's buys, the other loops' entries. */
-export const endsWord = (l: LiveTodayLoop): string => (l.loop === "ladder" ? "buys" : "entries");
+export const endsWord = (l: LiveTodayLoop): "buys" | "entries" => (l.loop === "ladder" ? "buys" : "entries");
+const WORD = { buys: "Buys", entries: "Entries" } as const;
 
 /** What the strip says, from the loop's own reading and the server's attempt. Pure. */
 export function stripModel(l: LiveTodayLoop, sw: LiveLoopSwitch, attempt: ArmAttempt | null, halted: boolean): StripModel {
@@ -70,7 +71,7 @@ function stripState(
       lockedReason: null,
     };
   }
-  // A second login's account cannot be armed here, whatever it reads; an armed loop can still be switched off.
+  // A loop that is off cannot be armed here, whatever it reads; an armed one can still be switched off.
   if (sw.state === "locked" && !armed) {
     return { state: "locked", on: false, title: "Cannot arm here", sub: sw.lockedReason ?? "", lockedReason: sw.lockedReason };
   }
@@ -93,7 +94,9 @@ function stripState(
     state: "unarmed",
     on: false,
     title: "Not armed today",
-    sub: where,
+    // The ladder's and earnings' next arm may stand, so only MEIC's is said to end by itself. The dialog
+    // says which, from the module.
+    sub: l.loop === "ladder" || l.loop === "earnings" ? `${pinned(l)}. ${WORD[endsWord(l)]} end ${l.arm.disarmTime} ET.` : where,
     lockedReason: null,
   };
 }

@@ -12087,6 +12087,9 @@ button.att-go {
 .lt-row[aria-pressed="true"] {
   background: var(--surface-hover);
 }
+.lt-row[aria-pressed="true"] .chip:not(.chip-cherry, .chip-bad) {
+  background: var(--border-strong);
+}
 .lt-row-name b {
   display: block;
   font-size: var(--fs-13);
