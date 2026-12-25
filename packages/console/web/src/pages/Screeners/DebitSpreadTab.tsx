@@ -85,9 +85,10 @@ function money(v: number): string {
   return `$${v.toLocaleString("en-US", { minimumFractionDigits: cents, maximumFractionDigits: cents })}`;
 }
 
-/** Per share: cents, and the half cent the working price can land on. */
+/** Per share: cents, and the half or quarter cent the working price can land on, never rounded away. */
 function price(v: number): string {
-  return Math.round(v * 1000) % 10 === 0 ? v.toFixed(2) : v.toFixed(3);
+  const units = Math.round(v * 10_000);
+  return v.toFixed(units % 100 === 0 ? 2 : units % 10 === 0 ? 3 : 4);
 }
 
 function pct(v: number | null): string {

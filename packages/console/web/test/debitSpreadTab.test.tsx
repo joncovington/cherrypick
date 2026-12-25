@@ -78,7 +78,7 @@ vi.mock("../src/lib/api", async (importOriginal) => ({
   useDebitSpreadList: () => ({ data: payload, isLoading: false, isError: false }),
 }));
 
-const { DebitSpreadTab, WidthsBody, applyFilters, debitSorts, lead } = await import("../src/pages/Screeners/DebitSpreadTab");
+const { DebitSpreadTab, WidthsBody, applyFilters, debitSorts, lead, spreadModel } = await import("../src/pages/Screeners/DebitSpreadTab");
 
 const page = (el: React.ReactNode, url = "/screeners/debit-spreads") =>
   renderToString(<MemoryRouter initialEntries={[url]}>{el}</MemoryRouter>).replace(/<!-- -->/g, "");
@@ -202,5 +202,10 @@ describe("the page", () => {
 
   it("never sorts by reward or max profit", () => {
     expect(debitSorts(420).map((s) => s.id)).toEqual(["symbol", "max-loss", "expiry"]);
+  });
+
+  it("a debit on a quarter cent shows all of it, so it agrees with the max loss beside it", () => {
+    const shown = (debit: number) => spreadModel(row({ widths: [width(5, debit * 100)] }), ACCT, null)!.open!.price;
+    expect([1.1325, 1.135, 1.13, 2].map(shown)).toEqual(["1.1325 db", "1.135 db", "1.13 db", "2.00 db"]);
   });
 });
