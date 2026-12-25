@@ -12824,6 +12824,10 @@ button.att-go {
 .pm-card .pa-line + .pa-sums {
   margin-top: 0;
 }
+/* No cost to judge draws no line, and the figures would sit on the words above them. */
+.pm-card .pa-lead + .pa-sums {
+  margin-top: 16px;
+}
 .pm-none {
   margin: 0 0 8px;
   max-width: 80ch;
