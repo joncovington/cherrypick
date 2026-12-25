@@ -12,7 +12,7 @@ import { useOverview, getJson } from "../../lib/api";
 import { parseSuiteTs } from "../../lib/etTime";
 import { fmtCash, fmtMoney } from "../../lib/format";
 import { Tile } from "../Flies/PerformanceTab";
-import { ActionChip, DetailCard, Kv, Money, Upside, VerdictsHeld, ageText, etStamp, tone } from "./manageParts";
+import { ActionChip, DetailCard, Kv, Money, Signed, Upside, VerdictsHeld, ageText, etStamp, tone } from "./manageParts";
 import { PortfolioBoxes, type Box } from "./PortfolioBox";
 import { PortfolioLayout } from "./PortfolioLayout";
 import { Section } from "../../components/Section";
@@ -150,9 +150,9 @@ export function TradeDetail({ t }: { t: ManageTrade }) {
                 rows={[
                   [cashLabel(t.chain.cash), fmtCash(t.chain.cash)],
                   ["close at mid", fmtCash(t.value)],
-                  ["P&L gross", <Money key="g" v={t.pnlGross} />],
+                  ["P&L gross", <Signed key="g" v={t.pnlGross} />],
                   ["fees paid", fmtMoney(fees)],
-                  ["P&L net of fees", <Money key="n" v={t.pnlNet} />],
+                  ["P&L net of fees", <Signed key="n" v={t.pnlNet} />],
                 ]}
               />
             </>
@@ -162,7 +162,7 @@ export function TradeDetail({ t }: { t: ManageTrade }) {
                 rows={[
                   ["opened for", `${net(t.opening.netPrice, t.opening.netSide)} (${fmtCash(t.opening.net)})`],
                   ["close at mid", fmtCash(t.value)],
-                  ["P&L gross", <Money key="g" v={t.pnlGross} />],
+                  ["P&L gross", <Signed key="g" v={t.pnlGross} />],
                 ]}
               />
             </>
@@ -237,7 +237,7 @@ export function TradeDetail({ t }: { t: ManageTrade }) {
                 </li>
               ))}
             </ul>
-            <Kv rows={[["at mid", <Money key="c" v={t.order.net} />]]} />
+            <Kv rows={[["at mid", <Signed key="c" v={t.order.net} />]]} />
           </DetailCard>
         )}
 
@@ -260,7 +260,7 @@ export function TradeDetail({ t }: { t: ManageTrade }) {
                 </li>
               ))}
             </ul>
-            <Kv rows={[["modelled", <Money key="r" v={t.roll.net} />]]} />
+            <Kv rows={[["modelled", <Signed key="r" v={t.roll.net} />]]} />
           </DetailCard>
         )}
 

@@ -75,7 +75,7 @@ the net reads `n/r` and the MEIC card says `no ledger`, because no live session 
 
 ### positions
 
-![Live positions: the evaluation header, four tiles, and a card for each trade](../images/live-positions.png)
+![Live positions: the evaluation card with the account's figures, and a card for each trade](../images/live-positions.png)
 
 The header says which evaluation you are reading: the session, the snapshot time and how old it is,
 and the ruleset (the header names the ruleset only when it is the shipped default; the rest is under
@@ -96,7 +96,7 @@ doctrine, no test) or `ours` (our own rule, no test). It is not a probability. W
 same action, a fixed order decides: safety, sizing, stops, targets, time, then rolls. Filters are
 `all`, `needs action`, `rolled` and `time spreads` (every calendar and diagonal, calls or puts); sorts
 include P&L, days to the nearest short and needs action first. `Ruleset`, at the foot of the top card, opens the
-settings the evaluation used, and `Pricing` beside it how trades are modelled. A gray `hold` asks
+settings the evaluation used, and `Pricing` beside it how trades are modeled. A gray `hold` asks
 nothing of you; amber and red ask for a look.
 
 Where a trade's legs cannot say what it is for, its card has a question under it: a naked short put

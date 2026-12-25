@@ -1585,7 +1585,7 @@ lightbox (`?trade=`) with the whole chain, every leg, each order's fees and the 
 (the sum of its own signed cash, nothing re-priced), and the evaluation's detail. The ruleset follows;
 `portfolio` is
 the account as one book. Both open with the same evaluation
-header (its caveats qualify both) and the same six-tile account strip. **The portfolio
+header (its caveats qualify both) and the same account figures. **The portfolio
 tab is laid out by question** (`pages/Live/PortfolioLayout.tsx`): am I paid enough (an income card, theta's dial beside the premium pace's target, and where
 the theta comes from), which way am I leaning (a direction card, delta's dial with what 1% is worth and,
 while delta is outside its band, the sized hedge's headline, with an ideas button, and where the delta

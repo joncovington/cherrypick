@@ -16,7 +16,7 @@ import type { CandleBar, ManageChainOrder, ManageLadderHolding, ManageTrade } fr
 import { useCandles } from "../../lib/useCandles";
 import { fmtCash, fmtMoney } from "../../lib/format";
 import { CardLightbox, LightboxFrame, useOpenParam, type LightboxTab } from "../Backtest/CardLightbox";
-import { ACTION_LABEL, ActionChip, Kv, dayTone, tone } from "./manageParts";
+import { ACTION_LABEL, ActionChip, Kv, Signed, dayTone, tone } from "./manageParts";
 import { TrRow } from "./CardRows";
 import { useLiveMarks } from "./LiveMarks";
 import { IntentStrip, RowIntentChip } from "./IntentStrip";
@@ -38,7 +38,7 @@ import { chipState, formatChange, formatPct, formatPrice } from "../../component
  * Every figure is packages/manage's: the chain's orders, their signed cash, the close at mid and the
  * P&L. The running total under an order is the sum of the chain's own signed cash to that order,
  * nothing re-priced. A trade with no reconciled chain shows its opening alone and says so. A losing
- * trade is red throughout (its P&L, its bar and its card's edge); the order is the reader's choice,
+ * trade's P&L and bar are red; the order is the reader's choice,
  * P&L high to low or low to high, and a trade with no net sorts last either way.
  */
 
@@ -224,11 +224,6 @@ function Timeline({ t, full }: { t: ManageTrade; full: boolean }) {
       </li>
     </ol>
   );
-}
-
-/** Signed whole-position dollars, a gain with its plus. */
-function Signed({ v }: { v: number | null }) {
-  return <span className={dayTone(v)}>{fmtCash(v)}</span>;
 }
 
 function PnlFigure({ t }: { t: ManageTrade }) {

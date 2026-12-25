@@ -1,7 +1,7 @@
 import { createContext, useContext, type ReactNode } from "react";
 import type { ManageWheelBand } from "@console/shared";
 import { parseSuiteTs } from "../../lib/etTime";
-import { fmtMoney } from "../../lib/format";
+import { fmtCash, fmtMoney } from "../../lib/format";
 
 /**
  * The small pieces the evaluation's tabs share (positions, wheel and pmcc): the action chip, the
@@ -94,6 +94,11 @@ export function Kv({ rows }: { rows: Array<[string, ReactNode]> }) {
 
 export function Money({ v }: { v: number | null }) {
   return <span className={tone(v)}>{fmtMoney(v)}</span>;
+}
+
+/** Signed whole-position dollars, a gain with its plus. */
+export function Signed({ v }: { v: number | null }) {
+  return <span className={dayTone(v)}>{fmtCash(v)}</span>;
 }
 
 /** What a trade can still win: green when there is something to win, neutral otherwise, never red. */
