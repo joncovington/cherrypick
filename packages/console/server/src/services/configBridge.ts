@@ -1,6 +1,6 @@
 import { suitePython } from "@console/shared/paths";
 import { spawn } from "node:child_process";
-import { pythonArgv } from "./moduleCli.js";
+import { pythonArgv, timedOut } from "./moduleCli.js";
 
 /**
  * The console's only route to suite config: the orchestrator's own editor, reached as a subprocess
@@ -111,19 +111,38 @@ export type BridgeRequest =
 const UNAVAILABLE = "config bridge unavailable — the orchestrator package must be installed (pip install -e packages/orchestrator)";
 
 const TIMEOUT_MS = 20_000;
-/** An addition to the full set asks the backtest planner twice, then the automations module (its run). */
-const SLOW_OPS: Partial<Record<BridgeRequest["op"], number>> = { fullset_add: 90_000, fullset_plan: 45_000 };
+/**
+ * An addition to the full set asks the backtest planner twice, then the automations module (its run).
+ * The library's read parses every result whole and answers in megabytes: seconds on an idle host and
+ * past the general limit on a busy one (#2207). Its limit stays under the orchestrator's own for the
+ * same question (60 s), so this bridge's message is the one a person reads.
+ */
+const SLOW_OPS: Partial<Record<BridgeRequest["op"], number>> = { fullset_add: 90_000, fullset_plan: 45_000, library_results: 45_000 };
+
+/** How long one op may run before its child is killed. */
+export function limitFor(op: BridgeRequest["op"]): number {
+  return SLOW_OPS[op] ?? TIMEOUT_MS;
+}
 
 /**
  * One configcli call, off the event loop: a synchronous spawn held every request and the heartbeat
  * for its ~0.5 s, once per target on the Config page (six in a row, ~3 s, 2026-11-02).
  */
 function spawnCaller(req: BridgeRequest): Promise<BridgeResult> {
+  return spawnBridge(req, pythonArgv(["-m", "cherrypick.orchestrator.configcli"]), limitFor(req.op));
+}
+
+/**
+ * The spawn itself, with its argv and limit given so a test can run a real child at a short limit.
+ * A child killed at its limit says it timed out, never that the package is missing: it started, so
+ * the install is not what failed.
+ */
+export function spawnBridge(req: BridgeRequest, argv: string[], timeoutMs: number): Promise<BridgeResult> {
   return new Promise((resolve) => {
     const unavailable = (detail: string): void => resolve({ ok: false, code: "unavailable", error: `${UNAVAILABLE} ${detail}` });
     let child;
     try {
-      child = spawn(suitePython(), pythonArgv(["-m", "cherrypick.orchestrator.configcli"]), { windowsHide: true });
+      child = spawn(suitePython(), argv, { windowsHide: true });
     } catch (err) {
       unavailable(`(${(err as Error).message})`);
       return;
@@ -132,13 +151,21 @@ function spawnCaller(req: BridgeRequest): Promise<BridgeResult> {
     let stderr = "";
     child.stdout.setEncoding("utf-8").on("data", (d: string) => (stdout += d));
     child.stderr.setEncoding("utf-8").on("data", (d: string) => (stderr += d));
-    const timer = setTimeout(() => child.kill(), SLOW_OPS[req.op] ?? TIMEOUT_MS);
+    let cutOff = false;
+    const timer = setTimeout(() => {
+      cutOff = true;
+      child.kill();
+    }, timeoutMs);
     child.on("error", (err) => {
       clearTimeout(timer);
       unavailable(`(${err.message})`);
     });
     child.on("close", (status) => {
       clearTimeout(timer);
+      if (cutOff) {
+        resolve({ ok: false, code: "unavailable", error: timedOut(UNAVAILABLE, timeoutMs) });
+        return;
+      }
       // A refusal rides in the body on status 0; a non-zero status means the bridge itself broke,
       // which is a different thing for the caller to say and a different thing to fix.
       if (status !== 0) {
