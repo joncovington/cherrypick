@@ -32,7 +32,8 @@
  * file's `api` object maps an API path (`/api/live/meic`, or a path with its query) to the JSON the
  * page is answered with, so an open condor with its mark or a halted loop can be looked at on a
  * quiet day. Every other GET goes to the console as usual; every request that is not a GET or HEAD
- * is refused, so a fixture run can never write a preference, a config or anything else. The
+ * is refused, so a fixture run can never write a preference, a config or anything else. The file's
+ * `fail` object answers a path with a failure (`{ "status": 502, "body": {…} }`) for a refused read. The
  * scenarios live in `tools/states/` and `tools/state-preview.mjs` shoots them all.
  *
  * Exit codes: 0 pass (or skipped), 1 an --expect or --card was missing, 2 the console was unreachable.
@@ -94,10 +95,14 @@ function findBrowser() {
  * Answer the scenario's API paths from its file and refuse every write. A key with a `?` matches the
  * path and query exactly; a bare path matches that path with any query. The refusal is the point: a
  * page drawn from made-up data must not be able to save anything back.
+ *
+ * The scenario's `fail` object answers a path with a failure instead: `{ "status": 502, "body": {…} }`,
+ * matched the same way and looked at first, so a page can be drawn with one of its reads refused.
  */
 async function answerFrom(page, file) {
   const scenario = JSON.parse(fs.readFileSync(file, "utf-8"));
   const api = scenario.api ?? {};
+  const fail = scenario.fail ?? {};
   const refused = [];
   await page.setRequestInterception(true);
   page.on("request", (req) => {
@@ -108,6 +113,11 @@ async function answerFrom(page, file) {
       return;
     }
     const u = new URL(req.url());
+    const failed = fail[`${u.pathname}${u.search}`] ?? fail[u.pathname];
+    if (failed !== undefined) {
+      void req.respond({ status: failed.status, contentType: "application/json", body: JSON.stringify(failed.body ?? {}) });
+      return;
+    }
     const hit = api[`${u.pathname}${u.search}`] ?? api[u.pathname];
     if (hit === undefined) {
       void req.continue();

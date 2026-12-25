@@ -21,6 +21,9 @@ beyond the latest release.
   chips at the top right: explore run, reference, events. A group's members table has a readiness column,
   and saving a switch-on lists what is not ready for each automation it starts. They warn and never stop
   a save.
+- **Backtest › library says when its read fails.** A red chip at the card's top right carries the
+  server's reason, and the last good read stays on screen. The read has 45 s where it had 20 s, and a
+  config-bridge call cut off at its limit says it timed out, not that the orchestrator must be installed.
 - **Backtest › library lists saved automations and tests them.** A Hand-built tab shows every saved
   automation that is not retired, its last run and where its testing stands. A row opens a Test it
   panel: the window, the four starts the Builder has, every run of it in one list and one result of ideas,
