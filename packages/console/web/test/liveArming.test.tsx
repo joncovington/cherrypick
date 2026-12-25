@@ -8,6 +8,7 @@ import {
   ArmStrip,
   ConfirmDialog,
   DisarmDialog,
+  disarmNote,
   HALT_LOCK,
   RefusedDialog,
   failedAttempt,
@@ -191,6 +192,12 @@ describe("the strip's model", () => {
     expect(sub("earnings")).toMatch(/^Iron condors, from .*\. Entries end \d\d:\d\d ET\.$/);
     expect(sub("ladder")).toMatch(/\. Buys end \d\d:\d\d ET\.$/);
     expect(sub("meic")).toContain("Disarms itself at");
+  });
+
+  it("switching earnings off never claims stops or settlement it does not do", () => {
+    expect(disarmNote("earnings")).not.toContain("resting stops");
+    expect(disarmNote("earnings")).toContain("not settled by the loop");
+    expect(disarmNote("meic")).toContain("resting stops are watched");
   });
 
   it("switching a standing arm off says it ends the arm, not the day", () => {

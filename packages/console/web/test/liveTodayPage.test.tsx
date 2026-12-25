@@ -15,7 +15,7 @@ import {
   suiteBadgeText,
   unrealisedTitle,
 } from "../src/pages/Live/LiveTodayPage";
-import { DayChains, JournalTable, bwbChains, meicChains } from "../src/pages/Live/LiveTodayOrders";
+import { DayChains, JournalTable, LoopOrders, bwbChains, meicChains } from "../src/pages/Live/LiveTodayOrders";
 import { expiredWords, handHasContent, handModel } from "../src/pages/Live/HandToday";
 import { inView } from "./viewTables";
 import { DryRunChip, DryRunTip } from "../src/pages/Live/DryRunChip";
@@ -412,10 +412,15 @@ describe("LiveTodayView", () => {
 
   it("earnings' orders tab is its journal, and says so when it decided nothing", () => {
     const html = renderToString(
-      <JournalTable rows={[{ at: "2026-10-15T19:50:00Z", symbol: "KO", action: "dry_run", reason: "broker accepted the check" }]} />,
+      <JournalTable rows={[{ at: "2026-10-15T19:50:00Z", symbol: "KO", action: "entry_refused", reason: "broker accepted the check" }]} />,
     );
-    for (const w of ["15:50", "KO", "dry run", "broker accepted the check"]) expect(html).toContain(w);
+    for (const w of ["15:50", "KO", "entry refused", "broker accepted the check"]) expect(html).toContain(w);
     expect(renderToString(<JournalTable rows={[]} />)).toContain("decided nothing today");
+    // A ledger that was not read never says the loop decided nothing.
+    const orders = (over: Partial<LiveTodayLoop>) => renderToString(<LoopOrders l={loop("earnings", over)} session="2026-10-15" />);
+    expect(orders({ ledger: "failed" })).toContain("could not be read");
+    expect(orders({ ledger: "absent" })).toContain("No live ledger");
+    expect(orders({ journal: [] })).toContain("decided nothing today");
   });
 
   it("the foot names a loop's state unless it is running", () => {

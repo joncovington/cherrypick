@@ -344,7 +344,14 @@ export function JournalTable({ rows }: { rows: readonly LiveTodayDecision[] }) {
 /** The loop lightbox's orders tab. */
 export function LoopOrders({ l, session }: { l: LiveTodayLoop; session: string }) {
   const loop = l.loop;
-  if (loop === "earnings") return <JournalTable rows={l.journal ?? []} />;
+  if (loop === "earnings") {
+    if (l.journal !== undefined) return <JournalTable rows={l.journal} />;
+    return l.ledger === "failed" ? (
+      <p className="muted">The live ledger could not be read, so what the loop decided today is unknown.</p>
+    ) : (
+      <p className="muted">No live ledger on this machine yet: the loop has recorded nothing.</p>
+    );
+  }
   if (loop === "meic") return <MeicOrders />;
   // A MEIC live account on another broker login: `meic.<login>`.
   if (loop.startsWith("meic.")) return <MeicOrders login={loop.slice("meic.".length)} />;

@@ -76,7 +76,7 @@ import {
 } from "./meicLive.js";
 import { meicOpenMark } from "./meicMark.js";
 import { readBwb, readBwbHistory } from "./bwb.js";
-import { readLadderLive } from "./ladderLive.js";
+import { readLadderLive, redactAccounts } from "./ladderLive.js";
 import { readLiveHandAll } from "./liveHand.js";
 import { jobLoopState, meicLoopState } from "./meic.js";
 import { LIVE_BOOKS } from "./liveBooks.js";
@@ -737,6 +737,35 @@ interface EarningsLedger {
   journal: LiveTodayDecision[];
 }
 
+/** Why, in words: the module's reason, then what the broker's dry run of an order said (`live_tick.submit`:
+ *  `ok`, `validated`, `error`, `problems`), which the module keeps in the row's detail and not in its reason. */
+function decisionWhy(reason: string | null, raw: unknown): string | null {
+  let d: Record<string, unknown> = {};
+  try {
+    const v = JSON.parse(str(raw) ?? "{}") as unknown;
+    if (typeof v === "object" && v !== null && !Array.isArray(v)) d = v as Record<string, unknown>;
+  } catch {
+    // A detail that does not read leaves the reason to stand alone.
+  }
+  const out = reason === null ? [] : [/^[a-z_]+$/.test(reason) ? reason.replace(/_/g, " ") : reason];
+  if (typeof d["validated"] === "boolean") {
+    const price = num(d["price"]);
+    if (price !== null) out.push(`priced at ${price.toFixed(2)}`);
+    out.push(
+      !d["validated"]
+        ? "the broker was not asked"
+        : d["ok"] === true
+          ? "the broker's dry run accepted it"
+          : "the broker's dry run refused it",
+    );
+    const said = [d["error"], ...(Array.isArray(d["problems"]) ? (d["problems"] as unknown[]) : [])];
+    for (const s of new Set(said.map((x) => (typeof x === "string" || x === undefined ? x : JSON.stringify(x))))) if (s) out.push(s);
+  }
+  const worst = num(d["worst_case"]);
+  if (worst !== null) out.push(`worst case $${Math.abs(worst).toFixed(2)}`);
+  return out.length === 0 ? null : redactAccounts(out.join("; "));
+}
+
 /** An epoch stamp's ET day: a UTC date would move an evening close into tomorrow. */
 function etDay(v: unknown): string | null {
   const iso = isoStamp(v);
@@ -792,10 +821,7 @@ function readEarningsToday(config: ConsoleConfig, now: Date, session: string, mi
     const all = <T>(table: string, sql: string, ...args: string[]): T[] =>
       hasTable(db, table) ? (db.prepare(sql).all(...args) as T[]) : [];
     type Row = Record<string, unknown>;
-    const trades = all<Row>(
-      "trades",
-      "SELECT order_id, expiration, pnl, opened_at, closed_at, capital_at_risk, entry_cost, exit_cost FROM trades",
-    );
+    const trades = all<Row>("trades", "SELECT * FROM trades");
     const markOf = hasTable(db, "position_marks")
       ? db.prepare<[string], Row>(
           "SELECT marked_at, unrealized_pnl FROM position_marks WHERE order_id = ? AND usable = 1 ORDER BY marked_at DESC LIMIT 1",
@@ -820,17 +846,23 @@ function readEarningsToday(config: ConsoleConfig, now: Date, session: string, mi
         .filter((t) => !isOpen(t) && etDay(t["closed_at"]) === session)
         .map((t) => {
           const paid = [num(t["entry_cost"]), num(t["exit_cost"])];
-          return { gross: num(t["pnl"]), fees: paid.includes(null) ? null : paid[0]! + paid[1]!, settlementFees: 0 };
+          // `exit_cost` already holds the settlement part (the module's rule), so it comes out of the fees.
+          const settled = num(t["settlement_fees"]) ?? 0;
+          return {
+            gross: num(t["pnl"]),
+            fees: paid.includes(null) ? null : round2(paid[0]! + paid[1]! - settled),
+            settlementFees: settled,
+          };
         }),
       journal: all<Row>(
         "live_decisions",
-        "SELECT decided_at, symbol, action, reason FROM live_decisions WHERE session_date = ? ORDER BY id",
+        "SELECT decided_at, symbol, action, reason, detail_json FROM live_decisions WHERE session_date = ? ORDER BY id",
         session,
       ).map((d) => ({
         at: isoStamp(d["decided_at"]),
         symbol: str(d["symbol"]),
         action: str(d["action"]) ?? "?",
-        reason: str(d["reason"]),
+        reason: decisionWhy(str(d["reason"]), d["detail_json"]),
       })),
     };
   });

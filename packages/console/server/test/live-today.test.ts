@@ -683,10 +683,10 @@ describe("readLiveToday", () => {
       fs.mkdirSync(path.join(root, "data", "earnings"), { recursive: true });
       const db = new Database(path.join(root, "data", "earnings", "live_trades.db"));
       db.exec(`CREATE TABLE trades (order_id TEXT PRIMARY KEY, symbol TEXT, expiration TEXT, pnl REAL, opened_at REAL, closed_at REAL,
-          capital_at_risk REAL, entry_cost REAL, exit_cost REAL);
+          capital_at_risk REAL, entry_cost REAL, exit_cost REAL, settlement_fees REAL);
         CREATE TABLE position_marks (id INTEGER PRIMARY KEY, order_id TEXT, marked_at REAL, unrealized_pnl REAL, usable INTEGER);
         CREATE TABLE live_orders (client_id TEXT PRIMARY KEY, final INTEGER);
-        CREATE TABLE live_decisions (id INTEGER PRIMARY KEY, decided_at REAL, session_date TEXT, symbol TEXT, action TEXT, reason TEXT);`);
+        CREATE TABLE live_decisions (id INTEGER PRIMARY KEY, decided_at REAL, session_date TEXT, symbol TEXT, action TEXT, reason TEXT, detail_json TEXT);`);
       return db;
     }
     const read = () => readLiveToday(config, NOON).loops.find((l) => l.loop === "earnings")!;
@@ -701,20 +701,39 @@ describe("readLiveToday", () => {
         opened_at: at("15:55", "2026-10-01"),
         closed_at: at("09:45"),
         exit_cost: 5,
+        settlement_fees: 2,
       });
       insert(db, "trades", { ...trade, order_id: "b", opened_at: at("10:00") });
       insert(db, "trades", { ...trade, order_id: "old", pnl: 999, opened_at: 1, closed_at: 2, exit_cost: 5 });
       insert(db, "position_marks", { order_id: "b", marked_at: at("11:00"), unrealized_pnl: 20, usable: 1 });
       insert(db, "position_marks", { order_id: "b", marked_at: at("11:30"), unrealized_pnl: -500, usable: 0 });
       insert(db, "live_orders", { client_id: "x", final: 0 });
-      insert(db, "live_decisions", { decided_at: at("11:00"), session_date: DAY, symbol: "KO", action: "dry_run", reason: "accepted" });
+      // As `live_tick` writes them: an accepted entry has a detail and no reason.
+      const said = (action: string, reason: string | null, detail: object | null) =>
+        insert(db, "live_decisions", {
+          decided_at: at("11:00"),
+          session_date: DAY,
+          symbol: "KO",
+          action,
+          reason,
+          detail_json: detail === null ? null : JSON.stringify(detail),
+        });
+      said("refused", "after_selection", null);
+      said("entry", null, { price: 1.05, worst_case: 395, ok: true, validated: true });
+      said("entry_refused", "broker_refused", { price: 1.05, ok: false, validated: true, error: "margin check failed" });
+      said("entry", null, { price: 1.05, ok: true, validated: false });
       insert(db, "live_decisions", { decided_at: 1, session_date: "2026-01-02", symbol: "PEP", action: "dry_run", reason: "another day" });
       db.close();
       const l = read();
       expect(l).toMatchObject({ ledger: "ok", open: 1, working: 1, entriesToday: 1, worstCase: -300, overdue: [] });
-      expect(l.today).toMatchObject({ trades: 1, gross: 60, fees: 9, settlementFees: 0, net: 51 });
+      expect(l.today).toMatchObject({ trades: 1, gross: 60, fees: 7, settlementFees: 2, net: 51 });
       expect(l.mark!.value).toBe(16);
-      expect(l.journal!.map((j) => [j.symbol, j.action, j.reason])).toEqual([["KO", "dry_run", "accepted"]]);
+      expect(l.journal!.map((j) => [j.symbol, j.action, j.reason])).toEqual([
+        ["KO", "refused", "after selection"],
+        ["KO", "entry", "priced at 1.05; the broker's dry run accepted it; worst case $395.00"],
+        ["KO", "entry_refused", "broker refused; priced at 1.05; the broker's dry run refused it; margin check failed"],
+        ["KO", "entry", "priced at 1.05; the broker was not asked"],
+      ]);
       expect(readLiveToday(config, NOON).suite).toMatchObject({ net: 51, summed: ["earnings"] });
     });
 

@@ -8,7 +8,7 @@ import type { SortHeader } from "./DataTable";
  * column for the simple view can never leave a header over the wrong cells (2026-10-21).
  *
  * `detailOnly` marks a column the simple view leaves out. A column that only matters when it says
- * something (Live → today's `working`) sets it from the rows: `detailOnly: !anyWorking`. A column
+ * something sets it from the rows. A column
  * removed in both views is simply not declared.
  *
  * `secondary` takes a column out of the row in

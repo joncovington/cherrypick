@@ -578,6 +578,13 @@ export function ConfirmDialog({
 
 // ------------------------------------------------------------------------------ the disarm confirm
 
+/** What still happens to what the loop holds, once it is off. Earnings rests no stop and settles nothing: it
+ *  manages its condors on every trading day, armed or not. */
+export const disarmNote = (loop: string): string =>
+  loop === "earnings"
+    ? "What it holds stays managed on every trading day: each condor is marked and its exits are still worked. An expired one is flagged for you to settle, not settled by the loop."
+    : "Open positions stay managed: fills are confirmed, resting stops are watched and the loop settles what it holds, until its own disarm cutoff. A resting entry order is not cancelled; a fill on it is still managed, or cancel it at the broker.";
+
 export function DisarmDialog({ loop, standing = false, onClose }: { loop: string; standing?: boolean; onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -628,10 +635,7 @@ export function DisarmDialog({ loop, standing = false, onClose }: { loop: string
         </>
       }
     >
-      <p className="live-arm-fine">
-        Open positions stay managed: fills are confirmed, resting stops are watched and the loop settles what it holds, until its own disarm
-        cutoff. A resting entry order is not cancelled; a fill on it is still managed, or cancel it at the broker.
-      </p>
+      <p className="live-arm-fine">{disarmNote(loop)}</p>
       <p className="muted live-arm-fine">Arming again today needs a fresh confirmation.</p>
       {error !== null ? (
         <span className="pnl-neg" role="alert">

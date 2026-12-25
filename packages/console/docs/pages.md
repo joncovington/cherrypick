@@ -1555,7 +1555,7 @@ The card's ? (`DryRunTip`) says in plain words what a dry run is, that a held po
 `live.dry_run` changes by hand in the module's config and never from the console, and what the other states mean.
 Flies and bwb have no such setting and no chip. The arm switch (`ArmSwitch.tsx`, only while `live_arming` is on) sits under the figures, above the card's foot, working on every enabled loop. The page takes the plain look (`.pf-plain` on its `.pf-layout`, `tag={null}` on its sections): no section tags, plain titles, filled chips, figures without boxes, a zero in gray. Header badge: `2 armed · HALTED`. It **composes** the
 per-loop readers (`fliesLive`/`flies`, `readMeicLive`, `readBwb`/`readBwbHistory` in live mode,
-`liveBooks`' bwb read for absent-vs-failed, `readLadderLive` for the ladder; `readEarningsToday` reads earnings' `live_trades.db` itself: fees are the entry and exit cost, the worst case the capital at risk, the mark the loop's latest usable one less the entry cost, and it has no daily-loss breaker) and adds only each loop's own `daily_loss_tripped` and
+`liveBooks`' bwb read for absent-vs-failed, `readLadderLive` for the ladder; `readEarningsToday` reads earnings' `live_trades.db` itself: fees are the entry and exit cost less the settlement part the exit cost holds, the worst case the capital at risk, the mark the loop's latest usable one less the entry cost, and it has no daily-loss breaker) and adds only each loop's own `daily_loss_tripped` and
 flies' `overdue_settlement` queries, mirrored and named. Attention: orphaned orders, held
 submissions, a tripped breaker, overdue settlement, failing broker contact, an unreadable ledger;
 "no limit" is never shown as a clear breaker. The suite total sums **only today's realised net**
