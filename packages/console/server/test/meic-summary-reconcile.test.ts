@@ -25,16 +25,18 @@ const available = fs.existsSync(LEDGER);
 describe.skipIf(!available)("readMeicSummary reconciles", { timeout: 30_000 }, () => {
   const config = loadConfig();
 
-  it("hero equals the sum of the arms it pools, and the set-apart lines the rest, over every window", () => {
-    for (const range of ["day", "week", "month", "year", "all"] as const) {
+  // One test per window, so each has the whole limit: the long windows scan the ledger for seconds each.
+  it.each(["day", "week", "month", "year", "all"] as const)(
+    "hero equals the sum of the arms it pools, and the set-apart lines the rest, over the window: %s",
+    (range) => {
       const s = readMeicSummary(config, "paper", { symbol: null, profile: null, era: null }, range, null, 1);
       const cents = (rows: Array<{ net: number }>) => Math.round(rows.reduce((sum, a) => sum + a.net, 0) * 100);
       expect(cents(s.arms.filter((a) => meicSetApartGroup(a.arm) === null))).toBe(Math.round(s.hero.net * 100));
       for (const line of s.setApart ?? []) {
         expect(cents(s.arms.filter((a) => meicSetApartGroup(a.arm) === line.group))).toBe(Math.round(line.net * 100));
       }
-    }
-  });
+    },
+  );
 
   it("hero agrees with readMeic's totals for the same day window", () => {
     const s = readMeicSummary(config, "paper", { symbol: null, profile: null, era: null }, "day", null, 1);
