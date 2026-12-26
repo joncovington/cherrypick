@@ -85,6 +85,7 @@ import json
 import re
 import sys
 from datetime import date, datetime
+from functools import cache
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -207,17 +208,18 @@ def plan_candidate(
             "library_trials": library.tried()}  # fmt: skip
 
 
-def offered(arm: dict) -> list[dict]:
+def offered(arm: dict, licence=None) -> list[dict]:
     """The windows the automations module offers a run of `arm` from what the stores hold
-    (`enrollment.windows`, the Builder's own list), the vendor's while the licence allows new work."""
-    from cherrypick.automations import enrollment, licence
+    (`enrollment.windows`, the Builder's own list), the vendor's while the licence allows new work
+    (`licence`, or the module's own ask)."""
+    from cherrypick.automations import enrollment
+    from cherrypick.automations import licence as licence_mod
     from cherrypick.core import sources
     from cherrypick.core.clock import now_et
     from cherrypick.core.sources import inventory
 
-    return enrollment.windows(
-        arm, inventory.load(), now_et().date(), sources.coverage, licensed_ok=licence.allows_new_work()
-    )
+    allowed = (licence or licence_mod.allows_new_work)()
+    return enrollment.windows(arm, inventory.load(), now_et().date(), sources.coverage, licensed_ok=allowed)
 
 
 def kept_current(source: str) -> bool:
@@ -244,7 +246,7 @@ def named_events(arm: dict) -> set[str]:
     return {x for part in listed for x in (part or {}).get("labels") or []} | engine.event_labels(arm)
 
 
-def long_window(cand: dict, window: list[str]) -> dict | None:
+def long_window(cand: dict, window: list[str], licence=None) -> dict | None:
     """The window a new screen takes in place of the suggestion's twelve months: of the windows the
     stores offer whole (`offered`), among those from a store kept current (`kept_current`) the one
     that starts earliest and is not thin, the first offered on a tie; None where none starts before
@@ -256,7 +258,7 @@ def long_window(cand: dict, window: list[str]) -> dict | None:
     except library.Refused:
         return None
     best = None
-    for w in offered(arm):
+    for w in offered(arm, licence):
         if w.get("thin") or not kept_current(str(w.get("source") or "")):
             continue
         if best is None or w["start"] < best["start"]:
@@ -273,18 +275,19 @@ def long_window(cand: dict, window: list[str]) -> dict | None:
     return best
 
 
-def assess(cand: dict) -> dict:
+def assess(cand: dict, licence=None) -> dict:
     """Whether our data covers a backtest of the candidate, as the automations module suggests one
     (`drafts.draft`, which writes nothing): `covered` with its window and chain store (`long_window`'s,
     marked `window_rule`, where the stores hold a longer span than the suggestion's; else the
     suggestion's own), `not_covered` with each uncovered need and its fixes (`library.fixes`), or
     `refused` with why. The state is the suggestion's alone. `screen` and `coverage` both answer from
-    here, so the two cannot disagree."""
+    here, so the two cannot disagree. `licence` answers whether the vendor licence allows new work, for a
+    caller assessing several; without it the module asks for itself."""
     from cherrypick.automations import drafts
     from cherrypick.core.clock import now_et
 
     # Shipped defaults only, as `resolved` loads the arm the plan replays: no config of this machine's.
-    check = drafts.draft({}, f"scout-{cand['name']}", cand["automation"], now_et().date())
+    check = drafts.draft({}, f"scout-{cand['name']}", cand["automation"], now_et().date(), licence=licence)
     if check.get("problems"):
         return {
             "state": REFUSED,
@@ -311,7 +314,7 @@ def assess(cand: dict) -> dict:
             "state": REFUSED,
             "why": f"its chains are covered by different stores ({', '.join(sorted(stores))})",
         }
-    if longer := long_window(cand, window):
+    if longer := long_window(cand, window, licence):
         return {
             "state": COVERED,
             "window": [longer["start"], longer["end"]],
@@ -385,7 +388,11 @@ def rescreens(batch_path: Path, cids: list[str]) -> dict:
 
 def coverage(batch_path: Path, cids: list[str]) -> dict:
     """Each named candidate's state, writing nothing: `screened` (a result exists), `planned` (a plan
-    exists), or `assess`'s answer. The answer `coverage` prints."""
+    exists), or `assess`'s answer. The answer `coverage` prints. The licence is asked about at most once
+    for all of them: each ask starts a process."""
+    from cherrypick.automations import licence as licence_mod
+
+    licence = cache(lambda: licence_mod.allows_new_work())
     out = {}
     for cid in cids:
         try:
@@ -399,7 +406,7 @@ def coverage(batch_path: Path, cids: list[str]) -> dict:
         elif plan_path(stamp, cid).exists():
             out[cid] = {"state": PLANNED}
         else:
-            out[cid] = assess(cand)
+            out[cid] = assess(cand, licence)
         out[cid]["title"] = cand.get("title")
     return {"ok": True, "candidates": out}
 

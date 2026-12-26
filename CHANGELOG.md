@@ -41,6 +41,9 @@ beyond the latest release.
 - **Backtest › library says when its read fails.** A red chip at the card's top right carries the
   server's reason, and the last good read stays on screen. The read has 45 s where it had 20 s, and a
   config-bridge call cut off at its limit says it timed out, not that the orchestrator must be installed.
+- **The library's Not covered list answers sooner.** It asks about the backtest licence once per scout
+  batch, not once per candidate, and reads up to four batches at a time. The list is the same, and the
+  hourly `library-requeue` job, which reads it too, is faster as well.
 - **Backtest › library lists saved automations and tests them.** A Hand-built tab shows every saved
   automation that is not retired, its last run and where its testing stands. A row opens a Test it
   panel: the window, the four starts the Builder has, every run of it in one list and one result of ideas,
