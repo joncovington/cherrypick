@@ -898,3 +898,7 @@ file. The early items' provisional looks and pass tests are in
 ### 172. A debit spread against the credit spread on the same chart-setup entries, when a name's own IV rank is low
 
 [Declaration](items/item172.md)
+
+### 173. Item 160's 25-wide arm in paper: MEIC's 14:00 rule at 25 wide with no credit floor, beside the same rule at 10 with it
+
+[Declaration](items/item173.md)
