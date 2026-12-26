@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import type { BridgedResult, BuilderAutomation, BuilderSchema, ResearchQueue } from "@console/shared";
+import type { BridgedResult, BuilderAutomation, BuilderSchema, ResearchQueue, ResearchTask } from "@console/shared";
 import {
   builderBacktest,
   builderFindIdeas,
