@@ -692,7 +692,7 @@ PICKED from each module's reading (`riskRow`), never computed; each module read 
 analysis tab memoises. The analysis reads are ASYNC (`services/moduleCli.ts::spawnModuleCliAsync`,
 the same parse as the sync spawner) and run all eight at once: a cold read costs the slowest module
 (~3 s, MEIC), not their sum, and never holds the event loop; the paper read is prewarmed beside
-`/api/compare`, and the method note says while it is still loading. A second request for a ledger being read
+`/api/compare` and served stale for up to an hour while it refreshes (a live one never is), and the method note says while it is still loading. A second request for a ledger being read
 waits on the same subprocess. Every other bridge still spawns synchronously, holding the whole server
 for its subprocess; a slow one should move to the async spawner too. In live mode the arms tab is the
 live arms' risk alone (`pages/Compare/RiskTable.tsx`), since a live arm has no control to pair with;
@@ -849,6 +849,9 @@ a card is never wider than the page at 768 or 390; a wide table scrolls inside i
 
 **The performance slide's shape cards** (`components/performance/PerformanceViews.tsx`, from
 `GET /api/performance/:module`). Every figure comes from `core.metrics read`; the cards only draw it.
+A paper reading is kept two minutes, then served stale for up to an hour while it refreshes, a failed
+read never kept, and the tabs' default reads are prewarmed; `core.metrics`' live reading is never served
+past the two minutes. The excursions and their nets keep a memo of their own, stale-served in both modes. The calendar's nets are kept the same way.
 They show on an arm's page, or on a module's performance tab once one arm is picked. With none
 picked, the tab says to pick one, except where it lists the arms (pmcc): each row opens a page.
 - **Rolling · 20 sessions:** mean net per session and Sharpe per session over the last 20 sessions.
@@ -2140,7 +2143,8 @@ says a cell is never a gate. Both rename and render; every rule is the Python si
 
 **Compare → `studies`** (`pages/Compare/StudiesTab.tsx` over `GET /api/compare/studies?s=&fill=` →
 `services/studyCompareBridge.ts` → `cherrypick.cli study-compare`, the orchestrator's `studycompare.py`
-over the backtest's `read study-compare`) sets up to six research studies side by side, window by
+over the backtest's `read study-compare`; the list of studies is prewarmed and served stale while it
+refreshes, a comparison is read again after 30 s, and the results gate is asked on every request) sets up to six research studies side by side, window by
 window. The picks ride in `?s=`, the fill in `?fill=` (model, the verdict's, or mid). The picker lists
 every study; one without rows beside its result (`trades.jsonl`, written by a run since this tab
 arrived) is listed with its reason and cannot be picked. Below it: a strip of the windows compared,

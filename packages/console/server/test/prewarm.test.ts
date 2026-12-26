@@ -54,7 +54,7 @@ describe("prewarm", () => {
 
   it("does not count a licensed read the closed gate answers 404", async () => {
     const { app } = appWithSlowReads(["a"]);
-    expect(await prewarmOnce(app, ["/api/backtest/overview", "/api/backtest/fullset", "/api/a"])).toBe(0);
+    expect(await prewarmOnce(app, ["/api/backtest/overview", "/api/backtest/fullset", "/api/compare/studies", "/api/a"])).toBe(0);
     await app.close();
   });
 

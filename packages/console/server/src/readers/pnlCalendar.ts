@@ -15,7 +15,7 @@ import { readModuleMetricsAsync, readModuleTradesAsync } from "../services/metri
  * already reads, over the same window that tab reads: the suite epoch, and pmcc's stamped era. A
  * calendar answers "what happened that day", so it is NOT scoped to each arm's era the way the
  * analysis is; that would blank flies control's whole September. Every module is read at once
- * (`readModuleMetricsAsync`), memoised with the performance tab's reads. Nothing is summed here:
+ * (`readModuleMetricsAsync`, a paper one served stale while it refreshes). Nothing is summed here:
  * the component adds days and weeks up for display. A module whose read fails is named.
  */
 export async function readPnlCalendar(config: ConsoleConfig, mode: TradingMode = "paper"): Promise<PnlCalendarResult> {
@@ -26,7 +26,16 @@ export async function readPnlCalendar(config: ConsoleConfig, mode: TradingMode =
       const dbPath = moduleLedgerPath(config, module, mode);
       return dbPath === null
         ? Promise.resolve(null)
-        : readModuleMetricsAsync(dbPath, MODULE_SCHEMA[module], suite.from, null, MODULE_ERA[module] ?? null);
+        : readModuleMetricsAsync(
+            dbPath,
+            MODULE_SCHEMA[module],
+            suite.from,
+            null,
+            MODULE_ERA[module] ?? null,
+            Date.now(),
+            false,
+            mode === "paper",
+          );
     }),
   );
   const days: PnlDay[] = [];

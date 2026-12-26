@@ -12,8 +12,9 @@ import { limitFor, spawnBridge } from "../src/services/configBridge.js";
 const hasPython = spawnSync(suitePython(), ["-c", "print(1)"], { encoding: "utf-8" }).status === 0;
 
 describe("the config bridge's limits", () => {
-  it("gives the library read its own limit and leaves every other op its own", () => {
+  it("gives the library's two reads their own limit and leaves every other op its own", () => {
     expect(limitFor("library_results")).toBe(45_000);
+    expect(limitFor("library_uncovered")).toBe(45_000);
     expect(limitFor("fullset_add")).toBe(90_000);
     expect(limitFor("fullset_plan")).toBe(45_000);
     expect(limitFor("features")).toBe(20_000);

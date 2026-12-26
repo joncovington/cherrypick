@@ -31,7 +31,7 @@ export async function readModuleAnalysis(
     return { ok: false, module, mode, schema, era: eraOut, nRecords: 0, allocations: none, groups: [], error };
   }
   const retired = retiredSince(config, module);
-  const res = await readAnalysisAsync(dbPath, schema, start, null, moduleEra, module);
+  const res = await readAnalysisAsync(dbPath, schema, start, null, moduleEra, module, Date.now(), mode === "paper");
   if (!res.ok || res.analysis === null) {
     return { ok: false, module, mode, schema, era: eraOut, nRecords: 0, allocations: none, groups: [], error: res.error };
   }

@@ -1,4 +1,5 @@
 import { ANALYSIS_VERSION, type ArmAnalysis } from "@console/shared";
+import { AsyncMemo, keepGood } from "./asyncMemo.js";
 import { spawnModuleCli, spawnModuleCliAsync, type SpawnedJson } from "./moduleCli.js";
 
 /**
@@ -137,12 +138,11 @@ export function readAnalysis(
   return value;
 }
 
-// Reads in flight, by the same key: a second request for a ledger being read waits on the first
-// subprocess rather than starting its own (two tabs opened together, or Compare's risk tab racing a
-// module's analysis tab).
-const inflight = new Map<string, Promise<ModuleAnalysisBridgeResult>>();
+const reads = new AsyncMemo<ModuleAnalysisBridgeResult>();
 
-/** `readAnalysis` without blocking the server: the same cache, one subprocess per key at a time. */
+/** `readAnalysis` without blocking the server, with a memo of its own: one subprocess per key at a time,
+ *  so two tabs opened together share it. `stale` is `readModuleMetricsAsync`'s: for a paper ledger, never
+ *  a live one. */
 export function readAnalysisAsync(
   dbPath: string,
   schema: string,
@@ -151,23 +151,15 @@ export function readAnalysisAsync(
   era: string | null = null,
   module: string | null = null,
   now = Date.now(),
+  stale = false,
 ): Promise<ModuleAnalysisBridgeResult> {
   const key = `${dbPath}|${schema}|${start ?? ""}|${end ?? ""}|${era ?? ""}|${module ?? ""}`;
-  const hit = cache.get(key);
-  if (hit !== undefined && now - hit.at < TTL_MS) return Promise.resolve(hit.value);
-  const pending = inflight.get(key);
-  if (pending !== undefined) return pending;
-  const read = asyncCaller(dbPath, schema, start, end, era, module).then((value) => {
-    cache.set(key, { at: Date.now(), value });
-    return value;
-  });
-  inflight.set(key, read);
-  void read.finally(() => inflight.delete(key));
-  return read;
+  const load = () => asyncCaller(dbPath, schema, start, end, era, module);
+  return stale ? keepGood(reads, key, TTL_MS, now, load) : reads.get(key, TTL_MS, now, load, 0);
 }
 
 /** Drop the memoised analyses. Tests only. */
 export function resetAnalysisCache(): void {
   cache.clear();
-  inflight.clear();
+  reads.clear();
 }
