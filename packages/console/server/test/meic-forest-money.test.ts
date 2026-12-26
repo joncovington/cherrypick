@@ -41,6 +41,8 @@ beforeAll(() => {
   // Its two sides stopped at different times: partial in the ledger until the close.
   ins.run("both", "2026-10-29", "partial", null, -400, 9, null, null);
   ins.run("half", "2026-10-29", "partial", null, -150, 9, null, null);
+  ins.run("turned", "2026-10-30", "expired", "stopped+expired_settlement", -550, 14, 5, 7598.42);
+  db.exec("UPDATE ic_trades SET put_stop_cost = 3 WHERE ic_order_id = 'turned'");
   db.exec("UPDATE ic_trades SET put_credit = 1.1, call_credit = 1.1");
   db.exec("UPDATE ic_trades SET put_stop_cost = 3 WHERE ic_order_id IN ('both', 'half')");
   db.exec("UPDATE ic_trades SET call_stop_cost = 3 WHERE ic_order_id = 'both'");
@@ -96,6 +98,10 @@ describe("a condor's money in the forest", () => {
     const f = readMeicForest(config, "paper", "2026-10-28");
     expect(f.settle).toBeNull();
     expect(f.lastSpot).toBe(7734.04);
+  });
+  it("marks a stop on a condor whose other side settled in the money", () => {
+    expect(of("2026-10-30", "turned")).toMatchObject({ ending: "settled", stopped: true });
+    expect(of(DAY, "settled").stopped).toBe(false);
   });
   it("holds nothing of a condor whose two sides both stopped", () => {
     const f = readMeicForest(config, "paper", "2026-10-29");
