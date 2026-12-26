@@ -841,7 +841,12 @@ export function LibraryCard({
     ) : null;
   const warnings = [failedRead, failedRuns].filter((w) => w !== null);
   return (
-    <Card title="Automations under test" updatedAt={updatedAt || undefined} isError={reason !== null} warnings={warnings}>
+    <Card
+      title="Automations under test"
+      updatedAt={updatedAt || undefined}
+      isError={reason !== null && board !== undefined}
+      warnings={warnings}
+    >
       <LibraryBody board={board} failed={reason !== null} schema={schema} hand={hand} handNote={handNote} handReading={handReading} />
     </Card>
   );

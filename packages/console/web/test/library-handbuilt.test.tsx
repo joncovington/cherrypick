@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { BuilderAutomation, BuilderRuns, Grids, IdeaSearches, LibraryBoard, VariantBatches } from "@console/shared";
 import { LibraryBody, LibraryCard } from "../src/pages/Backtest/LibraryTab";
-import { HandBuiltList, ResultBlock, TestPanelView, emptyWhy, startTest } from "../src/pages/Backtest/LibraryHandBuilt";
+import { HandBuiltList, handBuiltRead, ResultBlock, TestPanelView, emptyWhy, startTest } from "../src/pages/Backtest/LibraryHandBuilt";
 import { handBuilt, panelRuns } from "../src/pages/Backtest/libraryView";
 
 /** Backtest › library's Hand-built tab and its Test it panel (#1774), on invented automations only. */
@@ -327,6 +327,45 @@ describe("the library's tabs before its read answers", () => {
     expect(reading).not.toContain("hand-built.");
     expect(tabs(card({ hand: [], handNote: "The saved automations could not be read." }))[3]).toBe("Hand-built —");
     expect(tabs(card({ hand: [] }))[3]).toBe("Hand-built 0");
+  });
+
+  it("never says an automation has not run before its runs are read", () => {
+    const unread = handBuilt([saved("xyz-a")], new Set(), [], undefined, false);
+    const out = card({ hand: unread });
+    expect(out).toContain("not read");
+    expect(out).not.toMatch(/not run|none yet/);
+    // A pinned reference is the automation's own, and is known without them.
+    const pinned = handBuilt([saved("xyz-a", { reference: "builder-xyz-a-3001010900" as never })], new Set(), [], undefined, false);
+    expect(card({ hand: pinned })).toContain("reference pinned");
+  });
+
+  it("states no number of versions tried before the runs are read", () => {
+    const out = card({}, "/backtest/library?tab=hand-built&automation=xyz-a");
+    expect(out).toContain("versions tried: not read");
+    expect(out).not.toContain("0 versions");
+  });
+
+  it("lists none and counts none when the groups cannot say which are retired", () => {
+    const at = { automations: [saved("xyz-a")], error: null };
+    const got = (groups: { data?: unknown; isLoading: boolean }) => handBuiltRead({ data: at, isLoading: false }, groups as never, [], {});
+    expect(got({ isLoading: false })).toMatchObject({
+      rows: [],
+      reading: false,
+      note: expect.stringContaining("groups could not be read"),
+    });
+    expect(got({ isLoading: true })).toMatchObject({ rows: [], reading: true });
+    const groups = { data: { groups: [], ungrouped: [] }, isLoading: false };
+    expect(got(groups).rows).toHaveLength(1);
+    // A later read that fails keeps the rows the last good one gave.
+    const later = handBuiltRead({ data: at, isLoading: false, error: new Error("502") } as never, groups as never, [], {});
+    expect(later.rows).toHaveLength(1);
+  });
+
+  it("dims a board gone stale, not tabs that never waited on it", () => {
+    const failed = "timed out after 45 s";
+    expect(card({ reason: failed })).not.toContain("card-stale");
+    const board = { results: [], ranking: [], library_trials: 0, withheld: 0 } as unknown as LibraryBoard;
+    expect(card({ reason: failed, board })).toContain("card-stale");
   });
 
   it("keeps the library's own tabs waiting on it", () => {
