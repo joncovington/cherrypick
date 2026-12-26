@@ -34,6 +34,18 @@ def test_run_unthrottled_opts_the_child_out_and_returns_what_run_would(monkeypat
     assert len(seen) == 1 and seen[0] > 0
 
 
+def test_run_unthrottled_hands_the_child_its_input(monkeypatch):
+    monkeypatch.setattr(procs, "never_throttle_child", lambda proc: True)
+    got = procs.run_unthrottled(
+        [sys.executable, "-c", "import sys; print(sys.stdin.read().upper())"],
+        input="asked",
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert got.returncode == 0 and got.stdout.strip() == "ASKED"
+
+
 def test_run_unthrottled_kills_the_child_on_a_timeout(monkeypatch):
     monkeypatch.setattr(procs, "never_throttle_child", lambda proc: True)
     with pytest.raises(subprocess.TimeoutExpired):

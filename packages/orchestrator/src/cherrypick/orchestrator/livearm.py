@@ -40,6 +40,7 @@ from typing import Any
 
 from cherrypick.core import home as core_home
 from cherrypick.core import live as _live
+from cherrypick.core import procs as _procs
 
 from . import config as cfgmod
 from . import configedit
@@ -63,7 +64,7 @@ def run_module_status(cfg: dict[str, Any], login: str | None = None) -> dict[str
     `login` reads another broker login's live account (`--login`), as its own live job runs it."""
     mcfg = (cfg.get("modules") or {}).get(MODULE) or {}
     try:
-        r = subprocess.run(
+        r = _procs.run_unthrottled(
             [
                 cfgmod.python_exe(),
                 "-m",
