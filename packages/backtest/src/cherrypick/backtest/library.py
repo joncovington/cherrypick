@@ -630,6 +630,7 @@ def ranks(points: Mapping[Any, Mapping[str, Any]], trials: int) -> dict[Any, dic
     pool: dict[str, list] = {}
     for k, p in points.items():
         pool.setdefault(p.get("rule") or SUGGESTED, []).append(sharpes[k])
+    spread = {rule: stats.trial_variance(known) for rule, known in pool.items()}
     out: dict[Any, dict[str, Any]] = {}
     for k, p in points.items():
         sr = sharpes[k]
@@ -639,7 +640,7 @@ def ranks(points: Mapping[Any, Mapping[str, Any]], trials: int) -> dict[Any, dic
             told = untested(p)
             out[k] = {"read": NOT_TESTED if told else TOO_FEW, "why": told or why, "sharpe": sr, "dsr": None}
             continue
-        d = stats.dsr(p["values"], trials, pool[p.get("rule") or SUGGESTED])
+        d = stats.dsr(p["values"], trials, sharpe_variance=spread[p.get("rule") or SUGGESTED])
         if d is None:
             out[k] = {
                 "read": NO_RANK,

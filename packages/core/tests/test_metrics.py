@@ -538,6 +538,30 @@ def test_deflated_sharpe_is_the_psr_for_one_trial_and_falls_as_trials_grow():
     assert metrics.deflated_sharpe(edge[: metrics.MIN_EFFECTIVE_N - 1], 5) is None
 
 
+@pytest.mark.parametrize(
+    "pool",
+    [
+        [0.11, 0.07, -0.032, 0.0, 0.2134567],
+        [0.11, None, 0.07, None, -0.032],
+        [0.1, 0.1, 0.1],
+        [0.11, None],
+        [None, None],
+        [],
+        None,
+    ],
+)
+@pytest.mark.parametrize("trials", [1, 7, 4321])
+def test_deflated_sharpe_reads_the_same_from_the_pool_or_its_spread(pool, trials):
+    """Exactly equal, not nearly: under two known Sharpes there is no spread to pass, and both calls
+    fall back on the series' own."""
+    edge = [12.0, -8.0, 15.0, -10.0, 6.3] * 4
+    spread = metrics.trial_variance(pool)
+    assert (spread is None) == (sum(s is not None for s in pool or []) < 2)
+    whole = metrics.deflated_sharpe(edge, trials, pool)
+    assert whole is not None
+    assert metrics.deflated_sharpe(edge, trials, sharpe_variance=spread) == whole
+
+
 def test_with_trials_names_the_arms_and_sessions_read_together():
     """Every group of one read was run beside the others: the count is the groups, the sessions any of
     them traded, and each group's DSR is deflated for that many arms."""
