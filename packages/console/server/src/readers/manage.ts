@@ -1057,7 +1057,7 @@ function stressBand(v: unknown): ManageStressBand {
     ivShift: num(s["iv_shift"]),
     pnl: num(s["pnl"]),
     leftOut: strs(s["left_out"]),
-    modeled: num(s["modeled"]),
+    modelled: num(s["modeled"]),
     estimated: num(s["estimated"]),
     trades: arr(s["trades"]).map((raw) => {
       const t = rec(raw);
@@ -1576,7 +1576,7 @@ function account(v: unknown, rules: Record<string, unknown>, lev: Leveraged = NO
         underlying: str(e["underlying"]) ?? "?",
         legs: num(e["legs"]) ?? 0,
         reason: str(e["reason"]) ?? "",
-        expired: e["expired"] === true,
+        expired: num(e["expired"]) ?? 0,
       };
     }),
     pnlSource: pnlSource(a["pnl_source"]),

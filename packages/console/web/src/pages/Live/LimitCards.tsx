@@ -25,7 +25,7 @@ import { BoxButton, BoxButtons } from "./portfolioBoxContext";
  * figure, and every "over", is packages/manage's; nothing here works out a limit.
  */
 
-/** Whole dollars, signed. The modelled figures: cents would claim precision. */
+/** Whole dollars, signed. The modeled figures: cents would claim precision. */
 function whole(v: number | null): string {
   if (v === null) return "—";
   const r = Math.round(v);
@@ -90,7 +90,7 @@ export function limitTiles(p: ManagePortfolio): LimitTile[] {
     out.push({
       at: "pa-at-stress",
       label: "Stress loss",
-      value: l.value === null ? "—" : l.pct(l.value),
+      value: l.value === null ? "—" : l.gain ? `gain ${l.gain}` : l.pct(l.value),
       limit: l.high === null ? "no limit set" : `limit ${l.pct(l.high, true)}`,
       used: usedOf(l.value, l.high),
       inside: stress.inside,
@@ -190,8 +190,13 @@ export function LimitTiles({ p }: { p: ManagePortfolio }) {
 
 /* ---------------------------------------------------------------- the stress limit */
 
+/** What the shock would add, for a book that gains on it; null on a loss. */
+function stressGain(v: number | null): string | null {
+  return v !== null && v > 0 ? `${(v * 100).toFixed(1)}%` : null;
+}
+
 /** The stress as a loss: manage signs it (a loss is below zero, `low` the cap), the card says how much. */
-function stressLine(s: ManageStressBand): ManageBand & { pct: (v: number, bound?: boolean) => string } {
+function stressLine(s: ManageStressBand): ManageBand & { gain: string | null; pct: (v: number, bound?: boolean) => string } {
   const loss = (v: number | null) => (v === null ? null : Math.max(0, -v) * 100);
   const [value, high] = [loss(s.value), loss(s.low)];
   const d = placesApart(value, [high], 1);
@@ -200,6 +205,7 @@ function stressLine(s: ManageStressBand): ManageBand & { pct: (v: number, bound?
     high,
     value,
     inside: s.inside,
+    gain: stressGain(s.value),
     pct: (v, bound = false) => `${bound && Number.isInteger(v) ? v : v.toFixed(d)}%`,
   };
 }
@@ -313,11 +319,12 @@ function StressStep({
   reach: number;
 }) {
   const loss = value === null ? null : Math.max(0, -value) * 100;
+  const gain = stressGain(value);
   const at = (v: number) => `${Math.min(100, (v / reach) * 100).toFixed(1)}%`;
   return (
     <div className={inside === false ? "is-over" : undefined}>
       <dt>{label}</dt>
-      <dd>{loss === null ? "—" : `${loss.toFixed(placesApart(loss, [high], 1))}%`}</dd>
+      <dd>{loss === null ? "—" : gain ? `gain ${gain}` : `${loss.toFixed(placesApart(loss, [high], 1))}%`}</dd>
       <span className="pa-step-bar" aria-hidden="true">
         <span style={{ width: at(loss ?? 0) }} />
         {high === null ? null : <i style={{ left: at(high) }} />}
@@ -341,6 +348,7 @@ export function StressLimitCard({ p }: { p: ManagePortfolio }) {
   const cap = line.high === null ? null : line.pct(line.high, true);
   const apart = s.pnl !== null && s.low !== null && p.netLiq !== null ? Math.abs(s.pnl - s.low * p.netLiq) : null;
   const rule = guidanceItems(p, "stressLimit");
+  const held = Boolean(p.candidates?.stressHold || p.timeSpreads?.stressHold);
   const unpriced = s.trades.filter((t) => t.notPriced.length > 0);
   const chips = [
     ...(unpriced.length || s.leftOut.length
@@ -363,7 +371,7 @@ export function StressLimitCard({ p }: { p: ManagePortfolio }) {
       ? [
           <WarnChip key="over" label="over limit" title="Over the stress limit">
             {rule}
-            <span className="warn-card-note">New ideas are held back until this is back inside.</span>
+            {held ? <span className="warn-card-note">New ideas are held back until this is back inside.</span> : null}
           </WarnChip>,
         ]
       : s.inside === false
@@ -385,7 +393,10 @@ export function StressLimitCard({ p }: { p: ManagePortfolio }) {
     >
       <div className={split ? "pa-two" : undefined}>
         <div>
-          <Lead value={line.value === null ? "—" : `${line.value > 0 ? "−" : ""}${line.pct(line.value)}`} unit={`of net liq ${shock.fall}`}>
+          <Lead
+            value={line.value === null ? "—" : line.gain ? `+${line.gain}` : `${line.value > 0 ? "−" : ""}${line.pct(line.value)}`}
+            unit={`of net liq ${shock.fall}`}
+          >
             {cap === null || s.inside === null
               ? "not judged against a limit"
               : `${s.inside ? "inside" : "over"} the ${cap} limit${apart === null ? "" : ` by ${dollars(apart)}`}`}
@@ -497,7 +508,7 @@ export function NameDayRows({ p, limit = NAME_ROWS }: { p: ManagePortfolio; limi
         <span>Name</span>
         <span>If it moves against you</span>
         <span>Of net liq</span>
-        <span className="pa-nm-wide">SPY delta</span>
+        <span className="pa-nm-wide">{p.benchmark ?? "SPY"} delta</span>
       </div>
       <ul className="pa-bars pa-nm">
         {rows.map((u) => {
@@ -548,6 +559,7 @@ export function NameDayCard({ p }: { p: ManagePortfolio }) {
   if (!band) return null;
   const rule = guidanceItems(p, "nameDay");
   const [first, ...more] = band.over;
+  const overLabel = first ? `${first}${more.length ? ` +${more.length}` : ""} over` : "over limit";
   const chips = [
     ...(band.leftOut.length
       ? [
@@ -558,16 +570,18 @@ export function NameDayCard({ p }: { p: ManagePortfolio }) {
       : []),
     ...(rule.length
       ? [
-          <WarnChip
-            key="over"
-            label={first ? `${first}${more.length ? ` +${more.length}` : ""} over` : "over limit"}
-            title="Over one normal day"
-          >
+          <WarnChip key="over" label={overLabel} title="Over one normal day">
             {rule}
             <span className="warn-card-note">A warning only: it holds nothing back.</span>
           </WarnChip>,
         ]
-      : []),
+      : band.inside === false
+        ? [
+            <span key="over" className="chip chip-warn">
+              {overLabel}
+            </span>,
+          ]
+        : []),
   ];
   return (
     <Card
@@ -602,8 +616,8 @@ export const NAME_DAY_HELP: CardHelpContent = {
           decides your day.
         </p>
       </HelpSection>
-      <HelpSection title="Why not SPY delta">
-        <p>SPY delta says how a name moves with the market. It says little about the day the name moves on its own.</p>
+      <HelpSection title="Why not beta-weighted delta">
+        <p>Beta-weighted delta says how a name moves with the market. It says little about the day the name moves on its own.</p>
       </HelpSection>
       <GuideLink to="/help/live#portfolio" />
     </>
@@ -755,6 +769,8 @@ function SourceTable({ x }: { x: ManagePnlPeriod }) {
   if (x.error || !x.positions || !x.zeroDte) return <p className="muted">{x.error ?? "not read"}</p>;
   const [a, b] = [x.positions, x.zeroDte];
   const both = { gross: a.gross + b.gross, fees: a.fees + b.fees, settlement: a.settlement + b.settlement };
+  // Income and what is not explained are no trade's, so they have a net and no costs: the trades then total first.
+  const apart = Boolean(x.income || x.unexplained);
   const extra = (label: string, sub: string, v: number | null) =>
     v === null || v === 0 ? null : (
       <tr>
@@ -781,6 +797,12 @@ function SourceTable({ x }: { x: ManagePnlPeriod }) {
           </th>
           <MoneyCells m={b} net={b.net} />
         </tr>
+        {apart ? (
+          <tr>
+            <th scope="row">Both sides</th>
+            <MoneyCells m={both} net={a.net + b.net} />
+          </tr>
+        ) : null}
         {extra("Dividends and interest", "and other cash that is no trade's", x.income)}
         {extra("Not explained", "the part of the change the rows above do not reach", x.unexplained)}
         <tr className="pa-src-total">
@@ -788,7 +810,7 @@ function SourceTable({ x }: { x: ManagePnlPeriod }) {
             Net liq change
             <small>{x.deposits ? `without ${fmtCash(x.deposits)} of deposits and withdrawals` : "no deposits or withdrawals"}</small>
           </th>
-          <MoneyCells m={both} net={x.netLiqChange} />
+          <MoneyCells m={apart ? null : both} net={x.netLiqChange} />
         </tr>
       </tbody>
     </table>

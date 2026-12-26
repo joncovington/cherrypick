@@ -23,7 +23,7 @@ beyond the latest release.
 - **The evaluation splits P&L into positions and 0DTE trades**, for the week, the month and three months,
   against the change in net liq. XSP joins SPX as a name whose 0DTE legs are left out of the position
   readings (`exclude.zero_dte_underlyings`), so past XSP 0DTE trades leave premium kept and the ledger.
-- **Live portfolio opens on your limits.** Five tiles say whether the stress loss, the largest name, delta,
+- **Live portfolio opens on your limits.** Up to five tiles say whether the stress loss, the largest name, delta,
   theta and buying power are inside, each leading to its card. New cards list the trades behind the stress
   and what is left as they expire, each name's ordinary day, the reports due before a short expires, and the
   P&L split into positions and 0DTE. While the stress is over its limit, adding trades says new ideas are held.

@@ -27,10 +27,17 @@ interface Strip {
   label: string;
   pick: BandOf;
   fmt: (v: number) => string;
+  /** The band is a floor alone: its zone is everything above it. */
+  floor?: boolean;
 }
 
 const STRIPS: Strip[] = [
-  { label: "stress, % of net liq", pick: (s) => s.stress ?? null, fmt: (v) => `${(v * 100).toFixed(1)}%`.replace("-", "−") },
+  {
+    label: "stress, % of net liq",
+    pick: (s) => s.stress ?? null,
+    fmt: (v) => `${(v * 100).toFixed(1)}%`.replace("-", "−"),
+    floor: true,
+  },
   { label: "beta-weighted delta", pick: (s) => s.delta, fmt: (v) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(1)}` },
   { label: "theta, % of net liq per day", pick: (s) => s.thetaPct, fmt: (v) => `${(v * 100).toFixed(2)}%` },
   { label: "buying power used", pick: (s) => s.buyingPower, fmt: (v) => `${(v * 100).toFixed(0)}%` },
@@ -55,7 +62,9 @@ function BandStrip({ sessions, strip }: { sessions: ManageBandsSession[]; strip:
   const placed = rows.filter((r) => r.band.value !== null && r.band.inside !== null);
   if (rows.length < 2) return null;
   // A loss against a floor has no top of its own: the scale runs to no loss at all, so its zone shows.
-  const nums = rows.flatMap((r) => [r.band.low, r.band.high ?? 0, r.band.value]).filter((v): v is number => v !== null);
+  const nums = rows
+    .flatMap((r) => [r.band.low, r.band.high ?? (strip.floor ? 0 : null), r.band.value])
+    .filter((v): v is number => v !== null);
   const lo = Math.min(...nums);
   const hi = Math.max(...nums);
   const span = hi - lo || 1;
@@ -68,10 +77,10 @@ function BandStrip({ sessions, strip }: { sessions: ManageBandsSession[]; strip:
     [Math.max(PAD, x(i) - half), y(v)],
     [Math.min(W - PAD, x(i) + half), y(v)],
   ];
-  // A band with one side open runs to the edge of the strip.
-  const bounded = rows.map((r, i) => ({ i, low: r.band.low ?? lo, high: r.band.high ?? hi }));
-  const tops = bounded.flatMap((b) => edge(b.i, b.high));
-  const bottoms = [...bounded].reverse().flatMap((b) => edge(b.i, b.low).reverse());
+  // A floor's zone runs to the top of the strip. Any other bound that is missing is not drawn: nothing judged it.
+  const bounded = rows.map((r, i) => ({ i, low: r.band.low, high: r.band.high ?? (strip.floor && r.band.low !== null ? hi : null) }));
+  const tops = bounded.flatMap((b) => (b.high === null ? [] : edge(b.i, b.high)));
+  const bottoms = [...bounded].reverse().flatMap((b) => (b.low === null ? [] : edge(b.i, b.low).reverse()));
   const area = [...tops, ...bottoms].map(([px, py]) => `${px.toFixed(1)},${py.toFixed(1)}`).join(" ");
   const line = rows
     .map((r, i) => (r.band.value === null ? null : `${x(i).toFixed(1)},${y(r.band.value).toFixed(1)}`))
@@ -102,7 +111,7 @@ function BandStrip({ sessions, strip }: { sessions: ManageBandsSession[]; strip:
             >
               <title>
                 {`${r.session}: ${strip.fmt(r.band.value)}, ${
-                  r.band.high === null && r.band.low !== null
+                  strip.floor && r.band.high === null && r.band.low !== null
                     ? `limit ${strip.fmt(r.band.low)}`
                     : `band ${r.band.low === null ? "—" : strip.fmt(r.band.low)} to ${r.band.high === null ? "—" : strip.fmt(r.band.high)}`
                 }${r.band.inside === false ? " (outside)" : ""}`}

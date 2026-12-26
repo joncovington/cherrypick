@@ -78,7 +78,7 @@ function book(over: { stress?: object; name?: object; p?: Partial<ManagePortfoli
         ivShift: 0.1,
         pnl: -4500,
         leftOut: [],
-        modeled: -4400,
+        modelled: -4400,
         estimated: -100,
         trades: TRADES,
         notPriced: ["T9-261218-1"],
@@ -117,6 +117,22 @@ describe("the stress limit card", () => {
     expect(t).toContain("1 not priced");
   });
 
+  it("says new ideas are held only where the evaluation held them", () => {
+    const guidance = [{ rule: "portfolio.stress", confidence: null, evidence: null, reason: "over", drivers: [] }];
+    const note = "New ideas are held back until";
+    const withHold = (stressHold?: boolean) =>
+      render(<StressLimitCard p={book({ p: { guidance, candidates: { stressHold } } as unknown as Partial<ManagePortfolio> })} />);
+    expect(withHold(true)).toContain(note);
+    expect(withHold()).toContain("over limit");
+    expect(withHold()).not.toContain(note);
+  });
+
+  it("calls a gain at the shock a gain, not a loss of nothing", () => {
+    const p = book({ stress: { value: 0.012, pnl: 216, inside: true } });
+    expect(text(render(<StressLimitCard p={p} />))).toContain("+1.2% of net liq if SPY falls 20%");
+    expect(text(render(<LimitTiles p={p} />))).toContain("Stress loss gain 1.2%");
+  });
+
   it("adds its rows up to the total, and keeps a trade with a caveat out of the others", () => {
     const t = text(render(<StressTrades s={book().bands!.cashStress!} />));
     // Six rows, two folded (300 + 200), the estimated one and the unpriced one on their own.
@@ -146,6 +162,13 @@ describe("one name's normal day", () => {
     expect(text(html)).toContain("Limit, 0.50% of net liq, $90");
     expect(text(html)).toContain("1 not read");
     expect(render(<NameDayCard p={book({ name: { over: [] } })} />)).not.toContain("is-over");
+  });
+
+  it("says a name is over even with its rule switched off, and names the benchmark it reads", () => {
+    expect(render(<NameDayCard p={book()} />)).toContain("AAA over");
+    const t = text(render(<NameDayCard p={book({ p: { benchmark: "QQQ" } })} />));
+    expect(t).toContain("QQQ delta");
+    expect(t).not.toContain("SPY delta");
   });
 
   it("is not drawn on an evaluation from before it", () => {
@@ -258,7 +281,12 @@ describe("P&L by source", () => {
     expect(t).toContain("-$600.00 -$100.00 -$15.00 -$715.00");
     expect(t).toContain("Dividends and interest");
     expect(t).toMatch(/Not explained .*\+\$20\.00/);
-    expect(t).toContain("no deposits or withdrawals +$200.00 -$300.00 -$25.00 -$100.00");
+    // The two sides have their own subtotal, so every row's net is its own gross less its costs.
+    expect(t).toContain("Both sides +$200.00 -$300.00 -$25.00 -$125.00");
+    expect(t).toContain("no deposits or withdrawals — — — -$100.00");
+    const flat = text(render(<SourceCard s={source({ income: 0, unexplained: 0, netLiqChange: -125 })} />));
+    expect(flat).not.toContain("Both sides");
+    expect(flat).toContain("no deposits or withdrawals +$200.00 -$300.00 -$25.00 -$125.00");
     expect(t).toContain("+$20.00 not explained");
   });
 
@@ -348,14 +376,15 @@ describe("the 0DTE left out", () => {
             acct([
               { underlying: "SPX", legs: 4, reason: "" },
               { underlying: "XSP", legs: 2, reason: "" },
-              { underlying: "SPX", legs: 8, reason: "", expired: true },
+              { underlying: "SPX", legs: 8, reason: "", expired: 8 },
+              { underlying: "SPX", legs: 6, reason: "", expired: 4 },
             ]),
           )}
         </>,
       ),
     );
-    expect(html).toContain("4 SPX and 2 XSP 0DTE legs left out of the greeks");
-    expect(zeroDteChip(acct([{ underlying: "SPX", legs: 8, reason: "", expired: true }]))).toBeNull();
+    expect(html).toContain("6 SPX and 2 XSP 0DTE legs left out of the greeks");
+    expect(zeroDteChip(acct([{ underlying: "SPX", legs: 8, reason: "", expired: 8 }]))).toBeNull();
   });
 });
 
@@ -376,5 +405,14 @@ describe("the stress over time", () => {
     const past = render(<BandsHistoryBody sessions={[s("2026-12-22", -0.3, false), s("2026-12-23", -0.4, false)]} />);
     expect(past.match(/points="([^"]*)" class="bh-band"/)![1]).toMatch(/^6\.0,6\.0 .* 6\.0,32\.0$/);
     expect(html).toContain("2026-12-23: −25.0%, limit −20.0% (outside)");
+  });
+
+  it("shades no zone where a session had no band at all", () => {
+    const none = { low: null, high: null, value: 4, inside: null };
+    const cap = { low: 0, high: null, value: 0.3, inside: null };
+    const s = (session: string) => ({ session, netLiq: 1, theta: 1, delta: none, thetaPct: null, buyingPower: cap });
+    const html = render(<BandsHistoryBody sessions={[s("2026-12-22"), s("2026-12-23")]} />);
+    expect(html.match(/<svg/g)).toHaveLength(2);
+    expect(html).not.toMatch(/points="[^"]*,6\.0[^"]*" class="bh-band"/);
   });
 });

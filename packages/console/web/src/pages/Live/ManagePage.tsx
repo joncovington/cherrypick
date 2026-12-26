@@ -404,7 +404,10 @@ function oversizeMultiple(rules: Record<string, unknown> | null | undefined): nu
 /** The 0DTE legs the greeks, the stress and the P&L leave out, as a chip: the account's net liq and buying
  *  power still count them. Null when none is held; legs already expired are not a position. */
 export function zeroDteChip(accounts: ManageAccount[]): ReactNode {
-  const held = accounts.flatMap((a) => a.excluded).filter((e) => !e.expired && e.legs > 0);
+  const held = accounts
+    .flatMap((a) => a.excluded)
+    .map((e) => ({ underlying: e.underlying, legs: e.legs - (e.expired ?? 0) }))
+    .filter((e) => e.legs > 0);
   if (held.length === 0) return null;
   const by = new Map<string, number>();
   for (const e of held) by.set(e.underlying, (by.get(e.underlying) ?? 0) + e.legs);

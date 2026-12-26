@@ -722,7 +722,7 @@ export type ManageStressBand = ManageBand & {
   pnl: number | null;
   leftOut: string[];
   /** The part our model priced and the part estimated; null on an evaluation from before the split. */
-  modeled: number | null;
+  modelled: number | null;
   estimated: number | null;
   /** Worst first; empty on an evaluation from before the split. */
   trades: ManageStressTrade[];
@@ -1193,9 +1193,9 @@ export interface ManageAccount {
   pnlGross: number | null;
   counts: Partial<Record<ManageAction, number>>;
   trades: ManageTrade[];
-  /** Legs the ruleset leaves out entirely (SPX and XSP 0DTE by default), per underlying. `expired`: legs
-   *  past their expiry, waiting on settlement; absent before they were told apart. */
-  excluded: Array<{ underlying: string; legs: number; reason: string; expired?: boolean }>;
+  /** Legs the ruleset leaves out entirely (SPX and XSP 0DTE by default), per underlying. `expired`: how
+   *  many of them are past their expiry, waiting on settlement; absent before they were told apart. */
+  excluded: Array<{ underlying: string; legs: number; reason: string; expired?: number }>;
   /** Where the P&L came from; null or absent before it existed and on an account that is not the
    *  designated one (its history is that account's). */
   pnlSource?: ManagePnlSource | null;

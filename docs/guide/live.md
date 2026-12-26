@@ -126,7 +126,7 @@ moves, which way am I leaning, where did the P&L come from, am I being paid enou
 act, and what could I add.
 
 **Am I inside my limits?** has one tile each for the stress loss, the largest name, delta, theta and
-buying power. A tile past its limit has an amber edge. Click one to go to the card that explains it.
+buying power (a margin account has no stress tile). A tile past its limit has an amber edge. Click one to go to the card that explains it.
 
 **The stress limit** (a cash account or IRA) is what every trade together would lose if SPY fell 20% and
 volatility rose. The card lists the trades that make up the loss, and what the loss would be after each of

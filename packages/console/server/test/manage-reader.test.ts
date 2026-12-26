@@ -549,7 +549,7 @@ describe("readManage", () => {
       pnl: -1700,
       leftOut: ["ABC"],
       // An evaluation from before the split: unread, never zero.
-      modeled: null,
+      modelled: null,
       estimated: null,
       trades: [],
       notPriced: [],
@@ -562,7 +562,7 @@ describe("readManage", () => {
     const doc = evalDoc("2026-10-19");
     const acct = (doc["accounts"] as Array<Record<string, unknown>>)[0]!;
     const money = { gross: 50, fees: 1, settlement: 0, net: 49 };
-    acct["excluded"] = [{ underlying: "SPX", legs: 4, reason: "0DTE", expired: true }];
+    acct["excluded"] = [{ underlying: "SPX", legs: 4, reason: "0DTE", expired: 3 }];
     acct["portfolio"] = {
       benchmark: "SPY",
       underlyings: [
@@ -629,7 +629,7 @@ describe("readManage", () => {
     fs.writeFileSync(path.join(tmp, "manage", "eval-2026-10-19.json"), JSON.stringify(doc));
     const a = readManage(config, "2026-10-19").accounts[0]!;
     const p = a.portfolio!;
-    expect(a.excluded[0]!.expired).toBe(true);
+    expect(a.excluded[0]!.expired).toBe(3);
     expect(p.bands!.cashStress!.trades[0]).toEqual({
       tradeId: "AAA-1",
       underlying: "AAA",
@@ -640,7 +640,7 @@ describe("readManage", () => {
       notPriced: ["-1 48P"],
     });
     expect(p.bands!.cashStress!.after).toEqual([{ expiration: "2026-10-30", pnl: -1000, value: -0.1, trades: 3, inside: true }]);
-    expect(p.bands!.cashStress!.modeled).toBe(-2500);
+    expect(p.bands!.cashStress!.modelled).toBe(-2500);
     expect(p.bands!.nameDay).toEqual({
       low: 0,
       high: 0.005,
