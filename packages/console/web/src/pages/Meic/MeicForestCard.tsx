@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import type { TradingMode } from "@console/shared";
+import type { MeicEnding, TradingMode } from "@console/shared";
 import { Card, fmtMoney } from "../../components/DataTable";
 import { FilterGroup, FilterSortButton, FilterSortPanel, FilterSummary, FilterSwitch } from "../../components/FilterSort";
 import { ChoiceGroup } from "../Flies/FliesFilter";
@@ -45,6 +45,18 @@ export interface ForestPosition {
   quantity: number;
   /** A condor with one side stopped: the side still held. */
   held?: "put" | "call" | null;
+  /** Each side's own width; null where both are `wingWidth`. */
+  putWing: number | null;
+  callWing: number | null;
+  /** How it ended; null while open, "part" with one side still held. */
+  ending: MeicEnding | null;
+  /** Its payoff at the forest's `lastSpot`. */
+  atSpot: number | null;
+  /** Before fees; null while nothing of it has closed. */
+  gross: number | null;
+  fees: number | null;
+  /** Null where the ledger never split settlement out of the fees. */
+  settlementFees: number | null;
 }
 
 export interface ForestArm {
@@ -72,6 +84,8 @@ export interface MeicForest {
   armSymbols: string[];
   releasedStrikes: Array<{ arm: string; strike: number; right: "P" | "C"; at: string | null }>;
   lastSpot: number | null;
+  /** The settlement print; null before the book settles, and on a day none is recorded. */
+  settle: number | null;
 }
 
 /**

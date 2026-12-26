@@ -1782,6 +1782,16 @@ export interface MeicForestArm {
     quantity: number;
     /** A `partial` condor's side still on the book (see `meicHeldSide`); null on a whole condor. */
     held: "put" | "call" | null;
+    /** How it ended (`endingSql`); null while it is open and "part" with one side still held. */
+    ending: MeicEnding | null;
+    /** Its payoff at `lastSpot`, worked out at that price rather than read off the grid; null without one. */
+    atSpot: number | null;
+    /** What it has made before fees; null while nothing of it has closed. */
+    gross: number | null;
+    /** Trading fees; null where the schedule cannot price them. */
+    fees: number | null;
+    /** Null where the ledger never split settlement out, which is then inside `fees`. */
+    settlementFees: number | null;
   }>;
   /** The arm's aggregate curve: P&L at expiry across the price grid. */
   prices: number[];
@@ -1841,6 +1851,20 @@ export interface MeicForest {
   /** The spot marker (`forestSpot`): the stream cache's last trade on today's session, the settlement
    *  print on a past one, the last entry's spot only when neither is there. */
   lastSpot: number | null;
+  /** The day's settlement print for `symbol`; null before the book settles and on a day none is recorded,
+   *  when `lastSpot` is another price and no figure may be called "at the settle". */
+  settle: number | null;
+}
+
+/** A condor's costs as two parts, unrounded: rounding each one moves a big book's net off every other tab's.
+ *  The ledger's `fees` has settlement inside it. A condor that expired
+ *  worthless or was closed early paid none, so a blank there is $0; on any other the split was never
+ *  recorded, and the whole stays in fees. */
+function forestFees(r: Record<string, unknown>): { fees: number | null; settlementFees: number | null } {
+  const all = num(r["fees"]);
+  const paidNone = r["ending"] === "expired" || r["ending"] === "early";
+  const settlement = num(r["settlement_fees"]) ?? (paidNone ? 0 : null);
+  return { fees: all === null ? null : all - (settlement ?? 0), settlementFees: settlement };
 }
 
 /** pnl - fees, the same net every other MEIC surface reports; null (n/r) while a settled condor among
@@ -2036,6 +2060,7 @@ export function readMeicForest(
     armSymbols: [],
     releasedStrikes: [],
     lastSpot: null,
+    settle: null,
   };
 
   return withReadOnlyDb<MeicForest>(dbPath, empty, (db) => {
@@ -2053,7 +2078,7 @@ export function readMeicForest(
                   .join(", ")},
                 net_credit, quantity, status, underlying_price_entry,
                 ${hasColumn(db, "ic_trades", "settle_underlying") ? "settle_underlying" : "NULL AS settle_underlying"},
-                pnl, fees, ${endingSql(db)} AS ending
+                pnl, fees, ${meicCol(db, "settlement_fees")} AS settlement_fees, ${endingSql(db)} AS ending
            FROM ic_trades
           WHERE trade_date = ?${and}`,
       )
@@ -2080,7 +2105,10 @@ export function readMeicForest(
     // Open positions build the live curves (a partial condor is open on its held side); the whole
     // day builds the as-entered view.
     const open = rows.filter((r) => str(r["status"]) === "open" || str(r["status"]) === "partial");
-    const entered = rows.filter((r) => str(r["status"]) !== "cancelled");
+    const entered = rows.filter((r) => held.includes(r));
+    const symbol = chosen ?? str(open[0]?.["symbol"] ?? rows[0]?.["symbol"]) ?? null;
+    const lastSpot = forestSpot(config, tradeDate, symbol, rows);
+    const settle = rows.map((r) => num(r["settle_underlying"])).find((v) => v !== null) ?? null;
     // One builder, run over whichever row set is being drawn. The grid is derived from the SAME
     // rows as the curves — a grid built from the open book while the curves came from the whole day
     // would clip the as-entered view to whatever happened to still be open.
@@ -2095,7 +2123,7 @@ export function readMeicForest(
         }),
       );
       return rowsByArm(source).map(([arm, list]) => {
-        const positions = list.map((r) => ({
+        const shapes = list.map((r) => ({
           icOrderId: str(r["ic_order_id"]) ?? "",
           putStrike: num(r["put_strike"]) ?? 0,
           callStrike: num(r["call_strike"]) ?? 0,
@@ -2111,19 +2139,23 @@ export function readMeicForest(
         // A partial condor is its held side to expiry plus what the stopped side already booked
         // (the row's gross pnl), so the curve at the settle reads what the trade will end on.
         // Without that side's own credit it falls back to the whole condor.
-        const perPosition = positions.map((pp, i) => {
+        const payoffs = shapes.map((pp, i) => {
           const r = list[i]!;
           const credit = pp.held === null ? null : num(r[`${pp.held}_credit`]);
           const booked = num(r["pnl"]) ?? 0;
-          return {
-            icOrderId: pp.icOrderId,
-            pnl: prices.map((sp) =>
-              pp.held !== null && credit !== null
-                ? payoffAt(sideLegs(pp, pp.held, credit), sp) * pp.quantity + booked
-                : payoffAt(icLegs(pp), sp) * pp.quantity,
-            ),
-          };
+          return (sp: number) =>
+            pp.held !== null && credit !== null
+              ? payoffAt(sideLegs(pp, pp.held, credit), sp) * pp.quantity + booked
+              : payoffAt(icLegs(pp), sp) * pp.quantity;
         });
+        const perPosition = shapes.map((pp, i) => ({ icOrderId: pp.icOrderId, pnl: prices.map(payoffs[i]!) }));
+        const positions = shapes.map((pp, i) => ({
+          ...pp,
+          ending: str(list[i]!["ending"]) as MeicEnding | null,
+          atSpot: lastSpot === null ? null : payoffs[i]!(lastSpot),
+          gross: num(list[i]!["pnl"]),
+          ...forestFees(list[i]!),
+        }));
         const pnl = prices.map((_, i) => perPosition.reduce((sum, pp) => sum + (pp.pnl[i] ?? 0), 0));
         // What these trades actually did, beside what the curve says they would have done.
         const count = (...of: string[]) => list.filter((r) => of.includes(str(r["status"]) ?? "")).length;
@@ -2178,8 +2210,6 @@ export function readMeicForest(
       }
     }
 
-    const symbol = chosen ?? str(open[0]?.["symbol"] ?? rows[0]?.["symbol"]) ?? null;
-    const lastSpot = forestSpot(config, tradeDate, symbol, rows);
     return {
       mode,
       tradeDate,
@@ -2193,6 +2223,7 @@ export function readMeicForest(
       armSymbols: byCount(held.filter((r) => meicSetApartGroup(str(r["arm"]) ?? "") === null)),
       releasedStrikes: released,
       lastSpot,
+      settle,
     };
   });
 }

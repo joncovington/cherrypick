@@ -9,7 +9,7 @@
  */
 import { useMemo, useState } from "react";
 import { Link, Navigate, useLocation, useSearchParams } from "react-router-dom";
-import type { ModulePerformanceResult } from "@console/shared";
+import type { ModulePerformanceResult, TradingMode } from "@console/shared";
 import { armParamTarget } from "../../components/armpage/ModuleArmPage";
 import { useAttempts, type AttemptsScope } from "../../components/Attempts";
 import { OUTCOME_REASON_OF } from "../../components/chart/tokens";
@@ -21,21 +21,22 @@ import { Section } from "../../components/Section";
 import { WarnChip } from "../../components/WarnChip";
 import { useMarketHolidays, useModulePerformance } from "../../lib/api";
 import { etToday } from "../../lib/etTime";
-import { fmtCash, fmtCount, fmtDollarsShort, plural } from "../../lib/format";
+import { fmtCash, fmtCount, plural } from "../../lib/format";
 import {
   armLines,
   boardSum,
-  labelAtTop,
   marketDaysTo,
   oneReason,
   payoffWindow,
   sessionNet,
   type ArmLine,
   type ArmPerf,
+  type PayoffWindow,
   type StripDay,
 } from "../../lib/meicArms";
 import { Lead } from "../Live/PortfolioCards";
 import { meicArmHref } from "./MeicArmPage";
+import { PayoffPlot, fmtPrice } from "./PayoffPlot";
 import { useMeicForest, type ForestArm, type MeicForest } from "./MeicForestCard";
 import type { MeicScope } from "./MeicTables";
 import { Cash, Foot, IntegrityChip, More, SessionStep, ZeroBar, dayLabel, plain, type MeicHeadProps } from "./SummarySlide";
@@ -49,7 +50,7 @@ const shortDay = (iso: string) => dayLabel(iso).replace(/^\w+, /, "");
 const LINES = Array.from({ length: 7 }, (_, i) => `var(--arm-${i + 1})`);
 
 /** Each arm's color, by its place among the arms' own names: a new sort never moves one. */
-export function lineColours(lines: ArmLine[]): Map<string, string> {
+export function lineColours(lines: Array<Pick<ArmLine, "arm" | "apart">>): Map<string, string> {
   const own = lines
     .filter((l) => !l.apart)
     .map((l) => l.arm)
@@ -86,14 +87,26 @@ const HEAD_HELP: CardHelpContent = {
   ),
 };
 
-function HeadCard({ p, apart, stale }: { p: MeicHeadProps; apart: boolean; stale: boolean }) {
+export function HeadCard({
+  p,
+  apart,
+  stale,
+  help = HEAD_HELP,
+  collapseKey = "meic-arms-head",
+}: {
+  p: MeicHeadProps;
+  apart: boolean;
+  stale: boolean;
+  help?: CardHelpContent;
+  collapseKey?: string;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <Card
       title="MEIC"
-      collapseKey="meic-arms-head"
+      collapseKey={collapseKey}
       className="is-head lv-12 mt-head"
-      help={HEAD_HELP}
+      help={help}
       controls={
         <>
           <ModeToggle mode={p.mode} onChange={p.onMode} underlined />
@@ -149,7 +162,17 @@ const BOOK_HELP: CardHelpContent = {
   ),
 };
 
-const axisMoney = (v: number) => (v === 0 ? "$0" : `${v < 0 ? "-" : "+"}${fmtDollarsShort(v).replace(/\.0(?=K)/, "")}`);
+/** What a chart of books shows, for a reader who cannot see it. */
+export function payoffLabel(
+  symbol: string | null,
+  prices: number[],
+  w: PayoffWindow,
+  books: Array<Pick<ForestArm, "arm" | "pnl">>,
+): string {
+  return `${symbol ?? ""} payoff at expiry from ${fmtPrice(prices[w.from]!)} to ${fmtPrice(prices[w.to]!)}, ${plural(books.length, "arm")}: ${books
+    .map((b) => `${b.arm} ${fmtCash(Math.min(...b.pnl))} to ${fmtCash(Math.max(...b.pnl))}`)
+    .join(", ")}`;
+}
 
 export function BookChart({
   books,
@@ -173,81 +196,16 @@ export function BookChart({
     spot,
   );
   if (w === null) return <p className="muted">no book to draw</p>;
-  const [lo, hi] = [prices[w.from]!, prices[w.to]!];
-  const x = (v: number) => ((v - lo) / (hi - lo)) * 100;
-  const y = (v: number) => ((w.top - v) / (w.top - w.bottom)) * 100;
-  const pc = (v: number) => `${v.toFixed(2)}%`;
-  const at = spot !== null && spot >= lo && spot <= hi ? x(spot) : null;
-  const late = at !== null && at > 70;
-  const lifted =
-    at !== null &&
-    labelAtTop(
-      prices,
-      drawn.map((b) => b.pnl),
-      w,
-      spot!,
-      late,
-    );
-  const price = (v: number) => v.toLocaleString("en-US", { maximumFractionDigits: 2 });
   return (
     <>
-      <div
-        className="abd-chart"
-        role="img"
-        aria-label={`${symbol ?? ""} payoff at expiry from ${price(lo)} to ${price(hi)}, ${plural(drawn.length, "arm")}: ${drawn
-          .map((b) => `${b.arm} ${fmtCash(Math.min(...b.pnl))} to ${fmtCash(Math.max(...b.pnl))}`)
-          .join(", ")}`}
-      >
-        <div className="abd-plot">
-          <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-            {w.dollars.map((t) => (
-              <line
-                key={t}
-                x1={0}
-                x2={100}
-                y1={y(t)}
-                y2={y(t)}
-                className={t === 0 ? "abd-zero" : "abd-grid"}
-                vectorEffect="non-scaling-stroke"
-              />
-            ))}
-            {drawn.map((b) => (
-              <polyline
-                key={b.arm}
-                points={b.pnl
-                  .slice(w.from, w.to + 1)
-                  .map((v, i) => `${x(prices[w.from + i]!).toFixed(2)},${y(v).toFixed(2)}`)
-                  .join(" ")}
-                fill="none"
-                stroke={colours.get(b.arm)}
-                strokeWidth={1.75}
-                strokeLinejoin="round"
-                vectorEffect="non-scaling-stroke"
-              />
-            ))}
-          </svg>
-          {w.dollars.map((t) => (
-            <span key={t} className="abd-y" style={{ top: pc(y(t)) }}>
-              {axisMoney(t)}
-            </span>
-          ))}
-          {w.strikes.map((t) => (
-            <span key={t} className="abd-x" style={{ left: pc(x(t)) }}>
-              {price(t)}
-            </span>
-          ))}
-          {at !== null && (
-            <span
-              className={["abd-spot", late ? "is-late" : "", lifted ? "is-lifted" : ""].filter(Boolean).join(" ")}
-              style={{ left: pc(at) }}
-            >
-              <b>
-                {symbol} {price(spot!)}
-              </b>
-            </span>
-          )}
-        </div>
-      </div>
+      <PayoffPlot
+        prices={prices}
+        lines={drawn.map((b) => ({ key: b.arm, pnl: b.pnl, colour: colours.get(b.arm)! }))}
+        w={w}
+        spot={spot}
+        symbol={symbol}
+        label={payoffLabel(symbol, prices, w, drawn)}
+      />
       <ul className="mt-legend abd-legend">
         {drawn.map((b) => (
           <li key={b.arm}>
@@ -775,14 +733,19 @@ export function MeicArmsTab(p: ArmsTabProps) {
   return target !== null ? <Navigate to={target} replace /> : <Board {...p} />;
 }
 
+/** The forest on the arms' own symbol. The read draws the one with the most condors, control's among them.
+ *  Where that is not the arms' own, it is read again on theirs; the second read has the first's key while
+ *  the two agree. */
+export function useArmsForest(mode: TradingMode, scope: MeicScope) {
+  const whole = useMeicForest(mode, scope, null);
+  const theirs = whole.data?.armSymbols[0] ?? null;
+  return useMeicForest(mode, scope, theirs === whole.data?.symbol ? null : theirs);
+}
+
 function Board(p: ArmsTabProps) {
   const { mode, scope } = p;
   const { search } = useLocation();
-  // The read draws the symbol with the most condors, control's among them. Where that is not the arms'
-  // own, it is read again on theirs; the second read has the first's key while the two agree.
-  const whole = useMeicForest(mode, scope, null);
-  const theirs = whole.data?.armSymbols[0] ?? null;
-  const forest = useMeicForest(mode, scope, theirs === whole.data?.symbol ? null : theirs);
+  const forest = useArmsForest(mode, scope);
   const attempts = useAttempts("meic", mode, scope.day, p.attemptsScope);
   const perfRead = useModulePerformance("meic", "current", mode);
   const market = useMarketHolidays();

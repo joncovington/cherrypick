@@ -193,10 +193,10 @@ export function useMeicHref(): (to: string) => string {
   return (to) => (mode === null ? to : `${to}?mode=${mode}`);
 }
 
-export function More({ to, n, children }: { to: string; n?: number; children: ReactNode }) {
+export function More({ to, n, onClick, children }: { to: string; n?: number; onClick?: () => void; children: ReactNode }) {
   const href = useMeicHref();
   return (
-    <Link className="pf-more" to={href(to)}>
+    <Link className="pf-more" to={href(to)} onClick={onClick}>
       {children} {n === undefined ? null : <span className="pf-more-k">{fmtCount(n)}</span>} <span aria-hidden="true">›</span>
     </Link>
   );
