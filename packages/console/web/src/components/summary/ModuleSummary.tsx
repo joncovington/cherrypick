@@ -36,6 +36,7 @@ import {
 } from "./kit";
 import { GuideLink } from "../GuideLink";
 import { getJson } from "../../lib/api";
+import { CardWait } from "../CardWait";
 
 /**
  * A module's simplified-view summary: the MEIC summary's pattern over `/api/summary/:module`.
@@ -488,7 +489,7 @@ export function ModuleSummary({
         nextDisabled={!s?.session.next}
         onDayStep={step}
       />
-      {q.isLoading && <p className="ts-empty">reading the ledger…</p>}
+      {q.isLoading && <CardWait shape="page" />}
       {s !== null && (
         <>
           <StatusLine

@@ -5,6 +5,7 @@ import { HelpSection, type CardHelpContent } from "./CardHelp";
 import { Section } from "./Section";
 import { GuideLink } from "./GuideLink";
 import { getJson } from "../lib/api";
+import { CardWait } from "./CardWait";
 
 /**
  * What each experiment arm (flies) or risk profile (MEIC) is, and why it isn't one of the others.
@@ -205,7 +206,7 @@ const BREAKS_HELP: CardHelpContent = {
 export function ExperimentGuideView({ url, mode, intro }: { url: string; mode: TradingMode; intro: string }) {
   const { data, isLoading, isError } = useGuide(url, mode);
 
-  if (isLoading) return <p className="muted">reading the definitions…</p>;
+  if (isLoading) return <CardWait shape="lines" rows={6} />;
   if (isError || data?.configMissing === true) {
     return (
       <p className="stale-note">

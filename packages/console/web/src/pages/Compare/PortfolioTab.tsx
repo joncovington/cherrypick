@@ -22,6 +22,7 @@ import { usePnlCalendar, usePortfolio, usePortfolioSources, type PortfolioWindow
 import { useMode } from "../../lib/useMode";
 import { useFeatures } from "../../lib/useFeatures";
 import { isModuleVisible } from "../../lib/visibility";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * Compare's portfolio tab (packages/core/docs/module-map.md): one chosen arm per module held
@@ -857,7 +858,7 @@ export function PortfolioTab() {
         >
           {pickable ? filter.body : null}
           {calendar.isLoading ? (
-            <span className="skeleton skeleton-text" style={{ width: "50%" }} />
+            <CardWait shape="lines" rows={2} />
           ) : !pickable ? (
             <p className="muted">
               {calendar.isError ? "the arms could not be read" : `no arm has closed a ${mode} trade yet, and no backtest result is listed`}
@@ -865,7 +866,7 @@ export function PortfolioTab() {
           ) : arms.length === 0 ? (
             <p className="muted">choose at least one arm</p>
           ) : isLoading || data === undefined ? (
-            <span className="skeleton skeleton-text" style={{ width: "50%" }} />
+            <CardWait shape="lines" rows={2} />
           ) : !data.ok ? (
             <p className="muted">{data.error ?? "the portfolio read is unavailable"}</p>
           ) : (

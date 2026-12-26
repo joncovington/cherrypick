@@ -23,6 +23,7 @@ import { WarnChip } from "../../components/WarnChip";
 import { GuideLink } from "../../components/GuideLink";
 import { chartHref } from "../Chart/chartRoute";
 import { fmtGrouped } from "../../lib/format";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * The jade lizard list (`packages/technicals` `income-lists` version 4, `jadelizards.py`): a short put
@@ -468,7 +469,7 @@ export function JadeLizardTab() {
             </div>
           ) : null}
           {isError && <p className="muted">Could not read the list.</p>}
-          {isLoading && <p className="muted">Reading the list…</p>}
+          {isLoading && <CardWait shape="table" rows={8} />}
           {data && data.day === null && <p className="muted">No list built yet: it is built at 15:10 ET on a trading day.</p>}
           {data && data.day !== null && !data.built && (
             <p className="muted">No jade lizard list for this session: it was built before the list existed.</p>

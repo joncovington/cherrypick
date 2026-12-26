@@ -15,6 +15,7 @@ import { TradeAttribution } from "../../components/attribution/TradeAttribution"
 import { useMode } from "../../lib/useMode";
 import { useFeatures } from "../../lib/useFeatures";
 import { isModuleVisible } from "../../lib/visibility";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * Compare's calendar tab: every registry arm's settled net per session, as a month grid with a
@@ -239,7 +240,7 @@ export function ExcursionView({ x }: { x: PnlExcursion }) {
 
 function TradeExcursion({ module, position, mode }: { module: string; position: string; mode: TradingMode }) {
   const { data, isLoading, isError } = usePnlExcursion(module, position, mode);
-  if (isLoading) return <span className="skeleton skeleton-text" style={{ width: "40%" }} />;
+  if (isLoading) return <CardWait shape="lines" rows={2} />;
   if (isError || data === undefined) {
     return (
       <p className="muted" style={{ fontSize: 11 }}>
@@ -366,7 +367,7 @@ export function TradesTable({
 
 function ArmTrades({ row, session, mode }: { row: PnlDay; session: string; mode: TradingMode }) {
   const { data, isLoading, isError } = usePnlTrades(row.module, session, row.tag, mode, true);
-  if (isLoading) return <span className="skeleton skeleton-text" style={{ width: "40%" }} />;
+  if (isLoading) return <CardWait shape="table" rows={3} />;
   if (isError || data === undefined || !data.ok) {
     return (
       <p className="muted" style={{ fontSize: 11 }}>
@@ -600,7 +601,7 @@ export function CalendarTab() {
           help={CALENDAR_HELP}
         >
           {isLoading || data === undefined ? (
-            <span className="skeleton skeleton-text" style={{ width: "50%" }} />
+            <CardWait shape="chart" />
           ) : (
             <>
               {filter.body}

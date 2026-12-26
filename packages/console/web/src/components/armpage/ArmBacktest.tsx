@@ -6,6 +6,7 @@ import { FliesTile } from "../../pages/Flies/FliesSession";
 import { BandChart, beyondRun, STATE_WORDS, Strip } from "../../pages/Automations/AutomationWorking";
 import { useArmReading } from "../../lib/api";
 import { fmtMoney } from "../../lib/format";
+import { CardWait } from "../CardWait";
 
 /**
  * A module arm against its backtest: the stored run whose arm has this arm's settings, whatever the study
@@ -69,7 +70,12 @@ export function ArmBacktestBody({ data }: { data: ArmBacktestReading }) {
     );
   }
   const r = data.reading;
-  if (r === null) return <Note title="against its backtest">{<p className="muted">Reading the run…</p>}</Note>;
+  if (r === null)
+    return (
+      <Note title="against its backtest">
+        <CardWait shape="tiles" />
+      </Note>
+    );
   const ref = r.reference;
   if (r.state === "no_reference") {
     return (

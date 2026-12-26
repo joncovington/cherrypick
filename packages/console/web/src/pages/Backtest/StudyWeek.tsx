@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import type { BridgedResult, StudyDigest } from "@console/shared";
 import { getJson } from "../../lib/api";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * The studies tab's This week (`?group=week`, orchestrator `study-report --since`): every study with
@@ -37,7 +38,7 @@ export function WeekSummary({
   loading: boolean;
   onOpen: (study: string) => void;
 }) {
-  if (loading) return <p className="muted">Reading this week's studies…</p>;
+  if (loading) return <CardWait shape="lines" />;
   if (!digest?.ok || digest.data === null) return <p className="muted">This week could not be read: {digest?.error ?? "no answer"}</p>;
   const d = digest.data;
   const judged = d.totals.pass + d.totals.fail + d.totals.noVerdict;

@@ -10,6 +10,7 @@ import { useOpenParam } from "../Backtest/CardLightbox";
 import { FliesLayout } from "./FliesFilter";
 import { Section } from "../../components/Section";
 import { FliesBoxHost, type FliesBox } from "./FliesBoxes";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * Live vs paper, paired per session (`run.py live-gap`, `analytics.live_paper_gap`, bridged). Every
@@ -403,7 +404,7 @@ export function LiveGapSlide() {
   if (isLoading) {
     return only(
       <Card title="live vs paper">
-        <span className="skeleton skeleton-text" style={{ width: "50%" }} />
+        <CardWait shape="table" />
       </Card>,
     );
   }

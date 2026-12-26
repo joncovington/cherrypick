@@ -4,6 +4,7 @@ import { Card } from "../../components/DataTable";
 import { useBridged } from "../../lib/bridged";
 import { useBacktestResultsOn } from "../../lib/backtestResults";
 import { fmtCount } from "../../lib/format";
+import { CardWait } from "../../components/CardWait";
 
 /** The parts in the order the chain fetches them, with what each holds. */
 export const PARTS: Array<[FullSetPartName, string, string]> = [
@@ -135,7 +136,7 @@ export function FullSetCard() {
       }}
     >
       {q.isLoading ? (
-        <span className="skeleton skeleton-text" style={{ width: "40%" }} />
+        <CardWait shape="table" />
       ) : res === undefined || !res.ok || res.data === null ? (
         <p className="muted">{res?.error ?? "the full set's progress could not be read"}</p>
       ) : (

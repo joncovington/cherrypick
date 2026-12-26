@@ -293,7 +293,7 @@ export function ArmRail({
       }
     >
       {isPending ? (
-        <CardWait height="19rem" />
+        <CardWait shape="table" rows={9} height="19rem" />
       ) : arms.length === 0 ? (
         <p className="muted">no entry attempts recorded for this day — the loop may not have reached its entry window yet</p>
       ) : (
@@ -556,7 +556,7 @@ export function AttemptTimeline({
       }
     >
       {isPending ? (
-        <CardWait height="17rem" />
+        <CardWait shape="chart" height="17rem" />
       ) : allRows.length === 0 ? (
         <p className="muted">nothing recorded for this day</p>
       ) : (

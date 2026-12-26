@@ -5,6 +5,7 @@ import { Section } from "../../components/Section";
 import { TodayConditionsCard } from "../../components/RegimeCutsTab";
 import { modelledFlag, withModelledHelp } from "../../components/ModelledMark";
 import { useAutomationConditions } from "../../lib/api";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * "Today's conditions" on one automation's page: its record in the kind of market each underlying is
@@ -56,7 +57,7 @@ export function ConditionsBody({ name, data }: { name: string; data: AutomationC
   if (data === undefined) {
     return (
       <Card title="today's conditions" collapseKey="automations-automation-conditions" className="lv-12" help={HELP}>
-        <p className="muted">Reading today&apos;s conditions…</p>
+        <CardWait shape="table" rows={4} />
       </Card>
     );
   }

@@ -28,6 +28,7 @@ import { shapeOrder } from "../../lib/legShape";
 import { useTickFlash } from "../../lib/useTickFlash";
 import type { QuoteState } from "../../lib/wsClient";
 import { chipState, formatChange, formatPct, formatPrice } from "../../components/shell/FuturesTicker";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * Live → positions as cards (2026-11-04, the user's pick "A" off the mock-up canvas): one card per
@@ -914,7 +915,7 @@ export function PositionCards({
     setParams(next, { replace: true });
   }, [index, params, setParams]);
   const chip = (on: boolean) => (on ? "chip chip-ok" : "chip");
-  if (loading && trades.length === 0) return <p className="muted">Loading the evaluation…</p>;
+  if (loading && trades.length === 0) return <CardWait shape="page" />;
   if (trades.length === 0) return <p className="muted">No trades in this account.</p>;
   return (
     <section className="pos-board">

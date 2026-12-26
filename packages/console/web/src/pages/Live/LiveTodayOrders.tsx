@@ -13,6 +13,7 @@ import { etClock } from "../../lib/etTime";
 import { fmtCash, fmtMoney } from "../../lib/format";
 import { tone } from "./manageParts";
 import { useLiveMeic } from "./MeicLivePage";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * A live loop's orders today, as chains (2026-11-04, Live → today's loop lightbox): one chain per
@@ -228,7 +229,7 @@ export function ladderChains(p: LadderLivePayload, session: string): DayChain[] 
 function LadderOrders({ session }: { session: string }) {
   const { data, isLoading, isError } = useLadderLive();
   if (isError) return <p className="pnl-neg">The ladder&apos;s live ledger could not be read.</p>;
-  if (isLoading || data === undefined) return <p className="muted">Reading the ladder&apos;s live ledger…</p>;
+  if (isLoading || data === undefined) return <CardWait shape="table" rows={3} />;
   if (data.ledger !== "ok")
     return (
       <p className="muted">
@@ -294,7 +295,7 @@ export function DayChains({ chains, empty }: { chains: DayChain[]; empty: string
 function MeicOrders({ login = null }: { login?: string | null }) {
   const { data, isLoading, isError } = useLiveMeic(login);
   if (isError) return <p className="pnl-neg">MEIC's live ledger could not be read.</p>;
-  if (isLoading || data === undefined) return <p className="muted">Reading MEIC's live ledger…</p>;
+  if (isLoading || data === undefined) return <CardWait shape="table" rows={3} />;
   if (data.ledger !== "ok")
     return (
       <p className="muted">
@@ -308,7 +309,7 @@ function BwbOrders({ session }: { session: string }) {
   const live = useBwb("live");
   const hist = useBwbHistory({ arm: null, symbol: null, from: session, to: session }, { limit: 100, offset: 0 }, "live");
   if (live.isError || hist.isError) return <p className="pnl-neg">bwb's live ledger could not be read.</p>;
-  if (live.data === undefined || hist.data === undefined) return <p className="muted">Reading bwb's live ledger…</p>;
+  if (live.data === undefined || hist.data === undefined) return <CardWait shape="table" rows={3} />;
   return <DayChains chains={bwbChains(live.data.openPositions, hist.data.rows, session)} empty="Nothing open and nothing closed today." />;
 }
 

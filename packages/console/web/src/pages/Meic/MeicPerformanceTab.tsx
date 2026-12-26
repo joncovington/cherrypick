@@ -6,7 +6,7 @@ import { READING_CHIP, gapWords, readingWords } from "../../components/changes/C
 import { useModuleChanges, getJson } from "../../lib/api";
 import { historyFoldLabel, standingLabel, useArmStandings } from "../../components/performance/ArmList";
 import { meicArmHref } from "./MeicArmPage";
-import { Card, PnlCell, SortTh, fmtMoney, fmtNum, fmtPct, sortRows, useSort } from "../../components/DataTable";
+import { Card, PnlCell, SortTh, fmtMoney, fmtNum, fmtPct, sortRows, useSort, SkeletonRows } from "../../components/DataTable";
 import { HelpSection, HelpWarn, type CardHelpContent } from "../../components/CardHelp";
 import { SeriesLegend, SERIES_COLORS } from "../../components/Charts";
 import { TimeLineChart } from "../../components/chart/TimeLineChart";
@@ -20,6 +20,7 @@ import { plural } from "../../lib/format";
 import { tokenAlpha } from "../../components/chart/cssvars";
 import { useOpenParam } from "../Backtest/CardLightbox";
 import { BoxOpen, FliesBoxHost, type FliesBox } from "../Flies/FliesBoxes";
+import { CardWait } from "../../components/CardWait";
 
 interface Performance {
   arms: Array<{
@@ -344,10 +345,6 @@ function Trends({ periods }: { periods: Performance["periods"] }) {
   );
 }
 
-function skeleton() {
-  return <span className="skeleton skeleton-text" style={{ width: "40%" }} />;
-}
-
 export function MeicPerformanceTab({
   mode,
   symbol,
@@ -450,9 +447,7 @@ export function MeicPerformanceTab({
               </thead>
               <tbody>
                 {isLoading ? (
-                  <tr>
-                    <td colSpan={11}>{skeleton()}</td>
-                  </tr>
+                  <SkeletonRows n={5} cols={11} />
                 ) : data?.arms.length === 0 ? (
                   <tr>
                     <td colSpan={11} className="muted">
@@ -515,7 +510,7 @@ export function MeicPerformanceTab({
           flag="1-lot samples"
         >
           {isLoading ? (
-            skeleton()
+            <CardWait shape="chart" />
           ) : (
             <>
               <TimeLineChart
@@ -551,7 +546,7 @@ export function MeicPerformanceTab({
           controls={<TabStrip tabs={GRANULARITIES} value={granularity} onChange={setGranularity} />}
         >
           {isLoading ? (
-            skeleton()
+            <CardWait shape="chart" />
           ) : (
             <>
               <TimeBarChart {...periodBars(periods)} />
@@ -582,7 +577,7 @@ export function MeicPerformanceTab({
           flag="ignores the header's scope"
         >
           {isLoading ? (
-            skeleton()
+            <CardWait shape="table" />
           ) : (data?.studyArms.length ?? 0) === 0 ? (
             <p className="muted">no arm-tagged history</p>
           ) : (
@@ -606,14 +601,14 @@ export function MeicPerformanceTab({
 
       <Section concept="dir" tag="what shaped it" question="When does it do better?">
         <Card title="by session quality" className="lv-4" collapseKey="meic-perf-session" updatedAt={dataUpdatedAt} help={BUCKET_HELP}>
-          {isLoading ? skeleton() : <PoweredTable rows={data?.bySession ?? []} head="session" />}
+          {isLoading ? <CardWait shape="table" /> : <PoweredTable rows={data?.bySession ?? []} head="session" />}
         </Card>
         <Card title="by IV-rank band" className="lv-4" collapseKey="meic-perf-ivr" updatedAt={dataUpdatedAt} help={BUCKET_HELP}>
-          {isLoading ? skeleton() : <PoweredTable rows={data?.byIvRank ?? []} head="IV rank" />}
+          {isLoading ? <CardWait shape="table" /> : <PoweredTable rows={data?.byIvRank ?? []} head="IV rank" />}
         </Card>
         <Card title="regime coverage" className="lv-4" collapseKey="meic-perf-coverage" updatedAt={dataUpdatedAt} help={BUCKET_HELP}>
           {isLoading ? (
-            skeleton()
+            <CardWait shape="table" />
           ) : (
             <div className="table-scroll">
               <table className="data-table data-table-labelled num-from-1">

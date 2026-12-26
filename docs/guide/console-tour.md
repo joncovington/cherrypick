@@ -23,7 +23,9 @@ for your install drops off the list.
   beneath it. Clicking a tab keeps any date or arm choice you made.
 - **Experiments** holds the paper-only experiments. While you are on one, it opens out under
   Experiments.
-- **Hover a link** to see its shortcut. The keyboard shortcuts are:
+- **Search with Ctrl+K**, or the Search button in the top bar. Type part of a page, an arm, a study or a
+  symbol, pick with the arrow keys and press Enter to open it. Searching never changes anything.
+- **Press `?`** for the list of keyboard shortcuts, or hover a link to see its own. They are:
   - `g` then a letter goes to a page: `g l` Live, `g r` Reports, `g c` Charts, `g g` GEX, `g i`
     Screeners, `g m` Compare, `g b` Backtest, `g s` System, `g h` Help, `g o` Config, and
     `g u` the Builder (a tab of Automations).
@@ -110,7 +112,7 @@ places an order, and its results are a reason to look, not a reason to trust.
 - **Glance at the top bar first.** An empty left side means everything is producing. A red producer with a
   warning mark has stopped; click it to see why.
 - **Do nothing about an amber version.** Update when it suits you, after reading the release notes.
-- **Learn five shortcuts**: `g l`, `g r`, `g h`, `j` and `k`.
+- **Learn two shortcuts**: Ctrl+K to search, and `?` to see all the others.
 - **Find help in the console.** The Help page (`/help`) opens on the guides, with a search box, a list
   down the left and the page's headings on the right. The FAQ (`/help/faq`) holds the same questions as
   [faq.md](faq.md), each a row you can open, with a filter box and an expand-all button.

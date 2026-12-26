@@ -15,6 +15,7 @@ import { PanelChoice, ScreenerCard, ScreenerLayout, SessionSelect, SymbolSearch,
 import { Section } from "../../components/Section";
 import { GuideLink } from "../../components/GuideLink";
 import { fmtFrac, fmtGrouped } from "../../lib/format";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * Our own short-put and covered-call lists (2026-10-19): one row a name from the suite's universe,
@@ -504,7 +505,7 @@ export function OwnListTab({ list, tabs }: { list: IncomeList; tabs?: ReactNode 
             </p>
           )}
           {isError && <p className="muted">Could not read the list.</p>}
-          {isLoading && <p className="muted">Reading the list…</p>}
+          {isLoading && <CardWait shape="table" rows={8} />}
           {data && data.day === null && (
             <p className="muted">
               No list built yet: the afternoon chains are read at 14:45 ET on a trading day (market_report.income) and the list is built

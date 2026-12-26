@@ -36,6 +36,7 @@ import { Section } from "../../components/Section";
 import { clockTime, structureLabel, wingWidth } from "./structure";
 import { fmtCash, fmtPrice } from "../../lib/format";
 import { chartHref } from "../Chart/chartRoute";
+import { CardWait } from "../../components/CardWait";
 
 interface Summary {
   trades: number;
@@ -856,11 +857,7 @@ export function HistoryTab({ mode, filter, onReplayDay }: { mode: TradingMode; f
       </div>
       <Section concept="hist" tag="calendar" question="How did each day go?">
         <Card title="daily P&L calendar" className="fl-w6" help={CALENDAR_HELP}>
-          {isLoading ? (
-            <span className="skeleton skeleton-text" style={{ width: "40%" }} />
-          ) : (
-            <FliesCalendar days={data?.dailyPnl ?? []} onPick={onReplayDay} />
-          )}
+          {isLoading ? <CardWait shape="table" /> : <FliesCalendar days={data?.dailyPnl ?? []} onPick={onReplayDay} />}
         </Card>
         <Card title="by arm" className="fl-w6" help={BY_ARM_HELP} flag={thin !== null ? "thin rows dimmed" : undefined}>
           <div className="table-scroll">

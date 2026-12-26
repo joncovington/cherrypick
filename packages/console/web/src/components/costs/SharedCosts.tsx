@@ -6,6 +6,7 @@ import { Section } from "../Section";
 import { FliesTile } from "../../pages/Flies/FliesSession";
 import { useModulePerformance } from "../../lib/api";
 import { fmtCash, fmtMoney, fmtPct } from "../../lib/format";
+import { CardWait } from "../CardWait";
 
 /**
  * A module's costs from the shared performance read (`core.metrics.money` per arm and for the module):
@@ -146,7 +147,7 @@ export function SharedCosts({
       <Section concept="risk" tag="costs" question="What did trading cost, and does each arm's money add up?">
         {data === undefined ? (
           <Card title="costs" help={HELP}>
-            <p className="muted">Reading the costs…</p>
+            <CardWait shape="table" />
           </Card>
         ) : !data.ok ? (
           <Card title="costs" isError help={HELP}>

@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { BacktestPathPoint, BacktestTradePath } from "@console/shared";
 import { useBridged } from "../../lib/bridged";
 import { fmtCash } from "../../lib/format";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * One MEIC condor through its session (`read path`, `tradepath.py`, 2026-10-31): the position's P&L
@@ -196,7 +197,7 @@ export function TradePath({ runId, arm, session, position }: { runId: string; ar
     `/api/backtest/runs/${runId}/path?${q.toString()}`,
     0,
   );
-  if (isLoading) return <p className="muted">Reading the trade's quotes…</p>;
+  if (isLoading) return <CardWait shape="chart" />;
   if (isError) return <p className="pnl-neg">Trade path unavailable: {String(error)}</p>;
   if (!data?.ok || data.data === null) return <p className="pnl-neg">Trade path unavailable: {data?.error ?? "no answer"}</p>;
   return <TradePathChart path={data.data} />;

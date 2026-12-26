@@ -8,6 +8,7 @@ import { SessionCalendar } from "../../components/performance/SessionCalendar";
 import { Tile } from "../../components/performance/Tile";
 import { TileGrid } from "../../components/performance/TileGrid";
 import { fmtCash } from "../../lib/format";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * MEIC's trade-analysis report: the nightly `trade_report-<mode>.json` (`cherrypick.core.tradereport`),
@@ -413,7 +414,7 @@ export function TradeReportView({ report }: { report: TradeReport }) {
 export function MeicTradeReportTab({ mode, arm, symbol }: { mode: TradingMode; arm: string | null; symbol: string | null }) {
   const q = useMeicTradeReport(mode, arm, mode === "live" ? symbol : null);
   const data = q.data;
-  if (q.isLoading || data === undefined) return <p className="muted">loading the {mode} report…</p>;
+  if (q.isLoading || data === undefined) return <CardWait shape="page" />;
   if (data.report === null) return <p className="muted">{data.reason ?? `no ${mode} trades yet`}</p>;
   const shown = data.report.scope.name;
   return (

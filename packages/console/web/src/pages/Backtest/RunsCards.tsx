@@ -27,6 +27,7 @@ import { HealthChecks, MonthGrid, settingsLine } from "./RunCards";
 import { EquityLines, controlScale, fmtTrades, tradesPerSession } from "./StudyCards";
 import { indexStudies, splitTitle, studyHref, useStudies, verdictChip, type StudyIndex } from "./studyIndex";
 import { GuideLink } from "../../components/GuideLink";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * The Backtest page's runs tab as cards (2026-11-03): one tile per replay, newest first and the
@@ -430,7 +431,7 @@ function RunDialog({
   if (listing === undefined) return null;
   const report = data?.ok && data.data && data.data.run_id === listing.run_id ? data.data : null;
   const status = isLoading ? (
-    <span className="skeleton skeleton-text" style={{ width: "50%" }} />
+    <CardWait shape="page" />
   ) : isError ? (
     <p className="muted">{(error as Error).message}</p>
   ) : report === null ? (

@@ -12,6 +12,7 @@ import { riskFailure, riskFor } from "./joinRisk";
 import { RiskTable } from "./RiskTable";
 import { NetHistogram } from "./NetHistogram";
 import { useCompare } from "./useCompare";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * Every arm beside its control (`GET /api/compare`, `core.compare`).
@@ -98,7 +99,7 @@ export function ComparePage() {
             risk.isError ? (
               <p className="muted">The console could not reach /api/analysis.</p>
             ) : (
-              <span className="skeleton skeleton-text" style={{ width: "50%" }} />
+              <CardWait shape="table" />
             )
           ) : (
             <>
@@ -114,7 +115,7 @@ export function ComparePage() {
   let body;
   if (data === undefined) {
     body = isLoading ? (
-      <span className="skeleton skeleton-text" style={{ width: "40%" }} />
+      <CardWait shape="page" />
     ) : (
       <p className="muted">{isError ? "The console could not reach /api/compare." : "No comparison to show."}</p>
     );

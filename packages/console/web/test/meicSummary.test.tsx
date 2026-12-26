@@ -185,7 +185,7 @@ describe("the head card", () => {
     expect(words()).toContain("the pickers");
     expect(words()).not.toContain("Net and costs");
     answer(undefined, { isLoading: true });
-    expect(words()).toContain("reading the ledger");
+    expect(words()).toContain("loading");
     expect(words()).not.toContain("no rows in this window");
   });
 });

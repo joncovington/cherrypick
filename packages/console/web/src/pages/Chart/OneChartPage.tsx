@@ -8,6 +8,7 @@ import { CASH_INSTRUMENTS, liveEntryFor, liveLabel } from "../Intraday/liveSymbo
 import { TechnicalsView } from "../Morning/ChartPage";
 import { isProfileSymbol, SessionsPanel } from "../Profile/ProfilePage";
 import { chartSymbol, dailyReason, intradayReason, resolveTimeframe, TIMEFRAMES, type Timeframe } from "./chartRoute";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * Charts → chart: one chart for every symbol. The header picks the symbol (a live chip or any name
@@ -109,7 +110,7 @@ function ChartBody({
   noIntraday: string | null;
   futuresFailed: boolean;
 }) {
-  if (pending) return <p className="muted">loading…</p>;
+  if (pending) return <CardWait shape="chart" />;
   if (tf !== "1d" && entry !== undefined) {
     return (
       <>

@@ -10,6 +10,7 @@ import type {
 } from "@console/shared";
 import { useBuilderRunCard } from "../../lib/api";
 import { fmtMoney } from "../../lib/format";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * The Builder's explore runs (#1180): the list of an automation's Builder backtests, each with its net
@@ -683,7 +684,7 @@ export function RunCardPanel({ name, run, onClose }: { name: string; run: string
       <button type="button" className="btn" onClick={onClose}>
         ← back to the runs
       </button>
-      {q.isLoading && <div className="muted">Reading the run…</div>}
+      {q.isLoading && <CardWait shape="page" />}
       {q.error && <div className="error">Could not read the run: {String((q.error as Error).message ?? q.error)}</div>}
       {q.data && <RunCardView card={q.data} />}
     </div>

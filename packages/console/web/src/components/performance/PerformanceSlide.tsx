@@ -308,7 +308,7 @@ export function PerformanceSlide({
         <Section concept="stand" tag="the record" question={recordQuestion(arm)}>
           <Card title="performance">
             {/* The slide is taller than the window once read, whatever the module. */}
-            <CardWait height="75vh" width="50%" />
+            <CardWait shape="page" height="75vh" />
           </Card>
         </Section>
       </div>

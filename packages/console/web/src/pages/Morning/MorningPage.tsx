@@ -30,6 +30,7 @@ import { CardLightbox, LightboxFrame, useOpenParam } from "../Backtest/CardLight
 import { MorningBrief, type BriefDetail } from "./MorningBrief";
 import { morningViews, viewFrom, type MorningView } from "./brief";
 import { chartHref } from "../Chart/chartRoute";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * The morning report. Renders the fact pack and computes nothing.
@@ -1291,7 +1292,7 @@ export function MorningPage({ tabs }: { tabs?: ReactNode } = {}) {
       {pickSession ? sessionFilter.body : null}
 
       {isError && <p className="muted">Could not read the overview store.</p>}
-      {isLoading && !current && <p className="muted">Reading the overview store…</p>}
+      {isLoading && !current && <CardWait shape="page" />}
       {!isLoading && !isError && !current && (
         <p className="muted">No morning pack has been written yet. The report runs before the open.</p>
       )}

@@ -33,6 +33,7 @@ import { TESTED_STATUS } from "../../lib/testedStatus";
 import { etToday } from "../../components/table/DateRange";
 import { OUTCOME_LABEL_OF } from "../../components/chart/tokens";
 import { RANGES, type Range, fmtUsd, fmtUsdPlain, useFace } from "../../components/summary/kit";
+import { CardWait } from "../../components/CardWait";
 
 /** What a head card needs to hold the module header's controls: the today and history tabs each draw one. */
 export interface MeicHeadProps {
@@ -1174,7 +1175,7 @@ export function MeicSummary(p: MeicSummaryProps) {
         <HeadCard p={p} range={range} onRange={setRange} s={s} lastTraded={lastTraded} />
       </Section>
       {q.isError && <p className="ts-empty">the summary read failed: {q.error instanceof Error ? q.error.message : "unknown error"}</p>}
-      {q.isLoading && <p className="ts-empty">reading the ledger…</p>}
+      {q.isLoading && <CardWait shape="page" />}
       {/* No payload at all (a scope with no ledger rows): one statement, not a wall of zeros. */}
       {s === null && !q.isLoading && !q.isError && <p className="ts-empty">no rows in this window</p>}
       {s !== null && (

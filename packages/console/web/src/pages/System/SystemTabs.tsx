@@ -16,6 +16,7 @@ import { FilterGroup } from "../../components/FilterSort";
 import { Section } from "../../components/Section";
 import { useFilterPanel } from "../useFilterPanel";
 import { GuideLink } from "../../components/GuideLink";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * The System page's tabs. Every figure is the server's reading of a file the suite wrote, and every
@@ -98,11 +99,7 @@ function statusLevel(status: string | null | undefined): SystemLevel {
 }
 
 function Loading({ isError }: { isError: boolean }) {
-  return isError ? (
-    <p className="muted">Could not read this from the console server.</p>
-  ) : (
-    <span className="skeleton skeleton-text" style={{ width: "40%" }} />
-  );
+  return isError ? <p className="muted">Could not read this from the console server.</p> : <CardWait shape="page" />;
 }
 
 function Toggle<T extends string>({
@@ -1102,7 +1099,7 @@ export function LogsTab() {
           note="Newest first. Times are converted to ET from whatever each writer used (UTC, ET, or this machine's local time)."
         >
           {data === undefined ? (
-            <span className="skeleton skeleton-text" style={{ width: "60%" }} />
+            <CardWait shape="lines" rows={8} />
           ) : lines.length === 0 ? (
             <p className="muted">no log lines found</p>
           ) : (

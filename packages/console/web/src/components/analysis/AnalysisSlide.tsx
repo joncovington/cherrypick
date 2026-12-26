@@ -27,6 +27,7 @@ import { ArmList, openingArm, type ArmListRow } from "../performance/ArmList";
 import { matchesArm } from "../../lib/armTag";
 import { Tile } from "../performance/Tile";
 import { TileGrid } from "../performance/TileGrid";
+import { CardWait } from "../CardWait";
 
 /**
  * The strategy-analysis slide: per arm, what the headline reading does not say
@@ -915,7 +916,7 @@ export function AnalysisSlide({
     return (
       <div className="cards cards-wide">
         <Card title="analysis">
-          <span className="skeleton skeleton-text" style={{ width: "50%" }} />
+          <CardWait shape="page" />
         </Card>
       </div>
     );

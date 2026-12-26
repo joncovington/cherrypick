@@ -10,6 +10,7 @@ import { useOpenParam } from "../Backtest/CardLightbox";
 import { FliesLayout } from "./FliesFilter";
 import { Section } from "../../components/Section";
 import { BoxOpen, FliesBoxHost, type FliesBox } from "./FliesBoxes";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * The selector arm (`run.py selector-sessions`, `analytics.selector_sessions`, bridged): what it
@@ -295,7 +296,7 @@ export function SelectorSlide() {
   if (isLoading) {
     return only(
       <Card title="selector">
-        <span className="skeleton skeleton-text" style={{ width: "50%" }} />
+        <CardWait shape="table" />
       </Card>,
     );
   }

@@ -22,6 +22,7 @@ import { TileGrid } from "../performance/TileGrid";
 import { ClockNote, MODEL_NOTE } from "./ClockNote";
 import { Ladder } from "./Ladder";
 import { TradeChart } from "./TradeChart";
+import { CardWait } from "../CardWait";
 
 const TITLE = "where this trade's money came from";
 const FIGURES = ["theta", "vega", "delta", "gamma", "vannaCharm", "residual"] as const;
@@ -29,7 +30,7 @@ const FIGURES = ["theta", "vega", "delta", "gamma", "vannaCharm", "residual"] as
 /** One closed trade's attribution, read when its row is opened (`GET /api/attribution/trade`). */
 export function TradeAttribution({ module, position, mode }: { module: string; position: string; mode: TradingMode }) {
   const { data, isLoading, isError } = useTradeAttribution(module, position, mode);
-  if (isLoading) return <span className="skeleton skeleton-text" style={{ width: "40%" }} />;
+  if (isLoading) return <CardWait shape="tiles" />;
   if (isError || data === undefined) return <p className="muted ga-line">attribution could not be read</p>;
   return <TradeAttributionView result={data} mode={mode} />;
 }
