@@ -10,6 +10,7 @@ import {
   readMeic,
   readMeicAnalytics,
   readMeicDeepAnalytics,
+  readMeicSessions,
   readMeicForest,
   readMeicPerformance,
   readMeicSummary,
@@ -66,6 +67,7 @@ function figures(fees: number | null) {
   const perf = readMeicPerformance(config, "paper", "daily", null, null, "ALL");
   const deep = readMeicDeepAnalytics(config, "paper", ALL);
   const analytics = readMeicAnalytics(config, "paper", ALL);
+  const session = readMeicSessions(config, "paper", ALL).sessions[0];
   const forest = readMeicForest(config, "paper", TODAY, ALL);
   const summary = readMeicSummary(config, "paper", ALL, "day", TODAY);
   const allTime = readMeicSummary(config, "paper", ALL, "all", null);
@@ -82,9 +84,9 @@ function figures(fees: number | null) {
     perfSessionAvg: perf.bySession[0]?.avgNet,
     deepWingAvg: deep.byWing[0]?.avgNet,
     deepWingWin: deep.byWing[0]?.winPct,
-    periodNet: analytics.periods.find((p) => p.label.toLowerCase() === "today")?.net,
-    periodWins: analytics.periods.find((p) => p.label.toLowerCase() === "today")?.wins,
-    periodLosses: analytics.periods.find((p) => p.label.toLowerCase() === "today")?.losses,
+    tabNet: session?.net,
+    tabWon: session?.won,
+    tabFees: session?.fees,
     armNet: analytics.byArm[0]?.net,
     armWin: analytics.byArm[0]?.winPct,
     armAvg: analytics.byArm[0]?.avg,

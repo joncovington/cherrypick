@@ -17,6 +17,7 @@ import type {
   MeicClosedTotals,
   MeicEnding,
   MeicPayload,
+  MeicSessions,
   MeicTradeRef,
   MeicTradeRow,
   MeicTradeTotals,
@@ -1557,10 +1558,56 @@ export function readMeicDeepAnalytics(config: ConsoleConfig, mode: TradingMode, 
   });
 }
 
+/**
+ * The sessions tab's one read: every session of the scope with a close. The rows are the ones the
+ * history tab lists for that day (`tradeFilterSql`'s history view), so a session opened there adds up
+ * to its line here; the tab's totals and periods are sums of these.
+ */
+export function readMeicSessions(config: ConsoleConfig, mode: TradingMode, scope: MeicScopeFilter = NO_SCOPE): MeicSessions {
+  const dbPath = meicDbPath(config, mode);
+  const key = `meic-sessions:${dbPath}:${etToday()}:${scopeKey(scope)}`;
+  return memoReadOnlyDb<MeicSessions>(dbPath, key, { mode, sessions: [] }, (db) => {
+    const sc = pooledScopeSql(db, scope);
+    const settle = meicCol(db, "settlement_fees");
+    const rows = db
+      .prepare<string[], Record<string, unknown>>(
+        `SELECT trade_date, COUNT(*) AS condors, SUM(pnl) AS gross, SUM(${MEIC_NET}) AS net,
+                SUM(CASE WHEN ${MEIC_NET} > 0 THEN 1 ELSE 0 END) AS won,
+                SUM(${settle}) AS settlement, COUNT(${settle}) AS settlement_rows, ${FEES_MISSING},
+                ${MEIC_ENDINGS.map((e) => `SUM(CASE WHEN ending = '${e}' THEN 1 ELSE 0 END) AS n_${e}`).join(", ")}
+           FROM (SELECT *, ${endingSql(db)} AS ending FROM ic_trades
+                  WHERE COALESCE(status, '') != 'cancelled' AND pnl IS NOT NULL AND trade_date IS NOT NULL${sc.and})
+          GROUP BY trade_date ORDER BY trade_date DESC`,
+      )
+      .all(...sc.params);
+    return {
+      mode,
+      sessions: rows.map((r) => {
+        const condors = Number(r["condors"]);
+        const gross = round2(Number(r["gross"]));
+        const net = feesRecorded(r, round2(Number(r["net"])));
+        const settlementFees = sumIfAllRecorded(round2(Number(r["settlement"] ?? 0)), Number(r["settlement_rows"]), condors);
+        return {
+          date: String(r["trade_date"]),
+          condors,
+          won: feesRecorded(r, Number(r["won"])),
+          endings: MEIC_ENDINGS.flatMap((ending) => {
+            const trades = Number(r[`n_${ending}`]);
+            return trades === 0 ? [] : [{ ending, trades }];
+          }),
+          gross,
+          fees: net === null ? null : round2(gross - net - (settlementFees ?? 0)),
+          settlementFees: net === null ? null : settlementFees,
+          net,
+          feesMissing: Number(r["fees_missing"] ?? 0),
+        };
+      }),
+    };
+  });
+}
+
 export interface MeicAnalytics {
   mode: TradingMode;
-  /** TODAY / WEEK / MONTH / YEAR / ALL. Net is after fees, as everywhere else in the suite. */
-  periods: Array<{ label: string; net: number | null; trades: number; wins: number | null; losses: number | null }>;
   /**
    * Today's result per arm — which arm actually made the money, the question the page could
    * not answer. The Performance tab's per-arm table is cumulative and states that it ignores
@@ -1588,7 +1635,6 @@ export function readMeicAnalytics(config: ConsoleConfig, mode: TradingMode, scop
   const dbPath = path.join(config.paths.meicDir, file);
   const empty: MeicAnalytics = {
     mode,
-    periods: [],
     byArm: [],
     armFeeDrag: [],
     exitReasons: [],
@@ -1603,20 +1649,11 @@ export function readMeicAnalytics(config: ConsoleConfig, mode: TradingMode, scop
   const key = `meic-analytics:${dbPath}:${today}:${scope.symbol ?? ""}|${scope.profile ?? ""}|${scope.era ?? ""}`;
   return memoReadOnlyDb<MeicAnalytics>(dbPath, key, empty, (db) => {
     // The per-arm rows (today by arm, fee drag by arm) are one row per arm under the page scope;
-    // every pooled figure (the periods, exit reasons, fee drag) leaves the set-apart arms out.
+    // every pooled figure (exit reasons, fee drag) leaves the set-apart arms out.
     const sc = scopeSql(db, scope);
     const pooled = pooledScopeSql(db, scope);
-    const monday = new Date(Date.UTC(nowEt.getFullYear(), nowEt.getMonth(), nowEt.getDate()));
-    monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
-    const starts: Array<[string, string | null]> = [
-      ["today", today],
-      ["week", iso(monday)],
-      ["month", `${today.slice(0, 8)}01`],
-      ["year", `${today.slice(0, 4)}-01-01`],
-      ["all", null],
-    ];
     // Net is `pnl - fees`. `ic_trades.pnl` is gross of fees, so summing it alone reported a
-    // different "net" from the deep-analytics calendar right beside it on the same page, and from
+    // different "net" from the sessions tab's, and from
     // this very query's own win/loss test, which has always been fee-adjusted. Fees are a real cost
     // of the trade and every other net in the suite subtracts them.
     //
@@ -1631,25 +1668,6 @@ export function readMeicAnalytics(config: ConsoleConfig, mode: TradingMode, scop
     const SETTLED = "SUM(CASE WHEN pnl IS NOT NULL THEN 1 ELSE 0 END)";
     const WINS = `SUM(CASE WHEN ${MEIC_NET} > 0 THEN 1 ELSE 0 END)`;
     const LOSSES = `SUM(CASE WHEN ${MEIC_NET} <= 0 THEN 1 ELSE 0 END)`;
-    const periodStmt = db.prepare<string[], Record<string, unknown>>(
-      `SELECT ${NET} AS net, COUNT(*) AS trades, ${WINS} AS wins, ${LOSSES} AS losses, ${FEES_MISSING}
-         FROM ic_trades WHERE ${RESOLVED} AND trade_date >= ?${pooled.and}`,
-    );
-    const allStmt = db.prepare<string[], Record<string, unknown>>(
-      `SELECT ${NET} AS net, COUNT(*) AS trades, ${WINS} AS wins, ${LOSSES} AS losses, ${FEES_MISSING}
-         FROM ic_trades WHERE ${RESOLVED}${pooled.and}`,
-    );
-    const periods = starts.map(([label, start]) => {
-      const r = (start === null ? allStmt.get(...pooled.params) : periodStmt.get(start, ...pooled.params)) ?? {};
-      return {
-        label,
-        net: feesRecorded(r, Number(r["net"] ?? 0)),
-        trades: Number(r["trades"] ?? 0),
-        wins: feesRecorded(r, Number(r["wins"] ?? 0)),
-        losses: feesRecorded(r, Number(r["losses"] ?? 0)),
-      };
-    });
-
     // TODAY, per profile. Scoped to the same session the tiles above it report, so the page does
     // not put "this year" and "today" beside each other under one heading — the mistake the flies
     // reader already carries a note about.
@@ -1752,7 +1770,6 @@ export function readMeicAnalytics(config: ConsoleConfig, mode: TradingMode, scop
     );
     return {
       mode,
-      periods,
       byArm,
       armFeeDrag,
       exitReasons,

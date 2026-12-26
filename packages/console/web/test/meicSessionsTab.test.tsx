@@ -3,55 +3,11 @@ import type { ReactElement } from "react";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { MeicSummaryRow, ModulePerformanceResult, SessionDay } from "@console/shared";
+import type { ModulePerformanceResult, SessionDay } from "@console/shared";
 import { Cell, SessionCalendar } from "../src/components/performance/SessionCalendar";
-import { MeicPeriodLine, foldPeriods } from "../src/pages/Meic/MeicPeriodLine";
-import { MeicDeepCards } from "../src/pages/Meic/MeicDeepCards";
-import { SessionSummaryRow, sessionChoices } from "../src/lightbox/manifests/MeicLightbox";
+import { MeicSessionsTab } from "../src/pages/Meic/MeicSessions";
+import { sessionChoices } from "../src/lightbox/manifests/MeicLightbox";
 import { stepDay } from "../src/lib/stepDay";
-
-const period = (label: string, net: number, trades: number) => ({ label, net, trades, wins: trades, losses: 0 });
-const strip = (html: string) => html.replace(/<!-- -->/g, "");
-
-describe("MEIC's calendar periods on one line (#1739)", () => {
-  it("drops the year where it is all again, to the cent and in trades, whatever the labels' case", () => {
-    // The reader's own labels, and its sums a hair apart in floating point.
-    const same = [
-      period("today", 0, 0),
-      period("week", 30, 2),
-      period("month", 20, 1),
-      period("year", 90.1, 9),
-      period("all", 90.10000000000001, 9),
-    ];
-    expect(foldPeriods(same).map((p) => p.label)).toEqual(["today", "week", "month", "all"]);
-    expect(foldPeriods([period("YEAR", 90, 9), period("All", 90, 9)]).map((p) => p.label)).toEqual(["All"]);
-  });
-
-  it("keeps the year where its net or its trades differ from all's", () => {
-    expect(foldPeriods([period("year", 90, 9), period("all", 120, 9)]).map((p) => p.label)).toEqual(["year", "all"]);
-    expect(foldPeriods([period("year", 90, 9), period("all", 90, 12)]).map((p) => p.label)).toEqual(["year", "all"]);
-  });
-
-  it("names each period with its net, its trades and its win rate over the trades that won or lost", () => {
-    const out = strip(
-      renderToString(
-        <MeicPeriodLine
-          periods={[
-            { label: "WEEK", net: 1234.5, trades: 40, wins: 39, losses: 1 },
-            { label: "MONTH", net: -40, trades: 8, wins: 5, losses: 1 },
-            { label: "TODAY", net: 0, trades: 0, wins: 0, losses: 0 },
-          ]}
-        />,
-      ),
-    );
-    expect(out).toContain("week");
-    expect(out).toContain('<b class="pnl-pos">$1,234.50</b>');
-    expect(out).toContain("40 trades · 98% won");
-    expect(out).toContain('<b class="pnl-neg">');
-    expect(out).toContain("8 trades · 83% won");
-    expect(out).toContain('<b class="muted">$0.00</b>');
-  });
-});
 
 describe("a calendar cell that opens its session (#1739)", () => {
   const days: SessionDay[] = [
@@ -109,41 +65,61 @@ describe("the sessions tab's calendar on the page (#1739)", () => {
       },
     ],
   } as unknown as ModulePerformanceResult;
-  const render = (profile: string | null, onPickSession?: (d: string) => void) => {
+  const render = (profile: string | null, mode: "paper" | "live" = "paper") => {
     const c = new QueryClient();
-    c.setQueryData(["meic-deep", "paper", null, profile, null], {
-      calendar: [
-        { date: "2026-11-24", net: 40, trades: 2 },
-        { date: "2026-11-25", net: -5, trades: 1 },
-      ],
-      nlv: [],
-      byDelta: [],
-      byWing: [],
-      bySymbol: [],
-      byWeekday: [],
-      byHour: [],
+    const session = (date: string, net: number) => ({
+      date,
+      condors: 1,
+      won: 1,
+      endings: [{ ending: "expired", trades: 1 }],
+      gross: net,
+      fees: 0,
+      settlementFees: 0,
+      net,
+      feesMissing: 0,
+    });
+    c.setQueryData(["meic-sessions", mode, null, profile, null], {
+      mode,
+      sessions: [session("2026-11-25", -5), session("2026-11-24", 40)],
     });
     // The marks come from every era's read.
-    c.setQueryData(["performance", "meic", "ALL", "paper"], perf);
+    c.setQueryData(["performance", "meic", "ALL", mode], perf);
     return renderToString(
       <QueryClientProvider client={c}>
         <MemoryRouter>
-          <MeicDeepCards mode="paper" profile={profile} onPickSession={onPickSession} />
+          <MeicSessionsTab
+            mode={mode}
+            onMode={() => undefined}
+            day={null}
+            onDay={() => undefined}
+            onDayStep={() => undefined}
+            sessions={[]}
+            session={null}
+            scope={{ day: null, symbol: null, profile, era: null }}
+            ready
+            apart={profile === null}
+            onOpen={() => undefined}
+          />
         </MemoryRouter>
       </QueryClientProvider>,
     );
   };
 
-  it("opens a session from a cell where the page hands it a way to, and draws every era's marks", () => {
-    expect(render(null, () => undefined).match(/sc-open/g)?.length).toBe(2);
-    expect(render(null)).not.toContain("sc-open");
-    expect(render(null)).toContain("2026-11-25: -$5");
+  it("draws every era's marks, and says what a pooled reading leaves out", () => {
+    expect(render(null)).toContain("Wed, Nov 25: -$5.00, 1 condor");
+    expect(render(null)).toContain("control set apart");
+    expect(render("bp-25k")).not.toContain("control set apart");
   });
 
   it("ends a picked arm no longer trading at its last day", () => {
     const out = render("old");
-    expect(out).toContain("2026-11-24: +$40");
-    expect(out).not.toContain("2026-11-25:");
+    expect(out).toContain("Tue, Nov 24: +$40.00");
+    expect(out).not.toContain("Nov 25: ");
+  });
+
+  it("carries the account's value in live only", () => {
+    expect(render(null)).not.toContain("What is the account worth?");
+    expect(render(null, "live")).toContain("What is the account worth?");
   });
 });
 
@@ -159,35 +135,5 @@ describe("the header's session select (#1739)", () => {
     const days = sessionChoices("2026-10-01", newest);
     expect(stepDay(days, "2026-10-01", "2026-12-05", 1)).toBe("2026-12-03");
     expect(stepDay(days, "2026-10-01", "2026-12-05", -1)).toBe("2026-10-01");
-  });
-});
-
-describe("the daily summaries' row (#1829)", () => {
-  const row = (over: Partial<MeicSummaryRow>): MeicSummaryRow => ({
-    mode: "paper",
-    summaryDate: "2026-12-03",
-    symbol: "SPX",
-    totalEntries: 9,
-    entriesFilled: 9,
-    entriesStopped: 1,
-    netPnl: 155,
-    winRatePct: 66.7,
-    ...over,
-  });
-  const cells = (r: MeicSummaryRow) =>
-    renderToString(
-      <table>
-        <tbody>
-          <SessionSummaryRow s={r} />
-        </tbody>
-      </table>,
-    ).replace(/<!-- -->/g, "");
-  it("reads a session's win rate and net n/r while a condor that session has no fees recorded", () => {
-    expect(cells(row({ netPnl: null, winRatePct: null })).match(/<span class="muted">n\/r<\/span>/g)).toHaveLength(2);
-    // The win rate follows the net: a session without a net has no win rate either.
-    expect(cells(row({ netPnl: null, winRatePct: 50 }))).not.toContain("50.0");
-    const recorded = cells(row({}));
-    expect(recorded).not.toContain("n/r");
-    expect(recorded).toContain("<td>66.7</td>");
   });
 });

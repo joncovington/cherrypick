@@ -392,17 +392,21 @@ export function useMorningReport(session?: string) {
   });
 }
 
-/** The market holidays a symbol's live bars make no session on (`sessionHolidaysFor`). A failed
- *  calendar is asked again within a minute; a good one every six hours. */
-export function useSessionHolidays(symbol: string): ReadonlySet<string> {
-  const futures = symbol.startsWith("/");
-  const q = useQuery<MarketHolidaysPayload>({
+/** The market's holidays and early closes, last year to next (core's calendar). A failed calendar is
+ *  asked again within a minute; a good one every six hours. */
+export function useMarketHolidays(enabled = true) {
+  return useQuery<MarketHolidaysPayload>({
     queryKey: ["market-holidays"],
-    enabled: !futures,
+    enabled,
     queryFn: () => getJson<MarketHolidaysPayload>("/api/charts/market-holidays"),
     staleTime: 6 * 3_600_000,
     refetchInterval: (query) => (query.state.data?.available === true ? 6 * 3_600_000 : 60_000),
   });
+}
+
+/** The market holidays a symbol's live bars make no session on (`sessionHolidaysFor`). */
+export function useSessionHolidays(symbol: string): ReadonlySet<string> {
+  const q = useMarketHolidays(!symbol.startsWith("/"));
   return useMemo(() => sessionHolidaysFor(symbol, q.data), [symbol, q.data]);
 }
 

@@ -4,20 +4,19 @@ import { useNavigate, useParams } from "react-router-dom";
 import { MeicArmPage, meicArmHref } from "../../pages/Meic/MeicArmPage";
 import { ModuleCosts } from "../../components/costs/ModuleCosts";
 import { useQuery } from "@tanstack/react-query";
-import { meicSetApartGroup, type MeicSummaryRow, type TradingMode } from "@console/shared";
+import { meicSetApartGroup, type TradingMode } from "@console/shared";
 import { useMeic, getJson } from "../../lib/api";
 import { useMode } from "../../lib/useMode";
 import { ModeToggle } from "../../components/ModeToggle";
 import { PaperLiveBadge } from "../../components/shell/PaperLiveBadge";
-import { Card, DataCard, PnlCell, fmtMoney, fmtNum, fmtPct, sortRows, useSort } from "../../components/DataTable";
+import { Card, DataCard, fmtMoney, fmtPct } from "../../components/DataTable";
 import { Section } from "../../components/Section";
 import { Tile } from "../../components/performance/Tile";
 import { TileGrid } from "../../components/performance/TileGrid";
 import { ScopeSelect, EraSelect, LoopPill } from "../../components/ScopeBar";
 import { ArmSelect } from "../../components/ArmSelect";
 import { ModuleIntegrityStrip } from "../../components/ModuleIntegrityStrip";
-import { MeicDeepCards } from "../../pages/Meic/MeicDeepCards";
-import { MeicPeriodLine, type PeriodRow } from "../../pages/Meic/MeicPeriodLine";
+import { MeicSessionsTab } from "../../pages/Meic/MeicSessions";
 import { MeicDivergenceCard } from "../../pages/Meic/MeicDivergenceCard";
 import { ExperimentGuideView } from "../../components/ExperimentGuide";
 import { AttemptsTab } from "../../components/AttemptsTab";
@@ -37,7 +36,6 @@ import type { SlideDef } from "../types";
 import { fmtIvr } from "../../lib/format";
 
 interface MeicAnalytics {
-  periods: PeriodRow[];
   exitReasons: Array<{ reason: string; count: number }>;
   feeDrag: { credit: number; fees: number; settlementFees: number | null; netPnl: number | null; dragPct: number | null };
 }
@@ -131,21 +129,6 @@ export function sessionChoices(day: string | null, newest: string[]): string[] {
   return day !== null && !newest.includes(day) ? [day, ...newest] : newest;
 }
 
-/** One session in the daily summaries: its win rate and net n/r while a condor that session has no fees recorded. */
-export function SessionSummaryRow({ s }: { s: MeicSummaryRow }) {
-  return (
-    <tr>
-      <td>{s.summaryDate}</td>
-      <td>{s.symbol ?? "—"}</td>
-      <td>{fmtNum(s.totalEntries, 0)}</td>
-      <td>{fmtNum(s.entriesFilled, 0)}</td>
-      <td>{fmtNum(s.entriesStopped, 0)}</td>
-      <td>{s.netPnl === null ? <span className="muted">n/r</span> : fmtNum(s.winRatePct, 1)}</td>
-      <td>{s.netPnl === null ? <span className="muted">n/r</span> : <PnlCell v={s.netPnl} />}</td>
-    </tr>
-  );
-}
-
 export function MeicLightbox({ slide }: { slide: string }) {
   const [mode, setMode] = useMode();
   const [symbolSel, setSymbol] = useState<string | null>(null);
@@ -221,19 +204,6 @@ export function MeicLightbox({ slide }: { slide: string }) {
   // attempts transport spells the arm `arm` (MEIC's own scope calls it `profile`).
   const attemptsScope = { arm: profile, symbol, era: resolvedEra, ready: eraKnown };
   const reasons = (a?.exitReasons ?? []).map((r) => r.reason);
-  // The daily summaries are the newest 20 the reader returns; a sort ranks those 20, and the
-  // card's title says so.
-  const summarySort = useSort();
-  const summaries = sortRows(data?.summaries ?? [], summarySort, {
-    date: (s) => s.summaryDate,
-    sym: (s) => s.symbol,
-    entries: (s) => s.totalEntries,
-    filled: (s) => s.entriesFilled,
-    stopped: (s) => s.entriesStopped,
-    win: (s) => s.winRatePct,
-    net: (s) => s.netPnl,
-  });
-
   const choices = sessionChoices(
     day,
     (data?.summaries ?? []).map((sm) => sm.summaryDate),
@@ -420,56 +390,19 @@ export function MeicLightbox({ slide }: { slide: string }) {
     {
       id: "sessions",
       label: MEIC_LABEL.sessions,
+      ownControls: true,
       render: () => (
-        <div className="pf-layout">
-          <Section concept="hist" tag="periods" question="How did each calendar period go?">
-            <Card title="Calendar periods (net of fees)" className="lv-12" updatedAt={analytics.dataUpdatedAt}>
-              <MeicPeriodLine periods={a?.periods ?? []} />
-              <p className="muted pf-pointer">
-                {profile === null
-                  ? "Every trade figure on this tab is the arms' alone (the NLV below is the whole account): control and the past advisor arms trade hundreds of condors a session and are left out. Pick one in the arm picker to read it alone."
-                  : `Every trade figure on this tab is ${profile}'s alone, picked in the header (the NLV below is the whole account).`}
-              </p>
-            </Card>
-          </Section>
-          <MeicDeepCards
-            mode={mode}
-            symbol={symbol}
-            profile={profile}
-            era={resolvedEra}
-            ready={eraKnown}
-            onPickSession={(date) => {
-              // The header's session select names the day; the today tab reads it.
-              setDay(date);
-              navigate("/meic/summary");
-            }}
-          />
-          <Section concept="hist" tag="sessions" question="How did each recent session end?">
-            <DataCard
-              title="Daily summaries (the newest 20)"
-              className="lv-12"
-              headers={[
-                { label: "date", k: "date" },
-                { label: "sym", k: "sym" },
-                { label: "entries", k: "entries" },
-                { label: "filled", k: "filled" },
-                { label: "stopped", k: "stopped" },
-                { label: "win %", k: "win" },
-                { label: "net P&L", k: "net" },
-              ]}
-              sort={summarySort}
-              numFrom={2}
-              loading={isLoading}
-              isError={isError}
-              rowCount={data?.summaries.length ?? 0}
-              updatedAt={dataUpdatedAt}
-            >
-              {summaries.map((s) => (
-                <SessionSummaryRow key={`${s.summaryDate}-${s.symbol}`} s={s} />
-              ))}
-            </DataCard>
-          </Section>
-        </div>
+        <MeicSessionsTab
+          {...head}
+          scope={scopeArgs}
+          ready={eraKnown}
+          apart={profile === null && (scope.data?.arms ?? []).some((arm) => meicSetApartGroup(arm) !== null)}
+          onOpen={(date, tab) => {
+            // The page's session is every tab's, so the one opened reads this day, of the same ledger.
+            setDay(date);
+            navigate(`/meic/${tab}?mode=${mode}`);
+          }}
+        />
       ),
     },
     {
