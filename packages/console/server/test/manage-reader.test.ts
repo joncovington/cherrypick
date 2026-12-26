@@ -548,7 +548,123 @@ describe("readManage", () => {
       ivShift: 0.1,
       pnl: -1700,
       leftOut: ["ABC"],
+      // An evaluation from before the split: unread, never zero.
+      modeled: null,
+      estimated: null,
+      trades: [],
+      notPriced: [],
+      after: [],
     });
+    expect(b.nameDay).toBeNull();
+  });
+
+  it("passes the stress by trade, the name's normal day, the reports and the P&L by source through", () => {
+    const doc = evalDoc("2026-10-19");
+    const acct = (doc["accounts"] as Array<Record<string, unknown>>)[0]!;
+    const money = { gross: 50, fees: 1, settlement: 0, net: 49 };
+    acct["excluded"] = [{ underlying: "SPX", legs: 4, reason: "0DTE", expired: true }];
+    acct["portfolio"] = {
+      benchmark: "SPY",
+      underlyings: [
+        { underlying: "AAA", normal_day: { move_pct: 0.02, side: "down", dollars: 60, pct_net_liq: 0.006, partial: true } },
+        { underlying: "BBB" },
+      ],
+      bands: {
+        delta: {},
+        theta: {},
+        name_day: { low: 0, high: 0.005, value: 0.006, underlying: "AAA", inside: false, over: ["AAA"], left_out: ["CCC"] },
+        stress: {
+          low: -0.2,
+          value: -0.27,
+          pnl: -2700,
+          modeled: -2500,
+          estimated: -200,
+          inside: false,
+          trades: [
+            {
+              trade_id: "AAA-1",
+              underlying: "AAA",
+              shape: "iron condor",
+              expiration: "2026-10-30",
+              pnl: null,
+              estimated: false,
+              not_priced: ["-1 48P"],
+            },
+          ],
+          not_priced: ["AAA-1"],
+          after: [{ expiration: "2026-10-30", pnl: -1000, value: -0.1, trades: 3, inside: true }],
+        },
+      },
+      ladder: {
+        expiries: [],
+        earnings: {
+          reports: [
+            { trade_id: "AAA-1", underlying: "AAA", date: "2026-10-28", time_of_day: "AMC", expiration: "2026-10-30", downside: -90 },
+          ],
+        },
+      },
+      candidates: { stress_hold: true, waiting: [{ underlying: "AAA", stress_after_pct: -0.28 }] },
+      time_spreads: { stress_hold: true },
+    };
+    acct["pnl_source"] = {
+      periods: [
+        {
+          id: "week",
+          partial: true,
+          from: "2026-10-16",
+          to: "2026-10-19",
+          positions: money,
+          zero_dte: { gross: 1 },
+          by_name: [{ underlying: "AAA", ...money }],
+          by_day: [],
+          net_liq_change: 60,
+          deposits: 0,
+          income: 1,
+          unexplained: 10,
+        },
+      ],
+      months: [{ month: "2026-10", positions: money, zero_dte: money }],
+      zero_dte_underlyings: ["SPX", "XSP"],
+    };
+    fs.writeFileSync(path.join(tmp, "manage", "eval-2026-10-19.json"), JSON.stringify(doc));
+    const a = readManage(config, "2026-10-19").accounts[0]!;
+    const p = a.portfolio!;
+    expect(a.excluded[0]!.expired).toBe(true);
+    expect(p.bands!.cashStress!.trades[0]).toEqual({
+      tradeId: "AAA-1",
+      underlying: "AAA",
+      shape: "iron condor",
+      expiration: "2026-10-30",
+      pnl: null,
+      estimated: false,
+      notPriced: ["-1 48P"],
+    });
+    expect(p.bands!.cashStress!.after).toEqual([{ expiration: "2026-10-30", pnl: -1000, value: -0.1, trades: 3, inside: true }]);
+    expect(p.bands!.cashStress!.modeled).toBe(-2500);
+    expect(p.bands!.nameDay).toEqual({
+      low: 0,
+      high: 0.005,
+      value: 0.006,
+      inside: false,
+      underlying: "AAA",
+      over: ["AAA"],
+      leftOut: ["CCC"],
+    });
+    expect(p.underlyings.map((u) => u.normalDay)).toEqual([
+      { movePct: 0.02, side: "down", dollars: 60, pctNetLiq: 0.006, partial: true },
+      null,
+    ]);
+    expect(p.ladder!.earnings.reports![0]!.timeOfDay).toBe("AMC");
+    expect(p.candidates!.stressHold).toBe(true);
+    expect(p.candidates!.waiting[0]!.stressAfterPct).toBe(-0.28);
+    expect(p.timeSpreads!.stressHold).toBe(true);
+    const w = a.pnlSource!.periods[0]!;
+    expect(w.positions).toEqual(money);
+    // A side with a column missing is unread, never a zero.
+    expect(w.zeroDte).toBeNull();
+    expect(w.byName).toEqual([{ underlying: "AAA", ...money }]);
+    expect([w.partial, w.unexplained]).toEqual([true, 10]);
+    expect(a.pnlSource!.months[0]!.id).toBe("2026-10");
   });
 
   it("passes the portfolio reading through, and an older evaluation has none", () => {

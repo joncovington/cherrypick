@@ -107,6 +107,8 @@ export interface ManageTimeSpreads {
   edge: string | null;
   deltaFilter: { bookBwd: number | null; limit: number | null; bullishHeldBack: boolean } | null;
   bpCapPct: number | null;
+  /** The account is over its stress limit, so every idea is held back. */
+  stressHold?: boolean;
   fits: TimeSpreadStructure[];
   fitsTotal: number;
   tooBig: TimeSpreadStructure[];

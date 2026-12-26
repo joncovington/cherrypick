@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import type { ManageBpLevel, ManageCandidate, ManageCandidates, ManageTimeSpreads, TimeSpreadStructure } from "@console/shared";
+import { WarnChip } from "../../components/WarnChip";
 import { Card } from "../../components/DataTable";
 import { PremiumSlider, defaultFloor, useMinPremium } from "../../components/PremiumSlider";
 import {
@@ -174,6 +175,8 @@ const BP_WORD: Record<ManageBpLevel, string> = { ok: "under the cap", over: "ove
 
 /** What the waiting list is and how its chips are graded. */
 function waitingWords(c: ManageCandidates): string {
+  if (c.stressHold)
+    return "the account is over its stress limit, so every new idea is held back until the loss is back inside. Each is sized as if there were room, and its chip is the stress loss with it added. Let trades expire or close some to make the room. Hedges and delta ideas are not held.";
   const warn = c.bpWarnOver === null ? "" : ` (amber within ${fmtFrac(c.bpWarnOver, 0)} of it, red past that)`;
   return `buying power used ${fmtFrac(c.bpUsedPct, 0)} · cap ${fmtFrac(c.bpCapPct, 0)} at today's VIX${warn}. Each is sized as if the book had room; the chip is where taking it today would leave you. They are stopped only by buying power, the theta ceiling or the expiry's concentration. Close positions to make the room, or take one knowing it runs the book past its cap.`;
 }
@@ -187,14 +190,16 @@ function WaitingCards({ c, capFor, captions }: { c: ManageCandidates; capFor: Ca
       {captions ? (
         <>
           <div className="card-subhead">
-            waiting for room: {c.waitingTotal} stopped only by buying power, the theta ceiling or the expiry's concentration
+            {c.stressHold
+              ? `waiting for the stress limit: ${c.waitingTotal} held back until the stress is back inside`
+              : `waiting for room: ${c.waitingTotal} stopped only by buying power, the theta ceiling or the expiry's concentration`}
           </div>
           <p className="muted pf-caption" style={{ marginTop: 0 }}>
             {waitingWords(c)}
           </p>
         </>
       ) : (
-        <h4 className="pa-cols">Waiting for room</h4>
+        <h4 className="pa-cols">{c.stressHold ? "Waiting for the stress limit" : "Waiting for room"}</h4>
       )}
       <TradeCards
         models={c.waiting.map((w) => {
@@ -204,7 +209,13 @@ function WaitingCards({ c, capFor, captions }: { c: ManageCandidates; capFor: Ca
             w,
             capFor(w.riskCapPct),
             <>
-              {level ? (
+              {c.stressHold && w.stressAfterPct != null ? (
+                <span className="chip chip-warn" title="the account's stress loss, as a share of net liq, with this trade added">
+                  stress after {fmtFrac(Math.max(0, -w.stressAfterPct), 1)}
+                </span>
+              ) : null}
+              {/* Over the stress limit that is what it waits on: buying power is said only where it is over too. */}
+              {level && !(c.stressHold && level === "ok") ? (
                 <span className={BP_CHIP[level]} title={`buying power after taking it today: ${BP_WORD[level]}`}>
                   buying power after {fmtFrac(room?.bpAfterPct ?? null, 0)}
                 </span>
@@ -219,7 +230,13 @@ function WaitingCards({ c, capFor, captions }: { c: ManageCandidates; capFor: Ca
               ) : null}
               <Name c={w} chipsOnly />
             </>,
-            { price: netPrice(w), narrowed: narrowed(w), units: room?.units ?? 0, binding: room?.binding ?? null, waiting: true },
+            {
+              price: netPrice(w),
+              narrowed: narrowed(w),
+              units: room?.units ?? 0,
+              binding: room?.binding ?? null,
+              waiting: c.stressHold ? "the stress limit" : "room",
+            },
           );
         })}
       />
@@ -378,9 +395,11 @@ function IncomeBody({ l, netLiq, captions = true }: { l: IncomeList; netLiq: num
             <FitCards rows={c.fits} capFor={(own) => perTradeCap(c.caps, netLiq, own)} />
           ) : (
             <p className="muted">
-              {c.waitingTotal > 0
-                ? `nothing fits today: ${c.waitingTotal} ${c.waitingTotal === 1 ? "is" : "are"} waiting for room below`
-                : "nothing fits today: every candidate is stopped by a cap below"}
+              {c.stressHold
+                ? `held back: the account is over its stress limit${c.waitingTotal > 0 ? `, and ${c.waitingTotal} ${c.waitingTotal === 1 ? "waits" : "wait"} on it below` : ""}`
+                : c.waitingTotal > 0
+                  ? `nothing fits today: ${c.waitingTotal} ${c.waitingTotal === 1 ? "is" : "are"} waiting for room below`
+                  : "nothing fits today: every candidate is stopped by a cap below"}
             </p>
           )}
           {c.fitsTotal > c.fits.length && (
@@ -460,6 +479,14 @@ export function AddingTradesCard({ c, t, netLiq }: { c: ManageCandidates | null;
       className="pa-add"
       help={onIncome && l ? incomeHelp(l.c) : t ? timeSpreadsHelp(t) : undefined}
       flag="no tested edge"
+      warnings={
+        c?.stressHold || t?.stressHold ? (
+          <WarnChip label="over stress limit" title="New ideas are held back">
+            The account&apos;s stress loss is over its limit, so no income trade or time spread is sized until it is back inside. Hedges and
+            delta ideas are not held, and nothing you hold is closed.
+          </WarnChip>
+        ) : undefined
+      }
     >
       <div className="pos-controls">
         <span className="mode-toggle" role="group" aria-label="list">
@@ -614,7 +641,7 @@ export function incomeHelp(c: ManageCandidates): CardHelpContent {
           </p>
         </HelpSection>
         {c.waiting.length > 0 ? (
-          <HelpSection title="Waiting for room">
+          <HelpSection title={c.stressHold ? "Waiting for the stress limit" : "Waiting for room"}>
             <p>{capitalised(waitingWords(c))}</p>
           </HelpSection>
         ) : null}

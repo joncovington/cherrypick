@@ -121,11 +121,34 @@ the first time.
 
 ![Live portfolio: the account figures and the income card](../images/live-portfolio.png)
 
-The same evaluation read as one book, in five questions: am I being paid enough (theta and
-where it comes from), which way am I leaning (delta and where it comes
-from), what happens if it moves (what the book loses on set moves, a graph with its legend under it, and
-the risk matrix), do I have room to act (buying power, your limits, and what expires when),
-and what could I add. Theta, delta and buying power each sit over a line: the green part is where your
+The same evaluation read as one book, in seven questions: am I inside my limits, what happens if it
+moves, which way am I leaning, where did the P&L come from, am I being paid enough, do I have room to
+act, and what could I add.
+
+**Am I inside my limits?** has one tile each for the stress loss, the largest name, delta, theta and
+buying power. A tile past its limit has an amber edge. Click one to go to the card that explains it.
+
+**The stress limit** (a cash account or IRA) is what every trade together would lose if SPY fell 20% and
+volatility rose. The card lists the trades that make up the loss, and what the loss would be after each of
+the next two expiries if nothing took their place. While it is over the limit, new ideas under what could I
+add are held back, each saying where it would leave the stress. Nothing you hold is closed and no order is
+placed; hedges and delta ideas stay. An "estimated" trade is priced from the broker's own greeks because
+the suite's model had no price for it. A "not priced" one is left out, so the true loss may be larger.
+
+**One name, one normal day** is what each name would cost you on an ordinary day for that name. A name
+over the line is a warning only. To bring it down, roll or close part of that name's trade.
+
+**Reports before it expires** lists the trades whose company reports earnings before the short expires,
+and what each can still lose. Decide before the report whether to hold through it.
+
+**P&L by source** splits the week, the month or three months into 0DTE trades and everything else, with
+fees and settlement in their own columns. The rows add up to the change in the broker's net liq. Any part they
+do not reach is its own row, "not explained".
+
+Index 0DTE trades are left out of delta, theta and the stress, since they settle the same day, and a chip
+by the account figures says how many are open. Net liq and buying power still count them.
+
+Theta, delta and buying power each sit over a line: the green part is where your
 band allows it, the marker is where it is now, and the marker turns amber when it is outside.
 
 Buying power is held to a limit that rises with VIX on margin; on a cash account or IRA it is a flat
@@ -136,8 +159,9 @@ under what expires when for the trades behind it. A card compares the suite's gr
 What needs attention sits on the cards themselves, as chips at the top right of a card's head. Each
 portfolio rule the book is outside of today is an amber chip on the card whose figure it judges:
 theta and break-even on income, delta on direction, concentration on where the delta comes from,
-buying power on room to act, a crowded expiry on what expires when, and stress, volatility expansion,
-names moved apart and earnings on if the market moves. "outside band" joins them, and
+buying power on room to act, a crowded expiry on what expires when, stress on the stress limit, a name
+over its line on one name, one normal day, earnings on reports before it expires, and volatility
+expansion and names moved apart on if the market moves. "outside band" joins them, and
 room to act counts the limits you are outside of. A card with nothing wrong has no chip. Hover a chip, tab to it, or tap it for its hover card: the rule's reason, its evidence
 grade, the names driving it, and the caveat that no published evidence stands behind these bands. The evaluation card's head does the same
 for what qualifies the reading: closing marks, trades without a live mark, legs with no quote (red,

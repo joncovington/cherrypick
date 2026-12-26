@@ -5,7 +5,7 @@ import { getJson } from "../../lib/api";
 import { CardWait } from "../../components/CardWait";
 
 /**
- * The bands over time: each stored evaluation's delta, theta and buying-power reading against the
+ * The bands over time: each stored evaluation's stress, delta, theta and buying-power reading against the
  * band that day's evaluation judged it by. A band moves with the book (the delta band is scaled by
  * theta, the buying-power cap by the VIX), so each session draws its own bounds; nothing here works
  * out a band or an "inside". Out-of-band points are amber, as on the dials above.
@@ -30,13 +30,14 @@ interface Strip {
 }
 
 const STRIPS: Strip[] = [
+  { label: "stress, % of net liq", pick: (s) => s.stress ?? null, fmt: (v) => `${(v * 100).toFixed(1)}%`.replace("-", "−") },
   { label: "beta-weighted delta", pick: (s) => s.delta, fmt: (v) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(1)}` },
   { label: "theta, % of net liq per day", pick: (s) => s.thetaPct, fmt: (v) => `${(v * 100).toFixed(2)}%` },
   { label: "buying power used", pick: (s) => s.buyingPower, fmt: (v) => `${(v * 100).toFixed(0)}%` },
 ];
 
 /** The lightbox tabs' names for the strips, in STRIPS order. */
-const STRIP_KEYS = ["delta", "theta", "bp"];
+const STRIP_KEYS = ["stress", "delta", "theta", "bp"];
 
 const W = 320;
 const H = 64;
@@ -53,7 +54,8 @@ function BandStrip({ sessions, strip }: { sessions: ManageBandsSession[]; strip:
     .filter((r): r is { session: string; band: ManageBand } => r.band !== null);
   const placed = rows.filter((r) => r.band.value !== null && r.band.inside !== null);
   if (rows.length < 2) return null;
-  const nums = rows.flatMap((r) => [r.band.low, r.band.high, r.band.value]).filter((v): v is number => v !== null);
+  // A loss against a floor has no top of its own: the scale runs to no loss at all, so its zone shows.
+  const nums = rows.flatMap((r) => [r.band.low, r.band.high ?? 0, r.band.value]).filter((v): v is number => v !== null);
   const lo = Math.min(...nums);
   const hi = Math.max(...nums);
   const span = hi - lo || 1;
@@ -66,9 +68,10 @@ function BandStrip({ sessions, strip }: { sessions: ManageBandsSession[]; strip:
     [Math.max(PAD, x(i) - half), y(v)],
     [Math.min(W - PAD, x(i) + half), y(v)],
   ];
-  const bounded = rows.map((r, i) => ({ i, low: r.band.low, high: r.band.high }));
-  const tops = bounded.flatMap((b) => (b.high === null ? [] : edge(b.i, b.high)));
-  const bottoms = [...bounded].reverse().flatMap((b) => (b.low === null ? [] : edge(b.i, b.low).reverse()));
+  // A band with one side open runs to the edge of the strip.
+  const bounded = rows.map((r, i) => ({ i, low: r.band.low ?? lo, high: r.band.high ?? hi }));
+  const tops = bounded.flatMap((b) => edge(b.i, b.high));
+  const bottoms = [...bounded].reverse().flatMap((b) => edge(b.i, b.low).reverse());
   const area = [...tops, ...bottoms].map(([px, py]) => `${px.toFixed(1)},${py.toFixed(1)}`).join(" ");
   const line = rows
     .map((r, i) => (r.band.value === null ? null : `${x(i).toFixed(1)},${y(r.band.value).toFixed(1)}`))
@@ -98,8 +101,10 @@ function BandStrip({ sessions, strip }: { sessions: ManageBandsSession[]; strip:
               data-out={r.band.inside === false ? "1" : "0"}
             >
               <title>
-                {`${r.session}: ${strip.fmt(r.band.value)}, band ${r.band.low === null ? "—" : strip.fmt(r.band.low)} to ${
-                  r.band.high === null ? "—" : strip.fmt(r.band.high)
+                {`${r.session}: ${strip.fmt(r.band.value)}, ${
+                  r.band.high === null && r.band.low !== null
+                    ? `limit ${strip.fmt(r.band.low)}`
+                    : `band ${r.band.low === null ? "—" : strip.fmt(r.band.low)} to ${r.band.high === null ? "—" : strip.fmt(r.band.high)}`
                 }${r.band.inside === false ? " (outside)" : ""}`}
               </title>
             </circle>
@@ -111,7 +116,7 @@ function BandStrip({ sessions, strip }: { sessions: ManageBandsSession[]; strip:
 }
 
 /** The strips and their caption, a pure render of one account's sessions; `only` picks one strip
- *  ("delta", "theta" or "bp") drawn at full width. */
+ *  ("stress", "delta", "theta" or "bp") drawn at full width. */
 export function BandsHistoryBody({ sessions, only = null }: { sessions: ManageBandsSession[]; only?: string | null }) {
   const first = sessions[0];
   const last = sessions[sessions.length - 1];

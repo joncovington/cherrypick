@@ -18,17 +18,29 @@ const STATE_CHIP: Record<string, string> = {
   "no limit": "chip muted",
 };
 
-function fmt(v: number | null, unit: string): string {
+/** A limit under 1% of net liq is read to two places, or a figure just past it prints the same as it. */
+function shareDigits(r: ManageLimitRow): number {
+  const edge = r.high ?? r.low;
+  return r.unit === "share" && edge !== null && Math.abs(edge) < 0.01 ? 2 : 1;
+}
+
+/** The row's figure in its own unit. */
+function limitValue(r: ManageLimitRow): string {
+  return fmt(r.value, r.unit, shareDigits(r));
+}
+
+function fmt(v: number | null, unit: string, digits = 1): string {
   if (v === null) return "—";
-  if (unit === "share") return `${(v * 100).toFixed(1)}%`;
+  if (unit === "share") return `${(v * 100).toFixed(digits)}%`;
   if (unit === "$") return fmtCash(Math.round(v * 100) / 100);
   return v.toFixed(1);
 }
 
 function limitText(r: ManageLimitRow): string {
   if (r.low === null && r.high === null) return "no limit";
-  if (r.low !== null && r.high !== null) return `${fmt(r.low, r.unit)} to ${fmt(r.high, r.unit)}`;
-  return r.high !== null ? `up to ${fmt(r.high, r.unit)}` : `down to ${fmt(r.low, r.unit)}`;
+  const say = (v: number | null) => fmt(v, r.unit, shareDigits(r));
+  if (r.low !== null && r.high !== null) return `${say(r.low)} to ${say(r.high)}`;
+  return r.high !== null ? `up to ${say(r.high)}` : `down to ${say(r.low)}`;
 }
 
 /** How far the value is toward the edge it faces, 0-100, for the bar. */
@@ -39,7 +51,7 @@ export function barFill(r: ManageLimitRow): number {
   return Math.max(0, Math.min(100, (r.value / edge) * 100));
 }
 
-export { fmt as limitValue, limitText };
+export { limitValue, limitText };
 
 export function LimitsCard({ limits }: { limits: ManageLimits }) {
   return (
@@ -68,7 +80,7 @@ export function LimitsBody({ limits }: { limits: ManageLimits }) {
               <span className={`lim-fill is-${r.state.replace(" ", "-")}`} style={{ width: `${barFill(r)}%` }} />
             </span>
             <span className="lim-num">
-              {fmt(r.value, r.unit)} / {limitText(r)}
+              {limitValue(r)} / {limitText(r)}
             </span>
             <span className={STATE_CHIP[r.state] ?? "chip"}>{r.state}</span>
           </li>

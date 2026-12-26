@@ -26,6 +26,7 @@ import {
   placesApart,
 } from "../src/pages/Live/PortfolioCards";
 import { incomeHelp } from "../src/pages/Live/IncomeCard";
+import { ReportsCard } from "../src/pages/Live/LimitCards";
 import { PortfolioLayout } from "../src/pages/Live/PortfolioLayout";
 import {
   BuyingPowerCard,
@@ -423,7 +424,7 @@ describe("the portfolio layout", () => {
 
   it("draws long and short delta without a sign tone", () => {
     const html = cards(reading());
-    const delta = html.slice(html.indexOf("Where the delta comes from"), html.indexOf("What happens if it moves?"));
+    const delta = html.slice(html.indexOf("Where the delta comes from"), html.indexOf("Am I being paid enough?"));
     expect(delta).toContain("pa-bars is-split");
     expect(delta).not.toContain("pnl-pos");
     expect(delta).not.toContain("pnl-neg");
@@ -436,7 +437,7 @@ describe("the portfolio layout", () => {
     const base = reading();
     const extra = Array.from({ length: 14 }, (_, i) => ({ ...base.underlyings[0]!, underlying: `N${i}`, bwd: 14 - i, betaDoubt: null }));
     const html = cards(reading({ underlyings: extra }));
-    const delta = html.slice(html.indexOf("Where the delta comes from"), html.indexOf("What happens if it moves?"));
+    const delta = html.slice(html.indexOf("Where the delta comes from"), html.indexOf("Am I being paid enough?"));
     // Five names on the card (14 down to 10), the other nine (9 down to 1) as one row of +45.
     expect(delta).toContain("9 others");
     expect(delta).toContain("+45.0 sh");
@@ -708,8 +709,8 @@ describe("ScenarioCards", () => {
   it("names a reporting trade by its symbol, not its ID", () => {
     const l = reading().ladder!;
     const byDate = [{ date: "2026-10-21", trades: ["KO-261216-1", "KO-261217-1"], downside: -10 }];
-    const html = render(<LadderCard ladder={{ ...l, earnings: { ...l.earnings, byDate } }} />);
-    expect(html).toMatch(/>KO<small>21 Oct, 2 trades</);
+    const html = render(<ReportsCard p={reading({ ladder: { ...l, earnings: { ...l.earnings, byDate } } })} />);
+    expect(html).toMatch(/<b>KO<\/b><small>21 Oct</);
   });
 
   it("tints the matrix by sign, outlines the column at no move and orders IV-up on top", () => {
@@ -736,13 +737,16 @@ describe("ScenarioCards", () => {
     expect(html).toContain("at nearest expiry (+4d): +$537");
   });
 
-  it("lists what expires when and calls out the earnings exposure", () => {
+  it("lists what expires when, and leaves the reports to their own card", () => {
     const html = render(<LadderCard ladder={reading().ladder} />);
     expect(html).toMatch(/20 Nov<\/span><small>2 trades, theta \+\$77\.27/);
     expect(html).toContain("(+1 not modelled)");
-    expect(html).toContain("72% of theta");
-    expect(html).toMatch(/>RTX<small>21 Oct, 1 trade</);
-    expect(html).toMatch(/>META<small>28 Oct, 1 trade</);
+    expect(html).not.toContain("72% of theta");
+    const reports = render(<ReportsCard p={reading()} />);
+    expect(reports).toContain("72% of theta");
+    expect(reports).toContain("2 to decide");
+    expect(reports).toMatch(/<b>RTX<\/b><small>21 Oct</);
+    expect(reports).toMatch(/<b>META<\/b><small>28 Oct</);
     expect(render(<LadderCard ladder={null} />)).toBe("");
   });
 

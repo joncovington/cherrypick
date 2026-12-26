@@ -7,6 +7,7 @@ import { LimitsBody } from "./LimitsCard";
 import { BrokerCheckBody, ContributionBars, DeltaIdeasBody, HedgeBody, deltaIdeasFirst } from "./PortfolioCards";
 import { PositionItem } from "./PositionCards";
 import { PremiumPaceBody } from "./PremiumPace";
+import { NameDayRows, SourceList, StressTrades, nameDays, periodLabel } from "./LimitCards";
 import { MatrixIdeas, RiskGraphBody } from "./ScenarioCards";
 import { dayMonth } from "./TradeCard";
 import { PortfolioBoxContext, expiryBoxId } from "./portfolioBoxContext";
@@ -44,16 +45,57 @@ function boxesFor(a: ManageAccount, rules: Record<string, unknown> | null | unde
   }
   out.push({
     id: "overTime",
-    kicker: "income · direction · room to act ›",
+    kicker: "limits ›",
     title: "Over time",
     tabs: [
-      { id: "all", label: "all three" },
+      { id: "all", label: "all" },
+      ...(p.bands?.cashStress ? [{ id: "stress", label: "stress" }] : []),
       { id: "delta", label: "delta" },
       { id: "theta", label: "theta" },
       { id: "bp", label: "buying power" },
     ],
     body: (tab) => <BandsOverTime account={a.account} only={tab === "all" ? null : tab} />,
   });
+  const stress = p.bands?.cashStress;
+  if (stress && stress.trades.length > 0) {
+    out.push({
+      id: "stressAll",
+      kicker: "stress limit ›",
+      title: "Every trade in the stress",
+      tabs: one("all", "worst first"),
+      body: () => <StressTrades s={stress} limit={null} />,
+    });
+  }
+  if (p.bands?.nameDay && nameDays(p).length > 0) {
+    out.push({
+      id: "nameAll",
+      kicker: "one name, one normal day ›",
+      title: "Every name's normal day",
+      tabs: one("all", "by size"),
+      body: () => <NameDayRows p={p} limit={null} />,
+    });
+  }
+  const source = a.pnlSource;
+  if (source && !source.error && source.periods.length > 0) {
+    // The widest period first: the card opens on it too.
+    const periods = [...source.periods].reverse();
+    const at = (id: string) => periods.find((x) => x.id === id) ?? periods[0]!;
+    const tabs = periods.map((x) => ({ id: x.id, label: periodLabel(x.id) }));
+    out.push({
+      id: "sourceNames",
+      kicker: "p&l by source ›",
+      title: "Positions, by name",
+      tabs,
+      body: (tab) => <SourceList x={at(tab)} by="name" />,
+    });
+    out.push({
+      id: "sourceDays",
+      kicker: "p&l by source ›",
+      title: "0DTE, by day",
+      tabs,
+      body: (tab) => <SourceList x={at(tab)} by="day" />,
+    });
+  }
   out.push({
     id: "thetaAll",
     kicker: "where the theta comes from ›",

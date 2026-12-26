@@ -401,16 +401,53 @@ function oversizeMultiple(rules: Record<string, unknown> | null | undefined): nu
   return typeof m === "number" && Number.isFinite(m) ? m : null;
 }
 
+/** The 0DTE legs the greeks, the stress and the P&L leave out, as a chip: the account's net liq and buying
+ *  power still count them. Null when none is held; legs already expired are not a position. */
+export function zeroDteChip(accounts: ManageAccount[]): ReactNode {
+  const held = accounts.flatMap((a) => a.excluded).filter((e) => !e.expired && e.legs > 0);
+  if (held.length === 0) return null;
+  const by = new Map<string, number>();
+  for (const e of held) by.set(e.underlying, (by.get(e.underlying) ?? 0) + e.legs);
+  const n = [...by.values()].reduce((s, x) => s + x, 0);
+  const each = [...by].map(([name, legs]) => `${legs} ${name}`).join(" and ");
+  return (
+    <WarnChip tone="plain" label={`${each} 0DTE leg${n === 1 ? "" : "s"} left out of the greeks`} title="0DTE is read apart">
+      Delta, theta, the stress and the names leave these out: they settle today. Net liq and buying power are the whole account&apos;s, so
+      they count them.
+    </WarnChip>
+  );
+}
+
 /** The account strip both tabs open with: the book's size and what today asks of it. `named` puts the account
  *  in the net liq label, for a strip with no title or account picker to say whose it is. */
-export function AccountTiles({ a, oversize, named = true }: { a: ManageAccount; oversize: number | null; named?: boolean }) {
+export function AccountTiles({
+  a,
+  oversize,
+  named = true,
+  whole = false,
+}: {
+  a: ManageAccount;
+  oversize: number | null;
+  named?: boolean;
+  /** Say the net liq is the whole account's, beside cards that leave its 0DTE out. */
+  whole?: boolean;
+}) {
   const acting = a.trades.filter((t) => !PASSIVE.has(t.action)).length;
   const flagAt = a.riskBudget !== null && oversize !== null ? a.riskBudget * oversize : null;
   // The budget and its review line are the ruleset's working, in the detail view. No "holding" count:
   // it is the holding table's row count. The P&L stays gross because the evaluation writes no
   // account net (the tables' P&L is each trade's net); the label and hover say so.
   const tiles = useColumns([
-    { key: "liq", node: <Tile key="liq" label={named ? `net liq · ${accountTitle(a)}` : "net liq"} value={fmtMoney(a.netLiq)} /> },
+    {
+      key: "liq",
+      node: (
+        <Tile
+          key="liq"
+          label={`net liq${whole ? ", whole account" : ""}${named ? ` · ${accountTitle(a)}` : ""}`}
+          value={fmtMoney(a.netLiq)}
+        />
+      ),
+    },
     {
       key: "budget",
       detailOnly: true,
@@ -538,8 +575,13 @@ function PortfolioAccount({
       {alone ? null : (
         <div className="pf-layout pf-plain">
           <div className="pf-row">
-            <Card title={accountTitle(a)} collapseKey={`portfolio-account-${a.account ?? "?"}`} className="lv-12">
-              <AccountTiles a={a} oversize={oversize} named={false} />
+            <Card
+              title={accountTitle(a)}
+              collapseKey={`portfolio-account-${a.account ?? "?"}`}
+              className="lv-12"
+              warnings={zeroDteChip([a]) ?? undefined}
+            >
+              <AccountTiles a={a} oversize={oversize} named={false} whole />
             </Card>
           </div>
         </div>
@@ -844,6 +886,7 @@ function EvaluationPage({ view }: { view: keyof typeof VIEW_TITLE }) {
                 }
                 warnings={
                   <>
+                    {view === "portfolio" && alone !== null ? zeroDteChip([alone]) : null}
                     {data && !data.rulesSource && (
                       <WarnChip label="default ruleset" title="The shipped ruleset">
                         ruleset {data.ruleset ?? "—"}: the shipped default (no <code>manage.json</code>)
@@ -911,7 +954,7 @@ function EvaluationPage({ view }: { view: keyof typeof VIEW_TITLE }) {
                 }
               >
                 {plain && !HEAD_ONLY.includes(view) && alone !== null ? (
-                  <AccountTiles a={alone} oversize={oversize} named={accounts.length === 1} />
+                  <AccountTiles a={alone} oversize={oversize} named={accounts.length === 1} whole={view === "portfolio"} />
                 ) : null}
                 {view === "positions" ? (
                   <div className="lt-foot pe-foot">
