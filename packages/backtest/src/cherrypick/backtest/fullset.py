@@ -53,9 +53,9 @@ START = "2020-01-01"
 #: Fetch order: the most asked-for first.
 SYMBOLS = ("SPX", "QQQ", "XSP", "SPY", "IWM", "GLD", "TLT")
 #: The stocks the set keeps current in the stock minute store (`stockfetch`, its `stock-minutes`
-#: step): the ladder's funds TQQQ and SOXL, the index funds SPY, QQQ, IWM and DIA, and contango's
-#: SVXY and SHV. A new study that reads a stock's minutes adds the stock here.
-STOCK_SYMBOLS = ("TQQQ", "SOXL", "SPY", "QQQ", "IWM", "DIA", "SVXY", "SHV")
+#: step): the ladder's funds TQQQ and SOXL, the index funds SPY, QQQ, IWM and DIA, contango's SVXY
+#: and SHV, and gold's GLD. A new study that reads a stock's minutes adds the stock here.
+STOCK_SYMBOLS = ("TQQQ", "SOXL", "SPY", "QQQ", "IWM", "DIA", "SVXY", "SHV", "GLD")
 
 #: Per underlying: the vendor root of its PM-settled options (the intraday parts), the roots its
 #: end-of-day chains are stored under, and strikes either side of the money for the near and middle

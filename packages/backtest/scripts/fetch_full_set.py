@@ -109,7 +109,7 @@ CHAIN = (
     {"step": "long-xsp", "kind": "fetch-intraday-chains",
      "task_args": {"requests": "{results}/long_XSP.json", "workers": 2}, "repeat": 2},
     {"step": "stock-minutes", "kind": "fetch-stock-minutes",
-     "task_args": {"symbols": ["TQQQ", "SOXL", "SPY", "QQQ", "IWM", "DIA", "SVXY", "SHV"],
+     "task_args": {"symbols": ["TQQQ", "SOXL", "SPY", "QQQ", "IWM", "DIA", "SVXY", "SHV", "GLD"],
                    "from": "2021-01-04", "to": "{last_session}", "workers": 2}},
 )  # fmt: skip
 
