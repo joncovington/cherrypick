@@ -20921,9 +20921,13 @@ button.sc-c:hover { border-color: var(--accent); }
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: var(--sp-12);
 }
+.pa-gls.is-six {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
 .pa-gl {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto auto auto 1fr;
   align-items: center;
   gap: var(--sp-4) var(--sp-8);
   padding: 14px 16px;
@@ -21195,7 +21199,8 @@ button.sc-c:hover { border-color: var(--accent); }
   background: var(--neg);
 }
 @container pf (max-width: 900px) {
-  .pa-gls {
+  .pa-gls,
+  .pa-gls.is-six {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .pa-nm-wide {
@@ -21207,7 +21212,8 @@ button.sc-c:hover { border-color: var(--accent); }
   }
 }
 @container pf (max-width: 560px) {
-  .pa-gls {
+  .pa-gls,
+  .pa-gls.is-six {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .pa-steps {

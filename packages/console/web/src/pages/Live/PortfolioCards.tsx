@@ -988,15 +988,19 @@ export function HedgeBody({ p }: { p: ManagePortfolio }) {
 /** One limit as the room card lists it. `past` is manage's judgment that the figure is outside it;
  *  `note` is its quieter word (near the limit, or no figure to judge). */
 export interface RoomRow {
+  /** The measure's id, manage's own where it is one of its limits. */
+  id: string;
   label: string;
   now: string;
   allowed: string;
   past: boolean;
   note: string | null;
+  /** The person's own limit, not a band or a cap of the ruleset. */
+  yours: boolean;
 }
 
-function byBand(label: string, now: string, allowed: string, inside: boolean | null): RoomRow {
-  return { label, now, allowed, past: inside === false, note: inside === null ? "no reading" : null };
+function byBand(id: string, label: string, now: string, allowed: string, inside: boolean | null): RoomRow {
+  return { id, label, now, allowed, past: inside === false, note: inside === null ? "no reading" : null, yours: false };
 }
 
 /** A cash account's parts of buying power, each judged by its own band. The stress is left to `limits`
@@ -1015,19 +1019,19 @@ export function cashRoomRows(p: ManagePortfolio, limits: ManageLimits | null = n
   if (b.stockExposure) {
     const x = b.stockExposure;
     const at = shares(x.value, x.high);
-    rows.push(byBand("stock: short puts at strike, and shares", at.now, `up to ${at.bound}`, x.inside));
+    rows.push(byBand("stock_exposure", "stock: short puts at strike, and shares", at.now, `up to ${at.bound}`, x.inside));
   }
   if (b.spreadRisk) {
     const x = b.spreadRisk;
     const at = shares(x.value, x.high);
-    rows.push(byBand("spreads, the most they can lose", at.now, `up to ${at.bound}`, x.inside));
+    rows.push(byBand("spread_risk", "spreads, the most they can lose", at.now, `up to ${at.bound}`, x.inside));
   }
   const s = b.cashStress;
   if (s && !limits?.rows.some((r) => r.id === "stress")) {
     const shock = s.move === null ? "fall" : `${p.benchmark ?? "SPY"} ${s.move > 0 ? "+" : "−"}${Math.abs(Math.round(s.move * 100))}%`;
     const vol = s.ivShift === null ? "" : `, IV +${Math.round(s.ivShift * 100)}`;
     const at = shares(s.value, s.low);
-    rows.push(byBand(`${shock}${vol}`, at.now, `${at.bound} or better`, s.inside));
+    rows.push(byBand("stress", `${shock}${vol}`, at.now, `${at.bound} or better`, s.inside));
   }
   return rows;
 }
@@ -1043,12 +1047,20 @@ function limitRoomRows(limits: ManageLimits | null, cap: number | null): RoomRow
   return (limits?.rows ?? [])
     .filter((r) => (r.low !== null || r.high !== null) && (r.id !== "buying_power" || Math.abs((r.high ?? 0) - (cap ?? 0)) > 1e-9))
     .map((r) => ({
+      id: r.id,
       label: limitLabel(r.label),
       now: limitValue(r),
       allowed: limitText(r),
       past: r.state === "over" || r.state === "under",
       note: r.state === "near" || r.state === "unknown" ? r.state : null,
+      yours: r.source === "yours",
     }));
+}
+
+/** Every limit the room card lists, the ones past it first. */
+export function roomRows(p: ManagePortfolio, limits: ManageLimits | null): RoomRow[] {
+  const rows = [...cashRoomRows(p, limits), ...limitRoomRows(limits, p.bands?.buyingPower?.high ?? null)];
+  return [...rows.filter((r) => r.past), ...rows.filter((r) => !r.past)];
 }
 
 /**
@@ -1063,10 +1075,9 @@ export function RoomCard({ p, limits }: { p: ManagePortfolio; limits: ManageLimi
   const places = placesApart(pctBand?.value ?? null, [pctBand?.high ?? null], 0);
   const cap = pctBand?.high == null ? null : `${pctBand.high.toFixed(places)}%`;
   const used = band?.value ?? p.buyingPowerUsedPct;
-  const rows = [...cashRoomRows(p, limits), ...limitRoomRows(limits, band?.high ?? null)];
-  const listed = [...rows.filter((r) => r.past), ...rows.filter((r) => !r.past)];
+  const listed = roomRows(p, limits);
   const unset = (limits?.rows ?? []).filter((r) => r.id !== "buying_power" && r.low === null && r.high === null).length;
-  const past = rows.filter((r) => r.past).length + (band?.inside === false ? 1 : 0);
+  const past = listed.filter((r) => r.past).length + (band?.inside === false ? 1 : 0);
   const chips = [
     ...(past > 0
       ? [

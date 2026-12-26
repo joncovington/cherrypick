@@ -25,7 +25,7 @@ export function PortfolioLayout({ a }: { a: ManageAccount }) {
     <div className="pf-layout pf-plain pa-layout">
       {p.bands ? (
         <Section tag={null} concept="stand" question="Am I inside my limits?">
-          <LimitTiles p={p} />
+          <LimitTiles p={p} limits={a.limits} />
         </Section>
       ) : null}
       <Section tag={null} concept="risk" question="What happens if it moves?">

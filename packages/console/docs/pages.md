@@ -1723,7 +1723,7 @@ the account as one book. Both open with the same evaluation
 header (its caveats qualify both) and the same account figures, in the header's card when one account is drawn and in a card each when several are. **The portfolio
 tab is laid out by question** (`pages/Live/PortfolioLayout.tsx`): am I inside my limits (`LimitTiles`: a tile each for the
 stress, the largest name, delta, theta and buying power, over or inside by manage's own flag, each scrolling to
-its card), what if it moves (the stress limit on a cash account, `bands.stress`: the loss against its cap, what is
+its card, and one more while a limit the room card lists and no tile judges is past), what if it moves (the stress limit on a cash account, `bands.stress`: the loss against its cap, what is
 left after each of the next two expiries, and the trades behind it, where one estimated or not priced keeps
 its own row and the rest past six are summed; then the stress figures with break-even beside the small risk
 graph with its legend under it, then the risk matrix, which turns on its side on a phone so every move

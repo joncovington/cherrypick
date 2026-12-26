@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Link, useInRouterContext } from "react-router-dom";
 import type {
   ManageBand,
+  ManageLimits,
   ManageMoney,
   ManagePnlPeriod,
   ManagePnlSource,
@@ -15,7 +16,7 @@ import { Card } from "../../components/DataTable";
 import { GuideLink } from "../../components/GuideLink";
 import { WarnChip } from "../../components/WarnChip";
 import { fmtCash, fmtFrac } from "../../lib/format";
-import { BandLine, Lead, asPercent, guidanceChips, guidanceItems, placesApart } from "./PortfolioCards";
+import { BandLine, Lead, asPercent, guidanceChips, guidanceItems, placesApart, roomRows } from "./PortfolioCards";
 import { dayMonth } from "./TradeCard";
 import { BoxButton, BoxButtons } from "./portfolioBoxContext";
 
@@ -62,6 +63,7 @@ function PageLink({ to, children }: { to: string; children: ReactNode }) {
 /* ---------------------------------------------------------------- am I inside my limits? */
 
 interface LimitTile {
+  id: string;
   /** The class of the card the tile leads to. */
   at: string;
   label: string;
@@ -88,6 +90,7 @@ export function limitTiles(p: ManagePortfolio): LimitTile[] {
   if (stress) {
     const l = stressLine(stress);
     out.push({
+      id: "stress",
       at: "pa-at-stress",
       label: "Stress loss",
       value: l.value === null ? "—" : l.gain ? `gain ${l.gain}` : l.pct(l.value),
@@ -102,6 +105,7 @@ export function limitTiles(p: ManagePortfolio): LimitTile[] {
     const pc = asPercent(name);
     const d = placesApart(pc.value, [pc.high]);
     out.push({
+      id: "name_day",
       at: "pa-at-name",
       label: name.underlying ? `Largest name, ${name.underlying}` : "Largest name",
       value: pc.value === null ? "—" : `${pc.value.toFixed(d)}%`,
@@ -116,6 +120,7 @@ export function limitTiles(p: ManagePortfolio): LimitTile[] {
     const d = placesApart(value, [low, high], 1);
     const say = (v: number) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(d)}`;
     out.push({
+      id: "delta",
       at: "pa-at-direction",
       label: "Delta",
       value: value === null ? "—" : `${say(value)} sh`,
@@ -130,6 +135,7 @@ export function limitTiles(p: ManagePortfolio): LimitTile[] {
     const d = placesApart(pc.value, [pc.low, pc.high]);
     out.push({
       cap: !pc.low,
+      id: "theta",
       at: "pa-at-income",
       label: "Theta per day",
       value: pc.value === null ? "—" : `${pc.value.toFixed(d)}%`,
@@ -143,6 +149,7 @@ export function limitTiles(p: ManagePortfolio): LimitTile[] {
     const d = placesApart(pc.value, [pc.high], 0);
     out.push({
       cap: true,
+      id: "buying_power",
       at: "pa-at-room",
       label: "Buying power",
       value: pc.value === null ? "—" : `${pc.value.toFixed(d)}%`,
@@ -154,15 +161,45 @@ export function limitTiles(p: ManagePortfolio): LimitTile[] {
   return out;
 }
 
+const OTHER_NAMES: Record<string, string> = { stock_exposure: "stock exposure", spread_risk: "spread risk" };
+
+/** One more tile while a limit the others do not show is past; null when none is. A limit is shown already
+ *  where its tile judges it by the same band, or where the tile is past its own. */
+function otherTile(p: ManagePortfolio, limits: ManageLimits | null, tiles: LimitTile[]): LimitTile | null {
+  const past = roomRows(p, limits).filter((r) => {
+    if (!r.past) return false;
+    const tile = tiles.find((t) => t.id === r.id);
+    return !tile || (r.yours && tile.inside !== false);
+  });
+  const [first] = past;
+  if (!first) return null;
+  const name = (r: (typeof past)[number]) => {
+    const base = OTHER_NAMES[r.id] ?? r.label;
+    return tiles.some((t) => t.id === r.id) ? `your limit: ${base}` : base;
+  };
+  const base = { id: "other", at: "pa-at-room", used: 1, inside: false, cap: true };
+  if (past.length === 1) return { ...base, label: capital(name(first)), value: first.now, limit: first.allowed };
+  const names = past.map(name);
+  return {
+    ...base,
+    label: "Other limits",
+    value: `${past.length} over`,
+    limit: `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`,
+  };
+}
+
 /** The limits at a glance. A tile moves the page to the card that explains it. */
-export function LimitTiles({ p }: { p: ManagePortfolio }) {
+export function LimitTiles({ p, limits = null }: { p: ManagePortfolio; limits?: ManageLimits | null }) {
+  const tiles = limitTiles(p);
+  const other = otherTile(p, limits, tiles);
+  const all = other ? [...tiles, other] : tiles;
   return (
-    <div className="pa-gls">
-      {limitTiles(p).map((t) => {
+    <div className={all.length > 5 ? "pa-gls is-six" : "pa-gls"}>
+      {all.map((t) => {
         const over = t.inside === false;
         return (
           <button
-            key={t.at}
+            key={t.id}
             type="button"
             className={over ? "pa-gl is-over" : "pa-gl"}
             title="go to its card"

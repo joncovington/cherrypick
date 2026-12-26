@@ -107,6 +107,51 @@ describe("the limits at a glance", () => {
   });
 });
 
+describe("the sixth tile", () => {
+  type Limits = NonNullable<ManageAccount["limits"]>;
+  const row = (id: string, over: object = {}) => ({
+    id,
+    label: id,
+    unit: "share",
+    value: 0.3,
+    low: null,
+    high: 0.25,
+    source: "guidance band",
+    state: "over",
+    ...over,
+  });
+  const day = row("day_loss", { label: "the day's P&L", unit: "$", value: -500, low: -350, high: null, source: "share of net liq" });
+  const tiles = (rows: object[], p = book()) => render(<LimitTiles p={p} limits={{ rows } as unknown as Limits} />);
+  const count = (html: string) => html.match(/class="pa-gl[ "]/g)!.length;
+
+  it("is drawn only while a limit the five do not show is past", () => {
+    expect(count(tiles([{ ...day, state: "within" }, row("vega", { state: "near" })]))).toBe(5);
+    const one = tiles([day]);
+    expect(count(one)).toBe(6);
+    expect(text(one)).toContain("The day&#x27;s P&amp;L -$500.00 down to -$350.00 over");
+  });
+
+  it("does not repeat what a tile already judges, but shows your own limit where the tile's band says inside", () => {
+    const same = ["stress", "name_day", "delta", "theta", "buying_power"].map((id) => row(id));
+    expect(count(tiles(same))).toBe(5);
+    const yours = row("delta", { label: "delta, beta-weighted", unit: "shares", value: -4, low: -3, high: 3, source: "yours" });
+    expect(text(tiles([yours]))).toContain("Your limit: delta, beta-weighted -4.0 -3.0 to 3.0 over");
+    // The delta tile is itself outside: one tile says it.
+    const p = book();
+    const out = { ...p, bands: { ...p.bands!, delta: { ...p.bands!.delta, inside: false } } };
+    expect(count(tiles([yours], out))).toBe(5);
+  });
+
+  it("counts a cash account's stock and spread caps, and names them all when there are several", () => {
+    const p = book();
+    const cash = { ...p, bands: { ...p.bands!, stockExposure: { low: 0, high: 0.5, value: 0.61, inside: false } } } as ManagePortfolio;
+    expect(text(tiles([], cash))).toContain("Stock exposure 61% up to 50% over");
+    const two = tiles([day], cash);
+    expect(count(two)).toBe(6);
+    expect(text(two)).toContain("Other limits 2 over stock exposure and the day&#x27;s P&amp;L over");
+  });
+});
+
 describe("the stress limit card", () => {
   it("states the loss, how far over, and the next expiry's step", () => {
     const t = text(render(<StressLimitCard p={book()} />));
