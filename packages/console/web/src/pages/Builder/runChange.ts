@@ -1,5 +1,5 @@
 import type { BuilderRunChange } from "@console/shared";
-import { isLegId, legPlain, parts, titleCase } from "./legWords";
+import { isLegId, legWords, parts, titleCase } from "./legWords";
 
 /**
  * What a run changed from the one before, in words. The backtest names each key that differs with both
@@ -139,42 +139,57 @@ function nameOf(v: unknown, i: number, legs: boolean): string {
 function whole(v: unknown, legs: boolean): string {
   if (!isObj(v)) return plainValue(v);
   if (!legs) return settings(v, NAMED_BY.filter((k) => typeof v[k] === "string").slice(0, 1));
-  const { name: _n, ...leg } = v;
-  return `${legPlain(leg)}, ${strikeWords(v["strike"])}`;
+  const { name: _n, strike, ...leg } = v;
+  const rest = settings(leg, [...ORDER, "expiry"]);
+  const far = absent(v["expiry"]) || v["expiry"] === "near" ? "" : `, ${plainValue(v["expiry"])} expiry`;
+  return `${legWords(leg)}${far}, ${strikeWords(strike)}${rest ? `, ${rest}` : ""}`;
 }
 
-/** Each difference between two lists of legs, filters or the like, their entries paired by name; two of
- *  one name (two RSI filters) pair in order. */
-function entries(before: unknown[], after: unknown[], legs: boolean): string[] {
-  const keyed = (list: unknown[]) => {
-    const seen = new Map<string, number>();
-    return new Map(
-      list.map((v, i) => {
-        const name = nameOf(v, i, legs);
-        const n = (seen.get(name) ?? 0) + 1;
-        seen.set(name, n);
-        return [n === 1 ? name : `${name} ${n}`, v] as const;
-      }),
-    );
+/** What differs in a list: a line each, and how many of its entries they are about. */
+type Diff = { said: string[]; touched: number; legs: boolean };
+
+/** Each difference between two lists of legs, filters or the like. Entries that did not change are paired
+ *  first, so of two filters of one kind the one that moved is the one named; the rest pair by name, in
+ *  order. An entry sharing its name with another is numbered by its place among them. */
+function entries(before: unknown[], after: unknown[], legs: boolean): Diff {
+  const named = (list: unknown[]) => {
+    const names = list.map((v, i) => nameOf(v, i, legs));
+    return list.map((v, i) => {
+      const nth = names.slice(0, i).filter((n) => n === names[i]).length;
+      // Entries with no name of their own ("entry 2") pair in order, not by place.
+      return { v, name: nth ? `${names[i]} ${nth + 1}` : names[i]!, by: names[i]!.replace(/^(entry|leg) \d+$/, "$1") };
+    });
   };
-  const [was, now] = [keyed(before), keyed(after)];
-  const out: string[] = [];
-  const said = (name: string, verb: string, v: unknown) => {
+  const now = named(after);
+  let moved = false;
+  let place = 0;
+  const left = named(before).filter((b) => {
+    const at = now.findIndex((a) => same(a.v, b.v));
+    if (at < 0) return true;
+    const [a] = now.splice(at, 1);
+    const was = after.indexOf(a!.v);
+    moved ||= was < place;
+    place = Math.max(place, was);
+    return false;
+  });
+  const added = (v: unknown, name: string, verb: string) => {
     const words = whole(v, legs);
     return legs ? `${name} ${verb}: ${words}` : `${name} ${verb}${words ? ` (${words})` : ""}`;
   };
-  for (const [name, b] of was) {
-    if (!now.has(name)) out.push(said(name, "removed", b));
-    else {
-      const a = now.get(name);
-      if (same(b, a)) continue;
-      out.push(...(isObj(b) && isObj(a) ? (legs ? legParts(name, b, a) : inside(name, b, a)) : differ(name, b, a)));
+  const each: string[][] = [];
+  for (const { v: b, name, by } of left) {
+    const at = now.findIndex((a) => a.by === by);
+    if (at < 0) {
+      each.push([added(b, name, "removed")]);
+      continue;
     }
+    const a = now.splice(at, 1)[0]!.v;
+    each.push(isObj(b) && isObj(a) ? (legs ? legParts(name, b, a) : inside(name, b, a)) : differ(name, b, a));
   }
-  for (const [name, a] of now) if (!was.has(name)) out.push(said(name, "added", a));
-  if (out.length > 0) return out;
-  const order = [...was.keys()].join("\n") === [...now.keys()].join("\n");
-  return [order ? (legs ? "same trade, written differently" : "written differently") : "reordered"];
+  for (const a of now) each.push([added(a.v, a.name, "added")]);
+  const said = each.flat();
+  if (said.length > 0) return { said, touched: each.filter((e) => e.length > 0).length, legs };
+  return { said: [moved ? "reordered" : legs ? "same trade, written differently" : "written differently"], touched: 0, legs };
 }
 
 function inside(name: string, b: Obj, a: Obj): string[] {
@@ -182,21 +197,21 @@ function inside(name: string, b: Obj, a: Obj): string[] {
 }
 
 /** What differs in a list, or null where a plain "before → after" says it. */
-function listDiff(b: unknown, a: unknown): { said: string[]; legs: boolean } | null {
+function listDiff(b: unknown, a: unknown): Diff | null {
   if (!Array.isArray(b) && !Array.isArray(a)) return null;
   if (![b, a].every((v) => Array.isArray(v) || absent(v))) return null;
   const [was, now] = [(b ?? []) as unknown[], (a ?? []) as unknown[]];
   const all = [...was, ...now];
   if (all.some(nested)) {
     const legs = all.every(isLeg);
-    return { said: entries(was, now, legs), legs };
+    return entries(was, now, legs);
   }
   if (all.length === 0 || !all.every((v) => typeof v === "string")) return null;
   const moved = [
     ...now.filter((v) => !was.includes(v)).map((v) => `${String(v)} added`),
     ...was.filter((v) => !now.includes(v)).map((v) => `${String(v)} removed`),
   ];
-  return { said: moved.length ? [moved.join(", ")] : ["reordered"], legs: false };
+  return { said: moved.length ? [moved.join(", ")] : ["reordered"], touched: moved.length, legs: false };
 }
 
 /** A line about the whole list, naming no entry of it. */
@@ -239,8 +254,7 @@ export function changeWords(c: BuilderRunChange): string {
     return said.map((s, i) => (i > 0 && s.startsWith(lead) ? s.slice(lead.length) : s)).join("; ");
   }
   if (list.legs && c.key === "legs") {
-    const legs = new Set(list.said.map((s) => /^(leg \d+|L\d+)/.exec(s)?.[1] ?? s));
-    return count(legs.size, "leg changed", "legs changed");
+    return count(list.touched, "leg changed", "legs changed");
   }
   return `${c.key}: ${list.said.length} changes`;
 }

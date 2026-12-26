@@ -66,6 +66,33 @@ describe("a run's change in words", () => {
     ]);
   });
 
+  it("pairs what did not change first, so of two filters of one kind the right one is named", () => {
+    const call = { gate: "gex_max_otm", side: "call", max: 0.5 };
+    const put = { gate: "gex_max_otm", side: "put", max: 0.5 };
+    const gates = (before: unknown[], after: unknown[]) => changeParts({ key: "gates", before, after });
+    expect(gates([call, put], [put])).toEqual(["gates: gex max otm removed (side call, max 0.5)"]);
+    expect(gates([put], [call, put])).toEqual(["gates: gex max otm added (side call, max 0.5)"]);
+    expect(gates([call, put], [put, call])).toEqual(["gates: reordered"]);
+    expect(gates([call, put], [call, { ...put, max: 1 }])).toEqual(["gates: gex max otm 2 max 0.5 → 1"]);
+    const filter = (n: number) => ({ a: { name: "rsi", n }, above: 50 });
+    const when = (before: unknown[], after: unknown[]) => changeParts({ key: "only_when", before, after });
+    expect(when([filter(5), filter(14)], [filter(14)])).toEqual(["only_when: entry 1 removed (a name rsi, n 5, above 50)"]);
+  });
+
+  it("counts one leg once, whatever it is called and however much of it moved", () => {
+    const old = (name: string, more: Obj = {}) => ({ name, right: "P", side: -1, strike: { rule: "spot", points: -5 }, ...more });
+    const moved = old("short_put", { side: -2, expiry: "far", strike: { rule: "spot", points: -10 } });
+    const c = legs([moved, old("long_put", { side: 1 })], [old("short_put"), old("long_put", { side: 1 })]);
+    expect(changeLine([c], true)).toBe("1 leg changed");
+    expect(changeParts(c)).toHaveLength(3);
+  });
+
+  it("gives an added or removed leg its contracts and its far expiry", () => {
+    const far = { name: "L5", right: "C", side: 2, expiry: "far", strike: { rule: "spot", points: 20 } };
+    expect(changeParts(legs([...LEGS, far]))).toEqual(["L5 added: Long Call ×2, far expiry, 20 points from the price"]);
+    expect(changeParts(legs(LEGS, [...LEGS, far]))).toEqual(["L5 removed: Long Call ×2, far expiry, 20 points from the price"]);
+  });
+
   it("leaves a plain value as it was", () => {
     expect(changeLine([{ key: "far_expiry.tolerance", before: null, after: 1 }], true)).toBe("far_expiry.tolerance none → 1");
   });
