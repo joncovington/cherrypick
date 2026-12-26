@@ -286,25 +286,35 @@ def expected_max_sharpe(trials: int, sharpe_variance: float) -> float:
     )
 
 
+def trial_variance(trial_sharpes: Sequence[float | None] | None) -> float | None:
+    """The variance of Sharpe across the trials whose Sharpe is known; None under two, where there is no
+    spread to read and `deflated_sharpe` uses the series' own."""
+    known = [s for s in (trial_sharpes or []) if s is not None]
+    return statistics.variance(known) if len(known) >= 2 else None
+
+
 def deflated_sharpe(
     values: Sequence[float],
     trials: int,
     trial_sharpes: Sequence[float | None] | None = None,
     min_n: int = MIN_EFFECTIVE_N,
+    *,
+    sharpe_variance: float | None = None,
 ) -> float | None:
     """Deflated Sharpe Ratio (Bailey & López de Prado, 2014): the PSR against the Sharpe the best of
     `trials` would reach by luck, rather than against zero. The variance of Sharpe across the trials
     comes from the trials' own per-session Sharpes when two or more are known, else from this series'
     own sampling variance, (1 + SR^2/2) / (n - 1), the null's spread. Unrounded; None where the PSR
     is (below `min_n`, a flat series, an undefined variance term). One copy for the suite: the
-    backtest's study statistics call it with their own minimum."""
+    backtest's study statistics call it with their own minimum.
+
+    A caller that reads many series against one set of trials works out `trial_variance` once and passes
+    it as `sharpe_variance`, in place of `trial_sharpes`."""
     n = len(values)
     if n < max(min_n, 2):
         return None
-    known = [s for s in (trial_sharpes or []) if s is not None]
-    if len(known) >= 2:
-        var = statistics.variance(known)
-    else:
+    var = trial_variance(trial_sharpes) if sharpe_variance is None else sharpe_variance
+    if var is None:
         sd = statistics.stdev(values)
         if sd == 0:
             return None

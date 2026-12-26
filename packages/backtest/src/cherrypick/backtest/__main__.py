@@ -31,7 +31,7 @@ import json
 import sys
 from datetime import datetime
 
-from . import credential, licensing, paths, purge, settings
+from . import licensing, paths, purge, settings
 
 
 def _emit(obj: dict) -> None:
@@ -51,6 +51,8 @@ def _vendor_sessions(s: dict) -> int:
 
 
 def cmd_status(args) -> int:
+    from . import credential  # not at the top: the keyring is slow to load and few verbs need it
+
     s = settings.load(args.config)
     vendor = s["vendor"]
     _emit(
@@ -73,6 +75,8 @@ def cmd_status(args) -> int:
 
 
 def cmd_key(args) -> int:
+    from . import credential
+
     s = settings.load(args.config)
     if args.action == "status":
         present = credential.key_present(s)

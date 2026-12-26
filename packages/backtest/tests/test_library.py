@@ -8,6 +8,9 @@ import copy
 import importlib.util
 import io
 import json
+import os
+import statistics
+import subprocess
 import sys
 import types
 from collections import Counter
@@ -682,6 +685,20 @@ def test_a_thin_point_still_counts_as_a_try():
     alone = library.ranks(pts, 14)["p2"]["dsr"]
     pts["thin"] = {"trades": 5, "values": _values(5, 400.0, 1.0)}
     assert library.ranks(pts, 14)["p2"]["dsr"] != alone
+
+
+def test_the_spread_of_luck_is_worked_out_once_for_each_window_rule(monkeypatch):
+    """Every ranked point of one rule reads the same spread, so it is not worked out again for each."""
+    values = {f"p{i}": [float(5 + i), -3.0, 8.0, -float(i)] * 10 for i in range(6)}
+    points = {
+        k: {"trades": 40, "values": v, "rule": (library.SUGGESTED, library.STORE_SPAN)[i % 2]}
+        for i, (k, v) in enumerate(values.items())
+    }
+    asked, real = [], statistics.variance
+    monkeypatch.setattr(statistics, "variance", lambda pool, *a: asked.append(list(pool)) or real(pool, *a))
+    got = library.ranks(points, 50)
+    assert {r["read"] for r in got.values()} == {library.RANKED}
+    assert len(asked) == 2 and all(len(pool) == 3 for pool in asked)
 
 
 def test_a_point_with_no_spread_reads_no_rank_and_is_not_ranked():
@@ -2166,6 +2183,23 @@ def test_a_summary_goes_with_its_result(shelf):
     shelf.c2.unlink()
     assert "c2" not in _by_name(library.results())
     assert not summaries.file_for(shelf.c2).exists() and len(_kept_files()) == 4
+
+
+def test_a_kept_read_never_loads_the_keyring(shelf):
+    """The console starts a fresh interpreter for each read, and the keyring is the slowest thing one can
+    load. Only a verb that uses the vendor's key needs it."""
+    library.results()
+    asked = (
+        "import sys; from cherrypick.backtest.__main__ import main; code = main(['library', 'results']); "
+        "print([m for m in ('keyring', 'cherrypick.backtest.credential') if m in sys.modules], "
+        "file=sys.stderr); "
+        "sys.exit(code)"
+    )
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join(p for p in sys.path if p)}
+    ran = subprocess.run([sys.executable, "-c", asked], env=env, capture_output=True, text=True, timeout=60)
+    assert ran.returncode == 0, ran.stderr
+    assert json.loads(ran.stdout) == json.loads(json.dumps(library.results(), default=str))
+    assert ran.stderr.strip() == "[]"
 
 
 def test_no_summary_holds_what_depends_on_the_rest_of_the_library(shelf):
