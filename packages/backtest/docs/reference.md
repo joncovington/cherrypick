@@ -505,7 +505,7 @@ and plan stay as they were; a re-screen is never screened again. `library_screen
 `refused`) and writes nothing; the orchestrator's `library-rescreen` verb asks it and queues the rows.
 `library_screen.py coverage --batch --candidate [--candidate ..]` answers each named candidate's state and
 writes nothing: `screened`, `planned`, `covered` (window and store), `not_covered` or `refused`, from the
-same check `screen` refuses on (`assess`). A `not_covered` candidate carries each uncovered need as the
+same check `screen` refuses on (`assess`), asking about the licence once for all of them. A `not_covered` candidate carries each uncovered need as the
 suggestion gave it, with its fixes (`library.fixes`, keyed on the need's shape): `add_to_full_set` for an
 underlying outside the full set, `nearest_store`, `monthly_candidate` (a different candidate: a sealed one
 is never rewritten; `licensed` where a licensed store holds the monthlies), `no_store` and `none_known`. The orchestrator's `library-uncovered` review and

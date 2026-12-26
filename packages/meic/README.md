@@ -219,7 +219,7 @@ The console — `http://127.0.0.1:5070/meic`, opened with `/console`. It reads *
 tags every row with the mode it came from, so paper and live are separated by the data rather than by
 which port you opened. The MEIC page has a left rail of tabs:
 
-- **today**, **arms**, **forest**, **attempts** — the gauge-led day summary, a card per arm, each
+- **today**, **arms**, **forest**, **attempts** — the gauge-led day summary, a line per arm, each
   arm's expiry payoff, and every evaluated entry with why it was refused
 - **exits**, **regime cuts** — how positions ended, and outcomes by regime
 - **performance** — arm comparison, cumulative net and drawdown, per-period statistics and

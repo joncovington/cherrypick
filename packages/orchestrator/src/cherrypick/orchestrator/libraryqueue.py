@@ -26,12 +26,12 @@ not cover a backtest of the candidate counts nothing, so it can simply run again
 `uncovered` (configcli `library_uncovered`, `run.py library-uncovered`, the library tab's Not covered)
 lists each candidate whose newest row failed with that refusal (`NOT_COVERED_WORDS`, held to the script
 by test) and that no later run resolved or is retrying. It asks the screen script's `coverage` verb by
-subprocess, once per batch, how each stands now: still not covered, with each uncovered need and its
-fixes (a full-set addition with `fullset_plan`'s request estimate), or covered now. It queues nothing,
-fetches nothing and writes no config. `requeue` (the `library-requeue` job, `run.py library-requeue`)
-retries the failed row of each candidate `uncovered` reads as covered now (`researchqueue.retry`: same
-name, arguments and priority), so a requeue already queued or running is never queued twice, and a row
-that failed for any other reason is never requeued.
+subprocess, once per batch and a few batches at a time, how each stands now: still not covered, with
+each uncovered need and its fixes (a full-set addition with `fullset_plan`'s request estimate), or
+covered now. It queues nothing, fetches nothing and writes no config. `requeue` (the
+`library-requeue` job, `run.py library-requeue`) retries the failed row of each candidate `uncovered`
+reads as covered now (`researchqueue.retry`: same name, arguments and priority), so a requeue already
+queued or running is never queued twice, and a row that failed for any other reason is never requeued.
 
 **Re-screens** (`rescreen`, configcli `library_rescreen`, `run.py library-rescreen`, run by hand). A
 candidate first screened on the suggestion's twelve months, of whose result no point had enough trades
@@ -51,6 +51,7 @@ import re
 import subprocess
 import sys
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from cherrypick.core import advisorfiles
@@ -89,6 +90,8 @@ COVERED = "covered"
 NOT_COVERED = "not_covered"
 #: One `coverage` call drafts each named candidate's suggestion, which reads the store inventory.
 COVERAGE_TIMEOUT_S = 600
+#: How many batches, or then estimates, are asked at once: each is a process, and the list waits on all.
+COVERAGE_AT_ONCE = 4
 
 
 def queue(
@@ -214,13 +217,17 @@ def uncovered(
     by_batch: dict[str, list[dict[str, Any]]] = {}
     for c in found:
         by_batch.setdefault(c["batch"], []).append(c)
-    errors = []
-    for stamp, cands in by_batch.items():
-        path = advisorfiles.scout_path(stamp, "batch")
-        args = ["coverage", "--batch", str(path)]
-        for c in cands:
+
+    def ask(stamp: str) -> dict[str, Any] | None:
+        args = ["coverage", "--batch", str(advisorfiles.scout_path(stamp, "batch"))]
+        for c in by_batch[stamp]:
             args += ["--candidate", c["candidate"]]
-        got = run(args)
+        return run(args)
+
+    with ThreadPoolExecutor(max_workers=COVERAGE_AT_ONCE) as pool:
+        answers = list(pool.map(ask, by_batch))
+    errors = []
+    for (stamp, cands), got in zip(by_batch.items(), answers, strict=True):
         if not got or not got.get("ok"):
             why = UNAVAILABLE if not got else str(got.get("error") or "refused")
             errors.append({"batch": stamp, "error": why})
@@ -237,22 +244,18 @@ def uncovered(
 def _estimates(cfg: dict[str, Any], found: list[dict[str, Any]], plan: Callable[..., dict[str, Any]]) -> None:
     """Each `add_to_full_set` fix with the full set's own estimate, asked once per symbol; a fix whose
     estimate could not be had is listed without one."""
-    asked: dict[str, dict[str, Any] | None] = {}
+    by_symbol: dict[str, list[dict[str, Any]]] = {}
     for c in found:
         for need in c.get("needs") or []:
             for fix in need.get("fixes") or []:
-                if fix.get("kind") != "add_to_full_set":
-                    continue
-                sym = str(fix.get("symbol") or "")
-                if sym not in asked:
-                    got = plan(cfg, {"symbol": sym})
-                    asked[sym] = (
-                        {k: got.get(k) for k in ("from", "requests", "cap_sessions", "within_cap")}
-                        if got.get("ok")
-                        else None
-                    )
-                if asked[sym] is not None:
-                    fix["estimate"] = asked[sym]
+                if fix.get("kind") == "add_to_full_set":
+                    by_symbol.setdefault(str(fix.get("symbol") or ""), []).append(fix)
+    with ThreadPoolExecutor(max_workers=COVERAGE_AT_ONCE) as pool:
+        plans = list(pool.map(lambda sym: plan(cfg, {"symbol": sym}), by_symbol))
+    for fixes, got in zip(by_symbol.values(), plans, strict=True):
+        if got.get("ok"):
+            for fix in fixes:
+                fix["estimate"] = {k: got.get(k) for k in ("from", "requests", "cap_sessions", "within_cap")}
 
 
 def requeue(

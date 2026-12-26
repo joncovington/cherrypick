@@ -171,9 +171,9 @@ Three habits keep the reading honest.
 ### On the module's arms tab
 
 Each module's `arms` tab shows one card or row per arm beside its control: what it entered, what it cost
-and how it stands. On MEIC it is a tile per arm, with a large tile drawing every arm's day together. MEIC's
-`control` trades on another scale, so its tile is dashed and left out of the large drawing and its net.
-Open a tile for that arm's attempts and trades. Use `attempts` to see which gate turned an arm's entries
+and how it stands. On MEIC it is a line per arm under one chart of every arm's book. MEIC's
+`control` trades far more often, so it has a line but is left out of the chart and the net.
+Press a line for that arm's attempts and trades. Use `attempts` to see which gate turned an arm's entries
 away. The tabs are in [strategy-pages.md](strategy-pages.md).
 
 Paper is an upper bound on what a live account would see. An arm that only just beats `control` on paper

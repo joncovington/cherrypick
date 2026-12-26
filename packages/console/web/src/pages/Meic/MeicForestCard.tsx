@@ -12,6 +12,7 @@ import { niceTicks } from "../../components/chart/scales";
 import { SpotMarker, HoverReadout } from "../../components/chart/Tooltip";
 import { useHoverX } from "../../components/chart/useHoverX";
 import type { MeicScope } from "./MeicTables";
+import type { ArmSession } from "../../lib/meicArms";
 import { CHART_GRID, CHART_GRID_STRONG } from "../../components/Charts";
 import { extendFlat, visibleYRange } from "../../components/chart/payoffWindow";
 import { getJson } from "../../lib/api";
@@ -65,6 +66,10 @@ export interface MeicForest {
   openPositions: number;
   asEntered: ForestArm[];
   arms: ForestArm[];
+  /** Each arm's day over every symbol in scope, where the curves draw one. */
+  session: ArmSession[];
+  /** The day's symbols by the condors of the arms not set apart, most first. */
+  armSymbols: string[];
   releasedStrikes: Array<{ arm: string; strike: number; right: "P" | "C"; at: string | null }>;
   lastSpot: number | null;
 }
