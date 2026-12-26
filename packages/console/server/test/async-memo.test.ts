@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { AsyncMemo, STALE_MS } from "../src/services/asyncMemo.js";
+import { AsyncMemo, STALE_MS, keepGood } from "../src/services/asyncMemo.js";
 
 /** The bridges' shared memo: a value per key for its TTL, and one load per key at a time. */
 
@@ -79,5 +79,27 @@ describe("AsyncMemo", () => {
       }),
     ).rejects.toThrow("boom");
     expect(await memo.get("k", 1_000, 1, () => 3)).toBe(3);
+  });
+});
+
+describe("keepGood", () => {
+  const good = { ok: true, json: { ok: true, n: 1 } };
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+
+  it.each([
+    ["a spawn that failed", { ok: false, json: null }],
+    ["a reply that says it failed", { ok: true, json: { ok: false } }],
+  ])("hands %s to whoever waited, and asks again next time", async (_name, bad) => {
+    const memo = new AsyncMemo<typeof bad | typeof good>();
+    expect(await keepGood(memo, "k", 100, 0, () => bad)).toEqual(bad);
+    expect(await keepGood(memo, "k", 100, 1, () => good)).toEqual(good);
+  });
+
+  it("keeps the last good answer when a refresh fails", async () => {
+    const memo = new AsyncMemo<{ ok: boolean; json: Record<string, unknown> | null }>();
+    await keepGood(memo, "k", 100, 0, () => good);
+    await keepGood(memo, "k", 100, 200, () => ({ ok: false, json: null }));
+    await settle();
+    expect(await keepGood(memo, "k", 100, 300, () => ({ ok: false, json: null }))).toEqual(good);
   });
 });
