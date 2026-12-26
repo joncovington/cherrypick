@@ -14185,7 +14185,7 @@ button.fo-room {
 .fo-money {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--sp-8) 28px;
+  gap: var(--sp-8) var(--sp-24);
   margin: 16px 0 0;
   padding-top: 12px;
   border-top: 1px solid var(--border);

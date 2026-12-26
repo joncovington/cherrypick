@@ -74,7 +74,12 @@ export function PayoffPlot({
   const i = over === null || read === undefined ? null : Math.min(Math.max(over, w.from), w.to);
   return (
     <div className="abd-chart" role="img" aria-label={label}>
-      <div className="abd-plot" onPointerMove={read && move} onPointerDown={read && move} onPointerLeave={read && (() => setOver(null))}>
+      <div
+        className="abd-plot"
+        onPointerMove={read && move}
+        onPointerDown={read && move}
+        onPointerLeave={read && ((e) => e.pointerType === "mouse" && setOver(null))}
+      >
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
           {w.dollars.map((t) => (
             <line

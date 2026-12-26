@@ -1148,8 +1148,9 @@ the index settles where it is now, before fees: a condor with one side stopped c
 plus what the stop booked, and what the closed ones made is its own line. An arm with nothing left open keeps
 the book it entered and its net. After the close the rows run from the payoff held to the settle, through what
 the stops and any early closes changed, fees and settlement fees, to the net, and add up to the cent. A
-session with no settlement print recorded starts at the figure before fees instead. The condors are listed on
-the chart's own prices, the ones alike on one line, each opening its trade in `history`. **Where each book
+session with no settlement print starts at the figure before fees instead: an older one, or a day the loop
+closed everything early, whose recorded price is the one it closed at. The condors are listed on
+the chart's own prices, the ones alike on one line, a line of one opening its trade in `history`. **Where each book
 pays** gives every arm's range, its room (the distance from the index to the nearest price where the book stops
 paying), and its best and worst at expiry, all before fees. An arm's own page keeps the forest card
 (`MeicForestCard.tsx`).

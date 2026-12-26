@@ -202,14 +202,16 @@ export function closedRows(m: BookMoney, settle: number | null): Row[] {
       : {
           label: "Before fees",
           value: <Cash v={m.gross} />,
-          title: "No settlement price is recorded, so what the stops changed is not known",
+          title: "The day has no settlement price, so there is no payoff held to it",
         },
     settled ? { label: "What the stops changed", value: <Cash v={m.stops} /> } : null,
     settled && m.closedEarly > 0 ? { label: "What closing early changed", value: <Cash v={m.early} /> } : null,
-    m.settlementFees === null
-      ? { label: "Fees, settlement included", value: <Cost v={m.fees} /> }
-      : { label: "Fees", value: <Cost v={m.fees} /> },
-    m.settlementFees === null ? null : { label: "Settlement fees", value: <Cost v={m.settlementFees} /> },
+    {
+      label: "Fees",
+      value: <Cost v={m.fees} />,
+      title: m.settlementFees === null ? "Settlement was not recorded apart, so it is in here" : undefined,
+    },
+    { label: "Settlement fees", value: <Cost v={m.settlementFees} /> },
     {
       label: "Net",
       value: (
@@ -278,7 +280,8 @@ export function CondorList({
   const open = rows.some((r) => endOf(r) === "open");
   const closed = rows.some((r) => endOf(r) !== "open");
   const href = (r: CondorRow) => {
-    const q = new URLSearchParams(endOf(r) === "open" ? {} : { trade: r.ids[0]! });
+    // One trade is opened there; a line of several leads to the arm's list.
+    const q = new URLSearchParams(endOf(r) === "open" || r.ids.length > 1 ? {} : { trade: r.ids[0]! });
     if (mode !== null) q.set("mode", mode);
     return `/meic/${endOf(r) === "open" ? "positions" : "history"}?${q.toString()}`;
   };

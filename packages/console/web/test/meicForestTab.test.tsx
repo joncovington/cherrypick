@@ -27,6 +27,7 @@ const condor = (o: Partial<ForestPosition> = {}): ForestPosition => ({
   gross: 200,
   fees: 7,
   settlementFees: 0,
+  stopped: o.ending === "stopped",
   ...o,
 });
 const OPEN = { ending: null, gross: null, fees: null, settlementFees: null } as const;
@@ -107,6 +108,10 @@ describe("a book's money", () => {
     expect([m.stops, m.early]).toEqual([0, -165]);
     expect(closedRows(m, 7335).map((r) => r?.label)).toContain("What closing early changed");
   });
+  it("counts a stop whose other side settled in the money as a stop", () => {
+    const m = bookMoney([condor({ ending: "settled", stopped: true, gross: -550, atSpot: -300 })], true);
+    expect([m.atSettle, m.stops]).toEqual([-300, -250]);
+  });
   it("starts at the gross where no settle is recorded", () => {
     const m = bookMoney([condor({ ending: "stopped", gross: -240 })], false);
     expect([m.atSettle, m.stops]).toEqual([null, null]);
@@ -126,7 +131,8 @@ describe("a book's money", () => {
     expect(bookMoney([condor(), condor({ fees: null })], true).net).toBeNull();
     const m = bookMoney([condor({ ending: "settled", fees: 12, settlementFees: null })], true);
     expect(m.net).toBe(188);
-    expect(closedRows(m, 7335).flatMap((r) => (r === null ? [] : [r.label]))).toContain("Fees, settlement included");
+    expect(m.settlementFees).toBeNull();
+    expect(closedRows(m, 7335).flatMap((r) => (r === null ? [] : [r.label]))).toContain("Settlement fees");
   });
 });
 
@@ -265,6 +271,11 @@ describe("the tab", () => {
     expect(out).toContain("1 arm with no entry");
     expect(html).toContain('href="/meic/history?trade=one"');
     expect(html).toContain('aria-label="arm"');
+  });
+  it("leads a line of several condors to the arm's trades, not to the first of them", () => {
+    const html = render(forest({ asEntered: [book("bp-25k", [condor({ icOrderId: "x1" }), condor({ icOrderId: "x2" })])] }));
+    expect(html).not.toContain("trade=x1");
+    expect(html).toContain('href="/meic/history');
   });
   it("draws every arm but control", () => {
     const html = render(closed, { picked: null });

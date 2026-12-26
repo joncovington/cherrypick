@@ -71,7 +71,7 @@ export function bookMoney(positions: ForestPosition[], settled: boolean): BookMo
     return cents(n);
   };
   const early = closed.filter((p) => p.ending === "early");
-  const stopped = closed.filter((p) => p.ending === "stopped");
+  const stopped = closed.filter((p) => p.stopped && p.ending !== "early");
   const changed = (list: ForestPosition[]) =>
     settled ? sum(list, (p) => (p.gross === null || p.atSpot === null ? null : p.gross - p.atSpot)) : null;
   const [byStops, byEarly] = [changed(stopped), changed(early)];

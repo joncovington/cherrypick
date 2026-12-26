@@ -1786,6 +1786,8 @@ export interface MeicForestArm {
     ending: MeicEnding | null;
     /** Its payoff at `lastSpot`, worked out at that price rather than read off the grid; null without one. */
     atSpot: number | null;
+    /** One of its sides or both came off at a stop, however the rest ended. */
+    stopped: boolean;
     /** What it has made before fees; null while nothing of it has closed. */
     gross: number | null;
     /** Trading fees; null where the schedule cannot price them. */
@@ -1856,13 +1858,28 @@ export interface MeicForest {
   settle: number | null;
 }
 
+function sidesStopped(r: Record<string, unknown>): number {
+  return ["put_stop_cost", "call_stop_cost"].filter((c) => num(r[c]) !== null).length;
+}
+
+/** The day's settlement print. The loop writes the same column when it closes a condor early, and that is
+ *  the price it closed at. */
+function forestSettle(rows: Array<Record<string, unknown>>): number | null {
+  return (
+    rows
+      .filter((r) => Number(r["forced"]) !== 1)
+      .map((r) => num(r["settle_underlying"]))
+      .find((v) => v !== null) ?? null
+  );
+}
+
 /** A condor's costs as two parts, unrounded: rounding each one moves a big book's net off every other tab's.
- *  The ledger's `fees` has settlement inside it. A condor that expired
- *  worthless or was closed early paid none, so a blank there is $0; on any other the split was never
- *  recorded, and the whole stays in fees. */
+ *  The ledger's `fees` has settlement inside it. A condor closed early or
+ *  stopped on both sides never settled, so a blank there is $0; on any other the split was never recorded,
+ *  and the whole stays in fees. */
 function forestFees(r: Record<string, unknown>): { fees: number | null; settlementFees: number | null } {
   const all = num(r["fees"]);
-  const paidNone = r["ending"] === "expired" || r["ending"] === "early";
+  const paidNone = r["ending"] === "early" || sidesStopped(r) === 2;
   const settlement = num(r["settlement_fees"]) ?? (paidNone ? 0 : null);
   return { fees: all === null ? null : all - (settlement ?? 0), settlementFees: settlement };
 }
@@ -2078,11 +2095,15 @@ export function readMeicForest(
                   .join(", ")},
                 net_credit, quantity, status, underlying_price_entry,
                 ${hasColumn(db, "ic_trades", "settle_underlying") ? "settle_underlying" : "NULL AS settle_underlying"},
-                pnl, fees, ${meicCol(db, "settlement_fees")} AS settlement_fees, ${endingSql(db)} AS ending
+                pnl, fees, ${meicCol(db, "settlement_fees")} AS settlement_fees, ${endingSql(db)} AS ending,
+                instr(COALESCE(${meicCol(db, "exit_reason")}, ''), 'force') > 0 AS forced
            FROM ic_trades
           WHERE trade_date = ?${and}`,
       )
-      .all(tradeDate, ...scopeParams);
+      .all(tradeDate, ...scopeParams)
+      // Its sides stopped at different times, a condor stays `partial` in the ledger until the close with
+      // nothing left on: it has ended.
+      .map((r) => (str(r["status"]) === "partial" && sidesStopped(r) === 2 ? { ...r, status: "stopped", ending: "stopped" } : r));
     // An entry order that has not filled holds nothing yet.
     const held = allRows.filter((r) => !["cancelled", "pending"].includes(str(r["status"]) ?? ""));
 
@@ -2107,8 +2128,9 @@ export function readMeicForest(
     const open = rows.filter((r) => str(r["status"]) === "open" || str(r["status"]) === "partial");
     const entered = rows.filter((r) => held.includes(r));
     const symbol = chosen ?? str(open[0]?.["symbol"] ?? rows[0]?.["symbol"]) ?? null;
-    const lastSpot = forestSpot(config, tradeDate, symbol, rows);
-    const settle = rows.map((r) => num(r["settle_underlying"])).find((v) => v !== null) ?? null;
+    // Settled, the book is priced at the settle and at nothing else, however fresh the cached price is.
+    const settle = forestSettle(rows);
+    const lastSpot = settle ?? forestSpot(config, tradeDate, symbol, rows);
     // One builder, run over whichever row set is being drawn. The grid is derived from the SAME
     // rows as the curves — a grid built from the open book while the curves came from the whole day
     // would clip the as-entered view to whatever happened to still be open.
@@ -2153,6 +2175,7 @@ export function readMeicForest(
           ...pp,
           ending: str(list[i]!["ending"]) as MeicEnding | null,
           atSpot: lastSpot === null ? null : payoffs[i]!(lastSpot),
+          stopped: list[i]!["ending"] === "stopped" || sidesStopped(list[i]!) > 0,
           gross: num(list[i]!["pnl"]),
           ...forestFees(list[i]!),
         }));

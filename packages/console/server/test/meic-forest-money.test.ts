@@ -36,7 +36,14 @@ beforeAll(() => {
   );
   // Settled at 7598.42, between two strikes of the grid.
   ins.run("settled", DAY, "expired", "expired_settlement", -122, 12, 5, 7598.42);
-  ins.run("early", DAY, "force_closed", "force_close_fomc", 60, 7, null, 7598.42);
+  ins.run("early", DAY, "force_closed", "force_close_fomc", 60, 7, null, 7570);
+  ins.run("fomc", "2026-10-28", "force_closed", "force_close_fomc", 60, 7, null, 7734.04);
+  // Its two sides stopped at different times: partial in the ledger until the close.
+  ins.run("both", "2026-10-29", "partial", null, -400, 9, null, null);
+  ins.run("half", "2026-10-29", "partial", null, -150, 9, null, null);
+  db.exec("UPDATE ic_trades SET put_credit = 1.1, call_credit = 1.1");
+  db.exec("UPDATE ic_trades SET put_stop_cost = 3 WHERE ic_order_id IN ('both', 'half')");
+  db.exec("UPDATE ic_trades SET call_stop_cost = 3 WHERE ic_order_id = 'both'");
   ins.run("unsplit", DAY, "stopped", "stopped+expired_settlement", -80, 9, null, 7598.42);
   ins.run("waiting", DAY, "pending", null, null, null, null, null);
   ins.run("old", "2026-07-27", "expired", "expired_settlement", 220, 7, 0, null);
@@ -72,7 +79,8 @@ const of = (day: string, id: string) =>
 describe("a condor's money in the forest", () => {
   it("is priced at the settle itself, not at the nearest strike", () => {
     expect(readMeicForest(config, "paper", DAY).settle).toBe(7598.42);
-    expect(of(DAY, "settled")).toMatchObject({ ending: "settled", atSpot: -122, gross: -122 });
+    expect(of(DAY, "settled")).toMatchObject({ ending: "settled", gross: -122 });
+    expect(of(DAY, "settled").atSpot).toBeCloseTo(-122, 6);
   });
   it("takes settlement out of the ledger's fees once", () => {
     expect(of(DAY, "settled")).toMatchObject({ fees: 7, settlementFees: 5 });
@@ -83,6 +91,35 @@ describe("a condor's money in the forest", () => {
   });
   it("leaves out an entry order that has not filled", () => {
     expect(of(DAY, "waiting")).toBeUndefined();
+  });
+  it("does not call the price of an early close the settle", () => {
+    const f = readMeicForest(config, "paper", "2026-10-28");
+    expect(f.settle).toBeNull();
+    expect(f.lastSpot).toBe(7734.04);
+  });
+  it("holds nothing of a condor whose two sides both stopped", () => {
+    const f = readMeicForest(config, "paper", "2026-10-29");
+    expect(f.arms[0]!.positions.map((p) => p.icOrderId)).toEqual(["half"]);
+    expect(of("2026-10-29", "both")).toMatchObject({ ending: "stopped", stopped: true, gross: -400, fees: 9, settlementFees: 0 });
+    expect(f.session[0]).toMatchObject({ stopped: 1, open: 1 });
+  });
+  it("prices a book settled today at the settle, however fresh the cached price", () => {
+    const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+    const db = new Database(path.join(config.paths.meicDir, "paper_trades.db"));
+    db.prepare(
+      `INSERT INTO ic_trades (ic_order_id, trade_date, arm, symbol, put_strike, call_strike, wing_width, net_credit, quantity,
+                              status, exit_reason, pnl, fees, settlement_fees, settle_underlying)
+       VALUES ('now', ?, 'a', 'SPX', 7530, 7595, 10, 2.2, 1, 'expired', 'expired_settlement', 220, 7, 0, 7580)`,
+    ).run(today);
+    db.close();
+    const cache = new Database(config.paths.streamCacheDb);
+    cache.exec(
+      "CREATE TABLE stream_quotes (symbol TEXT PRIMARY KEY, bid REAL, ask REAL, updated_at REAL); CREATE TABLE stream_trades (symbol TEXT PRIMARY KEY, last REAL, updated_at REAL)",
+    );
+    cache.prepare("INSERT INTO stream_trades VALUES ('SPX', 7601, ?)").run(Date.now() / 1000);
+    cache.close();
+    expect(readMeicForest(config, "paper", today).lastSpot).toBe(7580);
+    expect(of(today, "now").atSpot).toBeCloseTo(220, 6);
   });
   it("names no settle where none is recorded", () => {
     const f = readMeicForest(config, "paper", "2026-07-27");

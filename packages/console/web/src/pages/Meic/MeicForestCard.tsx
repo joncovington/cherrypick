@@ -52,6 +52,8 @@ export interface ForestPosition {
   ending: MeicEnding | null;
   /** Its payoff at the forest's `lastSpot`. */
   atSpot: number | null;
+  /** One of its sides or both came off at a stop, however the rest ended. */
+  stopped: boolean;
   /** Before fees; null while nothing of it has closed. */
   gross: number | null;
   fees: number | null;
