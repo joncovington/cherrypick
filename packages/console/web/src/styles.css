@@ -4489,13 +4489,6 @@ button.sc-c {
   white-space: normal;
   max-width: 100%;
 }
-/* The MEIC entry-hour bars: a short day fits, a long one scrolls inside its card. */
-.ts-times {
-  overflow-x: auto;
-}
-.ts-time {
-  min-width: 0;
-}
 @media (max-width: 760px) {
   .status-header {
     gap: var(--sp-8);
@@ -5024,17 +5017,6 @@ button.sc-c {
   height: 24px;
   line-height: 1;
   cursor: pointer;
-}
-.ts-badge {
-  display: inline-block;
-  font-size: var(--fs-11);
-  border-radius: var(--r-pill);
-  padding: 2px 10px;
-  border: 1px solid var(--border);
-  color: var(--text-muted);
-}
-.ts-badge-warn {
-  color: var(--warn);
 }
 
 /* hero */
@@ -5642,85 +5624,11 @@ button.sc-c {
   color: var(--text-muted);
 }
 
-/* by entry time */
-.ts-times {
-  display: flex;
-  align-items: flex-end;
-  gap: var(--sp-16);
-  min-height: 120px;
-}
-.ts-time {
-  flex: 1;
-  text-align: center;
-}
-.ts-time-area {
-  height: 90px;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-}
-.ts-vbar {
-  width: 26px;
-  border-radius: var(--r-s) var(--r-s) 0 0;
-}
-.ts-vbar.ts-pos {
-  background: var(--pos);
-}
-.ts-vbar.ts-neg {
-  background: var(--neg);
-}
-/* a loss renders as a short marker, not a full-height bar, per the reference design */
-.ts-vbar.ts-marker {
-  border-radius: var(--r-bar);
-  max-height: 6px;
-}
-.ts-time-label {
-  font-family: var(--num-face);
-  font-size: var(--fs-12);
-  margin-top: 4px;
-}
-.ts-time-sub {
-  font-size: var(--fs-11);
-  color: var(--text-muted);
-}
 
-/* evaluations — the refusal ledger */
-.ts-funnel-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  font-size: var(--fs-13);
-  margin-bottom: 6px;
-}
-.ts-funnel {
-  height: 8px;
-}
-.ts-funnel-fill {
-  height: 100%;
-  background: var(--accent);
-  border-radius: var(--r-s);
-}
-.ts-refusal-bars {
-  margin-top: 14px;
-  display: grid;
-  gap: var(--sp-8);
-}
-.ts-refusal-head {
-  display: flex;
-  justify-content: space-between;
-  font-size: var(--fs-12);
-  margin-bottom: 3px;
-}
-.ts-refusal-head .ts-num {
-  font-variant-numeric: tabular-nums;
-}
 /* Neutral tone: a refusal count has no sign, so no tone. Deliberately not pos/neg/accent —
    standing aside is a decision, not a loss, and a gate count must not read as a verdict. */
 .ts-hbar-fill.ts-neutral {
   background: var(--chart-neutral);
-}
-.ts-market {
-  margin: 12px 0 0;
 }
 
 /* entries table */
@@ -5751,154 +5659,16 @@ button.sc-c {
   font-family: var(--num-face);
   font-variant-numeric: tabular-nums;
 }
-.ts-table .ts-badge {
-  margin-left: 8px;
-}
 
-/* Trade summary — empty-state and off-session additions (wired read). */
+/* Trade summary — the empty state. */
 .ts-empty {
   margin: 0;
   padding: 0.75rem 0 0.25rem;
   font-size: var(--fs-13);
   color: var(--text-muted);
 }
-.ts-time-label.ts-off {
-  color: var(--text-muted);
-  opacity: 0.75;
-}
 
-/* Trade summary — entry-time card, second row: the evidence strip (entries per hour, the
- * activity measure on its own scale, beneath the per-trade bars). */
-.ts-evidence {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-4);
-  margin-top: 0.2rem;
-}
-.ts-evidence-fill {
-  height: 4px;
-  flex: 0 0 auto;
-  border-radius: var(--r-bar);
-  background: var(--text-muted);
-  min-width: 2px;
-}
-.ts-evidence-n {
-  font-size: var(--fs-11);
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-}
-.ts-timescale {
-  margin-top: 0.4rem;
-  font-size: var(--fs-11);
-}
 
-/* Trade summary — weekday card: calendar-order columns on a true zero baseline (a negative day
- * drops below it), with count and win-% pills beside the day label. */
-/* The card's own width decides the layout below, not the viewport: a phone, a tablet's narrow
- * column and a split pane all give five columns too narrow for a label in a row. */
-.ts-week-box {
-  container: wday / inline-size;
-  width: 100%;
-}
-.ts-week {
-  display: flex;
-  gap: var(--sp-16);
-  align-items: flex-end;
-}
-.ts-wday {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  flex: 1 1 0;
-  min-width: 0;
-}
-.ts-wday-axis {
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  align-items: stretch;
-  width: 100%;
-  max-width: 44px;
-}
-.ts-wday-axis .ts-vbar {
-  width: 100%;
-}
-.ts-wday-label {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-4);
-  margin-top: 0.35rem;
-}
-.ts-wday-day {
-  font-size: var(--fs-12);
-  font-weight: var(--fw-strong);
-  letter-spacing: 0.04em;
-}
-.ts-wday-pill {
-  font-size: var(--fs-11);
-  padding: 0.05rem 0.3rem;
-  border-radius: var(--r-pill);
-  border: 1px solid var(--border);
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-}
-.ts-wday-pill.ts-wday-win {
-  color: var(--pos);
-  border-color: color-mix(in srgb, var(--pos) 45%, transparent);
-}
-.ts-wday-pill.ts-wday-lose {
-  color: var(--neg);
-  border-color: color-mix(in srgb, var(--neg) 45%, transparent);
-}
-.ts-wday-sub {
-  margin-top: 0.15rem;
-  font-size: var(--fs-11);
-  font-variant-numeric: tabular-nums;
-  color: var(--text-muted);
-}
-.ts-wday-short {
-  display: none;
-}
-/* Under 600px of card, five columns are each narrower than a day and its two pills in a row: the
- * label stacks, the day above its count and win rate, and a figure of $1,000 or more takes its short
- * form (the full one stays in the column's title). */
-@container wday (max-width: 600px) {
-  .ts-week {
-    gap: var(--sp-6);
-  }
-  .ts-wday-label {
-    flex-direction: column;
-    gap: var(--sp-2);
-  }
-  .ts-wday-full {
-    display: none;
-  }
-  .ts-wday-short {
-    display: inline;
-  }
-}
-
-/* Trade summary — the entries pager: quiet arrows in the card's aside, the page stated between. */
-.ts-pager {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-8);
-  margin-right: 0.75rem;
-}
-.ts-pager button {
-  border: 1px solid var(--border);
-  background: none;
-  color: inherit;
-  font: inherit;
-  line-height: 1;
-  padding: 0.08rem 0.42rem;
-  border-radius: var(--r-m);
-  cursor: pointer;
-}
-.ts-pager button:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
 /* Compare (pages/Compare/): every arm beside its control. No verdict colours: the only tone is a
    number's sign (pnl-pos/pnl-neg) and a histogram bin's side of zero. */
 .cmp-page {
@@ -12898,6 +12668,1060 @@ button.att-go {
   }
 }
 
+/* MEIC > today: the head card holds the tab's controls, one card carries the money from premium sold to
+   net, and every breakdown is a bar around a zero line. Bars are quieter than the figures beside them. */
+.mt-layout {
+  --mt-pos: color-mix(in srgb, var(--pos) 72%, var(--surface));
+  --mt-neg: color-mix(in srgb, var(--neg) 78%, var(--surface));
+  --mt-settled: color-mix(in srgb, var(--accent-text) 68%, var(--surface));
+}
+.pf-plain .mt-head > .card-head {
+  flex-wrap: wrap;
+  gap: var(--sp-12);
+}
+.pf-plain .mt-head > .card-head h2 {
+  margin-right: -4px;
+}
+.mt-head .mode-toggle {
+  margin-left: 0;
+}
+.mt-pick .mode-btn::first-letter {
+  text-transform: uppercase;
+}
+.pf-row > .card:not(.mt-head) .mt-pick .mode-btn::first-letter {
+  text-transform: none;
+}
+.card-head > .mt-pick {
+  margin-left: auto;
+}
+.mt-head .card-head > .mt-pick {
+  margin-left: 0;
+}
+.mt-day {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-4);
+  font-size: var(--fs-12);
+}
+.mt-day b,
+.mt-day select {
+  min-width: 76px;
+  font-weight: var(--fw-strong);
+  text-align: center;
+}
+.mt-day select {
+  appearance: none;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-m);
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: var(--fs-12);
+  text-align-last: center;
+  cursor: pointer;
+}
+.mt-day option {
+  background: var(--surface);
+  color: var(--text);
+}
+.mt-day button {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--r-m);
+  background: none;
+  color: var(--text-muted);
+  font-size: var(--fs-14);
+  cursor: pointer;
+}
+.mt-day button:not(:disabled):hover,
+.mt-day select:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+.mt-day button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.pf-plain .chip.mt-integrity {
+  cursor: pointer;
+}
+.pf-plain .chip.mt-integrity:hover,
+.pf-plain .chip.mt-integrity[aria-expanded="true"] {
+  color: var(--text);
+}
+.mt-pickers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-8);
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.mt-head .dp-button,
+.ct-card .review-session-select.ct-ending,
+.mt-day select.is-pick,
+.pf-plain .mt-pickers .review-session-select {
+  appearance: none;
+  field-sizing: content;
+  width: auto;
+  padding: 5px 28px 5px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--r-pill);
+  font-family: inherit;
+  background-color: var(--surface-hover);
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--text-muted) 50%), linear-gradient(-45deg, transparent 50%, var(--text-muted) 50%);
+  background-position:
+    right 15px center,
+    right 11px center;
+  background-size: 4px 4px;
+  background-repeat: no-repeat;
+}
+.pf-plain .mt-pickers .review-session-select:hover {
+  border-color: var(--border-strong);
+}
+.ct-card .review-session-select.ct-ending.scope-select-off-default,
+.pf-plain .mt-pickers .review-session-select.scope-select-off-default {
+  border-color: var(--warn);
+}
+.mt-integrity-body {
+  max-height: min(55vh, 26rem);
+  overflow: auto;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.pf-plain .mt-integrity-body > .card {
+  padding: 0;
+  border: 0;
+}
+.mt-net {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-24);
+  align-items: start;
+  margin-bottom: 16px;
+}
+.mt-net > div:first-child {
+  padding-right: 16px;
+}
+.mt-net-none {
+  margin-bottom: 16px;
+}
+.mt-net-none .mt-figs {
+  margin-top: 16px;
+}
+.mt-line-head {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-12);
+  margin-top: 24px;
+  font-size: var(--fs-12);
+  color: var(--text-muted);
+}
+.mt-line-head b {
+  font-family: var(--num-face);
+  font-weight: var(--fw-strong);
+}
+.mt-interval {
+  margin: 16px 0 36px;
+}
+.mt-interval .pa-line-zone {
+  background: color-mix(in srgb, var(--accent) 38%, var(--track));
+}
+.pa-sub.mt-no-interval {
+  margin: 4px 0 16px;
+}
+.mt-figs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
+  gap: var(--sp-16) var(--sp-12);
+  margin: 0;
+}
+.mt-figs dt {
+  font-size: var(--fs-12);
+  color: var(--text-muted);
+}
+.mt-figs dd {
+  margin: 0;
+  font-family: var(--num-face);
+  font-size: var(--fs-14);
+  font-weight: var(--fw-strong);
+  white-space: nowrap;
+}
+.lt-sums.mt-sums {
+  margin: 0;
+}
+.mt-sums > div {
+  align-items: baseline;
+  padding: 8px 0;
+}
+.mt-sums > div:first-child {
+  border-top: 0;
+}
+.mt-sums dd,
+.mt-side-sums dd,
+.mt-facts dd {
+  font-size: var(--fs-12);
+  white-space: nowrap;
+}
+.mt-sums .is-total dt {
+  color: var(--text);
+  font-weight: var(--fw-strong);
+}
+.mt-sums .is-total dd {
+  font-size: var(--fs-13);
+  font-weight: var(--fw-strong);
+}
+.mt-arms {
+  width: 100%;
+  margin-bottom: 16px;
+  border-collapse: collapse;
+  font-size: var(--fs-12);
+}
+.mt-arms th,
+.mt-arms td {
+  padding: 11px 12px 11px 0;
+  border-top: 1px solid var(--border);
+  text-align: left;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+.mt-arms thead th {
+  white-space: nowrap;
+  padding-top: 0;
+  padding-bottom: 6px;
+  border-top: 0;
+}
+.mt-arms tr > :last-child {
+  padding-right: 0;
+  text-align: right;
+}
+.mt-arms tbody th a {
+  font-family: var(--num-face);
+  font-weight: var(--fw-strong);
+  color: var(--accent-text);
+  overflow-wrap: anywhere;
+}
+.mt-arms .is-apart th a {
+  color: var(--text-muted);
+}
+.mt-arms td b {
+  font-family: var(--num-face);
+  font-weight: 400;
+  color: var(--text);
+}
+.mt-arm-filled,
+.mt-arms .mt-arm-net {
+  white-space: nowrap;
+}
+.mt-arms .mt-arm-net {
+  font-family: var(--num-face);
+  font-weight: var(--fw-strong);
+}
+.mt-arm-bar {
+  width: 28%;
+}
+.mt-zero {
+  position: relative;
+  display: block;
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: linear-gradient(var(--chart-grid-strong), var(--chart-grid-strong)) 50% 0 / 1px 100% no-repeat, var(--track);
+}
+.mt-zero > i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: var(--r-pill);
+}
+.mt-zero > .is-pos {
+  background: var(--mt-pos);
+}
+.mt-zero > .is-neg {
+  background: var(--mt-neg);
+}
+.mt-cols {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  margin: auto 0;
+  padding: 0;
+  list-style: none;
+}
+.mt-cols > li {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  text-align: center;
+}
+.mt-col {
+  display: grid;
+  margin-bottom: 8px;
+}
+.mt-col-up,
+.mt-col-down {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-6);
+  min-width: 0;
+}
+.mt-col-up {
+  justify-content: flex-end;
+  border-bottom: 1px solid var(--chart-grid-strong);
+}
+.mt-col i {
+  width: 36px;
+  max-width: 70%;
+  border-radius: var(--r-s) var(--r-s) 0 0;
+  background: var(--mt-pos);
+}
+.mt-col-down i {
+  border-radius: 0 0 var(--r-s) var(--r-s);
+  background: var(--mt-neg);
+}
+.mt-col-v {
+  font-family: var(--num-face);
+  font-size: var(--fs-12);
+  line-height: 16px;
+  white-space: nowrap;
+}
+.mt-short {
+  display: none;
+}
+.mt-cols b {
+  font-family: var(--num-face);
+  font-size: var(--fs-12);
+  font-weight: 400;
+}
+.mt-cols small {
+  font-size: var(--fs-12);
+  color: var(--text-muted);
+}
+.mt-split,
+.mt-refused,
+.mt-legend {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mt-split li,
+.mt-refused li {
+  display: grid;
+  grid-template-columns: minmax(0, 164px) minmax(0, 1fr) auto;
+  gap: var(--sp-6) var(--sp-16);
+  align-items: center;
+  padding: 9px 0;
+  font-size: var(--fs-13);
+}
+.mt-split li + li,
+.mt-refused li + li {
+  border-top: 1px solid var(--border);
+}
+.mt-split-name small,
+.mt-refused small {
+  display: block;
+  font-size: var(--fs-12);
+  color: var(--text-muted);
+}
+.mt-split-net,
+.mt-refused b {
+  min-width: 48px;
+  font-family: var(--num-face);
+  font-size: var(--fs-12);
+  font-weight: var(--fw-strong);
+  text-align: right;
+}
+.mt-split-net {
+  min-width: 84px;
+}
+.mt-refused {
+  margin: 20px 0 12px;
+}
+.mt-refused .pa-track > span {
+  background: color-mix(in srgb, var(--text-muted) 62%, var(--track));
+}
+.lt-sums.mt-facts {
+  margin: 0 0 16px;
+}
+.mt-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-4) var(--sp-20);
+  font-size: var(--fs-12);
+  color: var(--text-muted);
+}
+.mt-legend i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: var(--r-bar);
+}
+.mt-side-head {
+  margin: 20px 0 8px;
+  font-size: var(--fs-12);
+  color: var(--text-muted);
+}
+.mt-side-head b {
+  margin-right: 8px;
+  font-size: var(--fs-13);
+  font-weight: var(--fw-strong);
+  color: var(--text);
+}
+.mt-stack {
+  display: flex;
+  gap: var(--sp-2);
+  height: 8px;
+  border-radius: var(--r-pill);
+  overflow: hidden;
+}
+.mt-stack i {
+  flex: 1 1 0;
+  min-width: 3px;
+}
+.is-worthless {
+  background: var(--mt-pos);
+}
+.is-stopped {
+  background: var(--mt-neg);
+}
+.is-settled {
+  background: var(--mt-settled);
+}
+.is-other {
+  background: var(--chart-neutral);
+}
+.lt-sums.mt-side-sums {
+  margin: 4px 0 0;
+}
+.mt-side-sums > div:first-child {
+  border-top: 0;
+}
+.mt-side:last-of-type {
+  margin-bottom: 16px;
+}
+@container pfcard (max-width: 760px) {
+  .mt-net {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mt-net > div:first-child {
+    padding-right: 0;
+  }
+  .mt-sums > div:first-child {
+    border-top: 1px solid var(--border);
+  }
+}
+@container pfcard (max-width: 440px) {
+  .mt-figs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .mt-arms,
+  .mt-arms tbody {
+    display: block;
+  }
+  .mt-arms thead {
+    display: none;
+  }
+  .mt-arms tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--sp-4) var(--sp-12);
+    padding: 11px 0;
+    border-top: 1px solid var(--border);
+  }
+  .mt-arms tbody th,
+  .mt-arms tbody td {
+    padding: 0;
+    border: 0;
+  }
+  .mt-arm-net {
+    grid-area: 1 / 2;
+  }
+  .mt-arms .mt-arm-why {
+    grid-area: 2 / 2;
+    text-align: right;
+  }
+  .mt-arm-bar {
+    grid-area: 3 / 1 / auto / -1;
+    width: auto;
+    margin-top: 4px;
+  }
+  .mt-split li,
+  .mt-refused li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .mt-split .mt-zero,
+  .mt-refused .pa-track {
+    grid-area: 2 / 1 / auto / -1;
+  }
+  .mt-col-v {
+    font-size: var(--fs-11);
+  }
+  .mt-full {
+    display: none;
+  }
+  .mt-short {
+    display: inline;
+  }
+  .mt-cols small {
+    font-size: var(--fs-11);
+  }
+}
+/* Many columns run out of room for a figure in cents before the card is narrow. */
+@container pfcard (max-width: 640px) {
+  .mt-cols.is-many .mt-full {
+    display: none;
+  }
+  .mt-cols.is-many .mt-short {
+    display: inline;
+  }
+}
+@media (max-width: 600px) {
+  .mt-head .card-warns {
+    justify-content: flex-start;
+    margin-left: 0;
+  }
+}
+@media (max-width: 1000px) {
+  .mt-head .mode-btn,
+  .mt-pick .mode-btn {
+    min-height: 40px;
+    padding-inline: 12px;
+  }
+  .mt-day button {
+    width: 44px;
+    height: 44px;
+  }
+  .mt-day select,
+  .pf-plain .mt-pickers .review-session-select {
+    height: 44px;
+  }
+}
+@media (max-width: 600px) {
+  .mt-head .mt-pick {
+    flex-wrap: nowrap;
+    width: 100%;
+  }
+  .mt-head .mt-pick .mode-btn {
+    flex: 1 1 auto;
+    padding-inline: 4px;
+  }
+}
+
+/* MEIC > history: the closed trades. The table gives up columns as its card narrows, the net never among
+   them, and an opened row holds what it gave up. */
+.ct-dot {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: var(--r-bar);
+}
+.ct-dot.is-worthless {
+  background: var(--mt-pos, var(--pos));
+}
+.ct-dot.is-stopped {
+  background: var(--mt-neg, var(--neg));
+}
+.ct-dot.is-settled {
+  background: var(--mt-settled, var(--accent-text));
+}
+.ct-dot.is-other {
+  background: var(--text-muted);
+}
+.lt-sums.ct-made {
+  margin-top: 20px;
+}
+.ct-made > div:first-child {
+  border-top: 1px solid var(--border);
+}
+.ct-ends {
+  width: 100%;
+  margin-top: 16px;
+  border-collapse: collapse;
+  font-size: var(--fs-12);
+}
+.ct-ends th,
+.ct-ends td {
+  padding: 0 0 0 12px;
+  border-top: 1px solid var(--border);
+  text-align: right;
+  font-weight: 400;
+}
+.ct-ends thead th {
+  padding-bottom: 8px;
+  border-top: 0;
+  color: var(--text-muted);
+}
+.ct-ends tr > :first-child {
+  width: 42%;
+  padding-left: 0;
+  text-align: left;
+}
+.ct-ends tr > :nth-child(3) {
+  width: 30%;
+}
+.ct-ends td {
+  font-family: var(--num-face);
+  white-space: nowrap;
+}
+.ct-ends tbody button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-13);
+  text-align: left;
+  cursor: pointer;
+}
+.ct-ends tbody button:hover {
+  color: var(--accent-text);
+}
+.ct-ends .is-picked button {
+  color: var(--accent-text);
+  font-weight: var(--fw-strong);
+}
+.lt-sums.ct-refs {
+  margin: 0;
+}
+.ct-refs dd,
+.ct-sums dd {
+  font-size: var(--fs-12);
+  white-space: nowrap;
+}
+.ct-refs .link-button,
+.ct-more {
+  font-size: var(--fs-12);
+  text-align: left;
+  text-decoration: none;
+}
+.ct-refs .link-button:hover,
+.ct-more:hover {
+  text-decoration: underline;
+}
+.ct-list {
+  scroll-margin-top: 12px;
+}
+.ct-card {
+  /* the card's own side padding, which the rows run across */
+  --ct-pad: 0.95rem;
+  container: ctcard / inline-size;
+}
+.mt-layout .ct-card {
+  --ct-pad: 20px;
+}
+@media (max-width: 600px) {
+  .mt-layout .ct-card {
+    --ct-pad: 16px;
+  }
+}
+.ct-card .history-controls {
+  margin: 12px 0 8px;
+}
+.ct-card .history-controls > .mode-toggle {
+  margin-left: 0;
+}
+.mt-head .dp-button {
+  color: var(--text);
+  font-size: var(--fs-12);
+}
+.mt-head .dp-button > [aria-hidden] {
+  display: none;
+}
+.ct-card .cols-menu {
+  order: 1;
+  margin-left: auto;
+}
+.ct-card .cols-panel {
+  right: 0;
+  left: auto;
+}
+.ct-card .date-range {
+  order: 2;
+}
+.ct-search {
+  width: 160px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-m);
+  background: var(--surface-sunken);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-12);
+}
+.ct-search::placeholder {
+  color: var(--text-muted);
+}
+.ct-card .history-scroll > .data-table > thead > tr > th {
+  padding: 6px 6px 8px;
+  background: none;
+  font-size: var(--fs-12);
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.ct-card .history-scroll > .data-table > thead > tr > th[aria-sort] {
+  color: var(--text);
+}
+.ct-card .history-scroll > .data-table > tbody > tr > td {
+  padding: 8px 6px;
+  font-size: var(--fs-12);
+}
+.ct-card .history-scroll > .data-table > * > tr:not(.trade-detail) > :first-child {
+  padding-left: var(--ct-pad);
+}
+.ct-card .history-scroll > .data-table > * > tr:not(.trade-detail) > :last-child {
+  padding-right: var(--ct-pad);
+}
+.ct-card .history-scroll > .data-table > tbody > tr > td:only-child {
+  font-family: var(--text-face);
+}
+.ct-card td.ct-date,
+.ct-card td.ct-arm,
+.ct-card td.ct-ended,
+.ct-card td.ct-cost,
+.ct-card td.ct-slip,
+.ct-card .ct-quiet {
+  color: var(--text-muted);
+}
+.ct-card td.ct-arm > span {
+  display: block;
+  max-width: 14ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ct-card td.ct-condor small {
+  margin-left: 4px;
+  font-family: var(--text-face);
+  font-size: var(--fs-12);
+  color: var(--text-muted);
+}
+.ct-card td.ct-ended {
+  font-family: var(--text-face);
+}
+.ct-card td.ct-net {
+  font-weight: var(--fw-strong);
+}
+.ct-arm-in {
+  display: none;
+}
+.ct-card .history-scroll {
+  max-width: none;
+  margin-inline: calc(-1 * var(--ct-pad));
+}
+.ct-card .history-scroll > .data-table > tbody > tr.trade-detail > td {
+  padding: 0;
+  background: var(--surface-raised);
+}
+.ct-card .history-scroll > .data-table > tbody > tr.row-open-on {
+  background: var(--surface-raised);
+}
+.ct-card .history-scroll > .data-table > tbody > tr.row-open-on > td {
+  background: none;
+}
+.ct-drill {
+  padding: 16px var(--ct-pad) 20px;
+}
+.ct-parts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-24);
+}
+.ct-part {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-family: var(--text-face);
+}
+.ct-part > h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-8);
+  margin: 0 0 12px;
+  font-size: var(--fs-13);
+  font-weight: var(--fw-strong);
+}
+.lt-sums.ct-sums {
+  margin: auto 0 0;
+}
+.ct-sums .is-narrow {
+  display: none;
+}
+.ct-none {
+  margin: 0 0 12px;
+  font-size: var(--fs-12);
+}
+.ct-more {
+  align-self: flex-start;
+  margin-top: 12px;
+}
+.ct-path {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-bottom: 12px;
+}
+.ct-path line {
+  stroke: var(--chart-grid-strong);
+}
+.ct-path polyline {
+  fill: none;
+  stroke: var(--accent-text);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+.ct-path text {
+  fill: var(--text-muted);
+  font-family: var(--num-face);
+  font-size: var(--fs-11);
+}
+.ct-path .is-best {
+  fill: var(--pos);
+}
+.ct-path .is-worst {
+  fill: var(--neg);
+}
+.ct-factors,
+.ct-got {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-12);
+}
+.ct-factors li {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) 76px;
+  gap: var(--sp-12);
+  align-items: center;
+  padding: 7px 0;
+}
+.ct-factors .mt-zero {
+  background-color: var(--track);
+}
+.ct-factors .mt-zero > i {
+  background: color-mix(in srgb, var(--accent-text) 68%, var(--surface));
+}
+.ct-factors b,
+.ct-got b {
+  font-family: var(--num-face);
+  font-weight: 400;
+  text-align: right;
+  white-space: nowrap;
+}
+.ct-got li {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr) auto;
+  gap: var(--sp-12);
+  padding: 7px 0;
+}
+.ct-got li + li {
+  border-top: 1px solid var(--border);
+}
+.ct-got li > :first-child {
+  font-family: var(--num-face);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.ct-got .is-filled > :nth-child(2) {
+  color: var(--pos);
+}
+@container ctcard (max-width: 1040px) {
+  .ct-card .ct-slip,
+  .ct-card .ct-extra {
+    display: none;
+  }
+}
+/* Too narrow for a column each: a trade takes two lines, its arm and ending under its strikes. */
+@container ctcard (max-width: 940px) {
+  .ct-card .ct-arm,
+  .ct-card th.ct-ended {
+    display: none;
+  }
+  .ct-card .ct-arm-in {
+    display: inline;
+  }
+  .ct-card .history-scroll > .data-table > * > tr:has(> .ct-net) {
+    display: grid;
+    grid-template-columns: calc(58px + var(--ct-pad)) minmax(0, 1fr) repeat(3, 84px) 56px 76px 98px;
+    align-items: baseline;
+    border-bottom: 1px solid var(--border);
+  }
+  .ct-card .history-scroll > .data-table,
+  .ct-card .history-scroll > .data-table > thead,
+  .ct-card .history-scroll > .data-table > tbody,
+  .ct-card .trade-detail,
+  .ct-card .trade-detail > td {
+    display: block;
+  }
+  .ct-card .history-scroll > .data-table > thead > tr > th,
+  .ct-card .history-scroll > .data-table > tbody > tr > td {
+    border-bottom: 0;
+  }
+  .ct-card .history-scroll > .data-table > thead > tr > th {
+    grid-row: 1;
+  }
+  .ct-card .history-scroll > .data-table > tbody > tr:has(> .ct-net) > td {
+    grid-row: 1;
+    padding-bottom: 2px;
+  }
+  .ct-card .history-scroll > .data-table > tbody > tr:has(> .ct-net) > td.ct-ended {
+    grid-area: 2 / 2 / auto / -1;
+    padding-top: 0;
+    padding-bottom: 8px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ct-card .history-scroll > .data-table > tbody > tr:has(> .ct-net) > td.ct-date {
+    grid-row: 1 / span 2;
+  }
+  .ct-card .ct-day {
+    display: block;
+  }
+  /* Each column has its own track, so one a viewer hides or moves leaves the rest in line. */
+  .ct-card .ct-date {
+    grid-column: 1;
+  }
+  .ct-card .ct-condor {
+    grid-column: 2;
+  }
+  .ct-card .ct-entry {
+    grid-column: 3;
+  }
+  .ct-card .ct-exit {
+    grid-column: 4;
+  }
+  .ct-card .ct-gross {
+    grid-column: 5;
+  }
+  .ct-card .ct-fees {
+    grid-column: -4;
+  }
+  .ct-card .ct-settle {
+    grid-column: -3;
+  }
+  .ct-card .ct-net {
+    grid-column: -2;
+  }
+  /* With the ending hidden, the arm takes its line. */
+  .ct-card .history-scroll > .data-table > tbody > tr:has(> .ct-net):not(:has(> .ct-ended)) > td.ct-arm {
+    display: block;
+    grid-area: 2 / 2 / auto / -1;
+    padding-top: 0;
+    padding-bottom: 8px;
+  }
+  .ct-card .history-scroll > .data-table > * > tr:has(> .ct-net) > .ct-date {
+    padding-left: var(--ct-pad);
+  }
+  .ct-card .history-scroll > .data-table > * > tr:has(> .ct-net) > .ct-condor {
+    padding-left: 6px;
+  }
+  .ct-parts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ct-part:last-child {
+    grid-column: 1 / -1;
+  }
+}
+@container ctcard (max-width: 740px) {
+  .ct-card .ct-gross {
+    display: none;
+  }
+  .ct-card .history-scroll > .data-table > * > tr:has(> .ct-net) {
+    grid-template-columns: calc(58px + var(--ct-pad)) minmax(0, 1fr) repeat(2, 84px) 56px 76px 98px;
+  }
+}
+@container ctcard (max-width: 580px) {
+  .ct-card .history-scroll > .data-table > thead,
+  .ct-card .ct-cash,
+  .ct-card .ct-cost,
+  .ct-card td.ct-condor small {
+    display: none;
+  }
+  .ct-card .history-scroll > .data-table > * > tr:has(> .ct-net) {
+    grid-template-columns: calc(46px + var(--ct-pad)) minmax(0, 1fr) auto;
+  }
+  .ct-parts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--sp-24);
+  }
+  .ct-sums .is-narrow {
+    display: flex;
+  }
+  .ct-card .history-controls > .mode-toggle,
+  .ct-card .ct-search {
+    flex: 1 1 100%;
+  }
+  .ct-card .history-controls > .mode-toggle > .mode-btn {
+    flex: 1;
+  }
+  .ct-card .ct-search {
+    font-size: var(--fs-16);
+  }
+}
+@container pfcard (max-width: 440px) {
+  .ct-refs > div {
+    align-items: center;
+  }
+  .ct-ends thead {
+    display: none;
+  }
+  .ct-ends,
+  .ct-ends tbody {
+    display: block;
+  }
+  .ct-ends tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    padding-bottom: 12px;
+    border-top: 1px solid var(--border);
+  }
+  .ct-ends tbody th,
+  .ct-ends tbody td {
+    border-top: 0;
+  }
+  .ct-ends tr > :first-child {
+    width: auto;
+  }
+  .ct-ends tr > :nth-child(3) {
+    grid-area: 2 / 1 / auto / -1;
+    width: auto;
+    padding: 0;
+  }
+}
+@media (max-width: 1000px) {
+  .mt-head .dp-button,
+  .ct-card .cols-menu > .mode-btn,
+  .ct-card .ct-ending,
+  .ct-card .ct-search {
+    min-height: 44px;
+  }
+  .mt-head .mode-btn.dp-button {
+    padding-inline: 12px 28px;
+  }
+  .ct-refs > div {
+    align-items: center;
+  }
+  .ct-refs .link-button,
+  .ct-more {
+    min-height: 32px;
+  }
+}
+
 /* help-tables (2026-11-07): a table inside a card's ? scrolls in its own box instead of widening the
    help body's grid column, which clipped every paragraph beside it; help tables sit a size smaller. */
 .help-body {
@@ -14921,57 +15745,6 @@ svg.vol-curve text {
 .regime-weak-line {
   margin: 0.5rem 0 0;
   font-size: var(--fs-13);
-}
-.ts-oneday {
-  align-self: center;
-  margin: 0;
-  font-size: var(--fs-13);
-}
-.ts-setapart {
-  margin: 0;
-  font-size: var(--fs-13);
-}
-/* MEIC's today tab: the cost line under the strip, the statistics fold, the waiting line that
-   stands in for empty cards, and the entries fold. */
-.ts-costline {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-4) var(--sp-16);
-  margin: 0.6rem 0 0;
-  font-size: var(--fs-13);
-  font-weight: 400;
-}
-.ts-stats {
-  border-top: 1px solid var(--border);
-  margin-top: 0.6rem;
-  padding-top: 0.5rem;
-  font-size: var(--fs-13);
-}
-.ts-stats > summary {
-  cursor: pointer;
-}
-.ts-stats > p {
-  margin: 0.4rem 0 0;
-}
-.ts-waiting {
-  margin: 0;
-  padding: 0.75rem 1rem;
-  border: 1px dashed var(--border);
-  border-radius: var(--r-l);
-  font-size: var(--fs-13);
-}
-.ts-fold {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--r-l);
-  padding: 0.75rem 1rem;
-}
-.ts-fold > summary {
-  cursor: pointer;
-  font-size: var(--fs-13);
-}
-.ts-fold[open] > summary {
-  margin-bottom: 0.75rem;
 }
 .ts-status {
   margin: 0;

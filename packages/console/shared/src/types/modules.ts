@@ -17,6 +17,35 @@ export interface Paged<T> {
 
 // ---- MEIC ----
 
+/**
+ * How a closed condor ended, one word a condor. `settled`: a side held to the bell finished in the money
+ * (the other may have stopped). `stopped`: a side was bought back at its stop. `early`: the loop closed it
+ * before the bell without a stop. `part`: one side is over and the other still held. Else it `expired`
+ * worthless.
+ */
+export type MeicEnding = "expired" | "stopped" | "settled" | "early" | "part";
+
+/** The closed trades' own totals, over every row the scope and filters match. */
+export interface MeicClosedTotals {
+  /** Entry cash as the rows show it, so the column foots; null when a row has none on record. */
+  entry: number | null;
+  exit: number | null;
+  /** Condors whose net is above zero. A row without fees has no net and is not one. */
+  wins: number;
+  /** One line an ending that happened. Its net is null (n/r) when a row in it has no fees recorded. */
+  endings: Array<{ ending: MeicEnding; trades: number; net: number | null }>;
+  best: MeicTradeRef | null;
+  worst: MeicTradeRef | null;
+}
+
+export interface MeicTradeRef {
+  icOrderId: string | null;
+  tradeDate: string;
+  entryTime: string | null;
+  arm: string | null;
+  net: number;
+}
+
 export interface MeicTradeRow {
   mode: TradingMode;
   id: number;
@@ -48,6 +77,12 @@ export interface MeicTradeRow {
   feeEstimated: boolean;
   exitReason: string | null;
   ivRankAtEntry: number | null;
+  /** The arm that made the trade; null where none was recorded. */
+  arm?: string | null;
+  /** How it ended; null while nothing of it has closed. */
+  ending?: MeicEnding | null;
+  /** The sides bought back at their stop. Empty on an old row that never split its stop by side. */
+  stoppedSides?: Array<"put" | "call">;
 }
 
 /** Totals over every row the trade query matches — never the rendered page. */
@@ -78,6 +113,8 @@ export interface MeicTradeTotals {
   netRecorded: number;
   /** Premium collected — the sum of entry cash over these rows, the denominator of fee drag. */
   credit: number;
+  /** The history view's own figures; absent on the positions view. */
+  closed?: MeicClosedTotals;
   /** The same totals, one row per arm, recorded net descending. */
   byArm: Array<{
     arm: string;
@@ -1656,8 +1693,29 @@ export interface MeicSummarySlice {
   /** Leg outcomes per wing: credit SOLD (per-side net is not a ledger fact), leg state counts, and
    *  `stopCost`, the DEBIT paid to close the stopped sides in whole-position dollars (the exit price
    *  × multiplier × quantity; not the stop's net). `other` holds states a newer ledger may add. */
-  legs: Array<{ side: "put" | "call"; credit: number; expired: number; stopped: number; settled: number; other: number; stopCost: number }>;
-  /** The leg-pair identity the module's margin read is built on: clean = both expired, double-stop
+  legs: Array<{
+    side: "put" | "call";
+    credit: number;
+    /** Expired worthless: held to the bell and out of the money. */
+    expired: number;
+    stopped: number;
+    /** Held to the bell and settled in the money, whatever status the ledger gave the leg. */
+    settled: number;
+    /** Closed before the bell without a stop (a half-stopped condor's held side is not counted), or a state a newer ledger added. */
+    other: number;
+    stopCost: number;
+    /** What settling in the money cost, and that plus `stopCost`, whole-position dollars. Optional for an
+     *  older server. */
+    settleCost?: number;
+    paidBack?: number;
+  }>;
+  /** How the premium became the gross, per closed condor and added up: `premium` − `stops` − `settled` −
+   *  `early` = `hero.gross`, to the cent. `settled` is the settle value of sides held to the bell; a
+   *  force-closed condor's recorded settle value was never paid, so it is left out, and what closing
+   *  early cost (with any old row whose exits were never split by side) is `early`, over `earlyTrades`.
+   *  Optional for an older server. */
+  exits?: { premium: number; stops: number; settled: number; early: number; earlyTrades: number };
+  /** Both sides together, with legs settled in the money told apart from worthless ones: clean = both expired worthless, double-stop
    *  = both stopped, fee bar = avg fee over avg credit sold. Nulls when no legs are recorded. */
   pairs: { trades: number; clean: number; cleanPct: number | null; doubleStopPct: number | null; breakevenBarPct: number | null };
   /** Entry-hour bands (ET), the deep-analytics bucket verbatim, over the window. `net` is the
@@ -1702,22 +1760,4 @@ export interface MeicSummarySlice {
   delta: MeicSummaryBreakdown[];
   wing: MeicSummaryBreakdown[];
   weekday: MeicSummaryBreakdown[];
-  /** The window's entries, newest first, one settled page of 40 (`?page=` names the page;
-   *  `page` is the reader's clamp onto 1..pages). The window at a glance; the session and history
-   *  tables keep the full log. `provisional` marks an unsettled row (a mark, not a print) — none
-   *  are listed, and `total` counts the same settled rows the money figures count. */
-  entries: {
-    rows: Array<{
-      time: string | null;
-      arm: string;
-      symbol: string;
-      credit: number;
-      structure: string;
-      net: number | null;
-      provisional: boolean;
-    }>;
-    total: number;
-    pages: number;
-    page: number;
-  };
 }

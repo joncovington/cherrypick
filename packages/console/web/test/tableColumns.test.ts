@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultLayout, resolveColumns, type ColumnDef } from "../src/components/table/columns";
+import { adoptLayout, defaultLayout, resolveColumns, type ColumnDef } from "../src/components/table/columns";
 import { presetRange } from "../src/components/table/DateRange";
 import { monthGrid, pickDay, rangeLabel } from "../src/components/table/DatePicker";
 
@@ -51,6 +51,14 @@ describe("resolveColumns", () => {
 
   it("hides any column but net", () => {
     expect(ids({ order: ["date", "sym", "arm"], hidden: ["sym", "fees", "net"] })).toEqual(["date", "arm", "entry", "gross", "net"]);
+  });
+
+  it("keeps a late column declared hidden out of a stored layout until it is turned on", () => {
+    const defs = DEFS.map((d) => (d.id === "sym" ? { ...d, hiddenAtFirst: true } : d));
+    const adopted = adoptLayout(defs, { order: ["arm", "date"], hidden: ["fees"] });
+    expect(adopted).toEqual({ order: ["arm", "date", "sym"], hidden: ["fees", "sym"] });
+    const on = adoptLayout(defs, { ...adopted, hidden: ["fees"] });
+    expect(resolveColumns(defs, on).map((c) => c.id)).toEqual(["arm", "date", "sym", "entry", "gross", "net"]);
   });
 
   it("drops an id the table no longer has, and shows a column declared since the layout was saved", () => {

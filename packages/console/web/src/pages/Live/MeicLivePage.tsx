@@ -8,7 +8,7 @@ import { Cells, headersOf, useColumns, type Column } from "../../components/colu
 import { HistoryTable } from "../../components/table/HistoryTable";
 import { ListViewContext, ViewSwitch, useViewChoice } from "../../components/ViewSwitch";
 import { Tile } from "../Flies/PerformanceTab";
-import { HISTORY_COLUMNS, feesNetWords } from "../Meic/MeicTables";
+import { feesNetWords, historyColumns } from "../Meic/MeicTables";
 import { ExecutionPanel } from "./LiveExecution";
 import { LiveBoxes, StateLine } from "./liveParts";
 import { MeicLiveGapCard, MeicLivePairs, useMeicLiveGap } from "./MeicLiveGap";
@@ -42,7 +42,7 @@ export function useLiveMeic(login: string | null = null) {
   });
 }
 
-const LIVE_HISTORY_COLUMNS = HISTORY_COLUMNS.filter((c) => c.id !== "slip");
+const LIVE_HISTORY_COLUMNS = historyColumns(false).filter((c) => c.id !== "slip");
 
 function sides(r: LiveMeicOpenRow): string {
   if (r.working) return "—";

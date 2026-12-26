@@ -782,8 +782,8 @@ MEIC's sessions tab draws the same calendar for the page's scope (`scopedSession
 pickers and the era narrow it as they narrow the periods beside it, laid over the marks the arms'
 calendars share (holidays, early closes, and the sessions any arm closed on, which the loop ran). So
 with every arm, a session only the set-apart arms closed on reads $0, and one no arm closed on reads a
-dash. A cell the loop ran opens that session on the today tab (`/meic/summary`), naming it in the header's session
-select (`onPick`). The calendar periods above it are one line, and YEAR is left out where it equals
+dash. A cell the loop ran opens that session on the today tab (`/meic/summary`), naming it in the page's session
+picker (`onPick`). The calendar periods above it are one line, and YEAR is left out where it equals
 ALL. Its breakdowns (short-call delta, wing width, symbol, weekday, entry hour) are one card for
 the same scope (`BreakdownsPanel` in `pages/Meic/MeicBreakdownsPanel.tsx`), which an arm's page draws
 too, without the symbol cut. A bucket holding under 2% of its cut's trades is too small to read beside
@@ -1233,41 +1233,83 @@ same rule.
   position at the close. Its entry readings too thin to split into thirds are one waiting line, not a
   row each.
 
-**MEIC's today tab** (`pages/Meic/SummarySlide.tsx`, #1739) reads one window: the range segments and
-day arrows, then one read-window line (mode, the arm or the arms, symbol, era, that the window is the
-latest session rather than today, what is still open, and MEIC's tested status). Under "the session"
-one card holds five tiles (closed net, what is open, net per condor with its 95% interval, condors
-won with the sessions won of the sessions with a close, evaluations filled), the cost line (gross −
-fees − settlement = net, with slippage already in the fills), links to the closed trades, the
-positions and the attempts, and a collapsed statistics line (premium capture, return on risk with its
-capital and coverage, fee drag, open risk). Each figure appears once. While any settled condor in the
-window never recorded its fees the reader returns the net null (`feesMissing` says how many), and
-every figure read over it is n/r too: net per condor, the win rate, fees, fee drag, capture and
-return on risk. By arm and the set-apart line take the same rule row by row: an arm's row or a
-group's line with such a condor reads n/r, and the card says why under its table. The cards below
-take it too: an entry-hour bar, a delta, wing or weekday bucket and an entries row holding such a
-condor read n/r, as do the sessions won and lost and the pairs' fee bar. Every MEIC reader builds a
-net through `readers/meicNet.ts` (`MEIC_NET`, NULL without fees, and the `FEES_MISSING` count beside
-it), so the performance tab's arm table, the calendar periods line, the sessions table and the
-forest's realised figure read n/r the same way. So do the day and cumulative series: the equity and
+**MEIC's history tab** (`pages/Meic/MeicClosedTrades.tsx`) is the closed trades of one session or a date
+range, in the plain look. Like today it sets `ownControls`: its head card, "Which trades are these?",
+holds the ledger, the span (Day reads the header's session, with its arrows; This week, This month and 30
+days end today; pick dates takes any two days, `?from=&to=`), the pickers and the integrity chip.
+
+"What did they add up to?" is two cards on the head card's scope alone, whatever the table below is
+narrowed to (`totals.closed`, `summariseClosed`, sent for the history view only). **What they made** runs
+from the entry column's sum to the net, each line the sum of that column; where some rows never split
+settlement out of their fees, the two are one line, so it still adds up. A half-stopped condor counts its
+stopped side alone, as its gross does. **How they ended** counts each
+ending with its net. An ending is one rule (`endingSql`), which the row's words, the counts and the
+`?ending=` filter share, and it agrees with the row's `exitKind`: a side held to the close that finished
+in the money is `settled`, whatever the other side did; else a stop is `stopped`; a close the loop forced
+before the bell is `early`; a condor with a side still held is `part`; the rest `expired`. Pressing an
+ending narrows the table to it. The largest win and loss clear the table's filters, sort it by net and
+open there.
+
+The table (`ClosedTradesTable`, state in `useClosedTable`) names each condor's arm, since several arms
+often hold the same strikes. Costs are signed, so entry through settlement add up to the net as read;
+slippage is a measure beside them, already in the fills. Price, quantity and IV rank start in the columns
+menu (`hiddenAtFirst`). With a filter on, the footer says what the rows left add up to. As the card
+narrows it drops slippage, then gives a trade two lines with its arm and ending under its strikes, then
+keeps the time, the condor and the net; the net is never cut. An opened row (`MeicTradeDetail.tsx`) shows
+how far the trade went, where its money came from (the attribution's parts to the gross, then the row's
+own costs to its net) and how it got in, each saying so where nothing was recorded, with the full
+attribution and the full record one press away. `?trade=<id>` opens one trade. An arm's page draws the
+same table with a date range of its own and no cards.
+
+**MEIC's today tab** (`pages/Meic/SummarySlide.tsx`, #1739) reads one window, in the plain look. Its
+slide sets `ownControls`, so the frame's header keeps only the title, the ledger's badge and the loop
+pill, and the head card, "Which session is this?", holds the rest: the ledger, the range, the session
+(the arrows step it, the date between them picks one), the symbol, arm and era pickers every other MEIC
+tab has in its header, and chips for a latest session that is not today, MEIC's tested status and the
+measurement-integrity strip. It stands in every state, an error and an empty window included.
+
+"How did it go?" is one card. On the left: the closed net with the condors won and, over several
+sessions, the sessions up; net per condor on a line with its 95% interval; what is open, return on risk,
+premium kept and fee drag. On the right a column that adds up to the cent: premium sold,
+less stopped legs bought back and legs settled in the money, is the gross; less fees and settlement fees,
+it is the net. The reader derives the first part (`exits`, `summariseExits`): a side held to the bell
+costs its recorded settle value; a stopped side costs its stop, never also its settle value; and a
+force-closed condor's settle value was never paid, so what closing it early cost is a line of its own,
+**closed early**, shown only when there is one. A half-stopped condor counts its stopped side alone, as the
+ledger's gross does, until the held side ends. An old row whose exits were never split by side is on that
+line too. Slippage is a chip: it is already in the fills.
+
+While any settled condor in the window never recorded its fees the reader returns the net null
+(`feesMissing` says how many), and every figure read over it is n/r too: net per condor, the win rate,
+fees, fee drag, premium kept and return on risk. By arm takes the same rule row by row, as do an
+entry hour, a delta, wing or weekday bucket, the sessions won and lost and the pairs' fee bar. Every MEIC
+reader builds a net through `readers/meicNet.ts` (`MEIC_NET`, NULL without fees, and the `FEES_MISSING`
+count beside it), so the performance tab's arm table, the calendar periods line, the sessions table and
+the forest's realised figure read n/r the same way. So do the day and cumulative series: the equity and
 drawdown curve stops before the first day holding such a condor (`seriesFees` says which day and how
-many), and the risk ratios and the max drawdown tile read n/r; a period holding one has no bar and
-no win rate, expectancy or averages, and the cumulative line stops before it; each study-arm line
-stops at its own first such day; and the deep calendar's day and its week read n/r. Each card says
-where its series stops and why. While the window
-reaches today (all time does) and something is held, `partial_entry` included as the loop counts it, the reader marks it as Live marks MEIC's book (`meicOpenMark`:
-entry credit plus the close at the stream cache's mids, less fees to date), outside its memo so the
-mark moves with the quotes: the open tile shows the mark and its time, and the third tile becomes the
-marked net (closed plus open, before closing costs) in place of net per condor. A held condor it
-cannot mark (a side already closed or not yet filled, a leg without a fresh quote, a past session's row, no
-fees) makes
-both n/r, and the tile says how many. Held in a past window, it is counted with its open risk and not
-marked. The set-apart line follows. A window with nothing closed or held says "no closes" in its label and folds the trade cards
-into one line, "waiting on a close" while the window reaches today and "nothing closed" for one that is
-over; evaluations keeps its card, and by arm keeps its card when the set-apart arms traded. Under "the
-trades": leg outcomes and evaluations, by arm and by entry time (net per condor above the line,
-entries in gray below with their counts), and with a week or longer the wing, delta and weekday
-cards. The entries table sits behind a fold that names its count, open on a link to a later page.
+many), and the risk ratios and the max drawdown tile read n/r; a period holding one has no bar and no
+win rate, expectancy or averages, and the cumulative line stops before it; each study-arm line stops at
+its own first such day; and the deep calendar's day and its week read n/r. Each card says where its
+series stops and why.
+
+While the window reaches today (all time does) and something is held, `partial_entry` included as the loop
+counts it, the reader marks it as Live marks MEIC's book (`meicOpenMark`: entry credit plus the close at
+the stream cache's mids, less fees to date), outside its memo so the mark moves with the quotes: the card
+adds the mark and the marked net (closed plus open, before closing costs), and a chip gives the mark's
+time. A held condor it cannot mark (a side already closed or not yet filled, a leg without a fresh quote,
+a past session's row, no fees) makes both n/r, and a chip says how many. Held in a past window, it is
+counted with its open risk and not marked.
+
+"Which arms and hours made it?" puts by arm beside by entry time. By arm lists every arm even when one is
+picked, on bars that share one scale around zero, the set-apart groups last with a chip in place of a bar
+(its hover card gives the group's net and trades). Past eight rows it shows the ones that moved the net
+most, whichever way, and control, with the rest a press away. By entry time draws each hour over or under
+one zero line, per condor or in total. A week or longer adds "Which condors paid?": wing width, short-call
+delta and weekday. "How did the legs end, and why were the rest refused?" gives each side's endings as one
+bar, with the premium it sold and what it paid back, beside the refusals ranked by count. A leg the ledger
+calls expired counts as settled in the money when it was held to the bell with a settle value; the pair
+figures (both sides worthless, both stopped, the fee bar) are in that card's help. A window with nothing
+closed or held keeps only the refusals, and by arm when the set-apart arms traded.
 
 **A summary follows its page header.** MEIC's slide always took the page's scope and session; the
 generic `/api/summary/:module` summaries take it the same way, so the header's arm /
@@ -1371,7 +1413,7 @@ dated today; past `live.disarm_time` is said), the halt flag, the orphan / hold 
 beside `meic_trades.db` (read as `core.execution` reads them: an unreadable hold file is held), open
 ICs (`live_loop.overdue_settlement`'s status list; `pending` is a working order with no entry cash; a
 side with a recorded close cost is closed) and resolved history (`stopped`/`expired`/`force_closed`)
-through `meicTradeCash` and the MEIC page's own history columns, less slippage (a live fill is the
+through `meicTradeCash` and the MEIC history table's columns, less slippage (a live fill is the
 broker's). Cancelled rows are in neither table. No curve or feed: the live loop writes no marks and
 no `loop_log`, so there is no loop pill either. Pinned by `server/test/meic-live-reader.test.ts`.
 **Live vs paper** (`pages/Live/MeicLiveGap.tsx` over `GET /api/live/meic/gap` →
@@ -2020,8 +2062,8 @@ the bridge passes `--module`, never the file). Bridged, never mirrored.
   counted and never drawn as zero. Fees and settlement are signed cash; an unrecorded settlement
   reads "n/r", never 0; slippage is inside gross and shown only as a measure. A ladder that does not
   add up to the net in whole cents says so instead of drawing.
-- A MEIC History row opens a trade card (`components/attribution/TradeAttribution.tsx`) and so does
-  a MEIC trade in the Compare calendar drill: factor lines from entry to exit, no-quote stretches
+- A MEIC History row's "Full attribution" opens a trade card (`components/attribution/TradeAttribution.tsx`),
+  and so does a MEIC trade in the Compare calendar drill: factor lines from entry to exit, no-quote stretches
   shaded, the stop marked, a quarter-hour table, and "all N steps". Other modules say "not read for
   this module". Automations'
   multi-day trades are not read yet.

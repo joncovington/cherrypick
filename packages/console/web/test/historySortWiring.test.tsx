@@ -27,7 +27,7 @@ vi.mock("../src/lib/api", async (orig) => ({
   useFliesTradeLog: () => ({ data: { ...empty, totals: undefined }, isLoading: false, isError: false, isPlaceholderData: false }),
 }));
 
-const { MeicHistoryTable, MeicPositionsTable, MEIC_TRADE_SORTS } = await import("../src/pages/Meic/MeicTables");
+const { MeicHistoryTable, MeicPositionsTable, MEIC_TRADE_SORTS, historyColumns } = await import("../src/pages/Meic/MeicTables");
 const { EarningsHistory, HISTORY_SORTS } = await import("../src/pages/Earnings/EarningsHistory");
 const { HistoryTab } = await import("../src/pages/Flies/HistoryTab");
 
@@ -45,24 +45,10 @@ const scope = { day: null, symbol: null, profile: null, era: null };
 describe("server-sorted history headers", () => {
   it("MEIC history offers every column its reader sorts, and nothing else", () => {
     const sortable = buttons(render(<MeicHistoryTable mode="paper" scope={scope} reasons={[]} />));
-    expect(sortable).toEqual([
-      "date",
-      "time",
-      "sym",
-      "put",
-      "call",
-      "wing",
-      "qty",
-      "price",
-      "entry",
-      "exit",
-      "gross",
-      "fees",
-      "settle",
-      "slip",
-      "net",
-    ]);
-    expect(sortable.every((h) => (MEIC_TRADE_SORTS as readonly string[]).includes(h!))).toBe(true);
+    // How it ended, and the three columns the menu keeps off at first, are not among them.
+    expect(sortable).toEqual(["Entered ▾", "Arm", "Condor", "Entry", "Exit", "Gross", "Fees", "Settlement", "Slippage", "Net"]);
+    const plain = historyColumns(true).filter((c) => !(MEIC_TRADE_SORTS as readonly string[]).includes(c.id));
+    expect(plain.map((c) => c.id)).toEqual(["ended", "ivr"]);
   });
 
   it("MEIC positions sort through the same reader; IVR and status stay plain", () => {

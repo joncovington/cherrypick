@@ -25,8 +25,9 @@ import { MeicForestCard } from "../../pages/Meic/MeicForestCard";
 import { MeicArmCards } from "../../pages/Meic/MeicArmCards";
 import { MeicPerformanceTab } from "../../pages/Meic/MeicPerformanceTab";
 import { stepDay } from "../../lib/stepDay";
-import { MeicSummary } from "../../pages/Meic/SummarySlide";
-import { MeicHistoryTable, MeicPositionsTable, type MeicScope } from "../../pages/Meic/MeicTables";
+import { MeicSummary, type MeicHeadProps } from "../../pages/Meic/SummarySlide";
+import { MeicClosedTrades } from "../../pages/Meic/MeicClosedTrades";
+import { MeicPositionsTable, type MeicScope } from "../../pages/Meic/MeicTables";
 import { PerformanceSlide } from "../../components/performance/PerformanceSlide";
 import { RegimeCutsTab } from "../../components/RegimeCutsTab";
 import { MeicTradeReportTab } from "../../pages/Meic/MeicTradeReport";
@@ -233,37 +234,71 @@ export function MeicLightbox({ slide }: { slide: string }) {
     net: (s) => s.netPnl,
   });
 
+  const choices = sessionChoices(
+    day,
+    (data?.summaries ?? []).map((sm) => sm.summaryDate),
+  );
+  // The today tab's head card and the header of every other tab hold the same pickers.
+  const pickers = (
+    <>
+      <ScopeSelect
+        label="symbol"
+        value={symbol}
+        options={scope.data?.symbols}
+        onChange={setSymbol}
+        allLabel={mode === "live" ? null : "all symbols"}
+      />
+      <ArmSelect
+        module="meic"
+        label="arm"
+        value={armPage ?? profile}
+        options={scope.data?.arms}
+        allLabel={mode === "live" ? null : "all arms"}
+        // On an arm's page the picker moves between arms' pages; elsewhere it narrows the tab.
+        onChange={(v) => (armPage !== null ? navigate(v === null ? "/meic/arms" : meicArmHref(v)) : setProfile(v))}
+      />
+      {mode === "live" && <LiveScopeCounts scope={scope.data} arm={profile} symbol={symbol} />}
+      <EraSelect value={era} eras={scope.data?.eras} currentEra={scope.data?.currentEra} onChange={setEra} />
+      {l?.ivRank != null && <span className="chip">IV rank {fmtIvr(l.ivRank)}</span>}
+      {l?.underlyingPrice != null && <span className="chip">{l.underlyingPrice.toFixed(2)}</span>}
+    </>
+  );
+  const integrity = <ModuleIntegrityStrip integrity={data?.integrity} collapseKey="meic-integrity" updatedAt={dataUpdatedAt} />;
+  const integrityAttention = (data?.integrity?.measurementBreaks.length ?? 0) > 0 || (data?.integrity?.schemaDrift.length ?? 0) > 0;
+
+  const head: MeicHeadProps = {
+    mode,
+    onMode: setMode,
+    day,
+    onDay: setDay,
+    sessions: choices,
+    session: data?.session ?? null,
+    pickers,
+    integrity,
+    integrityAttention,
+    onDayStep: (delta) => {
+      // The walk lives in lib/stepDay.ts as a pure function — the summaries list cannot hold
+      // the current day between the first entry and the roll-up, and the session sits one
+      // past its newest end. A null return means "latest session", a value the header's
+      // select actually offers.
+      // The days the select offers, so a day opened from the sessions calendar keeps its place.
+      if (choices.length === 0) return;
+      const current = day ?? data?.session ?? null;
+      if (current === null) return;
+      const next = stepDay(choices, current, data?.session ?? null, delta);
+      if (next !== current) setDay(next);
+    },
+  };
+
   const slides: Array<SlideDef & { id: MeicSlideId }> = [
     {
       // Trade summary — the one-read slide (readers/meic.ts, "The summary slide's one read").
-      // Scope, mode and session come from the page's own state; the day arrows step the header's
-      // session select, so every page still names one day.
+      // Scope, mode and session are the page's own state, set here from the slide's head card and on
+      // every other tab from the header, so every tab still names one day.
       id: "summary",
       label: MEIC_LABEL.summary,
-      render: () => (
-        <MeicSummary
-          mode={mode}
-          scope={scopeArgs}
-          day={day}
-          canStepDay={(data?.summaries.length ?? 0) > 0}
-          onDayStep={(delta) => {
-            // The walk lives in lib/stepDay.ts as a pure function — the summaries list cannot hold
-            // the current day between the first entry and the roll-up, and the session sits one
-            // past its newest end. A null return means "latest session", a value the header's
-            // select actually offers.
-            // The days the select offers, so a day opened from the sessions calendar keeps its place.
-            const days = sessionChoices(
-              day,
-              (data?.summaries ?? []).map((sm) => sm.summaryDate),
-            );
-            if (days.length === 0) return;
-            const current = day ?? data?.session ?? null;
-            if (current === null) return;
-            const next = stepDay(days, current, data?.session ?? null, delta);
-            if (next !== current) setDay(next);
-          }}
-        />
-      ),
+      ownControls: true,
+      render: () => <MeicSummary {...head} scope={scopeArgs} />,
     },
     {
       id: "arms",
@@ -379,7 +414,8 @@ export function MeicLightbox({ slide }: { slide: string }) {
     {
       id: "history",
       label: MEIC_LABEL.history,
-      render: () => <MeicHistoryTable mode={mode} scope={scopeArgs} reasons={reasons} />,
+      ownControls: true,
+      render: () => <MeicClosedTrades {...head} scope={scopeArgs} reasons={reasons} ready={eraKnown} />,
     },
     {
       id: "sessions",
@@ -449,17 +485,21 @@ export function MeicLightbox({ slide }: { slide: string }) {
     },
   ];
 
+  // The tabs whose head card holds the controls carry the mode there, so the header's chips are plain.
+  const ownControls = slides.find((s) => s.id === slide)?.ownControls === true;
+
   return (
     <ModuleFrame
       module="meic"
       slide={slide}
       slides={slides}
-      badge={<PaperLiveBadge mode={mode} />}
+      badge={ownControls && mode === "paper" ? <span className="chip">paper</span> : <PaperLiveBadge mode={mode} />}
       session={data?.session ?? null}
       loopPill={
         <LoopPill
           state={l?.state}
           ageSeconds={l?.ageSeconds}
+          plain={ownControls}
           detail={l?.lastLoopAt !== null && l !== undefined ? `last loop ${l.lastLoopAt} · ${l.action ?? ""}` : undefined}
         />
       }
@@ -474,36 +514,14 @@ export function MeicLightbox({ slide }: { slide: string }) {
               title="Governs every page with a session in it -- session, forest, attempts, positions and history -- so no two can describe different days side by side."
             >
               <option value="">latest session{day === null && data?.session != null ? ` (${data.session})` : ""}</option>
-              {sessionChoices(
-                day,
-                (data?.summaries ?? []).map((sm) => sm.summaryDate),
-              ).map((d) => (
+              {choices.map((d) => (
                 <option key={d} value={d}>
                   {d}
                 </option>
               ))}
             </select>
           )}
-          <ScopeSelect
-            label="symbol"
-            value={symbol}
-            options={scope.data?.symbols}
-            onChange={setSymbol}
-            allLabel={mode === "live" ? null : "all symbols"}
-          />
-          <ArmSelect
-            module="meic"
-            label="arm"
-            value={armPage ?? profile}
-            options={scope.data?.arms}
-            allLabel={mode === "live" ? null : "all arms"}
-            // On an arm's page the picker moves between arms' pages; elsewhere it narrows the tab.
-            onChange={(v) => (armPage !== null ? navigate(v === null ? "/meic/arms" : meicArmHref(v)) : setProfile(v))}
-          />
-          {mode === "live" && <LiveScopeCounts scope={scope.data} arm={profile} symbol={symbol} />}
-          <EraSelect value={era} eras={scope.data?.eras} currentEra={scope.data?.currentEra} onChange={setEra} />
-          {l?.ivRank != null && <span className="chip">IV rank {fmtIvr(l.ivRank)}</span>}
-          {l?.underlyingPrice != null && <span className="chip">{l.underlyingPrice.toFixed(2)}</span>}
+          {pickers}
           <ModeToggle mode={mode} onChange={setMode} />
         </>
       }
@@ -520,8 +538,8 @@ export function MeicLightbox({ slide }: { slide: string }) {
           </div>
         ) : undefined
       }
-      integrity={<ModuleIntegrityStrip integrity={data?.integrity} collapseKey="meic-integrity" updatedAt={dataUpdatedAt} />}
-      integrityAttention={(data?.integrity?.measurementBreaks.length ?? 0) > 0 || (data?.integrity?.schemaDrift.length ?? 0) > 0}
+      integrity={integrity}
+      integrityAttention={integrityAttention}
     />
   );
 }

@@ -78,7 +78,7 @@ describe("the today tab's open mark", () => {
     const { db, config } = home();
     condor(db, 1);
     condor(db, 2);
-    const s = readMeicSummary(config, "paper", ALL, "day", DAY, 1, NOON);
+    const s = readMeicSummary(config, "paper", ALL, "day", DAY, NOON);
     expect(s.hero.openTrades).toBe(2);
     // Each: +$100 credit − $55 to close − $3 fees = +$42.
     expect(s.hero.openMark).toMatchObject({ value: 84, unmarked: 0, at: new Date((AT - 20) * 1000).toISOString() });
@@ -91,7 +91,7 @@ describe("the today tab's open mark", () => {
     condor(db, 2, { status: "partial", put_stop_cost: 0.9 }); // a side already closed
     condor(db, 3, { long_call_symbol: ".SPXW261015C6720" }); // a leg the cache has no quote for
     condor(db, 4, { fees: null }); // no fees recorded
-    const s = readMeicSummary(config, "paper", ALL, "day", DAY, 1, NOON);
+    const s = readMeicSummary(config, "paper", ALL, "day", DAY, NOON);
     expect(s.hero.openMark).toMatchObject({ value: null, unmarked: 3 });
     db.close();
   });
@@ -103,7 +103,7 @@ describe("the today tab's open mark", () => {
     const c = new Database(config.paths.streamCacheDb);
     c.prepare("INSERT INTO stream_quotes VALUES ('.SPXW261015C6720', 0.02, 0.04, NULL, ?)").run(AT - 200);
     c.close();
-    const s = readMeicSummary(config, "paper", ALL, "day", DAY, 1, NOON);
+    const s = readMeicSummary(config, "paper", ALL, "day", DAY, NOON);
     expect(s.hero.openMark).toMatchObject({ value: null, unmarked: 1 });
     db.close();
   });
@@ -111,11 +111,11 @@ describe("the today tab's open mark", () => {
   it("is not marked on a window that ends before today, and a past session's row left open is unmarked", () => {
     const { db, config } = home();
     condor(db, 1, { trade_date: "2026-10-14" });
-    const past = readMeicSummary(config, "paper", ALL, "day", "2026-10-14", 1, NOON);
+    const past = readMeicSummary(config, "paper", ALL, "day", "2026-10-14", NOON);
     expect(past.hero.openTrades).toBe(1);
     expect(past.hero.openMark).toBeNull();
     condor(db, 2);
-    const week = readMeicSummary(config, "paper", ALL, "week", DAY, 1, NOON);
+    const week = readMeicSummary(config, "paper", ALL, "week", DAY, NOON);
     expect(week.hero.openMark).toMatchObject({ value: null, unmarked: 1 });
     db.close();
   });
@@ -123,9 +123,9 @@ describe("the today tab's open mark", () => {
   it("marks on the all-time window, and counts a partly filled condor as held but unmarked", () => {
     const { db, config } = home();
     condor(db, 1);
-    expect(readMeicSummary(config, "paper", ALL, "all", null, 1, NOON).hero.openMark).toMatchObject({ value: 42, unmarked: 0 });
+    expect(readMeicSummary(config, "paper", ALL, "all", null, NOON).hero.openMark).toMatchObject({ value: 42, unmarked: 0 });
     condor(db, 2, { status: "partial_entry" });
-    const s = readMeicSummary(config, "paper", ALL, "all", null, 1, NOON);
+    const s = readMeicSummary(config, "paper", ALL, "all", null, NOON);
     expect(s.hero.openTrades).toBe(2);
     expect(s.hero.openMark).toMatchObject({ value: null, unmarked: 1 });
     db.close();
@@ -133,7 +133,7 @@ describe("the today tab's open mark", () => {
 
   it("is nothing with nothing held", () => {
     const { db, config } = home();
-    const s = readMeicSummary(config, "paper", ALL, "day", DAY, 1, NOON);
+    const s = readMeicSummary(config, "paper", ALL, "day", DAY, NOON);
     expect(s.hero.openMark).toBeNull();
     db.close();
   });
@@ -141,12 +141,12 @@ describe("the today tab's open mark", () => {
   it("moves with the quotes, not with the ledger: a later read is marked afresh", () => {
     const { db, config } = home();
     condor(db, 1);
-    expect(readMeicSummary(config, "paper", ALL, "day", DAY, 1, NOON).hero.openMark?.value).toBe(42);
+    expect(readMeicSummary(config, "paper", ALL, "day", DAY, NOON).hero.openMark?.value).toBe(42);
     const c = new Database(config.paths.streamCacheDb);
     c.prepare("UPDATE stream_quotes SET bid = 0.48, ask = 0.52 WHERE symbol = '.SPXW261015P6600'").run();
     c.close();
     // Short put 0.50 now: 0.65 to close, +$100 − $65 − $3.
-    expect(readMeicSummary(config, "paper", ALL, "day", DAY, 1, NOON).hero.openMark?.value).toBe(32);
+    expect(readMeicSummary(config, "paper", ALL, "day", DAY, NOON).hero.openMark?.value).toBe(32);
     db.close();
   });
 
@@ -155,7 +155,7 @@ describe("the today tab's open mark", () => {
     condor(db, 1, { arm: "live" });
     condor(db, 2, { arm: "live" });
     db.close();
-    const s = readMeicSummary(config, "live", ALL, "day", DAY, 1, NOON);
+    const s = readMeicSummary(config, "live", ALL, "day", DAY, NOON);
     const live = readMeicLive(config, NOON);
     expect(live.open.every((r) => r.mark !== null)).toBe(true);
     expect(s.hero.openMark?.value).toBe(meicOpenMark(live.open).value);

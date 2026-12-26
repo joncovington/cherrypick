@@ -10,6 +10,7 @@ import { readOccupancy } from "../readers/occupancy.js";
 import { readRetiredArms } from "../readers/armStatus.js";
 import { SUMMARY_READERS } from "../readers/summary/index.js";
 import {
+  MEIC_ENDINGS,
   readMeic,
   readMeicCosts,
   readMeicAnalytics,
@@ -127,6 +128,7 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
     };
     const outcome = text("outcome", 10);
     const reason = text("reason", 60);
+    const ending = MEIC_ENDINGS.find((e) => e === query["ending"]) ?? null;
     const date = text("date", 10);
     const range = parseDateRange(query);
     // The column sort rides the shared parser, so it is read exactly as every other paged table's
@@ -139,6 +141,7 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
       outcome: outcome === "wins" || outcome === "losses" || outcome === "open" ? outcome : "all",
       view: text("view", 10) === "history" ? "history" : "positions",
       reason: reason === "" ? null : reason,
+      ending,
       search: text("search", 60),
       limit: int("limit", 100),
       offset: int("offset", 0),
@@ -174,16 +177,12 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
     const q = (req.query ?? {}) as Record<string, unknown>;
     const rawDay = q["date"];
     const day = typeof rawDay === "string" && /^\d{4}-\d{2}-\d{2}$/.test(rawDay) ? rawDay : null;
-    const rawPage = q["page"];
-    // A page that is not a positive integer is the first page; the reader clamps the top.
-    const entryPage = typeof rawPage === "string" && /^[1-9][0-9]*$/.test(rawPage) ? Number(rawPage) : undefined;
     return readMeicSummary(
       config,
       parseMode(req.query),
       parseMeicScope(req.query),
       typeof q["range"] === "string" ? q["range"] : undefined,
       day,
-      entryPage,
     );
   });
   // Every other module's simplified-view summary: one mechanism, each module's own reader and
