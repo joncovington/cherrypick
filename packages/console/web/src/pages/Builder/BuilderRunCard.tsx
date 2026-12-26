@@ -11,6 +11,7 @@ import type {
 import { useBuilderRunCard } from "../../lib/api";
 import { fmtMoney } from "../../lib/format";
 import { CardWait } from "../../components/CardWait";
+import { changeParts, changeWords, isDeep } from "./runChange";
 
 /**
  * The Builder's explore runs (#1180): the list of an automation's Builder backtests, each with its net
@@ -23,11 +24,6 @@ const W = 1000;
 const H = 220;
 const DD_H = 60;
 const PAD = 8;
-
-function value(v: unknown): string {
-  if (v === null || v === undefined) return "none";
-  return typeof v === "string" ? v : JSON.stringify(v);
-}
 
 /** A trade's minute as a clock time: the driver records minutes of the day (630 is 10:30). */
 export function clock(v: string | number | null): string {
@@ -54,11 +50,16 @@ export function runLabel(run: string): string {
   return m ? `${m[2]}-${m[3]} ${m[4]}:${m[5]}` : run;
 }
 
+/** A list as the run stored it, an entry to a line. */
+function stored(v: unknown): string {
+  return Array.isArray(v) ? v.map((x) => JSON.stringify(x)).join("\n") || "none" : v == null ? "none" : JSON.stringify(v);
+}
+
 /** One line for a run's changes: the first two keys and how many more. */
 export function changeLine(changes: BuilderRunChange[], hasPrevious: boolean): string {
   if (!hasPrevious) return "first run";
   if (changes.length === 0) return "no change";
-  const head = changes.slice(0, 2).map((c) => `${c.key} ${value(c.before)} → ${value(c.after)}`);
+  const head = changes.slice(0, 2).map(changeWords);
   return changes.length > 2 ? `${head.join("; ")} (+${changes.length - 2} more)` : head.join("; ");
 }
 
@@ -611,13 +612,17 @@ export function RunCardView({ card }: { card: BuilderRunCard }) {
           <p className="muted">The same automation as the run before.</p>
         ) : (
           <ul className="builder-run-changes num">
-            {card.changes.map((c) => (
-              <li key={c.key}>
-                {c.key}: {value(c.before)} → {value(c.after)}
-              </li>
-            ))}
+            {card.changes.flatMap((c) => changeParts(c).map((said, i) => <li key={`${c.key}-${i}`}>{said}</li>))}
           </ul>
         )}
+        {card.previous !== null && card.changes.some(isDeep) ? (
+          <details className="builder-run-stored">
+            <summary>Stored values</summary>
+            {card.changes.filter(isDeep).map((c) => (
+              <pre key={c.key} className="num">{`${c.key} before\n${stored(c.before)}\n\n${c.key} after\n${stored(c.after)}`}</pre>
+            ))}
+          </details>
+        ) : null}
         <div className="builder-editor-actions">
           <button type="button" className="btn" onClick={() => setLog((v) => !v)}>
             {log ? "Hide trade log" : "Trade log"}
