@@ -76,7 +76,8 @@ by hand.
 
 The version chip (`shell/VersionChip.tsx`, `/api/version`) is plain while this
 checkout is at or past GitHub's latest release, and an amber link to the release notes, "vX · vY
-available", once a newer one is out — the one place a release is announced. On a phone it shows only then.
+available", once a newer one is out — the one place a release is announced. Past a minute the installed
+version is served from memory while git is asked again, so it can trail an update by one poll. On a phone it shows only then.
 The rail and its
 brand head sit on the page's own near-black, with no rule beside the content; the open tab is a filled
 row, and hairlines part the groups on the icon strip. A status chip is a dot and its words: gray while

@@ -4,7 +4,9 @@
  * Installed version: `git describe --tags` in a git checkout. A release ZIP has no `.git`, so
  * there it is `.git_archival.txt` at the repo root, which GitHub fills in from `git describe` when
  * it builds the archive (`export-subst` in `.gitattributes`). A file still holding `$Format:` was
- * not built that way, and counts as unknown.
+ * not built that way, and counts as unknown. Every page asks, and `git describe --dirty` looks over the
+ * whole checkout, so past a minute the last answer is served while a new one is read: after an update
+ * the old version shows until the next poll. Only the first request after a start waits.
  *
  * Latest release: GitHub's `releases/latest` for the suite's repo, the same release the install
  * docs point at. This is the console's one request to the internet. It carries no data of the
@@ -19,6 +21,7 @@ import path from "node:path";
 import type { VersionPayload } from "@console/shared";
 import { consoleConfigPath } from "@console/shared/paths";
 import { REPO_ROOT, type ConsoleConfig } from "../config.js";
+import { AsyncMemo } from "../services/asyncMemo.js";
 
 export const RELEASES_REPO = "joncovington/cherrypick";
 const CHECK_TTL_MS = 6 * 3_600_000;
@@ -80,7 +83,7 @@ export function updateCheckEnabled(home: string): boolean {
 // --------------------------------------------------------------------------- installed
 
 type Installed = VersionPayload["installed"];
-let installedCache: { at: number; value: Installed } | null = null;
+const installedMemo = new AsyncMemo<Installed>();
 
 function gitDescribe(root: string): Promise<string | null> {
   return new Promise((resolve) => {
@@ -93,8 +96,11 @@ function gitDescribe(root: string): Promise<string | null> {
   });
 }
 
-export async function readInstalled(root = REPO_ROOT): Promise<Installed> {
-  if (installedCache !== null && Date.now() - installedCache.at < INSTALLED_TTL_MS) return installedCache.value;
+export function readInstalled(root = REPO_ROOT): Promise<Installed> {
+  return installedMemo.get(root, INSTALLED_TTL_MS, Date.now(), () => describeInstalled(root), Infinity);
+}
+
+async function describeInstalled(root: string): Promise<Installed> {
   let describe: string | null = null;
   let source: Installed["source"] = null;
   if (fs.existsSync(path.join(root, ".git"))) {
@@ -109,9 +115,7 @@ export async function readInstalled(root = REPO_ROOT): Promise<Installed> {
       describe = null;
     }
   }
-  const value: Installed = { describe, source, ...(describe === null ? { tag: null, commitsPast: null } : parseDescribe(describe)) };
-  installedCache = { at: Date.now(), value };
-  return value;
+  return { describe, source, ...(describe === null ? { tag: null, commitsPast: null } : parseDescribe(describe)) };
 }
 
 // --------------------------------------------------------------------------- latest release
@@ -198,7 +202,7 @@ export async function readVersion(config: ConsoleConfig, opts: { root?: string; 
 
 /** Tests only: forget both caches. */
 export function resetVersionCaches(): void {
-  installedCache = null;
+  installedMemo.clear();
   checkCache = null;
   checkRun = null;
 }
