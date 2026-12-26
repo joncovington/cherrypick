@@ -69,6 +69,7 @@ __all__ = [
     "read_all",
     "read_job",
     "prune",
+    "prune_daily",
     "summary_line",
     "track",
 ]
@@ -554,8 +555,15 @@ def summary_line(view: dict) -> str:
     return " · ".join(parts)
 
 
-def read_all(directory: Path | None = None, *, now: float | None = None) -> list[dict]:
-    """Every job's view, newest first: a root file joined with its children's."""
+def read_all(
+    directory: Path | None = None,
+    *,
+    now: float | None = None,
+    want: Callable[[str], bool] | None = None,
+) -> list[dict]:
+    """Every job's view, newest first: a root file joined with its children's. `want` is asked with each
+    file's stem before it is opened, and a file it refuses is not read; a child's stem is its job's, a dot
+    and its own part, so refuse both or neither."""
     directory = directory or progress_dir()
     now = time.time() if now is None else now
     if not directory.exists():
@@ -563,6 +571,8 @@ def read_all(directory: Path | None = None, *, now: float | None = None) -> list
     roots: dict[str, dict] = {}
     kids: dict[str, list[dict]] = {}
     for path in directory.glob("*.json"):
+        if want is not None and not want(path.stem):
+            continue
         doc = _load(path)
         if doc is None:
             continue
@@ -596,3 +606,24 @@ def prune(directory: Path | None = None, *, days: int = RETAIN_DAYS, now: float 
             except OSError:
                 pass
     return gone
+
+
+def prune_daily(directory: Path | None = None, *, now: float | None = None) -> int:
+    """`prune`, at most once a day however often it is asked: it opens every file, too much for a reader
+    that polls. The day's run is the time on `pruned.stamp`, beside the files."""
+    directory = directory or progress_dir()
+    now = time.time() if now is None else now
+    stamp = directory / "pruned.stamp"
+    try:
+        if 0 <= now - stamp.stat().st_mtime < 86400:
+            return 0
+    except OSError:
+        pass  # never run here
+    if not directory.exists():
+        return 0
+    try:
+        stamp.touch()
+        os.utime(stamp, (now, now))
+    except OSError:
+        pass
+    return prune(directory, now=now)

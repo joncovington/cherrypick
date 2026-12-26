@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -140,3 +141,39 @@ def test_queue_list_keeps_an_open_decision_past_its_newest_rows(db, monkeypatch,
     cli.cmd_queue_list({}, SimpleNamespace(study=None))
     tasks = json.loads(capsys.readouterr().out)["tasks"]
     assert len(tasks) == 201 and [t["step"] for t in tasks if t["study"] == "reproduce"] == ["item72"]
+
+
+def test_queue_list_leaves_the_progress_of_rows_it_does_not_list_unopened(db, monkeypatch, capsys):
+    from cherrypick import cli
+
+    with rq.connect(db) as conn:
+        conn.executemany(
+            "INSERT INTO tasks (study, step, kind, args, status, created_at)"
+            " VALUES ('item1', ?, 'script', '{}', 'done', '2026-10-25T10:00:00')",
+            [(f"s{i}",) for i in range(201)],
+        )
+        ids = [r[0] for r in conn.execute("SELECT id FROM tasks ORDER BY id")]
+    oldest, newest = ids[0], ids[-1]
+    folder = rq.progress_file(newest).parent
+    folder.mkdir(parents=True, exist_ok=True)
+    child = f"q{newest}.77"
+    for stem in (f"q{oldest}", f"q{oldest}.76", f"q{newest}", child, "nightly-fetch-9"):
+        parent = stem.split(".")[0] if "." in stem else None
+        doc = {
+            "job": stem,
+            "pid": 1,
+            "state": "done",
+            "phases": [],
+            "parent": parent,
+            "updated_at": time.time(),
+        }
+        (folder / f"{stem}.json").write_text(json.dumps(doc), encoding="utf-8")
+    (folder / "pruned.stamp").touch()  # today's clean-up has run: it is the one read that opens them all
+    opened = []
+    load = progress._load
+    monkeypatch.setattr(progress, "_load", lambda path: opened.append(path.stem) or load(path))
+    cli.cmd_queue_list({}, SimpleNamespace(study=None))
+    out = json.loads(capsys.readouterr().out)
+    assert sorted(opened) == sorted([f"q{newest}", child, "nightly-fetch-9"])
+    assert next(t for t in out["tasks"] if t["id"] == newest)["progress"]["state"] == "done"
+    assert [v["file"] for v in out["by_hand"]] == ["nightly-fetch-9"]

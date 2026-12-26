@@ -2087,9 +2087,16 @@ def cmd_queue_list(cfg, args) -> None:
         }
     # Every job's progress file, read once (core.progress): a queued task's is `q<id>`; anything else
     # is a run outside the queue (a scheduled job or one started by hand, its `origin`), shown
-    # beside the queue while it runs and for 30 days after.
-    _progress.prune()
-    views = {v["file"]: v for v in _progress.read_all()}
+    # beside the queue while it runs and for 30 days after. A queue row the list leaves out has its
+    # files left unopened: they outnumber the listed ones several times over, and the page polls.
+    listed = {str(r["id"]) for r in tasks}
+
+    def shown(stem: str) -> bool:
+        queued = re.match(r"q(\d+)(?:\.|$)", stem)
+        return queued is None or queued[1] in listed
+
+    _progress.prune_daily()
+    views = {v["file"]: v for v in _progress.read_all(want=shown)}
     running = [r for r in universe if r["status"] == "running"]
     for r in universe:
         if r["status"] == "queued":
