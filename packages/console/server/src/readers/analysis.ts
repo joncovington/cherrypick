@@ -9,7 +9,7 @@ import { retiredSince, standingsFor } from "./armStatus.js";
  * One module's strategy analysis, per arm, via `services/analysisBridge.ts`
  * (packages/core/docs/module-map.md). It reads exactly what the performance slide reads -- the same
  * ledger file for the mode, the same suite epoch, the same stamped module era -- so a figure here
- * and the reading beside it always describe the same trades. The module's id goes to the bridge
+ * and the reading beside it describe the same trades, but for one that closed between the two kept reads. The module's id goes to the bridge
  * so its declared allocations apply; the file is read by core, never here. Nothing is computed in
  * this file. Async (`readAnalysisAsync`): a subprocess never holds the server's event loop.
  */

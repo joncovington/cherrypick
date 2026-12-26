@@ -59,7 +59,8 @@ export async function readPnlCalendar(config: ConsoleConfig, mode: TradingMode =
 
 /**
  * One arm's trades on one session, for the calendar's day drill (`GET /api/calendar/trades`): the
- * same ledger, schema and era the calendar read, so the rows sum to the cell clicked.
+ * same ledger, schema and era the calendar read, so the rows sum to the cell clicked
+ * (a paper cell may be a kept reading, older than a trade that has just closed).
  */
 export async function readPnlTrades(
   config: ConsoleConfig,

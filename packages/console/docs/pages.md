@@ -849,9 +849,9 @@ a card is never wider than the page at 768 or 390; a wide table scrolls inside i
 
 **The performance slide's shape cards** (`components/performance/PerformanceViews.tsx`, from
 `GET /api/performance/:module`). Every figure comes from `core.metrics read`; the cards only draw it.
-A paper reading is kept two minutes, then served stale for up to an hour while it refreshes, a failed
+A paper reading, and the paper calendar's nets, are kept two minutes, then served stale for up to an hour while it refreshes, a failed
 read never kept, and the tabs' default reads are prewarmed; `core.metrics`' live reading is never served
-past the two minutes. The excursions and their nets keep a memo of their own, stale-served in both modes. The calendar's nets are kept the same way.
+past the two minutes. The excursions and their nets keep a memo of their own, stale-served in both modes.
 They show on an arm's page, or on a module's performance tab once one arm is picked. With none
 picked, the tab says to pick one, except where it lists the arms (pmcc): each row opens a page.
 - **Rolling · 20 sessions:** mean net per session and Sharpe per session over the last 20 sessions.
@@ -893,8 +893,9 @@ component only adds days and weeks up. A week that straddles two months draws th
 month's days dimmed, so every row adds up to its total; a month's own total counts only its days.
 An arm in a day's detail opens to its trades (`GET /api/calendar/trades` → `readPnlTrades` →
 `python -m cherrypick.core.metrics trades`), fetched on click. That command shares `read`'s one
-record read in core, so the rows sum to the cell. The table says "does not reconcile" if they ever
-do not, and that is not expected. The arms, calendar and portfolio tabs follow the page's paper/live toggle;
+record read in core, so the rows sum to the cell. The table says "does not reconcile" if they
+do not: on paper that can be a trade that closed since the calendar's kept reading, and it clears when
+the calendar next refreshes; one that stays is not expected. The arms, calendar and portfolio tabs follow the page's paper/live toggle;
 the arms tab's paired comparison is paper only, and in live it shows the live arms' risk alone. A trade with a position id opens to its excursion
 (`GET /api/calendar/excursion` → `services/excursionBridge.ts` → `python -m cherrypick.core.excursions
 read`), a bridge: best and worst with their times, the exit, the basis named (a gross path and a net

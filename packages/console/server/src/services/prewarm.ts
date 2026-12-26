@@ -12,7 +12,7 @@ import { loadsSettled } from "./asyncMemo.js";
  * a visit is always answered from memory.
  *
  * Through `app.inject`, the same route and arguments the page uses, so the warmed key is the one the
- * page reads. One at a time, so a pass never starts several python processes at once; a pass costs
+ * page reads. One at a time, so a pass runs no more python at once than one page read does; a pass costs
  * what opening those pages would, and a fresh key is answered from memory without spawning.
  */
 
