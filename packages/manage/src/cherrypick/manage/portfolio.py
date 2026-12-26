@@ -1487,7 +1487,7 @@ def guidance(r: dict[str, Any], rules: dict[str, Any]) -> list[dict[str, Any]]:
                     nd["evidence"],
                     f"on a normal day for the name, its delta alone moves the account more than the line "
                     f"for one name: {', '.join(named)} of net liq",
-                    [{"underlying": u["underlying"], "delta_shares": u["delta_shares"]} for u in over_line],
+                    [{"underlying": u["underlying"], "pnl": -u["normal_day"]["dollars"]} for u in over_line],
                 )
             )
 

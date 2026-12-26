@@ -971,6 +971,8 @@ months alone. An account whose own history the snapshot carries gets one.
   exactly the days inside the period.
 - Gross, fees, settlement (the broker's charge on an exercise, assignment or expiration) and net are
   separate, and net = gross - fees - settlement.
+- Each period lists its positions by name (`by_name`) and its 0DTE by expiry day (`by_day`); either list
+  adds up to its side.
 - `net_liq_change` has deposits and withdrawals taken out, and dividends, interest and adjustments are
   `income`. What neither side nor income explains is `unexplained`, never folded in: the broker strikes
   net liq on its own marks, which can sit well away from ours on a wide quote for a day or two.

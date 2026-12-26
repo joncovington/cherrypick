@@ -66,6 +66,12 @@ def test_the_month_splits_into_positions_and_zero_dte_and_ties_to_net_liq():
     assert m["net_liq_change"] == 72.0 and m["unexplained"] == 0.0 and m["from"] == "2026-11-30"
 
 
+def test_each_side_is_listed_by_what_made_it_and_the_list_adds_up():
+    m = period(read(), "month")
+    assert m["by_name"] == [{"underlying": "AAA", **m["positions"]}]
+    assert m["by_day"] == [{"day": "2026-12-22", "underlying": "XSP", **m["zero_dte"]}]
+
+
 def test_the_week_takes_a_held_trade_from_its_mark_when_the_week_began():
     w = period(read(), "week")
     assert w["from"] == "2026-12-18"

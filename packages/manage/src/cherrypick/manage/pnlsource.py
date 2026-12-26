@@ -143,6 +143,8 @@ def _between(
         "to": b["session"],
         "positions": None,
         "zero_dte": None,
+        "by_name": [],
+        "by_day": [],
         "net_liq_change": None,
         "deposits": None,
         "income": None,
@@ -155,13 +157,19 @@ def _between(
     start, end = _stamp(a["at"]), _stamp(b["at"])
     if start is None or end is None or oldest is None or oldest > start:
         return {**out, "error": "the account history does not reach back to the start of the period"}
-    gross = {"positions": 0.0, "zero_dte": 0.0}
-    fees, settlement = dict(gross), dict(gross)
+    # Each side's parts: the positions by name, the 0DTE by expiry day and name. [gross, fees, settlement].
+    parts: dict[str, dict[tuple[str, str], list[float]]] = {"positions": {}, "zero_dte": {}}
+
+    def part(symbol: Any, underlying: Any) -> list[float]:
+        name, symbol = str(underlying or "?").upper(), str(symbol or "")
+        if symbol in zero:
+            return parts["zero_dte"].setdefault((str(_occ_expiry(symbol)), name), [0.0, 0.0, 0.0])
+        return parts["positions"].setdefault(("", name), [0.0, 0.0, 0.0])
+
     deposits = income = 0.0
     for sign, reading_ in ((1.0, b), (-1.0, a)):
         for leg in reading_["legs"]:
-            side = "zero_dte" if leg["symbol"] in zero else "positions"
-            gross[side] += sign * leg["value"]
+            part(leg["symbol"], leg["underlying"])[0] += sign * leg["value"]
     for r in rows:
         at = _stamp(r.get("executed_at"))
         if at is None or not start < at <= end:
@@ -173,14 +181,28 @@ def _between(
             else:
                 income += net
             continue
-        side = "zero_dte" if str(r.get("symbol") or "") in zero else "positions"
-        gross[side] += value
-        (fees if r.get("transaction_type") == "Trade" else settlement)[side] += value - net
-    sides = {k: _money(gross[k], fees[k], settlement[k]) for k in gross}
+        p = part(r.get("symbol"), r.get("underlying_symbol"))
+        p[0] += value
+        p[1 if r.get("transaction_type") == "Trade" else 2] += value - net
+    # Each part is rounded first and the sides add those up, so a list shown sums to the figure over it.
+    listed = {k: {key: _money(*v) for key, v in group.items()} for k, group in parts.items()}
+    sides = {
+        k: _money(*(sum(m[c] for m in group.values()) for c in ("gross", "fees", "settlement")))
+        for k, group in listed.items()
+    }
     change = round(b["net_liq"] - a["net_liq"] - deposits, 2)
     return {
         **out,
         **sides,
+        # Worst first by name, newest first by day.
+        "by_name": sorted(
+            ({"underlying": n, **m} for (_, n), m in listed["positions"].items()), key=lambda x: x["net"]
+        ),
+        "by_day": sorted(
+            ({"day": d, "underlying": n, **m} for (d, n), m in listed["zero_dte"].items()),
+            key=lambda x: (x["day"], x["underlying"]),
+            reverse=True,
+        ),
         "net_liq_change": change,
         "deposits": round(deposits, 2),
         "income": round(income, 2),
