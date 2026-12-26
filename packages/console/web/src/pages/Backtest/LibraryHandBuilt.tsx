@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import type { BridgedResult, BuilderAutomation, BuilderSchema, ResearchQueue } from "@console/shared";
+import type { BridgedResult, BuilderAutomation, BuilderSchema, ResearchQueue, ResearchTask } from "@console/shared";
 import {
   builderBacktest,
   builderFindIdeas,
@@ -74,26 +74,44 @@ function pollMs(data: BridgedResult<ResearchQueue> | undefined): number {
   return live ? LIVE_MS : QUIET_MS;
 }
 
-/** The tab's rows, from four reads the console already makes. The queue and the readiness read only add
- *  to a row: without them it still lists, as not run. `note` says why there are none to list yet. */
-export function useHandBuilt(): { rows: HandBuilt[]; note: string | null } {
-  const builder = useAutomationsBuilder();
+/** A read as it stands: `data` is its last good answer, kept through a later failure. */
+type Read<T> = { data?: T | undefined; isLoading: boolean };
+export interface HandBuiltRead {
+  rows: HandBuilt[];
+  /** Why there are none to list. */
+  note: string | null;
+  /** They are not listed because the reads have not answered yet. */
+  reading: boolean;
+}
+
+/** The tab's rows from the state of its four reads. The queue and the readiness read only add to a row:
+ *  without them it still lists, its runs as not read. */
+export function handBuiltRead(
+  builder: Read<{ automations: BuilderAutomation[]; error: string | null }>,
+  groups: Read<Parameters<typeof retiredNames>[0]>,
+  tasks: ResearchTask[] | undefined,
+  readiness: Parameters<typeof handBuilt>[3],
+): HandBuiltRead {
+  const none = (note: string, reading = false): HandBuiltRead => ({ rows: [], note, reading });
+  if (builder.isLoading || groups.isLoading) return none("Reading the saved automations…", true);
+  if (builder.data === undefined) return none("The saved automations could not be read.");
+  // Without the groups a retired automation cannot be told apart, so none is listed.
+  if (groups.data === undefined) return none("The automations' groups could not be read, so which are retired is not known.");
+  const read = tasks !== undefined && readiness !== undefined;
+  const rows = handBuilt(builder.data.automations, retiredNames(groups.data), tasks ?? [], readiness, read);
+  return { rows, note: builder.data.error, reading: false };
+}
+
+export function useHandBuilt(): HandBuiltRead {
+  const { data, isLoading } = useAutomationsBuilder();
   const groupsRead = useGroupsEdit();
-  const groups = groupsRead.data;
+  const [groups, groupsLoading] = [groupsRead.data, groupsRead.isLoading];
   const readiness = useAutomationsReadiness().data?.automations;
   const queue = useBridged<ResearchQueue>(["backtest", "queue"], "/api/backtest/queue", pollMs).data?.data?.tasks;
-  const rows = useMemo(() => {
-    const retired = retiredNames(groups);
-    // Until the groups are read a retired automation cannot be told apart: list none yet.
-    return groupsRead.isLoading ? [] : handBuilt(builder.data?.automations ?? [], retired, queue ?? [], readiness);
-  }, [builder.data, groups, groupsRead.isLoading, queue, readiness]);
-  const note =
-    builder.isLoading || groupsRead.isLoading
-      ? "Reading the saved automations…"
-      : builder.error || builder.data === undefined
-        ? "The saved automations could not be read."
-        : builder.data.error;
-  return { rows, note };
+  return useMemo(
+    () => handBuiltRead({ data, isLoading }, { data: groups, isLoading: groupsLoading }, queue, readiness),
+    [data, isLoading, groups, groupsLoading, queue, readiness],
+  );
 }
 
 /** The chip at the card's top right while a hand-built automation's run has failed and nothing has
@@ -122,6 +140,7 @@ const STATE_CHIP: Record<HandBuilt["state"], string> = {
   reference: "chip chip-ok",
   run: "chip",
   none: "chip muted",
+  unread: "chip muted",
 };
 
 /** The tab's rows: a table on a wide screen, From and Entry folded under other cells on a tablet, a card
@@ -184,7 +203,7 @@ export function HandBuiltList({
                 {entry}
               </div>
               <div className="hb-last" role="cell">
-                {lastRunWords(r.last)}
+                {lastRunWords(r)}
               </div>
               <div className="hb-state" role="cell">
                 <span className={STATE_CHIP[r.state]}>{stateWords(r)}</span>
@@ -327,8 +346,8 @@ export function TestPanelView({
   children,
 }: {
   a: BuilderAutomation;
-  /** Finished explore runs the server sent: the versions tried on this data. */
-  versions: number;
+  /** Finished explore runs the server sent: the versions tried on this data. Null until they are read. */
+  versions: number | null;
   rows: PanelRun[];
   /** Licensed results left out of every list while licensed results are withheld. */
   withheld: number;
@@ -364,8 +383,8 @@ export function TestPanelView({
         <span className="lib-grow" />
         <span className="hb-chips">
           <WarnChip
-            tone={versions > 0 ? "warn" : "plain"}
-            label={`${versions} ${versions === 1 ? "version" : "versions"} tried`}
+            tone={versions !== null && versions > 0 ? "warn" : "plain"}
+            label={versions === null ? "versions tried: not read" : `${versions} ${versions === 1 ? "version" : "versions"} tried`}
             title="Versions tried on this data"
           >
             Explore runs are not trials, so a study declared later should name how many versions were looked at first.
@@ -773,7 +792,7 @@ export function TestPanel({ a }: { a: BuilderAutomation }) {
   return (
     <TestPanelView
       a={a}
-      versions={runs?.runs.length ?? 0}
+      versions={runs === undefined || runs.results_unavailable ? null : runs.runs.length}
       rows={panelRuns(runs, ideas, grids, variants)}
       withheld={(runs?.withheld ?? 0) + (ideas?.withheld ?? 0) + (grids?.withheld ?? 0) + (variants?.withheld ?? 0)}
       chosen={chosen}
