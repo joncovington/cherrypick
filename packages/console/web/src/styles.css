@@ -15677,6 +15677,17 @@ svg.vol-curve text {
   padding-left: 1.25rem;
   font-size: var(--fs-13);
 }
+.builder-run-stored summary {
+  font-size: var(--fs-13);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.builder-run-stored pre {
+  margin: var(--sp-8) 0 0;
+  font-size: var(--fs-12);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 
 .builder-legs {
   white-space: pre;

@@ -380,7 +380,7 @@ export interface HandRun {
   stamp: string;
 }
 
-export type HandState = "testing" | "failed" | "reference" | "run" | "none";
+export type HandState = "testing" | "failed" | "reference" | "run" | "none" | "unread";
 
 export interface HandBuilt {
   name: string;
@@ -395,6 +395,8 @@ export interface HandBuilt {
   state: HandState;
   /** Failed runs nothing has retried, dismissed or resolved. */
   failed: number;
+  /** Its runs have been read: without them no last run is not "none yet". */
+  read: boolean;
 }
 
 const LIVE = new Set(["queued", "running"]);
@@ -411,12 +413,14 @@ export function retiredNames(groups: Pick<GroupsEditView, "groups" | "ungrouped"
 }
 
 /** The saved automations that are not retired, newest run first. `tasks` are the research
- *  queue's rows (it keeps the newest only), `readiness` says whether a finished run exists. */
+ *  queue's rows (it keeps the newest only), `readiness` says whether a finished run exists. Until both
+ *  are `read`, one with no run found is not called unrun. */
 export function handBuilt(
   automations: BuilderAutomation[],
   retired: Set<string>,
   tasks: ResearchTask[],
   readiness: Record<string, AutomationReadiness> | undefined,
+  read = true,
 ): HandBuilt[] {
   const mine = automations.filter((a) => !retired.has(a.name));
   const names = new Set(mine.map((a) => a.name));
@@ -437,9 +441,9 @@ export function handBuilt(
       .map((t) => ({ kind: RUN_KINDS[t.study]!, status: t.status, stamp: stampOf(t.step) }));
     // A finished explore run the queue may no longer hold. A licensed one withheld has no name to
     // read a time from, and still counts by its status.
-    const read = readiness?.[a.name]?.run;
-    if (read !== undefined && (read.run !== null || read.state === "withheld")) {
-      runs.push({ kind: "explore", status: "done", stamp: read.run === null ? "" : stampOf(read.run) });
+    const kept = readiness?.[a.name]?.run;
+    if (kept !== undefined && (kept.run !== null || kept.state === "withheld")) {
+      runs.push({ kind: "explore", status: "done", stamp: kept.run === null ? "" : stampOf(kept.run) });
     }
     // Newest first; at one stamp a queue row (it comes first) says more than the finished run it became.
     const last = runs.reduce<HandRun | null>((best, r) => (best === null || r.stamp > best.stamp ? r : best), null);
@@ -453,9 +457,11 @@ export function handBuilt(
             ? "reference"
             : runs.some((r) => r.status === "done")
               ? "run"
-              : "none";
+              : read
+                ? "none"
+                : "unread";
     const from = a.register === null ? "builder" : `item ${a.register.item}: ${a.register.verdict.replace(/_/g, " ")}`;
-    return { name: a.name, symbol: a.symbol, from, saved: a, automation: ruleOf(a), last, state, failed };
+    return { name: a.name, symbol: a.symbol, from, saved: a, automation: ruleOf(a), last, state, failed, read };
   });
   return rows.sort((x, y) => {
     const a = x.last?.stamp ?? "";
@@ -464,15 +470,17 @@ export function handBuilt(
   });
 }
 
-/** "explore · running"; "none yet" for an automation never run. */
-export function lastRunWords(last: HandRun | null): string {
-  return last === null ? "none yet" : `${last.kind} · ${last.status}`;
+/** "explore · running"; "none yet" for an automation never run, "not read" where nobody can say. */
+export function lastRunWords({ last, read }: Pick<HandBuilt, "last" | "read">): string {
+  if (last === null) return read ? "none yet" : "not read";
+  return `${last.kind} · ${last.status}`;
 }
 
 export function stateWords(h: HandBuilt): string {
   if (h.state === "testing") return "testing";
   if (h.state === "failed") return `${h.failed} failed ${h.failed === 1 ? "run" : "runs"}`;
   if (h.state === "reference") return "reference pinned";
+  if (h.state === "unread") return "not read";
   return h.state === "run" ? "run, no reference" : "not run";
 }
 

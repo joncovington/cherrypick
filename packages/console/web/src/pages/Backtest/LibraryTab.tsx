@@ -587,18 +587,35 @@ function Filters({
   );
 }
 
+/** A tab's count, or that its read has not answered ("…") or failed ("—"): never a zero nobody read. */
+function TabCount({ n, failed }: { n: number | undefined; failed: boolean }) {
+  if (n !== undefined) return <>{n}</>;
+  return <span title={failed ? "could not be read" : "not read yet"}>{failed ? "—" : "…"}</span>;
+}
+
+/**
+ * The lead line, the tabs and the open tab. Each tab draws from its own read: Hand-built and Not covered
+ * never wait on the library's, which is the slowest here; the other three do.
+ */
 export function LibraryBody({
   board,
+  failed = false,
   schema,
   hand,
   handNote = null,
+  handReading = false,
 }: {
-  board: LibraryBoard;
+  /** Undefined until the library has been read once. */
+  board: LibraryBoard | undefined;
+  /** The library's last read failed. */
+  failed?: boolean;
   schema: BuilderSchema | null;
   /** The hand-built automations, newest run first. */
   hand: HandBuilt[];
   /** Why there are none to list yet: still reading, or the read failed. */
   handNote?: string | null;
+  /** The saved automations are still being read. */
+  handReading?: boolean;
 }) {
   const [params, setParams] = useSearchParams();
   const tab = tabOf(params);
@@ -615,10 +632,10 @@ export function LibraryBody({
   const [f, setF] = useState<LibraryFilters>(NO_FILTERS);
   const [sort, setSort] = useState<LibrarySort>("rank");
   const [panel, setPanel] = useState(false);
-  const counts = useMemo(() => tabCounts(board.results), [board]);
+  const counts = useMemo(() => (board === undefined ? undefined : tabCounts(board.results)), [board]);
   const scout = tab !== UNCOVERED && tab !== HAND_BUILT;
-  const ideas = useMemo(() => (scout ? shownIdeas(board.results, tab, f, sort) : []), [board, scout, tab, f, sort]);
-  const place = useMemo(() => places(board.ranking), [board]);
+  const ideas = useMemo(() => (scout && board !== undefined ? shownIdeas(board.results, tab, f, sort) : []), [board, scout, tab, f, sort]);
+  const place = useMemo(() => places(board?.ranking ?? []), [board]);
   const [picked, setPicked] = useState<Set<string>>(() => new Set());
   const sel: Selection = {
     picked,
@@ -630,14 +647,26 @@ export function LibraryBody({
         return next;
       }),
   };
-  const n = board.results.length;
+  const n = board?.results.length ?? 0;
   const set = filtersSet(f);
+  // A note with nothing listed says the saved automations are not read, so their number is not known.
+  const handCount = hand.length === 0 && handNote !== null ? undefined : hand.length;
+  const handFailed = handCount === undefined && !handReading;
   return (
     <div className="lib-body">
       <p className="lib-lead">
-        {n} {n === 1 ? "candidate" : "candidates"} under test, <b>{board.library_trials} tries</b> counted across the library:{" "}
-        {counts.worth} worth a look, {counts.declared} declared, {counts.out} screened out. {hand.length} hand-built.
-        {board.withheld > 0 ? <span className="muted"> {board.withheld} more withheld while licensed results are.</span> : null}
+        {board !== undefined && counts !== undefined ? (
+          <>
+            {n} {n === 1 ? "candidate" : "candidates"} under test, <b>{board.library_trials} tries</b> counted across the library:{" "}
+            {counts.worth} worth a look, {counts.declared} declared, {counts.out} screened out.
+          </>
+        ) : (
+          <span className="muted">{failed ? "No read of the library to show yet." : "Reading the library…"}</span>
+        )}
+        {handCount !== undefined ? ` ${handCount} hand-built.` : null}
+        {board !== undefined && board.withheld > 0 ? (
+          <span className="muted"> {board.withheld} more withheld while licensed results are.</span>
+        ) : null}
       </p>
       <TabStrip>
         {TABS.map((t) => (
@@ -649,7 +678,7 @@ export function LibraryBody({
             className={tab === t.id ? "study-tab is-on" : "study-tab"}
             onClick={() => setTab(t.id)}
           >
-            {t.label} {counts[t.id]}
+            {t.label} <TabCount n={counts?.[t.id]} failed={failed} />
           </button>
         ))}
         <button
@@ -659,7 +688,7 @@ export function LibraryBody({
           className={tab === HAND_BUILT ? "study-tab is-on" : "study-tab"}
           onClick={() => setTab(HAND_BUILT)}
         >
-          Hand-built {hand.length}
+          Hand-built <TabCount n={handCount} failed={handFailed} />
         </button>
         <button
           type="button"
@@ -668,7 +697,7 @@ export function LibraryBody({
           className={tab === UNCOVERED ? "study-tab is-on" : "study-tab"}
           onClick={() => setTab(UNCOVERED)}
         >
-          Not covered {uncovered.data?.candidates.length ?? ""}
+          Not covered <TabCount n={uncovered.data?.candidates.length} failed={uncovered.isError} />
         </button>
       </TabStrip>
       {tab === UNCOVERED ? (
@@ -695,7 +724,12 @@ export function LibraryBody({
           </>
         )
       ) : null}
-      {!scout ? null : (
+      {!scout ? null : board === undefined ? (
+        // The lead line says a failed read; the chip at the card's head says why.
+        failed ? null : (
+          <CardWait shape="table" />
+        )
+      ) : (
         <>
           <div className="lib-bar">
             <button type="button" className="btn btn-quiet" aria-expanded={panel} onClick={() => setPanel(!panel)}>
@@ -776,7 +810,8 @@ export function heldReason(held: string | null, q: { error: unknown; isSuccess: 
 
 /**
  * The library's card from one state of its read. A failed read is a chip at the head with the
- * server's reason, never a line in the body, and the last good board stays drawn under it.
+ * server's reason, never a line in the body, and the last good board stays drawn under it. The tabs
+ * draw before any board does.
  */
 export function LibraryCard({
   board,
@@ -785,6 +820,7 @@ export function LibraryCard({
   schema,
   hand,
   handNote,
+  handReading = false,
 }: {
   board: LibraryBoard | undefined;
   /** Why the last read failed; null while none has. */
@@ -794,6 +830,7 @@ export function LibraryCard({
   schema: BuilderSchema | null;
   hand: HandBuilt[];
   handNote: string | null;
+  handReading?: boolean;
 }) {
   const failedRuns = hand.some((r) => r.failed > 0) ? <FailedRunsChip key="runs" rows={hand} /> : null;
   const failedRead =
@@ -804,14 +841,13 @@ export function LibraryCard({
     ) : null;
   const warnings = [failedRead, failedRuns].filter((w) => w !== null);
   return (
-    <Card title="Automations under test" updatedAt={updatedAt || undefined} isError={reason !== null} warnings={warnings}>
-      {board !== undefined ? (
-        <LibraryBody board={board} schema={schema} hand={hand} handNote={handNote} />
-      ) : reason !== null ? (
-        <p className="muted">No read of the library to show yet.</p>
-      ) : (
-        <CardWait shape="page" />
-      )}
+    <Card
+      title="Automations under test"
+      updatedAt={updatedAt || undefined}
+      isError={reason !== null && board !== undefined}
+      warnings={warnings}
+    >
+      <LibraryBody board={board} failed={reason !== null} schema={schema} hand={hand} handNote={handNote} handReading={handReading} />
     </Card>
   );
 }
@@ -828,7 +864,15 @@ export function BacktestLibraryTab() {
   return (
     <>
       <p className="lib-q">Which automations are under test, and which survived?</p>
-      <LibraryCard board={q.data} reason={lastReason} updatedAt={q.dataUpdatedAt} schema={schema} hand={hand.rows} handNote={hand.note} />
+      <LibraryCard
+        board={q.data}
+        reason={lastReason}
+        updatedAt={q.dataUpdatedAt}
+        schema={schema}
+        hand={hand.rows}
+        handNote={hand.note}
+        handReading={hand.reading}
+      />
     </>
   );
 }
