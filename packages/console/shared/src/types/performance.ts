@@ -283,11 +283,30 @@ export interface ExcursionsData {
   /** The module's arms hold the same lots (`core.ledgers.arms_share_lots`: ladder): a figure pooled across
    *  arms counts such a lot once per arm, so the tab reads its excursions per arm. Absent from an older server. */
   armsShareLots?: boolean;
+  /** On an answer narrowed to one arm, whose `positions` are that arm's alone: every arm's tag, sorted, and
+   *  the other arms' `[mae, mfe]` points, in the read's own order, for the layer drawn behind it. */
+  backdrop?: { tags: string[]; points: Array<[number, number]> };
 }
 
 export interface ExcursionsResult {
   ok: boolean;
   data: ExcursionsData | null;
+  error: string | null;
+}
+
+/** One module's excursions over the performance read's own window (`GET /api/performance/:module/excursions`). */
+export interface ModuleExcursionsResult {
+  /** MAE/MFE per closed position -- `services/excursionsBridge.ts`. `ok: false` where core refused, never
+   * a fabricated empty result. */
+  excursions: ExcursionsResult;
+  /** Each excursion's net from this ledger (#996 part 3); absent where there are no excursions. */
+  maeNet?: MaeNetResult;
+}
+
+/** Each arm's standing by tag, over every arm the module's all-time reading groups
+ *  (`GET /api/performance/:module/standings`); empty with the reason where that reading failed. */
+export interface ArmStandingsResult {
+  standings: Record<string, ArmStanding>;
   error: string | null;
 }
 
@@ -316,11 +335,6 @@ export interface ModulePerformanceResult {
    * surfaces (`readers/meic.ts`, ...). Empty when the ledger has none recorded, not unavailable --
    * a module with a clean history is a real state. */
   breaks: MeasurementBreak[];
-  /** MAE/MFE per closed position -- `services/excursionsBridge.ts`. `ok: false` where it is not read
-   * (MEIC) or core refused, never a fabricated empty result. */
-  excursions: ExcursionsResult;
-  /** Each excursion's net from this ledger (#996 part 3); absent where there are no excursions. */
-  maeNet?: MaeNetResult;
   /** Each session's market trend, the labels `byRegime` splits by; absent from an older core. */
   regime?: SessionRegime;
   /** Arms holding positions that closed nothing in the read, each marked at its holdings alone

@@ -7,7 +7,10 @@ import {
   type ExitReasonRow,
   type HeldBackRow,
   type MeasurementBreak,
+  type ArmStandingsResult,
   type ExcursionsResult,
+  type MaeNetResult,
+  type ModuleExcursionsResult,
   type ModulePerformanceGroup,
   type ModulePerformanceResult,
   type PerformanceModuleId,
@@ -103,11 +106,79 @@ function readBreaks(dbPath: string): MeasurementBreak[] {
   return withReadOnlyDb<MeasurementBreak[]>(dbPath, [], (db) => readMeasurementBreaks(db));
 }
 
+/** What one read covers: the suite's epoch and the module's own stamped era for "current", else everything. */
+function windowOf(config: ConsoleConfig, module: PerformanceModuleId, era: "current" | "ALL") {
+  const suite = suiteEra(config.paths.orchestratorConfig);
+  return {
+    note: suite.note,
+    start: era === "current" ? suite.from : null,
+    moduleEra: era === "current" ? (MODULE_ERA[module] ?? null) : null,
+  };
+}
+
+/** The excursions of one arm, with the rest as the bare points drawn behind it. An arm with no priced
+ *  position keeps the whole answer: the card then draws every arm and says so. */
+function narrowed(x: ExcursionsResult, arm: string): ExcursionsResult {
+  if (x.data === null) return x;
+  const own = x.data.positions.filter((p) => p.tag === arm);
+  if (own.length === 0) return x;
+  const points = x.data.positions
+    .filter((p) => p.tag !== arm && Number.isFinite(p.mae) && Number.isFinite(p.mfe))
+    .map((p): [number, number] => [p.mae, p.mfe]);
+  const tags = [...new Set(x.data.positions.map((p) => p.tag))].sort();
+  return { ...x, data: { ...x.data, positions: own, backdrop: { tags, points } } };
+}
+
+/**
+ * The module's excursions and each one's net, over the window `readModulePerformance` reads, so each is a
+ * trade that reading nets. Its own read, since it is one row per closed position (MEIC's paper ledger:
+ * ~24,000, some 6 MB) and only the swings cards draw it. `arm` narrows it to what that arm's page draws.
+ */
+export async function readModuleExcursions(
+  config: ConsoleConfig,
+  module: PerformanceModuleId,
+  era: "current" | "ALL" = "current",
+  mode: TradingMode = "paper",
+  arm: string | null = null,
+): Promise<ModuleExcursionsResult> {
+  const dbPath = moduleLedgerPath(config, module, mode);
+  if (dbPath === null) return { excursions: { ok: false, data: null, error: `${module} has no live ledger` } };
+  const { start, moduleEra } = windowOf(config, module, era);
+  const excursions = await readExcursions(module, dbPath, start, moduleEra);
+  if (!excursions.ok || excursions.data === null) return { excursions };
+  // Joined in core on the position id (#996).
+  const maeNet: MaeNetResult = await readMaeNetAsync(
+    dbPath,
+    MODULE_SCHEMA[module],
+    start,
+    moduleEra,
+    excursions.data.positions.map((p) => ({ id: p.id, tag: p.tag, mae: p.mae })),
+  );
+  if (arm === null) return { excursions, maeNet };
+  return { excursions: narrowed(excursions, arm), maeNet: { ...maeNet, pairs: maeNet.pairs.filter((p) => p.tag === arm) } };
+}
+
+/** The standing of every arm the all-time reading groups, without that reading: a page that only labels
+ *  arms asks for this. The same groups and the same `standingsFor`, so the two never disagree. */
+export async function readArmStandings(
+  config: ConsoleConfig,
+  module: PerformanceModuleId,
+  mode: TradingMode = "paper",
+): Promise<ArmStandingsResult> {
+  const dbPath = moduleLedgerPath(config, module, mode);
+  if (dbPath === null) return { standings: {}, error: `${module} has no live ledger` };
+  const retired = retiredSince(config, module);
+  const res = await readModuleMetricsAsync(dbPath, MODULE_SCHEMA[module], null, null, null, Date.now(), true, mode === "paper");
+  if (!res.ok || res.metrics === null) return { standings: {}, error: res.error };
+  return { standings: Object.fromEntries(await standingsFor(config, module, Object.keys(res.metrics.groups), retired)), error: null };
+}
+
 /**
  * `era="current"` (the default) bounds to the suite's own `data_epoch` (`suiteEra` -- the same
  * lever `calibrate` enforces), and for a module in `MODULE_ERA` also to its own stamped era
  * (`core.metrics read --era`, never a date guess that could disagree with the module's boundary).
- * The exit-reason, held-back and excursion reads take the same era, so no card on the slide answers
+ * The exit-reason and held-back reads take the same era, and so do the excursions, a read of their own
+ * (`readModuleExcursions`), so no card on the slide answers
  * for a different window. `era="ALL"` pools every session and every era on file. MEIC's
  * advisor-era cutover is a date, not a stamp, and is not integrated here yet.
  */
@@ -118,9 +189,7 @@ export async function readModulePerformance(
   mode: TradingMode = "paper",
 ): Promise<ModulePerformanceResult> {
   const schema = MODULE_SCHEMA[module];
-  const suite = suiteEra(config.paths.orchestratorConfig);
-  const start = era === "current" ? suite.from : null;
-  const moduleEra = era === "current" ? (MODULE_ERA[module] ?? null) : null;
+  const { note, start, moduleEra } = windowOf(config, module, era);
   const file = ledgerFile(module, mode);
   if (file === null) {
     return {
@@ -128,13 +197,12 @@ export async function readModulePerformance(
       module,
       mode,
       schema,
-      era: { key: era, from: start, note: suite.note, moduleEra },
+      era: { key: era, from: start, note, moduleEra },
       nRecords: 0,
       groups: [],
       exitReasons: { unavailable: `${module} has no live ledger` },
       heldBack: [],
       breaks: [],
-      excursions: { ok: false, data: null, error: `${module} has no live ledger` },
       error: `${module} has no live ledger — its performance reading is paper only`,
     };
   }
@@ -145,39 +213,20 @@ export async function readModulePerformance(
   // module whose ledger schema `core.metrics` doesn't yet know should still show its exit reasons.
   const exits = readExitReasons(config, module, file, moduleEra);
   const breaks = readBreaks(dbPath);
-  // Over the metrics read's own window, so each excursion is a trade the reading nets. Each
-  // excursion's net is joined in core on the position id (#996); it needs only the excursions, so it
-  // runs beside the metrics read rather than after it.
-  const excursionsRead = readExcursions(module, dbPath, start, moduleEra);
   const retired = retiredSince(config, module);
-  const [excursions, res, maeNet] = await Promise.all([
-    excursionsRead,
-    readModuleMetricsAsync(dbPath, schema, start, null, moduleEra, Date.now(), true, mode === "paper"),
-    excursionsRead.then((x) =>
-      x.ok && x.data !== null
-        ? readMaeNetAsync(
-            dbPath,
-            schema,
-            start,
-            moduleEra,
-            x.data.positions.map((p) => ({ id: p.id, tag: p.tag, mae: p.mae })),
-          )
-        : undefined,
-    ),
-  ]);
+  const res = await readModuleMetricsAsync(dbPath, schema, start, null, moduleEra, Date.now(), true, mode === "paper");
   if (!res.ok || res.metrics === null) {
     return {
       ok: false,
       module,
       mode,
       schema,
-      era: { key: era, from: start, note: suite.note, moduleEra },
+      era: { key: era, from: start, note, moduleEra },
       nRecords: 0,
       groups: [],
       exitReasons: exits.exitReasons,
       heldBack: exits.heldBack,
       breaks,
-      excursions,
       error: res.error,
     };
   }
@@ -220,15 +269,13 @@ export async function readModulePerformance(
     module,
     mode,
     schema,
-    era: { key: era, from: start, note: suite.note, moduleEra },
+    era: { key: era, from: start, note, moduleEra },
     nRecords: res.metrics.n_records,
     groups,
     money: res.metrics.money,
     exitReasons: exits.exitReasons,
     heldBack: exits.heldBack,
     breaks,
-    excursions,
-    ...(maeNet ? { maeNet } : {}),
     ...(res.metrics.regime ? { regime: res.metrics.regime } : {}),
     ...(res.metrics.held ? { held: res.metrics.held } : {}),
     error: null,

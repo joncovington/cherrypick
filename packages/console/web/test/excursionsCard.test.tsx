@@ -186,4 +186,23 @@ describe("ExcursionsCard", () => {
     expect(html).toContain("no closed position has a usable mark path");
     expect(html).not.toContain("<circle");
   });
+
+  it("draws an arm's page the same from an answer narrowed to it as from the whole one", () => {
+    const all = [
+      ...OK.data!.positions,
+      { id: "p3", tag: "wide", symbol: "VXX", mae: -90.0, mfe: 120.0, n: 6, basis: "gross_at_mid" },
+      { id: "p4", tag: "noflip", symbol: "VXX", mae: -7.5, mfe: 3.0, n: 2, basis: "gross_at_mid" },
+    ];
+    const whole: ExcursionsResult = { ...OK, data: { ...OK.data!, positions: all } };
+    const other = all.filter((p) => p.tag !== "noflip");
+    const narrowed: ExcursionsResult = {
+      ...OK,
+      data: {
+        ...OK.data!,
+        positions: all.filter((p) => p.tag === "noflip"),
+        backdrop: { tags: ["control", "noflip", "wide"], points: other.map((p): [number, number] => [p.mae, p.mfe]) },
+      },
+    };
+    expect(text(<ExcursionsCard excursions={narrowed} arm="noflip" />)).toBe(text(<ExcursionsCard excursions={whole} arm="noflip" />));
+  });
 });

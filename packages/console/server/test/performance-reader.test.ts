@@ -3,7 +3,14 @@ import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
 import Database from "better-sqlite3";
-import { readModulePerformance, performanceDbPath, MODULE_SCHEMA } from "../src/readers/performance.js";
+import {
+  MODULE_ERA,
+  MODULE_SCHEMA,
+  performanceDbPath,
+  readArmStandings,
+  readModuleExcursions,
+  readModulePerformance,
+} from "../src/readers/performance.js";
 import { setMetricsCaller, resetMetricsCache } from "../src/services/metricsBridge.js";
 import { setExcursionsCaller, resetExcursionsCache } from "../src/services/excursionsBridge.js";
 import type { ConsoleConfig } from "../src/config.js";
@@ -229,12 +236,13 @@ describe("readModulePerformance", () => {
     });
     const pmcc = await readModulePerformance(fakeConfig("2026-08-21"), "pmcc", "current");
     await readModulePerformance(fakeConfig("2026-08-21"), "curve", "current");
+    await readModuleExcursions(fakeConfig("2026-08-21"), "pmcc", "current");
     expect(seen).toEqual([
       ["pmcc", "shield"],
       ["curve_vx", null],
     ]);
     expect(pmcc.era).toMatchObject({ key: "current", from: "2026-08-21", moduleEra: "shield" });
-    expect(excursionEras[0]).toBe("shield");
+    expect(excursionEras).toEqual(["shield"]);
     // The arm list's standings are the era-scoped groups' own: one per arm the era's read returned.
     expect(pmcc.groups.map((g) => [g.tag, g.standing?.kind])).toEqual([["control", "trading"]]);
   });
@@ -251,6 +259,7 @@ describe("readModulePerformance", () => {
       return { ok: false, data: null, error: "n/a" };
     });
     const out = await readModulePerformance(fakeConfig("2026-08-21"), "pmcc", "ALL");
+    await readModuleExcursions(fakeConfig("2026-08-21"), "pmcc", "ALL");
     expect(seen).toEqual([null]);
     expect(out.era.moduleEra).toBeNull();
     expect(excursionEras).toEqual([null]);
@@ -353,37 +362,142 @@ describe("readModulePerformance", () => {
     expect(out.breaks).toEqual([{ date: "2026-08-27", key: "spread_width", note: "5.0 -> 1.0, re-scaled to VXX", scope: null }]);
   });
 
-  it("carries excursions from the bridge, independent of the metrics reading", async () => {
-    setExcursionsCaller(() => ({
-      ok: true,
-      error: null,
-      data: {
-        positions: [{ id: "p1", tag: "control", symbol: "VXX", mae: -20.0, mfe: 40.0, n: 4, basis: "gross_at_mid" }],
-        maeDistribution: { median: -20.0, n: 1 },
-        mfeDistribution: { median: 40.0, n: 1 },
-        notPriced: {},
-        notPricedByTag: {},
-      },
-    }));
-    setMetricsCaller(() => ({ ok: false, metrics: null, error: "unavailable" }));
+  it("carries no excursions and never asks for them: they are a read of their own", async () => {
+    let asked = 0;
+    setExcursionsCaller(() => {
+      asked += 1;
+      return { ok: false, data: null, error: "x" };
+    });
+    setMetricsCaller(() => ({ ok: true, metrics: { schema: "curve_vx", n_records: 0, groups: {} }, error: null }));
     const out = await readModulePerformance(fakeConfig(null), "curve", "ALL");
-    expect(out.ok).toBe(false); // the metrics half still failed
-    expect(out.excursions.ok).toBe(true);
-    expect(out.excursions.data?.positions).toEqual([
-      { id: "p1", tag: "control", symbol: "VXX", mae: -20.0, mfe: 40.0, n: 4, basis: "gross_at_mid" },
+    expect(out.ok).toBe(true);
+    expect(out).not.toHaveProperty("excursions");
+    expect(out).not.toHaveProperty("maeNet");
+    expect(asked).toBe(0);
+  });
+
+  it("tallies the exit reasons again once the ledger is written, and not before", async () => {
+    const config = fakeConfig(null);
+    fs.mkdirSync(config.paths.curveDir, { recursive: true });
+    const file = path.join(config.paths.curveDir, "paper_trades.db");
+    const db = new Database(file);
+    db.exec("CREATE TABLE curve_positions (position_id TEXT, arm TEXT, status TEXT, exit_reason TEXT, gross_pnl REAL, fees REAL)");
+    db.prepare("INSERT INTO curve_positions VALUES ('p1','control','closed','profit_take',40.0,2.0)").run();
+    db.close();
+    setMetricsCaller(() => ({ ok: false, metrics: null, error: "unavailable" }));
+    const first = await readModulePerformance(config, "curve", "ALL");
+    expect((await readModulePerformance(config, "curve", "ALL")).exitReasons).toBe(first.exitReasons); // the kept tally itself
+    const again = new Database(file);
+    again.prepare("INSERT INTO curve_positions VALUES ('p2','control','closed','profit_take',10.0,2.0)").run();
+    again.close();
+    fs.utimesSync(file, new Date(), new Date(Date.now() + 5_000));
+    expect((await readModulePerformance(config, "curve", "ALL")).exitReasons).toEqual([
+      { tag: "control", reason: "profit_take", n: 2, wins: 2, net: 46.0, avgNet: 23.0 },
+    ]);
+  });
+});
+
+describe("readModuleExcursions", () => {
+  const position = (id: string, tag: string, mae: number, mfe: number) => ({
+    id,
+    tag,
+    symbol: "VXX",
+    mae,
+    mfe,
+    n: 4,
+    basis: "gross_at_mid",
+  });
+  const POSITIONS = [position("p1", "noflip", -20, 40), position("p2", "control", -5, 10), position("p3", "wide", -90, 120)];
+  const answer = () => ({
+    ok: true,
+    error: null,
+    data: {
+      positions: POSITIONS,
+      maeDistribution: { median: -20.0, n: 3 },
+      mfeDistribution: { median: 40.0, n: 3 },
+      notPriced: { "no usable mark": 2 },
+      notPricedByTag: {},
+    },
+  });
+
+  it("gives every position with no arm named", async () => {
+    setExcursionsCaller(answer);
+    const out = await readModuleExcursions(fakeConfig(null), "curve", "ALL");
+    expect(out.excursions.data?.positions).toEqual(POSITIONS);
+    expect(out.excursions.data).not.toHaveProperty("backdrop");
+  });
+
+  it("narrows to one arm, the rest as bare points in their order, and leaves every count and median as read", async () => {
+    setExcursionsCaller(answer);
+    const { data } = (await readModuleExcursions(fakeConfig(null), "curve", "ALL", "paper", "control")).excursions;
+    expect(data).toEqual({
+      ...answer().data,
+      positions: [POSITIONS[1]],
+      backdrop: {
+        tags: ["control", "noflip", "wide"],
+        points: [
+          [-20, 40],
+          [-90, 120],
+        ],
+      },
+    });
+  });
+
+  it("keeps the whole answer for an arm with no priced position, which the card draws in full", async () => {
+    setExcursionsCaller(answer);
+    const out = await readModuleExcursions(fakeConfig(null), "curve", "ALL", "paper", "new-arm");
+    expect(out.excursions).toEqual(answer());
+  });
+
+  it("reads the same window as the performance reading", async () => {
+    const seen: unknown[] = [];
+    setExcursionsCaller((_m, _db, start, era) => {
+      seen.push([start, era]);
+      return { ok: false, data: null, error: "x" };
+    });
+    await readModuleExcursions(fakeConfig("2026-08-21"), "curve");
+    await readModuleExcursions(fakeConfig("2026-08-21"), "pmcc");
+    await readModuleExcursions(fakeConfig("2026-08-21"), "bwb", "ALL");
+    expect(seen).toEqual([
+      ["2026-08-21", null],
+      ["2026-08-21", MODULE_ERA.pmcc],
+      [null, null],
     ]);
   });
 
-  it("reports MEIC's excursions as unavailable when core cannot answer them, not a crash", async () => {
+  it("reports them unavailable when core cannot answer, or where the module has no live ledger", async () => {
     let spawned = 0;
     setExcursionsCaller(() => {
       spawned += 1;
       return { ok: false, data: null, error: "excursions unavailable — cannot read the store" };
     });
-    setMetricsCaller(() => ({ ok: true, metrics: { schema: "meic_ic", n_records: 0, groups: {} }, error: null }));
-    const out = await readModulePerformance(fakeConfig(null), "meic", "ALL");
-    expect(out.excursions.ok).toBe(false);
-    expect(out.excursions.error).toContain("cannot read the store");
+    const out = await readModuleExcursions(fakeConfig(null), "meic", "ALL");
+    expect(out).toEqual({ excursions: { ok: false, data: null, error: "excursions unavailable — cannot read the store" } });
+    const live = await readModuleExcursions(fakeConfig(null), "curve", "ALL", "live");
+    expect(live.excursions.error).toBe("curve has no live ledger");
     expect(spawned).toBe(1);
+  });
+});
+
+describe("readArmStandings", () => {
+  it("gives each arm of the all-time reading the standing that reading gives it, from the same kept metrics", async () => {
+    let calls = 0;
+    setMetricsCaller(() => {
+      calls += 1;
+      const g = { reading: {}, session_nets: [], trade_nets: [] };
+      return { ok: true, error: null, metrics: { schema: "curve_vx", n_records: 2, groups: { control: g, gone: g } } };
+    });
+    const config = fakeConfig(null);
+    const perf = await readModulePerformance(config, "curve", "ALL");
+    const { standings, error } = await readArmStandings(config, "curve");
+    expect(error).toBeNull();
+    expect(standings).toEqual(Object.fromEntries(perf.groups.map((g) => [g.tag, g.standing])));
+    expect(Object.keys(standings)).toEqual(["control", "gone"]);
+    expect(calls).toBe(1);
+  });
+
+  it("names no arm, and says why, when the reading fails", async () => {
+    setMetricsCaller(() => ({ ok: false, metrics: null, error: "unavailable" }));
+    expect(await readArmStandings(fakeConfig(null), "curve")).toEqual({ standings: {}, error: "unavailable" });
   });
 });

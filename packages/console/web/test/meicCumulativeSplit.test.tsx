@@ -34,7 +34,6 @@ function render(el: React.ReactElement): string {
     heldBack: [],
     pairs: [],
     breaks: [],
-    excursions: { ok: false },
     error: null,
   } as unknown as ModulePerformanceResult;
   const c = new QueryClient();

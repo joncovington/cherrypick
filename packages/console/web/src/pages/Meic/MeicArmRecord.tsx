@@ -9,7 +9,7 @@ import type {
   ModulePerformanceResult,
   TradingMode,
 } from "@console/shared";
-import { useArmReading, useModuleChanges, useModulePerformance } from "../../lib/api";
+import { useArmReading, useModuleChanges, useModuleExcursions, useModulePerformance } from "../../lib/api";
 import { fmtCount, fmtMoney, plural } from "../../lib/format";
 import { Card } from "../../components/DataTable";
 import { Section } from "../../components/Section";
@@ -28,6 +28,7 @@ import { UnderwaterCard } from "../../components/performance/UnderwaterCard";
 import { ExcursionsCard } from "../../components/performance/ExcursionsCard";
 import { SessionCalendar, calendarUntil, calendarWeeks, dayMonth } from "../../components/performance/SessionCalendar";
 import { MaeNetCard } from "../../components/performance/PerformanceViews";
+import { SwingsWait } from "../../components/performance/SwingsSection";
 import {
   chartReference,
   cumulativeHelp,
@@ -268,6 +269,8 @@ function RecordCards({
 export function MeicArmRecord({ name, mode }: { name: string; mode: TradingMode }) {
   const { data, dataUpdatedAt } = useModulePerformance("meic", "current", mode);
   const backtest = useArmReading("meic", name);
+  // Read with the page, not once scrolled to: the waiting line above the cards says when none is priced.
+  const { data: swings, isError: swingsFailed, dataUpdatedAt: swingsAt } = useModuleExcursions("meic", mode, name);
   const question = recordQuestion(name);
   if (data === undefined || !data.ok) {
     return (
@@ -285,11 +288,11 @@ export function MeicArmRecord({ name, mode }: { name: string; mode: TradingMode 
   }
   const g = data.groups.find((x) => x.tag === name);
   const backtestWait = backtestWaiting(backtest.data);
-  const excursionsWait = excursionsWaiting(data.excursions, name, UNIT);
-  const maeNetWait = data.excursions.ok ? maeNetWaiting(data.maeNet, name) : null;
+  const excursionsWait = swings === undefined ? null : excursionsWaiting(swings.excursions, name, UNIT);
+  const maeNetWait = swings?.excursions.ok === true ? maeNetWaiting(swings.maeNet, name) : null;
   const showBacktest = backtest.isError || (backtest.data !== undefined && backtestWait === null);
-  const showExcursions = data.excursions.ok && excursionsWait === null;
-  const showMaeNet = data.excursions.ok && data.maeNet !== undefined && maeNetWait === null;
+  const showExcursions = swings?.excursions.ok === true && excursionsWait === null;
+  const showMaeNet = swings?.excursions.ok === true && swings.maeNet !== undefined && maeNetWait === null;
   const said = [backtestWait, excursionsWait, maeNetWait].filter((w): w is string => w !== null);
   return (
     <>
@@ -323,12 +326,13 @@ export function MeicArmRecord({ name, mode }: { name: string; mode: TradingMode 
             )}
           </Section>
         )}
-        {(showExcursions || showMaeNet) && (
+        {swings === undefined && <SwingsWait failed={swingsFailed} />}
+        {swings !== undefined && (showExcursions || showMaeNet) && (
           <Section concept="risk" question="How far did positions swing?">
-            {showExcursions && <ExcursionsCard excursions={data.excursions} arm={name} />}
-            {showMaeNet && data.maeNet !== undefined && (
-              <Card title="worst open loss against net" collapseKey="performance-meic-mae-net" updatedAt={dataUpdatedAt}>
-                <MaeNetCard maeNet={data.maeNet} tag={name} />
+            {showExcursions && <ExcursionsCard excursions={swings.excursions} arm={name} />}
+            {showMaeNet && swings.maeNet !== undefined && (
+              <Card title="worst open loss against net" collapseKey="performance-meic-mae-net" updatedAt={swingsAt}>
+                <MaeNetCard maeNet={swings.maeNet} tag={name} />
               </Card>
             )}
           </Section>

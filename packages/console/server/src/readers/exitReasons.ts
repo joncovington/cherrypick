@@ -1,7 +1,7 @@
 import path from "node:path";
 import type { ExitReasonRow, HeldBackRow, PerformanceModuleId } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
-import { withReadOnlyDb, hasTable, hasColumn, armColumnOf, str, numLoose } from "./db.js";
+import { memoReadOnlyDb, hasTable, hasColumn, armColumnOf, str, numLoose } from "./db.js";
 
 /**
  * Realized exit reasons per profile/book, plus what an execution gate held back before a verdict
@@ -118,7 +118,8 @@ export function readExitReasons(
   const empty: ExitReasonsResult = { exitReasons: { unavailable: NO_LEDGER(module, file) }, heldBack: [] };
   const dbPath = path.join(spec.dir(config), file);
 
-  return withReadOnlyDb<ExitReasonsResult>(dbPath, empty, (db) => {
+  // Kept until the ledger is next written: the tally reads every closed trade, and holds the server while it does.
+  return memoReadOnlyDb<ExitReasonsResult>(dbPath, `exit-reasons|${module}|${dbPath}|${era ?? ""}`, empty, (db) => {
     if (!hasTable(db, spec.positionsTable) || !hasColumn(db, spec.positionsTable, "exit_reason")) {
       return empty;
     }

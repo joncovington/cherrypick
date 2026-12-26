@@ -77,7 +77,6 @@ describe("an arm's page in calendars and contango", () => {
       heldBack: [],
       pairs: [],
       breaks: [],
-      excursions: { ok: false } as ModulePerformanceResult["excursions"],
       error: null,
     };
     const client = () => {

@@ -7,6 +7,7 @@ import type { ConsoleConfig } from "../src/config.js";
 import { registerSecurity } from "../src/security.js";
 import { registerPerformanceRoutes } from "../src/routes/performance.js";
 import { setMetricsCaller, resetMetricsCache } from "../src/services/metricsBridge.js";
+import { resetExcursionsCache, setExcursionsCaller } from "../src/services/excursionsBridge.js";
 import { setVerdictCaller } from "../src/services/verdictBridge.js";
 
 // Earnings' retired dates come from its strategy report; never the real one against the home ledger.
@@ -62,6 +63,8 @@ beforeAll(async () => {
 afterEach(() => {
   setMetricsCaller();
   resetMetricsCache();
+  setExcursionsCaller();
+  resetExcursionsCache();
 });
 
 const get = (url: string) => app.inject({ method: "GET", url, headers: { host: "127.0.0.1:5070" } });
@@ -103,5 +106,26 @@ describe("the performance route", () => {
     // The fixture's config.json declares a data_epoch, so the two requests must reach the reader
     // with genuinely different bounds -- era=ALL first (no start), the bare route second (bound).
     expect(seenStarts).toEqual([null, "2026-08-21"]);
+  });
+
+  it.each(["excursions", "standings"])("404s an unknown module on its %s read too", async (read) => {
+    const res = await get(`/api/performance/not_a_real_module/${read}`);
+    expect(res.statusCode).toBe(404);
+  });
+
+  it("narrows the excursions to ?arm, and serves the standings", async () => {
+    const p = (tag: string) => ({ id: tag, tag, symbol: "VXX", mae: -1, mfe: 2, n: 1, basis: "gross_at_mid" });
+    setExcursionsCaller(() => ({
+      ok: true,
+      error: null,
+      data: { positions: [p("a"), p("b")], maeDistribution: { median: -1, n: 2 }, mfeDistribution: { median: 2, n: 2 }, notPriced: {} },
+    }));
+    const all = (await get("/api/performance/curve/excursions?era=ALL")).json();
+    expect(all.excursions.data.positions).toHaveLength(2);
+    const one = (await get("/api/performance/curve/excursions?era=ALL&arm=a")).json();
+    expect(one.excursions.data.positions).toEqual([p("a")]);
+    expect(one.excursions.data.backdrop.points).toEqual([[-1, 2]]);
+    setMetricsCaller(() => ({ ok: false, metrics: null, error: "no" }));
+    expect((await get("/api/performance/curve/standings")).json()).toEqual({ standings: {}, error: "no" });
   });
 });

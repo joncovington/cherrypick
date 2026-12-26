@@ -7,10 +7,7 @@ import type { ArmStanding, PerformanceModuleId } from "@console/shared";
 /** `el` rendered with `module`'s standings in the query `useArmStandings` reads, by tag. */
 export function withStandings(el: ReactElement, module: PerformanceModuleId, standings: Record<string, ArmStanding>): string {
   const c = new QueryClient();
-  c.setQueryData(["performance", module, "ALL", "paper"], {
-    ok: true,
-    groups: Object.entries(standings).map(([tag, standing]) => ({ tag, standing, reading: {}, sessionNets: [], tradeNets: [] })),
-  });
+  c.setQueryData(["arm-standings", module, "paper"], { standings, error: null });
   return renderToString(
     <QueryClientProvider client={c}>
       <MemoryRouter>{el}</MemoryRouter>

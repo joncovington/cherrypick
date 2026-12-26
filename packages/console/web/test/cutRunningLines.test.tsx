@@ -54,7 +54,6 @@ describe("a module's performance tab passes where an arm's net stops (#1858)", (
     heldBack: [],
     pairs: [],
     breaks: [],
-    excursions: { ok: false },
     regime: { ok: true, labels: {} },
     error: null,
   } as unknown as ModulePerformanceResult;

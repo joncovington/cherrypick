@@ -97,17 +97,24 @@ export function ExcursionsCard({ excursions, arm = null }: { excursions: Excursi
     );
   }
 
-  const { positions, maeDistribution, mfeDistribution, notPriced, notPricedByTag, distributionByTag, armsShareLots } = excursions.data;
+  const { positions, maeDistribution, mfeDistribution, notPriced, notPricedByTag, distributionByTag, armsShareLots, backdrop } =
+    excursions.data;
   // An arm's page counts its own positions left out, never the whole module's. A reading from a server
   // older than the split has no per-arm counts: it says none rather than the module's as the arm's.
   const unpriced = Object.entries(arm === null ? notPriced : (notPricedByTag?.[arm] ?? {})).sort((a, b) => b[1] - a[1]);
-  const tags = [...new Set(positions.map((p) => p.tag))].sort();
+  const tags = backdrop?.tags ?? [...new Set(positions.map((p) => p.tag))].sort();
   const colorOf = (tag: string) => ARM_COLORS[tags.indexOf(tag) % ARM_COLORS.length]!;
   // An arm's page: its positions drawn (with their hover) over the rest of the tab, which is one faint
   // path rather than an element per position -- MEIC's paper tab holds ~19,000.
   const picked = arm !== null && tags.includes(arm) ? arm : null;
   const shown = picked === null ? positions : positions.filter((p) => p.tag === picked);
-  const others = picked === null ? [] : positions.filter((p) => p.tag !== picked && Number.isFinite(p.mae) && Number.isFinite(p.mfe));
+  // An answer narrowed to the arm carries the others as bare points already.
+  const others =
+    picked === null
+      ? []
+      : backdrop !== undefined
+        ? backdrop.points.map(([mae, mfe]) => ({ mae, mfe }))
+        : positions.filter((p) => p.tag !== picked && Number.isFinite(p.mae) && Number.isFinite(p.mfe));
   const absent = arm !== null && picked === null;
   // An arm's page reads that arm's own medians where core splits them by arm, and says "none priced"
   // for an arm with none: never the module's. Only an older server's reading falls back to the tab's.
@@ -126,8 +133,10 @@ export function ExcursionsCard({ excursions, arm = null }: { excursions: Excursi
 
   let scatter = null;
   if (positions.length > 0) {
-    const maes = positions.map((p) => p.mae);
-    const mfes = positions.map((p) => p.mfe);
+    // The axes fit every arm's positions, whichever way the others came.
+    const drawn = backdrop !== undefined ? [...positions, ...others] : positions;
+    const maes = drawn.map((p) => p.mae);
+    const mfes = drawn.map((p) => p.mfe);
     const xMin = Math.min(...maes, 0);
     const xMax = Math.max(...maes, 0);
     const yMin = Math.min(...mfes, 0);
