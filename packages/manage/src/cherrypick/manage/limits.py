@@ -9,6 +9,8 @@ block, each beside what the book holds now.
 | vega | the reading's `vega` | none |
 | buying power used / net liq | `buying_power_used_pct` | the VIX-scaled band |
 | one name's worst case / net liq | trades' worst case from open, by name | the candidate cap |
+| the stress loss / net liq | the cash account's stress band | that band (no row on margin) |
+| one name's normal day / net liq | the largest name's `normal_day` | `portfolio.name_day` |
 | the day's loss | each leg's mark less its previous close | `day_loss_alert_pct` x net liq |
 
 The candidate cap is `portfolio.candidates.notional_per_name_pct`, by the account's kind.
@@ -247,6 +249,18 @@ def reading(
                 near,
             )
         )
+
+    # The stress and the largest name's normal day: guidance bands alone, with no limit of yours to set.
+    sb = bands.get("stress") or {}
+    if sb:
+        value, low = _f(sb.get("value")), _f(sb.get("low"))
+        rows.append(_row("stress", "stress loss / net liq", "share", value, low, None, "guidance band", near))
+    nb = bands.get("name_day") or {}
+    if nb:
+        name = f" ({nb['underlying']})" if nb.get("underlying") else ""
+        value, high = _f(nb.get("value")), _f(nb.get("high"))
+        label = f"one name's normal day / net liq{name}"
+        rows.append(_row("name_day", label, "share", value, None, high, "guidance band", near))
 
     # The day's loss: an alert.
     day, why = _day_pl(underlyings)

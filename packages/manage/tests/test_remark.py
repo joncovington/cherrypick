@@ -153,3 +153,67 @@ def test_remark_with_no_stored_snapshot_says_so(home):
     path.write_text(json.dumps(_overlay(_snapshot())), encoding="utf-8")
     out = cli.cmd_remark(SimpleNamespace(overlay=str(path), rules=None))
     assert out["ok"] is False and "no stored snapshot" in out["error"]
+
+
+def test_a_remark_says_how_far_the_marks_moved_since_the_balances_were_read():
+    snap = _snapshot()
+    q = {"bid": 0.95, "ask": 1.05, "mid": 1.00}
+    out = remark.apply(snap, _overlay(snap, **{STREAMER: q}))
+    assert out["positions"]["accounts"][0]["marks_moved"] == 200.0  # the short went from -400 to -200
+
+
+def test_a_full_evaluation_carries_its_earlier_readings_so_a_re_run_gives_the_same_split(
+    tmp_path, monkeypatch
+):
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("MANAGE_DATA_DIR", str(home))
+    monkeypatch.setattr(cli._stream_request, "register", lambda result: None)
+
+    def snap(session, net_liq, value):
+        s = _snapshot(f"{session}T16:00:00-05:00")
+        s["session"] = session
+        account = s["positions"]["accounts"][0]
+        account["balances"] = {"net_liquidating_value": str(net_liq)}
+        account["underlyings"][0]["legs"][0].update(value=value, expiration="2026-11-20")
+        s["account_transactions"] = [
+            {
+                "executed_at": "2026-10-01T15:00:00Z",
+                "transaction_type": "Trade",
+                "transaction_sub_type": "Sell to Open",
+                "action": "Sell to Open",
+                "symbol": CALL,
+                "underlying_symbol": "XYZ",
+                "instrument_type": "Equity Option",
+                "quantity": "2",
+                "value": "600",
+                "net_value": "598",
+            }
+        ]
+        s["account_transactions_error"] = None
+        return s
+
+    (home / "snapshot-2026-10-30.json").write_text(json.dumps(snap("2026-10-30", 1_000, -500.0)), "utf-8")
+    path = tmp_path / "in.json"
+    path.write_text(json.dumps(snap("2026-11-02", 1_100, -400.0)), encoding="utf-8")
+    cli.cmd_evaluate(SimpleNamespace(snapshot=str(path), rules=None))
+
+    def split():
+        doc = json.loads((home / "eval-2026-11-02.json").read_text(encoding="utf-8"))
+        return doc["accounts"][0]["pnl_source"]
+
+    first = split()
+    week = first["periods"][0]
+    assert week["from"] == "2026-10-30" and week["positions"]["net"] == 100.0 and week["unexplained"] == 0.0
+    # The earlier file gone, the stored snapshot still answers the same.
+    (home / "snapshot-2026-10-30.json").unlink()
+    cli.cmd_reevaluate(SimpleNamespace(session="2026-11-02", rules=None))
+    assert split() == first
+    # Marks a minute newer: net liq moves with them, so nothing becomes unexplained.
+    stored = json.loads((home / "snapshot-2026-11-02.json").read_text(encoding="utf-8"))
+    overlay = tmp_path / "marks.json"
+    q = {"bid": 0.95, "ask": 1.05, "mid": 1.00}
+    overlay.write_text(json.dumps(_overlay(stored, **{STREAMER: q}) | {"session": "2026-11-02"}), "utf-8")
+    cli.cmd_remark(SimpleNamespace(overlay=str(overlay), rules=None))
+    moved = split()["periods"][0]
+    assert moved["positions"]["net"] == 300.0 and moved["unexplained"] == 0.0
