@@ -21,10 +21,10 @@ import { MeicDivergenceCard } from "../../pages/Meic/MeicDivergenceCard";
 import { ExperimentGuideView } from "../../components/ExperimentGuide";
 import { AttemptsTab } from "../../components/AttemptsTab";
 import { MeicForestCard } from "../../pages/Meic/MeicForestCard";
-import { MeicArmCards } from "../../pages/Meic/MeicArmCards";
+import { MeicArmsTab } from "../../pages/Meic/MeicArms";
 import { MeicPerformanceTab } from "../../pages/Meic/MeicPerformanceTab";
 import { stepDay } from "../../lib/stepDay";
-import { MeicSummary, type MeicHeadProps } from "../../pages/Meic/SummarySlide";
+import { MeicSummary, useMeicHref, type MeicHeadProps } from "../../pages/Meic/SummarySlide";
 import { MeicClosedTrades } from "../../pages/Meic/MeicClosedTrades";
 import { MeicPositionsTable, type MeicScope } from "../../pages/Meic/MeicTables";
 import { PerformanceSlide } from "../../components/performance/PerformanceSlide";
@@ -138,6 +138,10 @@ export function MeicLightbox({ slide }: { slide: string }) {
   // `/meic/arm/<name>`: the arms tab is that arm's page.
   const armPage = useParams()["name"] ?? null;
   const navigate = useNavigate();
+  const meicHref = useMeicHref();
+  // The arms board shows every arm of the paper ledger, so its arm picker opens an arm's page. Live is
+  // read an arm at a time, there as everywhere.
+  const board = slide === "arms" && armPage === null && mode === "paper";
 
   const scope = useQuery<MeicScopeData>({
     queryKey: ["meic-scope", mode, era],
@@ -221,11 +225,11 @@ export function MeicLightbox({ slide }: { slide: string }) {
       <ArmSelect
         module="meic"
         label="arm"
-        value={armPage ?? profile}
+        value={armPage ?? (board ? null : profile)}
         options={scope.data?.arms}
-        allLabel={mode === "live" ? null : "all arms"}
-        // On an arm's page the picker moves between arms' pages; elsewhere it narrows the tab.
-        onChange={(v) => (armPage !== null ? navigate(v === null ? "/meic/arms" : meicArmHref(v)) : setProfile(v))}
+        allLabel={mode === "live" ? null : board ? "open an arm" : "all arms"}
+        // On the board and an arm's page the picker opens an arm's page; elsewhere it narrows the tab.
+        onChange={(v) => (armPage !== null || board ? navigate(meicHref(v === null ? "/meic/arms" : meicArmHref(v))) : setProfile(v))}
       />
       {mode === "live" && <LiveScopeCounts scope={scope.data} arm={profile} symbol={symbol} />}
       <EraSelect value={era} eras={scope.data?.eras} currentEra={scope.data?.currentEra} onChange={setEra} />
@@ -273,6 +277,7 @@ export function MeicLightbox({ slide }: { slide: string }) {
     {
       id: "arms",
       label: MEIC_LABEL.arms,
+      ownControls: armPage === null,
       render: () =>
         armPage !== null ? (
           <MeicArmPage
@@ -286,7 +291,11 @@ export function MeicLightbox({ slide }: { slide: string }) {
             reasons={reasons}
           />
         ) : (
-          <MeicArmCards mode={mode} scope={scopeArgs} attemptsScope={attemptsScope} />
+          <MeicArmsTab
+            {...head}
+            scope={board ? { ...scopeArgs, profile: null } : scopeArgs}
+            attemptsScope={board ? { ...attemptsScope, arm: null } : attemptsScope}
+          />
         ),
     },
     {

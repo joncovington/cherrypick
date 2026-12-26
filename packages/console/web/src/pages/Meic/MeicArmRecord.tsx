@@ -37,6 +37,7 @@ import {
   ShapeCards,
 } from "../../components/performance/PerformanceSlide";
 import { CardWait } from "../../components/CardWait";
+import { useMeicHref } from "./SummarySlide";
 
 /**
  * A MEIC arm's record, as its page leads with it: where the record is read from, the arm against
@@ -118,6 +119,7 @@ export function maeNetWaiting(m: MaeNetResult | undefined, arm: string): string 
 }
 
 function ControlLines({ name }: { name: string }) {
+  const href = useMeicHref();
   const q = useModuleChanges("meic");
   if (name === "control") return <p className="muted ar-line">This is the control: every other arm is read against it.</p>;
   if (q.data === undefined) {
@@ -148,7 +150,7 @@ function ControlLines({ name }: { name: string }) {
           {i === lines.length - 1 && (
             <>
               {" "}
-              <Link to="/meic/changes">the change under test ›</Link>
+              <Link to={href("/meic/changes")}>the change under test ›</Link>
             </>
           )}
         </p>

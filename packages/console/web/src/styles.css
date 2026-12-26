@@ -7805,200 +7805,7 @@ button.sc-c {
   }
 }
 
-/* MEIC's arms board (2026-11-04): the studies mosaic's tiles, one per arm, the whole book large.
-   A losing arm's tile has a red edge; control on another scale is dashed. */
-.meic-arm-tiles .study-tile {
-  justify-content: flex-start;
-  text-decoration: none;
-}
-
-.meic-arm-tile.is-neg {
-  border-color: color-mix(in srgb, var(--neg) 45%, var(--border));
-}
-
-.meic-arm-tile.is-other-scale {
-  border-style: dashed;
-}
-
-.meic-arm-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: var(--sp-8);
-}
-
-.meic-arm-name {
-  font-family: var(--num-face);
-  font-size: var(--fs-16);
-  font-weight: var(--fw-strong);
-  overflow-wrap: anywhere;
-}
-
-.meic-arm-hero .meic-arm-name {
-  font-family: inherit;
-  font-size: var(--fs-16);
-}
-
-.meic-arm-net {
-  font-family: var(--num-face);
-  font-variant-numeric: tabular-nums;
-  font-size: var(--fs-16);
-  font-weight: var(--fw-strong);
-  white-space: nowrap;
-}
-
-.meic-arm-hero .meic-arm-net {
-  font-size: var(--fs-20);
-}
-
-/* The every-arm tile runs the full width above the arms' tiles (not a 2x2 block), so it never forces a
-   second column at 390; its payoff takes a height of its own, having no two-row cell to fill. */
-.study-tiles.meic-arm-tiles {
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  grid-auto-rows: auto;
-}
-.meic-arm-tiles .meic-arm-hero {
-  grid-column: 1 / -1;
-  grid-row: auto;
-  min-height: 0;
-}
-.meic-arm-tiles .meic-arm-hero .meic-arm-payoff.is-tall {
-  flex: none;
-  height: 200px;
-}
-
-.meic-arm-tile .meic-arm-top {
-  align-items: flex-start;
-}
-.meic-arm-tile .meic-arm-name {
-  min-width: 0;
-  overflow-wrap: break-word;
-}
-.meic-arm-session {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  white-space: nowrap;
-}
-
-.meic-arm-label {
-  font-size: var(--fs-11);
-  color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-}
-
-/* An arm's last sessions with a close: a bar each, above zero green and below red, scaled within the tile. */
-.meic-arm-record {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-}
-.meic-arm-strip {
-  display: flex;
-  gap: var(--sp-2);
-  height: 44px;
-}
-.meic-arm-day {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-}
-.meic-arm-up,
-.meic-arm-down {
-  flex: 1;
-  display: flex;
-}
-.meic-arm-up {
-  align-items: flex-end;
-  border-bottom: 1px solid var(--border);
-}
-.meic-arm-down {
-  align-items: flex-start;
-}
-.meic-arm-up > span,
-.meic-arm-down > span {
-  width: 100%;
-}
-.meic-arm-up > span {
-  background: var(--pos);
-  border-radius: var(--r-bar) var(--r-bar) 0 0;
-}
-.meic-arm-down > span {
-  background: var(--neg);
-  border-radius: 0 0 var(--r-bar) var(--r-bar);
-}
-.meic-arm-record-foot {
-  display: flex;
-  align-items: baseline;
-  gap: var(--sp-6);
-  font-size: var(--fs-12);
-  color: var(--text-muted);
-  white-space: nowrap;
-}
-.meic-arm-record-foot > :nth-child(2) {
-  flex: 1;
-  text-align: center;
-  white-space: normal;
-}
-
-.meic-arm-payoff {
-  display: block;
-  width: 100%;
-  height: 52px;
-  flex: none;
-  overflow: visible;
-}
-
-.meic-arm-payoff.is-tall {
-  flex: 1;
-  min-height: 120px;
-  height: auto;
-}
-
-.meic-arm-spot {
-  stroke: var(--text-muted);
-  stroke-width: 1;
-  opacity: 0.6;
-}
-
-.meic-arm-nochart {
-  height: 52px;
-  display: flex;
-  align-items: center;
-  font-size: var(--fs-12);
-}
-
-.meic-arm-counts {
-  font-size: var(--fs-12);
-  color: var(--text-muted);
-}
-
-/* The fills, then the refusal in words under them (the words run long, so each has the line), then
-   the refusal's bar. */
-.meic-arm-checks {
-  margin-top: auto;
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-4);
-  font-size: var(--fs-12);
-  color: var(--text-muted);
-}
-
-.meic-arm-bar {
-  display: block;
-  height: 5px;
-  border-radius: var(--r-s);
-  background: var(--track);
-  overflow: hidden;
-}
-
-.meic-arm-bar > span {
-  display: block;
-  height: 100%;
-  background: var(--verdict-fail);
-}
-
+/* A legend of line swatches, the PMCC arm board's. */
 .meic-arm-legend {
   display: flex;
   flex-wrap: wrap;
@@ -13649,6 +13456,561 @@ button.ss-day:hover {
   }
   .ss-table .ss-word {
     display: inline;
+  }
+}
+/* MEIC > arms: the books on one chart, a line an arm, and the refusals. Each card follows its own width
+   (`sscard`), giving up the widest columns first; on a phone a line becomes a block. */
+.abd-book {
+  display: grid;
+  grid-template-columns: 264px minmax(0, 1fr);
+  gap: var(--sp-24);
+  margin-bottom: 16px;
+}
+.abd-book > div:first-child {
+  padding-right: 16px;
+}
+.lt-sums.abd-sums {
+  margin-top: 16px;
+}
+.abd-sums > div:first-child {
+  border-top: 1px solid var(--border);
+}
+.abd-sums dd {
+  font-family: var(--num-face);
+}
+.abd-chart {
+  padding: 8px 0 28px 48px;
+}
+.abd-plot {
+  position: relative;
+  height: 272px;
+}
+.abd-plot > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.abd-grid {
+  stroke: var(--border);
+}
+.abd-zero {
+  stroke: var(--chart-grid-strong);
+}
+.abd-y,
+.abd-x,
+.abd-spot > b {
+  position: absolute;
+  color: var(--text-muted);
+  font-family: var(--num-face);
+  font-size: var(--fs-11);
+  font-weight: 400;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.abd-y {
+  right: calc(100% + 8px);
+  transform: translateY(-50%);
+}
+.abd-x {
+  top: calc(100% + 8px);
+  transform: translateX(-50%);
+}
+.abd-spot {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px dashed var(--text-muted);
+}
+.abd-spot > b {
+  bottom: 8px;
+  left: 8px;
+  padding: 0 4px;
+  background: var(--surface);
+  color: var(--text);
+}
+.abd-spot.is-late > b {
+  right: 8px;
+  left: auto;
+}
+.abd-spot.is-lifted > b {
+  top: 8px;
+  bottom: auto;
+}
+.abd-legend {
+  margin-bottom: 12px;
+}
+.abd-none {
+  display: grid;
+  justify-items: start;
+  gap: var(--sp-8);
+  padding: 12px 0 20px;
+}
+.abd-none > b {
+  font-size: var(--fs-16);
+  font-weight: var(--fw-strong);
+}
+.abd-none.is-small > b {
+  font-size: var(--fs-14);
+}
+.abd-none > p {
+  max-width: 60ch;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-13);
+}
+.abd-none > button {
+  min-height: 36px;
+  margin-top: 8px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--r-m);
+  background: var(--surface-hover);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-12);
+  cursor: pointer;
+}
+.abd-table,
+.abd-checks {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: var(--fs-12);
+}
+.abd-table :is(th, td),
+.abd-checks :is(th, td) {
+  padding: 0 0 0 16px;
+  border-top: 1px solid var(--border);
+  font-weight: 400;
+  text-align: right;
+}
+.abd-table tr > :first-child,
+.abd-checks tr > :first-child {
+  padding-left: 0;
+  text-align: left;
+}
+.abd-table col:nth-child(1) {
+  width: 160px;
+}
+.abd-table col:nth-child(2) {
+  width: 104px;
+}
+.abd-table col:nth-child(3) {
+  width: 176px;
+}
+.abd-table col:nth-child(4) {
+  width: 148px;
+}
+.abd-table col:nth-child(5) {
+  width: 76px;
+}
+.abd-table col:nth-child(7) {
+  width: 112px;
+}
+.abd-table col:nth-child(8) {
+  width: 100px;
+}
+.abd-table col:nth-child(9) {
+  width: 28px;
+}
+.abd-table thead :is(th, td),
+.abd-checks thead th {
+  padding-bottom: 8px;
+  border-top: 0;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.abd-table .abd-groups th {
+  padding-bottom: 4px;
+  color: var(--text);
+  text-align: left;
+}
+.abd-groups th > span {
+  display: block;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--border-strong);
+}
+.abd-table .th-sort {
+  min-height: 24px;
+}
+.abd-table th[aria-sort] {
+  color: var(--text);
+}
+.abd-table :is(.abd-ended, .abd-days),
+.abd-checks :is(.abd-why, .abd-main, th:nth-child(3), th:nth-child(4)) {
+  text-align: left;
+}
+.abd-table tbody tr {
+  position: relative;
+}
+.abd-table tbody tr:hover {
+  background: var(--surface-raised);
+}
+.abd-table tbody > tr > * {
+  height: 53px;
+}
+.abd-table tbody th {
+  font-size: var(--fs-13);
+  overflow-wrap: anywhere;
+}
+.abd-table tbody th > i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: var(--r-bar);
+}
+.abd-table tbody th > a {
+  color: var(--text);
+  font-weight: var(--fw-strong);
+  text-decoration: none;
+}
+/* The whole line opens the arm. */
+.abd-table tbody th > a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.abd-table :is(.is-idle, .is-apart) th > a {
+  color: var(--text-muted);
+}
+.abd-table .is-idle th > a {
+  font-weight: 400;
+}
+.abd-table th > small {
+  margin-left: 8px;
+  color: var(--text-muted);
+  font-size: var(--fs-11);
+}
+.abd-table tbody td {
+  font-family: var(--num-face);
+  white-space: nowrap;
+}
+.abd-table td.abd-today {
+  font-size: var(--fs-13);
+}
+.abd-table :is(td.abd-today, td.abd-net) {
+  font-weight: var(--fw-strong);
+}
+.abd-table td.abd-sessions,
+.abd-table td.abd-each :is(.pnl-pos, .pnl-neg),
+.abd-table td:last-child {
+  color: var(--text-muted);
+}
+.abd-table td.abd-wide > .chip {
+  float: left;
+  font-family: var(--text-face);
+}
+.abd-idle {
+  color: var(--text-muted);
+  font-family: var(--text-face);
+  font-size: var(--fs-12);
+  font-weight: 400;
+}
+.abd-ended > div {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-items: center;
+  gap: 0 var(--sp-8);
+}
+.abd-ended b {
+  font-weight: 400;
+  text-align: right;
+}
+.abd-ended small {
+  grid-column: 2;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-family: var(--text-face);
+  font-size: var(--fs-11);
+  line-height: 16px;
+  text-overflow: ellipsis;
+}
+.abd-ended .mt-stack,
+.abd-strip,
+.abd-why .mt-stack {
+  position: relative;
+}
+.abd-expired {
+  background: var(--chart-neutral);
+}
+.abd-open {
+  background: color-mix(in srgb, var(--accent) 24%, var(--surface));
+  box-shadow: inset 0 0 0 1px var(--accent-text);
+}
+.mt-legend i.abd-dash {
+  height: 2px;
+  margin-bottom: 3px;
+  background: var(--chart-neutral);
+}
+.abd-strip {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: var(--sp-2);
+  height: 32px;
+  background: linear-gradient(var(--border-strong), var(--border-strong)) 0 50% / 100% 1px no-repeat;
+}
+.abd-strip > span {
+  position: relative;
+}
+.abd-strip i {
+  position: absolute;
+  right: 0;
+  left: 0;
+  border-radius: var(--r-bar);
+}
+.abd-strip .is-up {
+  bottom: 50%;
+  background: var(--mt-pos);
+}
+.abd-strip .is-down {
+  top: 50%;
+  background: var(--mt-neg);
+}
+.abd-strip :is(.is-gap, .is-nr) {
+  top: calc(50% - 1px);
+  right: 30%;
+  left: 30%;
+  height: 2px;
+  background: var(--chart-neutral);
+}
+.abd-strip .is-nr {
+  background: var(--warn);
+}
+.abd-narrow,
+.abd-word {
+  display: none;
+}
+.abd-table + .abd-legend,
+.abd-checks + .abd-legend {
+  margin-top: 12px;
+}
+.abd-checks th:nth-child(1) {
+  width: 160px;
+}
+.abd-checks th:nth-child(2) {
+  width: 92px;
+}
+.abd-checks th:nth-child(4) {
+  width: 200px;
+}
+.abd-checks th:nth-child(5) {
+  width: 64px;
+}
+.abd-checks tbody > tr > * {
+  height: 41px;
+}
+.abd-checks tbody th {
+  font-size: var(--fs-13);
+  overflow-wrap: anywhere;
+}
+.abd-checks td {
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.abd-checks td:is(:nth-child(2), .abd-share) {
+  font-family: var(--num-face);
+}
+.abd-checks td b {
+  font-weight: 400;
+}
+.abd-checks td b,
+.abd-checks .abd-share {
+  color: var(--text);
+}
+.abd-r-window_blocked {
+  background: var(--chart-neutral);
+}
+.abd-r-cadence_blocked {
+  background: #7f9ad6;
+}
+.abd-r-sign_rule_blocked {
+  background: #c79a55;
+}
+.abd-r-gate_blocked {
+  background: #8a78b5;
+}
+.abd-r-duplicate_blocked {
+  background: #b9708f;
+}
+.abd-r-no_candidate {
+  background: #4f9aa8;
+}
+.abd-r-other {
+  background: var(--text-dim);
+}
+@container sscard (max-width: 1040px) {
+  .abd-wide,
+  .abd-table .abd-sessions,
+  .abd-ended small {
+    display: none;
+  }
+  .abd-narrow {
+    display: inline;
+  }
+  .abd-table col:nth-child(1) {
+    width: 132px;
+  }
+  .abd-table col:nth-child(2) {
+    width: 98px;
+  }
+  .abd-table col:nth-child(3) {
+    width: auto;
+  }
+  .abd-table col:nth-child(4) {
+    width: 104px;
+  }
+  .abd-table col:nth-child(5) {
+    width: 100px;
+  }
+  .abd-table col:nth-child(6) {
+    width: 84px;
+  }
+  .abd-table col:nth-child(n + 7) {
+    width: 0;
+  }
+  .abd-table tbody > tr > * {
+    height: 45px;
+  }
+  .abd-table :is(th, td),
+  .abd-checks :is(th, td) {
+    padding-left: 12px;
+  }
+}
+@container sscard (max-width: 900px) {
+  .abd-book {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .abd-book > div:first-child {
+    padding-right: 0;
+  }
+  .abd-sums {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(96px, auto));
+    gap: var(--sp-8) var(--sp-16);
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+  }
+  .abd-sums > div {
+    display: block;
+    padding: 0;
+    border: 0;
+  }
+  .abd-sums > div:first-child {
+    border-top: 0;
+  }
+  .abd-sums dd {
+    margin-top: 4px;
+    text-align: left;
+  }
+  .abd-checks th:nth-child(1) {
+    width: 130px;
+  }
+  .abd-checks th:nth-child(4) {
+    width: 166px;
+  }
+  .abd-checks th:nth-child(5) {
+    width: 52px;
+  }
+}
+@container sscard (max-width: 560px) {
+  .abd-chart {
+    padding-left: 44px;
+  }
+  .abd-plot {
+    height: 224px;
+  }
+  .abd-x:nth-of-type(even) {
+    display: none;
+  }
+  .abd-none > button {
+    min-height: 44px;
+  }
+  .abd-sums {
+    display: block;
+    padding-top: 0;
+    border-top: 0;
+  }
+  .abd-sums > div {
+    display: flex;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .abd-sums > div:first-child {
+    border-top: 1px solid var(--border);
+  }
+  .abd-sums dd {
+    margin-top: 0;
+  }
+  .abd-table :is(colgroup, thead),
+  .abd-checks thead {
+    display: none;
+  }
+  .abd-table,
+  .abd-table tbody,
+  .abd-checks,
+  .abd-checks tbody {
+    display: block;
+  }
+  .abd-table tbody tr,
+  .abd-checks tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--sp-6) var(--sp-12);
+    padding: 14px 0;
+    border-top: 1px solid var(--border);
+  }
+  .abd-checks tbody tr {
+    padding: 10px 0;
+  }
+  .abd-table tbody > tr > *,
+  .abd-checks tbody > tr > * {
+    height: auto;
+    padding: 0;
+    border: 0;
+  }
+  .abd-table td.abd-ended {
+    grid-area: 2 / 1 / auto / -1;
+  }
+  .abd-table .abd-ended > div {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .abd-table .abd-ended small {
+    display: block;
+    grid-column: 3;
+  }
+  .abd-table td.abd-days {
+    grid-area: 3 / 1 / auto / -1;
+  }
+  .abd-table td.abd-sessions {
+    display: block;
+    grid-area: 4 / 1;
+    font-family: var(--text-face);
+    text-align: left;
+    white-space: normal;
+  }
+  .abd-word {
+    display: inline;
+  }
+  .abd-table td.abd-net {
+    grid-area: 4 / 2;
+    font-weight: 400;
+  }
+  .abd-table td.abd-each {
+    display: none;
+  }
+  .abd-checks td.abd-why {
+    grid-area: 2 / 1 / auto / -1;
+  }
+  .abd-checks td.abd-main {
+    grid-area: 3 / 1;
+    white-space: normal;
+  }
+  .abd-checks td.abd-share {
+    grid-area: 3 / 2;
   }
 }
 /* MEIC > history: the closed trades. The table gives up columns as its card narrows, the net never among
