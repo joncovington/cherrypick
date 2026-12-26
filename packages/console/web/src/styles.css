@@ -13214,6 +13214,443 @@ button.att-go {
   }
 }
 
+/* MEIC > sessions: a line each. Each card's grid follows the card's own width, so nothing scrolls sideways. */
+.ss-card {
+  container: sscard / inline-size;
+}
+.ss-periods,
+.ss-cut,
+.ss-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-12);
+}
+.ss-periods th,
+.ss-periods td,
+.ss-cut th,
+.ss-cut td,
+.ss-table th,
+.ss-table td {
+  padding: 0 0 0 12px;
+  border-top: 1px solid var(--border);
+  text-align: right;
+  font-weight: 400;
+}
+:is(.ss-periods, .ss-cut, .ss-table) td {
+  font-family: var(--num-face);
+  white-space: nowrap;
+}
+:is(.ss-periods, .ss-cut, .ss-table) thead th {
+  padding-bottom: 8px;
+  border-top: 0;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+:is(.ss-periods, .ss-cut) tr > :first-child {
+  padding-left: 0;
+  text-align: left;
+}
+.ss-card > .card-head > .mt-pick + .card-warns {
+  margin-left: 0;
+}
+.ss-word,
+.ss-sm {
+  display: none;
+}
+.ss-quiet,
+.ss-periods .is-none td {
+  color: var(--text-muted);
+}
+.ss-periods .is-none td {
+  font-family: var(--text-face);
+}
+.ss-periods tbody > tr > * {
+  height: 51px;
+}
+.ss-periods tbody th {
+  font-size: var(--fs-13);
+}
+.ss-periods .ss-bar {
+  width: 30%;
+}
+@container pfcard (max-width: 440px) {
+  .ss-periods thead {
+    display: none;
+  }
+  .ss-periods,
+  .ss-periods tbody {
+    display: block;
+  }
+  .ss-periods tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--sp-4) var(--sp-12);
+    padding: 12px 0;
+    border-top: 1px solid var(--border);
+  }
+  .ss-periods tbody > tr > * {
+    height: auto;
+    padding: 0;
+    border: 0;
+  }
+  .ss-periods .ss-net {
+    grid-area: 1 / 2;
+  }
+  .ss-periods .ss-up,
+  .ss-periods .ss-won {
+    grid-row: 2;
+    color: var(--text-muted);
+  }
+  .ss-periods .ss-up {
+    text-align: left;
+  }
+  .ss-periods .ss-bar {
+    grid-column: 1 / -1;
+    width: auto;
+  }
+  .ss-periods .ss-word {
+    display: inline;
+  }
+}
+.ss-cal {
+  display: grid;
+  grid-template: auto repeat(5, 48px) auto / 40px;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: var(--sp-4);
+}
+.ss-ax {
+  align-self: center;
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+}
+.ss-ax.is-week {
+  padding: 0 8px 4px;
+  white-space: nowrap;
+}
+.ss-ax.is-net {
+  padding: 8px 8px 0;
+  font-family: var(--num-face);
+  white-space: nowrap;
+}
+.ss-day {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--sp-2);
+  min-width: 0;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: var(--r-m);
+  background: var(--surface-sunken);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+.ss-day.is-up {
+  background: color-mix(in srgb, var(--mt-pos) var(--ss-tint), var(--surface));
+}
+.ss-day.is-down {
+  background: color-mix(in srgb, var(--mt-neg) var(--ss-tint), var(--surface));
+}
+.ss-day.is-blank {
+  background: none;
+}
+.ss-day > small {
+  color: var(--text-muted);
+  font-size: var(--fs-11);
+  line-height: 14px;
+  white-space: nowrap;
+}
+.ss-day.is-blank > small {
+  color: var(--text-dim);
+}
+.ss-day > b {
+  font-family: var(--num-face);
+  font-size: var(--fs-12);
+  font-weight: 400;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.ss-day:is(.is-quiet, .is-off) > b {
+  color: var(--text-muted);
+}
+.ss-day.is-partial {
+  border: 1px dashed var(--warn);
+}
+.ss-day.is-now {
+  border-color: var(--accent);
+}
+button.ss-day {
+  cursor: pointer;
+}
+button.ss-day:hover {
+  border-color: var(--border-strong);
+}
+.ss-day,
+.ss-ax.is-net {
+  container: sscell / inline-size;
+}
+/* "-$33,373" needs the room; a narrower cell reads "-33k". */
+@container sscell (max-width: 58px) {
+  .ss-lg {
+    display: none;
+  }
+  .ss-sm {
+    display: inline;
+  }
+  .ss-day > b,
+  .ss-ax.is-net > span {
+    font-size: var(--fs-11);
+  }
+}
+.ss-cal.is-many {
+  column-gap: var(--sp-2);
+}
+.ss-cal.is-many .ss-day {
+  padding: 0 2px;
+}
+.ss-cal.is-many .ss-ax.is-week {
+  padding: 0 0 4px 2px;
+  font-size: var(--fs-11);
+}
+.ss-cal.is-many .ss-ax.is-net {
+  padding: 8px 0 0 2px;
+}
+.ss-cuts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--sp-24);
+  margin-bottom: 12px;
+}
+.ss-cut {
+  table-layout: fixed;
+}
+.ss-cut thead th:first-child {
+  width: 116px;
+  color: var(--text);
+  font-weight: var(--fw-strong);
+}
+.ss-cut thead th:nth-child(2) {
+  width: 70px;
+}
+.ss-cut thead th:nth-child(3) {
+  width: 52px;
+}
+.ss-cut thead th:last-child {
+  width: 104px;
+}
+.ss-cut tbody > tr > * {
+  height: 39px;
+}
+.ss-cut .ss-bar {
+  width: auto;
+}
+.ss-table {
+  margin-top: 12px;
+}
+.ss-table tr > :first-child {
+  padding-left: 0;
+  text-align: left;
+}
+.ss-table .th-sort {
+  min-height: 24px;
+}
+.ss-table th[aria-sort] {
+  color: var(--text);
+}
+.ss-table th.ss-ended {
+  text-align: left;
+}
+.ss-table td {
+  height: 37px;
+}
+.ss-table tbody tr {
+  cursor: pointer;
+}
+.ss-table tbody tr:hover {
+  background: var(--surface-raised);
+}
+.ss-table .ss-ended {
+  width: 34%;
+  padding-left: 16px;
+}
+.ss-table .ss-cost .pnl-neg {
+  color: var(--text-muted);
+}
+.ss-table .ss-net,
+.ss-periods .ss-net {
+  white-space: nowrap;
+}
+.ss-table td.ss-net {
+  font-weight: var(--fw-strong);
+}
+.ss-date > button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-family: var(--text-face);
+  text-align: left;
+  cursor: pointer;
+}
+.ss-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+}
+.ss-pager button {
+  min-height: 44px;
+  margin-left: 12px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.ss-pager button:disabled {
+  color: var(--text-dim);
+  cursor: default;
+}
+@container sscard (max-width: 900px) {
+  .ss-cuts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ss-table .ss-ended {
+    width: 16%;
+  }
+}
+/* On its side: a week a line. The longer the calendar, the sooner it turns. */
+@container sscard (max-width: 1060px) {
+  .ss-cal.is-many {
+    grid-template: 24px / 48px repeat(5, minmax(0, 1fr)) 72px;
+    grid-auto-rows: 44px;
+    grid-auto-flow: row;
+  }
+  .ss-cal.is-many > .ss-ax:nth-child(-n + 7) {
+    text-align: center;
+  }
+  .ss-cal.is-many .ss-ax:is(.is-week, .is-net) {
+    padding: 0;
+  }
+  .ss-cal.is-many .ss-ax.is-net {
+    text-align: right;
+  }
+}
+@container sscard (max-width: 900px) {
+  .ss-cal.is-long {
+    grid-template: 24px / 48px repeat(5, minmax(0, 1fr)) 72px;
+    grid-auto-rows: 44px;
+    grid-auto-flow: row;
+  }
+  .ss-cal.is-long > .ss-ax:nth-child(-n + 7) {
+    text-align: center;
+  }
+  .ss-cal.is-long .ss-ax:is(.is-week, .is-net) {
+    padding: 0;
+  }
+  .ss-cal.is-long .ss-ax.is-net {
+    text-align: right;
+  }
+}
+@container sscard (max-width: 560px) {
+  .ss-cal {
+    grid-template: 24px / 42px repeat(5, minmax(0, 1fr)) 36px;
+    grid-auto-rows: 44px;
+    grid-auto-flow: row;
+  }
+  .ss-cal > .ss-ax:nth-child(-n + 7) {
+    text-align: center;
+  }
+  .ss-cal .ss-ax:is(.is-week, .is-net) {
+    padding: 0;
+  }
+  .ss-cal .ss-ax.is-net {
+    text-align: right;
+  }
+  .ss-cal.is-long,
+  .ss-cal.is-many {
+    grid-template-columns: 42px repeat(5, minmax(0, 1fr)) 36px;
+  }
+  .ss-cal {
+    column-gap: var(--sp-2);
+  }
+  .ss-ax.is-week {
+    font-size: var(--fs-11);
+  }
+  .ss-day,
+  .ss-cal.is-many .ss-day {
+    align-items: center;
+    padding: 0;
+    gap: 0;
+  }
+  .ss-cut .ss-bar {
+    display: none;
+  }
+  .ss-cut thead th:first-child {
+    width: auto;
+  }
+  .ss-cut tr > :first-child {
+    white-space: nowrap;
+  }
+  .ss-cut thead th.ss-n {
+    width: 48px;
+    visibility: hidden;
+  }
+  .ss-cut thead th:nth-child(3) {
+    width: 44px;
+  }
+  .ss-cut thead th:last-child {
+    width: 88px;
+  }
+  .ss-table thead {
+    display: none;
+  }
+  .ss-table,
+  .ss-table tbody {
+    display: block;
+  }
+  .ss-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: center;
+    align-items: center;
+    gap: var(--sp-4) var(--sp-12);
+    min-height: 64px;
+    border-top: 1px solid var(--border);
+  }
+  .ss-table tbody td {
+    height: auto;
+    padding: 0;
+    border: 0;
+  }
+  .ss-table :is(td.ss-n, td.ss-part) {
+    display: none;
+  }
+  .ss-table td.ss-net {
+    grid-area: 1 / 2;
+  }
+  .ss-table td.ss-wins {
+    grid-area: 2 / 1;
+    color: var(--text-muted);
+    text-align: left;
+  }
+  .ss-table td.ss-ended {
+    grid-area: 2 / 2;
+    width: 96px;
+    justify-self: end;
+  }
+  .ss-table .ss-word {
+    display: inline;
+  }
+}
 /* MEIC > history: the closed trades. The table gives up columns as its card narrows, the net never among
    them, and an opened row holds what it gave up. */
 .ct-dot {
@@ -15720,14 +16157,6 @@ svg.vol-curve text {
   gap: var(--sp-2);
   white-space: nowrap;
 }
-/* MEIC's calendar periods on one line (pages/Meic/MeicPeriodLine.tsx). */
-.pf-periods { display: flex; flex-wrap: wrap; gap: var(--sp-6) var(--sp-20); margin: 0 0 8px; align-items: baseline; }
-.pf-period { white-space: nowrap; }
-.pf-period-label { font-size: var(--fs-11); color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em; }
-.pf-period b { font-family: var(--num-face); font-size: var(--fs-16); }
-.pf-period b.pos { color: var(--pos); }
-.pf-period b.neg { color: var(--neg); }
-.pf-period .muted { font-size: var(--fs-12); }
 /* Where the performance tab says each arm's card is on its own page. */
 .pf-pointer {
   margin: 0;

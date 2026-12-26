@@ -94,12 +94,12 @@ export type FliesSlideId = (typeof FLIES_SLIDES)[number]["id"];
  * already calls the same things:
  *
  * - `now` → `session`: it shows the resolved session (the header's day select), not the calendar
- *   day. The calendar periods (today / week / month / all) moved to `sessions`, beside the daily
- *   summaries, since they are multi-session readings.
+ *   day. The calendar periods (today / week / month / all) moved to `sessions`, beside the
+ *   sessions themselves, since they are multi-session readings.
  * - `trades` → two tables in the suite's standard layout: `positions` (every trade the session
  *   held, entry side) and `history` (the closed ones: exit, how it ended, gross, fees, settlement,
  *   slippage, net). The old `trades` id reaches `history`.
- * - The old `history` (deep cards and daily summaries) is `sessions`. Its id now names the trade
+ * - The old `history` is `sessions`. Its id now names the trade
  *   history, which is what the same id means on flies — a bookmark to it lands on the closest thing.
  */
 export const MEIC_SLIDES = [

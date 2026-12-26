@@ -10,8 +10,8 @@ import { meicSetApartGroup } from "@console/shared";
 import {
   pooledArmClauses,
   readMeic,
-  readMeicAnalytics,
   readMeicDeepAnalytics,
+  readMeicSessions,
   readMeicSummary,
   NO_TRADE_QUERY,
 } from "../src/readers/meic.js";
@@ -93,14 +93,11 @@ describe("MEIC's pooled figures set control and the advised arms apart", () => {
     db.close();
   });
 
-  it("leaves them out of the sessions tab's periods, calendar and breakdowns", () => {
+  it("leaves them out of the sessions tab's sessions and breakdowns", () => {
     const { db, config } = ledger();
     seed(db);
-    const all = readMeicAnalytics(config, "paper", ALL).periods.find((p) => p.label === "all");
-    expect(all?.net).toBe(30);
-    expect(all?.trades).toBe(2);
+    expect(readMeicSessions(config, "paper", ALL).sessions.map((s) => [s.date, s.net, s.condors])).toEqual([[DAY, 30, 2]]);
     const deep = readMeicDeepAnalytics(config, "paper", ALL);
-    expect(deep.calendar).toEqual([{ date: DAY, net: 30, trades: 2 }]);
     expect(deep.bySymbol.map((r) => r.trades)).toEqual([2]);
     expect(readMeicDeepAnalytics(config, "paper", { ...ALL, profile: "control" }).bySymbol.map((r) => r.trades)).toEqual([3]);
     db.close();
@@ -126,7 +123,7 @@ describe("MEIC's pooled figures, edge cases", () => {
     seed(db);
     trade(db, null, 5); // net 4
     expect(readMeicSummary(config, "paper", ALL, "day", DAY).hero.net).toBe(34);
-    expect(readMeicAnalytics(config, "paper", ALL).periods.find((p) => p.label === "all")?.net).toBe(34);
+    expect(readMeicSessions(config, "paper", ALL).sessions[0]?.net).toBe(34);
     db.close();
   });
 

@@ -16,6 +16,7 @@ import {
   readMeicAnalytics,
   readMeicDivergence,
   readMeicDeepAnalytics,
+  readMeicSessions,
   readMeicSummary,
   readMeicPerformance,
   readMeicScope,
@@ -169,6 +170,7 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
     const date = typeof raw === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : null;
     return readMeicDivergence(config, parseMode(req.query), date, parseMeicScope(req.query).era);
   });
+  app.get("/api/meic/sessions", async (req) => readMeicSessions(config, parseMode(req.query), parseMeicScope(req.query)));
   app.get("/api/meic/deep", async (req) => readMeicDeepAnalytics(config, parseMode(req.query), parseMeicScope(req.query)));
   // The summary slide's one read (readers/meic.ts, "The summary slide's one read"): every figure
   // the slide renders from one payload, so the cards cannot disagree. `range` is the toolbar's

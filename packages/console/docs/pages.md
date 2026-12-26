@@ -242,16 +242,14 @@ all options.
 
 **MEIC's pooled figures are the arms' own.** With no arm picked, every MEIC figure that adds arms
 together (today's hero, gauges, legs, breakdowns, gate ledger and entries; the session tiles; the
-trade log, positions and history; sessions' periods, calendar, breakdowns, exit reasons, fee drag and
-daily summaries) leaves out the set-apart arms (`meicSetApartGroup` in `@console/shared`,
+trade log, positions and history; the sessions tab, exit reasons and fee drag) leaves out the set-apart arms (`meicSetApartGroup` in `@console/shared`,
 `pooledScopeSql` in `readers/meic.ts`): the sampling arm `control` and the past advisor arms
 `advised:<experiment>`, each trading hundreds of condors a session against the arms' handful. Today
 names what it left out on a line under the hero (`setApart`, control and the advised arms each one
 line), and the by-arm card keeps each on its own row, marked "set apart", footed to that line as the
-other rows foot to the hero. The sessions tab says so under its periods. A picked arm, set apart or
+other rows foot to the hero. The sessions tab says so on a chip. A picked arm, set apart or
 not, reads alone. Reads that are one block per arm (the forest, the arms tab, attempts, costs) keep
-every arm. The daily summaries are built from `ic_trades` under the page scope: `daily_summary` has
-no arm column.
+every arm. Sessions are built from `ic_trades` under the page scope: `daily_summary` has no arm column.
 
 With every arm, the performance tab's cumulative chart (`PerformanceSlide`, given `setApart`) draws
 the set-apart arms beneath the arms, on an axis of their own; measurement breaks mark the arms' chart.
@@ -790,21 +788,13 @@ overnight, a cell also carries `● N held` where positions were open at that se
 `OPEN_AS_OF_READERS`), so a $0 day that was carrying
 risk reads so; the note explains the mark once. It is display only: the metrics still count the sessions with a close.
 
-MEIC's sessions tab draws the same calendar for the page's scope (`scopedSessionDays` in
-`lib/sessionDays.ts`): each cell the scope's own closed net from the deep read, so the symbol and arm
-pickers and the era narrow it as they narrow the periods beside it, laid over the marks the arms'
-calendars share (holidays, early closes, and the sessions any arm closed on, which the loop ran). So
-with every arm, a session only the set-apart arms closed on reads $0, and one no arm closed on reads a
-dash. A cell the loop ran opens that session on the today tab (`/meic/summary`), naming it in the page's session
-picker (`onPick`). The calendar periods above it are one line, and YEAR is left out where it equals
-ALL. Its breakdowns (short-call delta, wing width, symbol, weekday, entry hour) are one card for
-the same scope (`BreakdownsPanel` in `pages/Meic/MeicBreakdownsPanel.tsx`), which an arm's page draws
-too, without the symbol cut. A bucket holding under 2% of its cut's trades is too small to read beside
-the others (`foldThinBuckets` in `lib/power.tsx`): it has no row, and a line under the table names it
-with its trades and sessions. A cut left with nothing to compare is one line at the card's foot
-(`powerNote`). On the sessions, performance and attempts tabs the era's reads wait until the page knows its era (`ready`),
-so each runs once and nothing is drawn, dropped and drawn again; a card still waiting holds about its own
-height (`components/CardWait.tsx`). The sessions tab's calendar marks are read beside the deep read, not after it.
+On an arm's page the breakdowns (short-call delta, wing width, weekday, entry hour) are one card
+(`BreakdownsPanel` in `pages/Meic/MeicBreakdownsPanel.tsx`). A bucket holding under 2% of its cut's
+trades is too small to read beside the others (`foldThinBuckets` in `lib/power.tsx`): it has no row, and
+a line under the table names it with its trades and sessions. A cut left with nothing to compare is one
+line at the card's foot (`powerNote`). On MEIC's sessions, performance and attempts tabs the era's reads
+wait until the page knows its era (`ready`), so each runs once and nothing is drawn, dropped and drawn
+again; a card still waiting holds about its own height (`components/CardWait.tsx`).
 
 The analysis slide's first section on the page is "the run", so it does not repeat the reading's
 "the record".
@@ -1274,6 +1264,24 @@ own costs to its net) and how it got in, each saying so where nothing was record
 attribution and the full record one press away. `?trade=<id>` opens one trade. An arm's page draws the
 same table with a date range of its own and no cards.
 
+**MEIC's sessions tab** (`pages/Meic/MeicSessions.tsx`) is every session of the scope with a close, a line
+each. One read (`/api/meic/sessions`, `readMeicSessions`) serves the lines over the rows the history tab
+lists, so a session opened there adds up to its line here; the totals, the periods, the calendar and the
+table are all sums of those lines (`lib/meicSessions.ts`) and cannot disagree. A session holding a condor
+without fees has no net, and neither has any sum over it. Where a session never recorded settlement apart
+from its fees, settlement reads n/r and the fees hold it, so gross less the costs is still the net. A session
+is up, and a condor won, when its net is above zero; the average is over sessions with a close. Weeks start on
+Monday and months on the 1st (ET), each cut to the era.
+The calendar lays the lines over the marks the arms' calendars share (`scopedSessionDays`) and the market's own
+holidays and early closes, through today: today is ringed, and reads open until something closes. With every
+arm, a session only the set-apart arms closed on reads $0, and one no arm closed on reads a dash. It draws the
+newest 26 weeks, a chip saying so when there are more, and turns on its side (a week a line) where the card is
+too narrow for its weeks; a cell shows whole dollars where they fit and thousands where not. A cell opens that
+day on the today tab, and a line of the table (every session, 20 a page) opens it on the history tab, in the
+same ledger. The cuts by entry (weekday, hour, short-call delta, wing width, symbol) come from the deep read;
+a cut or a group too thin to read (`powerNote`, `foldThinBuckets`) is left out and listed on a chip. The live
+ledger adds the account's value, which no picker narrows.
+
 **MEIC's today tab** (`pages/Meic/SummarySlide.tsx`, #1739) reads one window, in the plain look. Its
 slide sets `ownControls`, so the frame's header keeps only the title, the ledger's badge and the loop
 pill, and the head card, "Which session is this?", holds the rest: the ledger, the range, the session
@@ -1297,7 +1305,7 @@ While any settled condor in the window never recorded its fees the reader return
 fees, fee drag, premium kept and return on risk. By arm takes the same rule row by row, as do an
 entry hour, a delta, wing or weekday bucket, the sessions won and lost and the pairs' fee bar. Every MEIC
 reader builds a net through `readers/meicNet.ts` (`MEIC_NET`, NULL without fees, and the `FEES_MISSING`
-count beside it), so the performance tab's arm table, the calendar periods line, the sessions table and
+count beside it), so the performance tab's arm table, the sessions tab and
 the forest's realised figure read n/r the same way. So do the day and cumulative series: the equity and
 drawdown curve stops before the first day holding such a condor (`seriesFees` says which day and how
 many), and the risk ratios and the max drawdown tile read n/r; a period holding one has no bar and no
