@@ -6,6 +6,8 @@ from __future__ import annotations
 import ast
 import copy
 import json
+import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -294,6 +296,24 @@ def test_a_full_set_fix_carries_its_estimate_once_per_symbol_and_queues_nothing(
     assert "estimate" not in out["candidates"][0]["needs"][0]["fixes"][0], "listed without one"
 
 
+def test_estimates_are_asked_side_by_side_and_each_fix_gets_its_own_symbols(db):
+    """Shown to fail when the estimates were asked in turn: each waits here until another is asked."""
+    symbols = {"c1": "AAPL", "c2": "MSFT"}
+    states = {c: copy.deepcopy(NOT_COVERED) for c in symbols}
+    for c, sym in symbols.items():
+        _insert(db, f"{STAMP}-{c}", "failed", REFUSAL)
+        states[c]["needs"][0]["fixes"][0]["symbol"] = sym
+    both = threading.Barrier(2, timeout=5)
+
+    def plan(cfg, req):
+        both.wait()
+        return {"ok": True, "from": req["symbol"], "requests": {}, "cap_sessions": 300, "within_cap": True}
+
+    out = _review(db, _coverage(states)[0], plan)
+    got = {c["candidate"]: c["needs"][0]["fixes"][0]["estimate"]["from"] for c in out["candidates"]}
+    assert got == symbols
+
+
 def test_a_candidate_covered_now_is_queued_again_once_and_the_rest_left(db):
     """Shown to fail before `requeue` existed, and by queuing under another step."""
     a = _insert(db, f"{STAMP}-c1", "failed", REFUSAL)
@@ -347,6 +367,34 @@ def test_when_the_script_cannot_be_asked_nothing_is_queued_and_it_says_why(db):
     assert (
         retried == [] and out["queued"] == [] and out["errors"] == [{"batch": STAMP, "error": lq.UNAVAILABLE}]
     )
+
+
+def test_batches_are_asked_side_by_side_a_few_at_a_time_and_listed_in_order(db):
+    """Shown to fail when the batches were asked in turn, and with no limit on how many at once. The
+    first batch answers after the second, and the one that cannot be asked is an error of its own."""
+    stamps = [f"26120418{i:02d}" for i in range(2 * lq.COVERAGE_AT_ONCE)]
+    for s in stamps:
+        _insert(db, f"{s}-c1", "failed", REFUSAL)
+    lock, now, most = threading.Lock(), [0], [0]
+
+    def run(args):
+        stamp = next(s for s in stamps if s in args[args.index("--batch") + 1])
+        with lock:
+            now[0] += 1
+            most[0] = max(most[0], now[0])
+        time.sleep(0.3 if stamp == stamps[0] else 0.1)
+        with lock:
+            now[0] -= 1
+        return None if stamp == stamps[1] else {"ok": True, "candidates": {"c1": copy.deepcopy(NOT_COVERED)}}
+
+    out = _review(db, run)
+    assert most[0] == lq.COVERAGE_AT_ONCE
+    assert [c["batch"] for c in out["candidates"]] == stamps
+    assert [c["state"] for c in out["candidates"] if c["batch"] != stamps[1]] == ["not_covered"] * (
+        len(stamps) - 1
+    )
+    assert out["candidates"][1]["state"] is None
+    assert out["errors"] == [{"batch": stamps[1], "error": lq.UNAVAILABLE}]
 
 
 def test_the_library_requeue_job_runs_the_verb_hourly_on_with_the_queue():

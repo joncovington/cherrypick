@@ -58,9 +58,11 @@ def _with(config: dict, overrides: dict) -> dict:
     return out
 
 
-def draft(config: dict, name: str, automation: dict, today: date) -> dict:
+def draft(config: dict, name: str, automation: dict, today: date, licence=None) -> dict:
     """`{"ok", "name", "problems", "entry", "view", "new"}` for `automation` saved as `name`.
-    `problems` empty means the entry can be written; `view` is its Builder row (`enrollment.builder_view`)."""
+    `problems` empty means the entry can be written; `view` is its Builder row (`enrollment.builder_view`).
+    `licence` answers whether the vendor licence allows new work, for a caller drafting several
+    (`paper_loop.backtest_suggestions`)."""
     if not isinstance(name, str) or not NAME.match(name):
         return {
             "ok": True,
@@ -85,7 +87,7 @@ def draft(config: dict, name: str, automation: dict, today: date) -> dict:
         return {"ok": True, "name": name, "problems": mine or [str(exc)], "new": current is None}
     from . import paper_loop
 
-    suggestion = paper_loop.backtest_suggestions({name: arms[name]}, today).get(name)
+    suggestion = paper_loop.backtest_suggestions({name: arms[name]}, today, licence=licence).get(name)
     return {
         "ok": True,
         "name": name,
