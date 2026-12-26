@@ -442,18 +442,18 @@ describe("the hand-built tab", () => {
     );
     const by = Object.fromEntries(rows.map((r) => [r.name, r]));
     expect(by["xyz-live"]!.state).toBe("testing");
-    expect(lastRunWords(by["xyz-live"]!.last)).toBe("explore · running");
+    expect(lastRunWords(by["xyz-live"]!)).toBe("explore · running");
     expect(by["xyz-failed"]!.state).toBe("failed");
     expect(by["xyz-failed"]!.failed).toBe(1);
     expect(stateWords(by["xyz-failed"]!)).toBe("1 failed run");
-    expect(lastRunWords(by["xyz-failed"]!.last)).toBe("settings · failed");
+    expect(lastRunWords(by["xyz-failed"]!)).toBe("settings · failed");
     expect(by["xyz-pinned"]!.state).toBe("reference");
     expect(stateWords(by["xyz-pinned"]!)).toBe("reference pinned");
     expect(by["xyz-ran"]!.state).toBe("run");
-    expect(lastRunWords(by["xyz-ran"]!.last)).toBe("explore · done");
+    expect(lastRunWords(by["xyz-ran"]!)).toBe("explore · done");
     expect(by["xyz-new"]!.state).toBe("none");
     expect(stateWords(by["xyz-new"]!)).toBe("not run");
-    expect(lastRunWords(by["xyz-new"]!.last)).toBe("none yet");
+    expect(lastRunWords(by["xyz-new"]!)).toBe("none yet");
   });
 
   it("sorts the newest run first, an automation never run last", () => {
@@ -649,7 +649,7 @@ describe("the hand-built tab's harder cases", () => {
       },
     });
     expect(row!.state).toBe("run");
-    expect(lastRunWords(row!.last)).toBe("explore · done");
+    expect(lastRunWords(row!)).toBe("explore · done");
   });
 
   it("shows a batch's failed model call over its held replay, and no failed row once the run finished", () => {
