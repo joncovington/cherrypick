@@ -27,6 +27,10 @@ export interface ColumnDef<R> {
   kind: "describe" | "money";
   /** Only `net`: cannot be hidden, always last. */
   pinned?: boolean;
+  /** A class on the column's header and its cells alike, for a table that lays its columns out by width. */
+  layoutClass?: string;
+  /** Declared but not shown until a viewer turns it on in the columns menu. */
+  hiddenAtFirst?: boolean;
   /** A describe column holding numbers (strikes, qty, price): right-aligned. Money always is. */
   numeric?: boolean;
   className?: string;
@@ -48,9 +52,12 @@ function isLayout(v: unknown): v is ColumnLayout {
   return o !== undefined && o !== null && Array.isArray(o.order) && Array.isArray(o.hidden);
 }
 
-/** The default layout: declaration order, nothing hidden. */
+/** The default layout: declaration order, with only the columns declared `hiddenAtFirst` hidden. */
 export function defaultLayout<R>(defs: ColumnDef<R>[]): ColumnLayout {
-  return { order: defs.filter((d) => d.kind === "describe").map((d) => d.id), hidden: [] };
+  return {
+    order: defs.filter((d) => d.kind === "describe").map((d) => d.id),
+    hidden: defs.filter((d) => d.hiddenAtFirst === true).map((d) => d.id),
+  };
 }
 
 /**

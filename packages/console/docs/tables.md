@@ -41,6 +41,7 @@ definition tooltip, cell, kind); the controls come from that list.
   and reordered; `money` columns can be hidden but stay one block in the standard's order at the end,
   and `net` (`pinned`) is always shown and always last. `resolveColumns` enforces that against any
   stored layout, drops unknown ids and shows newly declared columns (`web/test/tableColumns.test.ts`).
+  A column declared `hiddenAtFirst` stays in the menu until a viewer turns it on.
 - **Layout storage:** the prefs store under `columns:<table>` — per viewer, follows to the desktop
   shell, never in the URL.
 - **Date range** (`DateRangeBar`, `useUrlDateRange`, `DatePicker.tsx`): presets plus a two-click
@@ -54,7 +55,8 @@ definition tooltip, cell, kind); the controls come from that list.
   by position. `tradeMoneyColumns` holds calendars/pmcc/curve's shared columns.
 - **Deliberate differences:** flies' range sits at the top of its History tab and bounds the summaries
   too, so a narrowed tab never sets one table beside cards answering for the era. MEIC's history is one
-  session by default; a range replaces the header's day, and the no-range button reads `session`.
+  session by default; a range replaces the header's day. Its head card holds the range, which bounds its
+  cards and table alike; on an arm's page the table keeps the bar, whose no-range button reads `session`.
   Earnings' range bounds its history and totals only.
 
 ## Select controls: pill or box

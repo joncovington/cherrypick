@@ -17,6 +17,35 @@ export interface Paged<T> {
 
 // ---- MEIC ----
 
+/**
+ * How a closed condor ended, one word a condor. `settled`: a side held to the bell finished in the money
+ * (the other may have stopped). `stopped`: a side was bought back at its stop. `early`: the loop closed it
+ * before the bell without a stop. `part`: one side is over and the other still held. Else it `expired`
+ * worthless.
+ */
+export type MeicEnding = "expired" | "stopped" | "settled" | "early" | "part";
+
+/** The closed trades' own totals, over every row the scope and filters match. */
+export interface MeicClosedTotals {
+  /** Entry cash as the rows show it, so the column foots; null when a row has none on record. */
+  entry: number | null;
+  exit: number | null;
+  /** Condors whose net is above zero. A row without fees has no net and is not one. */
+  wins: number;
+  /** One line an ending that happened. Its net is null (n/r) when a row in it has no fees recorded. */
+  endings: Array<{ ending: MeicEnding; trades: number; net: number | null }>;
+  best: MeicTradeRef | null;
+  worst: MeicTradeRef | null;
+}
+
+export interface MeicTradeRef {
+  icOrderId: string | null;
+  tradeDate: string;
+  entryTime: string | null;
+  arm: string | null;
+  net: number;
+}
+
 export interface MeicTradeRow {
   mode: TradingMode;
   id: number;
@@ -48,6 +77,12 @@ export interface MeicTradeRow {
   feeEstimated: boolean;
   exitReason: string | null;
   ivRankAtEntry: number | null;
+  /** The arm that made the trade; null where none was recorded. */
+  arm?: string | null;
+  /** How it ended; null while nothing of it has closed. */
+  ending?: MeicEnding | null;
+  /** The sides bought back at their stop. Empty on an old row that never split its stop by side. */
+  stoppedSides?: Array<"put" | "call">;
 }
 
 /** Totals over every row the trade query matches — never the rendered page. */
@@ -78,6 +113,8 @@ export interface MeicTradeTotals {
   netRecorded: number;
   /** Premium collected — the sum of entry cash over these rows, the denominator of fee drag. */
   credit: number;
+  /** The history view's own figures; absent on the positions view. */
+  closed?: MeicClosedTotals;
   /** The same totals, one row per arm, recorded net descending. */
   byArm: Array<{
     arm: string;

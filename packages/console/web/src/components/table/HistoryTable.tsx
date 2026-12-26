@@ -170,6 +170,6 @@ export function HistoryTable<R>({
 /** Numbers read down a column: money columns always, describe columns that say they are numeric. */
 function cellClass<R>(c: ColumnDef<R>, extra?: string): string | undefined {
   const num = c.kind === "money" || c.numeric === true ? "num" : "";
-  const cls = `${num} ${extra ?? ""}`.trim();
+  const cls = [num, c.layoutClass, extra].filter(Boolean).join(" ");
   return cls === "" ? undefined : cls;
 }

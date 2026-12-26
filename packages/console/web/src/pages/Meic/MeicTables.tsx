@@ -1,6 +1,6 @@
-import { useEffect, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import { useSearchParams } from "react-router-dom";
-import type { MeicTradeRow, TradingMode } from "@console/shared";
+import type { MeicEnding, MeicTradeRow, MeicTradeTotals, TradingMode } from "@console/shared";
 import { useMeic } from "../../lib/api";
 import { DataCard, PnlCell, fmtMoney, fmtNum, type SortHeader, type SortState } from "../../components/DataTable";
 import { Pager, usePage } from "../../components/ScopeBar";
@@ -8,7 +8,10 @@ import { fmtCash, fmtIvr, fmtPrice } from "../../lib/format";
 import { HistoryTable } from "../../components/table/HistoryTable";
 import { useUrlDateRange } from "../../components/table/DateRange";
 import type { ColumnDef } from "../../components/table/columns";
-import { TradeDrill } from "../Compare/CalendarTab";
+import { HelpSection, type CardHelpContent } from "../../components/CardHelp";
+import { asCost } from "../../lib/attribution";
+import { MeicTradeDetail } from "./MeicTradeDetail";
+import { Cash, Pick, dayLabel } from "./SummarySlide";
 import { ModelledChip } from "../../components/ModelledMark";
 
 /**
@@ -52,6 +55,7 @@ function clockOf(entryTime: string | null): string | null {
  */
 export const MEIC_TRADE_SORTS = [
   "date",
+  "arm",
   "time",
   "sym",
   "put",
@@ -141,119 +145,219 @@ export function MeicPositionsTable({ mode, scope }: { mode: TradingMode; scope: 
   );
 }
 
+const strike = (v: number | null) => (v === null ? "—" : v.toLocaleString("en-US"));
+/** "Dec 22", with the year once it is not this one. */
+const shortDay = (iso: string) => dayLabel(iso).replace(/^\w+, /, "");
+
+/** How a condor ended, in the words its legs do on the today tab. */
+export function endingWords(r: Pick<MeicTradeRow, "ending" | "stoppedSides" | "exitReason">): string {
+  const sides = r.stoppedSides ?? [];
+  const stopped = sides.length === 2 ? "both sides stopped" : sides.length === 1 ? `${sides[0]!} side stopped` : "stopped";
+  switch (r.ending) {
+    case "expired":
+      return "expired worthless";
+    case "stopped":
+      return stopped;
+    case "settled":
+      // A side settles only when it was held, so with one stopped it was the other.
+      return sides.length === 1 ? `${sides[0]!} stopped, ${sides[0] === "put" ? "call" : "put"} settled` : "settled in the money";
+    case "early":
+      return "closed early";
+    case "part":
+      return `${stopped}, rest held`;
+    default:
+      return r.exitReason ?? "—";
+  }
+}
+
+export const ENDING_CLASS: Record<MeicEnding, string> = {
+  expired: "is-worthless",
+  stopped: "is-stopped",
+  settled: "is-settled",
+  early: "is-other",
+  part: "is-other",
+};
+
+const quiet = (v: number | null) => (v === 0 ? "ct-quiet" : undefined);
+
 /**
- * The history's columns (components/table/columns.ts). MEIC's slippage is conceded inside the
- * modelled fill prices, so `slip` is a measure beside the costs and nothing subtracts it.
+ * The history's columns (components/table/columns.ts): which condor it was, how it ended and the row adding
+ * up. Costs are signed, so entry through settlement sum to the net as read. MEIC's slippage is conceded
+ * inside the modelled fill prices, so `slip` is a measure beside the costs and nothing subtracts it.
  */
-export const HISTORY_COLUMNS: ColumnDef<MeicTradeRow>[] = [
-  { id: "date", header: "date", kind: "describe", sortValue: (r) => `${r.tradeDate} ${r.entryTime ?? ""}`, render: (r) => r.tradeDate },
-  {
-    id: "time",
-    header: "time",
-    kind: "describe",
-    className: "muted",
-    sortValue: (r) => clockOf(r.entryTime),
-    render: (r) => r.entryTime?.slice(11, 16) ?? "—",
-  },
-  { id: "sym", header: "sym", kind: "describe", sortValue: (r) => r.symbol, render: (r) => r.symbol },
-  { id: "put", header: "put", kind: "describe", numeric: true, sortValue: (r) => r.putStrike, render: (r) => fmtNum(r.putStrike, 0) },
-  { id: "call", header: "call", kind: "describe", numeric: true, sortValue: (r) => r.callStrike, render: (r) => fmtNum(r.callStrike, 0) },
-  { id: "wing", header: "wing", kind: "describe", numeric: true, sortValue: (r) => r.wingWidth, render: (r) => fmtNum(r.wingWidth, 0) },
-  { id: "qty", header: "qty", kind: "describe", numeric: true, sortValue: (r) => r.quantity, render: (r) => fmtNum(r.quantity, 0) },
-  {
-    id: "price",
-    sortValue: (r) => r.netCredit,
-    header: "price",
-    title: "net entry credit per share",
-    kind: "describe",
-    numeric: true,
-    render: (r) => fmtPrice(r.netCredit),
-  },
-  { id: "how", header: "how", kind: "describe", className: "muted", render: (r) => r.exitKind ?? "—" },
-  { id: "reason", header: "exit reason", kind: "describe", className: "muted", render: (r) => r.exitReason ?? "—" },
-  {
-    id: "entry",
-    sortValue: (r) => r.entryCash,
-    header: "entry",
-    title: "entry cash flow for the whole position: + received, − paid",
-    kind: "money",
-    render: (r) => fmtCash(r.entryCash),
-  },
-  {
-    id: "exit",
-    sortValue: (r) => r.exitCash,
-    header: "exit",
-    title: "the close, the stop, or the settlement at the bell",
-    kind: "money",
-    render: (r) => fmtCash(r.exitCash),
-  },
-  {
-    id: "gross",
-    header: "gross",
-    title: "entry + exit, before any cost",
-    kind: "money",
-    sortValue: (r) => r.gross,
-    render: (r) => fmtMoney(r.gross),
-  },
-  {
-    id: "fees",
-    sortValue: (r) => r.fees,
-    header: "fees",
-    title: "trading fees: commissions and exchange fees",
-    kind: "money",
-    className: "muted",
-    render: (r) =>
-      r.fees === null && r.gross !== null ? (
-        <span title="this trade's fees were never recorded: not $0, unknown">n/r</span>
-      ) : (
+export function historyColumns(oneSession: boolean): ColumnDef<MeicTradeRow>[] {
+  return [
+    {
+      id: "date",
+      sortValue: (r) => `${r.tradeDate} ${r.entryTime ?? ""}`,
+      header: "Entered",
+      title: "when it was entered, New York time",
+      kind: "describe",
+      layoutClass: "ct-date",
+      render: (r) => (
+        <span title={r.tradeDate}>
+          {oneSession ? null : <span className="ct-day">{shortDay(r.tradeDate)} </span>}
+          {clockOf(r.entryTime) ?? "—"}
+        </span>
+      ),
+    },
+    {
+      id: "arm",
+      sortValue: (r) => r.arm ?? null,
+      header: "Arm",
+      kind: "describe",
+      layoutClass: "ct-arm",
+      render: (r) => <span title={r.arm ?? "no arm recorded"}>{r.arm ?? "—"}</span>,
+    },
+    {
+      id: "put",
+      sortValue: (r) => r.putStrike,
+      header: "Condor",
+      title: "the short put and short call, and how wide the wings are; sorts by the short put",
+      kind: "describe",
+      layoutClass: "ct-condor",
+      render: (r) => (
         <>
-          <span title={r.settlementFees === null ? "the fee total: its settlement share was not recorded" : undefined}>
-            {fmtMoney(r.fees)}
-          </span>
-          {r.feeEstimated === true && (
-            <>
-              {" "}
-              <ModelledChip kinds={["fee_estimated"]} />
-            </>
-          )}
+          {r.symbol} {strike(r.putStrike)} / {strike(r.callStrike)}{" "}
+          <small>
+            {fmtNum(r.wingWidth, 0)} wide{r.quantity !== null && r.quantity > 1 ? `, ${String(r.quantity)} lots` : ""}
+          </small>
         </>
       ),
-  },
-  {
-    id: "settle",
-    sortValue: (r) => r.settlementFees,
-    header: "settle",
-    title: "exercise / assignment fees at settlement",
-    kind: "money",
-    className: "muted",
-    render: (r) => (r.settlementFees === null ? "n/r" : fmtMoney(r.settlementFees)),
-  },
-  {
-    id: "slip",
-    sortValue: (r) => r.slippage,
-    header: "slip",
-    title: "what the modelled fills gave up against mid — already inside gross, never subtracted again",
-    kind: "money",
-    className: "muted",
-    render: (r) => fmtMoney(r.slippage),
-  },
-  {
-    id: "net",
-    header: "net",
-    title: "gross − fees − settlement",
-    kind: "money",
-    pinned: true,
-    sortValue: (r) => r.net,
-    render: (r) =>
-      r.net === null && r.gross !== null ? (
-        <span className="muted" title="fees were never recorded on this trade, so its net is unknown">
-          n/r
+    },
+    {
+      id: "ended",
+      header: "Ended",
+      kind: "describe",
+      layoutClass: "ct-ended",
+      render: (r) => (
+        <span title={r.exitReason ?? undefined}>
+          {r.ending != null && <i className={`ct-dot ${ENDING_CLASS[r.ending]}`} />}
+          {/* Where the arm has no column of its own it leads this line. */}
+          <span className="ct-arm-in">{r.arm ?? "no arm"}, </span>
+          {endingWords(r)}
         </span>
-      ) : (
-        <PnlCell v={r.net} />
       ),
-  },
-];
+    },
+    {
+      id: "price",
+      sortValue: (r) => r.netCredit,
+      header: "Price",
+      title: "net entry credit per share",
+      kind: "describe",
+      numeric: true,
+      hiddenAtFirst: true,
+      layoutClass: "ct-extra",
+      render: (r) => fmtPrice(r.netCredit),
+    },
+    {
+      id: "qty",
+      sortValue: (r) => r.quantity,
+      header: "Quantity",
+      kind: "describe",
+      numeric: true,
+      hiddenAtFirst: true,
+      layoutClass: "ct-extra",
+      render: (r) => fmtNum(r.quantity, 0),
+    },
+    {
+      id: "ivr",
+      header: "IV rank",
+      title: "IV rank at entry",
+      kind: "describe",
+      numeric: true,
+      hiddenAtFirst: true,
+      layoutClass: "ct-extra",
+      render: (r) => fmtIvr(r.ivRankAtEntry),
+    },
+    {
+      id: "entry",
+      sortValue: (r) => r.entryCash,
+      header: "Entry",
+      title: "entry cash flow for the whole position: + received, − paid",
+      kind: "money",
+      layoutClass: "ct-cash",
+      render: (r) => <span className={quiet(r.entryCash)}>{fmtCash(r.entryCash)}</span>,
+    },
+    {
+      id: "exit",
+      sortValue: (r) => r.exitCash,
+      header: "Exit",
+      title: "the close, the stop, or the settlement at the bell",
+      kind: "money",
+      layoutClass: "ct-cash",
+      render: (r) => <span className={quiet(r.exitCash)}>{fmtCash(r.exitCash)}</span>,
+    },
+    {
+      id: "gross",
+      sortValue: (r) => r.gross,
+      header: "Gross",
+      title: "entry + exit, before any cost",
+      kind: "money",
+      layoutClass: "ct-gross",
+      render: (r) => <Cash v={r.gross} />,
+    },
+    {
+      id: "fees",
+      sortValue: (r) => r.fees,
+      header: "Fees",
+      title: "trading fees: commissions and exchange fees",
+      kind: "money",
+      layoutClass: "ct-cost",
+      render: (r) =>
+        r.fees === null && r.gross !== null ? (
+          <span title="this trade's fees were never recorded: not $0, unknown">n/r</span>
+        ) : (
+          <>
+            <span title={r.settlementFees === null ? "the fee total: its settlement share was not recorded" : undefined}>
+              {fmtCash(asCost(r.fees))}
+            </span>
+            {r.feeEstimated === true && (
+              <>
+                {" "}
+                <ModelledChip kinds={["fee_estimated"]} />
+              </>
+            )}
+          </>
+        ),
+    },
+    {
+      id: "settle",
+      sortValue: (r) => r.settlementFees,
+      header: "Settlement",
+      title: "exercise / assignment fees at settlement",
+      kind: "money",
+      layoutClass: "ct-cost",
+      render: (r) => (r.settlementFees === null ? "n/r" : fmtCash(asCost(r.settlementFees))),
+    },
+    {
+      id: "slip",
+      sortValue: (r) => r.slippage,
+      header: "Slippage",
+      title: "what the modelled fills gave up against mid — already inside gross, never subtracted again",
+      kind: "money",
+      layoutClass: "ct-slip",
+      render: (r) => fmtMoney(r.slippage),
+    },
+    {
+      id: "net",
+      sortValue: (r) => r.net,
+      header: "Net",
+      title: "gross − fees − settlement",
+      kind: "money",
+      pinned: true,
+      layoutClass: "ct-net",
+      render: (r) =>
+        r.net === null && r.gross !== null ? (
+          <span className="muted" title="fees were never recorded on this trade, so its net is unknown">
+            n/r
+          </span>
+        ) : (
+          <Cash v={r.net} />
+        ),
+    },
+  ];
+}
 
 /**
  * The totals chip's net and fees: the figure when every trade recorded its fees, else n/r with the
@@ -278,8 +382,20 @@ export function feesNetWords(t: {
   };
 }
 
-export function MeicHistoryTable({ mode, scope, reasons }: { mode: TradingMode; scope: MeicScope; reasons: string[] }) {
+const ENDING_OPTIONS: ReadonlyArray<{ value: MeicEnding; label: string }> = [
+  { value: "expired", label: "expired worthless" },
+  { value: "stopped", label: "stopped" },
+  { value: "settled", label: "settled in the money" },
+  { value: "early", label: "closed early" },
+];
+
+/**
+ * The closed-trades table's own state: its filters, its page and the row that is open. It is held by whoever
+ * draws the table, so the cards above it on the history tab can filter it and open a trade in it.
+ */
+export function useClosedTable(mode: TradingMode, scope: MeicScope) {
   const [outcome, setOutcome] = useState<(typeof OUTCOMES)[number]>("all");
+  const [ending, setEnding] = useState<MeicEnding | null>(null);
   const [reason, setReason] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [debounced, setDebounced] = useState("");
@@ -287,56 +403,142 @@ export function MeicHistoryTable({ mode, scope, reasons }: { mode: TradingMode; 
     const t = setTimeout(() => setDebounced(search), 250);
     return () => clearTimeout(t);
   }, [search]);
-  // A date range REPLACES the header's session (the server drops the day when either bound is set):
-  // "across these days" is a question the one-session scope cannot answer.
   const { from, to } = useUrlDateRange();
-  const ranged = from !== null || to !== null;
-  const { page, setOffset, setLimit, toggleSort } = usePage([
-    mode,
-    scope.day,
-    scope.symbol,
-    scope.profile,
-    scope.era,
+  const paging = usePage([mode, scope.day, scope.symbol, scope.profile, scope.era, outcome, ending, reason, debounced, from, to]);
+  // The attribution's over-bound list links here with `?trade=<id>`: that trade is open, scrolled to.
+  const [params] = useSearchParams();
+  const asked = params.get("trade");
+  const [open, setOpen] = useState<string | null>(asked);
+  const [target, setTarget] = useState<string | null>(asked);
+  useEffect(() => {
+    if (asked === null) return;
+    setOpen(asked);
+    setTarget(asked);
+  }, [asked]);
+  return {
     outcome,
+    setOutcome,
+    ending,
     reason,
+    /** One of the two at a time: an ending, or the reason the ledger wrote. */
+    pickEnding: (e: MeicEnding | null) => {
+      setEnding(e);
+      setReason(null);
+    },
+    pickReason: (r: string | null) => {
+      setReason(r);
+      setEnding(null);
+    },
+    search,
+    setSearch,
     debounced,
     from,
     to,
-  ]);
+    paging,
+    filtered: outcome !== "all" || ending !== null || reason !== null || debounced !== "",
+    open,
+    toggle: (id: string) => setOpen((now) => (now === id ? null : id)),
+    target,
+    arrived: () => setTarget(null),
+    /** Open one trade from outside the table: the filters off, and the net sort that puts it on the first page. */
+    show: (id: string, dir: "asc" | "desc") => {
+      setOutcome("all");
+      setEnding(null);
+      setReason(null);
+      setSearch("");
+      setDebounced("");
+      paging.setSort("net", dir);
+      setOpen(id);
+      setTarget(id);
+    },
+  };
+}
+export type ClosedTable = ReturnType<typeof useClosedTable>;
+
+/** The closed trades on an arm's page: the table with its own dates, since no head card holds them there. */
+export function MeicHistoryTable({ mode, scope, reasons }: { mode: TradingMode; scope: MeicScope; reasons: string[] }) {
+  return <ClosedTradesTable mode={mode} scope={scope} reasons={reasons} t={useClosedTable(mode, scope)} dates />;
+}
+
+const TABLE_HELP: CardHelpContent = {
+  title: "Reading a row",
+  body: (
+    <>
+      <HelpSection title="The money">
+        <p>
+          Entry plus exit is the gross. Less trading fees and settlement fees, it is the net. Slippage is what the modelled fills gave up
+          against the middle of the quotes. It is already inside the gross, so nothing subtracts it again.
+        </p>
+      </HelpSection>
+      <HelpSection title="Opening a trade">
+        <p>
+          A row opens to how far the trade went, where its money came from and how it got in. On a narrow screen, the columns that do not
+          fit are in there too.
+        </p>
+      </HelpSection>
+      <HelpSection title="n/r">
+        <p>Not recorded. A trade with no fees on record has no known net, so any total that holds it is n/r as well.</p>
+      </HelpSection>
+    </>
+  ),
+};
+
+export function ClosedTradesTable({
+  mode,
+  scope,
+  reasons,
+  t,
+  dates = false,
+  className = "",
+}: {
+  mode: TradingMode;
+  scope: MeicScope;
+  reasons: string[];
+  t: ClosedTable;
+  /** Draw the date range in the table's own controls. */
+  dates?: boolean;
+  className?: string;
+}) {
+  const { from, to } = t;
+  // A date range REPLACES the header's session (the server drops the day when either bound is set):
+  // "across these days" is a question the one-session scope cannot answer.
+  const ranged = from !== null || to !== null;
+  const { page, setOffset, setLimit, toggleSort, setSort } = t.paging;
   const { data, isLoading, isError, isPlaceholderData, dataUpdatedAt } = useMeic(mode, {
     ...scope,
     view: "history",
-    outcome,
-    reason,
-    search: debounced,
+    outcome: t.outcome,
+    reason: t.reason,
+    ending: t.ending,
+    search: t.debounced,
     from,
     to,
     ...page,
   });
   const total = data?.trades.total ?? 0;
-  const t = data?.totals;
-  // A row opens to what the trade did and where its money came from; the attribution's over-bound list
-  // links here with `?trade=<id>` already open, scrolled to.
-  const [params] = useSearchParams();
-  const asked = params.get("trade");
-  const [open, setOpen] = useState<string | null>(asked);
-  useEffect(() => {
-    if (asked !== null) setOpen(asked);
-  }, [asked]);
+  const sums = data?.totals;
   const rows = data?.trades.rows ?? [];
-  const arrived = asked !== null && rows.some((r) => r.icOrderId === asked);
+  const here = t.target !== null && rows.some((r) => r.icOrderId === t.target);
+  const { target, arrived } = t;
   useEffect(() => {
-    if (arrived) document.getElementById(`meic-trade-${asked}`)?.scrollIntoView({ block: "center" });
-  }, [arrived, asked]);
-  const toggle = (id: string) => setOpen((now) => (now === id ? null : id));
-  const where = ranged ? ` from ${from ?? "the start"} to ${to ?? "today"}` : sessionLabel(scope.day);
+    if (!here) return;
+    document.getElementById(`meic-trade-${target ?? ""}`)?.scrollIntoView({ block: "center" });
+    arrived();
+    // `arrived` clears the target it is keyed on.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [here, target]);
+  const oneSession = !ranged || from === to;
+  const defs = useMemo(() => historyColumns(oneSession), [oneSession]);
   return (
     <HistoryTable
-      table="meic-history"
-      title={`History — ${total.toLocaleString()} closed${where}`}
-      defs={HISTORY_COLUMNS}
-      sort={page}
-      onSort={toggleSort}
+      table="meic-closed"
+      title="Every closed trade"
+      className={`ct-card ${className}`}
+      help={TABLE_HELP}
+      defs={defs}
+      // With no sort asked for, the log is newest first: the header says so, and its first click turns it round.
+      sort={{ sort: page.sort ?? "date", dir: page.dir ?? "desc" }}
+      onSort={(k) => (page.sort === undefined && k === "date" ? setSort("date", "asc") : toggleSort(k))}
       serverSorts={MEIC_TRADE_SORTS}
       rows={rows}
       rowKey={(r) => `${r.mode}-${r.id}`}
@@ -346,96 +548,73 @@ export function MeicHistoryTable({ mode, scope, reasons }: { mode: TradingMode; 
         const key = (e: KeyboardEvent<HTMLTableRowElement>) => {
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
-            toggle(id);
+            t.toggle(id);
           }
         };
         return {
           id: `meic-trade-${id}`,
-          className: `row-open ${open === id ? "row-open-on" : ""}`,
+          className: `row-open ${t.open === id ? "row-open-on" : ""}`,
           tabIndex: 0,
-          "aria-expanded": open === id,
-          onClick: () => toggle(id),
+          "aria-expanded": t.open === id,
+          onClick: () => t.toggle(id),
           onKeyDown: key,
           title: "open this trade: how far it went, where its money came from, how it got in",
         };
       }}
-      expanded={(r) =>
-        r.icOrderId != null && open === r.icOrderId ? <TradeDrill module="meic" position={r.icOrderId} mode={mode} /> : null
-      }
+      expanded={(r) => (r.icOrderId != null && t.open === r.icOrderId ? <MeicTradeDetail row={r} id={r.icOrderId} mode={mode} /> : null)}
       detailClassName="trade-detail"
       loading={isLoading}
       isError={isError}
       busy={isPlaceholderData}
-      empty={ranged ? "nothing closed in this date range matches these filters" : "nothing closed on this session matches these filters"}
+      empty={`nothing ${ranged ? "in this date range" : "on this session"} ${t.filtered ? "matches these filters" : "has closed"}`}
       updatedAt={dataUpdatedAt}
+      dateRange={dates}
       allLabel="session"
       allTitle="the session picked in the header, as every other page on this frame shows"
       filters={
         <>
-          <div className="mode-toggle" role="group" aria-label="outcome filter">
-            {OUTCOMES.map((o) => (
-              <button key={o} type="button" className={outcome === o ? "mode-btn active" : "mode-btn"} onClick={() => setOutcome(o)}>
-                {o}
-              </button>
-            ))}
-          </div>
+          <Pick label="outcome filter" options={OUTCOMES} value={t.outcome} onPick={t.setOutcome} />
           <select
-            className="text-input"
-            value={reason ?? ""}
-            onChange={(e) => setReason(e.target.value === "" ? null : e.target.value)}
-            aria-label="exit reason"
+            className={`review-session-select ct-ending ${t.ending === null && t.reason === null ? "" : "scope-select-off-default"}`}
+            value={t.ending !== null ? `ending:${t.ending}` : t.reason !== null ? `reason:${t.reason}` : ""}
+            onChange={(e) => {
+              const v = e.target.value;
+              if (v.startsWith("ending:")) t.pickEnding(v.slice(7) as MeicEnding);
+              else t.pickReason(v === "" ? null : v.slice(7));
+            }}
+            aria-label="how it ended"
           >
-            <option value="">all reasons</option>
-            {reasons
-              .filter((r) => r !== "open")
-              .map((r) => (
-                <option key={r} value={r}>
-                  {r}
-                </option>
-              ))}
+            <option value="">every ending</option>
+            {ENDING_OPTIONS.map((o) => (
+              <option key={o.value} value={`ending:${o.value}`}>
+                {o.label}
+              </option>
+            ))}
+            <optgroup label="exit reason">
+              {reasons
+                .filter((r) => r !== "open")
+                .map((r) => (
+                  <option key={r} value={`reason:${r}`}>
+                    {r}
+                  </option>
+                ))}
+            </optgroup>
           </select>
           <input
-            className="text-input"
-            placeholder="search…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            style={{ textTransform: "none", width: "8rem" }}
+            type="search"
+            className="ct-search"
+            placeholder="Search"
+            aria-label="search the trades"
+            value={t.search}
+            onChange={(e) => t.setSearch(e.target.value)}
           />
         </>
       }
       footer={
         total > 0 && (
           <>
-            {t !== undefined && t.trades > 0 && (
-              <span
-                className="chip"
-                title={
-                  "Over every row matching these filters — not just this page. Gross − fees − settlement = net. " +
-                  (t.net === null
-                    ? `Fees were recorded on ${t.feesTrades.toLocaleString()} of these ${t.trades.toLocaleString()} trades; a trade that never recorded them has no known net, so the totals' fees and net are n/r. `
-                    : "") +
-                  (t.settlementFees === null
-                    ? `Settlement was recorded on ${t.settlementTrades.toLocaleString()} of these ${t.trades.toLocaleString()} trades ` +
-                      `(${fmtMoney(t.settlementRecorded)}); the rest is inside fees. `
-                    : "") +
-                  "Slippage is inside the fill prices, so inside gross; it is shown, never subtracted" +
-                  (t.slippageTrades < t.trades
-                    ? ` — recorded on ${t.slippageTrades.toLocaleString()} of these ${t.trades.toLocaleString()} trades.`
-                    : ".")
-                }
-              >
-                net {feesNetWords(t).net ?? <PnlCell v={t.net} />} · {t.trades.toLocaleString()} trades · {t.sessions.toLocaleString()}{" "}
-                session
-                {t.sessions === 1 ? "" : "s"} · gross {fmtMoney(t.gross)} · fees {feesNetWords(t).fees} · settlement{" "}
-                {t.settlementFees === null
-                  ? `n/r (recorded on ${t.settlementTrades.toLocaleString()} of ${t.trades.toLocaleString()})`
-                  : fmtMoney(t.settlementFees)}{" "}
-                · slippage{" "}
-                {t.slippageTrades === t.trades
-                  ? fmtMoney(t.slippage)
-                  : `${fmtMoney(t.slippage)} (recorded on ${t.slippageTrades.toLocaleString()} of ${t.trades.toLocaleString()})`}
-              </span>
-            )}
+            {/* The cards above carry the scope's totals; a filtered table, or one with no cards, says its own. */}
+            {sums !== undefined && sums.trades > 0 && (dates || t.filtered) && <TotalsLine t={sums} />}
             <Pager
               offset={data?.trades.offset ?? page.offset}
               limit={data?.trades.limit ?? page.limit}
@@ -447,5 +626,39 @@ export function MeicHistoryTable({ mode, scope, reasons }: { mode: TradingMode; 
         )
       }
     />
+  );
+}
+
+/** The matching rows' totals, whatever page is shown. */
+function TotalsLine({ t }: { t: MeicTradeTotals }) {
+  return (
+    <span
+      className="chip"
+      title={
+        "Over every row matching these filters — not just this page. Gross − fees − settlement = net. " +
+        (t.net === null
+          ? `Fees were recorded on ${t.feesTrades.toLocaleString()} of these ${t.trades.toLocaleString()} trades; a trade that never recorded them has no known net, so the totals' fees and net are n/r. `
+          : "") +
+        (t.settlementFees === null
+          ? `Settlement was recorded on ${t.settlementTrades.toLocaleString()} of these ${t.trades.toLocaleString()} trades ` +
+            `(${fmtMoney(t.settlementRecorded)}); the rest is inside fees. `
+          : "") +
+        "Slippage is inside the fill prices, so inside gross; it is shown, never subtracted" +
+        (t.slippageTrades < t.trades
+          ? ` — recorded on ${t.slippageTrades.toLocaleString()} of these ${t.trades.toLocaleString()} trades.`
+          : ".")
+      }
+    >
+      net {feesNetWords(t).net ?? <PnlCell v={t.net} />} · {t.trades.toLocaleString()} trade{t.trades === 1 ? "" : "s"} ·{" "}
+      {t.sessions.toLocaleString()} session
+      {t.sessions === 1 ? "" : "s"} · gross {fmtMoney(t.gross)} · fees {feesNetWords(t).fees} · settlement{" "}
+      {t.settlementFees === null
+        ? `n/r (recorded on ${t.settlementTrades.toLocaleString()} of ${t.trades.toLocaleString()})`
+        : fmtMoney(t.settlementFees)}{" "}
+      · slippage{" "}
+      {t.slippageTrades === t.trades
+        ? fmtMoney(t.slippage)
+        : `${fmtMoney(t.slippage)} (recorded on ${t.slippageTrades.toLocaleString()} of ${t.trades.toLocaleString()})`}
+    </span>
   );
 }

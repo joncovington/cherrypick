@@ -34,11 +34,10 @@ import { etToday } from "../../components/table/DateRange";
 import { OUTCOME_LABEL_OF } from "../../components/chart/tokens";
 import { RANGES, type Range, fmtUsd, fmtUsdPlain, useFace } from "../../components/summary/kit";
 
-export interface MeicSummaryProps {
-  /** The page's mode and scope. Defaults to every arm and symbol together; the pickers narrow. */
+/** What a head card needs to hold the module header's controls: the today and history tabs each draw one. */
+export interface MeicHeadProps {
   mode: TradingMode;
   onMode: (mode: TradingMode) => void;
-  scope?: Partial<MeicScope>;
   /** The page's session: "day" scopes to it. Null = latest session. */
   day: string | null;
   onDay: (day: string | null) => void;
@@ -52,6 +51,11 @@ export interface MeicSummaryProps {
   /** The measurement-integrity strip, opened from the head card. */
   integrity?: ReactNode;
   integrityAttention?: boolean;
+}
+
+export interface MeicSummaryProps extends MeicHeadProps {
+  /** The page's scope. Defaults to every arm and symbol together; the pickers narrow. */
+  scope?: Partial<MeicScope>;
 }
 
 /* ---------------------------------------------------------------------------
@@ -105,7 +109,7 @@ export function windowWords(label: string): string {
 }
 
 /** A refusal by its outcome, in the words the attempts tab uses for what each one collects. */
-const REFUSAL_WORDS: Record<string, string> = {
+export const REFUSAL_WORDS: Record<string, string> = {
   window_blocked: "Outside the entry window",
   cadence_blocked: "Waiting between entries",
   sign_rule_blocked: "Sign rule conflict",
@@ -121,9 +125,9 @@ const SAID = new Set([
   "sign_rule_conflict",
   "no_candidate_cleared_all_gates",
 ]);
-const plain = (code: string) => code.replace(/_/g, " ");
+export const plain = (code: string) => code.replace(/_/g, " ");
 
-const condors = (n: number) => `${fmtCount(n)} condor${n === 1 ? "" : "s"}`;
+export const condors = (n: number) => `${fmtCount(n)} condor${n === 1 ? "" : "s"}`;
 
 /** A column's figure for a narrow card, where the full one does not fit. Up to five columns it is exact
  *  to the dollar; with more it is in thousands from $1,000. */
@@ -143,16 +147,16 @@ export function columnShort(v: number, columns: number): string {
 const NR = <span className="muted">n/r</span>;
 
 /** Signed cash, or n/r. */
-function Cash({ v }: { v: number | null }) {
+export function Cash({ v }: { v: number | null }) {
   return v === null ? NR : <Signed v={v} />;
 }
 
 /** A cost, held as a positive figure, as the cash that left. */
-function Cost({ v }: { v: number | null }) {
+export function Cost({ v }: { v: number | null }) {
   return v === null ? NR : <Signed v={v === 0 ? 0 : -v} />;
 }
 
-function Pick<F extends string>({
+export function Pick<F extends string>({
   label,
   options,
   value,
@@ -160,7 +164,8 @@ function Pick<F extends string>({
 }: {
   label: string;
   options: readonly F[];
-  value: F;
+  /** Null where none of them is what is read. */
+  value: F | null;
   onPick: (f: F) => void;
 }) {
   return (
@@ -180,7 +185,7 @@ function Pick<F extends string>({
   );
 }
 
-function More({ to, n, children }: { to: string; n?: number; children: ReactNode }) {
+export function More({ to, n, children }: { to: string; n?: number; children: ReactNode }) {
   return (
     <Link className="pf-more" to={to}>
       {children} {n === undefined ? null : <span className="pf-more-k">{fmtCount(n)}</span>} <span aria-hidden="true">›</span>
@@ -188,7 +193,7 @@ function More({ to, n, children }: { to: string; n?: number; children: ReactNode
   );
 }
 
-function Foot({ children }: { children: ReactNode }) {
+export function Foot({ children }: { children: ReactNode }) {
   return <div className="pf-mores pf-push">{children}</div>;
 }
 
@@ -260,7 +265,7 @@ function Columns({ bars, label }: { bars: Bar[]; label: string }) {
 }
 
 /** A bar out from the middle of its track: right for a gain, left for a loss, `max` filling half. */
-function ZeroBar({ v, max }: { v: number | null; max: number }) {
+export function ZeroBar({ v, max }: { v: number | null; max: number }) {
   if (v === null || v === 0) return <span className="mt-zero" />;
   const width = `${((Math.abs(v) / max) * 50).toFixed(1)}%`;
   return (
@@ -340,6 +345,68 @@ const HEAD_HELP: CardHelpContent = {
   ),
 };
 
+/** The session a tab reads: a step either way, and the sessions there are between them. */
+export function SessionStep({ p, latest }: { p: MeicHeadProps; latest: string | null }) {
+  const canStep = p.sessions.length > 0;
+  return (
+    <>
+      <button type="button" aria-label="previous day" disabled={!canStep} onClick={() => p.onDayStep(-1)}>
+        ‹
+      </button>
+      {canStep ? <SessionPick p={p} latest={latest} /> : <b>{latest === null ? "no session yet" : dayLabel(latest)}</b>}
+      <button type="button" aria-label="next day" disabled={!canStep} onClick={() => p.onDayStep(1)}>
+        ›
+      </button>
+    </>
+  );
+}
+
+function SessionPick({
+  p,
+  latest,
+  className,
+  title = "The session every MEIC tab reads",
+}: {
+  p: MeicHeadProps;
+  latest: string | null;
+  className?: string;
+  title?: string;
+}) {
+  return (
+    <select
+      className={className}
+      aria-label="session"
+      value={p.day ?? ""}
+      onChange={(e) => p.onDay(e.target.value === "" ? null : e.target.value)}
+      title={title}
+    >
+      <option value="">{latest === null ? "latest session" : dayLabel(latest)}</option>
+      {p.sessions
+        .filter((d) => d !== latest)
+        .map((d) => (
+          <option key={d} value={d}>
+            {dayLabel(d)}
+          </option>
+        ))}
+    </select>
+  );
+}
+
+/** The chip that opens the measurement-integrity strip in the head card's body. */
+export function IntegrityChip({ p, open, onToggle }: { p: MeicHeadProps; open: boolean; onToggle: () => void }) {
+  if (p.integrity === undefined) return null;
+  return (
+    <button
+      type="button"
+      className={`chip mt-integrity ${p.integrityAttention === true ? "chip-warn" : ""}`}
+      aria-expanded={open}
+      onClick={onToggle}
+    >
+      measurement integrity
+    </button>
+  );
+}
+
 function HeadCard({
   p,
   range,
@@ -355,7 +422,6 @@ function HeadCard({
 }) {
   const [integrityOpen, setIntegrityOpen] = useState(false);
   const isDay = range === "day";
-  const canStep = isDay && p.sessions.length > 0;
   const latest = p.day === null ? (p.session ?? s?.window.from ?? null) : null;
   const tested = TESTED_STATUS["meic"];
   return (
@@ -370,37 +436,11 @@ function HeadCard({
           <Pick label="range" options={RANGES} value={range} onPick={onRange} />
           <span className="mt-day">
             {!isDay && <b>{s === null ? "…" : windowWords(s.window.label)}</b>}
-            {isDay && (
-              <button type="button" aria-label="previous day" disabled={!canStep} onClick={() => p.onDayStep(-1)}>
-                ‹
-              </button>
-            )}
+            {isDay ? <SessionStep p={p} latest={latest} /> : null}
             {/* A week, month or year is the one holding the session, so the session is picked there too. */}
-            {range === "all" ? null : p.sessions.length > 0 ? (
-              <select
-                className={isDay ? undefined : "is-pick"}
-                aria-label="session"
-                value={p.day ?? ""}
-                onChange={(e) => p.onDay(e.target.value === "" ? null : e.target.value)}
-                title={isDay ? "The session every MEIC tab reads" : `The session whose ${range} this reads`}
-              >
-                <option value="">{latest === null ? "latest session" : dayLabel(latest)}</option>
-                {p.sessions
-                  .filter((d) => d !== latest)
-                  .map((d) => (
-                    <option key={d} value={d}>
-                      {dayLabel(d)}
-                    </option>
-                  ))}
-              </select>
-            ) : isDay ? (
-              <b>{latest === null ? "no session yet" : dayLabel(latest)}</b>
+            {!isDay && range !== "all" && p.sessions.length > 0 ? (
+              <SessionPick p={p} latest={latest} className="is-pick" title={`The session whose ${range} this reads`} />
             ) : null}
-            {isDay && (
-              <button type="button" aria-label="next day" disabled={!canStep} onClick={() => p.onDayStep(1)}>
-                ›
-              </button>
-            )}
           </span>
         </>
       }
@@ -416,16 +456,7 @@ function HeadCard({
               <p>{tested.words}</p>
             </WarnChip>
           )}
-          {p.integrity !== undefined && (
-            <button
-              type="button"
-              className={`chip mt-integrity ${p.integrityAttention === true ? "chip-warn" : ""}`}
-              aria-expanded={integrityOpen}
-              onClick={() => setIntegrityOpen((v) => !v)}
-            >
-              measurement integrity
-            </button>
-          )}
+          <IntegrityChip p={p} open={integrityOpen} onToggle={() => setIntegrityOpen((v) => !v)} />
         </>
       }
     >

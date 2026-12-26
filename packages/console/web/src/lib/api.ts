@@ -77,6 +77,7 @@ import type {
   CurveEquity,
   OverviewPayload,
   StatusPayload,
+  MeicEnding,
   MeicPayload,
   MeicSummarySlice,
   FliesPayload,
@@ -531,6 +532,8 @@ export interface MeicTradeQuery extends DateRangeQuery {
   /** `positions`: every trade the session held; `history`: the closed ones. */
   view: "positions" | "history";
   reason: string | null;
+  /** How the condor ended; absent is every ending. */
+  ending?: MeicEnding | null;
   search: string;
   limit: number;
   offset: number;
@@ -553,6 +556,7 @@ export function useMeic(mode: TradingMode, q: MeicTradeQuery) {
   if (q.profile !== null) params.set("profile", q.profile);
   if (q.era !== null) params.set("era", q.era);
   if (q.reason !== null) params.set("reason", q.reason);
+  if (q.ending != null) params.set("ending", q.ending);
   if (q.sort !== undefined) {
     params.set("sort", q.sort);
     params.set("dir", q.dir ?? "desc");
@@ -571,6 +575,7 @@ export function useMeic(mode: TradingMode, q: MeicTradeQuery) {
       q.era,
       q.outcome,
       q.reason,
+      q.ending,
       q.search,
       q.limit,
       q.offset,

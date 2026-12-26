@@ -12761,10 +12761,13 @@ button.att-go {
   padding-top: 12px;
   border-top: 1px solid var(--border);
 }
+.mt-head .dp-button,
+.ct-card .review-session-select.ct-ending,
 .mt-day select.is-pick,
 .pf-plain .mt-pickers .review-session-select {
   appearance: none;
   field-sizing: content;
+  width: auto;
   padding: 5px 28px 5px 10px;
   border: 1px solid transparent;
   border-radius: var(--r-pill);
@@ -12781,6 +12784,7 @@ button.att-go {
 .pf-plain .mt-pickers .review-session-select:hover {
   border-color: var(--border-strong);
 }
+.ct-card .review-session-select.ct-ending.scope-select-off-default,
 .pf-plain .mt-pickers .review-session-select.scope-select-off-default {
   border-color: var(--warn);
 }
@@ -13207,6 +13211,476 @@ button.att-go {
   .mt-head .mt-pick .mode-btn {
     flex: 1 1 auto;
     padding-inline: 4px;
+  }
+}
+
+/* MEIC > history: the closed trades. The table gives up columns as its card narrows, the net never among
+   them, and an opened row holds what it gave up. */
+.ct-dot {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: var(--r-bar);
+}
+.ct-dot.is-worthless {
+  background: var(--mt-pos, var(--pos));
+}
+.ct-dot.is-stopped {
+  background: var(--mt-neg, var(--neg));
+}
+.ct-dot.is-settled {
+  background: var(--mt-settled, var(--accent-text));
+}
+.ct-dot.is-other {
+  background: var(--text-muted);
+}
+.lt-sums.ct-made {
+  margin-top: 20px;
+}
+.ct-made > div:first-child {
+  border-top: 1px solid var(--border);
+}
+.ct-ends {
+  width: 100%;
+  margin-top: 16px;
+  border-collapse: collapse;
+  font-size: var(--fs-12);
+}
+.ct-ends th,
+.ct-ends td {
+  padding: 0 0 0 12px;
+  border-top: 1px solid var(--border);
+  text-align: right;
+  font-weight: 400;
+}
+.ct-ends thead th {
+  padding-bottom: 8px;
+  border-top: 0;
+  color: var(--text-muted);
+}
+.ct-ends tr > :first-child {
+  width: 42%;
+  padding-left: 0;
+  text-align: left;
+}
+.ct-ends tr > :nth-child(3) {
+  width: 30%;
+}
+.ct-ends td {
+  font-family: var(--num-face);
+  white-space: nowrap;
+}
+.ct-ends tbody button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-13);
+  text-align: left;
+  cursor: pointer;
+}
+.ct-ends tbody button:hover {
+  color: var(--accent-text);
+}
+.ct-ends .is-picked button {
+  color: var(--accent-text);
+  font-weight: var(--fw-strong);
+}
+.lt-sums.ct-refs {
+  margin: 0;
+}
+.ct-refs dd,
+.ct-sums dd {
+  font-size: var(--fs-12);
+  white-space: nowrap;
+}
+.ct-refs .link-button,
+.ct-more {
+  font-size: var(--fs-12);
+  text-align: left;
+  text-decoration: none;
+}
+.ct-refs .link-button:hover,
+.ct-more:hover {
+  text-decoration: underline;
+}
+.ct-list {
+  scroll-margin-top: 12px;
+}
+.ct-card {
+  /* the card's own side padding, which the rows run across */
+  --ct-pad: 0.95rem;
+  container: ctcard / inline-size;
+}
+.mt-layout .ct-card {
+  --ct-pad: 20px;
+}
+@media (max-width: 600px) {
+  .mt-layout .ct-card {
+    --ct-pad: 16px;
+  }
+}
+.ct-card .history-controls {
+  margin: 12px 0 8px;
+}
+.ct-card .history-controls > .mode-toggle {
+  margin-left: 0;
+}
+.mt-head .dp-button {
+  color: var(--text);
+  font-size: var(--fs-12);
+}
+.mt-head .dp-button > [aria-hidden] {
+  display: none;
+}
+.ct-card .cols-menu {
+  order: 1;
+  margin-left: auto;
+}
+.ct-card .cols-panel {
+  right: 0;
+  left: auto;
+}
+.ct-card .date-range {
+  order: 2;
+}
+.ct-search {
+  width: 160px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-m);
+  background: var(--surface-sunken);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-12);
+}
+.ct-search::placeholder {
+  color: var(--text-muted);
+}
+.ct-card .data-table th {
+  padding: 6px 6px 8px;
+  background: none;
+  font-size: var(--fs-12);
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.ct-card .data-table th[aria-sort] {
+  color: var(--text);
+}
+.ct-card .data-table td {
+  padding: 8px 6px;
+  font-size: var(--fs-12);
+}
+.ct-card .data-table tr:not(.trade-detail) > :first-child {
+  padding-left: var(--ct-pad);
+}
+.ct-card .data-table tr:not(.trade-detail) > :last-child {
+  padding-right: var(--ct-pad);
+}
+.ct-card .data-table td:only-child {
+  font-family: var(--text-face);
+}
+.ct-card td.ct-date,
+.ct-card td.ct-arm,
+.ct-card td.ct-ended,
+.ct-card td.ct-cost,
+.ct-card td.ct-slip,
+.ct-card .ct-quiet {
+  color: var(--text-muted);
+}
+.ct-card td.ct-arm > span {
+  display: block;
+  max-width: 14ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ct-card td.ct-condor small {
+  margin-left: 4px;
+  font-family: var(--text-face);
+  font-size: var(--fs-12);
+  color: var(--text-muted);
+}
+.ct-card td.ct-ended {
+  font-family: var(--text-face);
+}
+.ct-card td.ct-net {
+  font-weight: var(--fw-strong);
+}
+.ct-arm-in {
+  display: none;
+}
+.ct-card .table-scroll {
+  max-width: none;
+  margin-inline: calc(-1 * var(--ct-pad));
+}
+.ct-card .data-table tbody tr.trade-detail > td {
+  padding: 0;
+  background: var(--surface-raised);
+}
+.ct-card .data-table tbody tr.row-open-on {
+  background: var(--surface-raised);
+}
+.ct-card .data-table tbody tr.row-open-on > td {
+  background: none;
+}
+.ct-drill {
+  padding: 16px var(--ct-pad) 20px;
+}
+.ct-parts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-24);
+}
+.ct-part {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-family: var(--text-face);
+}
+.ct-part > h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-8);
+  margin: 0 0 12px;
+  font-size: var(--fs-13);
+  font-weight: var(--fw-strong);
+}
+.lt-sums.ct-sums {
+  margin: auto 0 0;
+}
+.ct-sums .is-narrow {
+  display: none;
+}
+.ct-none {
+  margin: 0 0 12px;
+  font-size: var(--fs-12);
+}
+.ct-more {
+  align-self: flex-start;
+  margin-top: 12px;
+}
+.ct-path {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-bottom: 12px;
+}
+.ct-path line {
+  stroke: var(--chart-grid-strong);
+}
+.ct-path polyline {
+  fill: none;
+  stroke: var(--accent-text);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+.ct-path text {
+  fill: var(--text-muted);
+  font-family: var(--num-face);
+  font-size: var(--fs-11);
+}
+.ct-path .is-best {
+  fill: var(--pos);
+}
+.ct-path .is-worst {
+  fill: var(--neg);
+}
+.ct-factors,
+.ct-got {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-12);
+}
+.ct-factors li {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) 76px;
+  gap: var(--sp-12);
+  align-items: center;
+  padding: 7px 0;
+}
+.ct-factors .mt-zero {
+  background-color: var(--track);
+}
+.ct-factors .mt-zero > i {
+  background: color-mix(in srgb, var(--accent-text) 68%, var(--surface));
+}
+.ct-factors b,
+.ct-got b {
+  font-family: var(--num-face);
+  font-weight: 400;
+  text-align: right;
+  white-space: nowrap;
+}
+.ct-got li {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr) auto;
+  gap: var(--sp-12);
+  padding: 7px 0;
+}
+.ct-got li + li {
+  border-top: 1px solid var(--border);
+}
+.ct-got li > :first-child {
+  font-family: var(--num-face);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.ct-got .is-filled > :nth-child(2) {
+  color: var(--pos);
+}
+@container ctcard (max-width: 1040px) {
+  .ct-card .ct-slip,
+  .ct-card .ct-extra {
+    display: none;
+  }
+}
+/* Too narrow for a column each: a trade takes two lines, its arm and ending under its strikes. */
+@container ctcard (max-width: 940px) {
+  .ct-card .ct-arm,
+  .ct-card th.ct-ended {
+    display: none;
+  }
+  .ct-card .ct-arm-in {
+    display: inline;
+  }
+  .ct-card .data-table tr:not(.trade-detail) {
+    display: grid;
+    grid-template-columns: calc(58px + var(--ct-pad)) minmax(0, 1fr) repeat(3, 84px) 60px 78px 106px;
+    align-items: baseline;
+    border-bottom: 1px solid var(--border);
+  }
+  .ct-card .data-table,
+  .ct-card .data-table thead,
+  .ct-card .data-table tbody,
+  .ct-card .trade-detail,
+  .ct-card .trade-detail > td {
+    display: block;
+  }
+  .ct-card .data-table tbody tr:has(> td:only-child) {
+    display: block;
+  }
+  .ct-card .data-table th,
+  .ct-card .data-table td {
+    border-bottom: 0;
+  }
+  .ct-card .data-table tbody tr:not(.trade-detail) > td {
+    grid-row: 1;
+    padding-bottom: 2px;
+  }
+  .ct-card .data-table tbody tr:not(.trade-detail) > td.ct-ended {
+    grid-area: 2 / 2 / auto / -1;
+    padding-top: 0;
+    padding-bottom: 8px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ct-card .data-table tbody tr:not(.trade-detail) > td.ct-date {
+    grid-row: 1 / span 2;
+  }
+  .ct-card .ct-day {
+    display: block;
+  }
+  .ct-parts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ct-part:last-child {
+    grid-column: 1 / -1;
+  }
+}
+@container ctcard (max-width: 740px) {
+  .ct-card .ct-gross {
+    display: none;
+  }
+  .ct-card .data-table tr:not(.trade-detail) {
+    grid-template-columns: calc(58px + var(--ct-pad)) minmax(0, 1fr) repeat(2, 84px) 60px 78px 106px;
+  }
+}
+@container ctcard (max-width: 580px) {
+  .ct-card .data-table thead,
+  .ct-card .ct-cash,
+  .ct-card .ct-cost,
+  .ct-card td.ct-condor small {
+    display: none;
+  }
+  .ct-card .data-table tr:not(.trade-detail) {
+    grid-template-columns: calc(46px + var(--ct-pad)) minmax(0, 1fr) auto;
+  }
+  .ct-parts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--sp-24);
+  }
+  .ct-sums .is-narrow {
+    display: flex;
+  }
+  .ct-card .history-controls > .mode-toggle,
+  .ct-card .ct-search {
+    flex: 1 1 100%;
+  }
+  .ct-card .history-controls > .mode-toggle > .mode-btn {
+    flex: 1;
+  }
+  .ct-card .ct-search {
+    font-size: var(--fs-16);
+  }
+}
+@container pfcard (max-width: 440px) {
+  .ct-refs > div {
+    align-items: center;
+  }
+  .ct-ends thead {
+    display: none;
+  }
+  .ct-ends,
+  .ct-ends tbody {
+    display: block;
+  }
+  .ct-ends tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    padding-bottom: 12px;
+    border-top: 1px solid var(--border);
+  }
+  .ct-ends tbody th,
+  .ct-ends tbody td {
+    border-top: 0;
+  }
+  .ct-ends tr > :first-child {
+    width: auto;
+  }
+  .ct-ends tr > :nth-child(3) {
+    grid-area: 2 / 1 / auto / -1;
+    width: auto;
+    padding: 0;
+  }
+}
+@media (max-width: 1000px) {
+  .mt-head .dp-button,
+  .ct-card .cols-menu > .mode-btn,
+  .ct-card .ct-ending,
+  .ct-card .ct-search {
+    min-height: 44px;
+  }
+  .mt-head .mode-btn.dp-button {
+    padding-inline: 12px 28px;
+  }
+  .ct-refs > div {
+    align-items: center;
+  }
+  .ct-refs .link-button,
+  .ct-more {
+    min-height: 32px;
   }
 }
 
