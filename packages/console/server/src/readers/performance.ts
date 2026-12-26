@@ -152,7 +152,7 @@ export async function readModulePerformance(
   const retired = retiredSince(config, module);
   const [excursions, res, maeNet] = await Promise.all([
     excursionsRead,
-    readModuleMetricsAsync(dbPath, schema, start, null, moduleEra, Date.now(), true),
+    readModuleMetricsAsync(dbPath, schema, start, null, moduleEra, Date.now(), true, mode === "paper"),
     excursionsRead.then((x) =>
       x.ok && x.data !== null
         ? readMaeNetAsync(

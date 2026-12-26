@@ -13,7 +13,7 @@ import type {
   ModelledCounts,
 } from "@console/shared";
 import { spawnModuleCli, spawnModuleCliAsync, type SpawnedJson } from "./moduleCli.js";
-import { AsyncMemo } from "./asyncMemo.js";
+import { AsyncMemo, keepGood } from "./asyncMemo.js";
 
 /**
  * The shared calibration-reading bundle, read from the module that owns the math.
@@ -170,12 +170,15 @@ export function readModuleMetrics(
   return value;
 }
 
-// Reads in flight, by the same key: a second request for a ledger being read waits on the first.
-const inflight = new Map<string, Promise<ModuleMetricsResult>>();
+const reads = new AsyncMemo<ModuleMetricsResult>();
 
-/** `readModuleMetrics` without blocking the server: the same cache, one subprocess per key at a time
- *  (the P&L calendar reads every module's ledger at once through this). `regime` adds each session's
- *  market trend and net by it, a stream-cache read only the performance tab asks for. */
+/** `readModuleMetrics` without blocking the server, with a memo of its own: one subprocess per key at a
+ *  time (the P&L calendar reads every module's ledger at once through this). `regime` adds each
+ *  session's market trend and net by it, a stream-cache read only the performance tab asks for.
+ *
+ *  `stale` is for a paper ledger: past the TTL the last good reading is served for up to an hour while a
+ *  new one is read, and a failed read is never kept. Without it (every live ledger) a reading older than
+ *  the TTL is never served, and a failure is kept for the TTL. */
 export function readModuleMetricsAsync(
   dbPath: string,
   schema: string,
@@ -184,19 +187,11 @@ export function readModuleMetricsAsync(
   era: string | null = null,
   now = Date.now(),
   regime = false,
+  stale = false,
 ): Promise<ModuleMetricsResult> {
   const key = `${dbPath}|${schema}|${start ?? ""}|${end ?? ""}|${era ?? ""}${regime ? "|regime" : ""}`;
-  const hit = cache.get(key);
-  if (hit !== undefined && now - hit.at < TTL_MS) return Promise.resolve(hit.value);
-  const pending = inflight.get(key);
-  if (pending !== undefined) return pending;
-  const read = asyncCaller(dbPath, schema, start, end, era, regime).then((value) => {
-    cache.set(key, { at: Date.now(), value });
-    return value;
-  });
-  inflight.set(key, read);
-  void read.finally(() => inflight.delete(key));
-  return read;
+  const load = () => asyncCaller(dbPath, schema, start, end, era, regime);
+  return stale ? keepGood(reads, key, TTL_MS, now, load) : reads.get(key, TTL_MS, now, load, 0);
 }
 
 // ------------------------------------------------------------------ one arm's trades on one session
@@ -303,6 +298,6 @@ export function normalizeMaeNet(j: Record<string, unknown>): MaeNetResult {
 /** Drop the memoised readings. Tests only. */
 export function resetMetricsCache(): void {
   cache.clear();
+  reads.clear();
   maeMemo.clear();
-  inflight.clear();
 }

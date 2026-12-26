@@ -358,6 +358,7 @@ export function TradesTable({
         <span className="card-warns">
           <WarnChip tone="bad" label="does not reconcile" title="Trades do not sum to the cell">
             These trades sum to {fmtMoney(sum)}, the cell says {fmtMoney(cellNet)}.
+            {mode === "paper" && " A trade that has just closed can cause this until the calendar refreshes."}
           </WarnChip>
         </span>
       )}

@@ -73,7 +73,7 @@ export class AsyncMemo<T> {
 /** A module CLI's answer, as far as `keepGood` reads it: the spawn's own `ok`, and the reply's inside it. */
 interface Answer {
   ok: boolean;
-  json: Record<string, unknown> | null;
+  json?: Record<string, unknown> | null;
 }
 
 /** Carries a failed answer to everyone waiting on the load without the memo keeping it. */
@@ -87,7 +87,7 @@ class FailedAnswer extends Error {
  * `memo.get` for a read that reports its failure as a value. A failure goes to whoever waited for it and
  * is never kept: kept, one timed-out read would be served stale for up to an hour, in place of the good
  * answer it replaced. While a good answer is still inside the stale window it stays, and the next request
- * tries again.
+ * tries again. `staleMs` is `AsyncMemo.get`'s.
  */
 export async function keepGood<T extends Answer>(
   memo: AsyncMemo<T>,
@@ -95,13 +95,20 @@ export async function keepGood<T extends Answer>(
   ttl: number,
   now: number,
   load: () => T | Promise<T>,
+  staleMs = STALE_MS,
 ): Promise<T> {
   try {
-    return await memo.get(key, ttl, now, async () => {
-      const answer = await load();
-      if (!answer.ok || answer.json?.["ok"] === false) throw new FailedAnswer(answer);
-      return answer;
-    });
+    return await memo.get(
+      key,
+      ttl,
+      now,
+      async () => {
+        const answer = await load();
+        if (!answer.ok || answer.json?.["ok"] === false) throw new FailedAnswer(answer);
+        return answer;
+      },
+      staleMs,
+    );
   } catch (err) {
     if (err instanceof FailedAnswer) return err.answer as T;
     throw err;
