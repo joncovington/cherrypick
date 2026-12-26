@@ -10,6 +10,7 @@ import { readOccupancy } from "../readers/occupancy.js";
 import { readRetiredArms } from "../readers/armStatus.js";
 import { SUMMARY_READERS } from "../readers/summary/index.js";
 import {
+  MEIC_ENDINGS,
   readMeic,
   readMeicCosts,
   readMeicAnalytics,
@@ -127,6 +128,7 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
     };
     const outcome = text("outcome", 10);
     const reason = text("reason", 60);
+    const ending = MEIC_ENDINGS.find((e) => e === query["ending"]) ?? null;
     const date = text("date", 10);
     const range = parseDateRange(query);
     // The column sort rides the shared parser, so it is read exactly as every other paged table's
@@ -139,6 +141,7 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
       outcome: outcome === "wins" || outcome === "losses" || outcome === "open" ? outcome : "all",
       view: text("view", 10) === "history" ? "history" : "positions",
       reason: reason === "" ? null : reason,
+      ending,
       search: text("search", 60),
       limit: int("limit", 100),
       offset: int("offset", 0),

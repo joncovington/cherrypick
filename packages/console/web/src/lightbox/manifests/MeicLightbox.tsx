@@ -25,8 +25,9 @@ import { MeicForestCard } from "../../pages/Meic/MeicForestCard";
 import { MeicArmCards } from "../../pages/Meic/MeicArmCards";
 import { MeicPerformanceTab } from "../../pages/Meic/MeicPerformanceTab";
 import { stepDay } from "../../lib/stepDay";
-import { MeicSummary } from "../../pages/Meic/SummarySlide";
-import { MeicHistoryTable, MeicPositionsTable, type MeicScope } from "../../pages/Meic/MeicTables";
+import { MeicSummary, type MeicHeadProps } from "../../pages/Meic/SummarySlide";
+import { MeicClosedTrades } from "../../pages/Meic/MeicClosedTrades";
+import { MeicPositionsTable, type MeicScope } from "../../pages/Meic/MeicTables";
 import { PerformanceSlide } from "../../components/performance/PerformanceSlide";
 import { RegimeCutsTab } from "../../components/RegimeCutsTab";
 import { MeicTradeReportTab } from "../../pages/Meic/MeicTradeReport";
@@ -265,6 +266,30 @@ export function MeicLightbox({ slide }: { slide: string }) {
   const integrity = <ModuleIntegrityStrip integrity={data?.integrity} collapseKey="meic-integrity" updatedAt={dataUpdatedAt} />;
   const integrityAttention = (data?.integrity?.measurementBreaks.length ?? 0) > 0 || (data?.integrity?.schemaDrift.length ?? 0) > 0;
 
+  const head: MeicHeadProps = {
+    mode,
+    onMode: setMode,
+    day,
+    onDay: setDay,
+    sessions: choices,
+    session: data?.session ?? null,
+    pickers,
+    integrity,
+    integrityAttention,
+    onDayStep: (delta) => {
+      // The walk lives in lib/stepDay.ts as a pure function — the summaries list cannot hold
+      // the current day between the first entry and the roll-up, and the session sits one
+      // past its newest end. A null return means "latest session", a value the header's
+      // select actually offers.
+      // The days the select offers, so a day opened from the sessions calendar keeps its place.
+      if (choices.length === 0) return;
+      const current = day ?? data?.session ?? null;
+      if (current === null) return;
+      const next = stepDay(choices, current, data?.session ?? null, delta);
+      if (next !== current) setDay(next);
+    },
+  };
+
   const slides: Array<SlideDef & { id: MeicSlideId }> = [
     {
       // Trade summary — the one-read slide (readers/meic.ts, "The summary slide's one read").
@@ -273,32 +298,7 @@ export function MeicLightbox({ slide }: { slide: string }) {
       id: "summary",
       label: MEIC_LABEL.summary,
       ownControls: true,
-      render: () => (
-        <MeicSummary
-          mode={mode}
-          scope={scopeArgs}
-          day={day}
-          onMode={setMode}
-          onDay={setDay}
-          sessions={choices}
-          session={data?.session ?? null}
-          pickers={pickers}
-          integrity={integrity}
-          integrityAttention={integrityAttention}
-          onDayStep={(delta) => {
-            // The walk lives in lib/stepDay.ts as a pure function — the summaries list cannot hold
-            // the current day between the first entry and the roll-up, and the session sits one
-            // past its newest end. A null return means "latest session", a value the header's
-            // select actually offers.
-            // The days the select offers, so a day opened from the sessions calendar keeps its place.
-            if (choices.length === 0) return;
-            const current = day ?? data?.session ?? null;
-            if (current === null) return;
-            const next = stepDay(choices, current, data?.session ?? null, delta);
-            if (next !== current) setDay(next);
-          }}
-        />
-      ),
+      render: () => <MeicSummary {...head} scope={scopeArgs} />,
     },
     {
       id: "arms",
@@ -414,7 +414,8 @@ export function MeicLightbox({ slide }: { slide: string }) {
     {
       id: "history",
       label: MEIC_LABEL.history,
-      render: () => <MeicHistoryTable mode={mode} scope={scopeArgs} reasons={reasons} />,
+      ownControls: true,
+      render: () => <MeicClosedTrades {...head} scope={scopeArgs} reasons={reasons} ready={eraKnown} />,
     },
     {
       id: "sessions",
@@ -484,18 +485,21 @@ export function MeicLightbox({ slide }: { slide: string }) {
     },
   ];
 
+  // The tabs whose head card holds the controls carry the mode there, so the header's chips are plain.
+  const ownControls = slides.find((s) => s.id === slide)?.ownControls === true;
+
   return (
     <ModuleFrame
       module="meic"
       slide={slide}
       slides={slides}
-      badge={slide === "summary" && mode === "paper" ? <span className="chip">paper</span> : <PaperLiveBadge mode={mode} />}
+      badge={ownControls && mode === "paper" ? <span className="chip">paper</span> : <PaperLiveBadge mode={mode} />}
       session={data?.session ?? null}
       loopPill={
         <LoopPill
           state={l?.state}
           ageSeconds={l?.ageSeconds}
-          plain={slide === "summary"}
+          plain={ownControls}
           detail={l?.lastLoopAt !== null && l !== undefined ? `last loop ${l.lastLoopAt} · ${l.action ?? ""}` : undefined}
         />
       }

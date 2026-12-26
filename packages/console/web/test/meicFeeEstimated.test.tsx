@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { MeicTradeRow } from "@console/shared";
-import { HISTORY_COLUMNS } from "../src/pages/Meic/MeicTables";
+import { historyColumns } from "../src/pages/Meic/MeicTables";
 import { modelledFlagText } from "../src/components/ModelledMark";
 
 /** A live MEIC row on the fee schedule's fee carries "⚑ est. fee" in its fees cell (#1858); no other row does. */
@@ -30,12 +30,19 @@ const ROW = {
   ivRankAtEntry: null,
 } as unknown as MeicTradeRow;
 
-const feesCell = (r: MeicTradeRow) => renderToStaticMarkup(<>{HISTORY_COLUMNS.find((c) => c.id === "fees")!.render(r)}</>);
+const feesCell = (r: MeicTradeRow) =>
+  renderToStaticMarkup(
+    <>
+      {historyColumns(true)
+        .find((c) => c.id === "fees")!
+        .render(r)}
+    </>,
+  );
 
 describe("the estimated fee mark", () => {
   it("chips the fees cell of a row on an estimated fee", () => {
     const html = feesCell(ROW);
-    expect(html).toContain("$6.89");
+    expect(html).toContain("-$6.89");
     expect(html).toContain("modelled-chip");
     expect(html).toContain("est. fee");
   });

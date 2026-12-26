@@ -157,6 +157,7 @@ describe("readMeicLive", () => {
     expect(p.ledger).toBe("ok");
     expect(p.open.map((r) => r.id)).toEqual([2, 1, 3]);
     expect(p.history.map((r) => r.id)).toEqual([5, 6, 7]);
+    expect(p.history.map((r) => r.ending)).toEqual(["stopped", "settled", "early"]);
 
     const partial = p.open.find((r) => r.id === 1)!;
     expect(partial).toMatchObject({ working: false, putHeld: false, callHeld: true, entryCash: 29, overdue: false, symbol: "XSP" });

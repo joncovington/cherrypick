@@ -41,13 +41,14 @@ import type {
   LiveMeicOrphan,
   LiveMeicPayload,
   LiveMeicTotals,
+  MeicEnding,
   MeicTradeRow,
 } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { hasColumn, hasTable, num, readJson, readOnlyDb, registryArm, str } from "./db.js";
 
 export { registryArm };
-import { meicTradeCash } from "./meic.js";
+import { endingSql, meicTradeCash } from "./meic.js";
 import { markCondors, markLegsOf, type MarkLegs } from "./meicMark.js";
 import { readModuleGate } from "../services/liveLock.js";
 
@@ -299,7 +300,7 @@ function readLedger(db: Database.Database, session: string): Ledger {
     .prepare<[], Record<string, unknown>>(
       `SELECT id, trade_date, entry_time, symbol, ${registryArm(db)} AS arm, put_strike, call_strike, wing_width,
               net_credit, put_credit, call_credit, quantity, status, pnl, fees, exit_reason, iv_rank_at_entry,
-              put_stop_cost, call_stop_cost, ${money}
+              put_stop_cost, call_stop_cost, ${endingSql(db)} AS ending, ${money}
          FROM ic_trades WHERE status IN (${inList(RESOLVED_STATUSES)}) ORDER BY trade_date DESC, id DESC`,
     )
     .all()
@@ -319,6 +320,8 @@ function readLedger(db: Database.Database, session: string): Ledger {
       ...meicTradeCash(r),
       exitReason: str(r["exit_reason"]),
       ivRankAtEntry: num(r["iv_rank_at_entry"]),
+      ending: str(r["ending"]) as MeicEnding | null,
+      stoppedSides: (["put", "call"] as const).filter((side) => num(r[`${side}_stop_cost`]) !== null),
     }));
 
   return { open, history, totals: totalsOf(history), legs };

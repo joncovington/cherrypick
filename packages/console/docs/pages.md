@@ -1228,6 +1228,34 @@ same rule.
   position at the close. Its entry readings too thin to split into thirds are one waiting line, not a
   row each.
 
+**MEIC's history tab** (`pages/Meic/MeicClosedTrades.tsx`) is the closed trades of one session or a date
+range, in the plain look. Like today it sets `ownControls`: its head card, "Which trades are these?",
+holds the ledger, the span (Day reads the header's session, with its arrows; This week, This month and 30
+days end today; pick dates takes any two days, `?from=&to=`), the pickers and the integrity chip.
+
+"What did they add up to?" is two cards on the head card's scope alone, whatever the table below is
+narrowed to (`totals.closed`, `summariseClosed`, sent for the history view only). **What they made** runs
+from the entry column's sum to the net, each line the sum of that column; where some rows never split
+settlement out of their fees, the two are one line, so it still adds up. A half-stopped condor counts its
+stopped side alone, as its gross does. **How they ended** counts each
+ending with its net. An ending is one rule (`endingSql`), which the row's words, the counts and the
+`?ending=` filter share, and it agrees with the row's `exitKind`: a side held to the close that finished
+in the money is `settled`, whatever the other side did; else a stop is `stopped`; a close the loop forced
+before the bell is `early`; a condor with a side still held is `part`; the rest `expired`. Pressing an
+ending narrows the table to it. The largest win and loss clear the table's filters, sort it by net and
+open there.
+
+The table (`ClosedTradesTable`, state in `useClosedTable`) names each condor's arm, since several arms
+often hold the same strikes. Costs are signed, so entry through settlement add up to the net as read;
+slippage is a measure beside them, already in the fills. Price, quantity and IV rank start in the columns
+menu (`hiddenAtFirst`). With a filter on, the footer says what the rows left add up to. As the card
+narrows it drops slippage, then gives a trade two lines with its arm and ending under its strikes, then
+keeps the time, the condor and the net; the net is never cut. An opened row (`MeicTradeDetail.tsx`) shows
+how far the trade went, where its money came from (the attribution's parts to the gross, then the row's
+own costs to its net) and how it got in, each saying so where nothing was recorded, with the full
+attribution and the full record one press away. `?trade=<id>` opens one trade. An arm's page draws the
+same table with a date range of its own and no cards.
+
 **MEIC's today tab** (`pages/Meic/SummarySlide.tsx`, #1739) reads one window, in the plain look. Its
 slide sets `ownControls`, so the frame's header keeps only the title, the ledger's badge and the loop
 pill, and the head card, "Which session is this?", holds the rest: the ledger, the range, the session
@@ -1380,7 +1408,7 @@ dated today; past `live.disarm_time` is said), the halt flag, the orphan / hold 
 beside `meic_trades.db` (read as `core.execution` reads them: an unreadable hold file is held), open
 ICs (`live_loop.overdue_settlement`'s status list; `pending` is a working order with no entry cash; a
 side with a recorded close cost is closed) and resolved history (`stopped`/`expired`/`force_closed`)
-through `meicTradeCash` and the MEIC page's own history columns, less slippage (a live fill is the
+through `meicTradeCash` and the MEIC history table's columns, less slippage (a live fill is the
 broker's). Cancelled rows are in neither table. No curve or feed: the live loop writes no marks and
 no `loop_log`, so there is no loop pill either. Pinned by `server/test/meic-live-reader.test.ts`.
 **Live vs paper** (`pages/Live/MeicLiveGap.tsx` over `GET /api/live/meic/gap` →
@@ -2029,8 +2057,8 @@ the bridge passes `--module`, never the file). Bridged, never mirrored.
   counted and never drawn as zero. Fees and settlement are signed cash; an unrecorded settlement
   reads "n/r", never 0; slippage is inside gross and shown only as a measure. A ladder that does not
   add up to the net in whole cents says so instead of drawing.
-- A MEIC History row opens a trade card (`components/attribution/TradeAttribution.tsx`) and so does
-  a MEIC trade in the Compare calendar drill: factor lines from entry to exit, no-quote stretches
+- A MEIC History row's "Full attribution" opens a trade card (`components/attribution/TradeAttribution.tsx`),
+  and so does a MEIC trade in the Compare calendar drill: factor lines from entry to exit, no-quote stretches
   shaded, the stop marked, a quarter-hour table, and "all N steps". Other modules say "not read for
   this module". Automations'
   multi-day trades are not read yet.
