@@ -149,7 +149,7 @@ def test_the_provisional_pass_needs_trades_sessions_and_a_net_that_survives_stre
 @pytest.fixture(autouse=True)
 def no_offered_windows(monkeypatch):
     """No test reads this machine's stores for a longer window: each that wants one offers its own."""
-    monkeypatch.setattr(ls, "offered", lambda arm: [])
+    monkeypatch.setattr(ls, "offered", lambda arm, licence=None: [])
 
 
 # --------------------------------------------------------------------------- the driver
@@ -375,7 +375,7 @@ def test_a_candidate_our_data_does_not_cover_is_refused_and_never_counted(world,
     batch, seen = world
     from cherrypick.automations import drafts
 
-    def uncovered(config, name, automation, today):
+    def uncovered(config, name, automation, today, licence=None):
         assert name == "scout-put-spread"
         sug = {"window": [FIRST, LAST], "possible": False, "needs": [{"field": "intraday", "covered": False}]}
         return {"ok": True, "problems": [], "view": {"suggestion": sug}}
@@ -389,7 +389,7 @@ def test_a_candidate_our_data_does_not_cover_is_refused_and_never_counted(world,
 def test_the_suggested_window_and_store_are_the_modules(monkeypatch):
     from cherrypick.automations import drafts
 
-    def covered(config, name, automation, today):
+    def covered(config, name, automation, today, licence=None):
         assert config == {}, "shipped defaults only, as the plan loads the arm"
         needs = [{"field": "vix", "covered": True, "source": "cboe"},
                  {"field": "chain", "covered": True, "source": "vendor-0dte"}]  # fmt: skip
@@ -403,7 +403,7 @@ def test_the_suggested_window_and_store_are_the_modules(monkeypatch):
 def test_chains_covered_by_different_stores_are_refused(monkeypatch):
     from cherrypick.automations import drafts
 
-    def split_stores(config, name, automation, today):
+    def split_stores(config, name, automation, today, licence=None):
         needs = [{"field": "chain", "covered": True, "source": "own"},
                  {"field": "chain", "covered": True, "source": "vendor-0dte"}]  # fmt: skip
         sug = {"window": [FIRST, LAST], "possible": True, "needs": needs}
@@ -468,7 +468,7 @@ def test_fixes_are_keyed_on_shape_never_on_the_fields_name():
 def _drafting(monkeypatch, sug=None, problems=()):
     from cherrypick.automations import drafts
 
-    monkeypatch.setattr(drafts, "draft", lambda config, name, automation, today: {
+    monkeypatch.setattr(drafts, "draft", lambda config, name, automation, today, licence=None: {
         "ok": True, "problems": list(problems), "view": {"suggestion": sug}})  # fmt: skip
 
 
@@ -507,6 +507,36 @@ def test_coverage_answers_each_state(world, monkeypatch):
     assert _main("screen", "--batch", str(batch), "--candidate", "c1")[0] == 0
     _, out = _main("coverage", "--batch", str(batch), "--candidate", "c1")
     assert out["candidates"]["c1"]["state"] == ls.SCREENED
+
+
+@pytest.mark.parametrize("allowed", [True, False])
+def test_coverage_asks_about_the_licence_once_for_all_its_candidates(world, monkeypatch, allowed):
+    """Shown to fail when each candidate asked for itself: every ask starts a process, and they were most
+    of the time the Not covered list took (#2243). The next answer asks again."""
+    from cherrypick.automations import licence, paper_loop
+
+    batch, _ = world
+    doc = json.loads(batch.read_text(encoding="utf-8"))
+    doc["candidates"] = [{**doc["candidates"][0], "id": cid} for cid in ("c1", "c2", "c3")]
+    doc["sha256"] = library.sealed({k: v for k, v in doc.items() if k != "sha256"})
+    batch.write_text(json.dumps(doc), encoding="utf-8")
+    asked, heard = [], []
+    monkeypatch.setattr(licence, "allows_new_work", lambda: asked.append(1) or allowed)
+
+    def suggestions(arms, today, *, licence=None):
+        heard.append(licence())
+        covered = {"window": [FIRST, LAST], "possible": True, "needs": []}
+        return {name: covered if len(heard) == 3 else _uncovered({}) for name in arms}
+
+    monkeypatch.setattr(paper_loop, "backtest_suggestions", suggestions)
+    # A covered candidate asks a second time, for its long window: the same answer serves it.
+    monkeypatch.setattr(ls, "offered", lambda arm, licence=None: heard.append(licence()) or [])
+    cids = ["c1", "c2", "c3"]
+    out = ls.coverage(batch, cids)
+    assert [out["candidates"][c]["state"] for c in cids] == [ls.NOT_COVERED, ls.NOT_COVERED, ls.COVERED]
+    assert heard == [allowed] * 4 and len(asked) == 1
+    ls.coverage(batch, cids)
+    assert len(asked) == 2, "an answer is never kept for a later one"
 
 
 @pytest.mark.parametrize("possible", [True, False])
@@ -1040,7 +1070,7 @@ def _covered_when_adapted(monkeypatch):
     """The module's suggestion as a stand-in: covered for monthlies or a daily entry, else not."""
     from cherrypick.automations import drafts
 
-    def draft(config, name, automation, today):
+    def draft(config, name, automation, today, licence=None):
         ok = bool((automation.get("expiry") or {}).get("monthly")) or bool(
             ((automation.get("entry") or {}).get("trigger") or {}).get("daily")
         )
@@ -1148,7 +1178,7 @@ def _refusal_case(name, world, monkeypatch):
         covered = {"window": [FIRST, LAST], "possible": True, "full_set": True,
                    "needs": [{"field": "chain", "covered": True, "source": "store-x"}]}  # fmt: skip
         monkeypatch.setattr(
-            drafts, "draft", lambda *a: {"ok": True, "problems": [], "view": {"suggestion": covered}}
+            drafts, "draft", lambda *a, **k: {"ok": True, "problems": [], "view": {"suggestion": covered}}
         )
     elif name == "copy not covered":
         _drafting(monkeypatch, _uncovered({"nearest": NEAREST}))
@@ -1563,7 +1593,7 @@ def _offering(monkeypatch, *windows):
         {"start": a, "end": LAST, "source": name, "thin": thin, "licensed": False}
         for a, name, thin in windows
     ]
-    monkeypatch.setattr(ls, "offered", lambda arm: offered)
+    monkeypatch.setattr(ls, "offered", lambda arm, licence=None: offered)
     monkeypatch.setattr(ls, "kept_current", lambda source: source != "stale")
 
 
