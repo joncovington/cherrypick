@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { TradingMode } from "@console/shared";
+import { CardWait } from "./CardWait";
 import { Card } from "./DataTable";
 import { HelpSection, HelpWarn, type CardHelpContent } from "./CardHelp";
 import {
@@ -102,6 +103,9 @@ export interface AttemptsScope {
   arm: string | null;
   symbol: string | null;
   era: string | null;
+  /** False while the page's own scope (its default era) is still being read: nothing is asked yet, since
+   *  the answer would be for the wrong era and be thrown away. Absent is ready. */
+  ready?: boolean;
 }
 
 export const NO_ATTEMPTS_SCOPE: AttemptsScope = { arm: null, symbol: null, era: null };
@@ -126,6 +130,7 @@ export function useAttempts(module: AttemptsModule, mode: TradingMode, date: str
       return getJson<AttemptsPayload>(`/api/${module}/attempts?${attemptsQuery(mode, date, scope)}`);
     },
     refetchInterval: 20_000,
+    enabled: scope.ready !== false,
   });
 }
 
@@ -258,7 +263,7 @@ export function ArmRail({
   date?: string | null;
   scope?: AttemptsScope;
 }) {
-  const { data, isLoading } = useAttempts(module, mode, date, scope);
+  const { data, isPending } = useAttempts(module, mode, date, scope);
   const arms = data?.arms ?? [];
   const now = useNow(arms.length > 0);
 
@@ -287,8 +292,8 @@ export function ArmRail({
         arms.length > 0 ? <FilterSortButton changed={changed} open={panel} onOpen={() => setPanel(!panel)} anchor={anchor} /> : null
       }
     >
-      {isLoading ? (
-        <span className="skeleton skeleton-text" style={{ width: "60%" }} />
+      {isPending ? (
+        <CardWait height="19rem" />
       ) : arms.length === 0 ? (
         <p className="muted">no entry attempts recorded for this day — the loop may not have reached its entry window yet</p>
       ) : (
@@ -511,7 +516,7 @@ export function AttemptTimeline({
   date?: string | null;
   scope?: AttemptsScope;
 }) {
-  const { data, isLoading } = useAttempts(module, mode, date, scope);
+  const { data, isPending } = useAttempts(module, mode, date, scope);
   const [hover, setHover] = useState<AttemptRow | null>(null);
   const [sort, setSort] = useSortChoice(`attempt-lanes-${module}`, "read");
   const [armOnly, setArmOnly] = useState<string | null>(null);
@@ -550,8 +555,8 @@ export function AttemptTimeline({
         allRows.length > 0 ? <FilterSortButton changed={changed} open={panel} onOpen={() => setPanel(!panel)} anchor={anchor} /> : null
       }
     >
-      {isLoading ? (
-        <span className="skeleton skeleton-text" style={{ width: "60%" }} />
+      {isPending ? (
+        <CardWait height="17rem" />
       ) : allRows.length === 0 ? (
         <p className="muted">nothing recorded for this day</p>
       ) : (

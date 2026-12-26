@@ -353,23 +353,31 @@ export function MeicPerformanceTab({
   symbol,
   profile,
   era = null,
+  ready = true,
 }: {
   mode: TradingMode;
   symbol: string | null;
   profile: string | null;
   era?: string | null;
+  /** False until the page knows its default era: a read before then is for the wrong one. */
+  ready?: boolean;
 }) {
   const [granularity, setGranularity] = useState<(typeof GRANULARITIES)[number]>("daily");
   const params = new URLSearchParams({ mode, granularity });
   if (symbol !== null) params.set("symbol", symbol);
   if (profile !== null) params.set("profile", profile);
   if (era !== null) params.set("era", era);
-  const { data, isLoading, dataUpdatedAt } = useQuery<Performance>({
+  const {
+    data,
+    isPending: isLoading,
+    dataUpdatedAt,
+  } = useQuery<Performance>({
     queryKey: ["meic-performance", mode, granularity, symbol, profile, era],
     queryFn: async () => {
       return getJson<Performance>(`/api/meic/performance?${params.toString()}`);
     },
     refetchInterval: 60_000,
+    enabled: ready,
   });
   const lb = useOpenParam("mperf");
 

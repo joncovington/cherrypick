@@ -175,7 +175,8 @@ failure (`spawnModuleCli`'s `okStatuses`).
 **What is off is not shown.** Whether a module, GEX (the `gex-recorder` service),
 the technicals cards or a narrative is on comes **only** from the orchestrator's `configcli` op
 `features` (`services/featuresBridge.ts`, memoised 15 s and dropped on every config save or halt
-toggle; `GET /api/features`), never from reading the config here — `enabled` already folds in
+toggle; `GET /api/features`; past the 15 s a page is drawn from the kept answer, for up to five minutes,
+while a new one is read, and a licence gate always waits for the new one), never from reading the config here — `enabled` already folds in
 capabilities like Dolt and Claude Code. Every web rule is in `lib/visibility.ts`; the desk
 rows and the default log sources are filtered on the server with the same answer. **Fail open:**
 loading, `{ok: false}` or an id the reply does not name all show the thing, with a warning in the top bar on
@@ -734,7 +735,8 @@ colon; on a phone the figures sit under the name, with net beside it.
 
 Weeklyput's performance tab lists its arms the same way (`WeeklyputArms`), between its cycle reading
 and its per-cycle tiles, each row opening `/weeklyput/arm/<name>`; while the read has not answered,
-or names no arm, the card says so. It has no analysis tab either, and `/weeklyput/analysis` reaches
+or names no arm, the card says so. Its cumulative chart draws one line per arm, since two arms finish
+cycles on the same expiry. It has no analysis tab either, and `/weeklyput/analysis` reaches
 performance.
 
 **An arm's page** (`components/armpage/ModuleArmPage.tsx`) puts the arm's standing under the path
@@ -787,8 +789,9 @@ the same scope (`BreakdownsPanel` in `pages/Meic/MeicBreakdownsPanel.tsx`), whic
 too, without the symbol cut. A bucket holding under 2% of its cut's trades is too small to read beside
 the others (`foldThinBuckets` in `lib/power.tsx`): it has no row, and a line under the table names it
 with its trades and sessions. A cut left with nothing to compare is one line at the card's foot
-(`powerNote`). On the sessions tab the deep read waits until the page knows its era (`ready`), so it
-runs once, and the calendar's marks are read beside it, not after it.
+(`powerNote`). On the sessions, performance and attempts tabs the era's reads wait until the page knows its era (`ready`),
+so each runs once and nothing is drawn, dropped and drawn again; a card still waiting holds about its own
+height (`components/CardWait.tsx`). The sessions tab's calendar marks are read beside the deep read, not after it.
 
 The analysis slide's first section on the page is "the run", so it does not repeat the reading's
 "the record".
@@ -920,7 +923,9 @@ the intervals, paired differences, t bounds, sign tests and projections are `cor
 replays over licensed vendor history, the ONLY place those replays appear. The page is always shown;
 its licensed pieces fail closed (above). `GET /api/backtest/overview` and
 `/api/backtest/runs/:id` (`routes/backtest.ts` → `services/backtestBridge.ts` → `python -m
-cherrypick.backtest read overview|run --id`, async, memoised 30 s) each 404 with the unknown-API body
+cherrypick.backtest read overview|run --id`, async, memoised 30 s; the overview, the full set's progress,
+the studies board and the library's two reads are then served stale for up to an hour while they refresh
+(`AsyncMemo`), and are prewarmed, while a Declare or a Save acts on a library read at most 30 s old) each 404 with the unknown-API body
 unless the features answer says `backtest_results: true`; a run id is checked against the runner's shape
 (`BACKTEST_RUN_ID` in `@console/shared`) and anything else is a 400 that spawns nothing. A bridge,
 not a mirror: every check, the paired interval and `no_exposure` are the module's.
@@ -1007,7 +1012,7 @@ dollars, `BACKTEST_CAPITAL`, else a 400 that spawns nothing) picks one account f
 each arm reads against its own peak session risk. The account changes percentages only, never a
 dollar), `queue` (`pages/Backtest/QueueTab.tsx`,
 `GET /api/backtest/queue` → `services/researchQueueBridge.ts` → `python -m cherrypick.cli queue-list`,
-behind the same gate): the research tasks the supervisor runs, read-only. Each row's state and why a
+behind the same gate, with per-symbol counts on the queue's own rows only): the research tasks the supervisor runs, read-only. Each row's state and why a
 queued row waits are the orchestrator's words, shown verbatim, and a file argument is shown by its name
 only. What the queue is doing, not what a study found, as cards: the running task as a
 large tile (its overall share done, time left, and a meter per phase from its progress file), runs

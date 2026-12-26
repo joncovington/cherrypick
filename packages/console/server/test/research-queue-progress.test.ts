@@ -1,5 +1,35 @@
 import { describe, expect, it } from "vitest";
-import { shapeQueue, toProgress } from "../src/services/researchQueueBridge.js";
+import {
+  readResearchQueue,
+  resetResearchQueueCache,
+  setResearchQueueCaller,
+  shapeQueue,
+  toProgress,
+  TTL_MS,
+} from "../src/services/researchQueueBridge.js";
+import type { SpawnedJson } from "../src/services/moduleCli.js";
+
+describe("the queue read", () => {
+  it("shares a read still running past its TTL, and starts another once it has answered", async () => {
+    let spawns = 0;
+    let release!: (v: SpawnedJson) => void;
+    setResearchQueueCaller(() => {
+      spawns += 1;
+      return new Promise((res) => (release = res));
+    });
+    try {
+      const reads = [readResearchQueue(0), readResearchQueue(TTL_MS * 5)];
+      expect(spawns).toBe(1);
+      release({ ok: true, json: { ok: true, tasks: [], by_hand: [] }, error: null });
+      expect((await Promise.all(reads)).every((r) => r.ok)).toBe(true);
+      void readResearchQueue(TTL_MS * 5);
+      expect(spawns).toBe(2);
+    } finally {
+      setResearchQueueCaller();
+      resetResearchQueueCache();
+    }
+  });
+});
 
 const view = {
   file: "q3",

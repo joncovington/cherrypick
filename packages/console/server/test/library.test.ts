@@ -316,6 +316,25 @@ describe("the kept read", () => {
       vi.useRealTimers();
     }
   });
+
+  it("draws the page from the old read while it refreshes, and never saves from it", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const saves = { automation_save: { ok: true } as BridgeResult, features: features(true) };
+      fakeBridge({ library_results: BOARD, ...saves });
+      await get("/api/backtest/library");
+      vi.setSystemTime(Date.now() + TTL_MS);
+      fakeBridge({ library_results: { ...BOARD, results: [] } as BridgeResult, ...saves });
+      // The old read still holds the point; the new one does not, and a Save asks the new one.
+      expect((await post("/api/backtest/library/save", { id: OURS, point: "base", name: "from-library" })).statusCode).toBe(404);
+      expect(seen.some((r) => r.op === "automation_save")).toBe(false);
+      vi.setSystemTime(Date.now() + TTL_MS);
+      fakeBridge({ library_results: BOARD, ...saves });
+      expect((await get("/api/backtest/library")).json().results).toEqual([]); // the page: the old read
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe("the review of candidates our data does not cover", () => {
@@ -345,6 +364,13 @@ describe("the review of candidates our data does not cover", () => {
     expect(body.candidates).toEqual((UNCOVERED as Record<string, unknown>)["candidates"]);
     expect(body.errors).toEqual((UNCOVERED as Record<string, unknown>)["errors"]);
     expect(seen.map((r) => r.op)).toEqual(["library_uncovered"]);
+  });
+
+  it("is kept, so a second visit starts no second read", async () => {
+    fakeBridge({ library_uncovered: UNCOVERED });
+    await get("/api/backtest/library/uncovered");
+    await get("/api/backtest/library/uncovered");
+    expect(seen).toHaveLength(1);
   });
 
   it("passes a failure on with its code", async () => {

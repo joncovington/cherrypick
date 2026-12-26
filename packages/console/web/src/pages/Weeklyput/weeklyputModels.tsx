@@ -100,16 +100,20 @@ export function distanceWords(p: WeeklyputPosition): string {
   return d >= 0 ? `spot ${pct} above the strike` : `spot ${pct} through the strike (in the money)`;
 }
 
-/** The cumulative per-cycle net in bp, oldest first: each finished cycle adds its own equal-weight mean. */
-export function cumulativeBp(cycles: readonly WeeklyputCycle[]): Array<{ x: string; y: number }> {
-  let total = 0;
-  return cycles
-    .filter((c) => c.finished && c.cycleNetBp !== null)
-    .sort((a, b) => a.expiration.localeCompare(b.expiration))
-    .map((c) => {
-      total += c.cycleNetBp as number;
-      return { x: c.expiration, y: Math.round(total * 10000) / 10000 };
-    });
+/** Each arm's cumulative per-cycle net in bp, oldest first: a finished cycle adds its own equal-weight
+ *  mean. One line per arm, in the order the arms finished a first cycle: two arms finish cycles on the
+ *  same expiry, so one line would hold two points on a date and add their means together. */
+export function cumulativeBp(cycles: readonly WeeklyputCycle[]): Array<{ arm: string; points: Array<{ x: string; y: number }> }> {
+  const lines = new Map<string, Array<{ x: string; y: number }>>();
+  const totals = new Map<string, number>();
+  for (const c of cycles.filter((c) => c.finished && c.cycleNetBp !== null).sort((a, b) => a.expiration.localeCompare(b.expiration))) {
+    const total = (totals.get(c.arm) ?? 0) + (c.cycleNetBp as number);
+    totals.set(c.arm, total);
+    const points = lines.get(c.arm) ?? [];
+    points.push({ x: c.expiration, y: Math.round(total * 10000) / 10000 });
+    lines.set(c.arm, points);
+  }
+  return [...lines].map(([arm, points]) => ({ arm, points }));
 }
 
 const HOW: Record<string, string> = {

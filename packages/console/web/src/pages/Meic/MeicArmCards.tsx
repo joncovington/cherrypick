@@ -292,7 +292,7 @@ function ArmBoard({ mode, scope, attemptsScope }: { mode: TradingMode; scope: Me
   const forestArms = live ? (forest.data?.arms ?? []) : (forest.data?.asEntered ?? []);
   const tiles = armTiles(forestArms, attempts.data?.arms ?? [], perf, scope.day);
   const spot = forest.data?.lastSpot ?? null;
-  if (forest.isLoading || attempts.isLoading) {
+  if (forest.isLoading || attempts.isPending) {
     return (
       <div className="study-tiles">
         <div className="study-tile study-hero study-tile-skeleton" />

@@ -4,6 +4,7 @@ import type { ExitReasonRow, MeasurementBreak, ModulePerformanceGroup, ModulePer
 import { useModulePerformance, type PerformanceModuleId } from "../../lib/api";
 import { matchesArm } from "../../lib/armTag";
 import { HelpSection, HelpWarn, type CardHelpContent } from "../CardHelp";
+import { CardWait } from "../CardWait";
 import { Section } from "../Section";
 import { useOpenParam } from "../../pages/Backtest/CardLightbox";
 import { controlScaleOf } from "../../pages/Backtest/StudyCards";
@@ -306,7 +307,8 @@ export function PerformanceSlide({
       <div className="pf-layout">
         <Section concept="stand" tag="the record" question={recordQuestion(arm)}>
           <Card title="performance">
-            <span className="skeleton skeleton-text" style={{ width: "50%" }} />
+            {/* The slide is taller than the window once read, whatever the module. */}
+            <CardWait height="75vh" width="50%" />
           </Card>
         </Section>
       </div>

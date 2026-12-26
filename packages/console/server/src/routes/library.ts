@@ -7,6 +7,7 @@ import {
   type LibraryRow,
   type LibraryUncoveredBoard,
 } from "@console/shared";
+import { AsyncMemo } from "../services/asyncMemo.js";
 import { callConfigCli, statusForCode, type BridgeResult } from "../services/configBridge.js";
 import { backtestResultsOn, getFeatures } from "../services/featuresBridge.js";
 import { invalidateAutomationsBuilder } from "../services/automationsBuilderBridge.js";
@@ -18,8 +19,9 @@ import { ARM_NAME, WITHHELD, mechanismOf, sendBridgeFailure } from "./configOps.
  * `POST /api/backtest/library/save`: the Backtest page's library tab (#1733).
  *
  * The read is the backtest package's own (`backtest library results`), asked through the
- * orchestrator's config CLI as every other request-path question is, and kept ~30 s (`TTL_MS`), one
- * read shared by every page and action in that time; a Declare drops it. **A licensed result is shown,
+ * orchestrator's config CLI as every other request-path question is, and kept (`kept`): a
+ * page may get a copy up to an hour old while a new one is read, a Declare or a Save one at most ~30 s
+ * old (`TTL_MS`); a Declare drops it. **A licensed result is shown,
  * declared from or saved from only while licensed results may be shown** (`backtestResultsOn`), fail
  * closed: withheld, the result, its rows and its place in the ranking never leave the server, and only
  * their count does.
@@ -39,32 +41,45 @@ import { ARM_NAME, WITHHELD, mechanismOf, sendBridgeFailure } from "./configOps.
  */
 
 export const TTL_MS = 30_000;
-let cached: { at: number; value: Promise<BridgeResult> } | null = null;
+const memo = new AsyncMemo<BridgeResult>();
 
-/** Drop the kept read: after a Declare, and in tests. */
+/** Drop the kept reads: after a Declare, and in tests. */
 export function resetLibraryCache(): void {
-  cached = null;
+  memo.clear();
 }
 
-function readLibrary(now = Date.now()): Promise<BridgeResult> {
-  if (cached === null || now - cached.at >= TTL_MS) {
-    const entry = { at: now, value: callConfigCli({ op: "library_results" }) };
-    cached = entry;
-    // A read that failed is never kept: the next request asks again.
-    const drop = () => {
-      if (cached === entry) cached = null;
-    };
-    entry.value.then((r) => (r.ok ? undefined : drop()), drop);
+/** A bridge's refusal, thrown so the memo never keeps it: the next request asks again. */
+class Refused extends Error {
+  constructor(readonly result: BridgeResult) {
+    super("the library read was refused");
   }
-  return cached.value;
+}
+
+/** A library read, kept `TTL_MS` and then served stale while it refreshes (`AsyncMemo`), unless it is
+ *  to be acted on (`fresh`: a Declare or a Save), which waits for the new one. */
+async function kept(op: "library_results" | "library_uncovered", fresh = false): Promise<BridgeResult> {
+  const load = async () => {
+    const result = await callConfigCli({ op });
+    if (!result.ok) throw new Refused(result);
+    return result;
+  };
+  try {
+    return await memo.get(op, TTL_MS, Date.now(), load, fresh ? 0 : undefined);
+  } catch (err) {
+    if (err instanceof Refused) return err.result;
+    throw err;
+  }
 }
 
 /** Whether a result may leave the server: plainly unlicensed, or licensed results may be shown. */
 const visible = (r: LibraryResult, resultsOn: boolean) => r.licensed === false || resultsOn;
 
 /** The library as asked, and whether licensed results may be shown; or the reply already sent. */
-async function library(reply: FastifyReply): Promise<{ all: LibraryResult[]; raw: BridgeResult; resultsOn: boolean } | null> {
-  const [raw, features] = await Promise.all([readLibrary(), getFeatures()]);
+async function library(
+  reply: FastifyReply,
+  fresh = false,
+): Promise<{ all: LibraryResult[]; raw: BridgeResult; resultsOn: boolean } | null> {
+  const [raw, features] = await Promise.all([kept("library_results", fresh), getFeatures()]);
   if (sendBridgeFailure(reply, raw) === null) return null;
   return { all: ((raw as Record<string, unknown>)["results"] ?? []) as LibraryResult[], raw, resultsOn: backtestResultsOn(features) };
 }
@@ -77,7 +92,7 @@ async function point(reply: FastifyReply, body: Record<string, unknown>): Promis
     void reply.code(400).send({ error: "id is a library result and point one point in it" });
     return null;
   }
-  const lib = await library(reply);
+  const lib = await library(reply, true);
   if (lib === null) return null;
   const found = lib.all.find((r) => r.name === id);
   const row = found?.rows.find((r) => r.id === pid);
@@ -104,7 +119,7 @@ export function registerLibraryRoutes(app: FastifyInstance): void {
   });
 
   app.get("/api/backtest/library/uncovered", async (_req, reply): Promise<LibraryUncoveredBoard | FastifyReply> => {
-    const raw = sendBridgeFailure(reply, await callConfigCli({ op: "library_uncovered" }));
+    const raw = sendBridgeFailure(reply, await kept("library_uncovered"));
     if (raw === null) return reply;
     const r = raw as Record<string, unknown>;
     return {

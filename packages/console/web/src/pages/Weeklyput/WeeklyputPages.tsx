@@ -375,9 +375,11 @@ export function WeeklyputArms() {
   );
 }
 
+const armColour = (i: number) => SERIES_COLORS[i % SERIES_COLORS.length]!;
+
 export function WeeklyputPerformance({ summary, cycles }: { summary: WeeklyputSummary | undefined; cycles: WeeklyputCycles | undefined }) {
   const arms = Object.entries(summary?.arms ?? {});
-  const points = cumulativeBp(cycles?.cycles ?? []);
+  const lines = cumulativeBp(cycles?.cycles ?? []);
   const finished = arms.reduce((t, [, a]) => t + a.cycles, 0);
   const forward = finished < ITEM_57_CYCLES;
   return (
@@ -458,24 +460,27 @@ export function WeeklyputPerformance({ summary, cycles }: { summary: WeeklyputSu
           help={oneNote(
             "Cumulative per-cycle net",
             "What the line is",
-            "Each finished cycle adds its own equal-weight mean in basis points, oldest first. It is a running sum of the judged measure, not a compounding balance and not dollars. A cycle that has not finished is not on it.",
+            "One line per arm. Each finished cycle adds its own equal-weight mean in basis points, oldest first. It is a running sum of the judged measure, not a compounding balance and not dollars. A cycle that has not finished is not on it.",
           )}
         >
-          {points.length === 0 ? (
+          {lines.length === 0 ? (
             <p className="muted">no cycle has finished yet</p>
           ) : (
             <TimeLineChart
-              series={[{ label: "cumulative net (bp)", color: SERIES_COLORS[0], points }]}
+              series={lines.map((l, i) => ({ label: l.arm, color: armColour(i), points: l.points }))}
               height={240}
               yFormat={(v) => `${v.toFixed(0)} bp`}
             />
           )}
-          {points.length > 0 && (
+          {lines.length > 0 && (
             <div className="pf-legend pf-legend-small">
-              <span>
-                <span className="pf-swatch" style={{ background: SERIES_COLORS[0] }} aria-hidden="true" />
-                cumulative net (bp)
-              </span>
+              {lines.map((l, i) => (
+                <span key={l.arm}>
+                  <span className="pf-swatch" style={{ background: armColour(i) }} aria-hidden="true" />
+                  {l.arm}
+                  {l.points.length === 1 ? " (one cycle so far)" : ""}
+                </span>
+              ))}
             </div>
           )}
         </Card>

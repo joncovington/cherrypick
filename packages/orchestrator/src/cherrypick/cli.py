@@ -2114,7 +2114,16 @@ def cmd_queue_list(cfg, args) -> None:
         if r["status"] == "queued":
             r["position"] = places[r["id"]]
             r["behind"] = rq.behind(r, universe)  # where its wait really ends, past its prerequisite
-    by_hand = [v for stem, v in views.items() if not (stem.startswith("q") and stem[1:].isdigit())]
+    # Without the per-symbol counts, the view's and each phase's own, which only a queue row's detail
+    # shows: with hundreds of finished full-set runs on file they were nearly all of the answer.
+    by_hand = [
+        {
+            **{k: x for k, x in v.items() if k != "by_symbol"},
+            "phases": [{k: x for k, x in p.items() if k != "by"} for p in v["phases"]],
+        }
+        for stem, v in views.items()
+        if not (stem.startswith("q") and stem[1:].isdigit())
+    ]
     _emit(
         {
             "ok": True,
