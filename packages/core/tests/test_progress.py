@@ -468,6 +468,37 @@ def test_prune_keeps_running_and_recent_files(tmp_path, monkeypatch):
     assert [p.stem for p in tmp_path.glob("*.json")] == ["q2"]
 
 
+def test_prune_daily_looks_once_a_day(tmp_path, monkeypatch):
+    monkeypatch.setattr(progress, "_pid_alive", lambda pid: False)
+    now = 1000.0 + 40 * 86400
+
+    def old_file():
+        (tmp_path / "q1.json").write_text(json.dumps({"pid": 1, "state": "done", "updated_at": 1000.0}))
+
+    old_file()
+    assert progress.prune_daily(tmp_path, now=now) == 1
+    old_file()
+    assert progress.prune_daily(tmp_path, now=now + 86399) == 0
+    assert progress.prune_daily(tmp_path, now=now + 86400) == 1
+    assert progress.read_all(tmp_path) == []  # the stamp is not read as a job
+
+
+def test_prune_daily_makes_no_folder(tmp_path):
+    assert progress.prune_daily(tmp_path / "none") == 0
+    assert not (tmp_path / "none").exists()
+
+
+def test_read_all_never_opens_a_file_it_does_not_want(tmp_path, monkeypatch):
+    for stem in ("q1", "q1.77", "q2", "fetch-9"):
+        doc = {"job": stem, "pid": 1, "state": "done", "phases": [], "parent": "q1" if "." in stem else None}
+        (tmp_path / f"{stem}.json").write_text(json.dumps(doc))
+    opened = []
+    load = progress._load
+    monkeypatch.setattr(progress, "_load", lambda path: opened.append(path.stem) or load(path))
+    views = progress.read_all(tmp_path, want=lambda stem: not stem.startswith("q1"))
+    assert sorted(v["file"] for v in views) == ["fetch-9", "q2"] == sorted(opened)
+
+
 def test_a_failed_write_never_raises_into_the_job(tmp_path, monkeypatch):
     def broken(*a, **k):
         raise OSError("disk full")
