@@ -3,9 +3,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import Database from "better-sqlite3";
+import Fastify from "fastify";
 import { loadConfig } from "../src/config.js";
 import { closePooledDbs } from "../src/readers/db.js";
 import { NO_TRADE_QUERY, readMeic, readMeicDeepAnalytics, readMeicSessions } from "../src/readers/meic.js";
+import { registerModuleRoutes } from "../src/routes/modules.js";
 
 /** The sessions tab's read: each line is what the history tab adds up to for that day. */
 
@@ -119,6 +121,17 @@ describe("MEIC's sessions, a line each", () => {
       { day: D1, pnl: 100, fees: 9, settlement: null },
     ];
     expect(readMeicSessions(home(rows), "paper", ALL).sessions[0]).toMatchObject({ gross: 200, fees: 21, settlementFees: null, net: 179 });
+  });
+
+  it("is served per ledger and per scope, never one's lines under the other's name", async () => {
+    const config = home(ROWS);
+    const app = Fastify();
+    registerModuleRoutes(app, config);
+    const get = async (q: string) => (await app.inject({ method: "GET", url: `/api/meic/sessions?${q}` })).json() as unknown;
+    expect(await get("mode=paper&era=ALL")).toMatchObject({ mode: "paper", sessions: [{ condors: 4 }, { condors: 2 }] });
+    expect(await get("mode=paper&era=ALL&symbol=XSP")).toMatchObject({ sessions: [{ condors: 1 }] });
+    expect(await get("mode=live&era=ALL")).toEqual({ mode: "live", sessions: [] });
+    await app.close();
   });
 
   it("follows the symbol", () => {

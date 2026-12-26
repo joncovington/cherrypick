@@ -13611,11 +13611,7 @@ button.ss-day:hover {
     width: 88px;
   }
   .ss-table thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
+    display: none;
   }
   .ss-table,
   .ss-table tbody {

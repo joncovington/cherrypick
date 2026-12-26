@@ -84,6 +84,7 @@ describe("the sessions tab's calendar on the page (#1739)", () => {
     });
     // The marks come from every era's read.
     c.setQueryData(["performance", "meic", "ALL", mode], perf);
+    c.setQueryData(["market-holidays"], { available: true, years: [2026], holidays: [], earlyCloses: [] });
     return renderToString(
       <QueryClientProvider client={c}>
         <MemoryRouter>

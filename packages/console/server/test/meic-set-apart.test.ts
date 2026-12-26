@@ -93,12 +93,11 @@ describe("MEIC's pooled figures set control and the advised arms apart", () => {
     db.close();
   });
 
-  it("leaves them out of the sessions tab's sessions, calendar and breakdowns", () => {
+  it("leaves them out of the sessions tab's sessions and breakdowns", () => {
     const { db, config } = ledger();
     seed(db);
     expect(readMeicSessions(config, "paper", ALL).sessions.map((s) => [s.date, s.net, s.condors])).toEqual([[DAY, 30, 2]]);
     const deep = readMeicDeepAnalytics(config, "paper", ALL);
-    expect(deep.calendar).toEqual([{ date: DAY, net: 30, trades: 2 }]);
     expect(deep.bySymbol.map((r) => r.trades)).toEqual([2]);
     expect(readMeicDeepAnalytics(config, "paper", { ...ALL, profile: "control" }).bySymbol.map((r) => r.trades)).toEqual([3]);
     db.close();

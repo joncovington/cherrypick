@@ -5,7 +5,7 @@ import type { CSSProperties } from "react";
  *
  * Three of these existed independently when this landed -- `Charts.tsx::Sparkline` (cumulative,
  * 120x26, one consumer), a local one in `OpeningRangeCard` (raw, 260x48, dotted), and an inline
- * one in `MeicDeepCards` -- each with its own scale closures. They are being folded in one at a
+ * one in `NlvChart` -- each with its own scale closures. They are being folded in one at a
  * time; this is the survivor.
  *
  * **`domain` is the honest-comparison prop and the reason this is worth sharing.** Sparklines

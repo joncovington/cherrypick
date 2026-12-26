@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import type { MeicSessionRow, SessionDay } from "@console/shared";
-import { addSessions, sessionPeriods } from "../src/lib/meicSessions";
+import { addSessions, marketDay, sessionPeriods } from "../src/lib/meicSessions";
 import { scopedSessionDays } from "../src/lib/sessionDays";
 import {
   CutsCard,
@@ -13,6 +13,7 @@ import {
   bucketName,
   cellShort,
   readableCuts,
+  sessionsPage,
 } from "../src/pages/Meic/MeicSessions";
 
 /** MEIC's sessions tab: every card is a sum of the same rows. */
@@ -72,6 +73,22 @@ describe("what a run of sessions adds up to", () => {
       "Last month": ["2026-12-31", "2026-12-01"],
     });
     expect(of("2027-01-03")).toMatchObject({ Today: [], "This week": ["2026-12-31"] });
+  });
+});
+
+describe("the market's day", () => {
+  it("is open from 09:30 to 16:00, to 13:00 on a half day, and never on a holiday or a weekend", () => {
+    const marks = [
+      { date: "2026-12-24", early_close: true },
+      { date: "2026-12-25", holiday: true },
+    ];
+    const at = (day: string, clock: string) => marketDay(day, clock, marks);
+    expect(["09:29:59", "09:30:00", "15:59:59", "16:00:00"].map((c) => at("2026-12-23", c).open)).toEqual([false, true, true, false]);
+    expect(["12:59:59", "13:00:00"].map((c) => at("2026-12-24", c).open)).toEqual([true, false]);
+    expect([at("2026-12-25", "11:00:00"), at("2026-12-26", "11:00:00")]).toEqual([
+      { closed: true, open: false },
+      { closed: true, open: false },
+    ]);
   });
 });
 
@@ -162,6 +179,12 @@ describe("the cuts by entry", () => {
   });
 });
 
+describe("a read that failed", () => {
+  it("is said, not shown as nothing to compare", () => {
+    expect(text(<CutsCard loading={false} failed cuts={[{ title: "Weekday", rows: [] }]} />)).toContain("the cuts could not be read");
+  });
+});
+
 describe("the table", () => {
   it("shows the newest 20 of every session, each adding up, with each ending counted", () => {
     const rows = Array.from({ length: 23 }, (_, i) => row(`2026-10-${String(30 - i).padStart(2, "0")}`, i === 0 ? null : i));
@@ -170,6 +193,15 @@ describe("the table", () => {
     expect(out).toContain("Fri, Oct 30 4 n/r of 4 won +$25.00 n/r n/r n/r");
     expect(out).toContain("Thu, Oct 29 4 3 of 4 won +$26.00 -$20.00 -$5.00 +$1.00");
     expect(html(<SessionsTable rows={rows} onOpen={nothing} />)).toContain('aria-label="3 expired worthless, 1 stopped"');
+  });
+
+  it("ranks every session before it cuts a page, a cost as cash out, n/r last, and lands inside a shorter list", () => {
+    const rows = Array.from({ length: 23 }, (_, i) => row(`2026-10-${String(30 - i).padStart(2, "0")}`, i === 5 ? null : i, { fees: i }));
+    const nets = (key: string, dir: "asc" | "desc", offset: number) => sessionsPage(rows, { key, dir }, offset).shown.map((r) => r.net);
+    expect(nets("net", "desc", 0).slice(0, 2)).toEqual([22, 21]);
+    expect(nets("net", "asc", 20)).toEqual([21, 22, null]);
+    expect(sessionsPage(rows, { key: "fees", dir: "desc" }, 0).shown[0]?.fees).toBe(0);
+    expect(sessionsPage(rows.slice(0, 3), { key: "date", dir: "desc" }, 20)).toMatchObject({ at: 0, shown: { length: 3 } });
   });
 
   it("gives every ending that happened its color in the legend", () => {

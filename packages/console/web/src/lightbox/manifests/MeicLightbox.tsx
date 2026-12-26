@@ -177,7 +177,7 @@ export function MeicLightbox({ slide }: { slide: string }) {
 
   // The frame's own read: the session list for the day select and the integrity strip. One row of
   // the positions view -- the same query key the session tab's position count uses.
-  const { data, isLoading, isError, dataUpdatedAt } = useMeic(mode, {
+  const { data, dataUpdatedAt } = useMeic(mode, {
     day,
     symbol,
     profile,

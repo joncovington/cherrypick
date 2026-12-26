@@ -1467,9 +1467,6 @@ const ENTRY_HOUR = `
 
 export interface MeicDeepAnalytics {
   mode: TradingMode;
-  /** Per trade date: net and count — the calendar heatmap's cells. A day holding a condor without
-   *  recorded fees has no net (null, n/r). */
-  calendar: Array<{ date: string; net: number | null; trades: number }>;
   nlv: Array<{ date: string; nlv: number }>;
   byDelta: MeicBreakdownRow[];
   byWing: MeicBreakdownRow[];
@@ -1481,18 +1478,10 @@ export interface MeicDeepAnalytics {
 export function readMeicDeepAnalytics(config: ConsoleConfig, mode: TradingMode, scope: MeicScopeFilter = NO_SCOPE): MeicDeepAnalytics {
   const file = mode === "live" ? "meic_trades.db" : "paper_trades.db";
   const dbPath = path.join(config.paths.meicDir, file);
-  const empty: MeicDeepAnalytics = { mode, calendar: [], nlv: [], byDelta: [], byWing: [], bySymbol: [], byWeekday: [], byHour: [] };
+  const empty: MeicDeepAnalytics = { mode, nlv: [], byDelta: [], byWing: [], bySymbol: [], byWeekday: [], byHour: [] };
   const key = `meic-deep:${dbPath}:${etToday()}:${scopeKey(scope)}`;
   return memoReadOnlyDb<MeicDeepAnalytics>(dbPath, key, empty, (db) => {
     const sc = pooledScopeSql(db, scope);
-    const calendar = db
-      .prepare<string[], Record<string, unknown>>(
-        `SELECT trade_date, SUM(${MEIC_NET}) AS net, COUNT(*) AS trades, ${FEES_MISSING}
-           FROM ic_trades WHERE ${RESOLVED} AND pnl IS NOT NULL${sc.and} GROUP BY trade_date ORDER BY trade_date`,
-      )
-      .all(...sc.params)
-      .map((r) => ({ date: String(r["trade_date"]), net: feesRecorded(r, Number(r["net"])), trades: Number(r["trades"]) }));
-
     const nlvEra = eraDateSql(scope.era, "summary_date");
     const nlv = db
       .prepare<string[], Record<string, unknown>>(
@@ -1525,7 +1514,6 @@ export function readMeicDeepAnalytics(config: ConsoleConfig, mode: TradingMode, 
 
     return {
       mode,
-      calendar,
       nlv,
       byDelta: breakdown(
         `CASE WHEN ABS(COALESCE(call_delta_at_entry, 0)) < 0.10 THEN '<0.10'
@@ -2312,7 +2300,7 @@ export const MEIC_SUMMARY_RANGES = ["day", "week", "month", "year", "all"] as co
 export type MeicSummaryRange = (typeof MEIC_SUMMARY_RANGES)[number];
 
 /**
- * The window each range name stands for, ET-anchored the same way `readMeicAnalytics`'s periods
+ * The window each range name stands for, ET-anchored as the sessions tab's periods
  * are: the module's sessions are ET facts, so a "week" starting on the viewer's Sunday would pool
  * the wrong days. "day" is scoped to the page's RESOLVED session, not wall-clock today — a weekend
  * view of Friday's session must not answer "no trades" — and an unknown range name falls back to

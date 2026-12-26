@@ -40,6 +40,19 @@ export function addSessions(rows: MeicSessionRow[]): SessionsSum {
   };
 }
 
+/** Whether the market trades on `today` at all, and whether it is open at `clock` (ET, `HH:MM:SS`). */
+export function marketDay(
+  today: string,
+  clock: string,
+  marks: Array<{ date: string; holiday?: boolean; early_close?: boolean }>,
+): { closed: boolean; open: boolean } {
+  const weekend = [0, 6].includes(new Date(`${today}T00:00:00Z`).getUTCDay());
+  const day = marks.filter((d) => d.date === today);
+  const closed = weekend || day.some((d) => d.holiday === true);
+  const ends = day.some((d) => d.early_close === true) ? "13:00:00" : "16:00:00";
+  return { closed, open: !closed && clock >= "09:30:00" && clock < ends };
+}
+
 const isoDay = (d: Date) => d.toISOString().slice(0, 10);
 
 /** The calendar periods ending `today` (an ET date): each one's name and the sessions in it. */

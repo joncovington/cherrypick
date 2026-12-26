@@ -6,8 +6,6 @@ import { getJson } from "../../lib/api";
 import { BreakdownsPanel, type BreakdownCut, type BreakdownRow } from "./MeicBreakdownsPanel";
 
 interface DeepAnalytics {
-  /** A day holding a condor without recorded fees has no net (null): its cell reads n/r. */
-  calendar: Array<{ date: string; net: number | null; trades: number }>;
   nlv: Array<{ date: string; nlv: number }>;
   byDelta: BreakdownRow[];
   byWing: BreakdownRow[];
@@ -24,13 +22,13 @@ export function useDeep(mode: TradingMode, symbol: string | null, profile: strin
   if (symbol !== null) params.set("symbol", symbol);
   if (profile !== null) params.set("profile", profile);
   if (era !== null) params.set("era", era);
-  const { data, isPending } = useQuery<DeepAnalytics>({
+  const { data, isPending, isError } = useQuery<DeepAnalytics>({
     queryKey: ["meic-deep", mode, symbol, profile, era],
     queryFn: () => getJson<DeepAnalytics>(`/api/meic/deep?${params.toString()}`),
     refetchInterval: 60_000,
     enabled: ready,
   });
-  return { data, loading: isPending };
+  return { data, loading: isPending, failed: isError };
 }
 
 export function NlvChart({ points }: { points: Array<{ date: string; nlv: number }> }) {

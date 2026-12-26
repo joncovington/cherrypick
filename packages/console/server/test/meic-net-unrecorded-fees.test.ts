@@ -161,7 +161,9 @@ function series(rows: Array<[string, string, number, number | null]>) {
     sharpe: perf.risk.sharpe,
     periods: perf.periods.map((p) => [p.period, p.trades, p.netPnl, p.cumulative, p.winRatePct]),
     study: perf.studyArms.map((a) => [a.arm, a.points.map((p) => [p.date, p.cumulative]), a.fees]),
-    calendar: deep.calendar.map((c) => [c.date, c.net]),
+    calendar: readMeicSessions(config, "paper", ALL)
+      .sessions.map((s) => [s.date, s.net])
+      .reverse(),
   };
 }
 

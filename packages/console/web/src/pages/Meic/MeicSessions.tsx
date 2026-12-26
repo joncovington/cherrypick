@@ -9,7 +9,7 @@ import type { MeicEnding, MeicSessionRow, MeicSessions, SessionDay, TradingMode 
 import { getJson, useMarketHolidays, useModulePerformance } from "../../lib/api";
 import { fmtCount, plural } from "../../lib/format";
 import { etTimeOfDay, etToday } from "../../lib/etTime";
-import { addSessions, sessionPeriods, type SessionsSum } from "../../lib/meicSessions";
+import { addSessions, marketDay, sessionPeriods, type SessionsSum } from "../../lib/meicSessions";
 import { foldThinBuckets, powerNote } from "../../lib/power";
 import { scopedSessionDays } from "../../lib/sessionDays";
 import { Section } from "../../components/Section";
@@ -65,7 +65,15 @@ const HEAD_HELP: CardHelpContent = {
   ),
 };
 
-function HeadCard({ p, apart }: { p: MeicHeadProps; apart: boolean }) {
+function HeadCard({
+  p,
+  apart,
+  stale,
+}: {
+  p: MeicHeadProps;
+  apart: boolean;
+  /** The last refresh failed: what is drawn is older. */ stale: boolean;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <Card
@@ -76,6 +84,11 @@ function HeadCard({ p, apart }: { p: MeicHeadProps; apart: boolean }) {
       controls={<ModeToggle mode={p.mode} onChange={p.onMode} underlined />}
       warnings={
         <>
+          {stale && (
+            <WarnChip label="not refreshed" title="The last read failed">
+              <p>These figures are from the read before it. The page tries again every minute.</p>
+            </WarnChip>
+          )}
           {apart && (
             <WarnChip tone="plain" label="control set apart" title="Left out of these figures">
               <p>
@@ -101,7 +114,10 @@ const MADE_HELP: CardHelpContent = {
   body: (
     <>
       <HelpSection title="The column">
-        <p>Gross is what the fills made. Less trading fees and settlement fees, it is the net. Each line is the sum of its column below.</p>
+        <p>
+          Gross is what the fills made. Less trading fees and settlement fees, it is the net. Where a session never recorded settlement
+          apart from its fees, the two are one line here.
+        </p>
       </HelpSection>
       <HelpSection title="Sessions up">
         <p>Sessions whose own net is above zero. A day on which nothing closed is not counted, here or in the average.</p>
@@ -475,7 +491,12 @@ export function SessionsCalendarCard({
                 <DayCell key={date} date={date} d={d} max={max} today={today} open={open} condorsOn={count.get(date)} onOpen={onOpen} />
               );
             }),
-            <span key={`${w.monday}-net`} className="ss-ax is-net" aria-label={`week of ${shortDay(w.monday)}`}>
+            <span
+              key={`${w.monday}-net`}
+              className="ss-ax is-net"
+              role="img"
+              aria-label={`week of ${shortDay(w.monday)}: ${w.unrecorded ? "n/r" : w.net === null ? "nothing closed" : columnShort(w.net, 1)}`}
+            >
               {w.unrecorded ? (
                 NR
               ) : w.net === null ? (
@@ -559,7 +580,7 @@ export function readableCuts(cuts: EntryCut[]): { kept: EntryCut[]; cutsOut: str
   return { kept, cutsOut, groupsOut, thinGroups };
 }
 
-export function CutsCard({ cuts, loading }: { cuts: EntryCut[]; loading: boolean }) {
+export function CutsCard({ cuts, loading, failed = false }: { cuts: EntryCut[]; loading: boolean; failed?: boolean }) {
   const [face, , setFace] = useFace("meic-sessions-cuts", FACES);
   const { kept, cutsOut, groupsOut, thinGroups } = readableCuts(cuts);
   const max = Math.max(...kept.flatMap((c) => c.rows.map((r) => Math.abs(faceValue(r, face) ?? 0))), 0.01);
@@ -585,6 +606,8 @@ export function CutsCard({ cuts, loading }: { cuts: EntryCut[]; loading: boolean
     >
       {loading ? (
         <CardWait height="20rem" width="40%" />
+      ) : failed && cuts.every((c) => c.rows.length === 0) ? (
+        <p className="ts-empty">the cuts could not be read</p>
       ) : kept.length === 0 ? (
         <p className="muted">nothing here has two groups to compare yet</p>
       ) : (
@@ -685,6 +708,16 @@ const SORTS: Record<string, (r: MeicSessionRow) => number | string | null> = {
   net: (r) => r.net,
 };
 
+/** The page of the sorted rows an offset lands on: every row is ranked, and a scope that shrank ends sooner. */
+export function sessionsPage(
+  rows: MeicSessionRow[],
+  by: Omit<SortState, "toggle">,
+  offset: number,
+): { at: number; shown: MeicSessionRow[] } {
+  const at = Math.min(offset, Math.max(0, Math.ceil(rows.length / PAGE) - 1) * PAGE);
+  return { at, shown: sortRows(rows, { ...by, toggle: () => undefined }, SORTS).slice(at, at + PAGE) };
+}
+
 export function SessionsTable({ rows, onOpen }: { rows: MeicSessionRow[]; onOpen: OpenDay }) {
   const [by, setBy] = useState<Omit<SortState, "toggle">>({ key: "date", dir: "desc" });
   const [offset, setOffset] = useState(0);
@@ -695,9 +728,7 @@ export function SessionsTable({ rows, onOpen }: { rows: MeicSessionRow[]; onOpen
       setOffset(0);
     },
   };
-  // A narrower scope can end before the page shown.
-  const at = Math.min(offset, Math.max(0, Math.ceil(rows.length / PAGE) - 1) * PAGE);
-  const shown = sortRows(rows, sort, SORTS).slice(at, at + PAGE);
+  const { at, shown } = sessionsPage(rows, by, offset);
   const ended = (["expired", "stopped", "settled", "early", "part"] as const).filter((e) =>
     rows.some((r) => r.endings.some((x) => x.ending === e)),
   );
@@ -811,21 +842,17 @@ export function MeicSessionsTab(
   const rows = q.data?.sessions;
   const today = etToday();
   const groups = perf.data?.groups;
-  const market = useMarketHolidays().data;
+  const market = useMarketHolidays();
   // The arms' calendars end at the loop's last run; the market's own days carry on to today.
   const marks = useMemo(
     () => [
       ...(groups ?? []).map((g) => g.calendar ?? []),
-      (market?.holidays ?? []).map((date): SessionDay => ({ date, holiday: true })),
-      (market?.earlyCloses ?? []).map((date): SessionDay => ({ date, early_close: true })),
+      (market.data?.holidays ?? []).map((date): SessionDay => ({ date, holiday: true })),
+      (market.data?.earlyCloses ?? []).map((date): SessionDay => ({ date, early_close: true })),
     ],
-    [groups, market],
+    [groups, market.data],
   );
-  const weekend = [0, 6].includes(new Date(`${today}T00:00:00Z`).getUTCDay());
-  const mark = marks.flat().find((d) => d.date === today && (d.holiday === true || d.early_close === true));
-  const marketClosed = weekend || mark?.holiday === true;
-  const clock = etTimeOfDay(Date.now());
-  const open = !marketClosed && clock >= "09:30:00" && clock < (mark?.early_close === true ? "13:00:00" : "16:00:00");
+  const now = marketDay(today, etTimeOfDay(Date.now()), marks.flat());
   // An arm no longer trading ends at its last day; the others run to today.
   const picked = scope.profile === null ? undefined : groups?.find((g) => g.tag === scope.profile);
   const until = picked === undefined ? null : calendarUntil(picked);
@@ -837,7 +864,7 @@ export function MeicSessionsTab(
   return (
     <div className="pf-layout pf-plain pa-layout mt-layout">
       <Section concept="stand" tag={null} question="Which sessions are these?">
-        <HeadCard p={p} apart={p.apart} />
+        <HeadCard p={p} apart={p.apart} stale={(q.isError && rows !== undefined) || (deep.failed && deep.data !== undefined)} />
       </Section>
       {q.isError && rows === undefined && (
         <p className="ts-empty">the ledger could not be read: {q.error instanceof Error ? q.error.message : "unknown error"}</p>
@@ -848,21 +875,22 @@ export function MeicSessionsTab(
         <>
           <Section concept="stand" tag={null} question="What did they add up to?">
             <MadeCard rows={rows} onOpen={onOpen} />
-            <PeriodCard rows={rows} today={today} marketClosed={marketClosed} whole={scope.era === "ALL" ? "Every era" : "Whole era"} />
+            <PeriodCard rows={rows} today={today} marketClosed={now.closed} whole={scope.era === "ALL" ? "Every era" : "Whole era"} />
           </Section>
           <Section concept="hist" tag={null} question="Which days made money?">
             <SessionsCalendarCard
               rows={rows}
-              days={perf.isLoading ? null : days}
+              days={perf.isLoading || market.isLoading ? null : days}
               today={today}
-              open={open}
-              marksFailed={perf.isError}
+              open={now.open}
+              marksFailed={perf.isError || market.isError || market.data?.available === false}
               onOpen={onOpen}
             />
           </Section>
           <Section concept="edge" tag={null} question="Where does the net come from?">
             <CutsCard
               loading={deep.loading}
+              failed={deep.failed}
               cuts={[
                 { title: "Weekday", rows: d?.byWeekday ?? [] },
                 { title: "Entry hour", rows: d?.byHour ?? [] },
@@ -884,7 +912,13 @@ export function MeicSessionsTab(
             help={NLV_HELP}
             warnings={<span className="chip">whole account</span>}
           >
-            {deep.loading ? <CardWait height="10rem" width="40%" /> : <NlvChart points={d?.nlv ?? []} />}
+            {deep.loading ? (
+              <CardWait height="10rem" width="40%" />
+            ) : d === undefined ? (
+              <p className="ts-empty">the balances could not be read</p>
+            ) : (
+              <NlvChart points={d.nlv} />
+            )}
           </Card>
         </Section>
       )}
