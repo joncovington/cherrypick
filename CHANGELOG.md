@@ -13,6 +13,16 @@ beyond the latest release.
 
 ### In detail
 
+- **The daily position evaluation says which trades make the stress loss, and holds new ideas past the limit.**
+  On a cash account or IRA the stress limit (SPY down 20%, volatility up) is split over the trades, and
+  given again without the trades expiring next. A trade whose underlying has no price is estimated from
+  the broker's greeks and marked, where it used to be left out. While the book is past the limit no new
+  idea is sized: each waits and states where the stress would stand with it on. No order is touched.
+- **A warning when one name's normal day is too big for the account.** `portfolio.name_day` (0.5% of net
+  liq) compares each name's delta with the name's own implied one-day move. It only warns.
+- **The evaluation splits P&L into positions and 0DTE trades**, for the week, the month and three months,
+  against the change in net liq. XSP joins SPX as a name whose 0DTE legs are left out of the position
+  readings (`exclude.zero_dte_underlyings`), so past XSP 0DTE trades leave premium kept and the ledger.
 - **Live today lists the live loops, with the picked one's card beside the list.** Every module with a live
   path that is switched on is a row: its arm, dry-run state and net today. Earnings is new there, with its
   journal of dry runs as its orders. With `live_arming` on, every enabled live loop has a working arm
