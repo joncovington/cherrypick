@@ -24,6 +24,7 @@ import { MODULE_LABEL, isModuleId } from "../../lightbox/moduleOrder";
 import { MAX_RUNS, parseRuns, runParam, runWhen, type RunRef } from "../../lib/runRef";
 import { settingLabel } from "../Backtest/libraryView";
 import { armChoices, baseOf, bySection, sameCount, settingRows, type SettingRow } from "./compareSettings";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * Compare › settings (#1733): any runs side by side, their settings in the Builder's own words, a value
@@ -399,7 +400,7 @@ export function SettingsTab() {
             ))}
           </ul>
         ) : null}
-        {refs.length > 0 && loading ? <p className="muted">Reading the settings…</p> : null}
+        {refs.length > 0 && loading ? <CardWait shape="table" rows={8} /> : null}
         {refs.length > 0 && !loading && W !== null ? (
           <>
             {runs.length > 1 ? (

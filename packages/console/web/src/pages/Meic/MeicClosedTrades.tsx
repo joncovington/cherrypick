@@ -18,6 +18,7 @@ import { fmtUsdPlain } from "../../components/summary/kit";
 import { Lead } from "../Live/PortfolioCards";
 import { Cash, Cost, Foot, IntegrityChip, More, Pick, SessionStep, ZeroBar, condors, dayLabel, type MeicHeadProps } from "./SummarySlide";
 import { ClosedTradesTable, ENDING_CLASS, useClosedTable, type MeicScope } from "./MeicTables";
+import { CardWait } from "../../components/CardWait";
 
 const SPANS = ["day", "this week", "this month", "30 days"] as const;
 const PRESET = { "this week": "week", "this month": "month", "30 days": "30d" } as const;
@@ -308,7 +309,7 @@ export function MeicClosedTrades(p: MeicHeadProps & { scope: MeicScope; reasons:
       {q.isError && (
         <p className="ts-empty">the ledger could not be read: {q.error instanceof Error ? q.error.message : "unknown error"}</p>
       )}
-      {t === null && !q.isError && <p className="ts-empty">reading the ledger…</p>}
+      {t === null && !q.isError && <CardWait shape="page" />}
       {t !== null && t.trades > 0 && (
         <Section concept="stand" tag={null} question="What did they add up to?">
           <MadeCard t={t} />

@@ -3,6 +3,7 @@ import type { SliceCell, SliceDimensionRead, SliceReport, SliceReports } from "@
 import { Card } from "../../components/DataTable";
 import { useBridged } from "../../lib/bridged";
 import { fmtMoney } from "../../lib/format";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * The Compare page's slices tab (B5, docs/trading-book-review-plan.md (tag archive/docs-2026-11)): an arm's in-sample slice
@@ -209,7 +210,7 @@ function Report({ r }: { r: SliceReport }) {
 export function SlicesTab() {
   const q = useBridged<SliceReports>(["backtest-slices"], "/api/backtest/slices", 300_000);
   const [pick, setPick] = useState<string | null>(null);
-  if (q.isLoading) return <p className="muted">Reading the slice reports…</p>;
+  if (q.isLoading) return <CardWait shape="page" />;
   if (q.error || !q.data?.ok || !q.data.data) return <p className="pnl-neg">{q.data?.error ?? "slice reports unavailable"}</p>;
   const { reports, dir } = q.data.data;
   if (reports.length === 0) {

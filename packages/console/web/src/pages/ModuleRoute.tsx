@@ -10,6 +10,7 @@ import { useViewMode } from "../lib/viewMode";
 import { isHiddenAsUnknown, isSlideVisible, offReason } from "../lib/visibility";
 import { useLiveLoopsInUse } from "../lib/useLiveToday";
 import { ModuleOffCard } from "./ModuleOffCard";
+import { CardWait } from "../components/CardWait";
 
 /**
  * `/:module` and `/:module/:slide`: the page body inside the shell's own rail+content grid.
@@ -51,7 +52,9 @@ export function ModuleRoute({ forced }: { forced?: { module: string; slide: stri
       fallback={
         <div className="mf-layout">
           <FrameChrome module={module} slideLabel={label} />
-          <div className="mf-body" />
+          <div className="mf-body">
+            <CardWait shape="page" />
+          </div>
         </div>
       }
     >

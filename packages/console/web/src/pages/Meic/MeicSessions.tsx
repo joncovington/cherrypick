@@ -471,7 +471,7 @@ export function SessionsCalendarCard({
       }
     >
       {days === null ? (
-        <CardWait height="20rem" width="40%" />
+        <CardWait shape="chart" height="20rem" />
       ) : (
         <div className={cls} style={{ "--ss-weeks": weeks.length } as CSSProperties}>
           <span className="ss-ax" />
@@ -605,7 +605,7 @@ export function CutsCard({ cuts, loading, failed = false }: { cuts: EntryCut[]; 
       }
     >
       {loading ? (
-        <CardWait height="20rem" width="40%" />
+        <CardWait shape="table" height="20rem" />
       ) : failed && cuts.every((c) => c.rows.length === 0) ? (
         <p className="ts-empty">the cuts could not be read</p>
       ) : kept.length === 0 ? (
@@ -869,7 +869,7 @@ export function MeicSessionsTab(
       {q.isError && rows === undefined && (
         <p className="ts-empty">the ledger could not be read: {q.error instanceof Error ? q.error.message : "unknown error"}</p>
       )}
-      {rows === undefined && !q.isError && <p className="ts-empty">reading the ledger…</p>}
+      {rows === undefined && !q.isError && <CardWait shape="page" />}
       {rows !== undefined && rows.length === 0 && <p className="ts-empty">no session has closed a trade in this scope</p>}
       {rows !== undefined && rows.length > 0 && (
         <>
@@ -913,7 +913,7 @@ export function MeicSessionsTab(
             warnings={<span className="chip">whole account</span>}
           >
             {deep.loading ? (
-              <CardWait height="10rem" width="40%" />
+              <CardWait shape="chart" height="10rem" />
             ) : d === undefined ? (
               <p className="ts-empty">the balances could not be read</p>
             ) : (

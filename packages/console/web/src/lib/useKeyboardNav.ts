@@ -3,7 +3,7 @@ import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { isModuleId } from "../lightbox/moduleOrder";
 import { NAV_DECL, resolveSlide, viewSlides } from "../lightbox/navGroups";
 import { readViewMode } from "./viewMode";
-import { reduceKey, type KeyState } from "./keyboardNav";
+import { reduceKey, type KeyState, type ShellBox } from "./keyboardNav";
 import { layerOpen } from "./useModalDialog";
 import { useFeatures } from "./useFeatures";
 import { isSlideVisible } from "./visibility";
@@ -22,7 +22,7 @@ function isEditable(target: EventTarget | null): boolean {
  * `usePopover`), and a second listener racing them is how a single Escape closes two things. While
  * one of them is open, no key here is a shortcut.
  */
-export function useKeyboardNav() {
+export function useKeyboardNav(onOpen: (box: ShellBox) => void) {
   const navigate = useNavigate();
   const location = useLocation();
   const [params] = useSearchParams();
@@ -32,6 +32,8 @@ export function useKeyboardNav() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // A box over the page took it (Ctrl+K closing the search box): it is not a new key here.
+      if (e.defaultPrevented) return;
       const seg = location.pathname.split("/")[1] ?? "";
       const module = isModuleId(seg) ? seg : null;
       const rawSlide = location.pathname.split("/")[2] ?? "";
@@ -48,6 +50,7 @@ export function useKeyboardNav() {
         now: Date.now(),
         editable: isEditable(e.target),
         modified: e.ctrlKey || e.metaKey || e.altKey,
+        command: (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey,
         layerOpen: layerOpen(),
         slides,
         slide,
@@ -57,6 +60,7 @@ export function useKeyboardNav() {
       if (action === null) return;
 
       e.preventDefault();
+      if (action.kind === "open") return onOpen(action.box);
       const qs = params.toString();
       const withQs = (p: string) => (qs ? `${p}?${qs}` : p);
       if (action.kind === "navigate") navigate(action.to);
@@ -64,5 +68,5 @@ export function useKeyboardNav() {
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [location.pathname, navigate, params, features, liveInUse]);
+  }, [location.pathname, navigate, params, features, liveInUse, onOpen]);
 }

@@ -11,6 +11,7 @@ import { asOfIsToday, formatAsOf } from "./GexLightbox";
 import { GexOiNote } from "../../components/GexOiNote";
 import { ModuleFrame } from "../ModuleFrame";
 import type { SlideDef } from "../types";
+import { CardWait } from "../../components/CardWait";
 
 interface PanelWall {
   strike: number;
@@ -432,7 +433,7 @@ export function GexpanelLightbox({ slide }: { slide: string }) {
             </section>
           </div>
         ) : q.isLoading ? (
-          <span className="skeleton skeleton-text" style={{ width: "50%" }} />
+          <CardWait shape="page" />
         ) : (
           <p className="muted">{p?.error ?? (q.error as Error | null)?.message ?? "no panel"}</p>
         ),

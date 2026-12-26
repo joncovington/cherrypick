@@ -33,6 +33,7 @@ import {
 import { GuideLink } from "../../components/GuideLink";
 import { chartHref } from "../Chart/chartRoute";
 import { fmtFrac } from "../../lib/format";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * The Skate tab: covered calls above a name's recent range
@@ -433,7 +434,7 @@ export function SkateTab() {
             </p>
           )}
           {isError && <p className="muted">Could not read the skate screen.</p>}
-          {isLoading && <p className="muted">Reading the skate run…</p>}
+          {isLoading && <CardWait shape="table" rows={8} />}
           {data && data.status === "none" && (
             <p className="muted">
               No skate run written{data.day ? ` for ${data.day}` : " yet"}: the quotes are taken at 12:00 and 15:05 ET on a session day.

@@ -12,6 +12,7 @@ import { EquityUnderwater } from "../../components/EquityUnderwater";
 import { VoidedNote } from "./VoidedNote";
 import { DailyRiskTiles, dailyRiskFlag, dailyRiskNote } from "../../components/performance/DailyRiskTiles";
 import { TileGrid } from "../../components/performance/TileGrid";
+import { CardWait } from "../../components/CardWait";
 
 interface Performance {
   tiles: {
@@ -710,11 +711,7 @@ export function PerformanceTab({ mode, filter }: { mode: TradingMode; filter: Fl
             </>
           }
         >
-          {isLoading ? (
-            <span className="skeleton skeleton-text" style={{ width: "40%" }} />
-          ) : (
-            <PnlBars series={data?.series ?? []} cumulative={cumulative} />
-          )}
+          {isLoading ? <CardWait shape="chart" /> : <PnlBars series={data?.series ?? []} cumulative={cumulative} />}
         </Card>
 
         {/* The same pair MEIC's performance tab carries, from the same shared module so the two
@@ -737,7 +734,7 @@ export function PerformanceTab({ mode, filter }: { mode: TradingMode; filter: Fl
           flag={dailyRiskFlag(data?.risk) ?? "1-lot samples"}
         >
           {isLoading ? (
-            <span className="skeleton skeleton-text" style={{ width: "40%" }} />
+            <CardWait shape="chart" />
           ) : (data?.equity.length ?? 0) === 0 ? (
             <p className="muted">not enough history yet</p>
           ) : (

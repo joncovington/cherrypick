@@ -13,6 +13,7 @@ import { MeicHistoryTable, MeicPositionsTable } from "./MeicTables";
 import { MeicBreakdowns } from "./MeicDeepCards";
 import { AttributionSection } from "../../components/attribution/AttributionSection";
 import { MeicArmRecord } from "./MeicArmRecord";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * One MEIC arm's page (`/meic/arm/<name>`, framed as the arms tab). It leads with the arm's record
@@ -46,7 +47,7 @@ export function meicArmHref(name: string): string {
 
 /** Where the era-scoped sections stand while the header's default era is read. */
 function EraWait() {
-  return <p className="muted">Reading the era…</p>;
+  return <CardWait shape="page" />;
 }
 
 export function MeicArmPage({

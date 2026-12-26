@@ -2,6 +2,7 @@ import { useSearchParams } from "react-router-dom";
 import type { SignalDistanceRead, SignalHorizonRead, SignalSideRead, SignalStudyList, SignalStudyResult } from "@console/shared";
 import { Card } from "../../components/DataTable";
 import { signTone, useBridged } from "../../lib/bridged";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * Compare → signals (#1179): a signal studied on the underlying alone, before any option is priced.
@@ -338,7 +339,7 @@ export function StudyBody({ doc }: { doc: SignalStudyResult }) {
 
 function Study({ name }: { name: string }) {
   const q = useBridged<SignalStudyResult>(["signal-study", name], `/api/signals/${encodeURIComponent(name)}`, 300_000);
-  if (q.isLoading) return <p className="muted">Reading {name}…</p>;
+  if (q.isLoading) return <CardWait shape="table" />;
   if (q.error || !q.data?.ok || !q.data.data) return <p className="pnl-neg">{q.data?.error ?? `${name} could not be read`}</p>;
   return <StudyBody doc={q.data.data} />;
 }
@@ -346,7 +347,7 @@ function Study({ name }: { name: string }) {
 export function SignalsTab() {
   const [params, setParams] = useSearchParams();
   const q = useBridged<SignalStudyList>(["signal-studies"], "/api/signals", 120_000);
-  if (q.isLoading) return <p className="muted">Reading the signal studies…</p>;
+  if (q.isLoading) return <CardWait shape="page" />;
   if (q.error || !q.data?.ok || !q.data.data) return <p className="pnl-neg">{q.data?.error ?? "signal studies unavailable"}</p>;
   const { studies, unreadable, withheld } = q.data.data;
   const notes = (

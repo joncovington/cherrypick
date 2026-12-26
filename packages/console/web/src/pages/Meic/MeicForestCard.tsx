@@ -15,6 +15,7 @@ import type { MeicScope } from "./MeicTables";
 import { CHART_GRID, CHART_GRID_STRONG } from "../../components/Charts";
 import { extendFlat, visibleYRange } from "../../components/chart/payoffWindow";
 import { getJson } from "../../lib/api";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * MEIC's profit forest: expiry payoff for each arm's open book.
@@ -432,7 +433,7 @@ export function MeicForestCard({ mode, scope }: { mode: TradingMode; scope: Meic
           which only appears once data arrives, would never be seen. */}
         <div ref={hostRef}>
           {isLoading ? (
-            <span className="skeleton skeleton-text" style={{ width: "50%" }} />
+            <CardWait shape="chart" />
           ) : shown.length === 0 ? (
             <p className="muted">
               {(data?.tradesToday ?? 0) === 0

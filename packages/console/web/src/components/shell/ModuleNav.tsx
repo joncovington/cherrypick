@@ -13,6 +13,7 @@ import { useDirtyCount } from "../../pages/Config/stagedStore";
 import { useLockStatus } from "../../pages/Config/useConfigModel";
 import { RAIL_PREF, useCloseRailOnNavigate, useRailExpanded } from "./railState";
 import { NavIcon } from "./navIcons";
+import { aheadProps } from "../../lib/hoverLoad";
 
 export { RAIL_PREF };
 
@@ -29,7 +30,7 @@ export function HaltDot({ halted }: { halted: boolean }) {
 }
 
 /** A rail link's tooltip with its keyboard shortcut (`lib/keyboardNav.ts`): `g` then the key for a
- *  suite page, the bare digit for a module. The rail is the only place the hints are shown. */
+ *  suite page, the bare digit for a module. The shortcut list (`?`) shows them all. */
 export function shortcutTitle(l: NavLinkDef, isModule: boolean): string {
   if (l.key === undefined) return l.label;
   return `${l.label} (${isModule ? l.key : `g ${l.key}`})`;
@@ -131,6 +132,7 @@ export function ModuleNav({ module, slide }: { module: ModuleId | null; slide: s
           key={l.to}
           to={l.to}
           end={l.end}
+          {...aheadProps(l.to)}
           title={title}
           className={({ isActive }) => (isActive ? "mf-nav-link active" : "mf-nav-link")}
         >
@@ -158,6 +160,7 @@ export function ModuleNav({ module, slide }: { module: ModuleId | null; slide: s
                   <NavLink
                     key={sl.id}
                     to={withQs(`/${String(module)}/${sl.id}`)}
+                    {...aheadProps(withQs(`/${String(module)}/${sl.id}`))}
                     className={sl.id === slide ? "mf-nav-slide active" : "mf-nav-slide"}
                     aria-current={sl.id === slide ? "page" : undefined}
                     title={tabShortcut(String(module), sl.id) ? `${sl.label} (g ${tabShortcut(String(module), sl.id)!.key})` : undefined}
@@ -223,7 +226,13 @@ export function ModuleNav({ module, slide }: { module: ModuleId | null; slide: s
               group.map((l, i) => (
                 <Fragment key={l.to}>
                   {g > 0 && i === 0 && <span className="mf-nav-ic-sep" aria-hidden="true" />}
-                  <NavLink to={l.to} className="mf-nav-ic-wrap" aria-label={l.label} title={shortcutTitle(l, modules.includes(l))}>
+                  <NavLink
+                    to={l.to}
+                    {...aheadProps(l.to)}
+                    className="mf-nav-ic-wrap"
+                    aria-label={l.label}
+                    title={shortcutTitle(l, modules.includes(l))}
+                  >
                     <NavIcon to={l.to} />
                     {l.to === "/config" && dirty > 0 && <span className="nav-dot" />}
                     {l.to === "/live" && arming && <ArmingDot />}

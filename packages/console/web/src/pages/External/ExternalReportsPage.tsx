@@ -15,6 +15,7 @@ import { GridCard } from "../../components/grid/GridCard";
 import { WarnChip } from "../../components/WarnChip";
 import { cellParts, cellText, cellTone, columnSpec, rowCells, type ColumnSpec } from "../../lib/externalFormat";
 import { useExternalReports } from "../../lib/api";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * External reports: whatever a person's own scripts wrote to `data/external/<id>.json`
@@ -404,7 +405,7 @@ function Overview({ reports, invalid }: { reports: ExternalReport[]; invalid: Ex
 export function ExternalReportsPage() {
   const { data, isLoading, isError } = useExternalReports();
   const { reportId } = useParams();
-  if (isLoading) return <p className="muted">Loading…</p>;
+  if (isLoading) return <CardWait shape="page" />;
   if (isError || !data) return <p className="muted">External reports could not be read.</p>;
   const tabs = [
     ...data.reports.map((r) => ({ id: r.id, label: r.title, bad: false })),

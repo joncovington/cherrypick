@@ -99,6 +99,6 @@ describe("today's conditions on an automation's page", () => {
 
   it("names an error instead of drawing an empty card", () => {
     expect(html(<ConditionsBody name="mine" data={{ ...DATA, error: "boom", cuts: null }} />)).toContain("boom");
-    expect(html(<ConditionsBody name="mine" data={undefined} />)).toContain("Reading today");
+    expect(html(<ConditionsBody name="mine" data={undefined} />)).toContain('class="wait"');
   });
 });

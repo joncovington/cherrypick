@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { TradingMode } from "@console/shared";
 import { Card, SortTh, sortRows, useSort } from "../../components/DataTable";
 import { getJson } from "../../lib/api";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * Why the screen rejected what it rejected — and, more usefully, which threshold is worth moving.
@@ -62,7 +63,7 @@ export function ScreenRejections({ mode, era }: { mode: TradingMode; era: string
   return (
     <Card title="Why symbols were rejected" collapseKey="earnings-screen" updatedAt={dataUpdatedAt}>
       {isLoading ? (
-        <span className="skeleton skeleton-text" style={{ width: "60%" }} />
+        <CardWait shape="table" />
       ) : isError || data?.ok !== true || m === null ? (
         <p className="stale-note">{data?.error ?? "Could not read the screening metrics."}</p>
       ) : (

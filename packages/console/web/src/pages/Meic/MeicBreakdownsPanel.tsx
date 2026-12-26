@@ -2,6 +2,7 @@ import { Card, PnlCell } from "../../components/DataTable";
 import { WarnChip } from "../../components/WarnChip";
 import { fmtCount, fmtPct } from "../../lib/format";
 import { foldThinBuckets, powerNote } from "../../lib/power";
+import { CardWait } from "../../components/CardWait";
 
 export interface BreakdownRow {
   bucket: string;
@@ -85,7 +86,7 @@ export function BreakdownsPanel({ arm, cuts, loading }: { arm: string | null; cu
   return (
     <Card title={`Breakdowns · ${arm ?? "the arms"}`} collapseKey="meic-breakdowns" className="lv-12">
       {loading ? (
-        <span className="skeleton skeleton-text" style={{ width: "40%" }} />
+        <CardWait shape="table" />
       ) : read.length === 0 ? (
         <p className="muted">no closed trades in this scope</p>
       ) : (

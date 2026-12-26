@@ -12,6 +12,7 @@ import {
   type SortOption,
 } from "../../components/FilterSort";
 import { TradeCards, type TradeCardModel } from "./TradeCard";
+import { CardWait } from "../../components/CardWait";
 
 /** A list's own filter beside the sort: which rows it keeps, its words on the summary line, how many
  *  of its choices are off their defaults, and its controls in the panel. */
@@ -107,7 +108,7 @@ export function TradeListCard<T>({
           onReset={reset}
         />
         {loading ? (
-          <p className="muted">reading…</p>
+          <CardWait shape="table" />
         ) : (
           <ListViewContext.Provider value={view}>
             <TradeCards models={listed.map(model)} empty={typeof empty === "function" ? empty(rows.length) : empty} />

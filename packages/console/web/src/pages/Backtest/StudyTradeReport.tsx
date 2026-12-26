@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { StudyRow, StudyTradeReportPayload } from "@console/shared";
 import { useBridged } from "../../lib/bridged";
 import { TradeReportView } from "../Meic/MeicTradeReport";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * A study's Trades tab (orchestrator `study-trade-report`): the trade-analysis report of one arm on one
@@ -24,7 +25,7 @@ export function StudyTradeReportTab({ row }: { row: StudyRow }) {
     url,
     300_000,
   );
-  if (isLoading) return <p className="muted">Reading the study's trades…</p>;
+  if (isLoading) return <CardWait shape="page" />;
   if (error) return <p className="muted">The trade report could not be read: {String(error)}</p>;
   if (!data?.ok || data.data === null) return <p className="muted">No trade report: {data?.error ?? "no answer"}</p>;
   const { scopes, report, cutBefore } = data.data;

@@ -3,6 +3,7 @@ import { earningsArmName, earningsSetApartGroup } from "@console/shared";
 import { useEarningsTradeReport } from "../../lib/api";
 import { WarnChip } from "../../components/WarnChip";
 import { TradeReportView } from "../Meic/MeicTradeReport";
+import { CardWait } from "../../components/CardWait";
 
 const SET_APART: Record<string, string> = {
   filtered: "The filtered arm: a twin of the control that skips the entries its declared hypotheses skip.",
@@ -24,7 +25,7 @@ export function armChipName(arm: string): string {
 export function EarningsTradeReport() {
   const [arm, setArm] = useState<string | null>(null);
   const { data, isLoading, error } = useEarningsTradeReport(arm);
-  if (isLoading) return <p className="muted">Reading the trade report…</p>;
+  if (isLoading) return <CardWait shape="page" />;
   if (error) return <p className="muted">The trade report could not be read: {String(error)}</p>;
   if (!data || data.report === null) return <p className="muted">No trade report: {data?.reason ?? "no answer"}</p>;
   const shown = data.report.scope.name;

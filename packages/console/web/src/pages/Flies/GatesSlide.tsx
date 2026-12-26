@@ -8,6 +8,7 @@ import { gateDescription } from "./gateGlossary";
 import { FliesLayout } from "./FliesFilter";
 import { Section } from "../../components/Section";
 import { FliesBoxHost, type FliesBox } from "./FliesBoxes";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * Sessions where a gate arm's one variable acted, against control (`run.py gate-sessions`,
@@ -238,7 +239,7 @@ export function GatesSlide() {
       <FliesLayout>
         <Section concept="edge" tag="gates" question="Does each gate beat control?">
           <Card title="gates vs control">
-            <span className="skeleton skeleton-text" style={{ width: "50%" }} />
+            <CardWait shape="table" />
           </Card>
         </Section>
       </FliesLayout>

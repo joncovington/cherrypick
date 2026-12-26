@@ -12,6 +12,7 @@ import { useBacktestResultsOn, Withheld } from "../../lib/backtestResults";
 import { BtRows, type BtRow } from "./BtRows";
 import { CardLightbox, LightboxFrame, useOpenParam, type LightboxTab } from "./CardLightbox";
 import { GuideLink } from "../../components/GuideLink";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * The Backtest page's queue tab (2026-10-24; laid out again 2026-10-27, docs/history/progress-queue-arms-plan.md (tag archive/docs-2026-11)
@@ -317,7 +318,7 @@ function LogTail({ id }: { id: number }) {
   );
   const lines = data?.data?.lines ?? [];
   if (!open) return <Withheld />;
-  if (isLoading) return <span className="skeleton skeleton-text" style={{ width: "60%" }} />;
+  if (isLoading) return <CardWait shape="lines" rows={6} />;
   if (lines.length === 0) return <p className="muted">No log yet.</p>;
   return <pre className="queue-log">{lines.join("\n")}</pre>;
 }
@@ -1113,7 +1114,7 @@ export function BacktestQueueTab() {
   // No index until the board has loaded: an empty one would call every study unregistered.
   const index = studies.data?.ok && studies.data.data ? indexStudies(studies.data.data) : undefined;
   let body: ReactNode;
-  if (isLoading) body = <span className="skeleton skeleton-text" style={{ width: "40%" }} />;
+  if (isLoading) body = <CardWait shape="page" />;
   else if (isError) body = <p className="muted">{(error as Error).message}</p>;
   else if (data === undefined || !data.ok || data.data === null)
     body = <p className="muted">{data?.error ?? "research queue read unavailable"}</p>;

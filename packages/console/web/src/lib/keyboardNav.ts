@@ -3,7 +3,8 @@ import { CONFIG_LINK, TAB_SHORTCUTS, visibleNavLinks } from "../components/shell
 import { isModuleVisible } from "./visibility";
 
 /**
- * The keyboard shortcuts the rail advertises in its link tooltips (`ModuleNav.shortcutTitle`).
+ * The keyboard shortcuts the rail advertises in its link tooltips (`ModuleNav.shortcutTitle`) and the
+ * shortcut list (`?`, `ShortcutList.tsx`) sets out, with Ctrl+K for the search box (`Palette.tsx`).
  *
  * The header menu that first printed `g o`, `g r` and `1`–`8` is gone (the rail is the one nav);
  * the hints moved to the rail's titles. A hint for a shortcut that does not exist is worse than no
@@ -25,7 +26,10 @@ export interface KeyState {
   pendingG: number | null;
 }
 
-export type KeyAction = { kind: "navigate"; to: string } | { kind: "slide"; id: string } | null;
+/** The two boxes a key opens over any page: the search box and the shortcut list. */
+export type ShellBox = "search" | "shortcuts";
+
+export type KeyAction = { kind: "navigate"; to: string } | { kind: "slide"; id: string } | { kind: "open"; box: ShellBox } | null;
 
 export interface KeyEvent {
   key: string;
@@ -33,6 +37,8 @@ export interface KeyEvent {
   /** Focus is in a text field — every key belongs to it, including `g` and the digits. */
   editable: boolean;
   modified: boolean;
+  /** Ctrl or Command alone is held: with `k` it opens the search box, from a text field too. */
+  command?: boolean;
   /** A dialog or popover is open over the page: its keys are its own, and j/k/g/digits would move
    *  the page behind it. Optional so a caller that predates it reads as nothing open. */
   layerOpen?: boolean;
@@ -45,6 +51,9 @@ export interface KeyEvent {
 
 export function reduceKey(state: KeyState, ev: KeyEvent): { state: KeyState; action: KeyAction } {
   const idle: KeyState = { pendingG: null };
+
+  if (ev.command === true && ev.key.toLowerCase() === "k" && ev.layerOpen !== true)
+    return { state: idle, action: { kind: "open", box: "search" } };
 
   // Typing a symbol into a search box must not navigate, and neither should Ctrl+R, or a key pressed
   // while a lightbox, sheet or menu is open over the page.
@@ -61,6 +70,8 @@ export function reduceKey(state: KeyState, ev: KeyEvent): { state: KeyState; act
     const tab = TAB_SHORTCUTS.find((s) => s.key === ev.key && isModuleVisible(s.module, ev.features));
     return { state: idle, action: tab === undefined ? null : { kind: "navigate", to: `/${tab.module}/${tab.slide}` } };
   }
+
+  if (ev.key === "?") return { state: idle, action: { kind: "open", box: "shortcuts" } };
 
   if (ev.key === "g") return { state: { pendingG: ev.now }, action: null };
 

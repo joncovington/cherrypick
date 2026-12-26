@@ -46,6 +46,7 @@ import {
   type ShownIdea,
   type ShownTab,
 } from "./libraryView";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * Backtest → library (#1733): every candidate the advisor's scout admitted and the library screened,
@@ -809,7 +810,7 @@ export function LibraryCard({
       ) : reason !== null ? (
         <p className="muted">No read of the library to show yet.</p>
       ) : (
-        <p className="muted">Reading the library…</p>
+        <CardWait shape="page" />
       )}
     </Card>
   );

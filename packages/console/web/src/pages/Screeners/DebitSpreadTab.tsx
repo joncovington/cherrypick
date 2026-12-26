@@ -23,6 +23,7 @@ import {
   useScreenerBoxes,
   type ScreenerBox,
 } from "./ScreenerParts";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * The debit-spread list (`packages/technicals` `debitspreads.py`): the chart setups' fresh entries bought
@@ -438,7 +439,7 @@ export function DebitSpreadTab() {
             </div>
           ) : null}
           {isError && <p className="muted">Could not read the list.</p>}
-          {isLoading && <p className="muted">Reading the list…</p>}
+          {isLoading && <CardWait shape="table" rows={8} />}
           {data && data.day === null && <p className="muted">No list built yet: it is built at 15:10 ET on a trading day.</p>}
           {data && data.day !== null && !data.built && (
             <p className="muted">No debit-spread list for this session: it was built before the list existed.</p>

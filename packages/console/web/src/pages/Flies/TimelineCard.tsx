@@ -11,6 +11,7 @@ import { minuteOf, hhmm } from "../../components/chart/time";
 import { HoverReadout } from "../../components/chart/Tooltip";
 import { useHoverX } from "../../components/chart/useHoverX";
 import { CHART_GRID, CHART_GRID_STRONG, AXIS_MUTED } from "../../components/Charts";
+import { CardWait } from "../../components/CardWait";
 
 interface Tick {
   ts: string;
@@ -433,7 +434,7 @@ export function TimelineCard({ mode, filter, arm }: { mode: TradingMode; filter:
       <Section concept="stand" tag="the day" question="How did the day actually go?">
         <Card title={`session timeline${data?.date !== null && data !== undefined ? ` — ${data.date}` : ""}`} help={TIMELINE_HELP}>
           {isLoading ? (
-            <span className="skeleton skeleton-text" style={{ width: "50%" }} />
+            <CardWait shape="chart" />
           ) : ticks.length === 0 ? (
             <p className="muted">no iterations recorded for this day</p>
           ) : (

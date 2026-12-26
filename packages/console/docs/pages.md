@@ -83,9 +83,22 @@ row, and hairlines part the groups on the icon strip. A status chip is a dot and
 that part is well, amber or red when it is not. **The rail is the one nav** (mounted in
 the shell, on every page; collapsed to a 64px icon strip by default, its own
 toggle at its foot — the top bar holds no menu and never opens one). Below 1000px the rail's
-column stays the icon strip and an expanded rail opens over the content. There is no command palette: the keyboard hints
+column stays the icon strip and an expanded rail opens over the content. The keyboard hints
 (`g` + key for suite pages, a bare digit for modules, `j`/`k` for tabs) are in the rail's link
-tooltips, built from `navLinks.ts` so a hint cannot outlive its shortcut.
+tooltips, built from `navLinks.ts` so a hint cannot outlive its shortcut, and `?` lists them all
+(`components/shell/ShortcutList.tsx`, from the same lists).
+
+**Search** (Ctrl+K anywhere, or Search in the top bar; `components/shell/Palette.tsx`, its rules in
+`lib/palette.ts`) finds a page or tab the rail would show, an arm or automation (the scorecard's rows), a
+study (the studies board) or a symbol (the live feed's and the daily charts'), and opens it. It goes
+places and does nothing else. Before anything is typed it lists the last pages opened in this browser.
+
+**Loading.** A first load draws gray blocks in the shape of what is coming (`components/CardWait.tsx`:
+figures, a table, a chart, or a whole tab), never a line of text; a table with a fixed head keeps it over
+blank rows (`SkeletonRows`). Pointing at a rail link for 80 ms, or tabbing to it, fetches that page's code
+and the reads it made when last opened in this browser (`lib/hoverLoad.ts`, `lib/pageReads.ts`). An early
+read is used once, by that page, within 10 s, and a write drops it. Live money, arming, the halt flag, the config
+lock, System's reads and any read that names a date are never made early.
 
 **Views.** One console pref (`viewMode`; absent means `detail`) switches every module between
 `simple` and `detail`. Each module lists its simple tabs in its own vocabulary (`ModuleNavDecl.simple`

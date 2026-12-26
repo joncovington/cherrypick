@@ -7,6 +7,7 @@ import { fmtMoney, fmtPrice } from "../../lib/format";
 import { fmtGap, signTone, useBridged } from "../../lib/bridged";
 import { useOpenParam } from "../Backtest/CardLightbox";
 import { BoxOpen, FliesBoxHost, type FliesBox } from "../Flies/FliesBoxes";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * bwb live vs paper (`run.py live-gap`, `analytics.live_gap`, bridged): over the live arm's sessions,
@@ -139,7 +140,7 @@ export function BwbLiveGapSlide() {
     return (
       <Only>
         <Card title="live vs paper">
-          <span className="skeleton skeleton-text" style={{ width: "50%" }} />
+          <CardWait shape="table" />
         </Card>
       </Only>
     );

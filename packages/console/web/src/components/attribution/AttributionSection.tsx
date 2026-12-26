@@ -11,6 +11,7 @@ import type { CardHelpContent } from "../CardHelp";
 import { HelpSection } from "../CardHelp";
 import { ClockNote, MODEL_NOTE } from "./ClockNote";
 import { Ladder } from "./Ladder";
+import { CardWait } from "../CardWait";
 
 const QUESTION = "Where did its money come from?";
 
@@ -74,7 +75,7 @@ export function AttributionBody({
   if (loading || (result === undefined && !failed)) {
     return (
       <Card title={title} collapseKey="meic-greeks">
-        <span className="skeleton skeleton-text" style={{ width: "40%" }} />
+        <CardWait shape="chart" />
       </Card>
     );
   }

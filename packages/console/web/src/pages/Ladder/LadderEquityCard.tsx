@@ -4,6 +4,7 @@ import { Card } from "../../components/DataTable";
 import { HelpSection, HelpWarn } from "../../components/CardHelp";
 import { HoverReadout } from "../../components/chart/Tooltip";
 import { fmtMoney } from "../../lib/format";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * Each arm by session, realized and marked: the module's `ladder equity` (`/api/ladder/equity`), drawn
@@ -316,7 +317,7 @@ export function LadderEquityCard({
       }}
     >
       {equity === undefined ? (
-        <p className="muted">loading…</p>
+        <CardWait shape="chart" />
       ) : !equity.ok ? (
         <p className="muted">{equity.error ?? "the ladder's read is unavailable"}</p>
       ) : arms.length === 0 ? (

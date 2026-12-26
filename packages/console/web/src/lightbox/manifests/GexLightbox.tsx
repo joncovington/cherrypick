@@ -24,6 +24,7 @@ import { ModuleFrame } from "../ModuleFrame";
 import { GEX_SLIDES, type GexSlideId } from "../navGroups";
 import type { SlideDef } from "../types";
 import { GuideLink } from "../../components/GuideLink";
+import { CardWait } from "../../components/CardWait";
 
 interface GexProfilePayload {
   ok: boolean;
@@ -355,7 +356,7 @@ export function GexLightbox({ slide }: { slide: string }) {
                   </div>
                 </div>
               ) : profile.isLoading ? (
-                <span className="skeleton skeleton-text" style={{ width: "50%" }} />
+                <CardWait shape="chart" />
               ) : (
                 <p className="muted">{p?.error ?? "no profile"}</p>
               )}
@@ -374,11 +375,7 @@ export function GexLightbox({ slide }: { slide: string }) {
         <div className="pf-layout">
           <Section concept="dir" tag="skew" question="How is volatility priced across strikes?">
             <Card title="IV skew — call vs put by strike">
-              {p?.ok && p.series && p.spot !== undefined ? (
-                <IvSkewChart series={p.series} spot={p.spot} />
-              ) : (
-                <span className="skeleton skeleton-text" style={{ width: "40%" }} />
-              )}
+              {p?.ok && p.series && p.spot !== undefined ? <IvSkewChart series={p.series} spot={p.spot} /> : <CardWait shape="chart" />}
             </Card>
           </Section>
 
@@ -396,7 +393,7 @@ export function GexLightbox({ slide }: { slide: string }) {
                   ]}
                 />
               ) : (
-                <span className="skeleton skeleton-text" style={{ width: "40%" }} />
+                <CardWait shape="chart" />
               )}
             </Card>
 
@@ -411,7 +408,7 @@ export function GexLightbox({ slide }: { slide: string }) {
                   ]}
                 />
               ) : (
-                <span className="skeleton skeleton-text" style={{ width: "40%" }} />
+                <CardWait shape="chart" />
               )}
             </Card>
           </Section>

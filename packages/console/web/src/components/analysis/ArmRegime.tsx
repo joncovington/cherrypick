@@ -6,6 +6,7 @@ import { Card } from "../DataTable";
 import { HelpSection, HelpWarn, type CardHelpContent } from "../CardHelp";
 import { useOpenParam } from "../../pages/Backtest/CardLightbox";
 import { BoxOpen, FliesBoxHost, type FliesBox } from "../../pages/Flies/FliesBoxes";
+import { CardWait } from "../CardWait";
 
 /**
  * One arm's regime rows on the analysis page, from the module's NIGHTLY regime-cuts artifact
@@ -164,11 +165,7 @@ export function ArmRegime({ module, tag }: { module: RegimeCutsModule; tag: stri
   const hasBuckets = data?.status === "ok" && data.cuts.arms.some((a) => a.arm === tag);
   return (
     <Card title="regime" collapseKey={`analysis-${module}-${tag}-regime`} help={REGIME_HELP} flag="different window">
-      {isLoading || data === undefined ? (
-        <span className="skeleton skeleton-text" style={{ width: "40%" }} />
-      ) : (
-        <RegimeLine payload={data} tag={tag} />
-      )}
+      {isLoading || data === undefined ? <CardWait shape="lines" rows={2} /> : <RegimeLine payload={data} tag={tag} />}
       <div className="pf-mores pf-push">
         {hasBuckets && (
           <BoxOpen lb={lb} id={box.id}>
