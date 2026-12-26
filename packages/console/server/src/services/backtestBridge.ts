@@ -9,7 +9,7 @@ import type {
   StudyRunFigures,
   StudyRunSummaries,
 } from "@console/shared";
-import { AsyncMemo } from "./asyncMemo.js";
+import { AsyncMemo, keepGood } from "./asyncMemo.js";
 import { spawnModuleCliAsync, type SpawnedJson } from "./moduleCli.js";
 import { obj as rec } from "../readers/db.js";
 
@@ -120,7 +120,7 @@ export function resetBacktestCache(): void {
 }
 
 function memo(req: BacktestRequest, now: number): Promise<SpawnedJson> {
-  if (req.kind === "overview" || req.kind === "fullset") return boards.get(req.kind, TTL_MS, now, () => caller(req));
+  if (req.kind === "overview" || req.kind === "fullset") return keepGood(boards, req.kind, TTL_MS, now, () => caller(req));
   const key =
     req.kind === "trades"
       ? `trades|${req.id}|${req.arm}`
