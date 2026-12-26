@@ -221,6 +221,7 @@ export function manageTimeSpreads(v: unknown): ManageTimeSpreads | null {
         ? null
         : { bookBwd: num(df["book_bwd"]), limit: num(df["limit"]), bullishHeldBack: df["bullish_held_back"] === true },
     bpCapPct: num(r["bp_cap_pct"]),
+    stressHold: r["stress_hold"] === true,
     fits: arr(r["fits"]).map(structureOf),
     fitsTotal: num(r["fits_total"]) ?? 0,
     tooBig: arr(r["too_big"]).map(structureOf),

@@ -241,7 +241,7 @@ export function candidateModel(
   capDollars: number | null,
   chips: ReactNode,
   /** The per-share net price as the income card states it (`netPrice`), and what a narrowed row is. */
-  said: { price: string; narrowed: string | null; units?: number; binding?: string | null; waiting?: boolean },
+  said: { price: string; narrowed: string | null; units?: number; binding?: string | null; waiting?: string },
 ): TradeCardModel {
   // A waiting trade is drawn at the size it takes once the book has room (`ifRoom`).
   const n = said.units ?? c.units;
@@ -255,7 +255,7 @@ export function candidateModel(
     key: `${c.underlying}-${c.kind}-${c.expiry ?? ""}-${c.legs.map((l) => l.strike).join("/")}`,
     symbol: c.underlying,
     spot: null,
-    shape: `${KIND[c.kind] ?? c.kind.replace(/_/g, " ")} · income${said.narrowed ? ` · ${said.narrowed}` : ""}${said.waiting ? " · waiting for room" : ""}`,
+    shape: `${KIND[c.kind] ?? c.kind.replace(/_/g, " ")} · income${said.narrowed ? ` · ${said.narrowed}` : ""}${said.waiting ? ` · waiting for ${said.waiting}` : ""}`,
     rowShape: `${KIND[c.kind] ?? c.kind.replace(/_/g, " ")}${said.narrowed ? ` · ${said.narrowed}` : ""}`,
     chips,
     cash,

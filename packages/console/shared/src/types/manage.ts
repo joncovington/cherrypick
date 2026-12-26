@@ -685,7 +685,52 @@ export interface ManagePortfolioUnderlying {
   bwdShare: number | null;
   thetaShare: number | null;
   betaDoubt: string | null;
+  /** The name moved one ordinary day (one sigma of its own implied move) the way that hurts it, alone;
+   *  null with no IV to read, and absent on an evaluation from before it existed. */
+  normalDay?: ManageNormalDay | null;
 }
+
+export interface ManageNormalDay {
+  movePct: number | null;
+  /** The way that hurts it; null where neither does. */
+  side: "up" | "down" | null;
+  /** The loss, as a positive figure. */
+  dollars: number | null;
+  pctNetLiq: number | null;
+  /** Legs on the name were left out of the figure. */
+  partial: boolean;
+}
+
+/** One trade's part of the stress loss. */
+export interface ManageStressTrade {
+  tradeId: string;
+  underlying: string;
+  shape: string | null;
+  expiration: string | null;
+  pnl: number | null;
+  /** Priced at the broker's mark-implied volatility, since our own model could not price it whole. */
+  estimated: boolean;
+  /** Legs no model priced: the trade's figure leaves them out. */
+  notPriced: string[];
+}
+
+/** A cash account's stress: P&L as a share of net liq (signed, `low` the cap) at a benchmark `move`
+ *  with IVs up `ivShift`, split by trade. */
+export type ManageStressBand = ManageBand & {
+  move: number | null;
+  ivShift: number | null;
+  pnl: number | null;
+  leftOut: string[];
+  /** The part our model priced and the part estimated; null on an evaluation from before the split. */
+  modelled: number | null;
+  estimated: number | null;
+  /** Worst first; empty on an evaluation from before the split. */
+  trades: ManageStressTrade[];
+  /** Trades holding a leg nothing priced, by id. */
+  notPriced: string[];
+  /** The same stress once each of the next expiries' trades is gone and nothing replaces them. */
+  after: Array<{ expiration: string; pnl: number | null; value: number | null; trades: number | null; inside: boolean | null }>;
+};
 
 export interface ManageHedgeLeg {
   label: string;
@@ -866,9 +911,10 @@ export interface ManagePortfolio {
     /** A cash account's buying power held by everything but the short puts (their most they can lose);
      *  null on margin. `dollars` in dollars. */
     spreadRisk: (ManageBand & { dollars: number | null }) | null;
-    /** A cash account's stress: P&L as a share of net liq (signed, `low` the cap) at a benchmark `move`
-     *  with IVs up `ivShift`; null on margin. */
-    cashStress: (ManageBand & { move: number | null; ivShift: number | null; pnl: number | null; leftOut: string[] }) | null;
+    /** Null on margin. */
+    cashStress: ManageStressBand | null;
+    /** The largest name's normal day against its line, a warning only; null or absent before it existed. */
+    nameDay?: (ManageBand & { underlying: string | null; over: string[]; leftOut: string[] }) | null;
   } | null;
   guidance: ManageGuidance[];
   /** The lowest and highest confidence the evaluation's ruleset gives the portfolio rules (theta,
@@ -932,6 +978,9 @@ export interface ManageCandidate {
   /** The account already holds an option on this name with this expiry (they settle together, and
    *  can make one structure no rule judged). False on an evaluation from before the badge. */
   heldSameExpiry: boolean;
+  /** The account's stress as a share of net liq (signed) with this trade added; null where it was not
+   *  read (a margin account, or an evaluation from before it). */
+  stressAfterPct?: number | null;
   /** A credit spread's odds at entry (`candidates.spread_odds`): the chance of any loss and of the max
    *  loss, read from the legs' deltas, the break-even, and what getting in costs over the mid. Null
    *  for anything but a spread, and on an evaluation from before 2026-10-22. */
@@ -965,6 +1014,8 @@ export interface ManageCandidates {
   accountBasis: string | null;
   names: number | null;
   excluded: Record<string, number>;
+  /** The account is over its stress limit, so every new idea is held back. */
+  stressHold?: boolean;
   fits: ManageCandidate[];
   fitsTotal: number;
   tooBig: ManageCandidate[];
@@ -1072,7 +1123,55 @@ export interface ManageLadder {
     downside: number | null;
     /** The same trades by report date; empty on an evaluation from before it was split out. */
     byDate: Array<{ date: string; trades: string[]; downside: number | null }>;
+    /** The same trades one by one, soonest report first; empty before it existed. */
+    reports?: Array<{
+      tradeId: string;
+      underlying: string;
+      date: string;
+      /** `BTO` before the open, `AMC` after the close, null unknown. */
+      timeOfDay: string | null;
+      expiration: string | null;
+      downside: number | null;
+    }>;
   };
+}
+
+/** Net = gross − fees − settlement, each in its own column. */
+export interface ManageMoney {
+  gross: number;
+  fees: number;
+  settlement: number;
+  net: number;
+}
+
+/** One stretch of the account's P&L by source (packages/manage `pnlsource.py`): positions, same-day
+ *  0DTE, and what is left of the net liq change once deposits and income are set apart. */
+export interface ManagePnlPeriod {
+  /** `week`, `month` or `quarter`; a listed month is `YYYY-MM`. */
+  id: string;
+  /** The stored history starts after the period does. */
+  partial: boolean;
+  from: string | null;
+  to: string | null;
+  positions: ManageMoney | null;
+  zeroDte: ManageMoney | null;
+  /** The positions by name (worst first) and the 0DTE by expiry day (newest first); each sums to its side. */
+  byName: Array<ManageMoney & { underlying: string }>;
+  byDay: Array<ManageMoney & { day: string; underlying: string }>;
+  netLiqChange: number | null;
+  deposits: number | null;
+  /** Dividends, interest and other cash that is no trade's. */
+  income: number | null;
+  /** The net liq change the rows above do not account for. */
+  unexplained: number | null;
+  error: string | null;
+}
+
+export interface ManagePnlSource {
+  periods: ManagePnlPeriod[];
+  months: ManagePnlPeriod[];
+  zeroDteUnderlyings: string[];
+  error: string | null;
 }
 
 export interface ManageAccount {
@@ -1094,8 +1193,12 @@ export interface ManageAccount {
   pnlGross: number | null;
   counts: Partial<Record<ManageAction, number>>;
   trades: ManageTrade[];
-  /** Legs the ruleset leaves out entirely (SPX 0DTE by default), per underlying. */
-  excluded: Array<{ underlying: string; legs: number; reason: string }>;
+  /** Legs the ruleset leaves out entirely (SPX and XSP 0DTE by default), per underlying. `expired`: how
+   *  many of them are past their expiry, waiting on settlement; absent before they were told apart. */
+  excluded: Array<{ underlying: string; legs: number; reason: string; expired?: number }>;
+  /** Where the P&L came from; null or absent before it existed and on an account that is not the
+   *  designated one (its history is that account's). */
+  pnlSource?: ManagePnlSource | null;
   /** Null on an evaluation written before the portfolio reading existed (before 2026-10-18). */
   portfolio: ManagePortfolio | null;
   /** The wheel view; null on an evaluation written before it existed (no `wheel` key). */
@@ -1474,6 +1577,8 @@ export interface ManageBandsSession {
   delta: ManageBand | null;
   thetaPct: ManageBand | null;
   buyingPower: ManageBand | null;
+  /** The cash account's stress (signed, `low` the cap); null on margin and before it existed. */
+  stress?: ManageBand | null;
 }
 
 /** Every stored evaluation that carried bands, oldest first, per masked account. */

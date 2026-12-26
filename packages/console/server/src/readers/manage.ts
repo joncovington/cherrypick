@@ -70,6 +70,11 @@ import type {
   ManagePayoff,
   ManagePayoffName,
   ManageLimits,
+  ManageMoney,
+  ManageNormalDay,
+  ManagePnlPeriod,
+  ManagePnlSource,
+  ManageStressBand,
 } from "@console/shared";
 import { LEDGER_WINDOWS } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
@@ -984,6 +989,7 @@ const DRIVER_FIGURES: Record<string, readonly ManageDriverKind[]> = {
   "portfolio.concentration": ["bwd_share", "theta_share"],
   "portfolio.vol_expansion": ["vega_30"],
   "portfolio.dispersion": ["pnl"],
+  "portfolio.name_day": ["pnl"],
 };
 const DRIVER_KINDS: readonly ManageDriverKind[] = ["bwd", "theta", "bwd_share", "theta_share", "vega_30", "pnl"];
 
@@ -994,7 +1000,16 @@ function drivers(rule: string | null, row: Record<string, unknown>): ManageGuida
   return { underlying: str(row["underlying"]) ?? "?", figures: kinds.map((kind) => ({ kind, value: num(row[kind]) })) };
 }
 
-const PORTFOLIO_RULES = ["theta", "delta", "breakeven", "buying_power", "concentration", "vol_expansion", "dispersion"] as const;
+const PORTFOLIO_RULES = [
+  "theta",
+  "delta",
+  "breakeven",
+  "buying_power",
+  "concentration",
+  "vol_expansion",
+  "dispersion",
+  "name_day",
+] as const;
 
 /** The range of confidences the evaluation's own ruleset gives the portfolio rules; null when the
  *  evaluation embeds no ruleset (the caption then names no number rather than a stale one). */
@@ -1032,6 +1047,54 @@ function candidateCaps(rules: Record<string, unknown>, basis: string | null): Ma
 
 function bpBasis(v: unknown): "cash" | "vix" | null {
   return v === "cash" || v === "vix" ? v : null;
+}
+
+function stressBand(v: unknown): ManageStressBand {
+  const s = rec(v);
+  return {
+    ...band(s),
+    move: num(s["move"]),
+    ivShift: num(s["iv_shift"]),
+    pnl: num(s["pnl"]),
+    leftOut: strs(s["left_out"]),
+    modelled: num(s["modeled"]),
+    estimated: num(s["estimated"]),
+    trades: arr(s["trades"]).map((raw) => {
+      const t = rec(raw);
+      return {
+        tradeId: str(t["trade_id"]) ?? "?",
+        underlying: str(t["underlying"]) ?? "?",
+        shape: str(t["shape"]),
+        expiration: str(t["expiration"]),
+        pnl: num(t["pnl"]),
+        estimated: t["estimated"] === true,
+        notPriced: strs(t["not_priced"]),
+      };
+    }),
+    notPriced: strs(s["not_priced"]),
+    after: arr(s["after"]).map((raw) => {
+      const x = rec(raw);
+      return {
+        expiration: str(x["expiration"]) ?? "?",
+        pnl: num(x["pnl"]),
+        value: num(x["value"]),
+        trades: num(x["trades"]),
+        inside: typeof x["inside"] === "boolean" ? x["inside"] : null,
+      };
+    }),
+  };
+}
+
+function normalDay(v: unknown): ManageNormalDay | null {
+  if (v === null || v === undefined) return null;
+  const d = rec(v);
+  return {
+    movePct: num(d["move_pct"]),
+    side: d["side"] === "up" || d["side"] === "down" ? d["side"] : null,
+    dollars: num(d["dollars"]),
+    pctNetLiq: num(d["pct_net_liq"]),
+    partial: d["partial"] === true,
+  };
 }
 
 /** The portfolio reading, passed through. Absent on an evaluation written before it existed. */
@@ -1119,13 +1182,13 @@ function portfolio(v: unknown, rules: Record<string, unknown>, lev: Leveraged = 
               }
             : null,
           spreadRisk: bands["spread_risk"] ? { ...band(bands["spread_risk"]), dollars: num(rec(bands["spread_risk"])["dollars"]) } : null,
-          cashStress: bands["stress"]
+          cashStress: bands["stress"] ? stressBand(bands["stress"]) : null,
+          nameDay: bands["name_day"]
             ? {
-                ...band(bands["stress"]),
-                move: num(rec(bands["stress"])["move"]),
-                ivShift: num(rec(bands["stress"])["iv_shift"]),
-                pnl: num(rec(bands["stress"])["pnl"]),
-                leftOut: strs(rec(bands["stress"])["left_out"]),
+                ...band(bands["name_day"]),
+                underlying: str(rec(bands["name_day"])["underlying"]),
+                over: strs(rec(bands["name_day"])["over"]),
+                leftOut: strs(rec(bands["name_day"])["left_out"]),
               }
             : null,
         }
@@ -1153,6 +1216,7 @@ function portfolio(v: unknown, rules: Record<string, unknown>, lev: Leveraged = 
         bwdShare: num(u["bwd_share"]),
         thetaShare: num(u["theta_share"]),
         betaDoubt: str(u["beta_doubt"]),
+        normalDay: normalDay(u["normal_day"]),
       };
     }),
     hedges: hedges(p["hedges"]),
@@ -1246,6 +1310,7 @@ function candidate(v: unknown, lev: Leveraged = NO_LEVERAGED): ManageCandidate {
     alternative: c["alternative"] ? candidate(c["alternative"], lev) : null,
     leveraged: lev.get(str(c["underlying"]) ?? "") ?? null,
     heldSameExpiry: c["held_same_expiry"] === true,
+    stressAfterPct: num(c["stress_after_pct"]),
     odds: c["odds"]
       ? {
           pLoss: num(rec(c["odds"])["p_loss"]),
@@ -1290,6 +1355,7 @@ function candidates(v: unknown, rules: Record<string, unknown>, lev: Leveraged =
     accountBasis: str(c["account_basis"]),
     names: num(c["names"]),
     excluded,
+    stressHold: c["stress_hold"] === true,
     fits: arr(c["fits"]).map((x) => candidate(x, lev)),
     fitsTotal: num(c["fits_total"]) ?? 0,
     tooBig: arr(c["too_big"]).map((x) => candidate(x, lev)),
@@ -1423,7 +1489,63 @@ function ladder(v: unknown): ManageLadder | null {
         const d = rec(raw);
         return { date: str(d["date"]) ?? "?", trades: strs(d["trades"]), downside: num(d["downside"]) };
       }),
+      reports: arr(e["reports"]).map((raw) => {
+        const r = rec(raw);
+        return {
+          tradeId: str(r["trade_id"]) ?? "?",
+          underlying: str(r["underlying"]) ?? "?",
+          date: str(r["date"]) ?? "?",
+          timeOfDay: str(r["time_of_day"]),
+          expiration: str(r["expiration"]),
+          downside: num(r["downside"]),
+        };
+      }),
     },
+  };
+}
+
+/** One side's money; null when any column is unread, never a zero. */
+function sourceMoney(v: unknown): ManageMoney | null {
+  if (v === null || v === undefined) return null;
+  const m = rec(v);
+  const [gross, fees, settlement, net] = [num(m["gross"]), num(m["fees"]), num(m["settlement"]), num(m["net"])];
+  return gross === null || fees === null || settlement === null || net === null ? null : { gross, fees, settlement, net };
+}
+
+function pnlPeriod(v: unknown): ManagePnlPeriod {
+  const p = rec(v);
+  return {
+    id: str(p["id"]) ?? str(p["month"]) ?? "?",
+    partial: p["partial"] === true,
+    from: str(p["from"]),
+    to: str(p["to"]),
+    positions: sourceMoney(p["positions"]),
+    zeroDte: sourceMoney(p["zero_dte"]),
+    byName: arr(p["by_name"]).flatMap((raw) => {
+      const m = sourceMoney(raw);
+      return m ? [{ underlying: str(rec(raw)["underlying"]) ?? "?", ...m }] : [];
+    }),
+    byDay: arr(p["by_day"]).flatMap((raw) => {
+      const m = sourceMoney(raw);
+      return m ? [{ day: str(rec(raw)["day"]) ?? "?", underlying: str(rec(raw)["underlying"]) ?? "?", ...m }] : [];
+    }),
+    netLiqChange: num(p["net_liq_change"]),
+    deposits: num(p["deposits"]),
+    income: num(p["income"]),
+    unexplained: num(p["unexplained"]),
+    error: str(p["error"]),
+  };
+}
+
+/** Where the P&L came from, passed through; null where the evaluation carries none. */
+function pnlSource(v: unknown): ManagePnlSource | null {
+  if (v === null || v === undefined) return null;
+  const s = rec(v);
+  return {
+    periods: arr(s["periods"]).map(pnlPeriod),
+    months: arr(s["months"]).map(pnlPeriod),
+    zeroDteUnderlyings: strs(s["zero_dte_underlyings"]),
+    error: str(s["error"]),
   };
 }
 
@@ -1450,8 +1572,14 @@ function account(v: unknown, rules: Record<string, unknown>, lev: Leveraged = NO
     trades: arr(a["trades"]).map(trade),
     excluded: arr(a["excluded"]).map((raw) => {
       const e = rec(raw);
-      return { underlying: str(e["underlying"]) ?? "?", legs: num(e["legs"]) ?? 0, reason: str(e["reason"]) ?? "" };
+      return {
+        underlying: str(e["underlying"]) ?? "?",
+        legs: num(e["legs"]) ?? 0,
+        reason: str(e["reason"]) ?? "",
+        expired: num(e["expired"]) ?? 0,
+      };
     }),
+    pnlSource: pnlSource(a["pnl_source"]),
     portfolio: portfolio(a["portfolio"], rules, lev),
     wheel: wheel(a["wheel"]),
     pmcc: pmcc(a["pmcc"], rules),
@@ -1812,6 +1940,7 @@ function bandsOf(file: string, session: string): { account: string; row: ManageB
         delta: bands["delta"] ? band(bands["delta"]) : null,
         thetaPct: bands["theta"] ? band(bands["theta"]) : null,
         buyingPower: bands["buying_power"] ? band(bands["buying_power"]) : null,
+        stress: bands["stress"] ? band(bands["stress"]) : null,
       },
     });
   }

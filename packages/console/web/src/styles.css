@@ -20913,3 +20913,392 @@ button.sc-c:hover { border-color: var(--accent); }
   .keys-grid { grid-template-columns: 1fr; gap: var(--sp-16); }
 }
 @media (min-width: 761px) { .pal-x { display: none; } }
+
+/* The limits at a glance: a tile a limit, amber only where manage says it is past it. */
+.pa-gls {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--sp-12);
+}
+.pa-gls.is-six {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.pa-gl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto auto auto 1fr;
+  align-items: center;
+  gap: var(--sp-4) var(--sp-8);
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-l);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pa-gl:hover {
+  background: var(--surface-raised);
+}
+.pa-gl.is-over {
+  border-color: color-mix(in srgb, var(--warn) 45%, var(--surface));
+}
+.pa-gl-label,
+.pa-gl-value,
+.pa-gl-bar {
+  grid-column: 1 / -1;
+}
+.pa-gl-label,
+.pa-gl-limit {
+  font-size: var(--fs-12);
+  color: var(--text-muted);
+}
+.pa-gl-value {
+  font-family: var(--num-face);
+  font-size: var(--fs-20);
+  font-weight: var(--fw-strong);
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.pa-gl-bar {
+  height: 4px;
+  margin-bottom: 4px;
+  border-radius: var(--r-pill);
+  background: var(--track);
+}
+.pa-gl-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--accent-text) 70%, var(--text-muted));
+}
+.pa-gl.is-over .pa-gl-bar > span {
+  background: var(--warn);
+}
+.pa-gl .chip-ok {
+  color: var(--pos);
+  background-color: color-mix(in srgb, var(--pos) 14%, var(--surface));
+}
+.pf-row > .card.pa-wide {
+  grid-column: 1 / -1;
+}
+/* A card's two halves, one over the other once it is narrow. */
+.pa-two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-20) var(--sp-24);
+  align-items: start;
+}
+@container pfcard (max-width: 820px) {
+  .pa-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* The stress as the next expiries go: each step's bar carries the limit's tick. */
+.pa-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-16);
+  margin: 4px 0 16px;
+}
+.pa-steps dt,
+.pa-steps small {
+  font-size: var(--fs-12);
+  color: var(--text-muted);
+}
+.pa-steps dd {
+  margin: 0;
+  font-family: var(--num-face);
+  font-size: var(--fs-16);
+  font-weight: var(--fw-strong);
+}
+.pa-steps .is-over dd {
+  color: var(--warn);
+}
+.pa-step-bar {
+  position: relative;
+  display: block;
+  height: 6px;
+  margin: 6px 0;
+  border-radius: var(--r-pill);
+  background: var(--track);
+}
+.pa-step-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--pos) 45%, var(--track));
+}
+.pa-steps .is-over .pa-step-bar > span,
+.pa-nm .is-over .pa-track > span {
+  background: var(--warn);
+}
+.pa-step-bar > i,
+.pa-limit-tick,
+.pa-legend i {
+  position: absolute;
+  top: -3px;
+  width: 2px;
+  height: 12px;
+  background: var(--text);
+}
+/* The stress by trade: name, bar, a caveat where there is one, the loss. */
+.pa-bars.pa-st li {
+  grid-template-columns: minmax(0, 220px) minmax(0, 1fr) 76px 72px;
+}
+.pa-st-name {
+  min-width: 0;
+}
+.pa-st-name b,
+.pa-reports b {
+  font-weight: var(--fw-strong);
+}
+.pa-st-name small {
+  margin-left: 4px;
+  font-size: var(--fs-12);
+  color: var(--text-muted);
+}
+.pa-st-flag {
+  text-align: right;
+}
+.pa-track.is-loss > span.is-est {
+  border-radius: 0;
+  background: repeating-linear-gradient(90deg, var(--warn) 0 4px, transparent 4px 7px);
+}
+.pa-st-total,
+.pa-st-total b {
+  font-weight: var(--fw-strong);
+}
+/* One name, one normal day. */
+.pa-cols.pa-nm-cols,
+.pa-bars.pa-nm li {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) 76px 60px 76px;
+  gap: var(--sp-12);
+}
+.pa-nm-cols span:nth-child(2) {
+  grid-column: 2 / 4;
+}
+.pa-nm-cols span:nth-child(n + 2) {
+  text-align: right;
+}
+.pa-quiet {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+.pa-nm .is-over .pa-bars-num:not(.pa-quiet) {
+  color: var(--warn);
+}
+.pa-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--sp-4) var(--sp-16);
+  margin: 0 0 12px;
+  font-size: var(--fs-12);
+  color: var(--text-muted);
+}
+.pa-legend i {
+  position: static;
+  display: inline-block;
+  margin-right: 8px;
+  vertical-align: -2px;
+}
+.pa-layout .pa-reports li {
+  grid-template-columns: minmax(0, 1fr) auto 80px;
+}
+.pa-rep-when {
+  font-size: var(--fs-12);
+  color: var(--text-muted);
+}
+/* P&L by source: a money table beside a bar a month for each side. */
+.pa-src {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-13);
+}
+.pa-src th,
+.pa-src td {
+  padding: 10px 0 10px 12px;
+  border-bottom: 1px solid var(--border);
+  text-align: right;
+  font-weight: 400;
+}
+.pa-src tr > :first-child {
+  padding-left: 0;
+  text-align: left;
+}
+.pa-src thead th {
+  padding-top: 0;
+  padding-bottom: 6px;
+  font-size: var(--fs-12);
+  color: var(--text-muted);
+}
+.pa-src tbody tr:last-child > * {
+  border-bottom: 0;
+}
+.pa-src th small {
+  display: block;
+  font-size: var(--fs-12);
+  color: var(--text-muted);
+}
+.pa-src td {
+  font-family: var(--num-face);
+  font-size: var(--fs-12);
+  white-space: nowrap;
+}
+.pa-src td b,
+.pa-mos b {
+  font-weight: 400;
+}
+.pa-src-total th,
+.pa-src-total td,
+.pa-src-total td b {
+  font-weight: var(--fw-strong);
+}
+.pa-src-total th small {
+  font-weight: 400;
+}
+.pa-cols.pa-mos-cols,
+.pa-bars.pa-mos li {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) 80px minmax(0, 1fr) 80px;
+  gap: var(--sp-12);
+}
+.pa-mos-cols span:nth-child(2) {
+  grid-column: 2 / 4;
+  text-align: right;
+}
+.pa-mos-cols span:nth-child(3) {
+  grid-column: 4 / 6;
+  text-align: right;
+}
+.pa-mos b {
+  font-family: var(--num-face);
+  font-size: var(--fs-12);
+  text-align: right;
+  white-space: nowrap;
+}
+.pa-mb {
+  position: relative;
+  height: 16px;
+  background: linear-gradient(var(--chart-grid-strong), var(--chart-grid-strong)) 50% 0 / 1px 100% no-repeat;
+}
+.pa-mb > span {
+  position: absolute;
+  top: 4px;
+  height: 8px;
+  border-radius: var(--r-bar);
+}
+.pa-mb .is-up {
+  background: var(--pos);
+}
+.pa-mb .is-down {
+  background: var(--neg);
+}
+@container pf (max-width: 900px) {
+  .pa-gls,
+  .pa-gls.is-six {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .pa-nm-wide {
+    display: none;
+  }
+  .pa-cols.pa-nm-cols,
+  .pa-bars.pa-nm li {
+    grid-template-columns: 52px minmax(0, 1fr) 76px 60px;
+  }
+}
+@container pf (max-width: 560px) {
+  .pa-gls,
+  .pa-gls.is-six {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pa-steps {
+    gap: var(--sp-8);
+  }
+  .pa-bars.pa-st li {
+    grid-template-columns: minmax(0, 1fr) auto 72px;
+    gap: var(--sp-6) var(--sp-8);
+  }
+  .pa-st .pa-track {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .pa-st-total > span:nth-child(2) {
+    display: none;
+  }
+  .pa-layout .pa-reports li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .pa-rep-when {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .pa-src thead {
+    display: none;
+  }
+  .pa-src tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .pa-src tbody th {
+    grid-column: 1 / -1;
+    padding: 0 0 6px;
+    border: 0;
+  }
+  .pa-src td {
+    padding: 2px 0;
+    border: 0;
+    text-align: left;
+  }
+  .pa-src td:nth-child(odd) {
+    text-align: right;
+  }
+  .pa-src td::before {
+    content: attr(data-l) " ";
+    font-family: var(--text-face);
+    color: var(--text-muted);
+  }
+  .pa-cols.pa-mos-cols,
+  .pa-bars.pa-mos li {
+    grid-template-columns: 28px minmax(0, 1fr) 72px minmax(0, 1fr) 72px;
+    gap: var(--sp-6);
+  }
+}
+.pa-two .pa-cols {
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-12);
+}
+.pa-cols.pa-mos-cols {
+  flex-wrap: nowrap;
+  gap: var(--sp-12);
+}
+.pa-add .help-flag ~ .card-warns {
+  margin-left: 0;
+}
+/* The same lists in a lightbox, which is no `.pf-layout`: a phone folds them the same way. */
+@media (max-width: 600px) {
+  .pf-box-body .pa-nm-wide {
+    display: none;
+  }
+  .pf-box-body .pa-cols.pa-nm-cols,
+  .pf-box-body .pa-bars.pa-nm li {
+    grid-template-columns: 52px minmax(0, 1fr) 76px 60px;
+  }
+  .pf-box-body .pa-bars.pa-st li {
+    grid-template-columns: minmax(0, 1fr) auto 72px;
+    gap: var(--sp-6) var(--sp-8);
+  }
+  .pf-box-body .pa-st .pa-track {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .pf-box-body .pa-st-total > span:nth-child(2) {
+    display: none;
+  }
+}

@@ -10,8 +10,7 @@ import { BoxButton, BoxButtons, expiryBoxId, usePortfolioBox } from "./portfolio
 import { WarnChip } from "../../components/WarnChip";
 
 /**
- * The book's scenarios, drawn: buying power against its VIX-scaled cap, the expiry ladder with the
- * earnings exposure, the risk graph and the risk matrix. Every number is packages/manage's
+ * The book's scenarios, drawn: buying power against its VIX-scaled cap, the expiry ladder, the risk graph and the risk matrix. Every number is packages/manage's
  * (`portfolio.scenarios`, `portfolio.ladder`, `bands.buying_power`); nothing here reprices or
  * decides. P&L takes its tone from its sign, as everywhere; the cap's in/out is manage's flag.
  */
@@ -79,12 +78,6 @@ export const LADDER_HELP: CardHelpContent = {
           such legs says "long legs only"; its downside is counted under the trade's short.
         </p>
       </HelpSection>
-      <HelpSection title="Earnings">
-        <p>
-          Trades whose name reports before their short expires are listed under the bars by report date. The earnings chip has their share
-          of theta and downside.
-        </p>
-      </HelpSection>
     </>
   ),
 };
@@ -99,11 +92,6 @@ function count(n: number, word: string): string {
   return `${n} ${word}${n === 1 ? "" : "s"}`;
 }
 
-/** The name in a trade's ID, `KO-261216-1`; an ID in another shape reads as it is. */
-function tradeName(id: string): string {
-  return id.replace(/-\d{6}-\d+$/, "");
-}
-
 /** An expiry's date: opens its trades where the tab has them, plain text elsewhere. */
 function ExpiryDate({ expiration, children }: { expiration: string; children: ReactNode }) {
   const box = usePortfolioBox();
@@ -116,29 +104,15 @@ function ExpiryDate({ expiration, children }: { expiration: string; children: Re
   );
 }
 
-/** What each expiry can still lose, then the trades whose name reports before their short expires. */
+/** What each expiry can still lose. */
 export function LadderCard({ ladder, warnings }: { ladder: ManageLadder | null; warnings?: ReactNode }) {
   if (!ladder) return null;
-  const e = ladder.earnings;
   const rows = ladder.expiries.filter((x) => x.trades.length > 0 || (x.theta ?? 0) !== 0);
   const most = Math.max(1, ...rows.map((x) => Math.abs(x.downside ?? 0)));
   const firstYear = rows[0]?.expiration.slice(0, 4) ?? "";
   const withTrades = ladder.expiries.filter((x) => x.trades.length > 0);
-  const chips = (
-    <>
-      {warnings}
-      {e.trades.length > 0 ? (
-        <WarnChip label="earnings" title="Reports before the short expires">
-          {count(e.trades.length, "trade")} {e.trades.length === 1 ? "reports" : "report"} before the short expires:{" "}
-          {e.thetaShare === null ? "—" : `${Math.round(e.thetaShare * 100)}%`} of theta, {wholeCash(e.downside)} of downside (
-          {e.trades.join(", ")}).
-        </WarnChip>
-      ) : null}
-    </>
-  );
-  const hasChips = e.trades.length > 0 || (Array.isArray(warnings) ? warnings.length > 0 : Boolean(warnings));
   return (
-    <Card title="What expires when" collapseKey="what expires when" help={LADDER_HELP} warnings={hasChips ? chips : undefined}>
+    <Card title="What expires when" collapseKey="what expires when" help={LADDER_HELP} warnings={warnings}>
       {rows.length === 0 ? (
         <p className="muted">no expiries</p>
       ) : (
@@ -179,29 +153,6 @@ export function LadderCard({ ladder, warnings }: { ladder: ManageLadder | null; 
           </ul>
         </>
       )}
-      {e.byDate.length > 0 ? (
-        <>
-          <div className="pa-cols" aria-hidden="true">
-            <span>Reports before its short expires</span>
-            <span>Downside</span>
-          </div>
-          <ul className="pa-bars pa-reports">
-            {e.byDate.map((d) => (
-              <li key={d.date}>
-                <span className="pa-bars-name">
-                  {[...new Set(d.trades.map(tradeName))].join(", ")}
-                  <small>
-                    {expiryDay(d.date, firstYear)}, {count(d.trades.length, "trade")}
-                  </small>
-                </span>
-                <span className={`pa-bars-num ${d.downside !== null && Math.round(d.downside) < 0 ? "pnl-neg" : "muted"}`}>
-                  {wholeCash(d.downside)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </>
-      ) : null}
       {/* Each expiry's trades as position cards, in a lightbox that steps from one expiry to the next. */}
       <BoxButtons>{withTrades[0] ? <BoxButton id={expiryBoxId(withTrades[0].expiration)}>Each expiry</BoxButton> : null}</BoxButtons>
     </Card>

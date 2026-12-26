@@ -301,7 +301,7 @@ export function IncomeParentCard({
   // The band reads theta without the legs about to expire; said only where that is another figure.
   const apart = p.thetaExFront !== null && p.frontDte !== null && p.thetaExFront !== p.theta;
   return (
-    <Card title="Income" collapseKey="income" help={INCOME_HELP} {...headChips(band, guidanceChips(p, "income"))}>
+    <Card title="Income" collapseKey="income" className="pa-at-income" help={INCOME_HELP} {...headChips(band, guidanceChips(p, "income"))}>
       <Lead value={fmtCash(p.theta)} unit="theta per day">
         {pctBand && pctBand.value !== null && pctBand.low !== null && pctBand.high !== null
           ? `${pct(pctBand.value)} of net liq per day${apart ? " without the legs about to expire" : ""}, ${placed(pctBand.inside, pct(pctBand.low), pct(pctBand.high))}`
@@ -354,7 +354,13 @@ export function DirectionCard({ p, live = null }: { p: ManagePortfolio; live?: M
   const first = p.hedges?.suggestions.find((s) => !s.error) ?? null;
   const times = band && band.leverageLow != null && band.leverageHigh != null;
   return (
-    <Card title="Direction" collapseKey="direction" help={directionHelp(p)} {...headChips(band, guidanceChips(p, "direction"))}>
+    <Card
+      title="Direction"
+      collapseKey="direction"
+      className="pa-at-direction"
+      help={directionHelp(p)}
+      {...headChips(band, guidanceChips(p, "direction"))}
+    >
       <Lead value={signed(band?.value ?? p.bwd, places)} unit={`${bench} shares, beta-weighted`}>
         {band && band.low !== null && band.high !== null ? placed(band.inside, signed(band.low, places), signed(band.high, places)) : null}
       </Lead>
@@ -740,6 +746,7 @@ const GUIDANCE_TOPIC: Record<string, string> = {
   "portfolio.expiry_concentration": "one expiry",
   "portfolio.vol_expansion": "vol expansion",
   "portfolio.dispersion": "names apart",
+  "portfolio.name_day": "one name",
 };
 
 function guidanceTopic(rule: string): string {
@@ -798,8 +805,9 @@ function confidenceText(c: ManagePortfolio["ruleConfidence"], grades: string[] =
   return c.low === c.high ? ` at confidence ${c.low}` : ` at confidence ${c.low}–${c.high}`;
 }
 
-/** The portfolio cards a guidance item can sit on. */
-export type GuidanceHome = "income" | "direction" | "deltaFrom" | "stress" | "expiries" | "room";
+/** The portfolio cards a guidance item can sit on. The last four are the cards of LimitCards.tsx that say
+ *  the item in their own chip (`guidanceItems`), and the expiries'. */
+export type GuidanceHome = "income" | "direction" | "deltaFrom" | "stress" | "stressLimit" | "nameDay" | "reports" | "expiries" | "room";
 
 /**
  * The card a guidance rule is about, so its chip sits on the figure it judges. One about a single
@@ -819,9 +827,31 @@ export function guidanceHome(rule: string, p: ManagePortfolio): GuidanceHome {
       return "room";
     case "portfolio.expiry_concentration":
       return (p.ladder?.expiries.length ?? 0) > 0 ? "expiries" : "stress";
+    case "portfolio.stress":
+      return p.bands?.cashStress ? "stressLimit" : "stress";
+    case "portfolio.name_day":
+      return p.bands?.nameDay ? "nameDay" : "stress";
+    case "portfolio.earnings_exposure":
+      return (p.ladder?.earnings.trades.length ?? 0) > 0 ? "reports" : "stress";
     default:
       return "stress";
   }
+}
+
+function guidanceCaveat(p: ManagePortfolio): string {
+  return `Retail heuristic${confidenceText(p.ruleConfidence, p.ruleEvidence ?? [])}: no published evidence stands behind this band.`;
+}
+
+/** One card's guidance as the body of a chip that card names itself; empty when nothing fired. */
+export function guidanceItems(p: ManagePortfolio, home: GuidanceHome): ReactNode[] {
+  const items = p.guidance.filter((g) => guidanceHome(g.rule, p) === home);
+  if (items.length === 0) return [];
+  return [
+    ...items.map((g, i) => <GuidanceItem key={i} g={g} benchmark={p.benchmark} />),
+    <span key="caveat" className="warn-card-note">
+      {guidanceCaveat(p)}
+    </span>,
+  ];
 }
 
 /**
@@ -836,7 +866,7 @@ export function guidanceChips(p: ManagePortfolio, home: GuidanceHome): ReactNode
     if (guidanceHome(g.rule, p) !== home) continue;
     byRule.set(g.rule, [...(byRule.get(g.rule) ?? []), g]);
   }
-  const caveat = `Retail heuristic${confidenceText(p.ruleConfidence, p.ruleEvidence ?? [])}: no published evidence stands behind this band.`;
+  const caveat = guidanceCaveat(p);
   const chips: ReactNode[] = [...byRule].map(([rule, items]) => (
     <WarnChip key={rule} label={`${guidanceTopic(rule)}${items.length > 1 ? ` ×${items.length}` : ""}`} title={guidanceTopic(rule)}>
       {items.map((g, i) => (
@@ -958,19 +988,24 @@ export function HedgeBody({ p }: { p: ManagePortfolio }) {
 /** One limit as the room card lists it. `past` is manage's judgment that the figure is outside it;
  *  `note` is its quieter word (near the limit, or no figure to judge). */
 export interface RoomRow {
+  /** The measure's id, manage's own where it is one of its limits. */
+  id: string;
   label: string;
   now: string;
   allowed: string;
   past: boolean;
   note: string | null;
+  /** The person's own limit, not a band or a cap of the ruleset. */
+  yours: boolean;
 }
 
-function byBand(label: string, now: string, allowed: string, inside: boolean | null): RoomRow {
-  return { label, now, allowed, past: inside === false, note: inside === null ? "no reading" : null };
+function byBand(id: string, label: string, now: string, allowed: string, inside: boolean | null): RoomRow {
+  return { id, label, now, allowed, past: inside === false, note: inside === null ? "no reading" : null, yours: false };
 }
 
-/** A cash account's parts of buying power, each judged by its own band. */
-export function cashRoomRows(p: ManagePortfolio): RoomRow[] {
+/** A cash account's parts of buying power, each judged by its own band. The stress is left to `limits`
+ *  where the evaluation lists it there. */
+export function cashRoomRows(p: ManagePortfolio, limits: ManageLimits | null = null): RoomRow[] {
   const b = p.bands;
   if (!b || b.buyingPower?.basis !== "cash") return [];
   // Whole percents, or more places where a figure would print the same as the bound it is past.
@@ -984,19 +1019,19 @@ export function cashRoomRows(p: ManagePortfolio): RoomRow[] {
   if (b.stockExposure) {
     const x = b.stockExposure;
     const at = shares(x.value, x.high);
-    rows.push(byBand("stock: short puts at strike, and shares", at.now, `up to ${at.bound}`, x.inside));
+    rows.push(byBand("stock_exposure", "stock: short puts at strike, and shares", at.now, `up to ${at.bound}`, x.inside));
   }
   if (b.spreadRisk) {
     const x = b.spreadRisk;
     const at = shares(x.value, x.high);
-    rows.push(byBand("spreads, the most they can lose", at.now, `up to ${at.bound}`, x.inside));
+    rows.push(byBand("spread_risk", "spreads, the most they can lose", at.now, `up to ${at.bound}`, x.inside));
   }
   const s = b.cashStress;
-  if (s) {
+  if (s && !limits?.rows.some((r) => r.id === "stress")) {
     const shock = s.move === null ? "fall" : `${p.benchmark ?? "SPY"} ${s.move > 0 ? "+" : "−"}${Math.abs(Math.round(s.move * 100))}%`;
     const vol = s.ivShift === null ? "" : `, IV +${Math.round(s.ivShift * 100)}`;
     const at = shares(s.value, s.low);
-    rows.push(byBand(`${shock}${vol}`, at.now, `${at.bound} or better`, s.inside));
+    rows.push(byBand("stress", `${shock}${vol}`, at.now, `${at.bound} or better`, s.inside));
   }
   return rows;
 }
@@ -1012,12 +1047,20 @@ function limitRoomRows(limits: ManageLimits | null, cap: number | null): RoomRow
   return (limits?.rows ?? [])
     .filter((r) => (r.low !== null || r.high !== null) && (r.id !== "buying_power" || Math.abs((r.high ?? 0) - (cap ?? 0)) > 1e-9))
     .map((r) => ({
+      id: r.id,
       label: limitLabel(r.label),
-      now: limitValue(r.value, r.unit),
+      now: limitValue(r),
       allowed: limitText(r),
       past: r.state === "over" || r.state === "under",
       note: r.state === "near" || r.state === "unknown" ? r.state : null,
+      yours: r.source === "yours",
     }));
+}
+
+/** Every limit the room card lists, the ones past it first. */
+export function roomRows(p: ManagePortfolio, limits: ManageLimits | null): RoomRow[] {
+  const rows = [...cashRoomRows(p, limits), ...limitRoomRows(limits, p.bands?.buyingPower?.high ?? null)];
+  return [...rows.filter((r) => r.past), ...rows.filter((r) => !r.past)];
 }
 
 /**
@@ -1032,10 +1075,9 @@ export function RoomCard({ p, limits }: { p: ManagePortfolio; limits: ManageLimi
   const places = placesApart(pctBand?.value ?? null, [pctBand?.high ?? null], 0);
   const cap = pctBand?.high == null ? null : `${pctBand.high.toFixed(places)}%`;
   const used = band?.value ?? p.buyingPowerUsedPct;
-  const rows = [...cashRoomRows(p), ...limitRoomRows(limits, band?.high ?? null)];
-  const listed = [...rows.filter((r) => r.past), ...rows.filter((r) => !r.past)];
+  const listed = roomRows(p, limits);
   const unset = (limits?.rows ?? []).filter((r) => r.id !== "buying_power" && r.low === null && r.high === null).length;
-  const past = rows.filter((r) => r.past).length + (band?.inside === false ? 1 : 0);
+  const past = listed.filter((r) => r.past).length + (band?.inside === false ? 1 : 0);
   const chips = [
     ...(past > 0
       ? [
@@ -1048,12 +1090,12 @@ export function RoomCard({ p, limits }: { p: ManagePortfolio; limits: ManageLimi
   ];
   const full = Math.max(pctBand?.value ?? 0, pctBand?.high ?? 0) > 100 ? undefined : 100;
   return (
-    <Card title="Room to act" collapseKey="room to act" help={ROOM_HELP} warnings={chips.length ? chips : undefined}>
+    <Card title="Room to act" collapseKey="room to act" className="pa-at-room" help={ROOM_HELP} warnings={chips.length ? chips : undefined}>
       <Lead value={used === null ? "—" : `${(used * 100).toFixed(places)}%`} unit="of net liq used">
         {cap === null
           ? "no VIX reading, so no cap to set it against"
           : `${band?.inside == null ? "against" : band.inside ? "under" : "over"} the ${cap} cap ${
-              cash ? "for a cash account" : band?.vix != null ? `at VIX ${band.vix.toFixed(1)}` : ""
+              cash ? "for a cash account, 0DTE included" : band?.vix != null ? `at VIX ${band.vix.toFixed(1)}` : ""
             }`.trimEnd()}
       </Lead>
       {pctBand && cap !== null ? (
@@ -1239,6 +1281,7 @@ export const ROOM_HELP: CardHelpContent = {
           moves, so it has a flat total cap that keeps cash free to sell after a volatility spike. It is judged in parts under the line: the
           stock the short puts and shares amount to, what the spreads can lose, and a fall with volatility up.
         </p>
+        <p>Net liq and buying power are the whole account&apos;s, so they include 0DTE trades the greeks leave out.</p>
       </HelpSection>
       <HelpSection title="Your limits">
         <p>

@@ -63,7 +63,7 @@ export function TimeSpreadsBody({
             </p>
           ) : null}
           {t.fits.length === 0 ? (
-            <p className="muted">nothing fits today</p>
+            <p className="muted">{t.stressHold ? "held back: the account is over its stress limit" : "nothing fits today"}</p>
           ) : cards ? (
             <TradeCards models={t.fits.map((s) => timeSpreadModel(s, capFor(s.riskCapPct)))} />
           ) : (
