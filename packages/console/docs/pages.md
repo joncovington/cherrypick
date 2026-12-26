@@ -1138,6 +1138,24 @@ so does the arm picker, which here reads "open an arm"; in live the tab reads on
 An old `?arm=` link goes to that arm's page with the rest of its query.
 It sits after `today` and replaces `forest` in the simple view; `forest` and `attempts` stay as tabs.
 
+**MEIC's `forest` tab** (`pages/Meic/MeicForest.tsx`, its figures in `lib/meicForest.ts`, the chart shared with
+`arms` in `PayoffPlot.tsx`) draws one session's books at expiry, from the forest read. The arms are a list
+beside the chart, best first with control and past advisor arms last (a menu on a narrow card), and take the
+place of the header's arm picker; a live page keeps that picker, reads its one arm and has no list. It opens on
+the page's arm, else the one with the most condors, control aside. **Every arm** adds up the arms but control
+and past advisor arms. The list, the figures and the chart are the one symbol the read draws; a chip says so on
+a day with two. While any condor is open a book is what is still held, and the large figure is what it pays if
+the index settles where it is now, before fees: a condor with one side stopped counts there as its held side
+plus what the stop booked, and what the closed ones made is its own line. An arm with nothing left open keeps
+the book it entered and its net. After the close the rows run from the payoff held to the settle, through what
+the stops and any early closes changed, fees and settlement fees, to the net, and add up to the cent. A
+session with no settlement print starts at the figure before fees instead: an older one, or a day the loop
+closed everything early, whose recorded price is the one it closed at. The condors are listed on
+the chart's own prices, the ones alike on one line, a line of one opening its trade in `history`. **Where each book
+pays** gives every arm's range, its room (the distance from the index to the nearest price where the book stops
+paying), and its best and worst at expiry, all before fees. An arm's own page keeps the forest card
+(`MeicForestCard.tsx`).
+
 **A MEIC arm's page** (`pages/Meic/MeicArmPage.tsx`) leads with the arm's record
 (`pages/Meic/MeicArmRecord.tsx`), read from the same keys as the performance, changes and backtest
 reads. A line says what the record covers: from where the suite's evidence window opens to the arm's
