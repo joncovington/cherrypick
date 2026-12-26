@@ -9,8 +9,14 @@ import { niceTicks } from "../components/chart/scales";
 export interface ArmSession {
   arm: string;
   entered: number;
-  stopped: number;
+  /** Expired worthless. */
   expired: number;
+  /** Held to the close and settled in the money. */
+  settled: number;
+  stopped: number;
+  /** Closed by the loop before the close, at neither a stop nor expiry. */
+  early: number;
+  /** Not ended yet, a condor with one side still held included. */
   open: number;
   booked: number;
   realisedNet: number | null;
@@ -65,12 +71,19 @@ export function marketDaysTo(until: string, holidays: ReadonlySet<string>, from:
   return out.reverse();
 }
 
+/** The first condor with no fees recorded, or null for none: the read gives a zero count for that. */
+function feeGap(g: ModulePerformanceGroup | undefined): { session: string | null; records: number } | null {
+  const gap = g?.firstUnscored;
+  return gap == null || gap.records === 0 ? null : gap;
+}
+
 /** An arm's record, cut at the page's session where one is picked (`until`). */
 export function armRecord(g: ModulePerformanceGroup | undefined, until: string | null): ArmRecord | null {
   if (g === undefined) return null;
   const upTo = until === null ? g.sessionNets : g.sessionNets.filter(([d]) => d <= until);
-  const gapAt = g.firstUnscored?.session ?? null;
-  const missing = gapAt !== null && (until === null || gapAt <= until);
+  // One with no date either may sit in any session, so it is missing from every cut.
+  const gap = feeGap(g);
+  const missing = gap !== null && (until === null || gap.session === null || gap.session <= until);
   if (upTo.length === 0 && !missing) return null;
   const whole = upTo.length === g.sessionNets.length;
   const r = whole ? armNetAndSessions(g) : { net: cents(upTo.reduce((n, [, v]) => n + v, 0)), sessions: upTo.length };
@@ -80,8 +93,12 @@ export function armRecord(g: ModulePerformanceGroup | undefined, until: string |
 
 export function armStrip(g: ModulePerformanceGroup | undefined, days: string[]): StripDay[] {
   const nets = new Map(g?.sessionNets ?? []);
-  const gapAt = g?.firstUnscored?.session ?? null;
-  return days.map((date) => ({ date, net: date === gapAt ? "n/r" : (nets.get(date) ?? "nothing") }));
+  const gap = feeGap(g);
+  // The read dates only the first condor with no fees. Where there are more, any later day may hold one,
+  // and its net would be a part of the day read as the whole.
+  const unknown = (date: string) =>
+    gap !== null && (gap.session === null || date === gap.session || (gap.records > 1 && date > gap.session));
+  return days.map((date) => ({ date, net: unknown(date) ? "n/r" : (nets.get(date) ?? "nothing") }));
 }
 
 export interface Refusals {
@@ -161,8 +178,8 @@ export interface BoardSum {
   arms: number;
   entered: number;
   expired: number;
+  settled: number;
   stopped: number;
-  /** Closed before the close by hand or by a rule that is neither a stop nor expiry. */
   early: number;
   open: number;
   /** Null with nothing closed yet, "n/r" where one arm's net is not known. */
@@ -179,14 +196,13 @@ export function boardSum(lines: ArmLine[]): BoardSum {
     arms: own.length,
     entered: add((s) => s.entered),
     expired: add((s) => s.expired),
+    settled: add((s) => s.settled),
     stopped: add((s) => s.stopped),
-    early: add(closedEarly),
+    early: add((s) => s.early),
     open: add((s) => s.open),
     net: nets.includes("n/r") ? "n/r" : known.length === 0 ? null : cents(known.reduce((s, v) => s + v, 0)),
   };
 }
-
-export const closedEarly = (s: ArmSession) => Math.max(0, s.entered - s.expired - s.stopped - s.open);
 
 /* --- the payoff chart ------------------------------------------------------- */
 
@@ -205,14 +221,16 @@ export interface PayoffWindow {
 export function payoffWindow(prices: number[], lines: number[][], spot: number | null): PayoffWindow | null {
   const n = prices.length;
   if (n < 2 || lines.length === 0) return null;
+  // Credits in cents add up to a hair of noise along a flat stretch: under a cent is no bend.
+  const same = (a: number, b: number) => Math.abs(a - b) < 0.005;
   let from = n - 1;
   let to = 0;
   for (const l of lines) {
-    const bend = l.findIndex((v) => v !== l[0]);
+    const bend = l.findIndex((v) => !same(v, l[0]!));
     if (bend === -1) continue;
     from = Math.min(from, bend - 1);
     let end = n - 1;
-    while (l[end - 1] === l[n - 1]) end--;
+    while (same(l[end - 1]!, l[n - 1]!)) end--;
     to = Math.max(to, end);
   }
   if (from >= to) [from, to] = [0, n - 1];

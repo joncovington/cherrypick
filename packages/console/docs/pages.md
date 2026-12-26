@@ -1119,14 +1119,15 @@ because the frame stays mounted; it is not in the URL.
 one page, from three reads other tabs already make: the forest and the attempts, under the page's
 scope, and the performance read, which takes the mode only. **Every arm's book** draws a line an arm of
 the payoff at expiry, the book as it stands while a condor is open and as entered after the close, with
-the arms' realized net this session and how their condors ended. The chart draws one symbol; the
-figures count every symbol in scope (the forest read's `session`), and a chip says so on a day with
+the arms' realized net this session and how their condors ended (`endingSql`, the rule History filters by). The chart draws one symbol, the one the
+arms hold most of (the read's `armSymbols`, control's condors aside); the figures count every symbol in scope (the forest read's `session`), and a chip says so on a day with
 two. Before the close the net is what has been realized, mostly the stops' cost, and the card says "so
 far". **Every arm** has a line for each arm: its net and condors this session, a strip of the last ten
 market days (the same days for every arm, a dash where it closed nothing, each strip on its own scale),
 and its record since the evidence window opens: sessions with a close, net, and the net divided by
 those sessions. With a past session picked the strip and the record stop there. A condor with no fees
-recorded makes a net `n/r`. In live the record is the arm that took each close (the trade's
+recorded makes a net `n/r`, and with more than one the strip's later days too, since the read dates only
+the first. In live the record is the arm that took each close (the trade's
 `live_arm`); a live close from before that column is grouped as `live`. Control and past advisor arms
 (`meicSetApartGroup`) keep a line at the foot, in no sum and on no shared scale. **Entry checks** shows
 how many of each arm's checks filled and the refusals by reason, with the commonest one's share of the

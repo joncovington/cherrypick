@@ -25,7 +25,6 @@ import { fmtCash, fmtCount, fmtDollarsShort, plural } from "../../lib/format";
 import {
   armLines,
   boardSum,
-  closedEarly,
   labelAtTop,
   marketDaysTo,
   oneReason,
@@ -47,7 +46,7 @@ const DASH = <span className="muted">–</span>;
 const shortDay = (iso: string) => dayLabel(iso).replace(/^\w+, /, "");
 
 /** The arms' line colors: none of them the green or red that means a gain or a loss. */
-const LINES = ["#7d98ff", "#d9a13f", "#4fb9cc", "#b78be0", "#d987a8", "#a3ad6a", "#8f949e"];
+const LINES = Array.from({ length: 7 }, (_, i) => `var(--arm-${i + 1})`);
 
 /** Each arm's color, by its place among the arms' own names: a new sort never moves one. */
 export function lineColours(lines: ArmLine[]): Map<string, string> {
@@ -157,11 +156,14 @@ export function BookChart({
   colours,
   spot,
   symbol,
+  done = [],
 }: {
   books: ForestArm[];
   colours: Map<string, string>;
   spot: number | null;
   symbol: string | null;
+  /** Arms that entered this symbol and hold none of it now, so the book as it stands has no line of theirs. */
+  done?: string[];
 }) {
   const prices = books[0]?.prices ?? [];
   const drawn = books.filter((b) => b.pnl.length === prices.length);
@@ -253,18 +255,25 @@ export function BookChart({
             {b.arm}
           </li>
         ))}
+        {done.length > 0 && <li className="muted">nothing open: {done.join(", ")}</li>}
       </ul>
     </>
   );
 }
 
-/** Why nobody entered, in a sentence. */
+/** Why no arm entered, in a sentence. `apart` are the arms left out of the sums that did enter. */
 export function noEntryWords(
   date: string | null,
   today: string,
   why: { holiday: boolean; half: boolean },
+  apart: string[] = [],
 ): { title: string; body: string } {
   if (date === null) return { title: "No session yet", body: "No arm has entered or checked an entry in this scope." };
+  if (apart.length > 0)
+    return {
+      title: `Only ${apart.join(" and ")} entered ${date === today ? "so far today" : `on ${shortDay(date)}`}`,
+      body: "Control and past advisor arms are in no sum here, so there is no book to draw. Each has its line below.",
+    };
   if (date === today && !why.half && !why.holiday)
     return { title: "No arm has entered yet today", body: "The entry checks below say what each arm is waiting on." };
   return {
@@ -300,7 +309,8 @@ export function BookCard({
   const books = (asItStands ? forest.arms : forest.asEntered)
     .filter((a) => order.has(a.arm))
     .sort((a, b) => order.get(a.arm)! - order.get(b.arm)!);
-  const others = (forest.symbols ?? []).filter((s) => s !== forest.symbol);
+  const others = forest.armSymbols.filter((s) => s !== forest.symbol);
+  const done = asItStands ? forest.asEntered.filter((a) => order.has(a.arm) && !books.some((b) => b.arm === a.arm)).map((a) => a.arm) : [];
   if (t.entered === 0) {
     return (
       <Card title="Every arm's book" collapseKey="meic-arms-book" className="lv-12 ss-card" help={BOOK_HELP}>
@@ -316,7 +326,7 @@ export function BookCard({
       </Card>
     );
   }
-  const onStops = t.expired === 0 && t.early === 0;
+  const onStops = t.expired + t.settled + t.early === 0;
   return (
     <Card
       title="Every arm's book"
@@ -352,7 +362,8 @@ export function BookCard({
             {(
               [
                 ["Condors", fmtCount(t.entered)],
-                ["Expired", fmtCount(t.expired)],
+                ["Expired worthless", fmtCount(t.expired)],
+                ["Settled in the money", fmtCount(t.settled)],
                 ["Stopped", fmtCount(t.stopped)],
                 t.early > 0 ? ["Closed early", fmtCount(t.early)] : null,
                 ["Still open", fmtCount(t.open)],
@@ -369,7 +380,7 @@ export function BookCard({
           </dl>
         </div>
         <div>
-          <BookChart books={books} colours={colours} spot={forest.lastSpot} symbol={forest.symbol} />
+          <BookChart books={books} colours={colours} spot={forest.lastSpot} symbol={forest.symbol} done={done} />
         </div>
       </div>
       <Foot>
@@ -388,14 +399,15 @@ const ARMS_HELP: CardHelpContent = {
     <>
       <HelpSection title="This session">
         <p>
-          The arm&apos;s realized net and how its condors ended. An arm holding condors with none closed has no net yet; one that entered
-          nothing has none at all.
+          The arm&apos;s realized net and how its condors ended: worthless at the close, settled in the money, stopped, or closed early. An
+          arm holding condors with none closed has no net yet; one that entered nothing has none at all.
         </p>
       </HelpSection>
       <HelpSection title="Last 10 sessions">
         <p>
           The same ten market days on every line, a bar for each day&apos;s net, up for a gain and down for a loss. A short dash is a day
-          the arm closed nothing. Each strip is drawn on its own scale, so it compares an arm&apos;s days with each other, not arms.
+          the arm closed nothing. A day with a condor whose fees are not recorded is n/r, and so are the days after it while more than one
+          is. Each strip is drawn on its own scale, so it compares an arm&apos;s days with each other, not arms.
         </p>
       </HelpSection>
       <HelpSection title="The record">
@@ -431,6 +443,12 @@ export function boardOrder(lines: ArmLine[], by: BoardSort): ArmLine[] {
   return [...sorted.filter((l) => !l.apart), ...sorted.filter((l) => l.apart)];
 }
 
+const DASHES = [
+  { net: "nothing", cls: "abd-dash", legend: "nothing closed that session" },
+  { net: 0, cls: "abd-dash is-flat", legend: "closed at $0" },
+  { net: "n/r", cls: "abd-dash is-nr", legend: "n/r, fees not recorded" },
+] as const;
+
 function Strip({ arm, days }: { arm: string; days: StripDay[] }) {
   const max = Math.max(...days.map((d) => (typeof d.net === "number" ? Math.abs(d.net) : 0)), 0.01);
   const said = days
@@ -442,8 +460,10 @@ function Strip({ arm, days }: { arm: string; days: StripDay[] }) {
         <span key={date}>
           {net === "n/r" ? (
             <i className="is-nr" />
-          ) : net === "nothing" || net === 0 ? (
+          ) : net === "nothing" ? (
             <i className="is-gap" />
+          ) : net === 0 ? (
+            <i className="is-flat" />
           ) : (
             // A small day keeps a sliver, so it does not read as an empty one.
             <i className={net > 0 ? "is-up" : "is-down"} style={{ height: `${Math.max(4, (Math.abs(net) / max) * 50).toFixed(0)}%` }} />
@@ -453,6 +473,15 @@ function Strip({ arm, days }: { arm: string; days: StripDay[] }) {
     </span>
   );
 }
+
+/** How a condor ended, in the colors and the order the other MEIC tabs use. */
+const ENDS = [
+  { key: "expired", cls: "is-worthless", word: "worthless", legend: "expired worthless" },
+  { key: "settled", cls: "is-settled", word: "settled", legend: "settled in the money" },
+  { key: "stopped", cls: "is-stopped", word: "stopped", legend: "stopped" },
+  { key: "early", cls: "is-other", word: "closed early", legend: "closed early" },
+  { key: "open", cls: "abd-open", word: "open", legend: "still open" },
+] as const;
 
 function SessionCells({ l }: { l: ArmLine }) {
   const s = l.session;
@@ -467,12 +496,7 @@ function SessionCells({ l }: { l: ArmLine }) {
     );
   }
   const net = sessionNet(s);
-  const ends = [
-    { n: s.expired, cls: "abd-expired", word: "expired" },
-    { n: s.stopped, cls: "is-stopped", word: "stopped" },
-    { n: closedEarly(s), cls: "is-settled", word: "closed early" },
-    { n: s.open, cls: "abd-open", word: "open" },
-  ].filter((e) => e.n > 0);
+  const ends = [...ENDS.map((e) => ({ n: s[e.key], cls: e.cls, word: e.word }))].filter((e) => e.n > 0);
   const said = ends.map((e) => `${fmtCount(e.n)} ${e.word}`).join(", ");
   return (
     <>
@@ -510,15 +534,9 @@ export function ArmsTable({
   const rows = boardOrder(lines, by);
   const max = Math.max(...lines.filter((l) => !l.apart).map((l) => Math.abs(l.record?.net ?? 0)), 1);
   const since = perf.status === "ok" ? (perf.from === null ? "All time" : `Since ${shortDay(perf.from)}`) : "Record";
-  const has = (of: (s: NonNullable<ArmLine["session"]>) => number) => lines.some((l) => l.session !== null && of(l.session) > 0);
   const legend: Array<[string, string]> = [
-    ...(has((s) => s.expired) ? ([["abd-expired", "expired"]] as Array<[string, string]>) : []),
-    ...(has((s) => s.stopped) ? ([["is-stopped", "stopped"]] as Array<[string, string]>) : []),
-    ...(has(closedEarly) ? ([["is-settled", "closed early"]] as Array<[string, string]>) : []),
-    ...(has((s) => s.open) ? ([["abd-open", "still open"]] as Array<[string, string]>) : []),
-    ...(lines.some((l) => l.strip.some((d) => d.net === "nothing"))
-      ? ([["abd-dash", "nothing closed that session"]] as Array<[string, string]>)
-      : []),
+    ...ENDS.filter((e) => lines.some((l) => l.session !== null && l.session[e.key] > 0)).map((e): [string, string] => [e.cls, e.legend]),
+    ...DASHES.filter((d) => lines.some((l) => l.strip.some((s) => s.net === d.net))).map((d): [string, string] => [d.cls, d.legend]),
   ];
   return (
     <Card
@@ -760,7 +778,11 @@ export function MeicArmsTab(p: ArmsTabProps) {
 function Board(p: ArmsTabProps) {
   const { mode, scope } = p;
   const { search } = useLocation();
-  const forest = useMeicForest(mode, scope, null);
+  // The read draws the symbol with the most condors, control's among them. Where that is not the arms'
+  // own, it is read again on theirs; the second read has the first's key while the two agree.
+  const whole = useMeicForest(mode, scope, null);
+  const theirs = whole.data?.armSymbols[0] ?? null;
+  const forest = useMeicForest(mode, scope, theirs === whole.data?.symbol ? null : theirs);
   const attempts = useAttempts("meic", mode, scope.day, p.attemptsScope);
   const perfRead = useModulePerformance("meic", "current", mode);
   const market = useMarketHolidays();
@@ -813,7 +835,12 @@ function Board(p: ArmsTabProps) {
               forest={f}
               lines={ranked}
               colours={colours}
-              none={noEntryWords(date, today, { half, holiday: date !== null && holidays.has(date) })}
+              none={noEntryWords(
+                date,
+                today,
+                { half, holiday: date !== null && holidays.has(date) },
+                lines.filter((l) => l.apart && l.session !== null).map((l) => l.arm),
+              )}
               before={before}
               onDay={p.onDay}
             />

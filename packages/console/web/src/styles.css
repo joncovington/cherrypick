@@ -31,6 +31,20 @@
   --chart-orange: #f0883e; /* stranded/incomplete structures — not red (the book's loss fill), not the spot amber */
   --verdict-pass: #6cb4ff; /* a study's pass on the Backtest page: blue, never a P&L's green */
   --verdict-fail: #f2a65a; /* a study's fail on the Backtest page: orange, never a P&L's red */
+  /* one arm's line and swatch on a chart of several: none is a gain's green or a loss's red */
+  --arm-1: #7d98ff;
+  --arm-2: #d9a13f;
+  --arm-3: #4fb9cc;
+  --arm-4: #b78be0;
+  --arm-5: #d987a8;
+  --arm-6: #a3ad6a;
+  --arm-7: #8f949e;
+  /* why an entry check was refused; outside the entry times is the neutral fill */
+  --refused-cadence: #7f9ad6;
+  --refused-sign: #c79a55;
+  --refused-gate: #8a78b5;
+  --refused-duplicate: #b9708f;
+  --refused-candidate: #4f9aa8;
   --live: #43b57a; /* liveness in the suite sense (a heartbeat up), distinct from mode */
   --text: #f1f2f4;
   --text-muted: #9a9fa8;
@@ -114,6 +128,18 @@
   --chart-orange: #c2560f;
   --verdict-pass: #1f63ad;
   --verdict-fail: #a8500f;
+  --arm-1: #3f62e0;
+  --arm-2: #a8700f;
+  --arm-3: #1c8799;
+  --arm-4: #8450bd;
+  --arm-5: #b8487a;
+  --arm-6: #6c7a2c;
+  --arm-7: #6b7280;
+  --refused-cadence: #5f82cc;
+  --refused-sign: #b07a2c;
+  --refused-gate: #7a64a8;
+  --refused-duplicate: #a8557a;
+  --refused-candidate: #35838f;
   --live: #1f8a4d;
   --text: #111827;
   --text-muted: #6b7280;
@@ -13720,20 +13746,16 @@ button.ss-day:hover {
 }
 .abd-ended small {
   grid-column: 2;
-  overflow: hidden;
   color: var(--text-muted);
   font-family: var(--text-face);
   font-size: var(--fs-11);
   line-height: 16px;
-  text-overflow: ellipsis;
+  white-space: normal;
 }
 .abd-ended .mt-stack,
 .abd-strip,
 .abd-why .mt-stack {
   position: relative;
-}
-.abd-expired {
-  background: var(--chart-neutral);
 }
 .abd-open {
   background: color-mix(in srgb, var(--accent) 24%, var(--surface));
@@ -13769,12 +13791,23 @@ button.ss-day:hover {
   top: 50%;
   background: var(--mt-neg);
 }
-.abd-strip :is(.is-gap, .is-nr) {
+.mt-legend i.abd-dash.is-flat {
+  background: var(--text);
+}
+.mt-legend i.abd-dash.is-nr {
+  background: var(--warn);
+}
+.abd-strip :is(.is-gap, .is-flat, .is-nr) {
   top: calc(50% - 1px);
   right: 30%;
   left: 30%;
   height: 2px;
   background: var(--chart-neutral);
+}
+.abd-strip .is-flat {
+  right: 0;
+  left: 0;
+  background: var(--text);
 }
 .abd-strip .is-nr {
   background: var(--warn);
@@ -13824,19 +13857,19 @@ button.ss-day:hover {
   background: var(--chart-neutral);
 }
 .abd-r-cadence_blocked {
-  background: #7f9ad6;
+  background: var(--refused-cadence);
 }
 .abd-r-sign_rule_blocked {
-  background: #c79a55;
+  background: var(--refused-sign);
 }
 .abd-r-gate_blocked {
-  background: #8a78b5;
+  background: var(--refused-gate);
 }
 .abd-r-duplicate_blocked {
-  background: #b9708f;
+  background: var(--refused-duplicate);
 }
 .abd-r-no_candidate {
-  background: #4f9aa8;
+  background: var(--refused-candidate);
 }
 .abd-r-other {
   background: var(--text-dim);
@@ -13888,7 +13921,7 @@ button.ss-day:hover {
   }
   .abd-sums {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(96px, auto));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: var(--sp-8) var(--sp-16);
     padding-top: 12px;
     border-top: 1px solid var(--border);
@@ -13975,12 +14008,8 @@ button.ss-day:hover {
   .abd-table td.abd-ended {
     grid-area: 2 / 1 / auto / -1;
   }
-  .abd-table .abd-ended > div {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-  }
   .abd-table .abd-ended small {
     display: block;
-    grid-column: 3;
   }
   .abd-table td.abd-days {
     grid-area: 3 / 1 / auto / -1;

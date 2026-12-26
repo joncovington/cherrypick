@@ -359,7 +359,7 @@ function meicCol(db: DatabaseHandle, name: string): string {
 export function endingSql(db: DatabaseHandle): string {
   const col = (name: string) => meicCol(db, name);
   const held = (side: "put" | "call") => `(${col(`${side}_stop_cost`)} IS NULL AND COALESCE(${col(`${side}_settle_value`)}, 0) > 0)`;
-  const reason = "COALESCE(exit_reason, '')";
+  const reason = `COALESCE(${col("exit_reason")}, '')`;
   return `(CASE WHEN pnl IS NULL THEN NULL
                 WHEN COALESCE(status, '') = 'partial' THEN 'part'
                 WHEN instr(${reason}, 'expire') > 0
@@ -1796,15 +1796,19 @@ export interface MeicForestArm {
    * most of the book comes off before settlement. Without these counts beside it, the curve's wing
    * losses read as risk the book ran rather than as risk the stops existed to prevent.
    */
-  outcome: MeicDayOutcome;
+  outcome: { entered: number; stopped: number; expired: number; open: number; realisedNet: number | null };
 }
 
-/** What became of an arm's condors on one day. `booked` counts the ones that have made or lost
- *  something so far, so a net of zero with none booked is "nothing closed yet". */
-export interface MeicDayOutcome {
+/** How an arm's condors ended on one day, by `endingSql`. `open` is one not yet ended, a condor with a
+ *  side still held included. `booked` counts the ones that have made or lost something so far, so a net
+ *  of zero with none booked is "nothing closed yet". */
+export interface MeicArmSession {
+  arm: string;
   entered: number;
-  stopped: number;
   expired: number;
+  settled: number;
+  stopped: number;
+  early: number;
   open: number;
   booked: number;
   realisedNet: number | null;
@@ -1827,7 +1831,10 @@ export interface MeicForest {
   asEntered: MeicForestArm[];
   arms: MeicForestArm[];
   /** Each arm's day over EVERY symbol the scope holds, where the curves above draw one. */
-  session: Array<{ arm: string } & MeicDayOutcome>;
+  session: MeicArmSession[];
+  /** The day's symbols by the condors of the arms a pooled figure adds up, most first: control and the
+   *  advisor arms (`meicSetApartGroup`) can hold most of a symbol no other arm traded. */
+  armSymbols: string[];
   /** Strikes released by a stop today: drawn as vacated so the forest and the
    *  occupancy map can never disagree about what the book still holds. */
   releasedStrikes: Array<{ arm: string; strike: number; right: "P" | "C"; at: string | null }>;
@@ -1836,19 +1843,25 @@ export interface MeicForest {
   lastSpot: number | null;
 }
 
-function dayOutcome(list: Array<Record<string, unknown>>): MeicDayOutcome {
-  const count = (...of: string[]) => list.filter((r) => of.includes(str(r["status"]) ?? "")).length;
+/** pnl - fees, the same net every other MEIC surface reports; null (n/r) while a settled condor among
+ *  them has no fees recorded. */
+function realisedNet(list: Array<Record<string, unknown>>): number | null {
+  if (list.some(settledWithoutFees)) return null;
+  return list.reduce((sum, r) => sum + (num(r["pnl"]) === null ? 0 : (num(r["pnl"]) ?? 0) - (num(r["fees"]) ?? 0)), 0);
+}
+
+function armSession(arm: string, list: Array<Record<string, unknown>>): MeicArmSession {
+  const ended = (e: MeicEnding) => list.filter((r) => r["ending"] === e).length;
   return {
+    arm,
     entered: list.length,
-    stopped: count("stopped"),
-    expired: count("expired"),
-    open: count("open", "partial"),
+    expired: ended("expired"),
+    settled: ended("settled"),
+    stopped: ended("stopped"),
+    early: ended("early"),
+    open: list.filter((r) => r["ending"] === null || r["ending"] === "part").length,
     booked: list.filter((r) => num(r["pnl"]) !== null).length,
-    // pnl - fees, the same net every other MEIC surface reports.
-    // n/r while a settled condor in the arm has no fees recorded.
-    realisedNet: list.some(settledWithoutFees)
-      ? null
-      : list.reduce((sum, r) => sum + (num(r["pnl"]) === null ? 0 : (num(r["pnl"]) ?? 0) - (num(r["fees"]) ?? 0)), 0),
+    realisedNet: realisedNet(list),
   };
 }
 
@@ -2020,6 +2033,7 @@ export function readMeicForest(
     asEntered: [],
     arms: [],
     session: [],
+    armSymbols: [],
     releasedStrikes: [],
     lastSpot: null,
   };
@@ -2039,23 +2053,28 @@ export function readMeicForest(
                   .join(", ")},
                 net_credit, quantity, status, underlying_price_entry,
                 ${hasColumn(db, "ic_trades", "settle_underlying") ? "settle_underlying" : "NULL AS settle_underlying"},
-                pnl, fees
+                pnl, fees, ${endingSql(db)} AS ending
            FROM ic_trades
           WHERE trade_date = ?${and}`,
       )
       .all(tradeDate, ...scopeParams);
+    // An entry order that has not filled holds nothing yet.
+    const held = allRows.filter((r) => !["cancelled", "pending"].includes(str(r["status"]) ?? ""));
 
     // ONE symbol per forest: an expiry payoff is drawn on that symbol's price axis, and SPX (~7700)
     // and XSP (~770) on one axis stretched it from ~600 to ~8400 and priced every XSP condor at SPX
     // prices. The page's symbol if it names one, else the card's own pick, else the symbol with the
     // most condors that day; the day's symbols ride out so the card can offer the switch.
-    const counts = new Map<string, number>();
-    for (const r of allRows) {
-      const s = str(r["symbol"]);
-      if (s !== null && str(r["status"]) !== "cancelled") counts.set(s, (counts.get(s) ?? 0) + 1);
-    }
-    const symbols = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([s]) => s);
-    const chosen = scope.symbol ?? (forestSymbol !== null && counts.has(forestSymbol) ? forestSymbol : (symbols[0] ?? null));
+    const byCount = (list: Array<Record<string, unknown>>) => {
+      const counts = new Map<string, number>();
+      for (const r of list) {
+        const s = str(r["symbol"]);
+        if (s !== null) counts.set(s, (counts.get(s) ?? 0) + 1);
+      }
+      return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([s]) => s);
+    };
+    const symbols = byCount(allRows.filter((r) => str(r["status"]) !== "cancelled"));
+    const chosen = scope.symbol ?? (forestSymbol !== null && symbols.includes(forestSymbol) ? forestSymbol : (symbols[0] ?? null));
     const rows = chosen === null ? allRows : allRows.filter((r) => str(r["symbol"]) === chosen);
 
     // Open positions build the live curves (a partial condor is open on its held side); the whole
@@ -2107,7 +2126,15 @@ export function readMeicForest(
         });
         const pnl = prices.map((_, i) => perPosition.reduce((sum, pp) => sum + (pp.pnl[i] ?? 0), 0));
         // What these trades actually did, beside what the curve says they would have done.
-        return { arm, positions, prices, pnl, perPosition, outcome: dayOutcome(list) };
+        const count = (...of: string[]) => list.filter((r) => of.includes(str(r["status"]) ?? "")).length;
+        const outcome = {
+          entered: list.length,
+          stopped: count("stopped"),
+          expired: count("expired"),
+          open: count("open", "partial"),
+          realisedNet: realisedNet(list),
+        };
+        return { arm, positions, prices, pnl, perPosition, outcome };
       });
     };
 
@@ -2162,7 +2189,8 @@ export function readMeicForest(
       openPositions: open.length,
       asEntered,
       arms,
-      session: rowsByArm(allRows.filter((r) => str(r["status"]) !== "cancelled")).map(([arm, list]) => ({ arm, ...dayOutcome(list) })),
+      session: rowsByArm(held).map(([arm, list]) => armSession(arm, list)),
+      armSymbols: byCount(held.filter((r) => meicSetApartGroup(str(r["arm"]) ?? "") === null)),
       releasedStrikes: released,
       lastSpot,
     };

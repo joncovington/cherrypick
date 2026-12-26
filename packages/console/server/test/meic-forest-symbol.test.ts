@@ -24,7 +24,8 @@ beforeAll(() => {
     CREATE TABLE ic_trades (
       id INTEGER PRIMARY KEY, ic_order_id TEXT, trade_date TEXT, risk_profile TEXT, symbol TEXT,
       put_strike REAL, call_strike REAL, wing_width REAL, net_credit REAL, quantity INTEGER,
-      status TEXT, underlying_price_entry REAL, pnl REAL, fees REAL
+      status TEXT, underlying_price_entry REAL, pnl REAL, fees REAL,
+      exit_reason TEXT, settlement_fees REAL
     );
   `);
   const ins = db.prepare(
@@ -37,14 +38,17 @@ beforeAll(() => {
   // A second day: one stopped, one open and one cancelled, a close with no fees, and an arm with none closed.
   const row = db.prepare(
     `INSERT INTO ic_trades (ic_order_id, trade_date, risk_profile, symbol, put_strike, call_strike,
-                            wing_width, net_credit, quantity, status, underlying_price_entry, pnl, fees)
-     VALUES (?, '2026-08-14', ?, 'SPX', 7700, 7760, 5, 1.0, 1, ?, 7744, ?, ?)`,
+                            wing_width, net_credit, quantity, status, underlying_price_entry, pnl, fees,
+                            exit_reason, settlement_fees)
+     VALUES (?, '2026-08-14', ?, 'SPX', 7700, 7760, 5, 1.0, 1, ?, 7744, ?, ?, ?, ?)`,
   );
-  row.run("a1", "a", "stopped", -80, 1);
-  row.run("a2", "a", "open", null, null);
-  row.run("a3", "a", "cancelled", null, null);
-  row.run("b1", "b", "expired", 50, null);
-  row.run("c1", "c", "open", null, null);
+  row.run("a1", "a", "stopped", -80, 1, "stop", 0);
+  row.run("a2", "a", "open", null, null, null, null);
+  row.run("a3", "a", "cancelled", null, null, null, null);
+  row.run("b1", "b", "expired", 50, null, "expired", 0);
+  row.run("b2", "b", "expired", -300, 6, "expired", 5);
+  row.run("a4", "a", "pending", null, null, null, null);
+  row.run("c1", "c", "open", null, null, null, null);
   db.close();
   config = {
     port: 0,
@@ -89,18 +93,20 @@ describe("the MEIC forest draws one symbol", () => {
     const f = readMeicForest(config, "paper", DAY, ALL);
     // 50 gross less 1 of fees a condor.
     expect(f.session).toEqual([
-      { arm: "control", entered: 3, stopped: 0, expired: 3, open: 0, booked: 3, realisedNet: 147 },
-      { arm: "live-shadow", entered: 1, stopped: 0, expired: 1, open: 0, booked: 1, realisedNet: 49 },
+      { arm: "control", entered: 3, expired: 3, settled: 0, stopped: 0, early: 0, open: 0, booked: 3, realisedNet: 147 },
+      { arm: "live-shadow", entered: 1, expired: 1, settled: 0, stopped: 0, early: 0, open: 0, booked: 1, realisedNet: 49 },
     ]);
+    // Control holds most of the day in SPX; the arms a sum adds up hold only XSP.
+    expect(f.armSymbols).toEqual(["XSP"]);
     expect(readMeicForest(config, "paper", DAY, { ...ALL, symbol: "XSP" }).session.map((a) => a.arm)).toEqual(["live-shadow"]);
   });
 
-  it("leaves a cancelled condor out of the day, books nothing for an open one, and has no net without fees", () => {
+  it("leaves a cancelled condor and an unfilled order out of the day, books nothing for an open one, and has no net without fees", () => {
     const f = readMeicForest(config, "paper", "2026-08-14", ALL);
     expect(f.session).toEqual([
-      { arm: "a", entered: 2, stopped: 1, expired: 0, open: 1, booked: 1, realisedNet: -81 },
-      { arm: "b", entered: 1, stopped: 0, expired: 1, open: 0, booked: 1, realisedNet: null },
-      { arm: "c", entered: 1, stopped: 0, expired: 0, open: 1, booked: 0, realisedNet: 0 },
+      { arm: "a", entered: 2, expired: 0, settled: 0, stopped: 1, early: 0, open: 1, booked: 1, realisedNet: -81 },
+      { arm: "b", entered: 2, expired: 1, settled: 1, stopped: 0, early: 0, open: 0, booked: 2, realisedNet: null },
+      { arm: "c", entered: 1, expired: 0, settled: 0, stopped: 0, early: 0, open: 1, booked: 0, realisedNet: 0 },
     ]);
   });
 

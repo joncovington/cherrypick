@@ -28,8 +28,10 @@ import { More } from "../src/pages/Meic/SummarySlide";
 const session = (arm: string, net: number | null, o: Partial<ArmSession> = {}): ArmSession => ({
   arm,
   entered: 3,
-  stopped: 0,
   expired: 3,
+  settled: 0,
+  stopped: 0,
+  early: 0,
   open: 0,
   booked: 3,
   realisedNet: net,
@@ -121,10 +123,25 @@ describe("an arm's record", () => {
   });
 
   it("is n/r from the first condor whose fees are not recorded, and whole before it", () => {
-    const g = group("a", nets, { firstUnscored: { session: "2026-11-11" } });
+    const g = group("a", nets, { firstUnscored: { session: "2026-11-11", records: 1 } });
     expect(armRecord(g, null)).toMatchObject({ net: null, perSession: null });
     expect(armRecord(g, "2026-11-10")).toMatchObject({ net: 60 });
     expect(armLines([], [], ok(g), DAYS, null, ["a"])[0]!.strip.at(-1)!.net).toBe("n/r");
+  });
+
+  it("takes no later day for whole where more than one condor has no fees", () => {
+    const strip = (records: number) =>
+      armLines([], [], ok(group("a", nets, { firstUnscored: { session: "2026-11-10", records } })), DAYS, null, ["a"])[0]!.strip.map(
+        (d) => d.net,
+      );
+    expect(strip(1)).toEqual([100, "n/r", 30]);
+    expect(strip(2)).toEqual([100, "n/r", "n/r"]);
+    // What the read gives an arm with every fee recorded.
+    const whole = group("a", nets, { firstUnscored: { session: null, records: 0 } });
+    expect(armRecord(whole, null)).toMatchObject({ net: 90 });
+    expect(armLines([], [], ok(whole), DAYS, null, ["a"])[0]!.strip.map((d) => d.net)).toEqual([100, -40, 30]);
+    const undated = group("a", nets, { firstUnscored: { session: null, records: 1 } });
+    expect(armRecord(undated, "2026-11-09")).toMatchObject({ net: null });
   });
 
   it("falls back to the closes when the reading has no net or sessions", () => {
@@ -163,8 +180,9 @@ describe("the session's sum", () => {
     expect(boardSum(lines(session("a", 5), session("b", null))).net).toBe("n/r");
   });
 
-  it("counts a condor that neither stopped nor expired as closed early", () => {
-    expect(boardSum(lines(session("a", 5, { entered: 4, stopped: 1, expired: 2 }))).early).toBe(1);
+  it("adds up each way a condor can end", () => {
+    const s = { entered: 9, expired: 4, settled: 3, stopped: 1, early: 1 };
+    expect(boardSum(lines(session("a", 5, s), session("b", 5, s)))).toMatchObject({ expired: 8, settled: 6, stopped: 2, early: 2 });
   });
 });
 
@@ -261,6 +279,14 @@ describe("the arms' table", () => {
     expect(out).toContain("Nov 9 -$1,000.00, Nov 10 +$500.00, Nov 11 +$3.00");
   });
 
+  it("tells a day that closed at $0 from one that closed nothing", () => {
+    const flat = armLines([], [], ok(group("a", [["2026-11-10", 0]])), DAYS, null, ["a"]);
+    const out = table("", flat);
+    expect(out.match(/class="is-flat"/g)).toHaveLength(1);
+    expect(out.match(/class="is-gap"/g)).toHaveLength(2);
+    expect(text(out)).toContain("closed at $0");
+  });
+
   it("says what a record is waiting on", () => {
     const at = (p: ArmPerf) => text(table("", armLines([session("a", 10)], [], p, DAYS, null), p));
     expect(at(LOADING)).toContain("reading its record");
@@ -291,6 +317,11 @@ describe("the payoff chart", () => {
     expect(w.dollars).toContain(0);
   });
 
+  it("takes the noise of added credits for no bend", () => {
+    const noisy = curve.map((v, i) => v + (i % 2) * 1e-11);
+    expect(payoffWindow(prices, [noisy], null)).toMatchObject({ from: payoffWindow(prices, [curve], null)!.from });
+  });
+
   it("reaches the spot where it sits past the last bend", () => {
     const w = payoffWindow(prices, [curve], 7190)!;
     expect(prices[w.to]!).toBeGreaterThanOrEqual(7190);
@@ -314,7 +345,17 @@ describe("the book card", () => {
     perPosition: [],
   });
   const forest = (o: Partial<MeicForest>): MeicForest =>
-    ({ symbol: "SPX", symbols: ["SPX"], arms: [], asEntered: [], session: [], releasedStrikes: [], lastSpot: null, ...o }) as MeicForest;
+    ({
+      symbol: "SPX",
+      symbols: ["SPX"],
+      arms: [],
+      asEntered: [],
+      session: [],
+      armSymbols: ["SPX"],
+      releasedStrikes: [],
+      lastSpot: null,
+      ...o,
+    }) as MeicForest;
   const card = (f: MeicForest, s: ArmSession[]) => {
     const lines = armLines(s, [], LOADING, [], null);
     return text(
@@ -345,10 +386,17 @@ describe("the book card", () => {
     expect(out).toContain("1 arm entered, after every cost");
   });
 
+  it("names the arms that hold nothing now, whose lines the book as it stands leaves out", () => {
+    const f = forest({ arms: [curveOf("a")], asEntered: [curveOf("a"), curveOf("b")] });
+    const open = session("a", 0, { expired: 0, open: 3, booked: 0 });
+    expect(card(f, [open, session("b", -20, { expired: 0, stopped: 3 })])).toContain("nothing open: b");
+  });
+
   it("says which symbol it draws on a day with two", () => {
-    const f = forest({ asEntered: [curveOf("a")], symbols: ["SPX", "XSP"] });
+    const f = forest({ asEntered: [curveOf("a")], symbols: ["SPX", "XSP"], armSymbols: ["SPX", "XSP"] });
     expect(card(f, [session("a", 5)])).toContain("SPX only");
-    expect(card(forest({ asEntered: [curveOf("a")] }), [session("a", 5)])).not.toContain("SPX only");
+    // A symbol only control traded is in none of the figures, so it is not named.
+    expect(card(forest({ asEntered: [curveOf("a")], symbols: ["SPX", "XSP"] }), [session("a", 5)])).not.toContain("SPX only");
   });
 
   it("offers the session before when no arm entered", () => {
@@ -362,6 +410,7 @@ describe("the book card", () => {
     expect(noEntryWords("2026-12-24", "2026-12-26", { ...no, half: true }).body).toContain("half day");
     expect(noEntryWords("2026-12-23", "2026-12-23", no).title).toContain("yet today");
     expect(noEntryWords("2026-12-22", "2026-12-23", no).title).toBe("No arm entered on Dec 22");
+    expect(noEntryWords("2026-12-22", "2026-12-23", no, ["control"]).title).toBe("Only control entered on Dec 22");
     expect(noEntryWords(null, "2026-12-23", no).title).toBe("No session yet");
   });
 });

@@ -68,6 +68,8 @@ export interface MeicForest {
   arms: ForestArm[];
   /** Each arm's day over every symbol in scope, where the curves draw one. */
   session: ArmSession[];
+  /** The day's symbols by the condors of the arms not set apart, most first. */
+  armSymbols: string[];
   releasedStrikes: Array<{ arm: string; strike: number; right: "P" | "C"; at: string | null }>;
   lastSpot: number | null;
 }
