@@ -69,10 +69,24 @@ def expected_max_sharpe(trials: int, sharpe_variance: float) -> float:
     return core_metrics.expected_max_sharpe(trials, sharpe_variance)
 
 
-def dsr(values: Sequence[float], trials: int, trial_sharpes: Sequence[float] | None = None) -> float | None:
+def trial_variance(trial_sharpes: Sequence[float | None]) -> float | None:
+    """The spread of the trials' Sharpes (`core.metrics.trial_variance`), for `dsr` to read many series
+    against one set of trials."""
+    return core_metrics.trial_variance(trial_sharpes)
+
+
+def dsr(
+    values: Sequence[float],
+    trials: int,
+    trial_sharpes: Sequence[float] | None = None,
+    *,
+    sharpe_variance: float | None = None,
+) -> float | None:
     """PSR against the luck hurdle for `trials`: `core.metrics.deflated_sharpe`, from two values up as
     the study statistics always read it."""
-    return core_metrics.deflated_sharpe(values, trials, trial_sharpes, min_n=2)
+    return core_metrics.deflated_sharpe(
+        values, trials, trial_sharpes, min_n=2, sharpe_variance=sharpe_variance
+    )
 
 
 def min_track_record(

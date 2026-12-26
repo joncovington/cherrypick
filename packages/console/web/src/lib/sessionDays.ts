@@ -25,9 +25,13 @@ function isoDay(d: Date): string {
  * condor's fees not recorded) is `unrecorded`, a session with no net rather than an unknown one; a
  * session it was down for part of carries `partial` and is never quiet; a date nothing is known of
  * has no net. The days run from the scope's first close to the latest session the loop ran or the
- * scope closed.
+ * scope closed, or to `through` where that is later.
  */
-export function scopedSessionDays(nets: Array<{ date: string; net: number | null }>, frames: SessionDay[][]): SessionDay[] {
+export function scopedSessionDays(
+  nets: Array<{ date: string; net: number | null }>,
+  frames: SessionDay[][],
+  through: string | null = null,
+): SessionDay[] {
   if (nets.length === 0) return [];
   const marks = new Map<string, DayMarks>();
   for (const calendar of frames) {
@@ -44,7 +48,7 @@ export function scopedSessionDays(nets: Array<{ date: string; net: number | null
   const dates = [...byDate.keys()].sort();
   const first = dates[0]!;
   const ranDates = [...marks.entries()].filter(([, m]) => m.ran || m.partial !== undefined).map(([d]) => d);
-  const last = [dates.at(-1)!, ...ranDates].sort().at(-1)!;
+  const last = [dates.at(-1)!, ...ranDates, ...(through === null ? [] : [through])].sort().at(-1)!;
 
   const out: SessionDay[] = [];
   const day = new Date(first + "T00:00:00Z");

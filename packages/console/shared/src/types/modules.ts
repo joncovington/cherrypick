@@ -144,6 +144,34 @@ export interface MeicSummaryRow {
 }
 
 /**
+ * One session's closed condors under the page scope (`GET /api/meic/sessions`). gross − fees −
+ * settlement = net on every row that has a net.
+ */
+export interface MeicSessionRow {
+  date: string;
+  condors: number;
+  /** Condors whose net is above zero; null with `net`. */
+  won: number | null;
+  /** The endings that happened, in `MEIC_ENDINGS` order. */
+  endings: Array<{ ending: MeicEnding; trades: number }>;
+  gross: number;
+  /** Trading fees; with `settlementFees` null, settlement is in here too. Null with `net`. */
+  fees: number | null;
+  /** Null (n/r) when a condor never recorded its settlement apart from its fees. */
+  settlementFees: number | null;
+  /** Null (n/r) when a condor has no fees recorded. */
+  net: number | null;
+  /** Condors with no fees recorded. */
+  feesMissing: number;
+}
+
+export interface MeicSessions {
+  mode: TradingMode;
+  /** Every session of the scope with a close, newest first. */
+  sessions: MeicSessionRow[];
+}
+
+/**
  * One journaled measurement break. Results either side of the date must not be pooled.
  *
  * `scope` is present on the modules whose ledger records one (meic and flies scope a break to an
