@@ -13,6 +13,7 @@ import { MeicHistoryTable, MeicPositionsTable } from "./MeicTables";
 import { MeicBreakdowns } from "./MeicDeepCards";
 import { AttributionSection } from "../../components/attribution/AttributionSection";
 import { MeicArmRecord } from "./MeicArmRecord";
+import { useMeicHref } from "./SummarySlide";
 import { CardWait } from "../../components/CardWait";
 
 /**
@@ -73,11 +74,12 @@ export function MeicArmPage({
   reasons: string[];
 }) {
   const scope = { day, symbol, profile: name, era: resolvedEra };
+  const href = useMeicHref();
   const standing = useArmStandings("meic", mode).get(name);
   return (
     <div className="pf-layout meic-arm-page">
       <nav className="grp-crumbs" aria-label="Where you are">
-        <Link to="/meic/arms">arms</Link>
+        <Link to={href("/meic/arms")}>arms</Link>
         {" / "}
         <b>{name}</b>
       </nav>

@@ -1115,25 +1115,26 @@ comparison across arms (gates vs control, live vs paper, selector, MEIC's by-arm
 module-wide view (agent) deliberately ignores it. The picked arm is page state, kept across tabs
 because the frame stays mounted; it is not in the URL.
 
-**MEIC's `arms` tab** (`pages/Meic/MeicArmCards.tsx`) is a card per arm in the studies
-mosaic's tiles, from three reads other tabs already make: the forest and the attempts, under the
-page's scope, and the performance read, which takes the mode only. A full-width tile draws every arm's
-payoff at expiry together with their realised net, labelled this session, and the session's date (it opens
-`forest`). Then each arm's tile: its realised net, labelled this session, its payoff in small,
-entered / stopped / open, and a strip of its last ten sessions with a close (a bar each, up green and
-down red, scaled within the tile, a non-zero session never flat), with its first and last dates and
-its net and sessions since the suite's evidence window opens under it. When a past session is
-picked, the strip ends there and the net and sessions under it are its closes up to that session. An arm with
-no close in the window says so; while the read is out, or if it failed, the line says that. In live
-the record is the arm that took each close (the trade's `live_arm`); a live close from before that
-column is grouped as `live`. Under it its checks: fills of attempts, and the refusal that turned most away as a count of the checks,
-in words that cover every reason its outcome collects ("134 of 392 refused: outside its entry times,
-on a no-entry day, or at an entry limit"; `OUTCOMES` in `components/chart/tokens.ts`; an entry that did not fill cleared every rule
-and is no refusal), the bar its share. Arms sort by realized net this session; a losing arm's
-tile has a red edge. Control on another scale (`controlScaleOf`, the Backtest tiles' rule) is
-dashed, sorts last, says "not ranked", and is left out of the large tile. A tile opens the arm's page
-(`/meic/arm/<name>`, with the page's query); an old `?arm=` link goes to that page with the rest of
-its query.
+**MEIC's `arms` tab** (`pages/Meic/MeicArms.tsx`, its figures in `lib/meicArms.ts`) puts every arm on
+one page, from three reads other tabs already make: the forest and the attempts, under the page's
+scope, and the performance read, which takes the mode only. **Every arm's book** draws a line an arm of
+the payoff at expiry, the book as it stands while a condor is open and as entered after the close, with
+the arms' realized net this session and how their condors ended (`endingSql`, the rule History filters by). The chart draws one symbol, the one the
+arms hold most of (the read's `armSymbols`, control's condors aside); the figures count every symbol in scope (the forest read's `session`), and a chip says so on a day with
+two. Before the close the net is what has been realized, mostly the stops' cost, and the card says "so
+far". **Every arm** has a line for each arm: its net and condors this session, a strip of the last ten
+market days (the same days for every arm, a dash where it closed nothing, each strip on its own scale),
+and its record since the evidence window opens: sessions with a close, net, and the net divided by
+those sessions. With a past session picked the strip and the record stop there. A condor with no fees
+recorded makes a net `n/r`, and with more than one the strip's later days too, since the read dates only
+the first. In live the record is the arm that took each close (the trade's
+`live_arm`); a live close from before that column is grouped as `live`. Control and past advisor arms
+(`meicSetApartGroup`) keep a line at the foot, in no sum and on no shared scale. **Entry checks** shows
+how many of each arm's checks filled and the refusals by reason, with the commonest one's share of the
+refusals; an entry that did not fill cleared every rule and is no refusal. A day when every check had
+one reason says it once. A line opens the arm's page (`/meic/arm/<name>`, with the page's query), and
+so does the arm picker, which here reads "open an arm"; in live the tab reads one arm, the picked one.
+An old `?arm=` link goes to that arm's page with the rest of its query.
 It sits after `today` and replaces `forest` in the simple view; `forest` and `attempts` stay as tabs.
 
 **A MEIC arm's page** (`pages/Meic/MeicArmPage.tsx`) leads with the arm's record

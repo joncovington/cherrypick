@@ -186,9 +186,17 @@ export function Pick<F extends string>({
   );
 }
 
+/** A link to another MEIC page that stays on the ledger the address names: without it a card on the live
+ *  ledger opened the paper one. */
+export function useMeicHref(): (to: string) => string {
+  const mode = useSearchParams()[0].get("mode");
+  return (to) => (mode === null ? to : `${to}?mode=${mode}`);
+}
+
 export function More({ to, n, children }: { to: string; n?: number; children: ReactNode }) {
+  const href = useMeicHref();
   return (
-    <Link className="pf-more" to={to}>
+    <Link className="pf-more" to={href(to)}>
       {children} {n === undefined ? null : <span className="pf-more-k">{fmtCount(n)}</span>} <span aria-hidden="true">›</span>
     </Link>
   );
@@ -733,6 +741,7 @@ function ByArm({ s, picked, className }: { s: MeicSummarySlice; picked: string |
   const symbols = new Set(rows.map((a) => a.symbol)).size > 1;
   const groups = setApartWords(s.setApart ?? []);
   const shown = all ? rows : leadingArms(rows, picked);
+  const href = useMeicHref();
   return (
     <Card title="By arm" collapseKey="meic-today-arms" className={`pf-cq ${className}`} help={ARM_HELP}>
       {rows.length === 0 ? (
@@ -754,7 +763,7 @@ function ByArm({ s, picked, className }: { s: MeicSummarySlice; picked: string |
               return (
                 <tr key={`${a.arm}|${a.symbol}`} className={apart ? "is-apart" : undefined}>
                   <th scope="row">
-                    <Link to={`/meic/arm/${encodeURIComponent(a.arm)}`}>{a.arm}</Link>
+                    <Link to={href(`/meic/arm/${encodeURIComponent(a.arm)}`)}>{a.arm}</Link>
                     {symbols && <small> {a.symbol}</small>}
                   </th>
                   <td className="mt-arm-filled">
