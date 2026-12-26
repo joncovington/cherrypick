@@ -925,7 +925,7 @@ its licensed pieces fail closed (above). `GET /api/backtest/overview` and
 `/api/backtest/runs/:id` (`routes/backtest.ts` → `services/backtestBridge.ts` → `python -m
 cherrypick.backtest read overview|run --id`, async, memoised 30 s; the overview, the full set's progress,
 the studies board and the library's two reads are then served stale for up to an hour while they refresh
-(`AsyncMemo`), and are prewarmed, while a Declare or a Save acts on a library read at most 30 s old) each 404 with the unknown-API body
+(`AsyncMemo`), a failed read never kept, and are prewarmed, while a Declare or a Save acts on a library read at most 30 s old) each 404 with the unknown-API body
 unless the features answer says `backtest_results: true`; a run id is checked against the runner's shape
 (`BACKTEST_RUN_ID` in `@console/shared`) and anything else is a 400 that spawns nothing. A bridge,
 not a mirror: every check, the paired interval and `no_exposure` are the module's.

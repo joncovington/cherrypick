@@ -15,7 +15,7 @@ import type {
   StudyVerdict,
   StudyVersion,
 } from "@console/shared";
-import { AsyncMemo } from "./asyncMemo.js";
+import { AsyncMemo, keepGood } from "./asyncMemo.js";
 import { spawnModuleCliAsync, type SpawnedJson } from "./moduleCli.js";
 import { obj as rec } from "../readers/db.js";
 
@@ -256,18 +256,13 @@ export function shapeStudies(res: SpawnedJson): BridgedResult<StudiesBoard> {
   return { ok: true, data: { rows, unregistered }, error: null };
 }
 
-/** The closed gate's read. A board with its figures still in is thrown away: a load that rejects is never kept. */
+/** The closed gate's read. A board with its figures still in is thrown away, as a failed read is. */
 async function withheldOnly(): Promise<SpawnedJson> {
   const res = await caller();
-  if (res.json?.["ok"] === true && res.json["withheld"] !== true) throw new Error(GATE_UNSETTLED);
+  if (res.json?.["ok"] === true && res.json["withheld"] !== true) return { ok: false, json: null, error: GATE_UNSETTLED };
   return res;
 }
 
 export async function readStudies(resultsOn: boolean, now = Date.now()): Promise<BridgedResult<StudiesBoard>> {
-  if (resultsOn) return shapeStudies(await memo.get("open", TTL_MS, now, caller));
-  try {
-    return shapeStudies(await memo.get("closed", TTL_MS, now, withheldOnly));
-  } catch (err) {
-    return { ok: false, data: null, error: err instanceof Error ? err.message : UNAVAILABLE };
-  }
+  return shapeStudies(await keepGood(memo, resultsOn ? "open" : "closed", TTL_MS, now, resultsOn ? caller : withheldOnly));
 }
