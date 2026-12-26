@@ -902,3 +902,7 @@ file. The early items' provisional looks and pass tests are in
 ### 173. Item 160's 25-wide arm in paper: MEIC's 14:00 rule at 25 wide with no credit floor, beside the same rule at 10 with it
 
 [Declaration](items/item173.md)
+
+### 174. METF: six afternoon SPX 0DTE credit spreads on the side a one-minute EMA pair picks, against no view
+
+[Declaration](items/item174.md)
