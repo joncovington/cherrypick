@@ -13365,7 +13365,7 @@ button.att-go {
 .ct-search::placeholder {
   color: var(--text-muted);
 }
-.ct-card .data-table th {
+.ct-card .history-scroll > .data-table > thead > tr > th {
   padding: 6px 6px 8px;
   background: none;
   font-size: var(--fs-12);
@@ -13373,20 +13373,20 @@ button.att-go {
   letter-spacing: 0;
   text-transform: none;
 }
-.ct-card .data-table th[aria-sort] {
+.ct-card .history-scroll > .data-table > thead > tr > th[aria-sort] {
   color: var(--text);
 }
-.ct-card .data-table td {
+.ct-card .history-scroll > .data-table > tbody > tr > td {
   padding: 8px 6px;
   font-size: var(--fs-12);
 }
-.ct-card .data-table tr:not(.trade-detail) > :first-child {
+.ct-card .history-scroll > .data-table > * > tr:not(.trade-detail) > :first-child {
   padding-left: var(--ct-pad);
 }
-.ct-card .data-table tr:not(.trade-detail) > :last-child {
+.ct-card .history-scroll > .data-table > * > tr:not(.trade-detail) > :last-child {
   padding-right: var(--ct-pad);
 }
-.ct-card .data-table td:only-child {
+.ct-card .history-scroll > .data-table > tbody > tr > td:only-child {
   font-family: var(--text-face);
 }
 .ct-card td.ct-date,
@@ -13418,18 +13418,18 @@ button.att-go {
 .ct-arm-in {
   display: none;
 }
-.ct-card .table-scroll {
+.ct-card .history-scroll {
   max-width: none;
   margin-inline: calc(-1 * var(--ct-pad));
 }
-.ct-card .data-table tbody tr.trade-detail > td {
+.ct-card .history-scroll > .data-table > tbody > tr.trade-detail > td {
   padding: 0;
   background: var(--surface-raised);
 }
-.ct-card .data-table tbody tr.row-open-on {
+.ct-card .history-scroll > .data-table > tbody > tr.row-open-on {
   background: var(--surface-raised);
 }
-.ct-card .data-table tbody tr.row-open-on > td {
+.ct-card .history-scroll > .data-table > tbody > tr.row-open-on > td {
   background: none;
 }
 .ct-drill {
@@ -13554,42 +13554,80 @@ button.att-go {
   .ct-card .ct-arm-in {
     display: inline;
   }
-  .ct-card .data-table tr:not(.trade-detail) {
+  .ct-card .history-scroll > .data-table > * > tr:has(> .ct-net) {
     display: grid;
-    grid-template-columns: calc(58px + var(--ct-pad)) minmax(0, 1fr) repeat(3, 84px) 60px 78px 106px;
+    grid-template-columns: calc(58px + var(--ct-pad)) minmax(0, 1fr) repeat(3, 84px) 56px 76px 98px;
     align-items: baseline;
     border-bottom: 1px solid var(--border);
   }
-  .ct-card .data-table,
-  .ct-card .data-table thead,
-  .ct-card .data-table tbody,
+  .ct-card .history-scroll > .data-table,
+  .ct-card .history-scroll > .data-table > thead,
+  .ct-card .history-scroll > .data-table > tbody,
   .ct-card .trade-detail,
   .ct-card .trade-detail > td {
     display: block;
   }
-  .ct-card .data-table tbody tr:has(> td:only-child) {
-    display: block;
-  }
-  .ct-card .data-table th,
-  .ct-card .data-table td {
+  .ct-card .history-scroll > .data-table > thead > tr > th,
+  .ct-card .history-scroll > .data-table > tbody > tr > td {
     border-bottom: 0;
   }
-  .ct-card .data-table tbody tr:not(.trade-detail) > td {
+  .ct-card .history-scroll > .data-table > thead > tr > th {
+    grid-row: 1;
+  }
+  .ct-card .history-scroll > .data-table > tbody > tr:has(> .ct-net) > td {
     grid-row: 1;
     padding-bottom: 2px;
   }
-  .ct-card .data-table tbody tr:not(.trade-detail) > td.ct-ended {
+  .ct-card .history-scroll > .data-table > tbody > tr:has(> .ct-net) > td.ct-ended {
     grid-area: 2 / 2 / auto / -1;
     padding-top: 0;
     padding-bottom: 8px;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .ct-card .data-table tbody tr:not(.trade-detail) > td.ct-date {
+  .ct-card .history-scroll > .data-table > tbody > tr:has(> .ct-net) > td.ct-date {
     grid-row: 1 / span 2;
   }
   .ct-card .ct-day {
     display: block;
+  }
+  /* Each column has its own track, so one a viewer hides or moves leaves the rest in line. */
+  .ct-card .ct-date {
+    grid-column: 1;
+  }
+  .ct-card .ct-condor {
+    grid-column: 2;
+  }
+  .ct-card .ct-entry {
+    grid-column: 3;
+  }
+  .ct-card .ct-exit {
+    grid-column: 4;
+  }
+  .ct-card .ct-gross {
+    grid-column: 5;
+  }
+  .ct-card .ct-fees {
+    grid-column: -4;
+  }
+  .ct-card .ct-settle {
+    grid-column: -3;
+  }
+  .ct-card .ct-net {
+    grid-column: -2;
+  }
+  /* With the ending hidden, the arm takes its line. */
+  .ct-card .history-scroll > .data-table > tbody > tr:has(> .ct-net):not(:has(> .ct-ended)) > td.ct-arm {
+    display: block;
+    grid-area: 2 / 2 / auto / -1;
+    padding-top: 0;
+    padding-bottom: 8px;
+  }
+  .ct-card .history-scroll > .data-table > * > tr:has(> .ct-net) > .ct-date {
+    padding-left: var(--ct-pad);
+  }
+  .ct-card .history-scroll > .data-table > * > tr:has(> .ct-net) > .ct-condor {
+    padding-left: 6px;
   }
   .ct-parts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -13602,18 +13640,18 @@ button.att-go {
   .ct-card .ct-gross {
     display: none;
   }
-  .ct-card .data-table tr:not(.trade-detail) {
-    grid-template-columns: calc(58px + var(--ct-pad)) minmax(0, 1fr) repeat(2, 84px) 60px 78px 106px;
+  .ct-card .history-scroll > .data-table > * > tr:has(> .ct-net) {
+    grid-template-columns: calc(58px + var(--ct-pad)) minmax(0, 1fr) repeat(2, 84px) 56px 76px 98px;
   }
 }
 @container ctcard (max-width: 580px) {
-  .ct-card .data-table thead,
+  .ct-card .history-scroll > .data-table > thead,
   .ct-card .ct-cash,
   .ct-card .ct-cost,
   .ct-card td.ct-condor small {
     display: none;
   }
-  .ct-card .data-table tr:not(.trade-detail) {
+  .ct-card .history-scroll > .data-table > * > tr:has(> .ct-net) {
     grid-template-columns: calc(46px + var(--ct-pad)) minmax(0, 1fr) auto;
   }
   .ct-parts {

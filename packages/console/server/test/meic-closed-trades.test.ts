@@ -133,6 +133,20 @@ describe("MEIC's closed trades", () => {
     await app.close();
   });
 
+  it("counts a half-stopped condor's stopped side alone", () => {
+    const file = path.join(config.paths.meicDir, "paper_trades.db");
+    const run = (sql: string) => {
+      const db = new Database(file);
+      db.exec(sql);
+      db.close();
+    };
+    run(`UPDATE ic_trades SET status = 'partial', pnl = -150, exit_reason = NULL, put_stop_cost = 2 WHERE ic_order_id = 'open'`);
+    const one = read({ ending: "part" });
+    expect([one.trades.rows[0]!.entryCash, one.trades.rows[0]!.exitCash]).toEqual([50, -200]);
+    expect([one.totals.closed!.entry, one.totals.closed!.exit]).toEqual([50, -200]);
+    run(`UPDATE ic_trades SET status = 'open', pnl = NULL, put_stop_cost = NULL WHERE ic_order_id = 'open'`);
+  });
+
   it("does not make up a net or a best trade where fees were never recorded", () => {
     const db = new Database(path.join(config.paths.meicDir, "paper_trades.db"));
     db.prepare("UPDATE ic_trades SET fees = NULL, settlement_fees = NULL WHERE ic_order_id = 'worthless'").run();

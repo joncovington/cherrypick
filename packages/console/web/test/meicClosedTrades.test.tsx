@@ -59,6 +59,13 @@ describe("what they made", () => {
     expect(s).not.toContain("won");
   });
 
+  it("still adds up where some rows never split settlement out of their fees", () => {
+    const s = text(<MadeCard t={{ ...TOTALS, settlementFees: null, settlementTrades: 1, settlementRecorded: 5 }} />);
+    expect(s).toContain("Gross|+$250.00");
+    expect(s).toContain("Fees, settlement included|-$28.00");
+    expect(s).toContain("Net|+$222.00");
+  });
+
   it("names the sessions of a range, and says when no slippage was recorded", () => {
     const s = text(<MadeCard t={{ ...TOTALS, sessions: 4, slippageTrades: 0, slippage: 0 }} />);
     expect(s).toContain("won over 4 sessions, after every cost");

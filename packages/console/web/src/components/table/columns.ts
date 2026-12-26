@@ -71,21 +71,36 @@ export function resolveColumns<R>(defs: ColumnDef<R>[], layout: ColumnLayout): C
   const byId = new Map(defs.map((d) => [d.id, d]));
   const hidden = new Set(layout.hidden);
   const describe = defs.filter((d) => d.kind === "describe");
-  const known = layout.order.filter((id) => byId.get(id)?.kind === "describe");
-  const ordered = [...known];
-  describe.forEach((d, i) => {
-    if (ordered.includes(d.id)) return;
-    // Insert after the nearest declared predecessor that is present.
-    const before = describe
-      .slice(0, i)
-      .reverse()
-      .find((p) => ordered.includes(p.id));
-    ordered.splice(before === undefined ? 0 : ordered.indexOf(before.id) + 1, 0, d.id);
-  });
+  const ordered = placed(
+    describe,
+    layout.order.filter((id) => byId.get(id)?.kind === "describe"),
+  );
   const money = defs.filter((d) => d.kind === "money");
   const unpinned = money.filter((d) => d.pinned !== true);
   const pinned = money.filter((d) => d.pinned === true);
   return [...ordered.map((id) => byId.get(id)!).filter((d) => !hidden.has(d.id)), ...unpinned.filter((d) => !hidden.has(d.id)), ...pinned];
+}
+
+/** `order` with every declared column in it, a missing one after its nearest declared predecessor. */
+function placed<R>(describe: ColumnDef<R>[], order: string[]): string[] {
+  const out = [...order];
+  describe.forEach((d, i) => {
+    if (out.includes(d.id)) return;
+    const before = describe
+      .slice(0, i)
+      .reverse()
+      .find((p) => out.includes(p.id));
+    out.splice(before === undefined ? 0 : out.indexOf(before.id) + 1, 0, d.id);
+  });
+  return out;
+}
+
+/** A stored layout with the columns declared since it was saved, those `hiddenAtFirst` still off. */
+export function adoptLayout<R>(defs: ColumnDef<R>[], stored: ColumnLayout): ColumnLayout {
+  const describe = defs.filter((d) => d.kind === "describe");
+  const late = describe.filter((d) => d.hiddenAtFirst === true && !stored.order.includes(d.id)).map((d) => d.id);
+  if (late.length === 0) return stored;
+  return { order: placed(describe, stored.order), hidden: [...new Set([...stored.hidden, ...late])] };
 }
 
 export function useColumnLayout<R>(
@@ -101,7 +116,7 @@ export function useColumnLayout<R>(
   usePrefsVersion();
   const key = `columns:${table}`;
   const stored = getPref(key);
-  const layout = isLayout(stored) ? stored : defaultLayout(defs);
+  const layout = isLayout(stored) ? adoptLayout(defs, stored) : defaultLayout(defs);
   const columns = resolveColumns(defs, layout);
   const setLayout = (next: ColumnLayout) => {
     void writePref(key, next);

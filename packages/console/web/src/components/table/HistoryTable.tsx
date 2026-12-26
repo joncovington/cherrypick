@@ -100,7 +100,7 @@ export function HistoryTable<R>({
         {filters}
         {dateRange && <DateRangeBar basis={dateBasis} allLabel={allLabel} allTitle={allTitle} />}
       </div>
-      <div className={`table-scroll ${busy ? "table-busy" : ""}`}>
+      <div className={`table-scroll history-scroll ${busy ? "table-busy" : ""}`}>
         <table className="data-table">
           <thead>
             <tr>

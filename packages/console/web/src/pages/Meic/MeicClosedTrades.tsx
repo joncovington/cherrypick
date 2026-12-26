@@ -99,14 +99,17 @@ const MADE_HELP: CardHelpContent = {
         </p>
       </HelpSection>
       <HelpSection title="Slippage">
-        <p>What the modelled fills gave up against the middle of the quotes. It is already inside entry and exit.</p>
+        <p>What the modeled fills gave up against the middle of the quotes. It is already inside entry and exit.</p>
       </HelpSection>
     </>
   ),
 };
 
+const cents = (v: number) => Math.round(v * 100) / 100;
+
 export function MadeCard({ t }: { t: MeicTradeTotals }) {
   const c = t.closed;
+  const whole = t.settlementFees === null && t.gross !== null && t.net !== null;
   const rows = [
     ...(c === undefined
       ? []
@@ -115,8 +118,10 @@ export function MadeCard({ t }: { t: MeicTradeTotals }) {
           { label: "Exit", value: <Cash v={c.exit} /> },
         ]),
     { label: "Gross", value: <Cash v={t.gross} />, total: true },
-    // A split never recorded leaves settlement inside the fee total.
-    { label: t.fees !== null && t.settlementFees === null ? "Fees, settlement included" : "Fees", value: <Cost v={t.fees} /> },
+    // With the split missing on any row, the one figure that takes the gross to the net is both together.
+    whole
+      ? { label: "Fees, settlement included", value: <Cost v={cents(t.gross! - t.net!)} /> }
+      : { label: "Fees", value: <Cost v={t.fees} /> },
     { label: "Settlement fees", value: <Cost v={t.net === null ? null : t.settlementFees} /> },
     { label: "Net", value: <Cash v={t.net} />, total: true },
   ];
@@ -129,8 +134,10 @@ export function MadeCard({ t }: { t: MeicTradeTotals }) {
       className="pf-cq fl-w6"
       help={MADE_HELP}
       warnings={
-        <span className="chip" title={some ? `recorded on ${fmtCount(t.slippageTrades)} of ${condors(t.trades)}` : undefined}>
-          {t.slippageTrades === 0 ? "slippage n/r" : `slippage ${fmtUsdPlain(t.slippage)}, in the fills`}
+        <span className="chip">
+          {t.slippageTrades === 0
+            ? "slippage n/r"
+            : `slippage ${fmtUsdPlain(t.slippage)}${some ? ` on ${fmtCount(t.slippageTrades)} of ${fmtCount(t.trades)}` : ""}, in the fills`}
         </span>
       }
     >
@@ -263,7 +270,7 @@ export function EndedCard({
         <div>
           <dt>Average per condor</dt>
           <dd>
-            <Cash v={t.net === null ? null : Math.round((t.net / t.trades) * 100) / 100} />
+            <Cash v={t.net === null ? null : cents(t.net / t.trades)} />
           </dd>
         </div>
       </dl>

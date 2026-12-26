@@ -1235,7 +1235,9 @@ days end today; pick dates takes any two days, `?from=&to=`), the pickers and th
 
 "What did they add up to?" is two cards on the head card's scope alone, whatever the table below is
 narrowed to (`totals.closed`, `summariseClosed`, sent for the history view only). **What they made** runs
-from the entry column's sum to the net, each line the sum of that column. **How they ended** counts each
+from the entry column's sum to the net, each line the sum of that column; where some rows never split
+settlement out of their fees, the two are one line, so it still adds up. A half-stopped condor counts its
+stopped side alone, as its gross does. **How they ended** counts each
 ending with its net. An ending is one rule (`endingSql`), which the row's words, the counts and the
 `?ending=` filter share, and it agrees with the row's `exitKind`: a side held to the close that finished
 in the money is `settled`, whatever the other side did; else a stop is `stopped`; a close the loop forced
@@ -2055,8 +2057,8 @@ the bridge passes `--module`, never the file). Bridged, never mirrored.
   counted and never drawn as zero. Fees and settlement are signed cash; an unrecorded settlement
   reads "n/r", never 0; slippage is inside gross and shown only as a measure. A ladder that does not
   add up to the net in whole cents says so instead of drawing.
-- A MEIC History row opens a trade card (`components/attribution/TradeAttribution.tsx`) and so does
-  a MEIC trade in the Compare calendar drill: factor lines from entry to exit, no-quote stretches
+- A MEIC History row's "Full attribution" opens a trade card (`components/attribution/TradeAttribution.tsx`),
+  and so does a MEIC trade in the Compare calendar drill: factor lines from entry to exit, no-quote stretches
   shaded, the stop marked, a quarter-hour table, and "all N steps". Other modules say "not read for
   this module". Automations'
   multi-day trades are not read yet.

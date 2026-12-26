@@ -41,7 +41,7 @@ definition tooltip, cell, kind); the controls come from that list.
   and reordered; `money` columns can be hidden but stay one block in the standard's order at the end,
   and `net` (`pinned`) is always shown and always last. `resolveColumns` enforces that against any
   stored layout, drops unknown ids and shows newly declared columns (`web/test/tableColumns.test.ts`).
-  A column declared `hiddenAtFirst` stays in the menu until a viewer turns it on.
+  A column declared `hiddenAtFirst` stays in the menu until a viewer turns it on, in a stored layout too.
 - **Layout storage:** the prefs store under `columns:<table>` — per viewer, follows to the desktop
   shell, never in the URL.
 - **Date range** (`DateRangeBar`, `useUrlDateRange`, `DatePicker.tsx`): presets plus a two-click

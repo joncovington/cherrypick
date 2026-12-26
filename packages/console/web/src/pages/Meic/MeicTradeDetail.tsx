@@ -124,7 +124,7 @@ function HowFar({ id, mode, stop }: { id: string; mode: TradingMode; stop: strin
               label: (
                 <>
                   <i className="ct-dot is-worthless" />
-                  Best, {hm(x.best?.at)}
+                  Best gross, {hm(x.best?.at)}
                 </>
               ),
               value: <Cash v={x.best?.pnl ?? null} />,
@@ -133,12 +133,12 @@ function HowFar({ id, mode, stop }: { id: string; mode: TradingMode; stop: strin
               label: (
                 <>
                   <i className="ct-dot is-stopped" />
-                  Worst, {hm(x.worst?.at)}
+                  Worst gross, {hm(x.worst?.at)}
                 </>
               ),
               value: <Cash v={x.worst?.pnl ?? null} />,
             },
-            { label: "Exit, gross", value: <Cash v={x.endpoint ?? null} /> },
+            { label: "Gross at the exit", value: <Cash v={x.endpoint ?? null} /> },
           ]}
         />
       </>

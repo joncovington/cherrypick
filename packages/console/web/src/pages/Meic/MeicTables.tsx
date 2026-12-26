@@ -276,7 +276,7 @@ export function historyColumns(oneSession: boolean): ColumnDef<MeicTradeRow>[] {
       header: "Entry",
       title: "entry cash flow for the whole position: + received, − paid",
       kind: "money",
-      layoutClass: "ct-cash",
+      layoutClass: "ct-cash ct-entry",
       render: (r) => <span className={quiet(r.entryCash)}>{fmtCash(r.entryCash)}</span>,
     },
     {
@@ -285,7 +285,7 @@ export function historyColumns(oneSession: boolean): ColumnDef<MeicTradeRow>[] {
       header: "Exit",
       title: "the close, the stop, or the settlement at the bell",
       kind: "money",
-      layoutClass: "ct-cash",
+      layoutClass: "ct-cash ct-exit",
       render: (r) => <span className={quiet(r.exitCash)}>{fmtCash(r.exitCash)}</span>,
     },
     {
@@ -303,7 +303,7 @@ export function historyColumns(oneSession: boolean): ColumnDef<MeicTradeRow>[] {
       header: "Fees",
       title: "trading fees: commissions and exchange fees",
       kind: "money",
-      layoutClass: "ct-cost",
+      layoutClass: "ct-cost ct-fees",
       render: (r) =>
         r.fees === null && r.gross !== null ? (
           <span title="this trade's fees were never recorded: not $0, unknown">n/r</span>
@@ -327,14 +327,14 @@ export function historyColumns(oneSession: boolean): ColumnDef<MeicTradeRow>[] {
       header: "Settlement",
       title: "exercise / assignment fees at settlement",
       kind: "money",
-      layoutClass: "ct-cost",
+      layoutClass: "ct-cost ct-settle",
       render: (r) => (r.settlementFees === null ? "n/r" : fmtCash(asCost(r.settlementFees))),
     },
     {
       id: "slip",
       sortValue: (r) => r.slippage,
       header: "Slippage",
-      title: "what the modelled fills gave up against mid — already inside gross, never subtracted again",
+      title: "what the modeled fills gave up against mid — already inside gross, never subtracted again",
       kind: "money",
       layoutClass: "ct-slip",
       render: (r) => fmtMoney(r.slippage),
@@ -387,6 +387,7 @@ const ENDING_OPTIONS: ReadonlyArray<{ value: MeicEnding; label: string }> = [
   { value: "stopped", label: "stopped" },
   { value: "settled", label: "settled in the money" },
   { value: "early", label: "closed early" },
+  { value: "part", label: "one side still held" },
 ];
 
 /**
@@ -466,7 +467,7 @@ const TABLE_HELP: CardHelpContent = {
     <>
       <HelpSection title="The money">
         <p>
-          Entry plus exit is the gross. Less trading fees and settlement fees, it is the net. Slippage is what the modelled fills gave up
+          Entry plus exit is the gross. Less trading fees and settlement fees, it is the net. Slippage is what the modeled fills gave up
           against the middle of the quotes. It is already inside the gross, so nothing subtracts it again.
         </p>
       </HelpSection>
@@ -518,7 +519,8 @@ export function ClosedTradesTable({
   const total = data?.trades.total ?? 0;
   const sums = data?.totals;
   const rows = data?.trades.rows ?? [];
-  const here = t.target !== null && rows.some((r) => r.icOrderId === t.target);
+  // Not on the page a new sort is replacing: the row would move after the scroll.
+  const here = !isPlaceholderData && t.target !== null && rows.some((r) => r.icOrderId === t.target);
   const { target, arrived } = t;
   useEffect(() => {
     if (!here) return;

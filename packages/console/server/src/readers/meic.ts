@@ -355,7 +355,7 @@ function meicCol(db: DatabaseHandle, name: string): string {
  * behind the row's words, the counts and the filter. It is `meicExitKind`'s, with that function's `closed`
  * split into a stop and a close the loop made early.
  */
-function endingSql(db: DatabaseHandle): string {
+export function endingSql(db: DatabaseHandle): string {
   const col = (name: string) => meicCol(db, name);
   const held = (side: "put" | "call") => `(${col(`${side}_stop_cost`)} IS NULL AND COALESCE(${col(`${side}_settle_value`)}, 0) > 0)`;
   const reason = "COALESCE(exit_reason, '')";
@@ -380,8 +380,7 @@ export function summariseClosed(rows: Array<Record<string, unknown>>): MeicClose
   let worst: MeicTradeRef | null = null;
   const groups = new Map<MeicEnding, { trades: number; net: number | null }>();
   for (const r of rows) {
-    const mult = num(r["dollar_multiplier"]) ?? 100;
-    const cash = meicEntryCash(num(r["net_credit"]), num(r["put_credit"]), num(r["call_credit"]), mult, num(r["quantity"]) ?? 1);
+    const cash = closedEntryCash(r);
     const pnl = num(r["pnl"]) ?? 0;
     const fees = num(r["fees"]);
     const net = fees === null ? null : round2(pnl - fees);
@@ -506,6 +505,27 @@ export function meicTradeCash(
     // The fee is the schedule's until the broker's is recorded (`meicFeeFill`); only a live row says so.
     feeEstimated: Number(r["fee_estimated"] ?? 0) === 1,
   };
+}
+
+/**
+ * The entry cash behind a closed row's gross. A `partial` condor's `pnl` is its stopped side's alone, so
+ * its entry is that side's premium, as `summariseExits` counts it: with both sides' the exit would hold
+ * premium nobody has paid back.
+ */
+function closedEntryCash(r: Record<string, unknown>): number | null {
+  const mult = num(r["dollar_multiplier"]) ?? 100;
+  const qty = num(r["quantity"]) ?? 1;
+  const put = num(r["put_credit"]);
+  const call = num(r["call_credit"]);
+  const putDone = sideDone(r, "put");
+  if (putDone === sideDone(r, "call")) return meicEntryCash(num(r["net_credit"]), put, call, mult, qty);
+  const side = putDone ? put : call;
+  return side === null ? null : round2(side * mult * qty);
+}
+function closedCash(r: Record<string, unknown>): Pick<MeicTradeRow, "entryCash" | "exitCash"> {
+  const entryCash = closedEntryCash(r);
+  const gross = num(r["pnl"]);
+  return { entryCash, exitCash: gross === null || entryCash === null ? null : round2(gross - entryCash) };
 }
 
 /** A condor closed before the bell by the loop: it has a settle value on record that it never paid. */
@@ -666,6 +686,7 @@ export function readMeic(config: ConsoleConfig, mode: TradingMode, query: MeicTr
         quantity: num(r["quantity"]),
         status: str(r["status"]) ?? "",
         ...meicTradeCash(r),
+        ...(query.view === "history" ? closedCash(r) : {}),
         exitReason: str(r["exit_reason"]),
         ivRankAtEntry: num(r["iv_rank_at_entry"]),
         arm: str(r["arm_name"]),
@@ -736,7 +757,8 @@ export function readMeic(config: ConsoleConfig, mode: TradingMode, query: MeicTr
         ? summariseClosed(
             db
               .prepare<string[], Record<string, unknown>>(
-                `SELECT trade_date, entry_time, net_credit, put_credit, call_credit, quantity, pnl, fees,
+                `SELECT trade_date, entry_time, net_credit, put_credit, call_credit, quantity, pnl, fees, status,
+                        ${meicCol(db, "put_stop_cost")} AS put_stop_cost, ${meicCol(db, "call_stop_cost")} AS call_stop_cost,
                         ${meicCol(db, "dollar_multiplier")} AS dollar_multiplier, ${meicCol(db, "ic_order_id")} AS ic_order_id,
                         ${icArmOrNull(db) ?? "NULL"} AS arm, ${endingSql(db)} AS ending
                    FROM ic_trades WHERE ${f.where} AND pnl IS NOT NULL`,
