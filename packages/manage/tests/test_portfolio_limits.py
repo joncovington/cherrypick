@@ -87,7 +87,7 @@ def test_the_trades_add_up_to_the_stress_and_to_the_books_own_repricing():
     assert [t["trade_id"] for t in s["trades"]] == ["AAA-2", "AAA-1", "BBB-1"]  # the worst first
     assert round(sum(t["pnl"] for t in s["trades"]), 2) == s["pnl"]
     assert s["trades"][2]["pnl"] == pytest.approx(-200.0)  # ten shares of a $100 beta-1 name, down 20%
-    assert s["modelled"] == s["pnl"] and s["estimated"] == 0.0
+    assert s["modeled"] == s["pnl"] and s["estimated"] == 0.0
     # The same repricing the vol expansion and the matrix go through.
     rows = [
         {
@@ -115,7 +115,7 @@ def test_a_trade_with_no_spot_is_estimated_from_the_brokers_greeks_and_marked():
     (t,) = s["trades"]
     assert t["estimated"] is True and t["not_priced"] == []
     assert s["pnl"] == pytest.approx(known["pnl"], rel=1e-3)  # the spot comes back out of the greeks
-    assert s["modelled"] == 0.0 and s["estimated"] == s["pnl"] == t["pnl"]
+    assert s["modeled"] == 0.0 and s["estimated"] == s["pnl"] == t["pnl"]
     # Only the stress is estimated: the greeks still name the leg as unread.
     assert r["unmodelled_legs"] == ["-1 48.0P"] and r["bwd"] == 0.0
 
@@ -131,6 +131,20 @@ def test_a_trade_nothing_can_price_is_named_with_no_figure():
 def test_a_name_with_no_beta_is_not_priced_never_zero():
     s = read([trade("CCC-1", "CCC", 50.0, [leg(10)])], M)["bands"]["stress"]
     assert s["trades"][0]["pnl"] is None and s["not_priced"] == ["CCC-1"] and s["left_out"] == ["CCC"]
+    # Nothing was read, so the book has no figure either: not a zero that sits inside the limit.
+    assert s["pnl"] is None and s["value"] is None and s["inside"] is None
+    assert all(a["inside"] is not False for a in s["after"])
+
+
+def test_half_a_spread_is_counted_as_a_loss_and_never_as_a_hedge():
+    short, long_ = leg(-1, "P", 48.0), leg(1, "P", 45.0)
+    blind = {"iv": None}
+    hedge = read([trade("AAA-1", "AAA", 50.0, [{**short, **blind}, long_]), TWO[2]], M)["bands"]["stress"]
+    row = next(t for t in hedge["trades"] if t["trade_id"] == "AAA-1")
+    assert row["pnl"] is None and row["not_priced"] and hedge["pnl"] == pytest.approx(-200.0)
+    naked = read([trade("AAA-1", "AAA", 50.0, [short, {**long_, **blind}]), TWO[2]], M)["bands"]["stress"]
+    row = next(t for t in naked["trades"] if t["trade_id"] == "AAA-1")
+    assert row["pnl"] < 0 and naked["not_priced"] == ["AAA-1"] and naked["pnl"] < -200.0
 
 
 def test_what_the_stress_is_once_each_of_the_next_two_expiries_has_gone():

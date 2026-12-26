@@ -411,7 +411,7 @@ def suggest(
             room = int(max(cap * net_liq - used, 0.0) // debit) if debit > 0 else 0
             if room < units:
                 units, binding = room, f"buying power {cap:.0%}"
-        if stress_hold:  # a new idea like any other: none is sized while the book is over its stress limit
+        if stress_hold and units >= 1:  # one its own size stops keeps that reason, as the candidates do
             units, binding = 0, _candidates.STRESS_LIMIT
         row = {
             **r,

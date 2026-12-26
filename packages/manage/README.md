@@ -499,8 +499,8 @@ Beside the trades, each evaluation reads the whole account as one book (`portfol
 - **the stress limit by trade** (a cash account or IRA, `bands.stress`): what each trade loses under
   the `portfolio.stress` shock, adding up to the book's figure, and that figure again without the trades
   expiring by each of the next two expiry dates (`after`), nothing opened in their place. A trade goes
-  whole, a diagonal's long with it. Here alone a leg with no underlying price is estimated, at the spot
-  and IV the broker's own greeks for it imply: `modelled` and `estimated` add up to `pnl`, the trade is
+  whole, a diagonal's long with it. Here alone a leg the model could not price is estimated, at the broker's IV
+  and, with no underlying price, the spot its greeks imply: `modeled` and `estimated` add up to `pnl`, the trade is
   marked, and one nothing can price is named in `not_priced`. The other readings still leave it out;
 - **one name's normal day** (`underlyings[].normal_day`): its delta in shares x price x its own implied
   one-day move. Delta alone, so it is a size and not a forecast;

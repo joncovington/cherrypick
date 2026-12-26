@@ -3409,7 +3409,7 @@ def evaluate(
                 snapshot.get("account_transactions") if "account_transactions" in snapshot else None,
                 snapshot.get("account_transactions_error"),
                 (whole.get("pnl_anchors") or {}).get(_pnlsource.account_key(account)),
-                whole.get("generated_at"),
+                _pnlsource.read_at(whole),
                 None if net_liq is None else net_liq + (_f(account.get("marks_moved")) or 0.0),
                 _pnlsource.held_legs(account),
                 session,

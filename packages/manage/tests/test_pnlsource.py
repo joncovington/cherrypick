@@ -142,7 +142,52 @@ def test_the_anchors_are_the_last_reading_before_each_start(tmp_path):
     for s in ("2026-11-10", "2026-11-28", "2026-12-17", "2026-12-23"):
         snap(s)
     snap("2026-12-18", ok=False)  # a day the broker could not be read is passed over
-    got = pnlsource.anchors("2026-12-24", tmp_path)["main-1234"]
+    got = pnlsource.anchors("2026-12-24", tmp_path, {"main-1234"})["main-1234"]
     # Before the week, before December and before November (nothing that old: the first there is).
     assert [a["session"] for a in got] == ["2026-11-10", "2026-11-28", "2026-12-17"]
     assert got[0]["net_liq"] == 100.0 and got[0]["legs"] == [held(PUT, "AAA", -1.0)]
+
+
+def test_an_account_that_failed_in_a_snapshot_is_looked_for_further_back(tmp_path):
+    def snap(session, keys):
+        doc = {
+            "session": session,
+            "started_at": f"{session}T20:50:00+00:00",
+            "generated_at": f"{session}T21:00:00+00:00",
+            "positions": {
+                "ok": True,
+                "accounts": [
+                    {"account_key": k, "balances": {"net_liquidating_value": "100"}, "underlyings": []}
+                    for k in keys
+                ],
+            },
+        }
+        (tmp_path / f"snapshot-{session}.json").write_text(json.dumps(doc), encoding="utf-8")
+
+    snap("2026-12-10", ["a", "b"])
+    snap("2026-12-17", ["a", "b"])
+    snap("2026-12-18", ["a"])
+    got = pnlsource.anchors("2026-12-24", tmp_path, {"a", "b"})
+    assert got["a"][-1]["session"] == "2026-12-18" and got["b"][-1]["session"] == "2026-12-17"
+    # The positions were read when the snapshot started, not when it was stamped.
+    assert got["a"][-1]["at"] == "2026-12-18T20:50:00+00:00"
+
+
+def test_an_assignment_the_reading_still_holds_the_put_for_counts_after_it():
+    """Stamped 17:00 ET, moved overnight: the 17:35 reading has the put and neither cash nor shares."""
+    at = "2026-12-18T22:00:00Z"
+    assigned = [
+        row(at, None, PUT, "AAA", 0.0, 0.0, "Receive Deliver", "Assignment"),
+        row(at, "Buy to Open", "AAA", "AAA", -4500.0, 5.0, "Receive Deliver", "Assignment", "Equity"),
+    ]
+    shares = [held("AAA", "AAA", 4400.0, None)]
+    start = [anchor("2026-12-18", "2026-12-18T22:35:00+00:00", 10_000.0, [held(PUT, "AAA", -100.0)])]
+    older = row("2026-12-01T15:00:00Z", "Sell to Open", PUT, "AAA", 150.0, 1.0)
+    w = period(read([*assigned, older], start, 9_995.0, shares), "week")
+    # Owed 100 at the start; paid 4,500 and 5 to take shares now worth 4,400: only the 5 is lost.
+    assert w["positions"] == {"gross": 0.0, "fees": 0.0, "settlement": 5.0, "net": -5.0}
+    assert w["unexplained"] == 0.0
+    # Once the reading has the shares, the same rows are behind it.
+    done = [anchor("2026-12-18", "2026-12-18T22:35:00+00:00", 9_995.0, shares)]
+    w = period(read([*assigned, older], done, 9_995.0, shares), "week")
+    assert w["positions"]["net"] == 0.0 and w["unexplained"] == 0.0

@@ -113,7 +113,7 @@ of that day, not today's.
   never applied.
 - **Past the stress limit nothing new is sized** (`candidates.over_stress`: a cash account's
   `portfolio.stress`). The candidates and the time spreads wait; hedges and delta ideas, which reshape
-  the book, never do. The stress alone estimates a leg with no underlying price, from the broker's
+  the book, never do. The stress alone estimates a leg our model could not price, from the broker's
   greeks, and says so; every other reading still leaves it out and names it.
 - **P&L is a mark.** Gross always; net of the chain's recorded fees where a chain reconciled, and null (never gross relabelled) where it did not.
 - **The ruleset is data.** Thresholds and evidence grades live in `rules.DEFAULT_RULES` and the operator's

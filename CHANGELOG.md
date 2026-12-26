@@ -15,7 +15,7 @@ beyond the latest release.
 
 - **The daily position evaluation says which trades make the stress loss, and holds new ideas past the limit.**
   On a cash account or IRA the stress limit (SPY down 20%, volatility up) is split over the trades, and
-  given again without the trades expiring next. A trade whose underlying has no price is estimated from
+  given again without the trades expiring next. A trade our model cannot price is estimated from
   the broker's greeks and marked, where it used to be left out. While the book is past the limit no new
   idea is sized: each waits and states where the stress would stand with it on. No order is touched.
 - **A warning when one name's normal day is too big for the account.** `portfolio.name_day` (0.5% of net

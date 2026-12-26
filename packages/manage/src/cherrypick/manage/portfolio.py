@@ -207,6 +207,12 @@ def implied_spot(
     return median(found) if found else None
 
 
+def _total(trades: list[dict[str, Any]]) -> float | None:
+    """The trades' stress added up: None when there are trades and none has a figure, never a zero."""
+    read = [t["pnl"] for t in trades if t["pnl"] is not None]
+    return round(sum(read) + 0.0, 2) if read or not trades else None
+
+
 def stress_test(
     trades: list[dict[str, Any]],
     rows: list[dict[str, Any]],
@@ -219,7 +225,7 @@ def stress_test(
 ) -> dict[str, Any]:
     """The stress limit's shock on each trade, worst first, adding up to the book's.
 
-    A leg the reading modelled is repriced as `book_pnl` does. One it could not is estimated: at the
+    A leg the reading modeled is repriced as `book_pnl` does. One it could not is estimated: at the
     underlying's price where there is one, else the price the broker's greeks imply (`implied_spot`),
     and at the broker's IV. `estimated` marks the trade; a leg with neither is named in `not_priced`,
     and a trade with nothing priced has no figure, never a zero.
@@ -228,17 +234,17 @@ def stress_test(
     before each of the next two such dates, nothing opened in their place and no assignment taken. A
     trade goes whole: a diagonal's long left behind would read as a hedge nobody means to keep."""
     by_name = {r["underlying"]: r for r in rows}
-    modelled_ids = {id(leg) for r in rows for leg in r["legs"]}
+    modeled_ids = {id(leg) for r in rows for leg in r["legs"]}
     out_trades, not_priced = [], []
-    totals = {"modelled": 0.0, "estimated": 0.0}
+    totals = {"modeled": 0.0, "estimated": 0.0}
     for trade in trades:
         r = by_name[trade["underlying"]]
         legs = trade.get("legs") or []
         guess = r["spot"] or implied_spot(legs, broker_greeks, rate)
-        parts = {"modelled": 0.0, "estimated": 0.0}
+        parts = {"modeled": 0.0, "estimated": 0.0}
         used, guessed, missing = 0, False, []
         for leg in legs:
-            kind, spot = ("modelled", r["spot"]) if id(leg) in modelled_ids else ("estimated", guess)
+            kind, spot = ("modeled", r["spot"]) if id(leg) in modeled_ids else ("estimated", guess)
             if kind == "estimated":
                 g = (broker_greeks or {}).get(str(leg.get("symbol") or "")) or {}
                 leg = {**leg, "iv": leg.get("iv") or _f(g.get("iv"))}
@@ -251,8 +257,13 @@ def stress_test(
             used += 1
             guessed = guessed or kind == "estimated"
         # Each part rounded before it is summed, so the rows shown add up to the total shown.
-        m, e = round(parts["modelled"], 2), round(parts["estimated"], 2)
-        totals["modelled"] += m
+        m, e = round(parts["modeled"], 2), round(parts["estimated"], 2)
+        # Half a spread read as a gain is a hedge nobody can count on (the long priced, the short not),
+        # so it has no figure. Read as a loss it is counted: the trade loses at most that.
+        priced = used > 0 and not (missing and m + e > 0)
+        if not priced:
+            m, e, guessed = 0.0, 0.0, False
+        totals["modeled"] += m
         totals["estimated"] += e
         tid = trade.get("trade_id") or trade["underlying"]
         if missing:
@@ -263,7 +274,7 @@ def stress_test(
                 "underlying": trade["underlying"],
                 "shape": trade.get("shape"),
                 "expiration": trade.get("nearest_short_expiry") or trade.get("nearest_expiry"),
-                "pnl": round(m + e, 2) if used else None,
+                "pnl": round(m + e, 2) if priced else None,
                 "estimated": guessed,
                 "not_priced": missing,
             }
@@ -272,19 +283,19 @@ def stress_test(
     after = []
     for exp in sorted({t["expiration"] for t in out_trades if t["expiration"]})[:2]:
         kept = [t for t in out_trades if not t["expiration"] or t["expiration"] > exp]
-        left = sum(t["pnl"] or 0.0 for t in kept)
+        left = _total(kept)
         after.append(
             {
                 "expiration": exp,
-                "pnl": round(left + 0.0, 2),
-                "value": round(left / net_liq + 0.0, 4) if net_liq else None,
+                "pnl": left,
+                "value": round(left / net_liq + 0.0, 4) if net_liq and left is not None else None,
                 "trades": len(kept),
             }
         )
-    m, e = round(totals["modelled"], 2), round(totals["estimated"], 2)
+    m, e = round(totals["modeled"], 2), round(totals["estimated"], 2)
     return {
-        "pnl": round(m + e, 2),
-        "modelled": m,
+        "pnl": _total(out_trades),
+        "modeled": m,
         "estimated": e,
         "trades": out_trades,
         "not_priced": not_priced,
@@ -1050,7 +1061,7 @@ def cash_bands(
     test: dict[str, Any] = {"pnl": None}
     if bench_spot:
         test = stress_test(trades, rows, broker_greeks, bench_spot, rate, move, shift, net_liq)
-        stress_pct = _round(test["pnl"] / net_liq, 4) if net_liq else None
+        stress_pct = _round(test["pnl"] / net_liq, 4) if net_liq and test["pnl"] is not None else None
         test["after"] = [
             {**a, "inside": a["value"] >= -cap if a["value"] is not None else None} for a in test["after"]
         ]
@@ -1417,8 +1428,10 @@ def guidance(r: dict[str, Any], rules: dict[str, Any]) -> list[dict[str, Any]]:
     if not off("portfolio.stress") and sb.get("inside") is False:
         shown, bound = _apart(-sb["value"], -sb["low"], 0, "%")
         some = [f"{', '.join(sb['not_priced'])} not priced"] if sb["not_priced"] else []
-        if sb["estimated"]:
-            some.append(f"${abs(sb['estimated']):,.0f} of it estimated")
+        if sb["estimated"] < 0:
+            some.append(f"${-sb['estimated']:,.0f} of it estimated")
+        elif sb["estimated"]:
+            some.append(f"after an estimated gain of ${sb['estimated']:,.0f}")
         short = f" ({'; '.join(some)})" if some else ""
         fired.append(
             _fire(
@@ -1486,7 +1499,8 @@ def guidance(r: dict[str, Any], rules: dict[str, Any]) -> list[dict[str, Any]]:
             for u in over_line:
                 n = u["normal_day"]
                 shown, bound = _apart(n["pct_net_liq"], line, 1, "%")
-                named.append(f"{u['underlying']} ${n['dollars']:,.0f} ({shown} against {bound})")
+                part = ", read in part" if n["partial"] else ""
+                named.append(f"{u['underlying']} ${n['dollars']:,.0f} ({shown} against {bound}{part})")
             fired.append(
                 _fire(
                     "portfolio.name_day",

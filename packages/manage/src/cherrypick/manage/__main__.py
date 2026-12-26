@@ -165,7 +165,11 @@ def cmd_evaluate(args) -> dict:
         snapshot["trade_ids"], _ = _tradeids.load(_paths.trade_ids_path())
     # Each account's net liq and marks when the week and the months began, for the P&L by source.
     if "pnl_anchors" not in snapshot and snapshot.get("session"):
-        snapshot["pnl_anchors"] = _pnlsource.anchors(snapshot["session"], _paths.data_dir())
+        snapshot["pnl_anchors"] = _pnlsource.anchors(
+            snapshot["session"],
+            _paths.data_dir(),
+            {_pnlsource.account_key(a) for a in (snapshot.get("positions") or {}).get("accounts") or []},
+        )
     return _run(snapshot, args.rules)
 
 

@@ -944,7 +944,7 @@ def suggest(
         # Stopped only by how full the book is (ROOM_CAPS), each with its size once there is room.
         "waiting": waiting[: int(cfg["show"])],
         "waiting_total": len(waiting),
-        # Over the stress limit: every trade above waits on it, whatever else would stop it.
+        # Over the stress limit: nothing fits, and what its own size does not stop waits on the limit.
         "stress_hold": over_stress(book),
         "bp_used_pct": round(used / net_liq, 4) if used is not None and net_liq else None,
         "bp_cap_pct": round(_bp_cap(book, cfg), 4),

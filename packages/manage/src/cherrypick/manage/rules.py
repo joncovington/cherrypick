@@ -355,7 +355,7 @@ DEFAULT_RULES: dict[str, Any] = {
         # nearest short, as the credit exit does.
         "time_exit": {"enabled": False, "dte": 21, "skip_if_entered_inside": True, "evidence": "practice"},
     },
-    # Legs left out of the evaluation entirely. SPX and XSP 0DTE is the flies live loop's own book: it is
+    # Legs left out of the evaluation entirely. SPX and XSP 0DTE is a live loop's: it is
     # managed by that loop and settles in cash at the close, so judging it here only adds noise.
     "exclude": {"zero_dte_underlyings": ["SPX", "XSP"]},
     # Needs a look (attention.py, user 2026-11-04): a short option out of the money by `near_pct` of

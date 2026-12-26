@@ -59,6 +59,12 @@ def held_legs(account: dict[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
+def read_at(snapshot: dict[str, Any]) -> str | None:
+    """When a snapshot's positions were read. They are read first and `generated_at` is stamped last, so a
+    fill in between is on no leg and must fall after the reading, not before it."""
+    return snapshot.get("started_at") or snapshot.get("generated_at")
+
+
 def _readings(path: Path) -> dict[str, dict[str, Any]]:
     """Each account's net liq and marked legs in one stored snapshot; empty when it was not read."""
     try:
@@ -66,7 +72,7 @@ def _readings(path: Path) -> dict[str, dict[str, Any]]:
     except (OSError, ValueError):
         return {}
     positions = doc.get("positions") or {}
-    if not positions.get("ok") or not doc.get("generated_at"):
+    if not positions.get("ok") or not read_at(doc):
         return {}
     out = {}
     for a in positions.get("accounts") or []:
@@ -75,36 +81,39 @@ def _readings(path: Path) -> dict[str, dict[str, Any]]:
             continue
         out[account_key(a)] = {
             "session": doc.get("session"),
-            "at": doc["generated_at"],
+            "at": read_at(doc),
             "net_liq": net_liq,
             "legs": held_legs(a),
         }
     return out
 
 
-def anchors(session: str, folder: Path) -> dict[str, list[dict[str, Any]]]:
-    """Per account, the readings its periods start from, oldest first: the last stored snapshot before
-    each start, else the oldest there is. A snapshot whose positions could not be read is passed over.
-    Only the files needed are opened."""
+def anchors(session: str, folder: Path, accounts: set[str]) -> dict[str, list[dict[str, Any]]]:
+    """For each of `accounts` (by `account_key`), the readings its periods start from, oldest first: the
+    last stored snapshot that read that account before each start, else the oldest that did. Each account
+    is looked for on its own, so one that failed in a snapshot does not borrow another's date. Only the
+    files needed are opened."""
     paths = sorted(p for p in folder.glob("snapshot-*.json") if p.stem[9:] < session)
     monday, firsts = _starts(date.fromisoformat(session))
     chosen: dict[str, dict[str, dict[str, Any]]] = {}
     read: dict[Path, dict[str, dict[str, Any]]] = {}
 
-    def first_good(candidates: list[Path]) -> bool:
+    def find(wanted: set[str], candidates: list[Path]) -> set[str]:
+        """Take the first reading of each wanted account; returns the accounts not found."""
         for p in candidates:
+            if not wanted:
+                break
             if p not in read:
                 read[p] = _readings(p)
-            if read[p]:
-                for key, found in read[p].items():
-                    chosen.setdefault(key, {})[found["session"]] = found
-                return True
-        return False
+            for key in wanted & read[p].keys():
+                found = read[p][key]
+                chosen.setdefault(key, {})[found["session"]] = found
+            wanted = wanted - read[p].keys()
+        return wanted
 
     for start in (*firsts, monday):
         earlier = [p for p in paths if p.stem[9:] < start.isoformat()]
-        if not first_good(earlier[::-1]):
-            first_good(paths)
+        find(find(set(accounts), earlier[::-1]), paths)
     return {k: [v[s] for s in sorted(v)] for k, v in chosen.items()}
 
 
@@ -133,6 +142,26 @@ def _zero_dte_symbols(rows: list[dict[str, Any]], names: set[str]) -> set[str]:
 def _money(gross: float, fees: float, settlement: float) -> dict[str, float]:
     g, f, s = round(gross + 0.0, 2), round(fees + 0.0, 2), round(settlement + 0.0, 2)
     return {"gross": g, "fees": f, "settlement": s, "net": round(g - f - s, 2)}
+
+
+#: The broker stamps a settlement at 16:00 or 17:00 ET and moves the positions overnight.
+SETTLES_WITHIN = timedelta(hours=16)
+
+
+def _unsettled(rows: list[dict[str, Any]], reading_: dict[str, Any]) -> set[tuple[Any, Any]]:
+    """The settlements stamped shortly before a reading that still holds the option they settle: that
+    reading has neither the cash nor the shares yet, so its rows belong after it. Named by underlying and
+    stamp, which an assignment's option row and its share row have in common."""
+    at, held = _stamp(reading_["at"]), {leg["symbol"] for leg in reading_["legs"]}
+    out = set()
+    for r in rows:
+        when = _stamp(r.get("executed_at"))
+        if r.get("transaction_type") != "Receive Deliver" or not _is_option(r):
+            continue  # shares are held before and after a delivery alike: only the option tells
+        if r.get("symbol") in held and when and at:
+            if timedelta(0) <= at - when < SETTLES_WITHIN:
+                out.add((r.get("underlying_symbol"), r.get("executed_at")))
+    return out
 
 
 def _between(
@@ -166,13 +195,20 @@ def _between(
             return parts["zero_dte"].setdefault((str(_occ_expiry(symbol)), name), [0.0, 0.0, 0.0])
         return parts["positions"].setdefault(("", name), [0.0, 0.0, 0.0])
 
+    late_start, late_end = _unsettled(rows, a), _unsettled(rows, b)
     deposits = income = 0.0
     for sign, reading_ in ((1.0, b), (-1.0, a)):
         for leg in reading_["legs"]:
             part(leg["symbol"], leg["underlying"])[0] += sign * leg["value"]
     for r in rows:
         at = _stamp(r.get("executed_at"))
-        if at is None or not start < at <= end:
+        if at is None:
+            continue
+        settles = (r.get("underlying_symbol"), r.get("executed_at"))
+        settles = settles if r.get("transaction_type") == "Receive Deliver" else None
+        in_start = at <= start and settles not in late_start
+        in_end = at <= end and settles not in late_end
+        if in_start or not in_end:
             continue
         value, net = _f(r.get("value")) or 0.0, _f(r.get("net_value")) or 0.0
         if r.get("transaction_type") == "Money Movement":
