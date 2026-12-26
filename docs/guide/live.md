@@ -142,7 +142,8 @@ over the line is a warning only. To bring it down, roll or close part of that na
 and what each can still lose. Decide before the report whether to hold through it.
 
 **P&L by source** splits the week, the month or three months into 0DTE trades and everything else, with
-fees and settlement in their own columns. The rows add up to the change in the broker's net liq. Any part they
+fees and settlement in their own columns. "Both sides" totals the trades with
+their costs; with dividends and interest, the rows add up to the change in the broker's net liq. Any part they
 do not reach is its own row, "not explained".
 
 Index 0DTE trades are left out of delta, theta and the stress, since they settle the same day, and a chip

@@ -128,7 +128,9 @@ describe("the stress limit card", () => {
   });
 
   it("calls a gain at the shock a gain, not a loss of nothing", () => {
-    const p = book({ stress: { value: 0.012, pnl: 216, inside: true } });
+    const after = [{ expiration: "2026-12-18", pnl: 90, value: 0.005, trades: 1, inside: true }];
+    const p = book({ stress: { value: 0.012, pnl: 216, inside: true, after } });
+    expect(text(render(<StressLimitCard p={p} />))).toContain("After 18 Dec gain 0.5%");
     expect(text(render(<StressLimitCard p={p} />))).toContain("+1.2% of net liq if SPY falls 20%");
     expect(text(render(<LimitTiles p={p} />))).toContain("Stress loss gain 1.2%");
   });
