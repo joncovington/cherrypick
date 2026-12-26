@@ -1,8 +1,9 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { ConsoleConfig } from "../src/config.js";
+import { loadsSettled } from "../src/services/asyncMemo.js";
 import {
   fetchLatestRelease,
   isNewer,
@@ -100,6 +101,23 @@ describe("readVersion", () => {
     const { fetcher } = release("v0.11.2");
     const v = await readVersion(config, { root, fetcher });
     expect(v.installed).toEqual({ describe: "v0.11.2", tag: "v0.11.2", commitsPast: 0, source: "archive" });
+  });
+
+  it("past a minute answers with the version it holds, and shows a new one on the next request", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: 0 });
+    try {
+      const installs = (tag: string) => fs.writeFileSync(path.join(root, ".git_archival.txt"), `describe: ${tag}\n`);
+      const installed = async () => (await readVersion(config, { root, fetcher: release("v0.11.2").fetcher })).installed.tag;
+      installs("v0.11.2");
+      expect(await installed()).toBe("v0.11.2");
+      installs("v0.12.0");
+      vi.setSystemTime(24 * 3_600_000); // a night with no page open is no reason to wait either
+      expect(await installed()).toBe("v0.11.2");
+      await loadsSettled();
+      expect(await installed()).toBe("v0.12.0");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("announces a newer release once the background check lands", async () => {
