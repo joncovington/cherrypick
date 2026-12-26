@@ -140,6 +140,8 @@ def test_what_the_stress_is_once_each_of_the_next_two_expiries_has_gone():
     assert s["after"][0]["pnl"] == pytest.approx(by["AAA-2"] + by["BBB-1"], abs=0.02)
     assert s["after"][1]["pnl"] == pytest.approx(by["BBB-1"], abs=0.02)
     assert s["after"][1]["value"] == pytest.approx(-0.02)
+    assert [a["trades"] for a in s["after"]] == [2, 1]
+    assert [a["inside"] for a in s["after"]] == [a["value"] >= -0.20 for a in s["after"]]
 
 
 def test_a_diagonal_goes_whole_so_its_long_never_reads_as_a_hedge_nobody_means_to_keep():
@@ -165,6 +167,7 @@ def test_a_names_normal_day_is_its_delta_times_its_own_implied_move():
     assert n["pct_net_liq"] == pytest.approx(n["dollars"] / 10_000.0, abs=1e-5)
     b = r["bands"]["name_day"]
     assert b["high"] == 0.005 and b["underlying"] == "BBB" and b["inside"] is True
+    assert b["over"] == []
 
 
 def test_a_name_over_its_normal_day_line_warns_and_can_be_excused():
@@ -173,6 +176,7 @@ def test_a_name_over_its_normal_day_line_warns_and_can_be_excused():
     (g,) = [g for g in r["guidance"] if g["rule"] == "portfolio.name_day"]
     assert g["action"] == "REVIEW" and g["drivers"][0]["underlying"] == "BBB" and "0.6%" in g["reason"]
     assert r["bands"]["name_day"]["inside"] is False
+    assert r["bands"]["name_day"]["over"] == ["BBB"]
     assert "portfolio.name_day" not in fired(read([TWO[2]], M))
     rules = copy.deepcopy(RULES)
     rules["positions"] = {"BBB": {"disable": ["portfolio.name_day"]}}

@@ -271,12 +271,14 @@ def stress_test(
     out_trades.sort(key=lambda t: (t["pnl"] is None, t["pnl"] or 0.0))
     after = []
     for exp in sorted({t["expiration"] for t in out_trades if t["expiration"]})[:2]:
-        left = sum(t["pnl"] or 0.0 for t in out_trades if not t["expiration"] or t["expiration"] > exp)
+        kept = [t for t in out_trades if not t["expiration"] or t["expiration"] > exp]
+        left = sum(t["pnl"] or 0.0 for t in kept)
         after.append(
             {
                 "expiration": exp,
                 "pnl": round(left + 0.0, 2),
                 "value": round(left / net_liq + 0.0, 4) if net_liq else None,
+                "trades": len(kept),
             }
         )
     m, e = round(totals["modelled"], 2), round(totals["estimated"], 2)
@@ -1049,6 +1051,9 @@ def cash_bands(
     if bench_spot:
         test = stress_test(trades, rows, broker_greeks, bench_spot, rate, move, shift, net_liq)
         stress_pct = _round(test["pnl"] / net_liq, 4) if net_liq else None
+        test["after"] = [
+            {**a, "inside": a["value"] >= -cap if a["value"] is not None else None} for a in test["after"]
+        ]
     return {
         "stock_exposure": {
             "low": 0.0,
@@ -1093,6 +1098,7 @@ def _name_day_band(r: dict[str, Any], cfg: dict[str, Any]) -> dict[str, Any]:
         "value": value,
         "underlying": top["underlying"] if top else None,
         "inside": (value <= high) if value is not None else None,
+        "over": sorted(u["underlying"] for u in read if u["normal_day"]["pct_net_liq"] > high),
         "left_out": sorted(u["underlying"] for u in r["underlyings"] if u["normal_day"] is None),
     }
 
