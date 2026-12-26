@@ -25,6 +25,7 @@ import type {
   StudyCompareYearCell,
   StudyCompareYears,
 } from "@console/shared";
+import { AsyncMemo, STALE_MS, keepGood } from "./asyncMemo.js";
 import { spawnModuleCliAsync, type SpawnedJson } from "./moduleCli.js";
 import { obj as rec } from "../readers/db.js";
 
@@ -34,7 +35,8 @@ import { obj as rec } from "../readers/db.js";
  * is theirs: this renames the reply and decides nothing. The `detail` block under the table is readings
  * only: each entry is rebuilt field by field, so no verdict word the reply might carry reaches the page.
  *
- * Memoised ~30 s per argument, as the Report tab is. The caller is NOT the gate: the route refuses
+ * Memoised ~30 s per argument, a failed read never kept; the list of every study (no picks) is then served
+ * stale for up to an hour while it refreshes. The caller is NOT the gate: the route refuses
  * before reaching here unless the suite says `backtest_results: true`, and it checks each slug and the
  * fill so nothing else is ever spawned. A three-study reading runs the tail bootstrap per column, in
  * parallel: allow two minutes.
@@ -61,7 +63,7 @@ export function setStudyCompareCaller(fn?: (req: StudyCompareRequest) => Promise
 }
 
 export const TTL_MS = 30_000;
-const cache = new Map<string, { at: number; value: Promise<SpawnedJson> }>();
+const cache = new AsyncMemo<SpawnedJson>();
 
 /** Drop the memoised responses. Tests only. */
 export function resetStudyCompareCache(): void {
@@ -69,12 +71,8 @@ export function resetStudyCompareCache(): void {
 }
 
 function memo(req: StudyCompareRequest, now: number): Promise<SpawnedJson> {
-  const key = JSON.stringify(req);
-  const hit = cache.get(key);
-  if (hit && now - hit.at < TTL_MS) return hit.value;
-  const value = caller(req);
-  cache.set(key, { at: now, value });
-  return value;
+  // Only the list is served past the TTL: a comparison's figures are always read again.
+  return keepGood(cache, JSON.stringify(req), TTL_MS, now, () => caller(req), req.studies.length === 0 ? STALE_MS : 0);
 }
 
 function s(v: unknown): string | null {

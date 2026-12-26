@@ -12,7 +12,7 @@ import { loadsSettled } from "./asyncMemo.js";
  * a visit is always answered from memory.
  *
  * Through `app.inject`, the same route and arguments the page uses, so the warmed key is the one the
- * page reads. One at a time, so a pass never starts several python processes at once; a pass costs
+ * page reads. One at a time, so a pass runs no more python at once than one page read does; a pass costs
  * what opening those pages would, and a fresh key is answered from memory without spawning.
  */
 
@@ -31,18 +31,30 @@ export const PREWARM_URLS = [
   // The arms tab's risk columns (#994): every module's core.analysis read, paper.
   "/api/analysis?mode=paper",
   "/api/compare/scorecard",
+  // The arm, performance and calendar tabs' default reads, paper: 2-7 s each when cold.
+  "/api/performance/meic?era=current&mode=paper",
+  "/api/performance/meic?era=ALL&mode=paper",
+  "/api/performance/ladder?era=current&mode=paper",
+  "/api/performance/ladder?era=ALL&mode=paper",
+  "/api/performance/earnings?era=current&mode=paper",
+  "/api/performance/automations?era=current&mode=paper",
+  "/api/performance/automations?era=ALL&mode=paper",
+  "/api/performance/weeklyput?era=current&mode=paper",
+  "/api/performance/pmcc?era=current&mode=paper",
+  "/api/calendar?mode=paper",
   // Not a bridge: its first read after a restart counts every pmcc mark (see readers/pmcc.ts).
   "/api/pmcc",
-  // The Backtest page's boards. The gated two answer 404 while the results gate is closed.
+  // The Backtest page's boards. The gated ones answer 404 while the results gate is closed.
   "/api/backtest/studies",
   "/api/backtest/library",
   "/api/backtest/library/uncovered",
   "/api/backtest/overview",
   "/api/backtest/fullset",
+  "/api/compare/studies",
 ] as const;
 
 /** Reads behind the licence gate: closed, they answer 404 by design, which is no failure to log. */
-const GATED: ReadonlySet<string> = new Set(["/api/backtest/overview", "/api/backtest/fullset"]);
+const GATED: ReadonlySet<string> = new Set(["/api/backtest/overview", "/api/backtest/fullset", "/api/compare/studies"]);
 
 const FIRST_PASS_DELAY_MS = 10_000;
 export const INTERVAL_MS = 30 * 60_000;
