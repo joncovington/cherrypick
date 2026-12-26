@@ -75,8 +75,9 @@ function pollMs(data: BridgedResult<ResearchQueue> | undefined): number {
 }
 
 /** The tab's rows, from four reads the console already makes. The queue and the readiness read only add
- *  to a row: without them it still lists, as not run. `note` says why there are none to list yet. */
-export function useHandBuilt(): { rows: HandBuilt[]; note: string | null } {
+ *  to a row: without them it still lists, as not run. `note` says why there are none to list yet, and
+ *  `reading` that it is because the reads have not answered. */
+export function useHandBuilt(): { rows: HandBuilt[]; note: string | null; reading: boolean } {
   const builder = useAutomationsBuilder();
   const groupsRead = useGroupsEdit();
   const groups = groupsRead.data;
@@ -87,13 +88,13 @@ export function useHandBuilt(): { rows: HandBuilt[]; note: string | null } {
     // Until the groups are read a retired automation cannot be told apart: list none yet.
     return groupsRead.isLoading ? [] : handBuilt(builder.data?.automations ?? [], retired, queue ?? [], readiness);
   }, [builder.data, groups, groupsRead.isLoading, queue, readiness]);
-  const note =
-    builder.isLoading || groupsRead.isLoading
-      ? "Reading the saved automations…"
-      : builder.error || builder.data === undefined
-        ? "The saved automations could not be read."
-        : builder.data.error;
-  return { rows, note };
+  const reading = builder.isLoading || groupsRead.isLoading;
+  const note = reading
+    ? "Reading the saved automations…"
+    : builder.error || builder.data === undefined
+      ? "The saved automations could not be read."
+      : builder.data.error;
+  return { rows, note, reading };
 }
 
 /** The chip at the card's top right while a hand-built automation's run has failed and nothing has
