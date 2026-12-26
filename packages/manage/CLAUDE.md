@@ -45,7 +45,9 @@ The legs `exclude.zero_dte_underlyings` leaves out are not dropped silently: eac
 ids the loops publish, snapshot v16 `live_known_orders`) and the hand's, and reconciles the hand's
 against what is held. It judges nothing; the console's Live → today hand row reads it. Legs that
 expired on an earlier day (the broker lists them until it processes the expiry) are set aside in
-`expired_held`, outside the reconciliation and not as a caveat.
+`expired_held`, outside the reconciliation and not as a caveat. `pnl_source` (`pnlsource.py`) states
+what the 0DTE trades and the positions each made against the change in net liq; the gap it cannot
+explain is its own figure, never folded into a side.
 
 - `trade-records.json` — the real account's trade records (`traderecord.py`): origin by the loops'
   ledger copy (snapshot v22), shape and risk at entry, broker-cash gross, fees, settlement, net and
@@ -109,6 +111,10 @@ of that day, not today's.
   verdict under each, a suggestion with its evidence, and the config key an answer is written at. A surface
   shows it and writes the key; it never re-derives a shape rule, an option list or a key. A suggestion is
   never applied.
+- **Past the stress limit nothing new is sized** (`candidates.over_stress`: a cash account's
+  `portfolio.stress`). The candidates and the time spreads wait; hedges and delta ideas, which reshape
+  the book, never do. The stress alone estimates a leg with no underlying price, from the broker's
+  greeks, and says so; every other reading still leaves it out and names it.
 - **P&L is a mark.** Gross always; net of the chain's recorded fees where a chain reconciled, and null (never gross relabelled) where it did not.
 - **The ruleset is data.** Thresholds and evidence grades live in `rules.DEFAULT_RULES` and the operator's
   `~/.cherrypick/config/manage.json`; an override key the default lacks is reported, never applied.

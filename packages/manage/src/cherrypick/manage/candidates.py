@@ -46,6 +46,8 @@ The caps, each scaled by net liq, so the same rules size a larger account larger
 - **buying power** -- used after the trade under the cap the portfolio reading states (VIX-scaled on
   margin, the cash total on a cash account or IRA); on a cash account a short put's strike also stays
   under the stock-exposure cap and a spread's max loss under the spread-risk cap;
+- **stress limit** -- while the book is past its stress limit (`portfolio.stress`, a cash account's)
+  nothing new is sized: every trade waits, stating where the stress would stand with it on;
 - **delta** -- the book's beta-weighted delta stays inside its band, or moves toward it;
 - **theta** -- the book's theta stays under the band's ceiling;
 - **concentration** -- the name stays under its share of the book's gross theta.
@@ -351,9 +353,46 @@ SHAPES = {
     "call_spread": "credit spread",
     "covered_call": "covered call",
 }
+#: The book past its stress limit (`portfolio.stress`): nothing new is sized until it is back inside.
+STRESS_LIMIT = "stress limit"
 ROOM_CAPS = frozenset(
-    {"buying power", "stock exposure", "spread risk", "theta ceiling", "expiry concentration"}
+    {STRESS_LIMIT, "buying power", "stock exposure", "spread risk", "theta ceiling", "expiry concentration"}
 )
+
+
+def over_stress(book: dict[str, Any]) -> bool:
+    """Whether the book is past its stress limit. A margin account has no stress band, so never."""
+    return ((book.get("bands") or {}).get("stress") or {}).get("inside") is False
+
+
+def stress_after(
+    legs: list[tuple[dict, int]], entry: dict[str, Any], units: int, book: dict[str, Any], rate: float
+) -> float | None:
+    """The book's stress as a share of net liq with `units` of this trade added: its legs repriced under
+    the book's own shock (the benchmark's move x the name's beta, IVs up, term-weighted). None with no
+    stress band, or for a name with no beta."""
+    band = (book.get("bands") or {}).get("stress") or {}
+    net_liq, pnl = book.get("net_liq"), band.get("pnl")
+    spot, beta, dte = _f(entry.get("spot")), _f(entry.get("beta")), entry.get("dte")
+    if not net_liq or pnl is None or not spot or beta is None or not dte:
+        return None
+    row = {
+        "spot": spot,
+        "legs": [
+            {
+                "right": o["right"],
+                "strike": o["strike"],
+                "quantity": q * units,
+                "dte": dte,
+                "years": dte / 365.0,
+                "iv": o["iv"],
+            }
+            for o, q in legs
+        ],
+    }
+    moved = spot * (1.0 + beta * band["move"])
+    adds = _portfolio.name_pnl(row, moved, rate, band["iv_shift"], 0.0, True)
+    return round((pnl + adds) / net_liq, 4)
 
 
 def _bp_cap(book: dict[str, Any], cfg: dict[str, Any]) -> float:
@@ -451,6 +490,8 @@ def size(
     stock = (book.get("bands") or {}).get("stock_exposure") or {}
     spread = (book.get("bands") or {}).get("spread_risk") or {}
 
+    stressed = over_stress(book)
+
     def over(b: dict[str, Any], adds: float) -> bool:
         if b.get("high") is None or b.get("value") is None:
             return False
@@ -463,6 +504,8 @@ def size(
             return "per-trade risk"
         if n * u["notional"] > notional_pct * net_liq:
             return "notional per name"
+        if not room and stressed:
+            return STRESS_LIMIT
         if not room and u["bp"] is not None and used is not None and used + n * u["bp"] > bp_cap * net_liq:
             return "buying power"
         if not room and u.get("kind") == "short_put" and over(stock, n * u["notional"]):
@@ -766,6 +809,12 @@ def suggest(
             row["if_room"] = room
             waiting.append(row)
 
+    def _after(row, s, entry) -> None:
+        """Where the book's stress would stand with the trade on, at its size or its size once there is
+        room. A trade with neither would not be offered, so it states none."""
+        units = row["units"] or (row.get("if_room") or {}).get("units") or 0
+        row["stress_after_pct"] = stress_after(s["legs"], entry, units, book, rate) if units else None
+
     def _build(entry, options, kinds, sym, held, written, scale, full=False) -> None:
         for s in structures(entry, options, cfg, held, written, kinds):
             if not liquid(s["legs"], bars):
@@ -780,9 +829,11 @@ def suggest(
             units, binding = size(u, book, sym, cfg, basis, max_units, expiry_full=full)
             row = _describe(s, u, entry, sym, units, binding, _rules.per_trade_risk_pct(cfg, u["shape"]))
             if units >= 1:
+                _after(row, s, entry)
                 fits.append(row)
                 continue
             _wait(row, u, sym, max_units)
+            _after(row, s, entry)
             if s["kind"] in ("short_put", "put_spread", "call_spread"):
                 # The nearest version that fits: the same short strike, the widest long under the
                 # per-trade cap. Offered in the fits list itself when it sizes to a unit or more.
@@ -810,6 +861,7 @@ def suggest(
                         elif "if_room" not in row:
                             # Only when the trade itself does not wait: one trade, listed once.
                             _wait(alt_row, au, sym, int(cfg["max_units"]))
+                        _after(alt_row, alt, entry)
             too_big.append(row)
 
     fit: dict[str, dict[str, Any]] = {}
@@ -892,6 +944,8 @@ def suggest(
         # Stopped only by how full the book is (ROOM_CAPS), each with its size once there is room.
         "waiting": waiting[: int(cfg["show"])],
         "waiting_total": len(waiting),
+        # Over the stress limit: every trade above waits on it, whatever else would stop it.
+        "stress_hold": over_stress(book),
         "bp_used_pct": round(used / net_liq, 4) if used is not None and net_liq else None,
         "bp_cap_pct": round(_bp_cap(book, cfg), 4),
         "bp_warn_over": float(cfg.get("bp_warn_over", 0.10)),

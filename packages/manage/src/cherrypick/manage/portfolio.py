@@ -27,6 +27,11 @@ display will differ a little (it models American exercise and dividends). What i
 - **Dispersion**: every name moved against its own position at once by its own implied move, not by
   beta. The two lines above are perfect correlation, under which trades on different names hedge
   each other; this one reads the day they don't.
+- **The stress limit, by trade** (a cash account): a deeper fall with IV up, split over the trades, and
+  again without the trades that expire on each of the next two expiry dates. Here alone a leg with no
+  underlying price is estimated, at the spot and IV the broker's own greeks for it imply, and marked:
+  a limit that skipped it would read too low.
+- **One name's normal day**: what each name's delta makes or loses on its own implied one-day move.
 
 A leg the model cannot price (unpriced, no IV, past expiry) is left out and NAMED; an underlying with
 no beta has no BWD and is named. Neither is ever counted as zero. A leg expiring today is taken at its
@@ -39,6 +44,7 @@ Guidance fired here is REVIEW, naming what drives it: it never sizes, places or 
 from __future__ import annotations
 
 import math
+from statistics import NormalDist, median
 from typing import Any
 
 from cherrypick.manage import ideas as _ideas
@@ -177,6 +183,140 @@ def name_pnl(
         if now is not None and then is not None:
             total += then - now
     return total
+
+
+def implied_spot(
+    legs: list[dict[str, Any]], broker_greeks: dict[str, dict] | None, rate: float
+) -> float | None:
+    """The underlying price the broker's own delta and IV on these option legs imply: Black-Scholes'
+    delta solved for spot, the middle of the legs' answers. None when no leg carries both."""
+    found = []
+    for leg in legs:
+        g = (broker_greeks or {}).get(str(leg.get("symbol") or "")) or {}
+        delta, vol = _f(g.get("delta")), _f(g.get("iv"))
+        strike, years = _f(leg.get("strike")), _f(leg.get("years"))
+        if delta is None or not vol or not strike or not years or leg.get("right") not in ("C", "P"):
+            continue
+        q = float(leg.get("div_yield") or 0.0)
+        nd1 = abs(delta) * math.exp(q * years)
+        nd1 = nd1 if leg["right"] == "C" else 1.0 - nd1
+        if not 0.0 < nd1 < 1.0:
+            continue
+        d1 = NormalDist().inv_cdf(nd1)
+        found.append(strike * math.exp(d1 * vol * math.sqrt(years) - (rate - q + vol * vol / 2.0) * years))
+    return median(found) if found else None
+
+
+def stress_test(
+    trades: list[dict[str, Any]],
+    rows: list[dict[str, Any]],
+    broker_greeks: dict[str, dict] | None,
+    bench_spot: float | None,
+    rate: float,
+    move: float,
+    iv_shift: float,
+    net_liq: float | None,
+) -> dict[str, Any]:
+    """The stress limit's shock on each trade, worst first, adding up to the book's.
+
+    A leg the reading modelled is repriced as `book_pnl` does. One it could not is estimated: at the
+    underlying's price where there is one, else the price the broker's greeks imply (`implied_spot`),
+    and at the broker's IV. `estimated` marks the trade; a leg with neither is named in `not_priced`,
+    and a trade with nothing priced has no figure, never a zero.
+
+    `after` is the same shock without the trades whose nearest short (else nearest leg) expires on or
+    before each of the next two such dates, nothing opened in their place and no assignment taken. A
+    trade goes whole: a diagonal's long left behind would read as a hedge nobody means to keep."""
+    by_name = {r["underlying"]: r for r in rows}
+    modelled_ids = {id(leg) for r in rows for leg in r["legs"]}
+    out_trades, not_priced = [], []
+    totals = {"modelled": 0.0, "estimated": 0.0}
+    for trade in trades:
+        r = by_name[trade["underlying"]]
+        legs = trade.get("legs") or []
+        guess = r["spot"] or implied_spot(legs, broker_greeks, rate)
+        parts = {"modelled": 0.0, "estimated": 0.0}
+        used, guessed, missing = 0, False, []
+        for leg in legs:
+            kind, spot = ("modelled", r["spot"]) if id(leg) in modelled_ids else ("estimated", guess)
+            if kind == "estimated":
+                g = (broker_greeks or {}).get(str(leg.get("symbol") or "")) or {}
+                leg = {**leg, "iv": leg.get("iv") or _f(g.get("iv"))}
+            readable = bool(spot and bench_spot) and r["beta"] is not None
+            if not readable or _leg_value(leg, spot, rate) is None:
+                missing.append(leg.get("label") or str(leg.get("symbol")))
+                continue
+            moved = spot * (1.0 + r["beta"] * move)
+            parts[kind] += name_pnl({"spot": spot, "legs": [leg]}, moved, rate, iv_shift, 0.0, True)
+            used += 1
+            guessed = guessed or kind == "estimated"
+        # Each part rounded before it is summed, so the rows shown add up to the total shown.
+        m, e = round(parts["modelled"], 2), round(parts["estimated"], 2)
+        totals["modelled"] += m
+        totals["estimated"] += e
+        tid = trade.get("trade_id") or trade["underlying"]
+        if missing:
+            not_priced.append(tid)
+        out_trades.append(
+            {
+                "trade_id": tid,
+                "underlying": trade["underlying"],
+                "shape": trade.get("shape"),
+                "expiration": trade.get("nearest_short_expiry") or trade.get("nearest_expiry"),
+                "pnl": round(m + e, 2) if used else None,
+                "estimated": guessed,
+                "not_priced": missing,
+            }
+        )
+    out_trades.sort(key=lambda t: (t["pnl"] is None, t["pnl"] or 0.0))
+    after = []
+    for exp in sorted({t["expiration"] for t in out_trades if t["expiration"]})[:2]:
+        left = sum(t["pnl"] or 0.0 for t in out_trades if not t["expiration"] or t["expiration"] > exp)
+        after.append(
+            {
+                "expiration": exp,
+                "pnl": round(left + 0.0, 2),
+                "value": round(left / net_liq + 0.0, 4) if net_liq else None,
+            }
+        )
+    m, e = round(totals["modelled"], 2), round(totals["estimated"], 2)
+    return {
+        "pnl": round(m + e, 2),
+        "modelled": m,
+        "estimated": e,
+        "trades": out_trades,
+        "not_priced": not_priced,
+        "after": after,
+    }
+
+
+def _name_iv(r: dict[str, Any]) -> tuple[float | None, str | None]:
+    """A name's IV and where it came from: its index in the market metrics, else its legs' mean."""
+    if r.get("iv_index"):
+        return r["iv_index"], "iv_index"
+    ivs = [float(x["iv"]) for x in r["legs"] if x.get("right") in ("C", "P") and x.get("iv")]
+    return (sum(ivs) / len(ivs), "legs") if ivs else (None, None)
+
+
+def normal_day(r: dict[str, Any], net_liq: float | None) -> dict[str, Any] | None:
+    """What one name's delta is worth on a normal day for it: its delta in shares x price x its own
+    implied one-day move (calendar days, theta's footing), and the side that costs money. Delta alone:
+    gamma is left out, so it is a size, not a forecast. None with no price, no IV or no leg read;
+    `partial` when some leg was not."""
+    iv, source = _name_iv(r)
+    if not r["spot"] or not iv or not r["legs"]:
+        return None
+    move = iv * math.sqrt(1.0 / 365.0)
+    dollars = abs(r["delta"]) * r["spot"] * move
+    return {
+        "iv": round(iv, 4),
+        "iv_source": source,
+        "move_pct": round(move, 5),
+        "side": "down" if r["delta"] > 0 else "up" if r["delta"] < 0 else None,
+        "dollars": round(dollars, 2),
+        "pct_net_liq": round(dollars / net_liq, 5) if net_liq else None,
+        "partial": bool(r["unread"]),
+    }
 
 
 # --------------------------------------------------------------------------- the book
@@ -356,12 +496,14 @@ def reading(
                 "bwd": None,
                 "gamma_bench": None,
                 "legs": [],
+                "unread": 0,
             },
         )
         for leg in trade.get("legs") or []:
             g = leg_greeks(leg, spot, rate) if leg.get("priced") else None
             if g is None:
                 unmodelled.append(leg.get("label") or str(leg.get("symbol")))
+                row["unread"] += 1
                 continue
             for key in ("delta", "gamma", "theta", "vega", "vega_30"):
                 row[key] += g[key]
@@ -414,6 +556,7 @@ def reading(
                 "theta": _round(r["theta"]),
                 "theta_ex_front": _round(r["theta_ex_front"]),
                 "vega_30": _round(r["vega_30"]),
+                "normal_day": normal_day(r, net_liq),
                 "bwd_share": _round(abs(r["bwd"]) / gross_bwd, 3)
                 if r["bwd"] is not None and gross_bwd
                 else None,
@@ -464,7 +607,7 @@ def reading(
         "broker_check": broker_check(trades, broker_greeks, metrics, bench_spot, rate),
     }
     out["bands"] = bands(out, cfg)
-    out["bands"].update(cash_bands(out, cfg["buying_power"], rows, rate))
+    out["bands"].update(cash_bands(out, cfg["buying_power"], trades, rows, broker_greeks, rate))
     out["guidance"] = guidance(out, rules)
 
     weighted = cfg["scenarios"].get("iv_shift_weighting") == "term"
@@ -668,7 +811,7 @@ def ladder(
     for exp, th in leg_thetas:
         if exp:
             slot(exp)["theta"] += th
-    earn = {"trades": [], "theta": 0.0, "downside": 0.0}
+    earn: dict[str, Any] = {"trades": [], "theta": 0.0, "downside": 0.0, "reports": []}
     by_report: dict[str, dict[str, Any]] = {}
     for t in trades:
         exp = t.get("nearest_short_expiry") or t.get("nearest_expiry")
@@ -684,6 +827,16 @@ def ladder(
         er = t.get("earnings") or {}
         if er.get("before_nearest_short_expiry"):
             earn["trades"].append(t.get("trade_id") or t["underlying"])
+            earn["reports"].append(
+                {
+                    "trade_id": t.get("trade_id") or t["underlying"],
+                    "underlying": t["underlying"],
+                    "date": er.get("date"),
+                    "time_of_day": er.get("time_of_day"),
+                    "expiration": exp,
+                    "downside": None if down is None else round(down, 2),
+                }
+            )
             if down is not None:
                 earn["downside"] += down
             earn["theta"] += trade_theta.get(id(t), 0.0)
@@ -714,6 +867,10 @@ def ladder(
             "theta": round(earn["theta"], 2),
             "theta_share": round(earn["theta"] / theta, 3) if theta > 0 else None,
             "downside": round(earn["downside"], 2),
+            # Each trade with the report it spans, the soonest report first.
+            "reports": sorted(
+                earn["reports"], key=lambda x: (str(x["date"] or "9999"), x["downside"] or 0.0)
+            ),
             # The same trades by report date: what each day's announcements can take at once.
             "by_date": [
                 {
@@ -759,6 +916,7 @@ def bands(r: dict[str, Any], cfg: dict[str, Any]) -> dict[str, Any]:
         "buying_power": _bp_band(r, cfg["buying_power"]),
         "vol_expansion": _vol_band(r, cfg["vol_expansion"]),
         "dispersion": _dispersion_band(r, cfg["dispersion"]),
+        "name_day": _name_day_band(r, cfg["name_day"]),
     }
 
 
@@ -864,7 +1022,12 @@ def _bp_band(r: dict[str, Any], cfg: dict[str, Any]) -> dict[str, Any]:
 
 
 def cash_bands(
-    r: dict[str, Any], cfg: dict[str, Any], rows: list[dict[str, Any]], rate: float
+    r: dict[str, Any],
+    cfg: dict[str, Any],
+    trades: list[dict[str, Any]],
+    rows: list[dict[str, Any]],
+    broker_greeks: dict[str, dict] | None,
+    rate: float,
 ) -> dict[str, Any]:
     """A cash account's stock exposure, spread risk and stress bands, each None on margin (or with the
     cash caps off), where buying power is judged by the VIX table alone."""
@@ -881,12 +1044,11 @@ def cash_bands(
     st = cash["stress"]
     move, shift, cap = float(st["move"]), float(st["iv_shift"]), float(st["max_loss_pct_nlv"])
     bench_spot = r.get("benchmark_spot")
-    stress_pct = pnl = None
-    left_out: list[str] = []
+    stress_pct = None
+    test: dict[str, Any] = {"pnl": None}
     if bench_spot:
-        total, left_out = book_pnl(rows, bench_spot, rate, move, shift, 0.0, True)
-        pnl = round(total, 2)
-        stress_pct = _round(total / net_liq, 4) if net_liq else None
+        test = stress_test(trades, rows, broker_greeks, bench_spot, rate, move, shift, net_liq)
+        stress_pct = _round(test["pnl"] / net_liq, 4) if net_liq else None
     return {
         "stock_exposure": {
             "low": 0.0,
@@ -910,10 +1072,28 @@ def cash_bands(
             "value": stress_pct,
             "move": move,
             "iv_shift": shift,
-            "pnl": pnl,
-            "left_out": left_out,
+            # Signed, with the split by trade behind it (`stress_test`).
+            **test,
+            "left_out": [x["underlying"] for x in rows if x["beta"] is None and x["legs"]],
             "inside": (stress_pct >= -cap) if stress_pct is not None else None,
         },
+    }
+
+
+def _name_day_band(r: dict[str, Any], cfg: dict[str, Any]) -> dict[str, Any]:
+    """The largest name's normal day against its line, as a share of net liq. A name with no price or
+    no IV is named in `left_out`."""
+    high = float(cfg["max_pct_nlv"])
+    read = [u for u in r["underlyings"] if (u["normal_day"] or {}).get("pct_net_liq") is not None]
+    top = max(read, key=lambda u: u["normal_day"]["pct_net_liq"], default=None)
+    value = top["normal_day"]["pct_net_liq"] if top else None
+    return {
+        "low": 0.0,
+        "high": high,
+        "value": value,
+        "underlying": top["underlying"] if top else None,
+        "inside": (value <= high) if value is not None else None,
+        "left_out": sorted(u["underlying"] for u in r["underlyings"] if u["normal_day"] is None),
     }
 
 
@@ -1015,10 +1195,7 @@ def dispersion(
     for r in rows:
         if not r["legs"]:
             continue
-        iv, source = r.get("iv_index"), "iv_index"
-        if not iv:
-            ivs = [float(x["iv"]) for x in r["legs"] if x.get("right") in ("C", "P") and x.get("iv")]
-            iv, source = (sum(ivs) / len(ivs), "legs") if ivs else (None, None)
+        iv, source = _name_iv(r)
         if not iv or not r["spot"]:
             left_out.append(r["underlying"])
             continue
@@ -1233,7 +1410,10 @@ def guidance(r: dict[str, Any], rules: dict[str, Any]) -> list[dict[str, Any]]:
     sb = all_bands.get("stress") or {}
     if not off("portfolio.stress") and sb.get("inside") is False:
         shown, bound = _apart(-sb["value"], -sb["low"], 0, "%")
-        short = " (partial: some names have no beta)" if sb["left_out"] else partial
+        some = [f"{', '.join(sb['not_priced'])} not priced"] if sb["not_priced"] else []
+        if sb["estimated"]:
+            some.append(f"${abs(sb['estimated']):,.0f} of it estimated")
+        short = f" ({'; '.join(some)})" if some else ""
         fired.append(
             _fire(
                 "portfolio.stress",
@@ -1284,6 +1464,32 @@ def guidance(r: dict[str, Any], rules: dict[str, Any]) -> list[dict[str, Any]]:
                 [{"underlying": n["underlying"], "pnl": n["pnl"]} for n in losers],
             )
         )
+
+    nd = cfg["name_day"]
+    if not off("portfolio.name_day"):
+        line = float(nd["max_pct_nlv"])
+        over_line = [
+            u
+            for u in r["underlyings"]
+            if not off("portfolio.name_day", u["underlying"])
+            and ((u["normal_day"] or {}).get("pct_net_liq") or 0.0) > line
+        ]
+        over_line.sort(key=lambda u: -u["normal_day"]["dollars"])
+        if over_line:
+            named = []
+            for u in over_line:
+                n = u["normal_day"]
+                shown, bound = _apart(n["pct_net_liq"], line, 1, "%")
+                named.append(f"{u['underlying']} ${n['dollars']:,.0f} ({shown} against {bound})")
+            fired.append(
+                _fire(
+                    "portfolio.name_day",
+                    nd["evidence"],
+                    f"on a normal day for the name, its delta alone moves the account more than the line "
+                    f"for one name: {', '.join(named)} of net liq",
+                    [{"underlying": u["underlying"], "delta_shares": u["delta_shares"]} for u in over_line],
+                )
+            )
 
     cc = cfg["concentration"]
     if not off("portfolio.concentration"):

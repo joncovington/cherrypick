@@ -38,6 +38,7 @@ from cherrypick.manage import ledger as _ledger
 from cherrypick.manage import limits as _limits
 from cherrypick.manage import payoff as _payoff
 from cherrypick.manage import pmcc as _pmcc
+from cherrypick.manage import pnlsource as _pnlsource
 from cherrypick.manage import portfolio as _portfolio
 from cherrypick.manage import premium as _premium
 from cherrypick.manage import pricing
@@ -3235,6 +3236,10 @@ def evaluate(
                     {
                         "underlying": u["underlying"],
                         "legs": len(dropped),
+                        # Of those, the ones the broker still lists from an earlier day's expiry.
+                        "expired": sum(
+                            1 for x in dropped if (_date(x.get("expiration")) or session) < session
+                        ),
                         "reason": "0DTE excluded by the ruleset",
                     }
                 )
@@ -3396,6 +3401,23 @@ def evaluate(
             if own_history
             else None
         )
+        # What the positions and the 0DTE trades each made, against the change in net liq
+        # (`pnlsource.py`), on the pace's account rule. A re-mark moves the legs and not the balances,
+        # so net liq is moved by the same marks.
+        pnl_source = (
+            _pnlsource.reading(
+                snapshot.get("account_transactions") if "account_transactions" in snapshot else None,
+                snapshot.get("account_transactions_error"),
+                (whole.get("pnl_anchors") or {}).get(_pnlsource.account_key(account)),
+                whole.get("generated_at"),
+                None if net_liq is None else net_liq + (_f(account.get("marks_moved")) or 0.0),
+                _pnlsource.held_legs(account),
+                session,
+                rules,
+            )
+            if own_history
+            else None
+        )
         # Every short option held against its strike, and what expires soon (`attention.py`).
         attention = _attention.reading(account.get("underlyings"), metrics, session, rules)
         # One item per trade still asked what it is for (a put: wheel or not; a diagonal: PMCC or not).
@@ -3454,8 +3476,7 @@ def evaluate(
                 # named logins: main, keyed by its masked number).
                 "login": account.get("login") or "main",
                 "login_label": account.get("login_label"),
-                "account_key": account.get("account_key")
-                or f"main-{str(account.get('account') or '****')[-4:]}",
+                "account_key": _pnlsource.account_key(account),
                 "role": account.get("role"),
                 "wheel": wheel_view,
                 "pmcc": pmcc_view,
@@ -3470,6 +3491,7 @@ def evaluate(
                 "counts": counts,
                 "portfolio": book,
                 "premium": premium,
+                "pnl_source": pnl_source,
                 "ledger": ledger,
                 "attention": attention,
                 "payoff": payoff,

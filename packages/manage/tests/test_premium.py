@@ -189,7 +189,7 @@ def test_the_live_loops_zero_dte_legs_are_counted_aside():
     ]
     out = read(rows)
     assert month(out, "2026-10")["collected"] == 0.0 and month(out, "2026-10")["kept"] == 0.0
-    assert out["zero_dte"] == {"legs": 1, "net": -102.0, "underlyings": ["SPX"]}
+    assert out["zero_dte"] == {"legs": 1, "net": -102.0, "underlyings": ["SPX", "XSP"]}
 
 
 def test_the_target_is_a_share_of_net_liq_on_the_bands_own_theta():

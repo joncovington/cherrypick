@@ -496,6 +496,16 @@ Beside the trades, each evaluation reads the whole account as one book (`portfol
 - **dispersion**: every name moved against its own position at once by two sigma of its own one-day
   implied move, not by beta. The stress line and the vol expansion move every name with SPY, so
   trades on different names always hedge each other there; this reads the day they don't;
+- **the stress limit by trade** (a cash account or IRA, `bands.stress`): what each trade loses under
+  the `portfolio.stress` shock, adding up to the book's figure, and that figure again without the trades
+  expiring by each of the next two expiry dates (`after`), nothing opened in their place. A trade goes
+  whole, a diagonal's long with it. Here alone a leg with no underlying price is estimated, at the spot
+  and IV the broker's own greeks for it imply: `modelled` and `estimated` add up to `pnl`, the trade is
+  marked, and one nothing can price is named in `not_priced`. The other readings still leave it out;
+- **one name's normal day** (`underlyings[].normal_day`): its delta in shares x price x its own implied
+  one-day move. Delta alone, so it is a size and not a forecast;
+- **the reports ahead** (`ladder.earnings.reports`): each trade with an earnings report before its
+  nearest short expires, with the report's date and time and what the trade can still lose;
 - **each underlying's share** of the book's theta and BWD;
 - **beta doubts**: names whose broker beta disagrees in sign with its own three-month correlation,
   which happens on a few names, so their BWD may be misstated;
@@ -529,7 +539,7 @@ theta.
 
 The bands are retail heuristics. None has published out-of-sample evidence, so each is graded
 practice where retail education states it and ours where the figure is our own (the earnings and
-expiry caps, the vol-expansion and dispersion shocks, the cash-account limits). Each fires REVIEW and names
+expiry caps, the vol-expansion and dispersion shocks, one name's normal day, the cash-account limits). Each fires REVIEW and names
 what drives it:
 
 | Rule | Default | Source | Outside evidence |
@@ -539,9 +549,10 @@ what drives it:
 | `portfolio.breakeven` | short gamma, with a break-even move under SPY's implied one-day move | option theory: theta = −½ Γ S² σ² | The identity is exact; whether acting on it pays is untested |
 | `portfolio.concentration` | one name over 25% of gross theta or gross BWD | convention | None for the 25%. Index option premium is mostly payment for correlation risk, and single names on average carry little variance premium of their own (Driessen, Maenhout and Vilkov, "The price of correlation risk", J. Finance 2009). Names that look spread out fall together in a crash, so this cap does not bound the crash: the stress line does |
 | `portfolio.buying_power` | on margin (or an account of unknown kind), buying power used over a cap set by VIX: 25% under 15, 30% under 20, 35% under 30, 40% under 40, 50% above. On a cash account or IRA, any of three: buying power used over 80% in total; short puts at their strikes plus shares held over 65% of net liq (`stock_exposure`); the buying power everything else holds over 35% (`spread_risk`). The reason names each part over | margin: retail options education (more room when premium is rich). Cash: ours. A cash account holds a short put's full strike and a spread's max loss, and neither grows when the market moves, so its buying power is already the worst case and the VIX table, written for margin, is several times stricter there | None. Fully collateralised index put-writing (Cboe PUT, 1986 on) matched the S&P's return with about two thirds of its volatility, a −33% worst drawdown against −51%: put notional is stock exposure, an allocation choice. Single names are less diversified than that index. Margin both caps size and forces exits during losses, which cut short-strangle returns sharply in Santa-Clara and Saretto ("Option strategies: good deals and margin calls", J. Financial Markets 2009). None tests 35%. Research item 109 tests 25%, 35% and 50% |
-| `portfolio.stress` | cash account or IRA only: SPY −20% (each name by beta) with IVs up 10 points, term-weighted, losing over 20% of net liq; the drivers are the names longest beta-weighted delta | ours: with the VIX table gone, a fall with vol up is the real ceiling | None tests the shock or the cap. For scale, Cboe's fully collateralized S&P 500 iron condor index (CNDR) has a worst peak-to-trough near 19% (Cboe, 2021). Research item 109 tests the cap |
+| `portfolio.stress` | cash account or IRA only: SPY −20% (each name by beta) with IVs up 10 points, term-weighted, losing over 20% of net liq; the drivers are the names longest beta-weighted delta. While it stands no new idea is sized | ours: with the VIX table gone, a fall with vol up is the real ceiling | None tests the shock or the cap. For scale, Cboe's fully collateralized S&P 500 iron condor index (CNDR) has a worst peak-to-trough near 19% (Cboe, 2021). Research item 109 tests the cap |
 | `portfolio.vol_expansion` | SPY −5% with IVs up 10 points (term-weighted, time held still) losing over 10% of net liq; the drivers are the names shortest 30-day vega | ours: a spike moves price and vol together, and the stress line holds IV still | None. Vol is easy to forecast and hard to profit from, but the expansion half cannot be timed, so this bounds it rather than predicting it. Volatility risk is priced (Coval and Shumway, "Expected option returns", J. Finance 2001), which is why a short-premium book is paid at all; no study tests a cap on it. Research item 109 tests the cap |
 | `portfolio.dispersion` | every name moved 2 sigma of its own one-day implied move (its IV index, else its legs' mean IV) against its position at once, IV and time held still, losing over 10% of net liq; the drivers are the names that lose | ours: the beta-scaled lines are perfect correlation, under which a bullish trade on one name and a bearish one on another can never lose together | None. A deliberate worst case: names do not all move against the book on one day, so it bounds the hedge and forecasts nothing |
+| `portfolio.name_day` | one name's delta in shares x price x its own implied one-day move (its IV index, else its legs' mean IV; a calendar day) over 0.5% of net liq. A warning only: it holds nothing back. The drivers are the names over the line | ours: SPY's move by beta does not say what one name does on a day of its own | None. The line was set after looking at the record of one live account, so that record cannot test it |
 
 Each band is written into the reading with the figure's place in it (`bands`), so the console draws
 the band manage used and never works one out itself.
@@ -684,6 +695,7 @@ that clears every cap, all scaled by net liq:
 | buying power used after the trade | the reading's cap (`bands.buying_power`: VIX-scaled on margin, 80% on a cash account), else 50% |
 | cash account: a short put's strike added to short puts and shares held | 65% of net liq (`bands.stock_exposure`) |
 | cash account: a spread's max loss added to what the other trades hold | 35% of net liq (`bands.spread_risk`) |
+| cash account: the stress limit (`bands.stress`) | past it nothing new is sized |
 | beta-weighted delta | stays inside its band, or moves toward it |
 | theta | stays under the band's ceiling |
 | one name's theta | under 25% of the theta the account may carry |
@@ -730,7 +742,7 @@ has an option leg on the same expiry stands alone and carries `held_same_expiry`
 unchanged. Earnings inside a list trade are not judged here: the own-list tab hides them by default,
 and an unknown date stays shown, marked.
 
-**Waiting for room.** A trade stopped only by how full the book already is -- buying
+**Waiting for room.** A trade stopped only by how full the book already is -- the stress limit, buying
 power, the theta ceiling, or an expiry whose trades already hold more downside than
 `portfolio.expiry_concentration` allows (`ROOM_CAPS`), not a cap on the trade itself -- is also listed as
 `waiting`, sized as if the book had room (`if_room`). Each carries where taking it today would leave
@@ -738,6 +750,13 @@ the account: buying power used after it, graded against the reading's cap as `ok
 `bp_warn_over`, 10 points, of it) or `far_over`, and the book's theta after it against the ceiling.
 It is the queue that opens as positions close, never a recommendation to run past a cap. A trade
 that waits is listed once; its narrowed version waits only when it does not.
+
+**The stress limit holds every new idea.** While the book is past it (`stress_hold`), every trade waits,
+one that would lower the stress included, until the book is back inside. The time spreads below are held
+the same way. Hedges and delta ideas are not, since they reshape the book, and neither are the
+Screeners' fit marks, which judge one trade against the account and not how full the book is. Each trade
+states `stress_after_pct`, where the stress would stand with it on: its legs repriced under the book's
+own shock. A name with no beta states none. A margin account has no stress band, so nothing is held there.
 
 **Ex earnings.** When the account holds earnings trades (`earnings_trade`: put on a few
 days before a report and closed after the call), the list is sized a second time as if their buying
@@ -859,8 +878,9 @@ shorts' alone.
 
 `limits.py` sets each of the book's measures beside a limit from the ruleset's `limits`
 block: beta-weighted delta (benchmark shares, +/-), dollar delta (+/-), theta per day (a ceiling, on the
-theta band's figure without the front legs), vega (+/-), buying power used over net liq, and one
-name's worst case from open over net liq. A blank (null) limit falls back to the guidance band where
+theta band's figure without the front legs), vega (+/-), buying power used over net liq, one
+name's worst case from open over net liq, and two that take the guidance band alone: the stress loss
+(a cash account's) and the largest name's normal day, both over net liq. A blank (null) limit falls back to the guidance band where
 there is one (delta, theta, buying power) or the candidate cap (one name, by the account's kind), and
 each row says whose limit it is; dollar delta and vega have none. A row is `over` past its limit
 (`under` below a floor above zero, as theta's band has), `near` past `near_share` (0.8) of the way,
@@ -939,6 +959,26 @@ gives the target alone and the reason.
 Collected and kept are timed differently, so one month's pair is not a ratio; the months together
 are the comparison. A book that keeps far less than it collects is paying for its premium in losses.
 
+## P&L by source
+
+`pnlsource.py` splits what an account made into its **positions** and the **0DTE** trades on
+`exclude.zero_dte_underlyings` (any option there first traded on the day it expired, a loop's or by
+hand), as the evaluation's `pnl_source`: this week, this month and three months, then each of those
+months alone. An account whose own history the snapshot carries gets one.
+
+- Between two readings of the account, a side made the cash its rows moved plus the change in what its
+  legs are marked at. Nothing is matched opening to closing, so a trade held right through counts for
+  exactly the days inside the period.
+- Gross, fees, settlement (the broker's charge on an exercise, assignment or expiration) and net are
+  separate, and net = gross - fees - settlement.
+- `net_liq_change` has deposits and withdrawals taken out, and dividends, interest and adjustments are
+  `income`. What neither side nor income explains is `unexplained`, never folded in: the broker strikes
+  net liq on its own marks, which can sit well away from ours on a wide quote for a day or two.
+- The earlier readings are the last stored snapshots before the week and before each of the three months
+  began. A full evaluation carries them in its snapshot (`pnl_anchors`), so a re-run gives the same
+  answer. A period older than the store starts at the oldest snapshot and is `partial`; one with an
+  unmarked leg, or a history that does not reach its start, gives its reason and no figure.
+
 ## Known limits
 
 - **Marks are mids** and the payoff model is Black-Scholes-Merton at today's IV per leg and the
@@ -960,7 +1000,7 @@ are the comparison. A book that keeps far less than it collects is paying for it
 - **Fees are known only for a reconciled chain.** A trade priced from its open legs shows gross P&L only, and its basis misses any earlier roll.
 - **Ex-dividend dates are the last declared ones.** The rule fires once the next ex-date is announced.
 - **Earnings dates are the broker's expected dates**, which can move.
-- **0DTE on the listed underlyings is left out** (`exclude.zero_dte_underlyings`, SPX by default): a
+- **0DTE on the listed underlyings is left out** (`exclude.zero_dte_underlyings`, SPX and XSP by default): a
   same-day, cash-settled position is managed by whoever placed it (a trading loop, or the hand) and
   settles at the close. The exclusion is about the position's lifetime, not about any one module.
 - **A covered call the PMCC link does not reach counts only its two chains.** Earlier shorts sold in orders of

@@ -379,6 +379,7 @@ def suggest(
     held_sectors = {sector_of.get(u) for u in held} - {None}
     dropped = dict(built["dropped"])
     bullish_held_back = bwd is not None and bwd > limit
+    stress_hold = _candidates.over_stress(book)
     fits, too_big = [], []
     for r in built["rows"]:
         if bullish_held_back and r["direction"] == "bullish":
@@ -410,6 +411,8 @@ def suggest(
             room = int(max(cap * net_liq - used, 0.0) // debit) if debit > 0 else 0
             if room < units:
                 units, binding = room, f"buying power {cap:.0%}"
+        if stress_hold:  # a new idea like any other: none is sized while the book is over its stress limit
+            units, binding = 0, _candidates.STRESS_LIMIT
         row = {
             **r,
             "units": units,
@@ -435,6 +438,7 @@ def suggest(
         "shortlist": reading.get("shortlist"),
         "delta_filter": {"book_bwd": bwd, "limit": limit, "bullish_held_back": bullish_held_back},
         "bp_cap_pct": cap,
+        "stress_hold": stress_hold,
         "fits": fits[:show],
         "fits_total": len(fits),
         # Every row that does not fit, each with the cap that stops it: the screener tab marks each of

@@ -355,9 +355,9 @@ DEFAULT_RULES: dict[str, Any] = {
         # nearest short, as the credit exit does.
         "time_exit": {"enabled": False, "dte": 21, "skip_if_entered_inside": True, "evidence": "practice"},
     },
-    # Legs left out of the evaluation entirely. SPX 0DTE is the flies live loop's own book: it is
+    # Legs left out of the evaluation entirely. SPX and XSP 0DTE is the flies live loop's own book: it is
     # managed by that loop and settles in cash at the close, so judging it here only adds noise.
-    "exclude": {"zero_dte_underlyings": ["SPX"]},
+    "exclude": {"zero_dte_underlyings": ["SPX", "XSP"]},
     # Needs a look (attention.py, user 2026-11-04): a short option out of the money by `near_pct` of
     # its strike or less, in the money, or likely to be exercised early (a call's time value under the
     # dividend going ex before expiry, or any short's under `near_zero_extrinsic`); and every leg with
@@ -468,6 +468,11 @@ DEFAULT_RULES: dict[str, Any] = {
             "max_loss_pct_nlv": 0.10,
             "evidence": "ours",
         },
+        # What one name's delta makes or loses on a normal day for it: its delta in shares x price x its
+        # own implied one-day move (calendar days, theta's footing). Over `max_pct_nlv` of net liq is a
+        # REVIEW and nothing more: it holds back no idea. The line is ours, set by the owner on
+        # 2026-12-26 after seeing the live book's record, so that record cannot also test it.
+        "name_day": {"enabled": True, "max_pct_nlv": 0.005, "evidence": "ours"},
         # Buying power used against a ceiling. On margin it rises with VIX: [VIX under, cap], the last
         # bound null for "anything above". The common retail table (more room when premium is rich),
         # written for margin, where a short put holds a fraction of its notional and the hold grows as
@@ -482,7 +487,9 @@ DEFAULT_RULES: dict[str, Any] = {
         # - `spread_risk_pct_nlv`: the buying power everything else holds, its most it can lose;
         # and a stress cap: the benchmark moved by `stress.move` (each name by beta x move) with IVs up
         # `stress.iv_shift` (term-weighted), losing over `stress.max_loss_pct_nlv` of net liq is a
-        # REVIEW (`portfolio.stress`). The figures are ours (2026-11-10), with no published evidence.
+        # REVIEW (`portfolio.stress`), and while it stands no new idea is sized: they wait on the
+        # `stress limit` (candidates.py, timespreads.py). The figures are ours (2026-11-10), with no
+        # published evidence.
         # `enabled: false` judges a cash account by the VIX table too.
         "buying_power": {
             "enabled": True,
@@ -750,6 +757,7 @@ RULE_IDS = (
     "portfolio.expiry_concentration",
     "portfolio.vol_expansion",
     "portfolio.dispersion",
+    "portfolio.name_day",
 )
 
 

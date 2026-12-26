@@ -298,7 +298,8 @@
   },
   "exclude": {
     "zero_dte_underlyings": [
-      "SPX"
+      "SPX",
+      "XSP"
     ]
   },
   "attention": {
@@ -408,6 +409,12 @@
       "sigmas": 2.0,
       "horizon_days": 1,
       "max_loss_pct_nlv": 0.1,
+      "evidence": "ours"
+    },
+    "name_day": {
+      "_comment": "What one name's delta makes or loses on a normal day for it: delta in shares x price x its own implied one-day move. Over max_pct_nlv of net liq is a REVIEW and nothing more: it holds back no idea. The line is ours.",
+      "enabled": true,
+      "max_pct_nlv": 0.005,
       "evidence": "ours"
     },
     "buying_power": {

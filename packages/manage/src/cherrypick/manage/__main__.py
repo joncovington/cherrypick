@@ -31,6 +31,7 @@ from cherrypick.core.jsonio import write_json_atomic
 from cherrypick.manage import entrydelta as _entrydelta
 from cherrypick.manage import evaluate as _evaluate
 from cherrypick.manage import paths as _paths
+from cherrypick.manage import pnlsource as _pnlsource
 from cherrypick.manage import remark as _remark
 from cherrypick.manage import rules as _rules
 from cherrypick.manage import stream_request as _stream_request
@@ -162,6 +163,9 @@ def cmd_evaluate(args) -> dict:
     # The trade IDs as they stand, carried so a re-run of this snapshot assigns the same ones.
     if "trade_ids" not in snapshot:
         snapshot["trade_ids"], _ = _tradeids.load(_paths.trade_ids_path())
+    # Each account's net liq and marks when the week and the months began, for the P&L by source.
+    if "pnl_anchors" not in snapshot and snapshot.get("session"):
+        snapshot["pnl_anchors"] = _pnlsource.anchors(snapshot["session"], _paths.data_dir())
     return _run(snapshot, args.rules)
 
 

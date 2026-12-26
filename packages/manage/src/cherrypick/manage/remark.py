@@ -11,7 +11,8 @@ quotes into an **overlay** (`manage-marks`), and this moves the day's stored sna
   mark, its age and source as they were;
 - each underlying's (and the benchmark's) `last` moves to its quoted mid, since every rule reads spot
   from there;
-- the underlyings' and accounts' totals are summed again.
+- the underlyings' and accounts' totals are summed again, and `marks_moved` says how far each account's
+  marks have gone since its balances were read.
 
 Nothing else moves: positions, history, chains, greeks, orders and balances stay the snapshot's until
 the next full one. The result carries `remark` saying when, against which snapshot and how much moved.
@@ -90,11 +91,13 @@ def apply(snapshot: dict, overlay: dict) -> dict:
     moved = kept = 0
     for account in (out.get("positions") or {}).get("accounts") or []:
         legs = [leg for u in account.get("underlyings") or [] for leg in u.get("legs") or []]
+        drift = 0.0
         for leg in legs:
             quote = quotes.get(streamer_symbol(leg.get("symbol") or ""))
             if quote is None:
                 kept += 1
                 continue
+            was = leg.get("value")
             legmarks.apply_mark(
                 leg,
                 quote,
@@ -104,6 +107,9 @@ def apply(snapshot: dict, overlay: dict) -> dict:
                 prev_close=leg.get("prev_close"),
             )
             moved += 1
+            if was is not None and leg.get("value") is not None:
+                drift += leg["value"] - was
+        account["marks_moved"] = round(drift, 2)
         account["underlyings"] = legmarks.group_by_underlying(legs)
         account.update(legmarks.totals(legs))
     spots = 0
