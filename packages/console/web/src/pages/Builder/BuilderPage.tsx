@@ -35,6 +35,7 @@ import { CardHelpButton } from "../../components/CardHelp";
 import { SECTION_HELP } from "./BuilderHelp";
 import { ReadinessFor } from "../Automations/Readiness";
 import { retiredNames } from "../Backtest/libraryView";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * The Builder (Automations' Builder tab, 2026-11-20): one automation at a time on one page. A summary
@@ -599,7 +600,7 @@ export function Workspace({
       )}
 
       {spec === null ? (
-        <div className="muted">Reading {source}…</div>
+        <CardWait shape="lines" rows={6} />
       ) : json !== null ? (
         <textarea
           className="builder-editor-text"
@@ -643,7 +644,7 @@ export function BuilderPage() {
   const [params] = useSearchParams();
   const asked = params.get("automation");
   const [mode, setMode] = useState<Mode | null>(asked ? { kind: "saved", name: asked } : null);
-  if (q.isLoading || s.isLoading) return <div className="muted">Loading the automations…</div>;
+  if (q.isLoading || s.isLoading) return <CardWait shape="page" />;
   if (q.error) return <div className="error">Could not read the automations: {String(q.error)}</div>;
   const data = q.data;
   if (!data) return null;

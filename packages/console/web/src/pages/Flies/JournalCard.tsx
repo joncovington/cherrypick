@@ -21,6 +21,7 @@ import {
 } from "../../components/FilterSort";
 import { FliesLayout } from "./FliesFilter";
 import { Section } from "../../components/Section";
+import { CardWait } from "../../components/CardWait";
 
 export interface JournalRow {
   arm: string;
@@ -261,7 +262,7 @@ export function JournalBody({ rows, date, loading }: { rows: JournalRow[]; date:
           }
         >
           {loading ? (
-            <span className="skeleton skeleton-text" style={{ width: "50%" }} />
+            <CardWait shape="table" />
           ) : rows.length === 0 ? (
             <p className="muted">no decisions recorded for this day</p>
           ) : (

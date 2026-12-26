@@ -4,6 +4,7 @@ import type { PmccBridged, PmccOpenPosition, PmccTracker } from "@console/shared
 import { usePmcc, usePmccTracker, getJson } from "../../lib/api";
 import { fmtCash, fmtMoney } from "../../lib/format";
 import { CardLightbox, LightboxFrame, useOpenParam, type LightboxTab } from "../Backtest/CardLightbox";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * PMCC by arm (2026-11-04, the user's pick "B" off the mock-up canvas): a column per arm, the symbols
@@ -251,7 +252,7 @@ const DOT: Record<string, string> = { open: "open", sell: "open", roll: "roll", 
 
 function PositionTab({ positionId, colour }: { positionId: string; colour: string }) {
   const { data, isLoading } = usePmccTracker(positionId);
-  if (isLoading) return <p className="muted">Reading the tracker…</p>;
+  if (isLoading) return <CardWait shape="chart" />;
   if (data === undefined || !data.ok || data.data === null)
     return <p className="muted">{data?.error ?? "The tracker has no answer for this position."}</p>;
   const t = data.data;
@@ -471,7 +472,7 @@ export function PmccArmBoard({ symbol }: { symbol: string | null }) {
   const { data, isLoading, isError } = usePmcc(null);
   const lightbox = useOpenParam("pos");
   if (isError) return <p className="pnl-neg">The PMCC ledger could not be read.</p>;
-  if (isLoading || data === undefined) return <p className="muted">Reading the PMCC ledger…</p>;
+  if (isLoading || data === undefined) return <CardWait shape="page" />;
   const open = data.openPositions.filter((p) => symbol === null || p.symbol === symbol);
   if (open.length === 0) return <p className="muted">No open PMCC position{symbol !== null ? ` on ${symbol}` : ""}.</p>;
   const cols = armColumns(open);

@@ -33,6 +33,7 @@ import { StandingLine } from "../../components/armpage/ModuleArmPage";
 import { UnderwaterCard } from "../../components/performance/UnderwaterCard";
 import { AnalysisSlide } from "../../components/analysis/AnalysisSlide";
 import { ArmStrip, heldGroup } from "../../components/performance/ArmStrip";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * One automation's page (`/automations/automation/<name>`): everything about one automation in one
@@ -129,7 +130,7 @@ export function RuleCard({ name, help }: { name: string; help: CardHelpContent }
       }
     >
       {words === null ? (
-        <p className="muted">Reading the rule…</p>
+        <CardWait shape="lines" />
       ) : (
         <div className="grp-rule">
           {(["structure", "entry", "gates", "exit", "size"] as const).map((k) => (
@@ -212,7 +213,7 @@ export function AutomationRecordPage({ name }: { name: string }) {
   // An automation that holds positions and closed nothing has no group, only its holdings (`held`).
   const heldMarked = reading === undefined ? perfRead?.held?.[name] : undefined;
   const stripGroup = reading?.strip !== undefined ? reading : heldMarked !== undefined ? heldGroup(name, heldMarked) : undefined;
-  if (view.isLoading) return <div className="muted">Reading the automation…</div>;
+  if (view.isLoading) return <CardWait shape="page" />;
   if (view.error || !view.data)
     return <div className="error">Could not read the automations{view.error ? `: ${String(view.error)}` : "."}</div>;
   const found = findAutomation(view.data, name);

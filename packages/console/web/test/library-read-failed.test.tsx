@@ -8,7 +8,7 @@ import { LibraryCard, heldReason } from "../src/pages/Backtest/LibraryTab";
 
 /**
  * Backtest › library when its read fails (#2207): the reason reaches the page, the card says so with
- * a chip, and the last good read stays on screen. Before, the page sat on "Reading the library…" or
+ * a chip, and the last good read stays on screen. Before, the page sat on its loading placeholder or
  * swapped a drawn board for a line that named a URL and a status.
  */
 
@@ -64,7 +64,7 @@ describe("the reason the card holds", () => {
 describe("the library card", () => {
   it("reads as loading on a first load, with no chip", () => {
     const out = card(undefined, null);
-    expect(out).toContain("Reading the library…");
+    expect(out).toContain('class="wait"');
     expect(out).not.toContain("library read failed");
   });
 
@@ -79,7 +79,7 @@ describe("the library card", () => {
     expect(out).toContain("library read failed");
     expect(out).toContain(REASON);
     expect(out).toContain("card-warns");
-    expect(out).not.toContain("Reading the library…");
+    expect(out).not.toContain('class="wait"');
     expect(out).not.toContain("pnl-neg");
   });
 

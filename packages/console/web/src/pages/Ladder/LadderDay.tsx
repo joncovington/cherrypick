@@ -36,6 +36,7 @@ import {
   type DayTile,
   type LiveRow,
 } from "./ladderDayWords";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * The ladder's today tab, told as what happened (`cli day`, the module's `day.py`): the session in a
@@ -181,7 +182,7 @@ export function DayCalendar({
         </button>
       </div>
       {perf.data === undefined ? (
-        <p className="muted ld-small">Reading the sessions…</p>
+        <CardWait shape="lines" rows={2} />
       ) : group?.calendar === undefined ? (
         <p className="muted ld-small">No calendar for this arm: step with the arrows.</p>
       ) : (
@@ -581,7 +582,7 @@ export function LadderPaperDay({
   /** The live loop's section, where the module has one. */
   live?: ReactNode;
 }) {
-  if (res === undefined) return <p className="muted">Reading the session…</p>;
+  if (res === undefined) return <CardWait shape="page" />;
   if (!res.ok || res.data === null)
     return (
       <p>
@@ -785,7 +786,7 @@ export function LadderLiveDayView({
   if (res === undefined) {
     return (
       <>
-        <p className="muted">Reading the live session…</p>
+        <CardWait shape="page" />
         {detail}
       </>
     );

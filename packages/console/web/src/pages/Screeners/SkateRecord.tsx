@@ -7,6 +7,7 @@ import { ScreenerCard } from "./ScreenerParts";
 import { Section } from "../../components/Section";
 import { GuideLink } from "../../components/GuideLink";
 import { fmtFrac } from "../../lib/format";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * The skate screen's forward record on the Skate tab. `technicals.skate_record`
@@ -215,7 +216,7 @@ export function SkateRecordView({
           </p>
         )}
         {isError && <p className="muted">Could not read the forward record.</p>}
-        {isLoading && <p className="muted">Reading the forward record…</p>}
+        {isLoading && <CardWait shape="table" rows={8} />}
         {data?.status === "none" && (
           <p className="muted">
             No forward record written yet: the technicals-skate job writes it each morning, from the rows this tab showed. Until it exists

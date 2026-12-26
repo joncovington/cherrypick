@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { ManageBand, ManageBandsHistoryPayload, ManageBandsSession } from "@console/shared";
 import { Card } from "../../components/DataTable";
 import { getJson } from "../../lib/api";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * The bands over time: each stored evaluation's delta, theta and buying-power reading against the
@@ -144,7 +145,7 @@ export function BandsHistoryView({ sessions }: { sessions: ManageBandsSession[] 
 export function BandsOverTime({ account, only = null }: { account: string | null; only?: string | null }) {
   const q = useManageBands();
   const found = q.data?.accounts.find((a) => a.account === account) ?? null;
-  if (q.isLoading) return <p className="muted">Loading the bands…</p>;
+  if (q.isLoading) return <CardWait shape="table" />;
   if (q.error) return <p className="muted">bands over time: {(q.error as Error).message}</p>;
   return <BandsHistoryBody sessions={found?.sessions ?? []} only={only} />;
 }

@@ -36,6 +36,7 @@ import {
   referenceWords,
   ShapeCards,
 } from "../../components/performance/PerformanceSlide";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * A MEIC arm's record, as its page leads with it: where the record is read from, the arm against
@@ -272,11 +273,7 @@ export function MeicArmRecord({ name, mode }: { name: string; mode: TradingMode 
         <div id="meic-arm-record" className="pf-layout">
           <Section concept="stand" tag="the record" question={question}>
             <Card title="performance" isError={data !== undefined}>
-              {data === undefined ? (
-                <span className="skeleton skeleton-text" style={{ width: "50%" }} />
-              ) : (
-                <p className="muted">{data.error ?? "calibration reading unavailable"}</p>
-              )}
+              {data === undefined ? <CardWait shape="tiles" /> : <p className="muted">{data.error ?? "calibration reading unavailable"}</p>}
             </Card>
           </Section>
         </div>

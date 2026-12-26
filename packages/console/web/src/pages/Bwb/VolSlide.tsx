@@ -8,6 +8,7 @@ import { fmtMoney, fmtNum } from "../../lib/format";
 import { useOpenParam } from "../Backtest/CardLightbox";
 import { BoxOpen, FliesBoxHost, type FliesBox } from "../Flies/FliesBoxes";
 import { getJson } from "../../lib/api";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * bwb's entry vol evidence, every number the module's (`/api/bwb/vol`, bridged):
@@ -216,7 +217,7 @@ export function BwbVolSlide() {
       <div className="pf-layout">
         <Section concept="edge" tag="entry vol" question="What did the vol look like at entry?">
           <Card title="entry vol">
-            <span className="skeleton skeleton-text" style={{ width: "50%" }} />
+            <CardWait shape="chart" />
           </Card>
         </Section>
       </div>

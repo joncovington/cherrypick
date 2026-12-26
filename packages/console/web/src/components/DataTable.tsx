@@ -17,9 +17,14 @@ export function SkeletonRows({ n, cols }: { n: number; cols: number }) {
     <>
       {Array.from({ length: n }, (_, i) => (
         <tr key={i}>
-          <td colSpan={cols}>
-            <span className="skeleton skeleton-text" style={{ width: `${50 + ((i * 19) % 40)}%` }} />
-          </td>
+          {Array.from({ length: cols }, (_c, c) => (
+            <td key={c}>
+              <span
+                className="skeleton skeleton-cell"
+                style={{ width: `${String(c === 0 ? 70 - ((i * 19) % 30) : 45 + ((i * 17 + c * 11) % 30))}%` }}
+              />
+            </td>
+          ))}
         </tr>
       ))}
     </>

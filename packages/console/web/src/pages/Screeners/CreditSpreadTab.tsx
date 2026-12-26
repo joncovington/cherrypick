@@ -24,6 +24,7 @@ import { WarnChip } from "../../components/WarnChip";
 import { GuideLink } from "../../components/GuideLink";
 import { chartHref } from "../Chart/chartRoute";
 import { fmtFrac, fmtGrouped } from "../../lib/format";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * Our own credit-spread list (2026-10-24): the chart setups' fresh entries as spreads on the 30-45 day
@@ -614,7 +615,7 @@ export function CreditSpreadTab() {
             </p>
           )}
           {isError && <p className="muted">Could not read the list.</p>}
-          {isLoading && <p className="muted">Reading the list…</p>}
+          {isLoading && <CardWait shape="table" rows={8} />}
           {data && data.day === null && (
             <p className="muted">
               No list built yet: the afternoon chains are read at 14:45 ET on a trading day and the list is built from them at 15:10.

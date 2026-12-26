@@ -1,15 +1,16 @@
 import { useOverview, useStatus } from "../../lib/api";
 import { setViewMode, useViewMode } from "../../lib/viewMode";
 import { HeaderProblems } from "./HeaderProblems";
+import { Key, SearchGlyph } from "./Key";
 
 /**
  * The top bar, on every page: what is wrong with the suite on the left (`HeaderProblems`, empty when
  * nothing is), then the session in words (the watchdog's own verdict, read off the overview payload),
- * the simple/detail view switch and the clock. The market is in the bottom `StatusBar`.
+ * the search button, the simple/detail view switch and the clock. The market is in the bottom `StatusBar`.
  *
  * It carries no brand: the brand block is the rail's head, which spans the full window height.
  */
-export function StatusHeader() {
+export function StatusHeader({ onSearch }: { onSearch: () => void }) {
   const { data } = useStatus();
   const wd = useOverview().data?.watchdog;
   const view = useViewMode();
@@ -31,6 +32,18 @@ export function StatusHeader() {
             <span className="status-short">{wd.isTradingDay ? (wd.inSession ? "open" : "closed") : "no session"}</span>
           </span>
         )}
+        <button
+          type="button"
+          className="search-btn"
+          aria-label="Search the console"
+          aria-keyshortcuts="Control+K"
+          title="search (Ctrl+K)"
+          onClick={onSearch}
+        >
+          <SearchGlyph />
+          <span className="search-word">Search</span>
+          <Key>Ctrl K</Key>
+        </button>
         <div className="mode-toggle view-toggle" role="group" aria-label="view">
           <button
             type="button"

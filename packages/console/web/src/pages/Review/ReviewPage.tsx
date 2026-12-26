@@ -13,6 +13,7 @@ import { WarnChip } from "../../components/WarnChip";
 import { useFilterPanel } from "../useFilterPanel";
 import { attention, collapsedArms, moduleAnchor, shownArms, splitModules, type Flag } from "./summary";
 import { fmtFrac, fmtGrouped } from "../../lib/format";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * The suite review. Renders the fact set and computes nothing.
@@ -374,7 +375,7 @@ export function ReviewPage({ tabs }: { tabs?: ReactNode } = {}) {
       {pickSession ? sessionFilter.body : null}
 
       {isError && <p className="muted">Could not read the review store.</p>}
-      {isLoading && !current && <p className="muted">Reading the review store…</p>}
+      {isLoading && !current && <CardWait shape="page" />}
       {!isLoading && !isError && !current && <p className="muted">No fact set has been written yet. The review runs after the close.</p>}
 
       {current && (

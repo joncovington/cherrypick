@@ -8,6 +8,7 @@ import { useUrlDateRange } from "../../components/table/DateRange";
 import type { ColumnDef } from "../../components/table/columns";
 import { HelpSection, type CardHelpContent } from "../../components/CardHelp";
 import { Section } from "../../components/Section";
+import { CardWait } from "../../components/CardWait";
 
 const WEEKS_HELP: CardHelpContent = {
   title: "Weeks",
@@ -52,7 +53,7 @@ const EM_HELP: CardHelpContent = {
 function WeekDetail({ week }: { week: string }) {
   const { data, isLoading } = useCalendarsWeek(week);
   const rows = data?.rows ?? [];
-  if (isLoading) return <p className="muted">loading…</p>;
+  if (isLoading) return <CardWait shape="table" rows={3} />;
   if (rows.length === 0) return <p className="muted">no positions on file for this week</p>;
   return (
     <div className="cal-detail">

@@ -20,6 +20,7 @@ import { RunCards } from "./RunCards";
 import { studyHref } from "./studyIndex";
 import { GuideLink } from "../../components/GuideLink";
 import { getJson } from "../../lib/api";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * The Backtest page (2026-10-17): `packages/backtest`'s replays over licensed vendor history, read
@@ -65,7 +66,7 @@ function useOverview() {
 export function WithOverview({ children }: { children: (d: BacktestOverview, updatedAt: number) => ReactNode }) {
   const { data, isLoading, isError, error, dataUpdatedAt } = useOverview();
   let body: ReactNode;
-  if (isLoading) body = <span className="skeleton skeleton-text" style={{ width: "40%" }} />;
+  if (isLoading) body = <CardWait shape="page" />;
   else if (isError) body = <p className="muted">{(error as Error).message}</p>;
   else if (data === undefined || !data.ok || data.data === null)
     body = <p className="muted">{data?.error ?? "backtest read unavailable"}</p>;

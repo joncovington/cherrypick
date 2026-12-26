@@ -48,6 +48,7 @@ import {
   type LimitWords,
   useGroupWords,
 } from "./groupLimits";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * Automations › Groups, a drill-down: every group (`?` none), one group (`?group=`), one automation
@@ -802,7 +803,7 @@ function FromBacktest({ name, spec, onChange }: { name: string; spec: GroupSpec;
   const q = useGroupBudget(name);
   const d = q.data;
   const head = <b>From the backtest:</b>;
-  if (q.isLoading) return <p className="muted grp-hint">Reading the members' backtests…</p>;
+  if (q.isLoading) return <CardWait shape="lines" rows={2} />;
   if (q.error || !d)
     return (
       <p className="muted grp-hint">
@@ -1883,7 +1884,7 @@ export function AutomationsGroupsPage() {
   const q = useGroupsEdit();
   const qc = useQueryClient();
   if (name !== undefined) return <AutomationRecordPage name={name} />;
-  if (q.isLoading) return <div className="muted">Reading the groups…</div>;
+  if (q.isLoading) return <CardWait shape="page" />;
   if (q.error || !q.data) return <div className="error">Could not read the groups{q.error ? `: ${String(q.error)}` : "."}</div>;
   return (
     <GroupsFlow

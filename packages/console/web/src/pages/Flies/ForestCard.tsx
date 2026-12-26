@@ -17,6 +17,7 @@ import { ChoiceGroup, FliesLayout, TabLink } from "./FliesFilter";
 import { Section } from "../../components/Section";
 import { CHART_GRID, CHART_GRID_STRONG } from "../../components/Charts";
 import { extendFlat, visibleYRange } from "../../components/chart/payoffWindow";
+import { CardWait } from "../../components/CardWait";
 
 interface StructureCurve {
   kind: string;
@@ -567,7 +568,7 @@ export function ForestCard({
         controls={data?.tradeDate != null ? <span className="card-asof">{data.tradeDate}</span> : null}
       >
         {isLoading ? (
-          <span className="skeleton skeleton-text" style={{ width: "50%" }} />
+          <CardWait shape="chart" />
         ) : shown.length === 0 ? (
           <p className="muted">no positions on this day</p>
         ) : (
@@ -615,7 +616,7 @@ export function ForestCard({
             onReset={reset}
           />
           {isLoading ? (
-            <span className="skeleton skeleton-text" style={{ width: "50%" }} />
+            <CardWait shape="chart" />
           ) : shown.length === 0 ? (
             <p className="muted">no positions on this day</p>
           ) : (

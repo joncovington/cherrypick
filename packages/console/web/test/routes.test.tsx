@@ -150,8 +150,8 @@ describe("the module frame", () => {
     // passes it without a notch, which a top-bar cell could never promise). Not a dropdown.
     expect(html).not.toContain("header-menu");
     expect(html).toContain('class="brand-block"');
-    // No command palette: the rail is the one nav.
-    expect(html).not.toContain("cmdk");
+    // The search box is closed until asked for: the rail is the one nav on the page.
+    expect(html).not.toContain("pal-box");
   });
 
   it("the brand head is the rail's row-1 twin, and the toggle is the nav's last child", () => {

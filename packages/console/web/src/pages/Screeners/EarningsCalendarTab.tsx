@@ -26,6 +26,7 @@ import { GuideLink } from "../../components/GuideLink";
 import { chartHref } from "../Chart/chartRoute";
 import { fmtGrouped } from "../../lib/format";
 import { etToday } from "../../lib/etTime";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * The earnings calendar (2026-10-17; docs/history/earnings-screener-plan.md (tag archive/docs-2026-11)): every announcement in the
@@ -467,7 +468,7 @@ export function EarningsCalendarTab() {
           )}
 
           {isError && <p className="muted">Could not read the earnings calendar.</p>}
-          {isLoading && <p className="muted">Reading the calendar…</p>}
+          {isLoading && <CardWait shape="table" rows={8} />}
           {data && data.day === null && (
             <p className="muted">No calendar written yet: the earnings-calendar job runs at 19:10 ET on trading days.</p>
           )}

@@ -8,6 +8,7 @@ import { useAutomationReading } from "../../lib/api";
 import { fmtMoney, fmtFrac } from "../../lib/format";
 import { runLabel } from "../Builder/BuilderRunCard";
 import { modelledFlagText, withModelledHelp } from "../../components/ModelledMark";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * "Is it working?" on one automation's page: its paper record set against its pinned Builder run. Every
@@ -224,7 +225,12 @@ export function WorkingBody({ name, data }: { name: string; data: AutomationRead
     );
   }
   const r = data.reading;
-  if (r === null) return <Empty title="is it working?">{<p className="muted">Reading the reference…</p>}</Empty>;
+  if (r === null)
+    return (
+      <Empty title="is it working?">
+        <CardWait shape="tiles" />
+      </Empty>
+    );
   const ref = r.reference;
   if (r.state === "no_reference") {
     return (
@@ -390,7 +396,7 @@ export function WorkingSection({ name }: { name: string }) {
           </Empty>
         ) : (
           <Empty title="is it working?">
-            <p className="muted">Reading the reference…</p>
+            <CardWait shape="tiles" />
           </Empty>
         )
       ) : (

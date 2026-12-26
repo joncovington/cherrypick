@@ -8,6 +8,7 @@ import { Section } from "../../components/Section";
 import { useOpenParam } from "../Backtest/CardLightbox";
 import { BoxOpen, FliesBoxHost, type FliesBox } from "../Flies/FliesBoxes";
 import { getJson } from "../../lib/api";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * System › data, the two reads of `cherrypick.core` (`services/dataEvidenceBridge.ts`):
@@ -126,7 +127,7 @@ function CoverageCard() {
   return (
     <Card title="quote history — gex recorder" isError={data !== undefined && !data.ok} updatedAt={dataUpdatedAt} help={coverageHelp(d)}>
       {isLoading ? (
-        <span className="skeleton skeleton-text" style={{ width: "40%" }} />
+        <CardWait shape="table" />
       ) : data === undefined || !data.ok || d === null ? (
         <p className="muted">{data?.error ?? "quote-history coverage unavailable"}</p>
       ) : (
@@ -188,7 +189,7 @@ function ImpliedVarCard() {
   return (
     <Card title="implied variance check — core.impliedvar" updatedAt={dataUpdatedAt} help={IMPLIEDVAR_HELP}>
       {isLoading || data === undefined ? (
-        <span className="skeleton skeleton-text" style={{ width: "40%" }} />
+        <CardWait shape="table" />
       ) : (
         <>
           <div className="table-scroll">

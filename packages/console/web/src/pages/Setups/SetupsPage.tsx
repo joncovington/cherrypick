@@ -6,6 +6,7 @@ import { chartHref } from "../Chart/chartRoute";
 import { fmtGrouped } from "../../lib/format";
 import { CardHelpButton, HelpSection, type CardHelpContent } from "../../components/CardHelp";
 import { WarnChip } from "../../components/WarnChip";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * The setups watchlist: every entry and exit the technicals chart setups made lately, long and
@@ -675,7 +676,7 @@ export function SetupsPage() {
       </div>
 
       {isError && <p className="muted">Could not read the setups watchlist.</p>}
-      {isLoading && <p className="muted">Reading the watchlist…</p>}
+      {isLoading && <CardWait shape="table" rows={8} />}
       {data && data.rows.length === 0 && (
         <p className="muted">No watchlist yet; the technicals report job writes it with the chart files.</p>
       )}

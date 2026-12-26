@@ -5,6 +5,7 @@ import { Section } from "../../components/Section";
 import { useEarningsCloses } from "../../lib/api";
 import { fmtMoney, plural } from "../../lib/format";
 import { etClock } from "../../lib/etTime";
+import { CardWait } from "../../components/CardWait";
 
 /** The rows drawn, and asked for; a longer window points to the history for the rest. */
 const SHOWN = 25;
@@ -45,7 +46,7 @@ export function EarningsDayCloses({ mode, window, label }: { mode: TradingMode; 
         }
       >
         {q.isLoading ? (
-          <p className="muted">reading…</p>
+          <CardWait shape="table" />
         ) : rows.length === 0 ? (
           <p className="muted">nothing a strategy arm closed in this window</p>
         ) : (

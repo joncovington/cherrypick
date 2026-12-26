@@ -152,7 +152,7 @@ function MeicSessionsCalendar({
     [nets, groups],
   );
   // Held until the marks land, so a holiday never reads unknown and then turns closed.
-  if (isLoading || netsLoading) return <CardWait height="24rem" width="40%" />;
+  if (isLoading || netsLoading) return <CardWait shape="chart" height="24rem" />;
   return (
     <>
       <SessionCalendar days={days} until={picked === undefined ? null : calendarUntil(picked)} onPick={onPick} />
@@ -203,7 +203,7 @@ export function MeicDeepCards({
       {mode === "live" && (
         <Section concept="stand" tag="account" question="What is the account worth?">
           <Card title="Account value (NLV) over time" className="lv-12" help={NLV_HELP} flag="account-level · unscoped">
-            {loading ? <span className="skeleton skeleton-text" style={{ width: "40%" }} /> : <NlvChart points={data?.nlv ?? []} />}
+            {loading ? <CardWait shape="chart" /> : <NlvChart points={data?.nlv ?? []} />}
           </Card>
         </Section>
       )}

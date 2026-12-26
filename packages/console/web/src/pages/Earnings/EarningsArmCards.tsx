@@ -7,6 +7,7 @@ import { Section } from "../../components/Section";
 import { beforeUnscored } from "../../components/performance/unscored";
 import { useModulePerformance } from "../../lib/api";
 import { fmtCash, fmtMoney, plural } from "../../lib/format";
+import { CardWait } from "../../components/CardWait";
 
 const num = (g: ModulePerformanceGroup, k: string) => (typeof g.reading[k] === "number" ? (g.reading[k] as number) : null);
 const tone = (v: number | null) => (v === null || v === 0 ? "" : v > 0 ? "pnl-pos" : "pnl-neg");
@@ -139,7 +140,7 @@ export function EarningsArmCards() {
       <Section concept="stand" tag="the arms" question="How has each strategy arm done?">
         <Card title="the arms" isError={data !== undefined && !data.ok}>
           {data === undefined || data.ok ? (
-            <span className="skeleton skeleton-text" style={{ width: "50%" }} />
+            <CardWait shape="tiles" />
           ) : (
             <p className="muted">{data.error ?? "the performance reading is unavailable"}</p>
           )}

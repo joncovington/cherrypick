@@ -338,7 +338,7 @@ describe("the budget's help and its backtest suggestion", () => {
       ...VIEW,
       groups: [{ ...VIEW.groups[0]!, budget: { today: {}, pending: null, dated: false, history: [] } }],
     };
-    expect(html(<GroupsFlow view={view} />, "/automations/groups?group=default")).toContain("Reading the members&#x27; backtests…");
+    expect(html(<GroupsFlow view={view} />, "/automations/groups?group=default")).toContain('class="wait"');
   });
 });
 

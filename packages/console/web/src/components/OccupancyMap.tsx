@@ -18,6 +18,7 @@ import {
   type SortOption,
 } from "./FilterSort";
 import { getJson } from "../lib/api";
+import { CardWait } from "./CardWait";
 
 /**
  * The strike-occupancy map: which contracts each arm holds, and on which side.
@@ -265,7 +266,7 @@ export function OccupancyMap({
       controls={all.length > 0 ? <FilterSortButton changed={changed} open={panel} onOpen={() => setPanel(!panel)} anchor={anchor} /> : null}
     >
       {isPending ? (
-        <span className="skeleton skeleton-text" style={{ width: "50%" }} />
+        <CardWait shape="chart" />
       ) : all.length === 0 ? (
         <p className="muted">no open legs on this day</p>
       ) : (

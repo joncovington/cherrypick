@@ -3,6 +3,7 @@ import type { BacktestTrade, BacktestTradeLog } from "@console/shared";
 import { signTone, useBridged } from "../../lib/bridged";
 import { fmtCash, fmtCount } from "../../lib/format";
 import { TradePath } from "./TradePath";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * One arm's trade log (`read trades`, `cards.trade_log`, 2026-10-31): every trade the run kept, with
@@ -120,7 +121,7 @@ function LoadedLog({ runId, arm, pathable }: { runId: string; arm: string; patha
   const url = `/api/backtest/runs/${runId}/trades?arm=${encodeURIComponent(arm)}`;
   // A finished run's trades do not change: read once, no polling.
   const { data, isLoading, isError, error } = useBridged<BacktestTradeLog>(["backtest", "trades", runId, arm], url, 0);
-  if (isLoading) return <p className="muted">Reading the trades…</p>;
+  if (isLoading) return <CardWait shape="table" />;
   if (isError) return <p className="pnl-neg">Trade log unavailable: {String(error)}</p>;
   if (!data?.ok || data.data === null) return <p className="pnl-neg">Trade log unavailable: {data?.error ?? "no answer"}</p>;
   if (data.data.trades.length === 0) return <p className="muted">This arm kept no trades.</p>;

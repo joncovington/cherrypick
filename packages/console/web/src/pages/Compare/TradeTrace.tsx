@@ -1,5 +1,6 @@
 import type { PnlTrace, PnlTraceRun, TradingMode } from "@console/shared";
 import { usePnlTrace } from "../../lib/api";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * One position's trace (core.trace), under its excursion in the calendar drill: how it got in, and
@@ -149,7 +150,7 @@ export function TraceView({ t }: { t: PnlTrace }) {
 
 export function TradeTrace({ module, position, mode }: { module: string; position: string; mode: TradingMode }) {
   const { data, isLoading, isError } = usePnlTrace(module, position, mode);
-  if (isLoading) return <span className="skeleton skeleton-text" style={{ width: "40%" }} />;
+  if (isLoading) return <CardWait shape="chart" />;
   if (isError || data === undefined) return <Missing what="trace" reason="could not be read" />;
   return <TraceView t={data} />;
 }

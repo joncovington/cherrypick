@@ -10,6 +10,7 @@ import { fmtMoney } from "../../lib/format";
 import { useMeasure } from "../../lib/useMeasure";
 import { getJson } from "../../lib/api";
 import { EarningsArmCards } from "./EarningsArmCards";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * earnings' strategy verdict: one question per arm -- is there an edge after costs, and how sure are
@@ -204,7 +205,7 @@ function EdgeChart({ arms, hrefFor }: { arms: VerdictArm[]; hrefFor: (arm: strin
 }
 
 export function NotReady({ q }: { q: ReturnType<typeof useVerdict> }) {
-  if (q.isLoading) return <p className="muted">reading the verdict…</p>;
+  if (q.isLoading) return <CardWait shape="page" />;
   if (q.isError) return <p className="muted">the verdict could not be read</p>;
   return <p className="muted">{q.data?.error ?? "no verdict"}</p>;
 }

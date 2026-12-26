@@ -21,6 +21,7 @@ import { Section } from "../../components/Section";
 import { Dial, ValuationDetail, flagText, needsGrowth, stateLabel, stretch, stretchText, type DetailSection } from "./ValuationDetail";
 import { GuideLink } from "../../components/GuideLink";
 import { chartHref } from "../Chart/chartRoute";
+import { CardWait } from "../../components/CardWait";
 
 export { ValuationDetail, stretch } from "./ValuationDetail";
 
@@ -415,7 +416,7 @@ export function ValuationTab() {
             </p>
           )}
           {isError && <p className="muted">Could not read the fair-value file.</p>}
-          {isLoading && <p className="muted">Reading the fair-value file…</p>}
+          {isLoading && <CardWait shape="table" rows={8} />}
           {data && data.day === null && (
             <p className="muted">
               No fair-value file built yet: it is built at 06:28 ET from the history store, after the statements landing

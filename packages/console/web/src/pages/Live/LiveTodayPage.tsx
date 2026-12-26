@@ -29,6 +29,7 @@ import { Meter, StateLine } from "./liveParts";
 import { dayTone } from "./manageParts";
 import { GuideLink } from "../../components/GuideLink";
 import { DryRunChip, DryRunTip } from "./DryRunChip";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * The Live page's `today` tab (2026-10-15): every live loop's day on one page -- what is armed,
@@ -996,6 +997,6 @@ export function LiveTodayPage() {
   const manage = useManage(undefined);
   const arming = useLiveArming();
   if (isError) return <p className="pnl-neg">The live loops could not be read.</p>;
-  if (isLoading || data === undefined) return <p className="muted">loading the live loops…</p>;
+  if (isLoading || data === undefined) return <CardWait shape="page" />;
   return <LiveTodayView data={data} manage={manage.data} arming={arming.data} />;
 }

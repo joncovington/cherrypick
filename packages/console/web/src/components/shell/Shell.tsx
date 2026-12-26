@@ -6,11 +6,17 @@ import { ToastStack } from "./ToastStack";
 import { ModuleNav } from "./ModuleNav";
 import { useRailExpanded } from "./railState";
 import { isModuleId, type ModuleId } from "../../lightbox/moduleOrder";
-import { useEffect } from "react";
+import { Suspense, lazy, useCallback, useEffect, useState } from "react";
 import { useBoolPref, usePrefsSync, usePrefsVersion, getPref, prefWritesSettled } from "../../lib/prefs";
 import { useTradeNotifications } from "../../lib/useTradeNotifications";
 import { useArmingNotices } from "../../lib/liveArming";
 import { useKeyboardNav } from "../../lib/useKeyboardNav";
+import type { ShellBox } from "../../lib/keyboardNav";
+import { noteRecent } from "../../lib/palette";
+import { ShortcutList } from "./ShortcutList";
+
+// Its own chunk: it reads the studies board and the scorecard, which no other page load should wait on.
+const Palette = lazy(() => import("./Palette").then((m) => ({ default: m.Palette })));
 
 /** A page that lives under a tab without being one marks that tab on the rail: one automation's page
  *  (`/automations/automation/<name>`) is reached from, and framed as, Automations' groups tab. */
@@ -65,7 +71,10 @@ export function Shell() {
   // And the arm switches' notice: an arm the server finishes is announced on whichever page this is.
   useArmingNotices();
   // Likewise: the chords (`g o`, `1`–`9`, `j`/`k`) work from every page.
-  useKeyboardNav();
+  const [box, setBox] = useState<ShellBox | null>(null);
+  const closeBox = useCallback(() => setBox(null), []);
+  useKeyboardNav(setBox);
+  useEffect(() => noteRecent(location.pathname), [location.pathname]);
   return (
     <div
       className={
@@ -79,7 +88,7 @@ export function Shell() {
           2026-10-01) the first column folds to 64px and the wordmark to the cherry alone. The
           toggle lives at the rail's foot; nothing else opens or closes it. */}
       <ModuleNav module={module} slide={railSlide(seg, location.pathname.split("/")[2] ?? "")} />
-      <StatusHeader />
+      <StatusHeader onSearch={() => setBox("search")} />
       <main className={module !== null ? "shell-content shell-content-flush" : "shell-content"}>
         {/* Keyed by the MODULE, not the full pathname. The key exists to remount on navigation so
             the CSS fade retriggers, but a module's slide lives in the path too (`/flies/forest`),
@@ -95,6 +104,12 @@ export function Shell() {
       </main>
       <StatusBar />
       <ToastStack />
+      {box === "shortcuts" && <ShortcutList onClose={closeBox} />}
+      {box === "search" && (
+        <Suspense fallback={null}>
+          <Palette onClose={closeBox} />
+        </Suspense>
+      )}
     </div>
   );
 }

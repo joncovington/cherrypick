@@ -24,6 +24,7 @@ import { fmtIvr } from "../../lib/format";
 import { CardHelpButton, HelpSection, type CardHelpContent } from "../../components/CardHelp";
 import { WarnChip } from "../../components/WarnChip";
 import { canvasPalette as _pal, hexOf, resolveColor } from "../../components/chart/cssvars";
+import { CardWait } from "../../components/CardWait";
 
 const PAL = _pal();
 
@@ -632,7 +633,7 @@ export function TechnicalsView({ symbol }: { symbol: string }) {
   return (
     <>
       {isError && <p className="muted">Could not read the technicals store.</p>}
-      {isLoading && <p className="muted">Reading the chart…</p>}
+      {isLoading && <CardWait shape="chart" />}
       {!isLoading && !isError && c === null && (
         <p className="muted">No daily chart for {symbol}. The report job charts every stock the technicals store holds.</p>
       )}

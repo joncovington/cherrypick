@@ -2,6 +2,7 @@ import type { PmccWeeklyRow } from "@console/shared";
 import { usePmccWeekly } from "../../lib/api";
 import { Card, PnlCell } from "../../components/DataTable";
 import { TimeLineChart } from "../../components/chart/TimeLineChart";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * The arms, week by week -- the paired readout the held-long experiment is judged on.
@@ -19,7 +20,7 @@ export function WeeklyByArmCard({ symbol, era = null }: { symbol: string | null;
   return (
     <Card title="weekly by arm" collapseKey="pmcc-weekly" updatedAt={dataUpdatedAt} isError={data?.ok === false}>
       {isLoading ? (
-        <p className="muted">loading…</p>
+        <CardWait shape="table" />
       ) : data?.ok === false ? (
         <p className="muted">{data.error}</p>
       ) : rows.length === 0 ? (

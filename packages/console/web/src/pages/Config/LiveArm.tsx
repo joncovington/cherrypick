@@ -6,6 +6,7 @@ import { GuideLink } from "../../components/GuideLink";
 import { WarnChip } from "../../components/WarnChip";
 import { StateLine } from "../Live/liveParts";
 import { ConfigError, useLiveArm, useSetLiveArm } from "./useConfigModel";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * Config > live: which arm each live loop runs.
@@ -216,7 +217,7 @@ export function LiveArmCard({ updatedAt }: { updatedAt?: number }) {
   const q = useLiveArm();
   const d = q.data;
   if (q.isError) return <StateLine tone="bad">The live arms could not be read.</StateLine>;
-  if (d === undefined) return <p className="muted">loading the live loops…</p>;
+  if (d === undefined) return <CardWait shape="lines" />;
   if (d.loops.length === 0) return <p className="muted">No live loop is configured on this machine.</p>;
   return (
     <Card

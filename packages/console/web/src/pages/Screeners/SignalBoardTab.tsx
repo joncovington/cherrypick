@@ -9,6 +9,7 @@ import { ScreenerLayout } from "./ScreenerParts";
 import { Section } from "../../components/Section";
 import { GuideLink } from "../../components/GuideLink";
 import { chartHref } from "../Chart/chartRoute";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * The signal board (2026-10-17): each listed stock's count of methods agreeing on one side, from our
@@ -185,7 +186,7 @@ export function SignalBoardTab() {
       />
 
       {isError && <p className="muted">Could not read the signal board.</p>}
-      {isLoading && <p className="muted">Reading the board…</p>}
+      {isLoading && <CardWait shape="table" rows={8} />}
       {data && data.day === null && <p className="muted">No board written yet: the board job runs at 06:45 ET.</p>}
 
       {data && data.day !== null && (

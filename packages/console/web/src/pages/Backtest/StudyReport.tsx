@@ -18,6 +18,7 @@ import { inline } from "../../lib/miniMarkdown";
 import { useMeasure } from "../../lib/useMeasure";
 import { Insights, ScorecardTable } from "./Scorecard";
 import { CompareStudyLink } from "../Compare/CompareStudyLink";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * A study's Report tab (orchestrator `study-report`): what the figures say, what to do next, the
@@ -602,7 +603,7 @@ export function StudyScorecards({ arms }: { arms: StudyReportArm[] }) {
 export function ReportTab({ row }: { row: StudyRow }) {
   const url = `/api/backtest/studies/${encodeURIComponent(row.study)}/report`;
   const { data, isLoading, error } = useBridged<StudyReport>(["backtest", "study-report", row.study], url, 300_000);
-  if (isLoading) return <p className="muted">Reading the study's result files…</p>;
+  if (isLoading) return <CardWait shape="page" />;
   if (error) return <p className="muted">The report could not be read: {String(error)}</p>;
   if (!data?.ok || data.data === null) return <p className="muted">The report could not be read: {data?.error ?? "no answer"}</p>;
   return (

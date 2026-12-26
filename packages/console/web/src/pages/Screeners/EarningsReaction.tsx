@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { historyStats, type EarningsHistoryReport, type EarningsHistoryStats } from "@console/shared";
 import { useEarningsHistory } from "../../lib/api";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * A calendar name's past reports, drawn under its row on the earnings tab: for each report the full
@@ -290,7 +291,7 @@ export function EarningsReaction({ symbol, reportDate, upcomingPct }: { symbol: 
     const el = scroller.current;
     if (el) el.scrollLeft = el.scrollWidth;
   }, [data, count]);
-  if (isLoading) return <p className="muted">Reading {symbol}'s past reports…</p>;
+  if (isLoading) return <CardWait shape="chart" />;
   if (isError || data === undefined) return <p className="muted">Could not read {symbol}'s past reports.</p>;
   if (!data.present)
     return (

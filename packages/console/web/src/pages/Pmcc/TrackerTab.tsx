@@ -12,6 +12,7 @@ import { dteOf, fmtStrike } from "../../lib/optionFormat";
 import { tokenAlpha } from "../../components/chart/cssvars";
 import { HelpSection, HelpWarn, type CardHelpContent } from "../../components/CardHelp";
 import { Section } from "../../components/Section";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * One PMCC position, week by week -- the spreadsheet a covered-call trader keeps (the layout of a published
@@ -41,7 +42,7 @@ export function TrackerTab({ symbol }: { symbol: string | null }) {
       ) : tracker.isLoading ? (
         <Section concept="stand" tag="position" question="What is this position worth now?">
           <Card title={position}>
-            <p className="muted">loading…</p>
+            <CardWait shape="tiles" />
           </Card>
         </Section>
       ) : tracker.data?.ok !== true || tracker.data.data === null ? (

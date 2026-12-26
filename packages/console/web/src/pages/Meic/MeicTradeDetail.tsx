@@ -14,6 +14,7 @@ import { TradeAttribution } from "../../components/attribution/TradeAttribution"
 import { WarnChip } from "../../components/WarnChip";
 import { TradeTrace } from "../Compare/TradeTrace";
 import { Cash, Cost, REFUSAL_WORDS, ZeroBar, plain } from "./SummarySlide";
+import { CardWait } from "../../components/CardWait";
 
 /** `HH:MM` of an ISO stamp the ledger wrote in New York time. */
 const hm = (t: string | null | undefined): string => (t == null || t.length < 16 ? "—" : t.slice(11, 16));
@@ -45,7 +46,7 @@ function Rows({ rows }: { rows: Array<{ label: ReactNode; value: ReactNode; narr
   );
 }
 
-const Wait = () => <span className="skeleton skeleton-text" style={{ width: "60%" }} />;
+const Wait = () => <CardWait shape="lines" rows={2} />;
 const None = ({ children }: { children: ReactNode }) => <p className="muted ct-none">{children}</p>;
 
 const W = 360;

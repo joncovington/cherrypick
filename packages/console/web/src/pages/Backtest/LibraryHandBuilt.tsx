@@ -52,6 +52,7 @@ import {
   type HandBuilt,
   type PanelRun,
 } from "./libraryView";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * Backtest › library's Hand-built tab (#1774): every saved automation that is not retired, and the one
@@ -612,7 +613,7 @@ function IdeasNewest({ name, id }: { name: string; id: string }) {
   const onTest = (idea: string) => {
     if (window.confirm(HOLDOUT("idea"))) void act(() => ideaHoldout(name, id, idea));
   };
-  if (q.isLoading) return <p className="muted">Reading the search…</p>;
+  if (q.isLoading) return <CardWait shape="table" />;
   if (q.error || !q.data) return <p className="error">Could not read the search.</p>;
   return (
     <>
@@ -646,7 +647,7 @@ function GridNewest({ name, id }: { name: string; id: string }) {
   const onTest = (setting: string) => {
     if (window.confirm(HOLDOUT("setting"))) void act(() => gridHoldout(name, id, setting));
   };
-  if (q.isLoading) return <p className="muted">Reading the grid…</p>;
+  if (q.isLoading) return <CardWait shape="table" />;
   if (q.error || !q.data) return <p className="error">Could not read the grid.</p>;
   return (
     <>
@@ -680,7 +681,7 @@ function VariantsNewest({ name, id }: { name: string; id: string }) {
   const onTest = (variant: string) => {
     if (window.confirm(HOLDOUT("variant"))) void act(() => variantHoldout(name, id, variant));
   };
-  if (q.isLoading) return <p className="muted">Reading the batch…</p>;
+  if (q.isLoading) return <CardWait shape="table" />;
   if (q.error || !q.data) return <p className="error">Could not read the batch.</p>;
   return (
     <>

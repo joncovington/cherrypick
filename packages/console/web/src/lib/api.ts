@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { sessionHolidaysFor } from "./marketProfile";
+import { pageReads } from "./pageReads";
 import type {
   AlertDaemonHealth,
   AutomationsReadiness,
@@ -140,8 +141,18 @@ import type {
   HelpPagePayload,
 } from "@console/shared";
 
-/** GET a JSON payload; a non-2xx answer throws `<url>: HTTP <status>`. The one place a query body reads the server. */
+/** GET a JSON payload; a non-2xx answer throws `<url>: HTTP <status>`. The one place a query body reads the
+ *  server. A read already made for this page while its link was pointed at is used (`pageReads.ts`). */
 export async function getJson<T>(url: string): Promise<T> {
+  if (typeof window !== "undefined") {
+    const early = pageReads.take(url, window.location.pathname, window.location.search !== "", Date.now());
+    if (early !== null) return (await early) as T;
+  }
+  return readJson<T>(url);
+}
+
+/** The request itself, always sent. */
+export async function readJson<T>(url: string): Promise<T> {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
   return (await res.json()) as T;
@@ -185,7 +196,10 @@ export const CSRF_REFUSED = "missing or invalid csrf token";
 export async function csrfFetch(url: string, init: RequestInit = {}): Promise<Response> {
   const send = async () =>
     fetch(url, { ...init, headers: { ...(init.headers as Record<string, string> | undefined), "x-csrf-token": await getCsrf() } });
+  pageReads.drop();
   const res = await send();
+  // Again once it has landed: a read made meanwhile may be from before it.
+  pageReads.drop();
   if (res.status !== 403) return res;
   const body = (await res
     .clone()
@@ -193,7 +207,9 @@ export async function csrfFetch(url: string, init: RequestInit = {}): Promise<Re
     .catch(() => ({}))) as { error?: unknown };
   if (body.error !== CSRF_REFUSED) return res;
   csrfToken = null;
-  return send();
+  const again = await send();
+  pageReads.drop();
+  return again;
 }
 
 export async function mutateJson<T>(url: string, method: "POST" | "DELETE", body?: unknown): Promise<T> {

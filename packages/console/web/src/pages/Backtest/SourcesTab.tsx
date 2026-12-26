@@ -11,6 +11,7 @@ import {
 } from "@console/shared";
 import { Card } from "../../components/DataTable";
 import { useBridged } from "../../lib/bridged";
+import { CardWait } from "../../components/CardWait";
 
 /**
  * Backtest → sources (#1194): every data store the suite holds, ours and public, from the source
@@ -298,7 +299,7 @@ export function SourcesBody({ doc }: { doc: SourcesSummary }) {
 
 export function BacktestSourcesTab() {
   const q = useBridged<SourcesSummary>(["sources"], "/api/sources", 300_000);
-  if (q.isLoading) return <p className="muted">Reading the source registry…</p>;
+  if (q.isLoading) return <CardWait shape="page" />;
   if (q.error || !q.data?.ok || !q.data.data) return <p className="pnl-neg">{q.data?.error ?? "source registry unavailable"}</p>;
   return <SourcesBody doc={q.data.data} />;
 }
