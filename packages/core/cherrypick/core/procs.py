@@ -57,15 +57,20 @@ def never_throttle_child(proc) -> bool:
     return never_throttle(int(handle)) if handle is not None else False
 
 
-def run_unthrottled(args, *, timeout: float | None = None, **kwargs) -> subprocess.CompletedProcess:
+def run_unthrottled(
+    args, *, input: str | bytes | None = None, timeout: float | None = None, **kwargs
+) -> subprocess.CompletedProcess:
     """`subprocess.run` with the child opted out of power throttling as soon as it exists. The same
-    arguments and result; on a timeout the child is killed and `TimeoutExpired` raised, as `run` does."""
+    arguments and result; on a timeout the child is killed and `TimeoutExpired` raised, as `run` does.
+    A process opted out does not pass that on to a child of its own, so each spawn asks for it."""
+    if input is not None:
+        kwargs["stdin"] = subprocess.PIPE
     if kwargs.pop("capture_output", False):
         kwargs["stdout"] = kwargs["stderr"] = subprocess.PIPE
     with subprocess.Popen(args, **kwargs) as proc:
         never_throttle_child(proc)
         try:
-            out, err = proc.communicate(timeout=timeout)
+            out, err = proc.communicate(input, timeout=timeout)
         except subprocess.TimeoutExpired:
             proc.kill()
             proc.communicate()

@@ -21,6 +21,7 @@ from collections.abc import Callable
 from typing import Any
 
 from cherrypick.core import config as core_config
+from cherrypick.core import procs as _procs
 
 from . import config as cfgmod
 from . import configedit
@@ -65,7 +66,7 @@ def run_candidate_check(cfg: dict[str, Any], text: str) -> dict[str, Any] | None
 def _run_cli(cfg: dict[str, Any], args: list[str], stdin: str) -> dict[str, Any] | None:
     mcfg = (cfg.get("modules") or {}).get(TARGET) or {}
     try:
-        r = subprocess.run(
+        r = _procs.run_unthrottled(
             [cfgmod.python_exe(), "-m", "cherrypick.automations.cli", *args],
             input=stdin,
             cwd=str(cfgmod.module_root(mcfg, TARGET)),
