@@ -1123,11 +1123,18 @@ def evaluate_trade(
     # ---- a naked short put told to close may roll out in time instead, for a credit only
     # (a wheel put is never told to close: when its clock fires, the same roll is named as a review)
     rp = rules["roll"]["naked_put"]
-    clock = [f["rule"] for f in fired if f["rule"] in WHEEL_PUT_CLOCKS] if is_wheel_put else []
+    clock: int | None = None
     if is_wheel_put:
+        limits = {
+            "credit.time_exit": rules["credit"]["time_exit"]["dte"],
+            "debit.time_exit": rules["debit"]["time_exit"]["short_leg_dte"],
+        }
+        came = [int(limits[f["rule"]]) for f in fired if f["rule"] in limits]
+        # The window's own review, not the one an expired leg still listed gets.
+        clock = max(came + ([int(ex["close_by_dte"])] if expiry_close else []), default=None)
         # It has no stop, so no surface may show one or say the mark is past it.
         trade["exit_levels"].pop("stop", None)
-    exiting = bool(clock) or any(f["action"] in (CLOSE, ROLL_OR_CLOSE) for f in fired)
+    exiting = clock is not None or any(f["action"] in (CLOSE, ROLL_OR_CLOSE) for f in fired)
     if exiting and spot and not off("roll.naked_put"):
         roll = _naked_put_roll(options, session, spot, rate, rp)
         # Never roll a short put through earnings: close it, and re-open after the report if still wanted.
@@ -1833,8 +1840,6 @@ COVERED_SKIPS = frozenset({"credit.stop", "credit.breached", "risk.oversize"})
 # at a loss, a put the operator means to be assigned on. The debit stop is the same stop on a put whose
 # rolls have cost more than it took in. The sizing review stays as the guard.
 WHEEL_PUT_SKIPS = frozenset({"credit.stop", "credit.breached", "debit.stop"})
-# The clocks that make a wheel put a review (never a close): its time exit and the expiry window.
-WHEEL_PUT_CLOCKS = frozenset({"credit.time_exit", "debit.time_exit", "expiry"})
 WHEEL_PUT_CHOICES = "a put you wheel: hold it, roll it out for a credit, close it, or take the shares"
 
 
@@ -2115,13 +2120,14 @@ def _roll_text(kind: str, r: dict[str, Any] | None, why: str | None) -> str:
 
 
 def _put_due(
-    row: dict[str, Any], breakeven: float | None, cfg: dict[str, Any], clock: list[str]
+    row: dict[str, Any], breakeven: float | None, cfg: dict[str, Any], clock: int | None
 ) -> list[str]:
     """Why a wheel put needs a look, in words; empty while it can be held. A strike the stock has passed is
     not a reason on its own: the operator means to take the shares. The reasons are a price under the wheel's
     breakeven (which can sit above the strike, so the put need not be tested), and, for a tested put, a
     breakeven that is not known, time value under `review_min_extrinsic` or not known (early exercise becomes
-    likely), or `clock`: the time exit or the expiry window has fired on the trade."""
+    likely), or its days left inside `clock`, the longest of the trade's clocks that fired (its time exit,
+    the expiry window; None when neither did). A later put in the same trade is not due by the nearer's."""
     due = []
     if breakeven is not None and row["spot"] is not None and row["spot"] < breakeven:
         due.append(f"{row['spot']:g} is under the wheel breakeven of {breakeven:.2f}")
@@ -2135,7 +2141,7 @@ def _put_due(
             due.append(
                 f"{extrinsic:.2f} a share of time value is under {floor:.2f}, so early exercise is likely"
             )
-        if clock:
+        if clock is not None and row["dte"] is not None and 0 <= row["dte"] <= clock:
             due.append(f"{row['dte']} days are left")
     return due
 
@@ -2227,12 +2233,12 @@ def _wheel_rules(
     metrics: dict[str, Any],
     rules: dict[str, Any],
     off,
-    clock: list[str],
+    clock: int | None,
 ) -> list[dict[str, Any]]:
     """The wheel rules on one trade: buy a short back at its buy-to-close price, roll or close a tested
     short, and name the covered call once an assignment has delivered shares. A put the operator wheels
     (`trade["wheel_put"]`) is never rolled or closed for being tested: it is held, or reviewed (`_put_due`).
-    `clock` is the trade's own time exit or expiry window, where it fired on such a put.
+    `clock` is the days of its time exit or expiry window, where one fired on such a put.
 
     They fire into the trade's own list and are ranked with every other rule by action (PRIORITY), so
     a stop, a breached-strike close or the expiry close still outranks the wheel's roll, and a credit

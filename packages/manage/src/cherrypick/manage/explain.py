@@ -381,7 +381,14 @@ def _explain(t: dict[str, Any]) -> str:
             f"{_usd(pf.get('upside_from_now'))}, against {_usd(pf.get('downside_from_now'))} still at risk. "
             "You would not open a trade on those odds today, so the reason for holding it is gone. Close it."
         )
-    elif rule == "expiry" and action == "REVIEW" and t.get("wheel_put"):
+    elif (
+        rule == "expiry"
+        and action == "REVIEW"
+        and (not t.get("wheel_put") or (t.get("nearest_short_dte") or 0) < 0)
+    ):
+        # An expired leg the broker still lists: nothing is left to close.
+        why = f"{(rec.get('reason') or '').capitalize()}."
+    elif rule == "expiry" and action == "REVIEW":
         why = (
             "This put expires within days and settles into shares. You wheel this name, so taking them is "
             "fine: in the money at the close, it buys the shares at the strike. Roll or close it if you "
@@ -508,6 +515,11 @@ def _explain(t: dict[str, Any]) -> str:
         conflict = " The " + _names(rec["conflicts"]) + " points the other way: weigh it before acting."
     rb = t.get("roll_blocked") or {}
     if rb.get("rule") == "roll.naked_put" and rb.get("reason") == "earnings":
+        if t.get("wheel_put"):
+            return (
+                f"{pos} {why}{cash}{also}{conflict} No roll is proposed: one to {_day(rb.get('expiration'))} "
+                f"would carry the put through earnings on {_day(rb.get('earnings_date'))}."
+            )
         blocked = (
             f" Rolling it out instead is not an option: a roll to {_day(rb.get('expiration'))} would carry "
             f"the put through earnings on {_day(rb.get('earnings_date'))}. Consider re-opening it after "

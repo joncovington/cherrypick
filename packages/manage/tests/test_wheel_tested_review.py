@@ -73,8 +73,8 @@ def test_at_the_breakeven_exactly_it_is_held():
     assert be["rolls"]
     row = {"tested": True, "spot": 49.0, "extrinsic": 0.6, "dte": 129}
     cfg = {"review_min_extrinsic": 0.10}
-    assert ev._put_due(row, 49.0, cfg, []) == []
-    assert ev._put_due({**row, "spot": 48.99}, 49.0, cfg, [])
+    assert ev._put_due(row, 49.0, cfg, None) == []
+    assert ev._put_due({**row, "spot": 48.99}, 49.0, cfg, None)
 
 
 def test_a_losing_cycle_is_reviewed_under_its_breakeven_though_the_put_is_not_tested():
@@ -145,10 +145,10 @@ def test_the_roll_out_in_time_is_named_as_a_review_at_the_time_exit():
 def test_a_breakeven_or_time_value_that_is_not_known_is_a_review_never_a_hold():
     cfg = {"review_min_extrinsic": 0.10}
     row = {"tested": True, "spot": 49.5, "extrinsic": 0.6, "dte": 129}
-    assert ev._put_due(row, 49.0, cfg, []) == []
-    assert "not known" in ev._put_due(row, None, cfg, [])[0]
-    assert "not known" in ev._put_due({**row, "extrinsic": None}, 49.0, cfg, [])[0]
-    assert ev._put_due({**row, "tested": False}, None, cfg, []) == []
+    assert ev._put_due(row, 49.0, cfg, None) == []
+    assert "not known" in ev._put_due(row, None, cfg, None)[0]
+    assert "not known" in ev._put_due({**row, "extrinsic": None}, 49.0, cfg, None)[0]
+    assert ev._put_due({**row, "tested": False}, None, cfg, None) == []
 
 
 def test_a_put_not_marked_a_wheel_keeps_its_stop_and_breached_close():
@@ -202,3 +202,25 @@ def test_a_loss_or_gain_that_rounds_to_nothing_is_not_signed():
     for cost in (-200.40, -199.60):
         text = text_of("wheel basis", cost=cost)
         assert "would make $0 on this trade's order credits" in text and "-$0" not in text
+
+
+def test_a_later_put_is_not_due_by_the_nearer_ones_clock():
+    row = {"tested": True, "spot": 49.5, "extrinsic": 0.6}
+    cfg = {"review_min_extrinsic": 0.10}
+    assert ev._put_due({**row, "dte": 21}, 49.0, cfg, 21)
+    assert ev._put_due({**row, "dte": 129}, 49.0, cfg, 21) == []
+
+
+def test_a_put_past_its_expiry_is_told_to_be_checked_not_that_days_are_left():
+    t = put_at("2026-10-12", 2.60, spot=ABOVE, opened="2026-09-01T15:00:00Z")
+    assert "check for assignment" in fired(t)["expiry"]["reason"]
+    assert "days are left" not in fired(t).get("wheel.tested", {}).get("reason", "")
+    assert "expires within days" not in t["explanation"]
+
+
+def test_a_roll_blocked_by_earnings_is_said_without_calling_a_roll_impossible():
+    t = put_at(
+        DAYS_21, 1.40, spot=52.0, opened="2026-09-01T15:00:00Z", metrics={"earnings_date": "2026-11-25"}
+    )
+    assert t["roll_blocked"] and t["roll"] is None
+    assert "No roll is proposed" in t["explanation"] and "not an option" not in t["explanation"]

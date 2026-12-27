@@ -331,7 +331,7 @@ review (`wheel_data`, no grade) saying it does not reconcile and why.
 **A name you wheel keeps its puts to assignment.** Every lone short put is a wheel cycle to this view,
 so the stop stays the default. Mark a name you would take shares on with `positions.<SYMBOL>.intent:
 "wheel"` (or one trade with `trades.<ID>.intent`), and a short put on it, held by a cycle that
-reconciles, is never judged by the credit stop or the breached-strike close: a stop would buy back at a
+reconciles, is never judged by the credit or debit stop or the breached-strike close: a stop would buy back at a
 loss a put meant to be assigned. Nor is it told to roll or close: being at or through its strike is no
 reason on its own, so it is held, and the hold says so. It becomes a REVIEW, with no order beside it, when
 any of these is true:
@@ -351,8 +351,9 @@ priced on the quoted chains; then what holding every short put to expiry at toda
 trade's order credits (before fees), and, for a cycle holding no shares, the assignment against the wheel
 breakeven, each figure named for its basis (they differ). At its time exit `roll.naked_put`'s modelled roll
 is named as a review too. **Nothing tells you to close a wheel put after a large fall**, and nothing here
-checks that the cash to take the shares is there. A take-profit still fires, and so does
-`credit.close_before_earnings` if you turn it on. A tested wheel call keeps the roll or close. The sizing review stays
+checks that the cash to take the shares is there. A take-profit still fires. Two rules still close one: a put
+sold as an earnings trade closes after its report (`earnings_trade`), and `credit.close_before_earnings`
+does if you turn it on. A tested wheel call keeps the roll or close. The sizing review stays
 as the guard. Published tests of stops on short premium (tastylive, Option Alpha, our own strangle
 and condor studies) found they cut the tail and cost return; Cboe's put-write index holds to expiry.
 
@@ -396,7 +397,7 @@ list or a config key:
 While a trade is asked, its verdict line says it is judged without an answer (`intentask.unanswered_note`):
 a clause on the trade's `reason` and a sentence on its `explanation`. A put is said to be judged as a plain
 short put, with what marking it a wheel would make of it ("; judged as a plain short put: no intent set
-(marked a wheel: roll or close)"), and only where that differs from today's verdict, since otherwise the
+(marked a wheel: review)"), and only where that differs from today's verdict, since otherwise the
 answer is moot. A diagonal is said to be read as a PMCC, or as a plain diagonal, by the delta its long was
 entered at ("; read as a PMCC by the delta its long was entered at: no intent set"), or as a plain diagonal
 where that delta is unknown, and only where its verdict came from a rule that reading decides
