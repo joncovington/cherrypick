@@ -27,7 +27,7 @@ import { readFlaggedOrders } from "../services/verdictBridge.js";
  * era. Bounded on the ENTRY stamp: the rules in force at entry are what formed the trade, so a
  * position straddling the boundary belongs to the era that opened it.
  */
-function eraSince(config: ConsoleConfig, era: string | null): string | null {
+export function eraSince(config: ConsoleConfig, era: string | null): string | null {
   if (era === "ALL") return null;
   return suiteEra(config.paths.orchestratorConfig).from;
 }
@@ -130,7 +130,7 @@ export function isSettledClose(t: EarningsTradeRow): t is EarningsTradeRow & { c
   return t.closedAt !== null && t.gross !== null && t.net !== null;
 }
 
-function readTrades(dbPath: string, mode: TradingMode, since: string | null): EarningsTradeRow[] {
+export function readTrades(dbPath: string, mode: TradingMode, since: string | null): EarningsTradeRow[] {
   return withReadOnlyDb<EarningsTradeRow[]>(dbPath, [], (db) =>
     db
       .prepare<[], Record<string, unknown>>(

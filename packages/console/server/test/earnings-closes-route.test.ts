@@ -4,11 +4,12 @@ import os from "node:os";
 import path from "node:path";
 import Database from "better-sqlite3";
 import Fastify, { type FastifyInstance } from "fastify";
-import type { EarningsCloses } from "@console/shared";
+import type { EarningsCloses, EarningsToday } from "@console/shared";
 import type { ConsoleConfig } from "../src/config.js";
 import { registerSecurity } from "../src/security.js";
 import { closePooledDbs } from "../src/readers/db.js";
 import { registerModuleRoutes } from "../src/routes/modules.js";
+import { setMarketHolidaysCaller } from "../src/services/marketHolidaysBridge.js";
 
 /**
  * `GET /api/earnings/closes` (#1744): the summary window's closes, the strategy arms' alone, `limit` of
@@ -104,5 +105,30 @@ describe("GET /api/earnings/closes", () => {
   it("bounds the closes by the window", async () => {
     const res = await app.inject({ method: "GET", url: "/api/earnings/closes?from=2026-10-15&to=2026-10-16" });
     expect((res.json() as EarningsCloses).total).toBe(0);
+  });
+});
+
+describe("GET /api/earnings/today", () => {
+  const today = async (query: string): Promise<EarningsToday> => {
+    const res = await app.inject({ method: "GET", url: `/api/earnings/today${query}` });
+    expect(res.statusCode).toBe(200);
+    return res.json() as EarningsToday;
+  };
+  beforeAll(() =>
+    setMarketHolidaysCaller(() => ({ ok: true, error: null, json: { holidays: { "2026": [] }, early_closes: {} } }) as never),
+  );
+  afterAll(() => setMarketHolidaysCaller());
+
+  it("reads the day and range asked for", async () => {
+    const t = await today("?range=week&day=2026-10-14");
+    expect(t.window).toMatchObject({ from: "2026-10-12", to: "2026-10-18" });
+    expect(t.money.trades).toBe(TOTAL);
+    expect([t.closed.rows.length, t.closed.total]).toEqual([25, TOTAL]);
+  });
+
+  it("reads today for a day that is not a date", async () => {
+    const t = await today("?day=yesterday");
+    expect(t.day).toBe(t.today);
+    expect(t.tradingDay).not.toBeNull();
   });
 });

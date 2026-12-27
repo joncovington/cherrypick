@@ -87,6 +87,8 @@ import { readCalendarsPolicies } from "../services/calendarsBridge.js";
 import { readEarnings, readEarningsCloses, readSymbolWatch, readEarningsAnalytics } from "../readers/earnings.js";
 import { readVerdict } from "../services/verdictBridge.js";
 import { readEarningsLive } from "../readers/earningsLive.js";
+import { readEarningsToday } from "../readers/earningsToday.js";
+import { readMarketHolidays } from "../services/marketHolidaysBridge.js";
 import { readScreenMetrics } from "../services/screenBridge.js";
 import { readGex } from "../readers/gex.js";
 import { buildGexProfile, gexSymbols } from "../services/gexProfile.js";
@@ -699,6 +701,20 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
       parseDateRange(req.query),
       Number.isInteger(limit) && limit > 0 ? Math.min(limit, 100) : 25,
       parseMode(req.query),
+    );
+  });
+  // The today tab in one read: one window and era behind every card (`readEarningsToday`).
+  app.get("/api/earnings/today", async (req) => {
+    const q = (req.query ?? {}) as Record<string, unknown>;
+    const day = q["day"];
+    return readEarningsToday(
+      config,
+      {
+        range: typeof q["range"] === "string" ? q["range"] : undefined,
+        day: isoDate(day),
+        era: parseEarningsEra(q),
+      },
+      await readMarketHolidays(),
     );
   });
   app.get("/api/earnings/analytics", async (req) => readEarningsAnalytics(config, parseMode(req.query), parseEarningsEra(req.query)));

@@ -83,6 +83,7 @@ import type {
   MeicSummarySlice,
   FliesPayload,
   EarningsCloses,
+  EarningsToday,
   EarningsPayload,
   GexPayload,
   Paged,
@@ -1138,6 +1139,19 @@ export interface EarningsLivePayload {
 
 /** Open earnings positions and the managed loop's own vital signs. Polled at the loop's own
  *  cadence — a faster poll would only redraw the same minute's marks. */
+/** Earnings' today tab in one read. `day` null is today, whatever it holds. */
+export function useEarningsToday(q: { range: string; day: string | null; era: string | null }) {
+  const params = new URLSearchParams({ range: q.range });
+  if (q.day !== null) params.set("day", q.day);
+  if (q.era !== null) params.set("era", q.era);
+  return useQuery<EarningsToday>({
+    queryKey: ["earnings-today", q.range, q.day, q.era],
+    queryFn: () => getJson<EarningsToday>(`/api/earnings/today?${params.toString()}`),
+    refetchInterval: 30_000,
+    placeholderData: (prev) => prev,
+  });
+}
+
 export function useEarningsLive(mode: TradingMode = "paper") {
   return useQuery<EarningsLivePayload>({
     queryKey: ["earnings-live", mode],

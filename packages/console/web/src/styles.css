@@ -24684,3 +24684,470 @@ button.sc-c:hover { border-color: var(--accent); }
     justify-self: start;
   }
 }
+
+/* Earnings > today: rows are grids, so each list's columns line up with the head above it. A row's first
+   figure columns are the ones to go when the card narrows (.ey-wide, then .ey-mid). */
+.ey-layout :is(.ey-kept, .ey-lost, .ey-slip, .ey-fees, .ey-expected, .ey-moved, .ey-zero, .ey-dot, .ey-tick) {
+  font-style: normal;
+}
+.ey-layout .ey-kept {
+  background: var(--mt-pos);
+}
+.ey-layout :is(.ey-lost, .ey-slip) {
+  background: var(--mt-neg);
+}
+.ey-layout .ey-fees {
+  background: var(--warn);
+}
+.ey-layout .ey-expected {
+  background: color-mix(in srgb, var(--accent) 45%, var(--track));
+}
+.ey-layout .ey-moved {
+  background: var(--text);
+}
+.ey-layout .ey-moved.is-out {
+  background: var(--warn);
+}
+.ey-n {
+  font-family: var(--num-face);
+}
+.ey-none {
+  padding: 16px 0 24px;
+}
+.ey-none b {
+  display: block;
+  font-size: var(--fs-16);
+  font-weight: var(--fw-strong);
+}
+.ey-none p {
+  margin: 4px 0 0;
+  font-size: var(--fs-12);
+  color: var(--text-muted);
+}
+.mt-figs.ey-figs {
+  margin-top: 24px;
+}
+.ey-costs {
+  margin-top: 8px;
+}
+.ey-legend {
+  margin: 16px 0;
+}
+.mt-legend i.ey-tick {
+  width: 1px;
+  height: 12px;
+  margin-bottom: -2px;
+  border-radius: 0;
+  background: var(--text-muted);
+}
+.ey-cols {
+  margin-top: 24px;
+  padding-bottom: 8px;
+  font-size: var(--fs-12);
+  color: var(--text-muted);
+}
+.ey-arms-cols,
+.ey-closed-cols {
+  margin-top: 0;
+}
+.ey-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ey-rows > li {
+  min-height: 44px;
+  border-top: 1px solid var(--border);
+  font-size: var(--fs-12);
+}
+.ey-rows b {
+  font-weight: var(--fw-strong);
+}
+.ey-rows small {
+  font-size: var(--fs-12);
+  color: var(--text-muted);
+}
+.ey-id {
+  font-family: var(--num-face);
+}
+.ey-id small {
+  display: block;
+  font-weight: 400;
+}
+.ey-two {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.ey-moves-cols,
+.ey-moves > li {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) 64px 60px 92px;
+  gap: var(--sp-12);
+  align-items: center;
+}
+.ey-moves-cols > :nth-child(n + 3),
+.ey-moves > li > :nth-child(n + 3),
+.ey-arms-cols > :is(:nth-child(2), :nth-child(3), :last-child),
+.ey-arms > li > .ey-n,
+.ey-held-cols > :nth-child(n + 4),
+.ey-held > li > :nth-child(n + 4),
+.ey-closed-cols > :nth-child(n + 3),
+.ey-closed > li > :nth-child(n + 3),
+.ey-names-cols > :nth-child(n + 3),
+.ey-names > li > :nth-child(n + 3) {
+  text-align: right;
+}
+.ey-move {
+  position: relative;
+  display: block;
+  height: 20px;
+  background: linear-gradient(var(--track), var(--track)) 0 50% / 100% 6px no-repeat;
+}
+.ey-move > i,
+.ey-track > i {
+  position: absolute;
+}
+.ey-move > .ey-expected {
+  top: 7px;
+  height: 6px;
+  border-radius: var(--r-pill);
+}
+.ey-move > .ey-zero {
+  top: 3px;
+  left: 50%;
+  width: 1px;
+  height: 14px;
+  background: var(--chart-grid-strong);
+}
+.ey-move > .ey-moved {
+  top: 2px;
+  width: 3px;
+  height: 16px;
+  margin-left: -1px;
+  border-radius: var(--r-bar);
+}
+.ey-arms-cols,
+.ey-arms > li {
+  display: grid;
+  grid-template-columns: minmax(0, 176px) 44px 36px minmax(0, 1fr) 92px;
+  gap: var(--sp-12);
+  align-items: center;
+}
+.ey-arms a {
+  font-weight: var(--fw-strong);
+  color: var(--accent-text);
+}
+.ey-arms .is-apart a {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+.ey-held-cols,
+.ey-held > li {
+  display: grid;
+  grid-template-columns: 112px 92px minmax(0, 1fr) 92px 92px 88px 92px;
+  gap: var(--sp-20);
+  align-items: center;
+}
+.ey-held > li {
+  min-height: 64px;
+}
+.ey-ladder {
+  min-width: 0;
+  padding: 12px 0 8px;
+}
+.ey-ladder > .chip {
+  margin-top: 4px;
+}
+.ey-track {
+  position: relative;
+  display: block;
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: var(--track);
+}
+.ey-track > i {
+  top: 0;
+  height: 6px;
+}
+.ey-track > .ey-zero {
+  top: -4px;
+  width: 1px;
+  height: 14px;
+  background: var(--text-muted);
+}
+.ey-track > .ey-dot {
+  top: -3px;
+  width: 3px;
+  height: 12px;
+  margin-left: -2px;
+  border-radius: var(--r-bar);
+  background: var(--text);
+}
+.ey-ends {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+  font-family: var(--num-face);
+  color: var(--text-muted);
+}
+.ey-closed-cols,
+.ey-closed > li {
+  display: grid;
+  grid-template-columns: 124px minmax(0, 1fr) repeat(7, 86px);
+  gap: var(--sp-12);
+  align-items: center;
+}
+.ey-closed > li {
+  border-top-color: transparent;
+}
+.ey-closed > .is-lead {
+  border-top-color: var(--border);
+}
+.ey-closed > .is-total {
+  border-top-color: var(--border-strong);
+}
+.ey-closed > .is-total > * {
+  font-weight: var(--fw-strong);
+}
+.ey-why small {
+  margin-left: 4px;
+  white-space: nowrap;
+}
+.ey-clock {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.ey-clock > li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 12px 68px minmax(0, 1fr) auto;
+  gap: var(--sp-12);
+  align-items: center;
+  min-height: 52px;
+  font-size: var(--fs-12);
+}
+.ey-clock > li > i {
+  z-index: 1;
+  justify-self: center;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1.5px var(--text-muted);
+}
+.ey-clock > li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 5.5px;
+  width: 1px;
+  height: 100%;
+  background: var(--border-strong);
+}
+.ey-clock > .is-done {
+  color: var(--text-muted);
+}
+.ey-clock > .is-done > i {
+  background: var(--text-muted);
+}
+.ey-clock > .is-now > i {
+  background: var(--accent-text);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent-text) 20%, transparent);
+}
+.ey-names-cols,
+.ey-names > li {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) 60px 104px 88px;
+  gap: var(--sp-12);
+  align-items: center;
+}
+.ey-layout .pa-lead + .mt-sums {
+  margin-top: 16px;
+}
+.ey-apart {
+  margin: 24px 0 4px;
+  font-size: var(--fs-12);
+  color: var(--text-muted);
+}
+.ey-weeks {
+  align-self: center;
+  min-width: 0;
+}
+.ey-plot {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  gap: var(--sp-12);
+}
+.ey-axis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  font-size: var(--fs-12);
+  line-height: 12px;
+  color: var(--text-muted);
+  text-align: right;
+}
+.ey-plot > ul {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: var(--sp-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: linear-gradient(var(--chart-grid-strong), var(--chart-grid-strong)) 0 50% / 100% 1px no-repeat;
+}
+.ey-plot li {
+  display: grid;
+  grid-template-rows: 96px 96px;
+}
+.ey-plot li > span {
+  display: flex;
+  align-items: flex-end;
+}
+.ey-plot li > span + span {
+  align-items: flex-start;
+}
+.ey-plot li i {
+  width: 100%;
+  min-height: 1px;
+}
+.ey-plot li .ey-kept {
+  border-radius: var(--r-s) var(--r-s) 0 0;
+}
+.ey-plot li .ey-lost {
+  border-radius: 0 0 var(--r-s) var(--r-s);
+}
+.ey-x {
+  display: flex;
+  justify-content: space-between;
+  margin: 8px 0 0 68px;
+  font-size: var(--fs-12);
+  color: var(--text-muted);
+}
+.ey-weeks .ey-legend {
+  margin-left: 68px;
+}
+@container pfcard (max-width: 980px) {
+  .ey-wide {
+    display: none;
+  }
+  .ey-closed-cols,
+  .ey-closed > li {
+    grid-template-columns: 92px minmax(0, 1fr) repeat(5, 72px);
+    gap: var(--sp-8);
+  }
+  .ey-held-cols > :nth-child(n + 4):not(:last-child) {
+    display: none;
+  }
+  .ey-held-cols,
+  .ey-held > li {
+    grid-template-columns: 104px 88px minmax(0, 1fr) 92px;
+  }
+  .ey-why small {
+    display: block;
+    margin-left: 0;
+  }
+}
+@container pfcard (max-width: 560px) {
+  .ey-closed-cols,
+  .ey-mid {
+    display: none;
+  }
+  .ey-closed > li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--sp-4) var(--sp-12);
+    padding: 10px 0;
+    border-top-color: var(--border);
+  }
+  .ey-closed .ey-two {
+    flex-direction: row;
+    align-items: baseline;
+    gap: var(--sp-8);
+  }
+  .ey-closed .ey-why {
+    grid-row: 2;
+    color: var(--text-muted);
+  }
+  .ey-closed .ey-why small {
+    display: inline;
+    margin-left: 4px;
+  }
+  .ey-closed > li > b:last-child {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .ey-closed > .is-total > span {
+    display: none;
+  }
+}
+@container pfcard (max-width: 500px) {
+  .ey-cols {
+    display: none;
+  }
+  .ey-rows {
+    margin-top: 16px;
+  }
+  .ey-moves > li {
+    grid-template-columns: minmax(0, 1fr) 52px 60px 88px;
+    gap: var(--sp-8);
+    padding: 12px 0;
+  }
+  .ey-moves .ey-move {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+  .ey-id small {
+    display: inline;
+    margin-left: 8px;
+  }
+  .ey-arms > li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--sp-6) var(--sp-12);
+    padding: 12px 0;
+  }
+  .ey-arms > li > span.ey-n {
+    display: none;
+  }
+  .ey-arms > li > b {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .ey-arms > li > span:not(.ey-n) {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+  .ey-held > li {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: var(--sp-8) var(--sp-16);
+    padding: 12px 0;
+  }
+  .ey-held .ey-session {
+    text-align: right;
+  }
+  .ey-held .ey-ladder {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    padding: 4px 0 0;
+  }
+  .ey-names > li {
+    grid-template-columns: 56px minmax(0, 1fr) auto;
+    gap: var(--sp-4) var(--sp-12);
+    padding: 12px 0;
+  }
+  .ey-names > li > :nth-child(2) {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+  .ey-names > li > :nth-child(3) {
+    text-align: left;
+  }
+  .ey-names > li > :nth-child(4) {
+    display: none;
+  }
+  .ey-plot > ul {
+    gap: var(--sp-2);
+  }
+}

@@ -1333,17 +1333,31 @@ each has a line of its own on today and cards of its own on performance, the exi
 "exit arm" and naming its exit and strategy. Review sets each group apart from earnings' return by the
 same rule.
 
-- **Today** (`pages/Earnings/EarningsSession.tsx`): under "Where do the strategy arms stand?" the
-  weekly net beside the strip (closed net, open at its mark, marked net, sessions with a close,
-  expectancy per trade), then the twins', the filtered arm's and the exit arm's lines (arms, trades, net). Earnings has no reader that marks a
-  held position yet (#1737), so a position a strategy arm holds now reads open as "—" and the marked
-  net with it, never a partial figure. There is no pooled deepest fall: each arm's is on its card and
-  page. Below the window's numbers the summary draws the window's closes (`EarningsDayCloses`, through
-  `ModuleSummary`'s `windowDetail`, from `GET /api/earnings/closes`: the first 25 and the window's
-  count, the rest in the history) in place of its by-structure, by-exit and by-arm tables, which
-  repeated performance: each trade once, gross, fees, settlement, slippage and net, the twins left out.
-  Below 560 px of card each row stacks as a card of label and figure (`.tbl-stack`). The summary
-  reader's figures are the strategy arms' too, and its notes name the twins' trades and net in the window.
+- **Today** (`pages/Earnings/EarningsToday.tsx` over `GET /api/earnings/today?range=&day=&era=`, one read for the
+  whole tab, `readers/earningsToday.ts`; words and bar places in `web/src/lib/earningsToday.ts`). It sets
+  `ownControls`: the head card holds the range, the day and the era, and the page's title row the loop's pill. With no
+  `day` in the address it reads today, whatever today holds: a day with nothing closed says so and links to the last
+  one that did. A trade belongs to the day it closed.
+  - *Net and costs* adds up from entries to net off `readTrades`' own rows, slippage on its own line. A cost split
+    missing on any row reads n/r there and stays in fees. The bar is each cost's share of a gross gain; on a loss
+    there is no share, only what the costs added.
+  - *Expected move against the real one* is one row a report (a name and its entry session), shown on the session the
+    report was read in: the move saved at entry, against the change from the price the scan reviewed the name at
+    (`entry_reviews.price`, the one the expected move is a percentage of) to the first price the loop saved in the next
+    session. Either missing is n/r and out of the count.
+  - *Held now* prices each trade at the loop's last usable mark, less the costs of entering and before the cost of
+    closing. The line runs from the strategy's stop to its target in gross dollars, from the settings file alone; a
+    setting it does not hold is n/r. The butterfly has no stop, so its line starts at the most it can lose. An exit
+    the loop decided on and a gate held back is a chip. One trade with no price makes the sums n/r.
+  - *What is coming* is the day's clock and the morning check's names that report after the close or before the next
+    open. The check drops names too thin to trade before it saves its list, so "3 of 4 passed" counts those kept; the
+    names refused are known only after the afternoon scan, when the card reads `scan_log` in its place, each name
+    counted once by the reason it met most. On a closed day the names are the next session's.
+  - *Net by week* is the era whatever day is picked, the set-apart arms listed and in none of its figures.
+  - What is open and what is coming show only while the window holds today.
+  - `EARNINGS_RULES` and `exitLimits` mirror the module's rules; `server/test/earnings-rules-mirror.test.ts` runs the
+    module's own functions beside them.
+  - Made-up states: `tools/states/earnings-today-busy.json`, `-quiet.json`, `-scanned.json`.
 - **Performance** (`pages/Earnings/EarningsVerdict.tsx`, `EarningsArmCards.tsx`): the strategy verdict
   first, every strategy's net ÷ capital at risk with its event-clustered interval in one chart
   (`EarningsEdgeSection`), in the verdict's scope (paper ledger, controls only, flagged rows left out
