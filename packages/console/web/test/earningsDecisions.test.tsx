@@ -63,6 +63,12 @@ describe("what the loop decided", () => {
     expect(s).toContain("last check 12:59 PM");
     expect(s).toContain("Go to Dec 23");
     expect(s).not.toContain("Checks, one a minute");
+    expect(s).toContain("No strategy had a trade open");
+    const q = (why: "entered" | "unpriced" | "unchecked", open = 2) =>
+      text(html(<SeenCard x={{ ...quiet, quiet: { ...quiet.quiet!, why, open } }} onDay={nothing} />));
+    expect(q("unpriced")).toContain("Nothing decided 2 trades were open, and no check had a usable price.");
+    expect(q("unchecked", 1)).toContain("1 trade was open, and none was checked.");
+    expect(q("entered")).toContain("first checked the session after");
   });
 });
 
@@ -113,6 +119,12 @@ describe("the words", () => {
     expect(step({ reason: "stop_loss" }).why).toBe("back above the stop");
     expect(step({ state: "held", kind: "early", reason: "stop_loss" })).toEqual({ did: "Close at stop", why: "before 9:40" });
     expect(step({ state: "closed", reason: "max_hold" })).toEqual({ did: "Closed for session limit", why: "" });
+    expect(["hold_3", "expiry_close", "expired", "profit_target"].map((reason) => step({ state: "closed", reason }).did)).toEqual([
+      "Closed after 3 sessions",
+      "Closed on its last day",
+      "Closed at expiration",
+      "Closed at target",
+    ]);
     expect(step({ state: "unpriced" }).why).toBe("no usable price");
   });
   it("leads an opened trade with the time that matters", () => {
@@ -158,6 +170,10 @@ describe("what waiting did", () => {
     expect(text(html(<WaitCard x={{ ...busy, wait: { ...busy.wait, first: null, change: null } }} />))).toContain(
       "n/r change while waiting",
     );
+    const older = text(html(<WaitCard x={{ ...busy, wait: { ...busy.wait, higher: null, atMid: false } }} />));
+    expect(older).toContain("n/r of 6 closed higher");
+    expect(older).not.toContain("at the middle price");
+    expect(s).toContain("at the middle price");
   });
 });
 

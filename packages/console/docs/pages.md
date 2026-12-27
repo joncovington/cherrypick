@@ -1401,6 +1401,8 @@ same rule.
   - The range narrows the first cards. The last three read every exit closed since `EXITS_FROM`, the session the exit
     rules last changed on, or since the era began if later; the name and the era narrow them too.
   - Set-apart arms are in no figure: rows of their own under each list. Checks that decided nothing are only counted.
+  - A day with nothing judged says why: no trade open, trades entered that session alone, no usable price, or no check.
+  - A wait on wide quotes is given an end only before the entry scan, which runs ahead of the checks.
   - Made-up states: `tools/states/earnings-decisions-busy.json`, `-quiet.json`.
 - **Screening** (`pages/Earnings/EarningsScreening.tsx`, its words in `lib/earningsScreening.ts`). `ownControls`. Two
   reads: `GET /api/earnings/screening?day=&era=` (`readers/earningsScreening.ts`) for the morning scan and one session's

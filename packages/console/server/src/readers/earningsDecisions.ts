@@ -238,6 +238,9 @@ function rangeOf(span: EarningsDecisionSpan, asked: string | null, now: { today:
   return { from: day, to: day };
 }
 
+/** Whether a trade is priced between bid and ask; one entered earlier is priced at the far side. */
+const atMid = (t: Trade) => (sessionDate(t.openedAt) ?? "") >= EARNINGS_RULES.midFrom;
+
 const closeMinute = (day: string, cal: Calendar) => minutes(cal.earlyCloses.includes(day) ? "13:00" : "16:00");
 /** Whether the loop is still checking today's session. */
 const checking = (now: { today: string; time: string }, cal: Calendar) =>
@@ -311,6 +314,15 @@ export function readEarningsDecisions(
   const once = closed.filter((l) => l.held === null);
   const own = upTo.filter((r) => r.own);
   const none = own.filter((r) => !withExit.includes(r) && walk(r.within).checked).length;
+  // Open while the range ran. One entered on its last session is first checked the session after.
+  const live = own.filter(
+    ({ t }) =>
+      (range.to === null || (sessionDate(t.openedAt) ?? "") <= range.to) &&
+      (t.closedAt === null || range.from === null || sessionDate(t.closedAt)! >= range.from),
+  );
+  const due = live.filter(({ t }) => (sessionDate(t.openedAt) ?? "") < (range.to ?? today));
+  const quietWhy = () =>
+    due.length === 0 ? (live.length === 0 ? "none" : "entered") : due.some((r) => r.within.length > 0) ? "unpriced" : "unchecked";
   const reasons = new Map<string, number>();
   for (const l of lanes) reasons.set(l.reason, (reasons.get(l.reason) ?? 0) + 1);
   const day = q.span === "day" ? range.to! : null;
@@ -343,13 +355,17 @@ export function readEarningsDecisions(
     apart,
     wait: {
       exits: waited.length,
-      higher: waited.filter((l) => (l.change ?? 0) > 0).length,
+      higher: waited.some((l) => l.change === null) ? null : waited.filter((l) => l.change! > 0).length,
       first: whole(waited, (l) => l.firstGross),
       change: whole(waited, (l) => l.change),
       close: whole(waited, (l) => l.closeGross),
       once: whole(once, (l) => l.change),
+      atMid: withExit.every((r) => !waited.some((l) => l.orderId === r.t.orderId) || atMid(r.t)),
     },
-    quiet: lanes.length + none > 0 ? null : { lastCheck: read.lastCheck, lastDay: read.lastDay },
+    quiet:
+      lanes.length + none > 0
+        ? null
+        : { why: quietWhy(), open: (due.length > 0 ? due : live).length, lastCheck: read.lastCheck, lastDay: read.lastDay },
     usual: usualOf(here, pooled, since, settings),
   };
 }
@@ -467,6 +483,9 @@ export function readEarningsDecision(
     if (w.first === null || w.last === null) return null;
     const day = w.last.day;
     const steps = stepsOf(upTo, day);
+    // It is decided on the check's own price and closes at the one confirmed for the order.
+    const end = steps.at(-1);
+    if (end?.state === "closed" && t.gross !== null) end.grossTo = r2(t.gross);
     const priced = upTo.filter((p) => p.day === day && p.gross !== null);
     const running = day === today && checking({ today, time }, cal);
     const own = w.runs.filter((r) => r.day === day);
@@ -487,7 +506,12 @@ export function readEarningsDecision(
     const widest = priced.at(-1)?.widest ?? null;
     // The wait is counted from the session's first wide quote, whatever happened between.
     const over = wide.length === 0 ? null : wide[0]!.from + patience;
-    const lastCheck = closeMinute(day, cal) - EARNINGS_RULES.managementTail;
+    // From the entry scan on, a check may not come: the scan runs first.
+    const scan = [settings["entry_scan_at"], settings["entry_window_start"]].find(isClock) ?? EARNINGS_RULES.scan;
+    const lastCheck = Math.min(
+      closeMinute(day, cal) - EARNINGS_RULES.managementTail,
+      cal.earlyCloses.includes(day) ? Infinity : minutes(scan),
+    );
     const starts = exitsAt(t.strategy, settings);
     return {
       orderId,

@@ -28,6 +28,7 @@ import {
   headOf,
   heldWords,
   laneName,
+  quietWords,
   spanWords,
   stateWords,
   stepWords,
@@ -149,7 +150,7 @@ export function SeenCard({ x, onDay }: { x: Decisions; onDay: (day: string) => v
   const chips = (
     <>
       {x.quiet !== null && x.quiet.lastCheck !== null && <span className="chip">last check {clock12(x.quiet.lastCheck)}</span>}
-      {x.quiet === null && x.apart.length > 0 && (
+      {x.apart.length > 0 && (
         <WarnChip tone="plain" label="set-apart trades left out" title="Set apart">
           <p>
             The filtered and exit arms and the ended trials repeat trades the strategies made. They are listed below and are in no figure
@@ -163,8 +164,8 @@ export function SeenCard({ x, onDay }: { x: Decisions; onDay: (day: string) => v
     <Card title="Exits the loop saw" collapseKey="earnings-decisions-seen" className="lv-12 ss-card" help={SEEN_HELP} warnings={chips}>
       {x.quiet !== null ? (
         <div className="ey-none">
-          <b>Nothing to decide</b>
-          <p>No trade was open, so there was nothing to check for an exit.</p>
+          <b>{x.quiet.why === "none" || x.quiet.why === "entered" ? "Nothing to decide" : "Nothing decided"}</b>
+          <p>{quietWords(x.quiet, x.running)}</p>
         </div>
       ) : (
         <div className="es-two">
@@ -215,7 +216,10 @@ const lanesHelp = (x: Decisions) =>
       "Quotes too wide",
       `A leg's bid and ask were too far apart to trade fairly. After ${x.usual.patience} minutes the close is taken on wide quotes anyway.`,
     ],
-    ["Waiting its turn", `One check closes ${x.perCheck} trades at most, so the next ones wait a minute.`],
+    [
+      "Waiting its turn",
+      `One check closes ${x.perCheck} of the strategies' trades at most, so the next ones wait a minute. Each set-apart arm has its own count, and a close on expiration day never waits for one.`,
+    ],
     [
       "Held",
       "Only the minutes something held back an exit the loop had seen, added up over every session. Minutes when the reason had gone away, or the loop was not running, are not counted.",
@@ -309,7 +313,9 @@ export function LanesCard({ x, on, onPick }: { x: Decisions; on: string | null; 
       help={lanesHelp(x)}
       warnings={
         <>
-          <span className="chip">{x.perCheck} closes a minute at most</span>
+          <span className="chip" title="for the strategies together; each set-apart arm has its own count">
+            {x.perCheck} closes a minute at most
+          </span>
           <span className="chip">{x.seen.waiting > 0 ? "waiting first" : "longest held first"}</span>
         </>
       }
@@ -364,7 +370,10 @@ export function LanesCard({ x, on, onPick }: { x: Decisions; on: string | null; 
 
 const STEP_HELP = help("Step by step", [
   ["One line", "Checks in a row that decided the same thing, with the gross at the first and the last of them."],
-  ["Gross", "What the trade had made at the middle price, before costs. The loop judges its target and stop on this."],
+  [
+    "Gross",
+    "What the trade had made at the loop's own price, before costs. It judges its target and stop on this. The last line runs from the price it decided on to the one it closed at.",
+  ],
   [
     "Widest leg",
     "The gap between the bid and the ask, as a share of the option's price. A leg only a few cents wide passes whatever its share.",
@@ -478,15 +487,15 @@ const WAIT_HELP = help("What the wait did", [
   ["Before costs", "Fees and slippage would have been paid either way, so they are left out."],
   [
     "Not a test",
-    "The first price is a middle price at a moment the loop would not or could not trade. This says what the price did, not what an earlier close would have made.",
+    "The first price is the loop's own, usually halfway between bid and ask, at a moment the loop would not or could not trade. This says what the price did, not what an earlier close would have made.",
   ],
 ]);
 
 const NotTradable = () => (
   <WarnChip label="first price often not tradable" title="The price it starts from">
     <p>
-      The change starts from the middle price when the exit was first seen. The quotes were often too wide, or the market had just opened,
-      so that price could not have been had.
+      The change starts from the loop&apos;s own price when the exit was first seen. The quotes were often too wide, or the market had just
+      opened, so that price could not have been had.
     </p>
   </WarnChip>
 );
@@ -512,11 +521,11 @@ export function WaitCard({ x }: { x: Decisions }) {
     >
       <div className="es-two">
         <Lead value={<Cash v={w.change} />} unit="change while waiting">
-          {fmtCount(w.higher)} of {fmtCount(w.exits)} closed higher than when first seen
+          {w.higher === null ? NR : fmtCount(w.higher)} of {fmtCount(w.exits)} closed higher than when first seen
         </Lead>
         <Rows
           rows={[
-            { label: "Gross when first seen, at the middle price", value: <Cash v={w.first} /> },
+            { label: `Gross when first seen${w.atMid ? ", at the middle price" : ""}`, value: <Cash v={w.first} /> },
             { label: "Change while waiting", value: <Cash v={w.change} /> },
             { label: "Gross at the close", value: <Cash v={w.close} />, total: true },
             ...(x.seen.atOnce === 0

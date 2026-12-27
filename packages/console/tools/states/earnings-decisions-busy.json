@@ -471,7 +471,8 @@
     "first": -30,
     "change": 12,
     "close": -18,
-    "once": 0
+    "once": 0,
+    "atMid": true
    },
    "quiet": null,
    "usual": {

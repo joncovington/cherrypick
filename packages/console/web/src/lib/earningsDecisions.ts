@@ -59,6 +59,27 @@ export function axisOf(lanes: readonly EarningsExitLane[], exits: string): { fro
 
 export const STEP_CLS = (s: EarningsDecisionStep): string => (s.state === "held" ? BLOCKERS[s.kind ?? "other"].cls : `ed-${s.state}`);
 
+const DID: Record<string, string> = {
+  assignment_risk: "early, it may be assigned",
+  expiry_close: "on its last day",
+  expired: "at expiration",
+  hold_3: "after 3 sessions",
+};
+/** How a close reads after "Close": "at target", "for session limit". */
+const closeWords = (reason: string | null): string => {
+  const said = reasonWords(reason);
+  return DID[reason ?? ""] ?? (said.startsWith("at ") ? said : `for ${exitWords(reason ?? "").toLowerCase()}`);
+};
+
+/** Why no trade was judged. */
+export function quietWords(q: NonNullable<EarningsDecisions["quiet"]>, running: boolean): string {
+  const held = q.open === 1 ? "1 trade was open" : `${q.open} trades were open`;
+  if (q.why === "unpriced") return `${held}, and no check had a usable price.`;
+  if (q.why === "unchecked") return `${held}, and ${running ? "none has been checked yet" : "none was checked"}.`;
+  if (q.why === "entered") return "The only trades open were entered on the last session, and are first checked the session after.";
+  return "No strategy had a trade open, so there was nothing to check for an exit.";
+}
+
 /** What a stretch of checks decided, and why nothing came of it. */
 export function stepWords(s: EarningsDecisionStep, exits: string): { did: string; why: string } {
   if (s.state === "unpriced") return { did: "No decision", why: "no usable price" };
@@ -74,7 +95,7 @@ export function stepWords(s: EarningsDecisionStep, exits: string): { did: string
               ? "back above the stop"
               : "the reason went away",
     };
-  const did = `Close ${reasonWords(s.reason).startsWith("at ") ? reasonWords(s.reason) : `for ${exitWords(s.reason ?? "").toLowerCase()}`}`;
+  const did = `Close ${closeWords(s.reason)}`;
   return s.state === "closed" ? { did: did.replace(/^Close/, "Closed"), why: "" } : { did, why: BLOCKERS[s.kind ?? "other"].words(exits) };
 }
 

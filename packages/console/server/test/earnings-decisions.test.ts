@@ -221,7 +221,7 @@ describe("a range of them", () => {
     trade("quiet");
     passes("quiet", D, "9:30", "10:41", "hold");
     const x = read();
-    expect(x.wait).toEqual({ exits: 2, higher: 1, first: 188, change: 19, close: 207, once: 0 });
+    expect(x.wait).toEqual({ exits: 2, higher: 1, first: 188, change: 19, close: 207, once: 0, atMid: true });
     expect(x.wait.first! + x.wait.change!).toBe(x.wait.close);
     expect(x.apart.map((l) => l.orderId)).toEqual(["tw"]);
     expect(x.seen).toMatchObject({ trades: 2, closed: 2, none: 1, checks: 72, reasons: [{ reason: "profit_target", trades: 2 }] });
@@ -235,8 +235,17 @@ describe("a range of them", () => {
     trade("n", { closed: [D, "9:42"], gross: 10 });
     passes("n", D, "9:41", "9:41", "wide", null);
     passes("n", D, "9:42", "9:42", "close", 10);
-    expect(read().wait).toMatchObject({ exits: 2, first: null, change: null, close: 97 });
+    expect(read().wait).toMatchObject({ exits: 2, higher: null, first: null, change: null, close: 97 });
     expect(read().usual.all).toBeNull();
+  });
+
+  it("names the middle price only where every wait was priced at it", () => {
+    waited("w1");
+    trade("far", { opened: "2026-10-23", closed: ["2026-10-26", "9:41"] });
+    passes("far", "2026-10-26", "9:40", "9:40", "wide");
+    passes("far", "2026-10-26", "9:41", "9:41", "close");
+    expect(read().wait.atMid).toBe(true);
+    expect(read({ span: "all" }).wait.atMid).toBe(false);
   });
 
   it("puts what still waits first, then the longest held", () => {
@@ -291,9 +300,34 @@ describe("a range of them", () => {
       sec(D, min("10:41")),
       D,
     );
-    expect(read().quiet).toEqual({ lastCheck: "10:41", lastDay: "2027-01-06" });
+    expect(read().quiet).toEqual({ why: "none", open: 0, lastCheck: "10:41", lastDay: "2027-01-06" });
     waited();
     expect(read().quiet).toBeNull();
+  });
+});
+
+describe("a day with nothing judged", () => {
+  const why = (q = {}) => {
+    const { quiet } = read(q);
+    return [quiet?.why, quiet?.open];
+  };
+  it("tells no trade from trades no check could price, or reached", () => {
+    expect(why()).toEqual(["none", 0]);
+    trade("n");
+    expect(why()).toEqual(["unchecked", 1]);
+    passes("n", D, "9:30", "9:35", "unpriced", null);
+    expect(why()).toEqual(["unpriced", 1]);
+    expect(why({ day: W })).toEqual(["entered", 1]);
+    expect(why({ day: "2027-01-19" })).toEqual(["none", 0]);
+    passes("n", D, "9:36", "9:36", "hold");
+    expect(read().quiet).toBeNull();
+  });
+
+  it("is not quiet's business that a set-apart arm had an exit, and still lists it", () => {
+    waited("f", { arm: "filtered:iron_condor" });
+    trade("done", { closed: [W, "9:41"], opened: "2027-01-19" });
+    expect(why()).toEqual(["none", 0]);
+    expect(read().apart).toHaveLength(1);
   });
 });
 
@@ -400,7 +434,13 @@ describe("one trade, step by step", () => {
     trade("e");
     passes("e", D, "9:30", "9:33", "early");
     expect(step("e", null, Date.parse(`${D}T14:33:00Z`)).until).toEqual({ kind: "early", at: "09:40" });
-    // The wait would run out after the last check of the day.
+    // The wait would run out once the entry scan has begun, which runs before any check.
+    trade("scan");
+    passes("scan", D, "15:06", "15:10", "wide");
+    expect(step("scan", null, Date.parse(`${D}T20:10:00Z`))).toMatchObject({ until: null, running: true });
+    trade("before");
+    passes("before", D, "15:04", "15:10", "wide");
+    expect(step("before", null, Date.parse(`${D}T20:10:00Z`)).until).toEqual({ kind: "wide", at: "15:34" });
     trade("late");
     passes("late", D, "15:20", "15:25", "wide");
     expect(step("late", null, Date.parse(`${D}T20:25:00Z`))).toMatchObject({ until: null, running: true });
@@ -420,7 +460,8 @@ describe("one trade, step by step", () => {
     passes("s", D, "9:30", "9:39", "early", -236, "stop_loss");
     passes("s", D, "9:40", "9:40", "close", -260, "stop_loss");
     expect(step("s")).toMatchObject({ state: "closed", day: D, limit: -66, gross: -263, firstGross: -200, open: false, wide: 0 });
-    expect(step("s").steps.at(-1)).toMatchObject({ state: "closed", from: min("9:40") });
+    // Decided on the check's price, closed at the one confirmed for the order.
+    expect(step("s").steps.at(-1)).toMatchObject({ state: "closed", from: min("9:40"), grossFrom: -260, grossTo: -263 });
     expect(step("s", W)).toMatchObject({ state: "waiting", day: W, gross: -200, running: false, wide: 3 });
   });
 

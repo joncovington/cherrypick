@@ -45,9 +45,12 @@
     "first": 0,
     "change": 0,
     "close": 0,
-    "once": 0
+    "once": 0,
+    "atMid": true
    },
    "quiet": {
+    "why": "none",
+    "open": 0,
     "lastCheck": "12:59",
     "lastDay": "2026-12-23"
    },

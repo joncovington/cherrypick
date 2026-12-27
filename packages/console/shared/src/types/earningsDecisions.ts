@@ -81,9 +81,20 @@ export interface EarningsDecisions {
   /** The set-apart arms' own, in no figure. */
   apart: EarningsExitLane[];
   /** The closed trades in the range that waited; `once` is the same change on those taken at once. */
-  wait: { exits: number; higher: number; first: number | null; change: number | null; close: number | null; once: number | null };
-  /** When nothing was open to check: the last check of the range, and the last session before it with an exit. */
-  quiet: { lastCheck: string | null; lastDay: string | null } | null;
+  wait: {
+    exits: number;
+    /** Null where one of them has no price to compare. */
+    higher: number | null;
+    first: number | null;
+    change: number | null;
+    close: number | null;
+    once: number | null;
+    /** Whether every one was priced between bid and ask; trades entered before that were priced at the far side. */
+    atMid: boolean;
+  };
+  /** When no strategy's trade was judged: why, the last check of the range, and the last session before it with an
+   *  exit. "entered" is trades opened on its last session alone; "unpriced" is no check with a usable price. */
+  quiet: { why: "none" | "entered" | "unpriced" | "unchecked"; open: number; lastCheck: string | null; lastDay: string | null } | null;
   /** Every exit closed since the exit rules last changed (or the era began, if later), whatever the range. */
   usual: {
     since: string;
