@@ -13775,6 +13775,9 @@ button.ss-day:hover {
   background: var(--chart-neutral);
 }
 .abd-strip {
+  display: block;
+}
+.abd-bars {
   display: grid;
   grid-auto-columns: minmax(0, 1fr);
   grid-auto-flow: column;
@@ -13782,8 +13785,35 @@ button.ss-day:hover {
   height: 32px;
   background: linear-gradient(var(--border-strong), var(--border-strong)) 0 50% / 100% 1px no-repeat;
 }
-.abd-strip > span {
+.abd-bars > span {
   position: relative;
+}
+.abd-bars > .is-over {
+  border-radius: var(--r-bar);
+  background: var(--surface-hover);
+}
+.abd-tip {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  z-index: 5;
+  display: grid;
+  width: max-content;
+  max-width: 220px;
+  padding: var(--sp-6) var(--sp-12);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-m);
+  background: var(--surface-raised);
+  color: var(--text-muted);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  font-family: var(--text-face);
+  font-size: var(--fs-12);
+  line-height: 18px;
+  white-space: normal;
+  pointer-events: none;
+}
+.abd-tip > b {
+  color: var(--text);
+  font-weight: var(--fw-strong);
 }
 .abd-strip i {
   position: absolute;

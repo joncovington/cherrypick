@@ -1126,7 +1126,8 @@ the arms' realized net this session and how their condors ended (`endingSql`, th
 arms hold most of (the read's `armSymbols`, control's condors aside); the figures count every symbol in scope (the forest read's `session`), and a chip says so on a day with
 two. Before the close the net is what has been realized, mostly the stops' cost, and the card says "so
 far". **Every arm** has a line for each arm: its net and condors this session, a strip of the last ten
-market days (the same days for every arm, a dash where it closed nothing, each strip on its own scale),
+market days (the same days for every arm, a dash where it closed nothing, each strip on its own scale;
+pointing at a day gives its net, or the commonest refusal, from `/api/meic/attempts/days`),
 and its record since the evidence window opens: sessions with a close, net, and the net divided by
 those sessions. With a past session picked the strip and the record stop there. A condor with no fees
 recorded makes a net `n/r`, and with more than one the strip's later days too, since the read dates only

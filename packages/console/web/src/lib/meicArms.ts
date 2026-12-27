@@ -1,4 +1,4 @@
-import { meicSetApartGroup, type ModulePerformanceGroup } from "@console/shared";
+import { meicSetApartGroup, type AttemptDaysPayload, type ModulePerformanceGroup } from "@console/shared";
 import type { ArmRailEntry } from "../components/Attempts";
 import { armNetAndSessions } from "../components/performance/ArmStrip";
 import { niceTicks } from "../components/chart/scales";
@@ -128,7 +128,7 @@ export const REFUSAL_ORDER = [
   "no_candidate",
 ] as const;
 
-export function armRefusals(r: ArmRailEntry | undefined): Refusals | null {
+export function armRefusals(r: Pick<ArmRailEntry, "attempts" | "fills" | "refusals" | "refusalDetails"> | undefined): Refusals | null {
   if (r === undefined || r.attempts === 0) return null;
   const at = (k: string) => {
     const i = (REFUSAL_ORDER as readonly string[]).indexOf(k);
@@ -168,6 +168,21 @@ export function oneReason(all: Refusals[]): string | null {
   const key = all[0] === undefined ? null : mainReason(all[0]);
   if (key === null) return null;
   return all.every((r) => r.fills === 0 && r.unfilled === 0 && (r.top?.share ?? 1) === 1 && mainReason(r) === key) ? key : null;
+}
+
+/** Why each arm closed nothing on a day, by arm and date; no words where no check is recorded. */
+export type DayReasons = (arm: string, date: string) => string | null;
+
+export function dayReasons(p: AttemptDaysPayload | undefined): DayReasons {
+  const days = new Map((p?.days ?? []).map((d) => [`${d.arm}|${d.date}`, d]));
+  return (arm, date) => {
+    if (p?.voided.includes(date) === true) return "session left out of the record";
+    const r = armRefusals(days.get(`${arm}|${date}`));
+    if (r === null) return null;
+    if (r.fills > 0) return "entered, nothing closed";
+    const why = mainReason(r);
+    return why !== null ? `no entry: ${reasonWords(why).replace(", no entries", "")}` : r.unfilled > 0 ? "no entry: did not fill" : null;
+  };
 }
 
 /** A line for every arm that entered or checked an entry, and for each of `also` (the arm a live page reads). */

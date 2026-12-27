@@ -4,11 +4,12 @@ import os from "node:os";
 import path from "node:path";
 import Database from "better-sqlite3";
 import Fastify, { type FastifyInstance } from "fastify";
+import type { AttemptDaysPayload } from "@console/shared";
 import type { ConsoleConfig } from "../src/config.js";
 import { registerSecurity } from "../src/security.js";
 import { registerModuleRoutes } from "../src/routes/modules.js";
 import { closePooledDbs } from "../src/readers/db.js";
-import { NO_ATTEMPTS_SCOPE, readEntryAttempts, type AttemptsPayload } from "../src/readers/attempts.js";
+import { NO_ATTEMPTS_SCOPE, readAttemptDays, readEntryAttempts, type AttemptsPayload } from "../src/readers/attempts.js";
 import { readOccupancy } from "../src/readers/occupancy.js";
 
 /**
@@ -136,5 +137,39 @@ describe("the attempts route carries the scope to the reader", () => {
     const body = res.json() as AttemptsPayload;
     expect(body.tradeDate).toBe("2026-08-13");
     expect(body.timeline).toHaveLength(1);
+  });
+});
+
+describe("every arm's checks over a run of days", () => {
+  it("agree with each day read on its own, whatever arm or symbol is picked", async () => {
+    const one = readEntryAttempts(config, "meic", "paper", null);
+    const day = one.tradeDate!;
+    const res = (await get(`/api/meic/attempts/days?mode=paper&from=${day}&to=${day}&arm=armA&symbol=NDX`)).json() as AttemptDaysPayload;
+    expect(res.voided).toEqual([]);
+    expect(res.days.length).toBeGreaterThan(1);
+    expect([...res.days].sort((a, b) => a.arm.localeCompare(b.arm))).toEqual(
+      one.arms.map(({ arm, attempts, fills, refusals, refusalDetails }) => ({ date: day, arm, attempts, fills, refusals, refusalDetails })),
+    );
+  });
+
+  it("refuse a span that is no pair of dates, runs backward or is too long", async () => {
+    for (const q of ["", "from=2026-12-01", "from=x&to=2026-12-01", "from=2026-12-02&to=2026-12-01", "from=2026-01-01&to=2026-12-01"])
+      expect((await get(`/api/meic/attempts/days?${q}`)).statusCode).toBe(400);
+    expect(readAttemptDays(config, "meic", "live", "2026-01-01", "2026-01-02")).toEqual({ days: [], voided: [] });
+  });
+
+  it("name a session struck from the record and count nothing on it", () => {
+    const db = new Database(path.join(config.paths.meicDir, "paper_trades.db"));
+    const attempt = db.prepare(
+      "INSERT INTO entry_attempts (ts, trade_date, arm, symbol, outcome) VALUES ('10:00', ?, 'armA', 'SPX', 'gate_blocked')",
+    );
+    for (const day of ["2026-07-08", "2026-07-09"]) attempt.run(day);
+    db.prepare(
+      "INSERT INTO measurement_breaks (break_date, scope, kind, reason, created_at) VALUES ('2026-07-08', '*', 'partial_session', 'outage', 'x')",
+    ).run();
+    db.close();
+    const read = readAttemptDays(config, "meic", "paper", "2026-07-08", "2026-07-09");
+    expect(read.voided).toEqual(["2026-07-08"]);
+    expect(read.days.map((d) => d.date)).toEqual(["2026-07-09"]);
   });
 });

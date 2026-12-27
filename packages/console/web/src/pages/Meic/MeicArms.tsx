@@ -7,7 +7,7 @@
  * performance read, which takes the mode only, so a record is every symbol's whatever is picked above.
  * Control and the past advisor arms (`meicSetApartGroup`) keep a line, in no sum and on no shared scale.
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useSearchParams } from "react-router-dom";
 import type { ModulePerformanceResult, TradingMode } from "@console/shared";
 import { armParamTarget } from "../../components/armpage/ModuleArmPage";
@@ -18,12 +18,13 @@ import { Card, SortTh, sortRows, type SortState } from "../../components/DataTab
 import { ModeToggle } from "../../components/ModeToggle";
 import { Section } from "../../components/Section";
 import { WarnChip } from "../../components/WarnChip";
-import { useMarketHolidays, useModulePerformance } from "../../lib/api";
+import { useMarketHolidays, useMeicAttemptDays, useModulePerformance } from "../../lib/api";
 import { etToday } from "../../lib/etTime";
 import { fmtCash, fmtCount, plural } from "../../lib/format";
 import {
   armLines,
   boardSum,
+  dayReasons,
   mainReason,
   marketDaysTo,
   oneReason,
@@ -31,6 +32,7 @@ import {
   sessionNet,
   type ArmLine,
   type ArmPerf,
+  type DayReasons,
   type PayoffWindow,
   type StripDay,
 } from "../../lib/meicArms";
@@ -367,7 +369,8 @@ const ARMS_HELP: CardHelpContent = {
         <p>
           The same ten market days on every line, a bar for each day&apos;s net, up for a gain and down for a loss. A short dash is a day
           the arm closed nothing. A day with a condor whose fees are not recorded is n/r, and so are the days after it while more than one
-          is. Each strip is drawn on its own scale, so it compares an arm&apos;s days with each other, not arms.
+          is. Point at a day for its net, or for why the arm entered nothing. Each strip is drawn on its own scale, so it compares an
+          arm&apos;s days with each other, not arms.
         </p>
       </HelpSection>
       <HelpSection title="The record">
@@ -409,27 +412,68 @@ const DASHES = [
   { net: "n/r", cls: "abd-dash is-nr", legend: "n/r, fees not recorded" },
 ] as const;
 
-function Strip({ arm, days }: { arm: string; days: StripDay[] }) {
+export function Strip({
+  arm,
+  days,
+  why,
+  initiallyOver = null,
+}: {
+  arm: string;
+  days: StripDay[];
+  why: DayReasons;
+  /** Only seeds the day pointed at, for a test that renders on the server. */
+  initiallyOver?: number | null;
+}) {
+  const [over, setOver] = useState<number | null>(initiallyOver);
+  const box = useRef<HTMLSpanElement>(null);
+  const shown = over !== null;
+  // A touch leaves as the finger lifts, so a tapped day stays until the next tap somewhere else.
+  useEffect(() => {
+    if (!shown) return;
+    const onDown = (e: PointerEvent) => {
+      if (!(e.target instanceof Node) || box.current?.contains(e.target) !== true) setOver(null);
+    };
+    document.addEventListener("pointerdown", onDown);
+    return () => document.removeEventListener("pointerdown", onDown);
+  }, [shown]);
   const max = Math.max(...days.map((d) => (typeof d.net === "number" ? Math.abs(d.net) : 0)), 0.01);
-  const said = days
-    .map((d) => `${shortDay(d.date)} ${typeof d.net === "number" ? fmtCash(d.net) : d.net === "n/r" ? "n/r" : "nothing closed"}`)
-    .join(", ");
+  const words = (d: StripDay) =>
+    typeof d.net === "number" ? fmtCash(d.net) : d.net === "n/r" ? "n/r" : (why(arm, d.date) ?? "nothing closed");
+  const said = days.map((d) => `${shortDay(d.date)} ${words(d)}`).join(", ");
+  const day = over === null ? undefined : days[over];
   return (
-    <span className="abd-strip" role="img" aria-label={`${arm}, last ${plural(days.length, "session")}: ${said}`} title={said}>
-      {days.map(({ date, net }) => (
-        <span key={date}>
-          {net === "n/r" ? (
-            <i className="is-nr" />
-          ) : net === "nothing" ? (
-            <i className="is-gap" />
-          ) : net === 0 ? (
-            <i className="is-flat" />
-          ) : (
-            // A small day keeps a sliver, so it does not read as an empty one.
-            <i className={net > 0 ? "is-up" : "is-down"} style={{ height: `${Math.max(4, (Math.abs(net) / max) * 50).toFixed(0)}%` }} />
-          )}
+    <span className="abd-strip" ref={box} onPointerLeave={(e) => e.pointerType !== "touch" && setOver(null)}>
+      <span className="abd-bars" role="img" aria-label={`${arm}, last ${plural(days.length, "session")}: ${said}`}>
+        {days.map(({ date, net }, i) => (
+          <span key={date} className={i === over ? "is-over" : undefined} onPointerEnter={() => setOver(i)}>
+            {net === "n/r" ? (
+              <i className="is-nr" />
+            ) : net === "nothing" ? (
+              <i className="is-gap" />
+            ) : net === 0 ? (
+              <i className="is-flat" />
+            ) : (
+              // A small day keeps a sliver, so it does not read as an empty one.
+              <i className={net > 0 ? "is-up" : "is-down"} style={{ height: `${Math.max(4, (Math.abs(net) / max) * 50).toFixed(0)}%` }} />
+            )}
+          </span>
+        ))}
+      </span>
+      {day !== undefined && (
+        <span
+          className="abd-tip"
+          aria-hidden="true"
+          // Opens toward the strip's middle, so neither end runs off a phone.
+          style={
+            over! < days.length / 2
+              ? { left: `${((over! / days.length) * 100).toFixed(0)}%` }
+              : { right: `${(((days.length - 1 - over!) / days.length) * 100).toFixed(0)}%` }
+          }
+        >
+          <b>{dayLabel(day.date)}</b>
+          <span>{typeof day.net === "number" ? <Cash v={day.net} /> : day.net === "n/r" ? "n/r, fees not recorded" : words(day)}</span>
         </span>
-      ))}
+      )}
     </span>
   );
 }
@@ -483,11 +527,13 @@ export function ArmsTable({
   colours,
   perf,
   href,
+  why = () => null,
 }: {
   lines: ArmLine[];
   colours: Map<string, string>;
   perf: ArmPerf;
   href: (arm: string) => string;
+  why?: DayReasons;
 }) {
   const [picked, setPicked] = useState<BoardSort | null>(null);
   // With nothing entered, the session says nothing of any arm: the record orders them.
@@ -562,7 +608,7 @@ export function ArmsTable({
                   {l.apart && <small className="abd-narrow">set apart</small>}
                 </th>
                 <SessionCells l={l} />
-                <td className="abd-days">{l.strip.length > 0 ? <Strip arm={l.arm} days={l.strip} /> : wait}</td>
+                <td className="abd-days">{l.strip.length > 0 ? <Strip arm={l.arm} days={l.strip} why={why} /> : wait}</td>
                 <td className="abd-sessions">
                   {r === null ? (
                     <>
@@ -765,16 +811,11 @@ function Board(p: ArmsTabProps) {
   const half =
     date !== null && (marks.some((d) => d.date === date && d.early_close === true) || (market.data?.earlyCloses ?? []).includes(date));
   const from = perf.status === "ok" ? perf.from : null;
+  const strip = date === null ? [] : marketDaysTo(date, holidays, from);
+  const dayChecks = useMeicAttemptDays(mode, strip[0] ?? null, strip.at(-1) ?? null);
+  const why = useMemo(() => dayReasons(dayChecks.data), [dayChecks.data]);
   const lines = useMemo(
-    () =>
-      armLines(
-        f?.session ?? [],
-        attempts.data?.arms ?? [],
-        perf,
-        date === null ? [] : marketDaysTo(date, holidays, from),
-        scope.day,
-        scope.profile === null ? [] : [scope.profile],
-      ),
+    () => armLines(f?.session ?? [], attempts.data?.arms ?? [], perf, strip, scope.day, scope.profile === null ? [] : [scope.profile]),
     // The perf and holiday values are built afresh each render from these reads.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [f, attempts.data, perfRead.data, perfRead.isError, perfRead.isPlaceholderData, market.data, date, scope.day, scope.profile],
@@ -816,7 +857,7 @@ function Board(p: ArmsTabProps) {
             />
           </Section>
           <Section concept="stand" tag={null} question="How is each arm doing?">
-            <ArmsTable key={mode} lines={lines} colours={colours} perf={perf} href={(arm) => `${meicArmHref(arm)}${search}`} />
+            <ArmsTable key={mode} lines={lines} colours={colours} perf={perf} href={(arm) => `${meicArmHref(arm)}${search}`} why={why} />
           </Section>
           <Section concept="hist" tag={null} question="Why did they not enter more?">
             <ChecksCard lines={ranked} />
