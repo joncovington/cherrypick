@@ -59,7 +59,9 @@ describe("the sessions tab's reads wait for the page's era (#1739)", () => {
       expect(out).not.toContain("nothing recorded for this day");
       asked.length = 0;
       render(<MeicLightbox slide={slide} />, known);
-      expect(new Set(enabled()), slide).toEqual(new Set([true]));
+      // The strikes held wait once more: for the checks, which say the day and the symbol to draw.
+      const first = asked.filter((o) => String(o.queryKey[0]) === keys[0]).map((o) => o.enabled);
+      expect(new Set(first), slide).toEqual(new Set([true]));
     }
   });
 });

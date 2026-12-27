@@ -74,6 +74,8 @@ export interface ArmRailEntry {
   doubleStoppedToday: number | null;
   /** Refusals by outcome — the shape the rail's "why is this arm quiet" read needs. */
   refusals: Record<string, number>;
+  /** Refusals by their recorded detail, exact like `refusals`; a row with none is under its outcome. */
+  refusalDetails: Record<string, number>;
   /** The most recent refusal reason, or null if the last thing it did was fill. */
   lastRefusal: string | null;
   lastAttemptTs: string | null;
@@ -314,6 +316,7 @@ export function readEntryAttempts(
           resolvedToday: null,
           doubleStoppedToday: null,
           refusals: {},
+          refusalDetails: {},
           lastRefusal: null,
           lastAttemptTs: null,
           lastFillTs: null,
@@ -331,6 +334,7 @@ export function readEntryAttempts(
       } else {
         entry.refusals[row.outcome] = (entry.refusals[row.outcome] ?? 0) + 1;
         entry.lastRefusal = row.blockDetail ?? row.outcome;
+        entry.refusalDetails[entry.lastRefusal] = (entry.refusalDetails[entry.lastRefusal] ?? 0) + 1;
       }
     }
 

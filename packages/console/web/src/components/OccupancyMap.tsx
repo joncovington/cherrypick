@@ -38,12 +38,22 @@ import { CardWait } from "./CardWait";
  * on a busy book, opens from it in a lightbox.
  */
 
-interface OccupancyLeg {
+export interface OccupancyLeg {
   arm: string;
   right: "P" | "C";
   strike: number;
   sign: number;
   count: number;
+}
+
+/** The strike rule a MEIC arm's config sets (its `overlap_scope`). */
+export type StrikeRule = "sign" | "shorts" | "all" | "none";
+
+export interface Occupancy {
+  tradeDate: string | null;
+  legs: OccupancyLeg[];
+  /** MEIC only: the rule of each arm with a leg here. */
+  rules?: Record<string, StrikeRule>;
 }
 
 /**
@@ -56,11 +66,11 @@ interface OccupancyLeg {
  * and a page that renders occupancy differently from the gate enforcing it is
  * worse than no page.
  */
-function useOccupancy(module: "meic" | "flies", mode: TradingMode, date: string | null, scope: AttemptsScope = NO_ATTEMPTS_SCOPE) {
-  return useQuery<{ tradeDate: string | null; legs: OccupancyLeg[] }>({
+export function useOccupancy(module: "meic" | "flies", mode: TradingMode, date: string | null, scope: AttemptsScope = NO_ATTEMPTS_SCOPE) {
+  return useQuery<Occupancy>({
     queryKey: ["occupancy", module, mode, date, scope.arm, scope.symbol, scope.era],
     queryFn: async () => {
-      return getJson<{ tradeDate: string | null; legs: OccupancyLeg[] }>(`/api/${module}/occupancy?${attemptsQuery(mode, date, scope)}`);
+      return getJson<Occupancy>(`/api/${module}/occupancy?${attemptsQuery(mode, date, scope)}`);
     },
     refetchInterval: 30_000,
     enabled: scope.ready !== false,

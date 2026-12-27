@@ -1161,6 +1161,20 @@ pays** gives every arm's range, its room (the distance from the index to the nea
 paying), and its best and worst at expiry, all before fees. An arm's own page keeps the forest card
 (`MeicForestCard.tsx`).
 
+**MEIC's `attempts` tab** (`pages/Meic/MeicAttempts.tsx`, its figures in `lib/meicAttempts.ts`) reads one
+session's entry checks. **Every check, by arm** has a lane for each arm from 9:30 to 4:00 ET: a tall mark is an
+entry, a color is why a check was refused, a thin line is time outside its entry times or at a limit, and a
+hatched stretch is three minutes or more in which no arm was checked. The lanes take the place of the header's
+arm picker, with control and past advisor arms last; a live page keeps the picker and reads its one arm. While
+the session is open a lane says what the arm's next entry waits on (the time its last refusal said was left, or
+what holds it), and after the close its last entry. The arm picked is read below: its entries against the
+checks inside its own entry times, its refusals by recorded reason, and its longest waits with the minutes
+each reason held it. The counts are the server's over every row (`refusalDetails`); the timeline is thinned
+and only draws. A check records why the last strike pair it tried failed, so a reason's count is how often it
+had the last word. **Strikes held** draws the legs of each arm's open condors on one line of prices, for one
+symbol, with the strike rule the arm's config sets now (`overlap_scope`, resolved by `strikeRule` in
+`readers/occupancy.ts`). MEIC does not record which strike refused an entry, so none is marked.
+
 **A MEIC arm's page** (`pages/Meic/MeicArmPage.tsx`) leads with the arm's record
 (`pages/Meic/MeicArmRecord.tsx`), read from the same keys as the performance, changes and backtest
 reads. A line says what the record covers: from where the suite's evidence window opens to the arm's

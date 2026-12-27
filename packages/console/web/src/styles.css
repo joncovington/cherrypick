@@ -14575,6 +14575,388 @@ button.fo-room {
     grid-column: 2;
   }
 }
+/* MEIC > attempts: a lane for each arm's day, which is also how an arm is picked; what stopped the one picked;
+   and the strikes held along one line of prices. The cards follow their own width (`sscard`). */
+.at-row,
+.at-held-row {
+  display: grid;
+  grid-template-columns: 152px 56px minmax(0, 1fr) 112px 104px;
+  align-items: center;
+  gap: var(--sp-16);
+  min-height: 44px;
+  font-size: var(--fs-12);
+}
+.at-held-row {
+  grid-template-columns: 176px 88px minmax(0, 1fr);
+}
+.at-head {
+  min-height: 28px;
+  color: var(--text-muted);
+}
+.at-head > span {
+  white-space: nowrap;
+}
+.at-row > :nth-child(2),
+.at-row > :nth-child(n + 4),
+.at-held-row > :nth-child(2) {
+  text-align: right;
+}
+.at-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.at-rows .at-row {
+  width: calc(100% + 24px);
+  margin: 0 -12px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--r-m);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-12);
+  text-align: left;
+  cursor: pointer;
+}
+.at-rows .at-row:hover {
+  background: var(--surface-raised);
+}
+.at-rows .at-row[aria-pressed="true"] {
+  background: var(--surface-hover);
+}
+.at-rows li:not(.is-apart) + .is-apart {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+.at-name {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+  min-width: 0;
+}
+.at-n {
+  font-family: var(--num-face);
+  font-size: var(--fs-13);
+  font-weight: var(--fw-strong);
+}
+.at-n.is-none,
+.is-apart .at-n {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+.at-when,
+.at-sessions {
+  color: var(--text-muted);
+  font-family: var(--num-face);
+  white-space: nowrap;
+}
+.at-num {
+  font-family: var(--num-face);
+}
+.at-lane {
+  position: relative;
+  display: block;
+  height: 28px;
+  touch-action: pan-y;
+}
+.at-lane > i {
+  position: absolute;
+  top: 9px;
+  height: 10px;
+}
+.at-lane > .at-out {
+  top: 13px;
+  height: 2px;
+}
+.at-lane > .at-in {
+  top: 2px;
+  z-index: 1;
+  min-width: 3px;
+  height: 24px;
+}
+.at-lane > .at-now,
+.at-lane > .at-cursor {
+  top: -8px;
+  height: 44px;
+  border-left: 1px dashed var(--text-muted);
+}
+.at-lane > .at-cursor {
+  z-index: 2;
+  border-left: 1px solid var(--text);
+}
+.at-in {
+  background: var(--pos);
+}
+.at-out {
+  background: var(--border-strong);
+}
+.at-unfilled {
+  background: var(--amber-line);
+}
+.at-gap {
+  background: repeating-linear-gradient(135deg, var(--border-strong) 0 2px, transparent 2px 5px);
+}
+.mt-legend i.at-out {
+  width: 12px;
+  height: 2px;
+  background: var(--text-muted);
+  vertical-align: middle;
+}
+.mt-legend i.at-gap {
+  background: repeating-linear-gradient(135deg, var(--text-muted) 0 2px, transparent 2px 4px);
+}
+.at-axis {
+  min-height: 20px;
+}
+.at-axis > .at-lane {
+  grid-column: 3;
+  height: 16px;
+}
+.at-axis em {
+  position: absolute;
+  transform: translateX(-50%);
+  color: var(--text-muted);
+  font-family: var(--num-face);
+  font-size: var(--fs-11);
+  font-style: normal;
+  line-height: 16px;
+}
+.at-axis + .abd-legend {
+  margin-top: 12px;
+}
+.at-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-16);
+  margin-bottom: 16px;
+}
+.at-top > .mt-pick {
+  flex: none;
+}
+.at-read {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-4) var(--sp-16);
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+}
+.at-read b {
+  color: var(--text);
+  font-family: var(--num-face);
+  font-weight: var(--fw-strong);
+}
+.at-read .fo-key {
+  margin-right: 8px;
+}
+.at-two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-24);
+  margin-bottom: 16px;
+}
+.lt-sums.at-facts {
+  margin-top: 16px;
+}
+.at-sub {
+  margin: 0 0 4px;
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+  font-weight: 400;
+}
+.at-reasons,
+.at-waits {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.at-reasons + .at-sub {
+  margin-top: 20px;
+}
+.at-reasons li,
+.at-waits li {
+  display: grid;
+  grid-template-columns: minmax(0, 240px) minmax(0, 1fr) 40px;
+  align-items: center;
+  gap: var(--sp-6) var(--sp-16);
+  padding: 9px 0;
+  font-size: var(--fs-12);
+}
+.at-waits li {
+  grid-template-columns: 104px 56px minmax(0, 1fr) minmax(0, 200px);
+}
+.at-reasons li + li,
+.at-waits li + li {
+  border-top: 1px solid var(--border);
+}
+.at-reasons b {
+  font-family: var(--num-face);
+  font-weight: 400;
+  text-align: right;
+}
+.at-bar {
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: var(--track);
+  overflow: hidden;
+}
+.at-bar > i {
+  display: block;
+  min-width: 3px;
+  height: 100%;
+  border-radius: var(--r-pill);
+}
+.at-bar > .at-out,
+.at-wait .at-out {
+  background: var(--chart-neutral);
+}
+.at-waits li > :nth-child(2) {
+  text-align: right;
+}
+.at-held {
+  color: var(--text-muted);
+}
+li.at-held-row {
+  min-height: 52px;
+}
+.at-held-row .fo-key {
+  margin-right: 8px;
+}
+.at-held-row .fo-name small {
+  margin-left: 16px;
+}
+.at-strikes {
+  position: relative;
+  display: block;
+  height: 36px;
+}
+.at-strikes > span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: grid;
+  align-content: center;
+  gap: var(--sp-2);
+  width: min(24px, var(--at-mark));
+  min-width: 4px;
+  transform: translateX(-50%);
+}
+.at-strikes > span > i {
+  display: grid;
+  place-items: center;
+  height: 20px;
+  border-radius: var(--r-bar);
+  overflow: hidden;
+  font-family: var(--num-face);
+  font-size: var(--fs-11);
+  font-style: normal;
+  line-height: 16px;
+}
+.at-strikes > [data-legs="2"] > i {
+  height: 17px;
+}
+.at-strikes > :is([data-legs="3"], [data-legs="4"]) > i {
+  height: 7px;
+  color: transparent;
+}
+.at-strikes > .at-now {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px dashed var(--text-muted);
+}
+.at-short {
+  background: var(--text-muted);
+  color: var(--canvas);
+}
+.at-long {
+  box-shadow: inset 0 0 0 1px var(--text-muted);
+  color: var(--text);
+}
+@container sscard (max-width: 900px) {
+  .at-row {
+    grid-template-columns: 148px 48px minmax(0, 1fr) 100px;
+    gap: var(--sp-12);
+  }
+  .at-sessions,
+  .at-head.at-row > :nth-child(5) {
+    display: none;
+  }
+  .at-held-row {
+    grid-template-columns: 152px 80px minmax(0, 1fr);
+    gap: var(--sp-12);
+  }
+  .fo-menu.at-menu {
+    margin-bottom: 20px;
+  }
+  .at-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container sscard (max-width: 560px) {
+  .at-top {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .at-head {
+    display: none;
+  }
+  .at-rows .at-row {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: var(--sp-6) var(--sp-12);
+    padding: 12px;
+  }
+  .at-row > .at-when {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .at-row > .at-n {
+    grid-row: 1;
+    grid-column: 3;
+    min-width: 20px;
+  }
+  .at-rows .at-lane {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+  .at-rows li + li {
+    border-top: 1px solid var(--border);
+  }
+  .at-axis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .at-axis > .at-lane {
+    grid-column: 1;
+  }
+  .at-axis em:nth-child(even) {
+    display: none;
+  }
+  .at-reasons li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .at-reasons .at-bar {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+  .at-waits li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .at-wait,
+  .at-held {
+    grid-column: 1 / -1;
+  }
+  li.at-held-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--sp-6) var(--sp-12);
+    padding: 10px 0;
+  }
+  .at-strikes {
+    grid-column: 1 / -1;
+  }
+}
 /* MEIC > history: the closed trades. The table gives up columns as its card narrows, the net never among
    them, and an opened row holds what it gave up. */
 .ct-dot {

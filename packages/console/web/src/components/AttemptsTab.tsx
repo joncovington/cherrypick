@@ -4,9 +4,9 @@ import { OccupancyMap } from "./OccupancyMap";
 import { Section } from "./Section";
 
 /**
- * The attempts tab every module with entry attempts shares (2026-11-07): the arm cards, the timeline
- * and, for the modules that hold strikes, the occupancy map, each under the question it answers.
- * One place, so flies, MEIC and pmcc read alike.
+ * The attempts tab flies and pmcc share, and a MEIC arm's page draws: the arm cards, the timeline and, for
+ * the modules that hold strikes, the occupancy map, each under the question it answers. MEIC's own tab is
+ * `pages/Meic/MeicAttempts.tsx`.
  */
 export function AttemptsTab({
   module,

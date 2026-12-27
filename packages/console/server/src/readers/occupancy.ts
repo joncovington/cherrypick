@@ -1,7 +1,7 @@
 import path from "node:path";
 import type { TradingMode } from "@console/shared";
-import type { ConsoleConfig } from "../config.js";
-import { withReadOnlyDb, num, str, icArm } from "./db.js";
+import { meicRiskConfigPath, type ConsoleConfig } from "../config.js";
+import { withReadOnlyDb, num, readJson, str, icArm } from "./db.js";
 import { NO_ATTEMPTS_SCOPE, type AttemptsScope } from "./attempts.js";
 
 /**
@@ -37,6 +37,32 @@ export interface OccupancyPayload {
   module: "meic" | "flies";
   tradeDate: string | null;
   legs: OccupancyLeg[];
+  /** MEIC: the strike rule each arm with a leg here is held to now, from its config. */
+  rules?: Record<string, StrikeRule>;
+}
+
+/** MEIC's `overlap_scope`: `sign` refuses a leg against one of the other sign at the same contract,
+ *  `shorts` the same pair of short strikes, `all` any strike already held, `none` nothing. */
+export type StrikeRule = "sign" | "shorts" | "all" | "none";
+
+const RULES: readonly string[] = ["sign", "shorts", "all", "none"];
+const obj = (v: unknown): Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+
+/**
+ * Which rule an arm's config sets, resolved as `paper._merged_params` does: its own key, else the arm it
+ * shadows (`shadow_of`, or live's for `follows_live`), else the top level, else MEIC's default. The live
+ * loop trades `live.arm`, whatever the ledger calls it.
+ */
+export function strikeRule(arm: string, mode: TradingMode, base: unknown, registry: unknown): StrikeRule {
+  const top = obj(base);
+  const profiles = obj(obj(registry)["profiles"]);
+  const liveArm = str(obj(top["live"])["arm"])?.trim() ?? "";
+  const own = obj(profiles[mode === "live" ? liveArm : arm]);
+  const shadowed = str(own["shadow_of"]) ?? (own["follows_live"] === true ? liveArm : null);
+  const asked = own["overlap_scope"] ?? (shadowed === null ? undefined : obj(profiles[shadowed])["overlap_scope"]) ?? top["overlap_scope"];
+  // An unknown word is read by MEIC as its strictest rule, its `else` branch.
+  return typeof asked === "string" && RULES.includes(asked) ? (asked as StrikeRule) : "all";
 }
 
 function merge(legs: OccupancyLeg[]): OccupancyLeg[] {
@@ -140,7 +166,10 @@ export function readOccupancy(
           if (cw !== null) legs.push({ arm, right: "C", strike: c + cw, sign: 1, count: 1 });
         }
       }
-      return { mode, module, tradeDate, legs: merge(legs) };
+      const base = readJson(path.join(config.paths.cherrypick, "config", "meic.json"));
+      const registry = config.paths.meicRiskConfig ? readJson(meicRiskConfigPath(config)) : null;
+      const rules = Object.fromEntries([...new Set(legs.map((l) => l.arm))].map((arm) => [arm, strikeRule(arm, mode, base, registry)]));
+      return { mode, module, tradeDate, legs: merge(legs), rules };
     });
   }
 
