@@ -1,0 +1,189 @@
+{
+ "route": "/earnings/decisions",
+ "note": "Earnings' decisions tab on a half day with nothing open. Made up.",
+ "widths": [
+  1440,
+  768,
+  390
+ ],
+ "expect": [
+  "Nothing to decide",
+  "last check 12:59 PM",
+  "half day"
+ ],
+ "api": {
+  "/api/earnings/decisions": {
+   "today": "2027-01-21",
+   "span": "day",
+   "from": "2026-12-24",
+   "to": "2026-12-24",
+   "prev": "2026-12-23",
+   "next": "2026-12-28",
+   "halfDay": true,
+   "running": false,
+   "exits": "09:40",
+   "perCheck": 3,
+   "options": {
+    "names": []
+   },
+   "seen": {
+    "trades": 0,
+    "closed": 0,
+    "atOnce": 0,
+    "waited": 0,
+    "waiting": 0,
+    "gone": 0,
+    "reasons": [],
+    "none": 0,
+    "checks": 0
+   },
+   "lanes": [],
+   "apart": [],
+   "wait": {
+    "exits": 0,
+    "higher": 0,
+    "first": 0,
+    "change": 0,
+    "close": 0,
+    "once": 0,
+    "atMid": true
+   },
+   "quiet": {
+    "why": "none",
+    "open": 0,
+    "lastCheck": "12:59",
+    "lastDay": "2026-12-23"
+   },
+   "usual": {
+    "since": "2026-11-06",
+    "closed": 116,
+    "waited": {
+     "exits": 95,
+     "usual": 10,
+     "longest": 55,
+     "higher": 1693,
+     "lower": -1337,
+     "change": 356
+    },
+    "once": {
+     "exits": 21,
+     "usual": null,
+     "longest": null,
+     "higher": 0,
+     "lower": 0,
+     "change": 0
+    },
+    "blockers": [
+     {
+      "kind": "early",
+      "exits": 56,
+      "usual": 10,
+      "longest": 18,
+      "higher": 1110,
+      "lower": -643,
+      "change": 467
+     },
+     {
+      "kind": "wide",
+      "exits": 36,
+      "usual": 35,
+      "longest": 55,
+      "higher": 556,
+      "lower": -612,
+      "change": -56
+     },
+     {
+      "kind": "turn",
+      "exits": 3,
+      "usual": 21,
+      "longest": 21,
+      "higher": 27,
+      "lower": -82,
+      "change": -55
+     }
+    ],
+    "overnight": 0,
+    "tookWide": 15,
+    "went": 0,
+    "unpriced": 0,
+    "patience": 30,
+    "apart": [
+     {
+      "key": "filtered",
+      "arm": null,
+      "exits": 4,
+      "usual": 10,
+      "longest": 11,
+      "higher": 78,
+      "lower": -75,
+      "change": 3
+     },
+     {
+      "key": "exit:protect-breakeven:iron_condor",
+      "arm": "exit:protect-breakeven:iron_condor",
+      "exits": 1,
+      "usual": 11,
+      "longest": 11,
+      "higher": 0,
+      "lower": -27,
+      "change": -27
+     },
+     {
+      "key": "advised",
+      "arm": null,
+      "exits": 22,
+      "usual": 10,
+      "longest": 53,
+      "higher": 274,
+      "lower": -616,
+      "change": -342
+     }
+    ],
+    "reasons": [
+     {
+      "reason": "profit_target",
+      "closed": 51,
+      "waited": 40,
+      "change": 207
+     },
+     {
+      "reason": "stop_loss",
+      "closed": 30,
+      "waited": 28,
+      "change": 200
+     },
+     {
+      "reason": "pead_loser",
+      "closed": 16,
+      "waited": 12,
+      "change": -43
+     },
+     {
+      "reason": "max_hold",
+      "closed": 12,
+      "waited": 10,
+      "change": 17
+     },
+     {
+      "reason": "assignment_risk",
+      "closed": 5,
+      "waited": 5,
+      "change": -25
+     },
+     {
+      "reason": "expiry_close",
+      "closed": 2,
+      "waited": 0,
+      "change": 0
+     }
+    ],
+    "all": 356,
+    "lengths": [
+     49,
+     22,
+     24
+    ]
+   }
+  }
+ }
+}

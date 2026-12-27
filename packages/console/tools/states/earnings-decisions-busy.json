@@ -1,0 +1,671 @@
+{
+ "route": "/earnings/decisions",
+ "note": "Earnings' decisions tab with exits held back and one still waiting. Made up.",
+ "widths": [
+  1440,
+  768,
+  390
+ ],
+ "expect": [
+  "8 of 10",
+  "10:46 AM",
+  "waiting its turn",
+  "change while waiting"
+ ],
+ "api": {
+  "/api/earnings/decisions": {
+   "today": "2027-01-21",
+   "span": "day",
+   "from": "2027-01-21",
+   "to": "2027-01-21",
+   "prev": "2027-01-20",
+   "next": null,
+   "halfDay": false,
+   "running": true,
+   "exits": "09:40",
+   "perCheck": 3,
+   "options": {
+    "names": [
+     "BRYN",
+     "HALX",
+     "NORV",
+     "TESK",
+     "ZEPH"
+    ]
+   },
+   "seen": {
+    "trades": 10,
+    "closed": 8,
+    "atOnce": 2,
+    "waited": 6,
+    "waiting": 1,
+    "gone": 1,
+    "reasons": [
+     {
+      "reason": "profit_target",
+      "trades": 8
+     },
+     {
+      "reason": "stop_loss",
+      "trades": 2
+     }
+    ],
+    "none": 3,
+    "checks": 73
+   },
+   "lanes": [
+    {
+     "orderId": "T001",
+     "symbol": "ZEPH",
+     "strategy": "iron_condor",
+     "arm": "strat_test:iron_condor",
+     "reason": "profit_target",
+     "day": "2027-01-21",
+     "runs": [
+      {
+       "kind": "wide",
+       "from": 616,
+       "to": 620
+      },
+      {
+       "kind": "wide",
+       "from": 627,
+       "to": 642
+      }
+     ],
+     "at": 642,
+     "state": "waiting",
+     "first": {
+      "day": "2027-01-21",
+      "at": 616
+     },
+     "held": 19,
+     "blocker": "wide",
+     "firstGross": 68,
+     "closeGross": null,
+     "change": null
+    },
+    {
+     "orderId": "T002",
+     "symbol": "TESK",
+     "strategy": "iron_fly",
+     "arm": "strat_test:iron_fly",
+     "reason": "profit_target",
+     "day": "2027-01-21",
+     "runs": [
+      {
+       "kind": "early",
+       "from": 570,
+       "to": 580
+      }
+     ],
+     "at": 580,
+     "state": "gone",
+     "first": {
+      "day": "2027-01-21",
+      "at": 570
+     },
+     "held": 10,
+     "blocker": "early",
+     "firstGross": 236,
+     "closeGross": null,
+     "change": null
+    },
+    {
+     "orderId": "T008",
+     "symbol": "ZEPH",
+     "strategy": "directional_credit_spread",
+     "arm": "strat_test:directional_credit_spread",
+     "reason": "profit_target",
+     "day": "2027-01-21",
+     "runs": [
+      {
+       "kind": "early",
+       "from": 570,
+       "to": 580
+      },
+      {
+       "kind": "wide",
+       "from": 580,
+       "to": 586
+      }
+     ],
+     "at": 586,
+     "state": "closed",
+     "first": {
+      "day": "2027-01-21",
+      "at": 570
+     },
+     "held": 16,
+     "blocker": "early",
+     "firstGross": 94,
+     "closeGross": 87,
+     "change": -7
+    },
+    {
+     "orderId": "T006",
+     "symbol": "NORV",
+     "strategy": "iron_condor",
+     "arm": "strat_test:iron_condor",
+     "reason": "stop_loss",
+     "day": "2027-01-21",
+     "runs": [
+      {
+       "kind": "early",
+       "from": 570,
+       "to": 580
+      },
+      {
+       "kind": "turn",
+       "from": 580,
+       "to": 581
+      }
+     ],
+     "at": 581,
+     "state": "closed",
+     "first": {
+      "day": "2027-01-21",
+      "at": 570
+     },
+     "held": 11,
+     "blocker": "early",
+     "firstGross": -236,
+     "closeGross": -263,
+     "change": -27
+    },
+    {
+     "orderId": "T007",
+     "symbol": "NORV",
+     "strategy": "directional_credit_spread",
+     "arm": "strat_test:directional_credit_spread",
+     "reason": "profit_target",
+     "day": "2027-01-21",
+     "runs": [
+      {
+       "kind": "early",
+       "from": 570,
+       "to": 580
+      },
+      {
+       "kind": "turn",
+       "from": 580,
+       "to": 581
+      }
+     ],
+     "at": 581,
+     "state": "closed",
+     "first": {
+      "day": "2027-01-21",
+      "at": 570
+     },
+     "held": 11,
+     "blocker": "early",
+     "firstGross": 112,
+     "closeGross": 128,
+     "change": 16
+    },
+    {
+     "orderId": "T003",
+     "symbol": "HALX",
+     "strategy": "iron_fly",
+     "arm": "strat_test:iron_fly",
+     "reason": "profit_target",
+     "day": "2027-01-21",
+     "runs": [
+      {
+       "kind": "early",
+       "from": 570,
+       "to": 580
+      }
+     ],
+     "at": 580,
+     "state": "closed",
+     "first": {
+      "day": "2027-01-21",
+      "at": 570
+     },
+     "held": 10,
+     "blocker": "early",
+     "firstGross": 222,
+     "closeGross": 174,
+     "change": -48
+    },
+    {
+     "orderId": "T004",
+     "symbol": "HALX",
+     "strategy": "iron_condor",
+     "arm": "strat_test:iron_condor",
+     "reason": "profit_target",
+     "day": "2027-01-21",
+     "runs": [
+      {
+       "kind": "early",
+       "from": 570,
+       "to": 580
+      }
+     ],
+     "at": 580,
+     "state": "closed",
+     "first": {
+      "day": "2027-01-21",
+      "at": 570
+     },
+     "held": 10,
+     "blocker": "early",
+     "firstGross": 79,
+     "closeGross": 84,
+     "change": 5
+    },
+    {
+     "orderId": "T005",
+     "symbol": "NORV",
+     "strategy": "iron_fly",
+     "arm": "strat_test:iron_fly",
+     "reason": "stop_loss",
+     "day": "2027-01-21",
+     "runs": [
+      {
+       "kind": "early",
+       "from": 570,
+       "to": 580
+      }
+     ],
+     "at": 580,
+     "state": "closed",
+     "first": {
+      "day": "2027-01-21",
+      "at": 570
+     },
+     "held": 10,
+     "blocker": "early",
+     "firstGross": -301,
+     "closeGross": -228,
+     "change": 73
+    },
+    {
+     "orderId": "T009",
+     "symbol": "TESK",
+     "strategy": "iron_condor",
+     "arm": "strat_test:iron_condor",
+     "reason": "profit_target",
+     "day": "2027-01-21",
+     "runs": [],
+     "at": 592,
+     "state": "closed",
+     "first": {
+      "day": "2027-01-21",
+      "at": 592
+     },
+     "held": null,
+     "blocker": null,
+     "firstGross": 67,
+     "closeGross": 67,
+     "change": 0
+    },
+    {
+     "orderId": "T010",
+     "symbol": "BRYN",
+     "strategy": "expected_move_butterfly",
+     "arm": "strat_test:expected_move_butterfly",
+     "reason": "profit_target",
+     "day": "2027-01-21",
+     "runs": [],
+     "at": 612,
+     "state": "closed",
+     "first": {
+      "day": "2027-01-21",
+      "at": 612
+     },
+     "held": null,
+     "blocker": null,
+     "firstGross": 130,
+     "closeGross": 130,
+     "change": 0
+    }
+   ],
+   "apart": [
+    {
+     "orderId": "T012",
+     "symbol": "NORV",
+     "strategy": "iron_condor",
+     "arm": "exit:protect-breakeven:iron_condor",
+     "reason": "stop_loss",
+     "day": "2027-01-21",
+     "runs": [
+      {
+       "kind": "early",
+       "from": 570,
+       "to": 580
+      },
+      {
+       "kind": "turn",
+       "from": 580,
+       "to": 581
+      }
+     ],
+     "at": 581,
+     "state": "closed",
+     "first": {
+      "day": "2027-01-21",
+      "at": 570
+     },
+     "held": 11,
+     "blocker": "early",
+     "firstGross": -236,
+     "closeGross": -263,
+     "change": -27
+    },
+    {
+     "orderId": "T015",
+     "symbol": "NORV",
+     "strategy": "iron_condor",
+     "arm": "filtered:iron_condor",
+     "reason": "stop_loss",
+     "day": "2027-01-21",
+     "runs": [
+      {
+       "kind": "early",
+       "from": 570,
+       "to": 580
+      },
+      {
+       "kind": "turn",
+       "from": 580,
+       "to": 581
+      }
+     ],
+     "at": 581,
+     "state": "closed",
+     "first": {
+      "day": "2027-01-21",
+      "at": 570
+     },
+     "held": 11,
+     "blocker": "early",
+     "firstGross": -236,
+     "closeGross": -263,
+     "change": -27
+    },
+    {
+     "orderId": "T011",
+     "symbol": "HALX",
+     "strategy": "iron_condor",
+     "arm": "filtered:iron_condor",
+     "reason": "profit_target",
+     "day": "2027-01-21",
+     "runs": [
+      {
+       "kind": "early",
+       "from": 570,
+       "to": 580
+      }
+     ],
+     "at": 580,
+     "state": "closed",
+     "first": {
+      "day": "2027-01-21",
+      "at": 570
+     },
+     "held": 10,
+     "blocker": "early",
+     "firstGross": 79,
+     "closeGross": 84,
+     "change": 5
+    },
+    {
+     "orderId": "T013",
+     "symbol": "HALX",
+     "strategy": "iron_fly",
+     "arm": "filtered:iron_fly",
+     "reason": "profit_target",
+     "day": "2027-01-21",
+     "runs": [
+      {
+       "kind": "early",
+       "from": 570,
+       "to": 580
+      }
+     ],
+     "at": 580,
+     "state": "closed",
+     "first": {
+      "day": "2027-01-21",
+      "at": 570
+     },
+     "held": 10,
+     "blocker": "early",
+     "firstGross": 222,
+     "closeGross": 174,
+     "change": -48
+    },
+    {
+     "orderId": "T014",
+     "symbol": "NORV",
+     "strategy": "iron_fly",
+     "arm": "filtered:iron_fly",
+     "reason": "stop_loss",
+     "day": "2027-01-21",
+     "runs": [
+      {
+       "kind": "early",
+       "from": 570,
+       "to": 580
+      }
+     ],
+     "at": 580,
+     "state": "closed",
+     "first": {
+      "day": "2027-01-21",
+      "at": 570
+     },
+     "held": 10,
+     "blocker": "early",
+     "firstGross": -301,
+     "closeGross": -228,
+     "change": 73
+    }
+   ],
+   "wait": {
+    "exits": 6,
+    "higher": 3,
+    "first": -30,
+    "change": 12,
+    "close": -18,
+    "once": 0,
+    "atMid": true
+   },
+   "quiet": null,
+   "usual": {
+    "since": "2026-11-06",
+    "closed": 116,
+    "waited": {
+     "exits": 95,
+     "usual": 10,
+     "longest": 55,
+     "higher": 1693,
+     "lower": -1337,
+     "change": 356
+    },
+    "once": {
+     "exits": 21,
+     "usual": null,
+     "longest": null,
+     "higher": 0,
+     "lower": 0,
+     "change": 0
+    },
+    "blockers": [
+     {
+      "kind": "early",
+      "exits": 56,
+      "usual": 10,
+      "longest": 18,
+      "higher": 1110,
+      "lower": -643,
+      "change": 467
+     },
+     {
+      "kind": "wide",
+      "exits": 36,
+      "usual": 35,
+      "longest": 55,
+      "higher": 556,
+      "lower": -612,
+      "change": -56
+     },
+     {
+      "kind": "turn",
+      "exits": 3,
+      "usual": 21,
+      "longest": 21,
+      "higher": 27,
+      "lower": -82,
+      "change": -55
+     }
+    ],
+    "overnight": 0,
+    "tookWide": 15,
+    "went": 0,
+    "unpriced": 0,
+    "patience": 30,
+    "apart": [
+     {
+      "key": "filtered",
+      "arm": null,
+      "exits": 4,
+      "usual": 10,
+      "longest": 11,
+      "higher": 78,
+      "lower": -75,
+      "change": 3
+     },
+     {
+      "key": "exit:protect-breakeven:iron_condor",
+      "arm": "exit:protect-breakeven:iron_condor",
+      "exits": 1,
+      "usual": 11,
+      "longest": 11,
+      "higher": 0,
+      "lower": -27,
+      "change": -27
+     },
+     {
+      "key": "advised",
+      "arm": null,
+      "exits": 22,
+      "usual": 10,
+      "longest": 53,
+      "higher": 274,
+      "lower": -616,
+      "change": -342
+     }
+    ],
+    "reasons": [
+     {
+      "reason": "profit_target",
+      "closed": 51,
+      "waited": 40,
+      "change": 207
+     },
+     {
+      "reason": "stop_loss",
+      "closed": 30,
+      "waited": 28,
+      "change": 200
+     },
+     {
+      "reason": "pead_loser",
+      "closed": 16,
+      "waited": 12,
+      "change": -43
+     },
+     {
+      "reason": "max_hold",
+      "closed": 12,
+      "waited": 10,
+      "change": 17
+     },
+     {
+      "reason": "assignment_risk",
+      "closed": 5,
+      "waited": 5,
+      "change": -25
+     },
+     {
+      "reason": "expiry_close",
+      "closed": 2,
+      "waited": 0,
+      "change": 0
+     }
+    ],
+    "all": 356,
+    "lengths": [
+     49,
+     22,
+     24
+    ]
+   }
+  },
+  "/api/earnings/decision/T001": {
+   "orderId": "T001",
+   "symbol": "ZEPH",
+   "strategy": "iron_condor",
+   "arm": "strat_test:iron_condor",
+   "day": "2027-01-21",
+   "state": "waiting",
+   "reason": "profit_target",
+   "blocker": "wide",
+   "running": true,
+   "until": {
+    "kind": "wide",
+    "at": "10:46"
+   },
+   "limit": 66,
+   "firstGross": 68,
+   "gross": 68,
+   "wide": 19,
+   "widest": 80,
+   "widestLimit": 35,
+   "steps": [
+    {
+     "from": 570,
+     "to": 615,
+     "state": "hold",
+     "kind": null,
+     "reason": null,
+     "grossFrom": 61.2,
+     "grossTo": 61.2
+    },
+    {
+     "from": 616,
+     "to": 619,
+     "state": "held",
+     "kind": "wide",
+     "reason": "profit_target",
+     "grossFrom": 68,
+     "grossTo": 69
+    },
+    {
+     "from": 620,
+     "to": 626,
+     "state": "hold",
+     "kind": null,
+     "reason": "profit_target",
+     "grossFrom": 61.2,
+     "grossTo": 61.2
+    },
+    {
+     "from": 627,
+     "to": 642,
+     "state": "held",
+     "kind": "wide",
+     "reason": "profit_target",
+     "grossFrom": 69,
+     "grossTo": 68
+    }
+   ],
+   "earlier": 0,
+   "open": true
+  }
+ }
+}

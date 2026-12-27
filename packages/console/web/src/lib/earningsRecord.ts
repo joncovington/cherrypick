@@ -56,7 +56,7 @@ export function verdictOf(x: Pick<EarningsRecord, "shares" | "arms">): { up: num
 /** What a set-apart arm is, under its name. */
 export function apartWords(a: Pick<EarningsRecordArm, "arm" | "group">): string | null {
   const { twinOf } = earningsArmName(a.arm);
-  if (a.group === null || twinOf === null) return null;
+  if (twinOf === null) return null;
   const of = strategyWords(twinOf).toLowerCase();
   return a.group === "filtered" ? `entry filters on ${of}` : a.group === "exit" ? `one exit added to ${of}` : `trial on ${of}`;
 }

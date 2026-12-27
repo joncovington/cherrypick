@@ -91,6 +91,7 @@ import { readEarningsReport } from "../readers/earningsReport.js";
 import { readEarningsRecord } from "../readers/earningsRecord.js";
 import { readEarningsClosed, readEarningsTrade } from "../readers/earningsClosed.js";
 import { readEarningsScreening } from "../readers/earningsScreening.js";
+import { readEarningsDecision, readEarningsDecisions } from "../readers/earningsDecisions.js";
 import { readEarningsPosition, readEarningsPositions } from "../readers/earningsPositions.js";
 import { readEarningsToday } from "../readers/earningsToday.js";
 import { readMarketHolidays } from "../services/marketHolidaysBridge.js";
@@ -691,6 +692,7 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
 
   // "ALL" widens an earnings surface to full history; anything else (or absence) means the current
   // era — the suite's data_epoch, since earnings has no era column of its own.
+  const isoDay = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
   const parseEarningsEra = (q: unknown): string | null => {
     const v = ((q ?? {}) as Record<string, unknown>)["era"];
     return v === "ALL" ? "ALL" : null;
@@ -768,11 +770,29 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
     const t = readEarningsPosition(config, req.params.id, await readMarketHolidays());
     return t ?? reply.code(404).send({ error: "no such open trade" });
   });
+  // The decisions tab: the exits the loop saw in a range and what held them; and one trade's session, step by step.
+  app.get("/api/earnings/decisions", async (req) => {
+    const q = (req.query ?? {}) as Record<string, unknown>;
+    return readEarningsDecisions(
+      config,
+      {
+        span: (["week", "month", "year", "all"] as const).find((s) => s === q["span"]) ?? "day",
+        day: isoDay(q["day"]),
+        symbol: typeof q["symbol"] === "string" && q["symbol"] !== "" ? q["symbol"] : null,
+        era: parseEarningsEra(q),
+      },
+      await readMarketHolidays(),
+    );
+  });
+  app.get<{ Params: { id: string } }>("/api/earnings/decision/:id", async (req, reply) => {
+    const day = isoDay(((req.query ?? {}) as Record<string, unknown>)["day"]);
+    const t = readEarningsDecision(config, req.params.id, day, await readMarketHolidays());
+    return t ?? reply.code(404).send({ error: "no exit seen on that trade" });
+  });
   // The screening tab: this morning's scan of the names reporting soon, and what one session reviewed.
   app.get("/api/earnings/screening", async (req) => {
     const q = (req.query ?? {}) as Record<string, unknown>;
-    const day = typeof q["day"] === "string" && /^\d{4}-\d{2}-\d{2}$/.test(q["day"]) ? q["day"] : null;
-    return readEarningsScreening(config, { day, era: parseEarningsEra(req.query) }, await readMarketHolidays());
+    return readEarningsScreening(config, { day: isoDay(q["day"]), era: parseEarningsEra(req.query) }, await readMarketHolidays());
   });
   app.get("/api/earnings/analytics", async (req) => readEarningsAnalytics(config, parseMode(req.query), parseEarningsEra(req.query)));
   // The strategy verdict, from the module's own derivation (verdictBridge.ts). Era-default like

@@ -149,6 +149,11 @@ describe("the line and the reports", () => {
     expect(text(reports(CON, { ...busy, flagged: { ...busy.flagged!, counted: true } }))).toContain("flagged counted");
   });
 
+  it("leads with the net of the one picked", () => {
+    const fly = arm("strat_test:iron_fly");
+    expect(path_(fly)).toContain(`${fmtUsd(fly.money.net)} net, Iron fly`);
+  });
+
   it("needs two sessions for a line", () => {
     const one = { ...CON, days: CON.days.slice(0, 1), money: { ...CON.money, trades: 1 } };
     expect(path_(one)).toContain("1 trade closed, on 1 session");
@@ -194,9 +199,9 @@ describe("the line and the reports", () => {
 });
 
 describe("the page", () => {
-  const page = (at: string, data: Record_ | null = busy, key: { era: string | null; flagged: boolean } = { era: null, flagged: false }) => {
+  const page = (at: string, data: Record_ | null = busy, key = { flagged: false }) => {
     const client = new QueryClient();
-    if (data !== null) client.setQueryData(KEY(key), data);
+    if (data !== null) client.setQueryData(["earnings-record", key.flagged ? "flagged=1" : ""], data);
     return html(<EarningsRecord era={null} />, client, at);
   };
 
@@ -208,14 +213,14 @@ describe("the page", () => {
   it("asks for flagged trades counted when the link does", () => {
     const at = "/earnings/performance?flagged=1";
     expect(page(at)).not.toContain("trading strategies");
-    expect(page(at, busy, { era: null, flagged: true })).toContain("trading strategies");
+    expect(page(at, busy, { flagged: true })).toContain("trading strategies");
   });
 
   it("shows the first card alone with nothing closed, and a placeholder until it loads", () => {
     const s = text(page("/earnings/performance", { ...busy, shares: [], arms: [] }));
     expect(s).toContain("No trade has closed in this era yet");
     expect(s).not.toContain("How did each one get here?");
-    expect(page("/earnings/performance", null)).toContain("ghost");
+    expect(page("/earnings/performance", null)).toContain("skeleton");
   });
 
   it("sends an old link to one strategy to its own page", () => {

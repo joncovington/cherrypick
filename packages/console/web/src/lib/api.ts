@@ -89,6 +89,8 @@ import type {
   EarningsPositions,
   EarningsScreenCounts,
   EarningsScreening,
+  EarningsDecisions,
+  EarningsDecisionDetail,
   EarningsRecord,
   EarningsReport,
   EarningsClosed,
@@ -1218,6 +1220,28 @@ export function useEarningsScreening(q: { day: string | null; era: string | null
     queryFn: () => getJson<EarningsScreening>(`/api/earnings/screening?${params.toString()}`),
     refetchInterval: 60_000,
     placeholderData: (prev) => prev,
+  });
+}
+
+/** Earnings' decisions tab: the exits the loop saw in a range, what held them, and how it usually goes. */
+export function useEarningsDecisions(q: { span: string | null; day: string | null; symbol: string | null; era: string | null }) {
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries(q)) if (v !== null) params.set(k, v);
+  return useQuery<EarningsDecisions>({
+    queryKey: ["earnings-decisions", params.toString()],
+    queryFn: () => getJson<EarningsDecisions>(`/api/earnings/decisions?${params.toString()}`),
+    refetchInterval: 30_000,
+    placeholderData: (prev) => prev,
+  });
+}
+
+/** One trade's session step by step, no later than `day`. */
+export function useEarningsDecision(orderId: string, day: string | null) {
+  return useQuery<EarningsDecisionDetail>({
+    queryKey: ["earnings-decision", orderId, day ?? ""],
+    queryFn: () =>
+      getJson<EarningsDecisionDetail>(`/api/earnings/decision/${encodeURIComponent(orderId)}${day === null ? "" : `?day=${day}`}`),
+    refetchInterval: 30_000,
   });
 }
 

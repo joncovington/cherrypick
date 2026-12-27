@@ -94,9 +94,7 @@ export async function readEarningsRecord(config: ConsoleConfig, q: { era: string
   const flags = v === null ? null : new Set(v.flagged.map((f) => f.order_id));
   const isFlagged = (t: EarningsTradeRow) => flags?.has(t.orderId) ?? false;
 
-  const closed = readTrades(dbPath, "paper", since).filter(
-    (t): t is Closed => isSettledClose(t) && t.net !== null && (pooled(t.arm) || isApart(t.arm)),
-  );
+  const closed = readTrades(dbPath, "paper", since).filter((t): t is Closed => isSettledClose(t) && (pooled(t.arm) || isApart(t.arm)));
   const own = closed.filter((t) => pooled(t.arm));
   // A row from before arms were named is its strategy's own.
   const armOf = (t: EarningsTradeRow) => (t.arm === null || t.arm === "" ? `strat_test:${t.strategy}` : t.arm);

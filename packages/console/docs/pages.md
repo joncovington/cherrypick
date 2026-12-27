@@ -1389,6 +1389,21 @@ same rule.
     first, or on its expiration day, has no expiry line. The first morning's check is `owed` until a pass could act.
   - With nothing held: the last session's closes and the next session with entries.
   - Made-up states: `tools/states/earnings-positions-open.json`, `-idle.json`.
+- **Decisions** (`pages/Earnings/EarningsDecisions.tsx`, its words in `lib/earningsDecisions.ts`, over
+  `GET /api/earnings/decisions?span=&day=&symbol=&era=`; `readers/earningsDecisions.ts`). `ownControls`. It opens on
+  today once the market has, else on the session before. One trade is opened step by step (`?trade=<id>`, the first by
+  itself), read from `GET /api/earnings/decision/:id?day=`.
+  - It reads the loop's own passes (`management_events`) and the mark each decided on. An exit is any pass that was not a
+    hold; "held" is the minutes from each held pass to the next, over every session, and a gap over five minutes is a
+    loop that was not running. A trade counts once, under whatever held it longest.
+  - The change while waiting is the gross at the close less the gross at the first exit seen, before costs. The first
+    price is a middle price that often could not be traded, so the cards call it no test of waiting.
+  - The range narrows the first cards. The last three read every exit closed since `EXITS_FROM`, the session the exit
+    rules last changed on, or since the era began if later; the name and the era narrow them too.
+  - Set-apart arms are in no figure: rows of their own under each list. Checks that decided nothing are only counted.
+  - A day with nothing judged says why: no trade open, trades entered that session alone, no usable price, or no check.
+  - A wait on wide quotes is given an end only before the entry scan, which runs ahead of the checks.
+  - Made-up states: `tools/states/earnings-decisions-busy.json`, `-quiet.json`.
 - **Screening** (`pages/Earnings/EarningsScreening.tsx`, its words in `lib/earningsScreening.ts`). `ownControls`. Two
   reads: `GET /api/earnings/screening?day=&era=` (`readers/earningsScreening.ts`) for the morning scan and one session's
   reviews, and `GET /api/earnings/screen` for the module's own counts (`screen_metrics.breakdown`), which are slower, so

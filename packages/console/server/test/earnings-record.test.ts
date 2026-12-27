@@ -140,6 +140,7 @@ describe("one strategy's record", () => {
     trade({ net: 10 });
     trade({ net: null, closed: null, symbol: "ZZB" });
     trade({ net: null, symbol: "ZZC" });
+    trade({ net: 4, closed: null, symbol: "ZZD" });
     expect((await arm(CON)).money.trades).toBe(1);
   });
 });
@@ -232,6 +233,22 @@ describe("the list", () => {
     expect(x.arms[3]!.retiredOn).toMatch(/^2026-10-/);
     expect(x.all).toEqual({ strategies: 4, trades: 4, net: 1460 });
     expect(x.shares.map((s) => s.strategy)).toEqual(["iron_condor", "iron_fly", "expected_move_butterfly", "atm_calendar"]);
+  });
+
+  it("moves a strategy the module has since retired below the ones still trading", async () => {
+    trade({ net: 1 });
+    trade({ net: 2, strategy: "iron_fly" });
+    setVerdictCaller((since, flagged) => {
+      const res = strategyReport(since, flagged);
+      return {
+        ...res,
+        verdict: { ...res.verdict, arms: res.verdict.arms.map((a) => (a.arm === CON ? { ...a, retired: "2027-01-21" } : a)) },
+      };
+    });
+    expect((await read()).arms.map((a) => [a.strategy, a.retiredOn])).toEqual([
+      ["iron_fly", null],
+      ["iron_condor", "2027-01-21"],
+    ]);
   });
 
   it("still knows a retired strategy when the module is silent", async () => {
