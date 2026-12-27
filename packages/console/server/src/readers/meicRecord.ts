@@ -13,6 +13,7 @@ import {
   PERFORMANCE_MODULE_SCHEMA,
   meicSetApartGroup,
   type MeicCut,
+  type MeicEnding,
   type MeicEntryTime,
   type MeicQuartiles,
   type MeicRecord,
@@ -29,7 +30,7 @@ import { readModuleMetricsAsync } from "../services/metricsBridge.js";
 import { retiredSince, standingsFor } from "./armStatus.js";
 import { hasColumn, icArmOrNull, memoReadOnlyDb, num, str, suiteEra } from "./db.js";
 import { readMeasurementBreaks } from "./integrity.js";
-import { REGIME_DIMENSIONS, RESOLVED, meicCol, scopeSql, type MeicScopeFilter } from "./meic.js";
+import { REGIME_DIMENSIONS, RESOLVED, endingSql, meicCol, scopeSql, type MeicScopeFilter } from "./meic.js";
 import "./meicFeeFill.js";
 
 const round2 = (v: number) => Math.round(v * 100) / 100;
@@ -49,7 +50,10 @@ export const t90 = (df: number): number => T90[df - 1] ?? 1.645 + 1.524 / df;
 export interface CondorRow {
   id: string;
   arm: string;
+  symbol: string;
   day: string;
+  /** As the ledger holds it, Eastern. */
+  entryTime: string | null;
   gross: number;
   fees: number | null;
   net: number | null;
@@ -58,6 +62,13 @@ export interface CondorRow {
   hour: number | null;
   /** The market readings it was entered without. */
   unread: string[];
+  /** What it was entered into, as the ledger holds it; null where nothing was recorded. */
+  gamma: "positive" | "negative" | null;
+  ivPct: number | null;
+  /** The further of the two short deltas from zero. */
+  delta: number | null;
+  width: number | null;
+  ending: MeicEnding | null;
 }
 
 const signOf = (range: [number, number] | null): MeicSign =>
@@ -139,7 +150,7 @@ const HOURS: Array<{ key: MeicEntryTime; has: (h: number | null) => boolean }> =
 /** Breaks that are not a change to how the arm trades: an outage, how fast the loop ran, the roster itself. */
 const NOT_A_RULE = new Set(["partial_session", "process_throttling", "arm_added", "arm_retired"]);
 
-function changesFor(db: DatabaseHandle, arm: string | null, first: string | undefined, last: string | undefined) {
+export function changesFor(db: DatabaseHandle, arm: string | null, first: string | undefined, last: string | undefined) {
   if (first === undefined || last === undefined) return [];
   const whose = (scope: string | null | undefined) => scope == null || scope === "*" || scope === arm;
   return readMeasurementBreaks(db)
@@ -185,7 +196,7 @@ function ownOf(db: DatabaseHandle, rows: readonly CondorRow[], arm: string | nul
   };
 }
 
-const ledgerOf = (config: ConsoleConfig, mode: TradingMode) =>
+export const ledgerOf = (config: ConsoleConfig, mode: TradingMode) =>
   path.join(config.paths.meicDir, mode === "live" ? "meic_trades.db" : "paper_trades.db");
 
 /** Every settled condor of the ledger, symbol and era, whatever its arm. */
@@ -194,7 +205,10 @@ function rowsIn(db: DatabaseHandle, scope: MeicScopeFilter): CondorRow[] {
   const readings = REGIME_DIMENSIONS.filter(([, col]) => hasColumn(db, "ic_trades", col));
   return db
     .prepare<string[], Record<string, unknown>>(
-      `SELECT ic_order_id, ${icArmOrNull(db) ?? "NULL"} AS arm, trade_date, entry_time, pnl, fees, net_credit, quantity,
+      `SELECT ic_order_id, ${icArmOrNull(db) ?? "NULL"} AS arm, symbol, trade_date, entry_time, pnl, fees, net_credit, quantity,
+              ${["gex_positive_at_entry", "iv_pct_at_entry", "put_delta_at_entry", "call_delta_at_entry", "wing_width"]
+                .map((c) => `${meicCol(db, c)} AS ${c}`)
+                .join(", ")}, ${endingSql(db)} AS ending,
               ${meicCol(db, "dollar_multiplier")} AS per_point${readings.map(([, col]) => `, ${col}`).join("")}
          FROM ic_trades WHERE ${RESOLVED} AND pnl IS NOT NULL${sc.and}`,
     )
@@ -204,11 +218,15 @@ function rowsIn(db: DatabaseHandle, scope: MeicScopeFilter): CondorRow[] {
       const fees = num(r["fees"]);
       const lots = num(r["quantity"]) ?? 1;
       const credit = num(r["net_credit"]);
+      const gamma = num(r["gex_positive_at_entry"]);
+      const deltas = ["put_delta_at_entry", "call_delta_at_entry"].flatMap((c) => (num(r[c]) === null ? [] : [Math.abs(num(r[c])!)]));
       const hour = /(?:^|[T ])(\d{2}):/.exec(str(r["entry_time"]) ?? "");
       return {
         id: str(r["ic_order_id"]) ?? "",
         arm: str(r["arm"]) ?? "not recorded",
+        symbol: str(r["symbol"]) ?? "",
         day: str(r["trade_date"]) ?? "",
+        entryTime: str(r["entry_time"]),
         gross,
         fees,
         net: fees === null ? null : gross - fees,
@@ -216,16 +234,22 @@ function rowsIn(db: DatabaseHandle, scope: MeicScopeFilter): CondorRow[] {
         lots,
         hour: hour === null ? null : Number(hour[1]),
         unread: readings.filter(([, col]) => (str(r[col]) ?? "") === "").map(([name]) => name),
+        gamma: gamma === null ? null : gamma === 0 ? "negative" : "positive",
+        ivPct: num(r["iv_pct_at_entry"]),
+        delta: deltas.length === 0 ? null : Math.max(...deltas),
+        width: num(r["wing_width"]),
+        ending: str(r["ending"]) as MeicEnding | null,
       };
     });
 }
 
-const inPool = (r: Pick<CondorRow, "arm">) => meicSetApartGroup(r.arm) === null;
+export const inPool = (r: Pick<CondorRow, "arm">) => meicSetApartGroup(r.arm) === null;
 /** The rows the page below the arm list reads: the arm picked, or every arm of its own. */
-const picked = (rows: CondorRow[], scope: MeicScopeFilter) => rows.filter(scope.profile === null ? inPool : (r) => r.arm === scope.profile);
+export const picked = (rows: CondorRow[], scope: MeicScopeFilter) =>
+  rows.filter(scope.profile === null ? inPool : (r) => r.arm === scope.profile);
 
 /** `rowsIn`, kept until the ledger moves: a press of another arm, and the market read, want the same rows. */
-const rowsKept = (config: ConsoleConfig, mode: TradingMode, scope: MeicScopeFilter): CondorRow[] => {
+export const rowsKept = (config: ConsoleConfig, mode: TradingMode, scope: MeicScopeFilter): CondorRow[] => {
   const dbPath = ledgerOf(config, mode);
   return memoReadOnlyDb<CondorRow[]>(dbPath, keyOf("rows", dbPath, { ...scope, profile: null }), [], (db) => rowsIn(db, scope));
 };
@@ -309,35 +333,43 @@ export function quartiles(values: readonly number[]): MeicQuartiles | null {
   return { n: s.length, q: [at(0.25), at(0.5), at(0.75)] };
 }
 
-const TRENDS: MeicTrend[] = ["uptrend", "range", "downtrend", "none"];
+export const TRENDS: MeicTrend[] = ["uptrend", "range", "downtrend", "none"];
+
+/** The market's trend each session opened into, by core from the daily bars before it. The one read, and so
+ *  the same answer, for every page that asks core for MEIC's record. */
+export async function trendRead(
+  config: ConsoleConfig,
+  mode: TradingMode,
+): Promise<{ error: string | null; of: (r: Pick<CondorRow, "day">) => MeicTrend }> {
+  const got = await readModuleMetricsAsync(
+    ledgerOf(config, mode),
+    PERFORMANCE_MODULE_SCHEMA.meic,
+    suiteEra(config.paths.orchestratorConfig).from,
+    null,
+    null,
+    Date.now(),
+    true,
+    mode === "paper",
+  );
+  const regime = got.metrics?.regime;
+  const labels = regime?.ok === true ? regime.labels : null;
+  return {
+    error: labels === null ? (got.error ?? regime?.error ?? "the market's trend could not be read") : null,
+    of: (r) => TRENDS.find((t) => t === labels?.[r.day]) ?? "none",
+  };
+}
 
 export async function readMeicRecordMarket(config: ConsoleConfig, mode: TradingMode, scope: MeicScopeFilter): Promise<MeicRecordMarket> {
   const dbPath = ledgerOf(config, mode);
   const rows = picked(rowsKept(config, mode, scope), scope);
   // Core's window is the suite's, not this ledger's eras, so prices are read whole and joined by order id.
-  const [prices, trend] = await Promise.all([
-    readExcursions("meic", dbPath),
-    // The same read, and so the same answer, as every other page that asks core for MEIC's record.
-    readModuleMetricsAsync(
-      dbPath,
-      PERFORMANCE_MODULE_SCHEMA.meic,
-      suiteEra(config.paths.orchestratorConfig).from,
-      null,
-      null,
-      Date.now(),
-      true,
-      mode === "paper",
-    ),
-  ]);
+  const [prices, trend] = await Promise.all([readExcursions("meic", dbPath), trendRead(config, mode)]);
 
   const seen = new Map((prices.data?.positions ?? []).map((p) => [p.id, p]));
   const priced = rows.flatMap((r) => (seen.has(r.id) && r.net !== null ? [{ ...r, net: r.net, at: seen.get(r.id)! }] : []));
   const winners = priced.filter((r) => r.net > 0);
   const losers = priced.filter((r) => r.net <= 0);
 
-  const regime = trend.metrics?.regime;
-  const labels = regime?.ok === true ? regime.labels : null;
-  const kindOf = (r: CondorRow): MeicTrend => TRENDS.find((t) => t === labels?.[r.day]) ?? "none";
   return {
     mode,
     moves: {
@@ -349,12 +381,12 @@ export async function readMeicRecordMarket(config: ConsoleConfig, mode: TradingM
       losersAhead: losers.filter((r) => r.credit !== null && r.at.mfe >= r.credit / 2).length,
     },
     trend: {
-      error: labels === null ? (trend.error ?? regime?.error ?? "the market's trend could not be read") : null,
+      error: trend.error,
       cuts:
-        labels === null
+        trend.error !== null
           ? []
           : TRENDS.flatMap((key) => {
-              const some = rows.filter((r) => kindOf(r) === key);
+              const some = rows.filter((r) => trend.of(r) === key);
               return some.length === 0 ? [] : [{ key, ...cutOf(some) }];
             }),
     },

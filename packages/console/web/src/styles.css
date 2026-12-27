@@ -23112,3 +23112,341 @@ button.sc-c:hover { border-color: var(--accent); }
     grid-column: 1 / -1;
   }
 }
+
+/* MEIC report (pages/Meic/MeicReport.tsx): the condors from worst to best beside the arm list, what the worst share,
+   and the same condors split into groups. Ranges and facts are the performance tab's (`.rc-`). */
+.mr-two {
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr);
+  gap: var(--sp-24);
+  margin-bottom: 16px;
+}
+.mr-two > * {
+  align-self: start;
+  min-width: 0;
+}
+.mr-rail-head {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 12px 8px;
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+}
+.mr-rail > ul,
+.mr-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mr-rail button:not(.pf-more) {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+  width: 100%;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--r-m);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-12);
+  text-align: left;
+  cursor: pointer;
+}
+.mr-rail button:not(.pf-more):hover {
+  background: var(--surface-raised);
+}
+.mr-rail button:not(.pf-more)[aria-pressed="true"] {
+  background: var(--surface-hover);
+}
+.mr-rail button > b {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mr-rail button > small {
+  color: var(--text-muted);
+  font-size: var(--fs-11);
+  white-space: nowrap;
+}
+.mr-rail button > .chip {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.mr-rail button > .rc-n {
+  margin-left: auto;
+  color: var(--text-muted);
+}
+.mr-rail button > .chip + .rc-n {
+  margin-left: 0;
+}
+.mr-rail li:not(.is-apart) + .is-apart {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.mr-rail-more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-8) var(--sp-16);
+  padding: 12px 12px 0;
+}
+.mr-sorted {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 264px;
+  gap: var(--sp-24);
+  margin-top: 20px;
+}
+.mr-sorted .lt-sums.rc-facts:first-child {
+  margin-top: 0;
+}
+.rc-area.mr-area {
+  height: 260px;
+}
+.rc-area polygon.is-stopped {
+  fill: var(--mt-neg);
+}
+.rc-area polygon.is-worthless {
+  fill: var(--mt-pos);
+}
+.mr-tenth {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  border-right: 1px dashed var(--text-dim);
+  background: var(--surface-hover);
+}
+.mt-legend i.mr-tenth-key {
+  border-right: 1px dashed var(--text-muted);
+  border-radius: 0;
+  background: var(--surface-hover);
+}
+.mr-head {
+  padding-bottom: 8px;
+  color: var(--text-muted);
+}
+.pa-lead + .mr-head {
+  margin-top: 16px;
+}
+.mr-list b {
+  font-weight: var(--fw-strong);
+}
+.mr-list small {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-6);
+  margin-top: 2px;
+  color: var(--text-muted);
+  font-size: var(--fs-11);
+}
+.mr-list > li {
+  border-top: 1px solid var(--border);
+}
+.mr-loss,
+.mr-trait,
+.mr-group,
+.mr-lead {
+  display: grid;
+  align-items: center;
+  font-size: var(--fs-12);
+}
+.mr-loss {
+  grid-template-columns: minmax(0, 1fr) 104px 96px;
+  gap: var(--sp-12);
+}
+.mr-loss > :nth-child(n + 2),
+.mr-trait > :nth-child(-n + 3):nth-child(n + 2),
+.mr-group > :nth-child(-n + 3):nth-child(n + 2),
+.mr-group > :nth-child(n + 5),
+.mr-lead > :nth-child(3),
+.mr-lead > :nth-child(n + 5) {
+  text-align: right;
+}
+.mr-list a.mr-loss {
+  padding: 9px 0;
+  color: var(--text);
+  text-decoration: none;
+}
+.mr-list a.mr-loss:hover b:first-child {
+  text-decoration: underline;
+}
+.mr-list .mr-times,
+.mr-trait > span.rc-n,
+.mr-list .mr-ses,
+.mr-list .mr-con,
+.mr-list .mr-do {
+  color: var(--text-muted);
+}
+.mr-trait {
+  grid-template-columns: minmax(0, 1fr) 80px 56px;
+  gap: var(--sp-4) var(--sp-12);
+}
+.mr-list > .mr-trait {
+  padding: 12px 0 14px;
+}
+.mr-gap {
+  position: relative;
+  grid-column: 1 / -1;
+  height: 12px;
+  margin: 4px 6px 0;
+  background: linear-gradient(var(--track), var(--track)) 0 50% / 100% 4px no-repeat;
+}
+.mr-gap > i {
+  position: absolute;
+}
+.mr-gap > .mr-gap-line {
+  top: 4px;
+  height: 4px;
+  background: var(--mt-neg);
+}
+.mr-gap > .mr-dot {
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+.mt-legend i.mr-dot-key {
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+.mr-gap > .mr-dot.is-worst,
+.mt-legend i.mr-dot-key.is-worst {
+  background: var(--mt-neg);
+}
+.mr-group {
+  grid-template-columns: minmax(0, 132px) 64px 72px minmax(0, 1fr) 96px 104px;
+  gap: var(--sp-16);
+}
+.mr-lead {
+  grid-template-columns: minmax(0, 168px) 104px 64px minmax(0, 1fr) 96px 136px;
+  gap: var(--sp-16);
+}
+.mr-list > .mr-group {
+  min-height: 44px;
+}
+.mr-list > .mr-lead {
+  min-height: 56px;
+}
+.mr-list > .mr-group.is-total {
+  border-top-color: var(--border-strong);
+}
+.mr-few {
+  text-align: center;
+}
+.mr-open {
+  align-self: flex-start;
+  justify-self: start;
+  margin: 12px 0;
+}
+.mr-axis > .rc-axis {
+  grid-column: 4;
+}
+.mr-rules h3 {
+  margin: 0 0 8px;
+  font-size: var(--fs-14);
+}
+.mr-rules ul {
+  margin: 0 0 16px;
+  padding-left: 20px;
+}
+.mr-rules li {
+  margin-bottom: 6px;
+  line-height: 1.5;
+}
+@container sscard (max-width: 900px) {
+  .mr-two {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--sp-20);
+  }
+  .mr-sorted {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .mr-sorted .lt-sums.rc-facts:first-child {
+    margin-top: 20px;
+  }
+  .mr-rail > ul {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 var(--sp-12);
+  }
+  .mr-rail li:not(.is-apart) + .is-apart {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+  }
+  .mr-group {
+    grid-template-columns: minmax(0, 116px) 56px minmax(0, 1fr) 84px 96px;
+    gap: var(--sp-12);
+  }
+  .mr-lead {
+    grid-template-columns: minmax(0, 132px) 96px minmax(0, 1fr) 84px 132px;
+    gap: var(--sp-12);
+  }
+  .mr-group > .mr-con,
+  .mr-lead > .mr-ses {
+    display: none;
+  }
+  .mr-axis > .rc-axis {
+    grid-column: 3;
+  }
+}
+@container sscard (max-width: 560px) {
+  .mr-rail > ul {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mr-rail button:not(.pf-more) {
+    min-height: 44px;
+  }
+  .rc-area.mr-area {
+    height: 200px;
+  }
+  .mr-group.mr-head,
+  .mr-lead.mr-head,
+  .mr-group > .mr-ses,
+  .mr-group > .mr-net {
+    display: none;
+  }
+  .mr-group,
+  .mr-lead {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--sp-2) var(--sp-12);
+  }
+  .mr-list > .mr-group,
+  .mr-list > .mr-lead {
+    padding: 10px 0;
+  }
+  .mr-group > .rc-line,
+  .mr-group > .mr-few,
+  .mr-lead > .rc-line {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+  .mr-few {
+    text-align: left;
+  }
+  .mr-lead > .mr-do {
+    grid-row: 3;
+    grid-column: 1;
+  }
+  .mr-lead > .mr-stand {
+    grid-row: 3;
+    grid-column: 2;
+  }
+  .mr-axis > .rc-axis {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 599px) {
+  .mr-loss {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .mr-loss > :nth-child(2) {
+    display: none;
+  }
+}

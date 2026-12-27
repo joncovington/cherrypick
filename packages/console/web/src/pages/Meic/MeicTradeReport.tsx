@@ -1,6 +1,5 @@
 import { useState } from "react";
-import type { Nr, TradeReport, TradeReportIdea, TradeReportWithheld, TradingMode } from "@console/shared";
-import { useMeicTradeReport } from "../../lib/api";
+import type { Nr, TradeReport, TradeReportIdea, TradeReportWithheld } from "@console/shared";
 import { Card, DataCard, PnlCell, fmtMoney } from "../../components/DataTable";
 import { AXIS_FONT, CHART_GRID, CHART_GRID_STRONG } from "../../components/Charts";
 import { niceTicks } from "../../components/chart/scales";
@@ -8,13 +7,11 @@ import { SessionCalendar } from "../../components/performance/SessionCalendar";
 import { Tile } from "../../components/performance/Tile";
 import { TileGrid } from "../../components/performance/TileGrid";
 import { fmtCash } from "../../lib/format";
-import { CardWait } from "../../components/CardWait";
 
 /**
- * MEIC's trade-analysis report: the nightly `trade_report-<mode>.json` (`cherrypick.core.tradereport`),
- * one report a scope, shown section by section as the writer laid it out. Paper and live are two files
- * and never meet here: the tab follows the header's Paper/Live toggle. Nothing is computed on this page;
- * a figure the writer could not compute reads n/r.
+ * A trade-analysis report (`cherrypick.core.tradereport`) as its module or study wrote it, section by section:
+ * the earnings and backtest studies' reports. MEIC's own tab is `MeicReport.tsx`. Nothing is computed on this
+ * page; a figure the writer could not compute reads n/r.
  */
 
 const NR = "n/r";
@@ -406,31 +403,5 @@ export function TradeReportView({ report }: { report: TradeReport }) {
         ))}
       </DataCard>
     </div>
-  );
-}
-
-/** The tab: the scope the header picks (paper: the arm, else the pooled `arms`; live: the arm and
- *  symbol), chosen by the server from the mode's file. The scopes the file holds are listed above it. */
-export function MeicTradeReportTab({ mode, arm, symbol }: { mode: TradingMode; arm: string | null; symbol: string | null }) {
-  const q = useMeicTradeReport(mode, arm, mode === "live" ? symbol : null);
-  const data = q.data;
-  if (q.isLoading || data === undefined) return <CardWait shape="page" />;
-  if (data.report === null) return <p className="muted">{data.reason ?? `no ${mode} trades yet`}</p>;
-  const shown = data.report.scope.name;
-  return (
-    <>
-      <p className="muted tr-scopes">
-        {data.scopes.map((s) => (
-          <span
-            key={s.name}
-            className={`chip ${s.name === shown ? "chip-ok" : ""}`}
-            title={s.name === shown ? "shown: pick another in the header's arm select" : "pick it in the header's arm select"}
-          >
-            {s.name} · {s.trades}
-          </span>
-        ))}
-      </p>
-      <TradeReportView report={data.report} />
-    </>
   );
 }

@@ -14,6 +14,8 @@ a mirror with a test against the module itself. These are the current ones.
 - `server/test/meic-mirror.test.ts` — `readers/meic.ts` (the largest mirror) per-arm trades,
   sessions, gross, fees and net vs `python run.py headline --era ALL`. Resolved rows are an
   allow-list (`pnl IS NOT NULL`), never a deny-list of statuses, or open rows leak fees with no gross.
+- `server/test/meic-report.test.ts` — `readers/meicReport.ts`'s `VIX_BANDS` and `MIN_CONDORS` vs
+  `core.volindex.MEIC_BANDS` and `core.tradereport.MIN_TRADES`, read from core's source in this checkout.
 - `server/test/flies-mirror.test.ts` — `analytics/fliesPayoff.ts` is a port of `fly.py`'s payoff
   core, pinned against `fly.py`'s own fixtures (run unconditionally) and against
   `fly.position_pnl`/`position_floor`/`book_floor` over the ledger to the cent. The floor is computed

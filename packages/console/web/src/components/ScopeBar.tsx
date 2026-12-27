@@ -143,6 +143,8 @@ export function nextSort(cur: { sort?: string; dir?: "asc" | "desc" }, key: stri
 export function usePage(
   resetKeys: unknown[] = [],
   initialLimit: number = FIRST_PAGE.limit,
+  /** The sort a link asked for; a press of a column after it stands. */
+  initialSort: Pick<PageState, "sort" | "dir"> = {},
 ): {
   page: PageState;
   setOffset: (v: number) => void;
@@ -153,7 +155,7 @@ export function usePage(
   /** Set the sort outright (a panel's radio), or clear it with no key. Back to the first page. */
   setSort: (key?: string, dir?: "asc" | "desc") => void;
 } {
-  const [page, setPage] = useState<PageState>({ ...FIRST_PAGE, limit: initialLimit });
+  const [page, setPage] = useState<PageState>({ ...FIRST_PAGE, limit: initialLimit, ...initialSort });
   const key = JSON.stringify(resetKeys);
   const seen = useRef(key);
   if (seen.current !== key) {

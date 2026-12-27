@@ -319,7 +319,9 @@ describe("the range", () => {
   const row = (day: string, net: number): CondorRow => ({
     id: "",
     arm: "a",
+    symbol: "SPX",
     day,
+    entryTime: null,
     gross: net,
     fees: 0,
     net,
@@ -327,6 +329,11 @@ describe("the range", () => {
     lots: 1,
     hour: 11,
     unread: [],
+    gamma: null,
+    ivPct: null,
+    delta: null,
+    width: 10,
+    ending: "expired",
   });
   it("is taken between sessions, so twice the condors of the same days is no surer", () => {
     const once = DAYS.map((d, i) => row(d, i % 2 === 0 ? 100 : -40));
