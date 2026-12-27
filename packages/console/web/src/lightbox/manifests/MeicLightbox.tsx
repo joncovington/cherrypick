@@ -19,7 +19,7 @@ import { ModuleIntegrityStrip } from "../../components/ModuleIntegrityStrip";
 import { MeicSessionsTab } from "../../pages/Meic/MeicSessions";
 import { MeicDivergenceCard } from "../../pages/Meic/MeicDivergenceCard";
 import { ExperimentGuideView } from "../../components/ExperimentGuide";
-import { AttemptsTab } from "../../components/AttemptsTab";
+import { MeicAttemptsTab } from "../../pages/Meic/MeicAttempts";
 import { MeicForestTab } from "../../pages/Meic/MeicForest";
 import { MeicArmsTab } from "../../pages/Meic/MeicArms";
 import { MeicPerformanceTab } from "../../pages/Meic/MeicPerformanceTab";
@@ -142,8 +142,8 @@ export function MeicLightbox({ slide }: { slide: string }) {
   // The arms board shows every arm of the paper ledger, so its arm picker opens an arm's page. Live is
   // read an arm at a time, there as everywhere.
   const board = slide === "arms" && armPage === null && mode === "paper";
-  // The forest lists every paper arm beside its chart, which is where its arm is picked.
-  const listed = slide === "forest" && mode === "paper";
+  // The forest and the attempts list every paper arm themselves, which is where their arm is picked.
+  const listed = (slide === "forest" || slide === "attempts") && mode === "paper";
 
   const scope = useQuery<MeicScopeData>({
     queryKey: ["meic-scope", mode, era],
@@ -318,12 +318,18 @@ export function MeicLightbox({ slide }: { slide: string }) {
       ),
     },
     {
-      // Attempts and occupancy merged (2026-09): both are bounded snapshots regardless of session
-      // activity -- AttemptTimeline's SVG height depends only on arm count, and OccupancyMap shows
-      // only CURRENTLY open legs -- so combining them cannot outgrow the page on a busy session.
       id: "attempts",
       label: MEIC_LABEL.attempts,
-      render: () => <AttemptsTab module="meic" mode={mode} date={day} scope={attemptsScope} />,
+      ownControls: true,
+      render: () => (
+        <MeicAttemptsTab
+          key={mode}
+          {...head}
+          attemptsScope={listed ? { ...attemptsScope, arm: null } : attemptsScope}
+          arm={profile}
+          onArm={setProfile}
+        />
+      ),
     },
     {
       id: "exits",

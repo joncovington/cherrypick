@@ -65,6 +65,8 @@ export interface ArmRailEntry {
   resolvedToday: number | null;
   doubleStoppedToday: number | null;
   refusals: Record<string, number>;
+  /** Refusals by their recorded detail, exact like `refusals`; a row with none is under its outcome. */
+  refusalDetails: Record<string, number>;
   lastRefusal: string | null;
   lastAttemptTs: string | null;
   lastFillTs: string | null;

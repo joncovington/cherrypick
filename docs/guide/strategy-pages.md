@@ -41,9 +41,9 @@ An **arm** is one configured variant of a module: the same strategy with one set
 
 MEIC has no `decisions` tab. Its equivalent is `attempts`, shown here.
 
-![MEIC attempts tab: which arms entered, a timeline of entry attempts, and strike occupancy](../images/meic-attempts.png)
+![MEIC attempts tab: each arm's entry checks through the day](../images/meic-attempts.png)
 
-The first card says which arms are entering and which are held back. The timeline plots each attempt by time; hover a mark for the reason. Earnings has a `decisions` tab, but it holds the management log of open positions: one row per action, with the reason and whether it acted. Its skipped entries are on `screening`, under the card "Why symbols were rejected".
+The first card draws each arm's day: a tall mark is an entry, and a color is why a check was refused. Hover a lane to read one check, or press it to read that arm below: what stopped it, how often, and its longest waits between entries. The last card shows the strikes each arm holds while the session is open. Earnings has a `decisions` tab, but it holds the management log of open positions: one row per action, with the reason and whether it acted. Its skipped entries are on `screening`, under the card "Why symbols were rejected".
 
 ## How to read it
 
