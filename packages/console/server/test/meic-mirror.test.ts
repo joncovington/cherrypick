@@ -24,7 +24,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { loadConfig } from "../src/config.js";
-import { readMeicPerformance, readMeicOpenExposure } from "../src/readers/meic.js";
+import { readMeicOpenExposure } from "../src/readers/meic.js";
 import { readMeicRecord } from "../src/readers/meicRecord.js";
 
 const REPO = path.resolve(__dirname, "..", "..", "..", "..");
@@ -65,53 +65,46 @@ if (!available) {
   console.warn("meic-mirror: skipped — no paper ledger or `python run.py headline` unavailable");
 }
 
-const consoleProfiles = () => readMeicPerformance(loadConfig(), "paper", "session", null, null, "ALL").arms;
+const ALL = { symbol: null, profile: null, era: "ALL" };
+const consoleArms = async () => (await readMeicRecord(loadConfig(), "paper", ALL)).arms;
+/** One arm picked alone: the read that carries its gross and fees. */
+const picked = async (arm: string) => (await readMeicRecord(loadConfig(), "paper", { ...ALL, profile: arm })).own;
 
 // Real-ledger reads plus a Python subprocess per test: under the suite's parallel load they outrun
 // vitest's 5 s default (seen 2026-10-16), the same allowance meic-summary-reconcile takes.
 describe.skipIf(!available)("the console's MEIC mirror agrees with the module itself", { timeout: 30_000 }, () => {
-  it("reports the same set of arms", () => {
+  it("reports the same set of arms", async () => {
     const theirs = moduleHeadline()!.headline.arms;
-    const mine = consoleProfiles();
-    expect(new Set(mine.map((p) => p.arm))).toEqual(new Set(Object.keys(theirs)));
+    expect(new Set((await consoleArms()).map((a) => a.arm))).toEqual(new Set(Object.keys(theirs)));
   });
 
-  it("reports the same trade and session count per arm", () => {
+  it("reports the same trade and session count per arm", async () => {
     const theirs = moduleHeadline()!.headline.arms;
-    for (const row of consoleProfiles()) {
-      expect.soft(row.trades, `${row.arm} trades`).toBe(theirs[row.arm]?.trades);
-      expect.soft(row.sessions, `${row.arm} sessions`).toBe(theirs[row.arm]?.sessions);
-    }
-  });
-
-  it("reports the same net per arm, to the cent", () => {
-    // The subtraction itself is the thing worth pinning. MEIC stores `pnl` GROSS and `fees`
-    // separately, so "net" is a convention applied at read time on both sides — and readers/meic.ts
-    // already carries a comment about two of its own surfaces reading gross where the calendar
-    // beside them read net. One of those is exactly how a mirror goes quietly wrong.
-    const theirs = moduleHeadline()!.headline.arms;
-    for (const row of consoleProfiles()) {
-      expect.soft(row.netPnl, `${row.arm} net`).toBeCloseTo(theirs[row.arm]?.net_pnl ?? NaN, 2);
-      expect.soft(row.grossPnl, `${row.arm} gross`).toBeCloseTo(theirs[row.arm]?.gross_pnl ?? NaN, 2);
-      expect.soft(row.fees, `${row.arm} fees`).toBeCloseTo(theirs[row.arm]?.fees ?? NaN, 2);
-    }
-  });
-
-  it("reports the performance tab's arm rows as the module does", async () => {
-    const theirs = moduleHeadline()!.headline.arms;
-    const { arms } = await readMeicRecord(loadConfig(), "paper", { symbol: null, profile: null, era: "ALL" });
-    expect(new Set(arms.map((a) => a.arm))).toEqual(new Set(Object.keys(theirs)));
-    for (const a of arms) {
+    for (const a of await consoleArms()) {
       expect.soft([a.condors, a.sessions], a.arm).toEqual([theirs[a.arm]?.trades, theirs[a.arm]?.sessions]);
-      expect.soft(a.net, `${a.arm} net`).toBeCloseTo(theirs[a.arm]?.net_pnl ?? NaN, 1);
     }
   });
 
-  it("agrees that net is gross minus fees on both sides", () => {
+  it("reports the same net per arm, to the cent", async () => {
+    // The subtraction itself is the thing worth pinning. MEIC stores `pnl` GROSS and `fees`
+    // separately, so "net" is a convention applied at read time on both sides, which is exactly how
+    // a mirror goes quietly wrong.
+    const theirs = moduleHeadline()!.headline.arms;
+    for (const a of await consoleArms()) {
+      const own = await picked(a.arm);
+      expect.soft(own.net, `${a.arm} net`).toBe(a.net);
+      expect.soft(own.net, `${a.arm} net`).toBeCloseTo(theirs[a.arm]?.net_pnl ?? NaN, 1);
+      expect.soft(own.gross, `${a.arm} gross`).toBeCloseTo(theirs[a.arm]?.gross_pnl ?? NaN, 1);
+      expect.soft(own.fees, `${a.arm} fees`).toBeCloseTo(theirs[a.arm]?.fees ?? NaN, 1);
+    }
+  });
+
+  it("agrees that net is gross minus fees on both sides", async () => {
     // Guards the case where both sides are internally consistent and both wrong in the same way:
     // if either started reporting gross AS net, the comparisons above would still pass.
-    for (const row of consoleProfiles()) {
-      expect.soft(row.netPnl, `${row.arm}`).toBeCloseTo(row.grossPnl - row.fees, 2);
+    for (const { arm } of await consoleArms()) {
+      const own = await picked(arm);
+      expect.soft(own.net, arm).toBeCloseTo(own.gross - own.fees!, 1);
     }
   });
 

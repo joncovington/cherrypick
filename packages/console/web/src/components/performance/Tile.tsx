@@ -1,7 +1,5 @@
 /**
- * One calibration-metric tile -- the shared shape every module's performance slide uses
- * (docs/console-refactor plan: "replaces the local Tile in Flies/PerformanceTab.tsx and
- * MeicPerformanceTab's inline tiles"). A metric this suite computes always carries a coverage
+ * One calibration-metric tile -- the shared shape every module's performance slide uses. A metric this suite computes always carries a coverage
  * count and, where the reading says so, a flag that it hasn't cleared the promotion gate --
  * both stay attached to the number rather than living in prose beside it, so a reader scanning
  * tiles can't miss either.

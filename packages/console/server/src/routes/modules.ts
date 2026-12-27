@@ -21,7 +21,6 @@ import {
   readMeicDeepAnalytics,
   readMeicSessions,
   readMeicSummary,
-  readMeicPerformance,
   readMeicScope,
   readMeicLoopStatus,
   type MeicScopeFilter,
@@ -303,12 +302,6 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
   });
   app.get("/api/bwb/decisions", async (req) => readDecisions(config, "bwb", null, parseMode(req.query)));
   app.get("/api/meic/loop", async (req) => readMeicLoopStatus(config, parseMode(req.query), parseMeicScope(req.query)));
-  app.get("/api/meic/performance", async (req) => {
-    const q = req.query as Record<string, unknown>;
-    const gran = ["daily", "weekly", "monthly"].includes(String(q["granularity"])) ? String(q["granularity"]) : "daily";
-    const scope = parseMeicScope(req.query);
-    return readMeicPerformance(config, parseMode(req.query), gran, scope.symbol, scope.profile, scope.era);
-  });
   /** An automation's name from `?name=`, or null when it is not one. */
   function automationName(query: unknown): string | null {
     const name = String(((query ?? {}) as Record<string, unknown>)["name"] ?? "");

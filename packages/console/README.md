@@ -86,5 +86,5 @@ node tools/guard-mutants.mjs      # each guard fails under its mutant (tools/gua
 pnpm typecheck                    # tsc --noEmit across all three workspaces
 python run.py dashboard --serve   # what the supervisor's `console` job invokes
 pnpm --filter @console/desktop start   # the desktop window
-pnpm ui-check --route /meic/performance --expect "drawdown"   # drive the REAL browser
+pnpm ui-check --route /meic/performance --expect "clearly making money"   # drive the REAL browser
 ```
