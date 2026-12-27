@@ -1,5 +1,5 @@
 """A short put on a name the operator wheels (intent "wheel") is never stopped or closed as breached:
-assignment is the wheel's next step, so wheel.tested offers it beside the roll and the close.
+assignment is the wheel's next step, so wheel.tested asks for a review (test_wheel_tested_review.py).
 
 Opt in per name (user, 2026-11-12): every lone short put is a wheel cycle to the wheel view, so without
 the intent a put keeps the credit stop and the breached close. Synthetic histories, as in test_wheel.py.
@@ -35,14 +35,14 @@ def test_without_the_intent_a_tested_put_keeps_its_stop_and_breached_close():
     assert t["wheel_put"] is False
 
 
-def test_a_wheeled_names_tested_put_is_rolled_closed_or_assigned_never_stopped():
+def test_a_wheeled_names_tested_put_is_reviewed_never_stopped():
     t = trade_of(evaluate(OPENED, TESTED, 47.0, income=INCOME, overrides=WHEEL), PUT)
     names = fired(t)
     assert t["wheel_put"] is True
     assert not {"credit.stop", "credit.breached"} & set(names)
     reason = names["wheel.tested"]["reason"]
     assert "take the assignment" in reason and "100 shares at 50" in reason and "wheel breakeven" in reason
-    assert t["recommendation"]["action"] in (ev.ROLL_OR_CLOSE, ev.ROLL_FOR_CREDIT)
+    assert t["recommendation"]["action"] == ev.REVIEW and t["order"] is None
 
 
 def test_a_wheeled_put_past_its_stop_but_not_tested_is_held():

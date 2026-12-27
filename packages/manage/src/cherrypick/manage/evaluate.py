@@ -324,8 +324,8 @@ def evaluate_trade(
     is_covered = bool(covered and legs and all(leg["right"] == "C" and leg["quantity"] < 0 for leg in legs))
     # A short put the operator wheels (intent "wheel", the trade's own or its name's), held
     # by a cycle that reconciles: assignment is the wheel's next step, so the stop and the breached
-    # close give way to wheel.tested's roll, close or take the assignment (user, 2026-11-12: opt in,
-    # so a put the operator would not take shares on keeps them).
+    # close do not apply and its time exit, expiry window and wheel.tested are reviews, never a close
+    # (the user's rule: opt in, so a put the operator would not take shares on keeps them).
     is_wheel_put = bool(
         intent == "wheel"
         and _rules.is_naked_short_puts(legs)
@@ -543,10 +543,14 @@ def evaluate_trade(
             soonest = min(leg["dte"] for leg in expiring)
             expiry_close = _fire(
                 "expiry",
-                CLOSE if whole else CLOSE_LEGS,
+                REVIEW if is_wheel_put else CLOSE if whole else CLOSE_LEGS,
                 ex["evidence"],
-                f"physically-settled legs expire in {soonest} day(s); never hold into expiry "
-                "(pin and post-close exercise risk)",
+                f"physically-settled legs expire in {soonest} day(s); "
+                + (
+                    WHEEL_PUT_CHOICES + " (an exercise can come after the closing bell)"
+                    if is_wheel_put
+                    else "never hold into expiry (pin and post-close exercise risk)"
+                ),
                 [_label(leg) for leg in expiring],
             )
             fired.append(expiry_close)
@@ -692,11 +696,18 @@ def evaluate_trade(
                 fired.append(
                     _fire(
                         "credit.time_exit",
-                        ROLL_OR_CLOSE if winner and te["roll_if_profitable"] else CLOSE,
+                        REVIEW
+                        if is_wheel_put
+                        else ROLL_OR_CLOSE
+                        if winner and te["roll_if_profitable"]
+                        else CLOSE,
                         te["evidence"],
-                        f"nearest short is {trade['nearest_short_dte']} DTE (exit at {te['dte']}); "
+                        f"nearest short is {trade['nearest_short_dte']} DTE "
+                        f"({'review' if is_wheel_put else 'exit'} at {te['dte']}); "
                         + (
-                            "profitable, so it may roll out to ~45 DTE, for a net credit only"
+                            WHEEL_PUT_CHOICES
+                            if is_wheel_put
+                            else "profitable, so it may roll out to ~45 DTE, for a net credit only"
                             if winner
                             else "losing, so close; never roll a loser"
                         ),
@@ -868,11 +879,17 @@ def evaluate_trade(
             fired.append(
                 _fire(
                     "debit.time_exit",
-                    ROLL_OR_CLOSE if winner and te["roll_if_profitable"] else CLOSE,
+                    REVIEW
+                    if is_wheel_put
+                    else ROLL_OR_CLOSE
+                    if winner and te["roll_if_profitable"]
+                    else CLOSE,
                     te["evidence"],
-                    f"{clock} is {when} DTE (exit at {limit}); "
+                    f"{clock} is {when} DTE ({'review' if is_wheel_put else 'exit'} at {limit}); "
                     + (
-                        "profitable, so the shorts may roll out, for a net credit only"
+                        WHEEL_PUT_CHOICES
+                        if is_wheel_put
+                        else "profitable, so the shorts may roll out, for a net credit only"
                         if winner
                         else "losing, so close; never roll a loser"
                     ),
@@ -1104,8 +1121,13 @@ def evaluate_trade(
             )
 
     # ---- a naked short put told to close may roll out in time instead, for a credit only
+    # (a wheel put is never told to close: when its clock fires, the same roll is named as a review)
     rp = rules["roll"]["naked_put"]
-    exiting = any(f["action"] in (CLOSE, ROLL_OR_CLOSE) for f in fired)
+    clock = [f["rule"] for f in fired if f["rule"] in WHEEL_PUT_CLOCKS] if is_wheel_put else []
+    if is_wheel_put:
+        # It has no stop, so no surface may show one or say the mark is past it.
+        trade["exit_levels"].pop("stop", None)
+    exiting = bool(clock) or any(f["action"] in (CLOSE, ROLL_OR_CLOSE) for f in fired)
     if exiting and spot and not off("roll.naked_put"):
         roll = _naked_put_roll(options, session, spot, rate, rp)
         # Never roll a short put through earnings: close it, and re-open after the report if still wanted.
@@ -1127,11 +1149,15 @@ def evaluate_trade(
             fired.append(
                 _fire(
                     "roll.naked_put",
-                    ROLL_FOR_CREDIT,
+                    REVIEW if is_wheel_put else ROLL_FOR_CREDIT,
                     rp["evidence"],
                     f"roll the short {roll['strike']:g} put out to {roll['expiration']} for about "
-                    f"{roll['credit']:.2f} cr (modelled) instead of closing it; "
-                    "close if it will not fill for a credit",
+                    f"{roll['credit']:.2f} cr (modelled)"
+                    + (
+                        ", if you would rather not take the shares yet; only for a credit"
+                        if is_wheel_put
+                        else " instead of closing it; close if it will not fill for a credit"
+                    ),
                 )
             )
 
@@ -1205,7 +1231,7 @@ def evaluate_trade(
 
     # ---- a wheel cycle's shorts and shares (wheel.py): ranked with every other rule by action
     if wheel_ctx:
-        fired += _wheel_rules(trade, legs, wheel_ctx, session, net_liq, metrics, rules, off)
+        fired += _wheel_rules(trade, legs, wheel_ctx, session, net_liq, metrics, rules, off, clock)
 
     # ---- a recognised PMCC's width, assignment exposure and long (pmcc.py): ranked by action too
     if pmcc_ctx:
@@ -1804,8 +1830,12 @@ def _opened_on(chain: dict[str, Any] | None, symbols: set[str], action: str) -> 
 # call's modelled loss is unbounded only without them.
 COVERED_SKIPS = frozenset({"credit.stop", "credit.breached", "risk.oversize"})
 # The rules a wheel put (intent "wheel") is never judged by: a stop or a breached close would buy back,
-# at a loss, a put the operator means to be assigned on. The sizing review stays as the guard.
-WHEEL_PUT_SKIPS = frozenset({"credit.stop", "credit.breached"})
+# at a loss, a put the operator means to be assigned on. The debit stop is the same stop on a put whose
+# rolls have cost more than it took in. The sizing review stays as the guard.
+WHEEL_PUT_SKIPS = frozenset({"credit.stop", "credit.breached", "debit.stop"})
+# The clocks that make a wheel put a review (never a close): its time exit and the expiry window.
+WHEEL_PUT_CLOCKS = frozenset({"credit.time_exit", "debit.time_exit", "expiry"})
+WHEEL_PUT_CHOICES = "a put you wheel: hold it, roll it out for a credit, close it, or take the shares"
 
 
 def _covered_call_assigned(
@@ -2084,54 +2114,68 @@ def _roll_text(kind: str, r: dict[str, Any] | None, why: str | None) -> str:
     return f"{kind}: {'; '.join(r['legs'])}, {r['net']:+.2f} a share, check-roll {verdict}"
 
 
-def _tested_put_can_wait(trade: dict[str, Any], row: dict[str, Any], cfg: dict[str, Any]) -> bool:
-    """A tested short put on a name the operator wheels, with more than `review_beyond_days` left and at
-    least `review_min_extrinsic` a share of extrinsic value: there is no roll to price this far out (the
-    snapshot reads roll-out chains inside that horizon only) and the assignment is unlikely while time value
-    remains. An unknown extrinsic is not time value: the short is then rolled or closed as before."""
-    extrinsic = row.get("extrinsic")
-    return bool(
-        row["right"] == "P"
-        and trade.get("wheel_put")
-        and row.get("dte") is not None
-        and row["dte"] > cfg["review_beyond_days"]
-        and extrinsic is not None
-        and extrinsic >= cfg["review_min_extrinsic"] - 1e-9
-    )
+def _put_due(
+    row: dict[str, Any], breakeven: float | None, cfg: dict[str, Any], clock: list[str]
+) -> list[str]:
+    """Why a wheel put needs a look, in words; empty while it can be held. A strike the stock has passed is
+    not a reason on its own: the operator means to take the shares. The reasons are a price under the wheel's
+    breakeven (which can sit above the strike, so the put need not be tested), and, for a tested put, a
+    breakeven that is not known, time value under `review_min_extrinsic` or not known (early exercise becomes
+    likely), or `clock`: the time exit or the expiry window has fired on the trade."""
+    due = []
+    if breakeven is not None and row["spot"] is not None and row["spot"] < breakeven:
+        due.append(f"{row['spot']:g} is under the wheel breakeven of {breakeven:.2f}")
+    if row["tested"]:
+        extrinsic, floor = row.get("extrinsic"), float(cfg["review_min_extrinsic"])
+        if breakeven is None:
+            due.append("the wheel breakeven is not known")
+        if extrinsic is None:
+            due.append("its time value is not known")
+        elif extrinsic < floor - 1e-9:
+            due.append(
+                f"{extrinsic:.2f} a share of time value is under {floor:.2f}, so early exercise is likely"
+            )
+        if clock:
+            due.append(f"{row['dte']} days are left")
+    return due
 
 
-def _watch_text(
+def _wheel_put_text(
     trade: dict[str, Any],
     cycle: dict[str, Any],
-    rows: list[tuple[dict[str, Any], dict[str, Any]]],
-    cfg: dict[str, Any],
+    rows: list[tuple[dict[str, Any], dict[str, Any], list[str], dict[str, Any] | None]],
 ) -> str:
-    """Why a trade whose tested shorts are all wheel puts with time left is watched: for each, how far through
-    the strike it is and its extrinsic value and days; then, for the trade, what holding every short put to
-    expiry at today's price makes on the trade's own order credits (before fees), and, where the cycle holds
-    no
-    shares, the assignment against the wheel breakeven (put strike less the cycle's net cash). Each figure is
-    named for its basis (they differ). The numbers are the trade's own."""
+    """The review of a wheel put: for each put due one, why, how far through the strike it is, its days and
+    time value, and the rolls priced; then, for the trade, what holding every short put to expiry at today's
+    price makes on the trade's own order credits (before fees), and, where the cycle holds no shares, the
+    assignment against the wheel breakeven (put strike less the cycle's net cash). Each figure is named for
+    its basis (they differ). The numbers are the trade's own."""
 
     def usd(v: float) -> str:
         v = round(v)
         return f"{'-' if v < 0 else ''}${abs(v):,.0f}"
 
     parts = []
-    for leg, row in rows:
+    for leg, row, due, cands in rows:
         spot, strike = row["spot"], leg["strike"]
         shares = -leg["quantity"] * pricing.MULTIPLIER
         through = max(strike - spot, 0.0)
-        parts.append(
-            f"the {row['leg']} is tested ({spot:g} at or through the strike, {through:.2f} a share or "
-            f"{through / strike:.1%} of it) but has {row['dte']} days left and "
-            f"{row['extrinsic']:.2f} a share "
-            f"of extrinsic value ({usd(row['extrinsic'] * shares)})"
+        where = (
+            f"is tested ({spot:g} at or through the strike, {through:.2f} a share or "
+            f"{through / strike:.1%} of it)"
+            if row["tested"]
+            else f"is not tested ({spot:g} against the {strike:g} strike)"
         )
-    text = " | ".join(parts) + (
-        f": assignment is unlikely while time value remains, and no roll is priced beyond "
-        f"{cfg['review_beyond_days']} days. "
-    )
+        value = (
+            f", {row['extrinsic']:.2f} a share of extrinsic value ({usd(row['extrinsic'] * shares)})"
+            if row.get("extrinsic") is not None
+            else ""
+        )
+        parts.append(
+            f"review the {row['leg']}: {'; '.join(due)}. It {where}, {row['dte']} days left{value}"
+            + (f". {_rolls_text(cands)}" if cands else "")
+        )
+    text = " | ".join(parts) + ". Hold it, roll it out for a credit, close it, or take the assignment. "
     cost = trade.get("cost")
     spot = rows[0][1]["spot"]
     if cost is not None and spot is not None:
@@ -2148,7 +2192,7 @@ def _watch_text(
     breakeven = cycle.get("breakeven") or {}
     be = breakeven.get("price")
     if be is not None and breakeven.get("basis") == "put strike less net cash":
-        for leg, row in rows:
+        for leg, row, *_ in rows:
             shares = -leg["quantity"] * pricing.MULTIPLIER
             text += (
                 f"Assigned on the {leg['strike']:g}, you would hold {shares:g} shares at {leg['strike']:g}, "
@@ -2156,11 +2200,22 @@ def _watch_text(
                 "(put strike less "
                 f"the cycle's net cash) at {row['spot']:g}. "
             )
-    text += (
-        f"It is a roll, close or assignment inside {cfg['review_beyond_days']} days, or under "
-        f"{cfg['review_min_extrinsic']:.2f} of extrinsic value."
+    return text.strip()
+
+
+def _rolls_text(cands: dict[str, Any]) -> str:
+    """A tested short's two priced rolls and where they were quoted, or why none is priced."""
+    if not cands.get("expiration"):
+        return f"No roll priced: {cands.get('why')}"
+    # The income reading is taken in the afternoon; which afternoon it was is its own `quoted_at`, never
+    # assumed to be the day before.
+    quoted = "this session's roll-out chains" if cands.get("source") else "the income reading's quotes"
+    return (
+        f"Rolls to {cands['expiration']} at {quoted} -- "
+        + _roll_text("net-zero", cands.get("net_zero"), cands.get("net_zero_why"))
+        + "; "
+        + _roll_text("premium gambit", cands.get("premium_gambit"), cands.get("premium_gambit_why"))
     )
-    return text
 
 
 def _wheel_rules(
@@ -2172,9 +2227,12 @@ def _wheel_rules(
     metrics: dict[str, Any],
     rules: dict[str, Any],
     off,
+    clock: list[str],
 ) -> list[dict[str, Any]]:
     """The wheel rules on one trade: buy a short back at its buy-to-close price, roll or close a tested
-    short, and name the covered call once an assignment has delivered shares.
+    short, and name the covered call once an assignment has delivered shares. A put the operator wheels
+    (`trade["wheel_put"]`) is never rolled or closed for being tested: it is held, or reviewed (`_put_due`).
+    `clock` is the trade's own time exit or expiry window, where it fired on such a put.
 
     They fire into the trade's own list and are ranked with every other rule by action (PRIORITY), so
     a stop, a breached-strike close or the expiry close still outranks the wheel's roll, and a credit
@@ -2207,7 +2265,8 @@ def _wheel_rules(
             )
             continue
         note.update(take_profit=[], rolls=[], next_leg=None)
-        taking, tested, tested_rows = [], [], []
+        taking, tested, reviewed, tested_rows = [], [], [], []
+        breakeven = (cycle.get("breakeven") or {}).get("price")
         for row in item["today"]:
             leg = by_symbol.get(row["symbol"])
             if leg is None or leg["quantity"] >= 0:
@@ -2230,19 +2289,26 @@ def _wheel_rules(
             )
             # A covered call at or over the basis is the cycle working: covered_call.assigned reviews
             # it, and the wheel's repair roll does not apply.
-            if row["tested"] and not called_away_gains and not off("wheel.tested"):
-                tested_rows.append((leg, row))
-        # The tested shorts are watched only when every one of them can wait (`_tested_put_can_wait`): a
-        # trade with one that cannot is rolled or closed as a whole, so no tested short goes unmentioned.
-        watching = bool(tested_rows) and all(
-            _tested_put_can_wait(trade, r, wr["tested"]) for _, r in tested_rows
-        )
-        if watching:
-            note["watching"] = [
-                {"leg": r["leg"], "dte": r["dte"], "extrinsic": r["extrinsic"]} for _, r in tested_rows
-            ]
-        else:
-            for leg, row in tested_rows:
+            if off("wheel.tested"):
+                continue
+            if trade.get("wheel_put"):
+                due = _put_due(row, breakeven, wr["tested"], clock)
+                if due:
+                    tested_rows.append((leg, row, due))
+                elif row["tested"]:
+                    note.setdefault("watching", []).append(
+                        {
+                            "leg": row["leg"],
+                            "dte": row["dte"],
+                            "extrinsic": row["extrinsic"],
+                            "breakeven": breakeven,
+                        }
+                    )
+            elif row["tested"] and not called_away_gains:
+                tested_rows.append((leg, row, []))
+        for leg, row, due in tested_rows:
+            cands = None
+            if row["tested"]:
                 cands = _wheel.roll_candidates(
                     row,
                     ctx.get("income"),
@@ -2263,6 +2329,9 @@ def _wheel_rules(
                             shares,
                         )
                 note["rolls"].append({"leg": row["leg"], **cands})
+            if due:
+                reviewed.append((leg, row, due, cands))
+            else:
                 tested.append((leg, row, cands))
         if taking:
             fired.append(
@@ -2280,41 +2349,11 @@ def _wheel_rules(
             )
             trade.setdefault("leg_orders", {})["wheel.take_profit"] = _order([leg for leg, *_ in taking])
         if tested:
-            parts = []
-            for tleg, row, cands in tested:
-                choice = "roll out in time or close. "
-                if row["right"] == "P" and trade.get("wheel_put"):
-                    # A name the operator wheels: assignment is the next step, not a failure.
-                    shares = -tleg["quantity"] * pricing.MULTIPLIER
-                    be = (cycle.get("breakeven") or {}).get("price")
-                    choice = (
-                        "roll out in time for a credit, close, or take the assignment "
-                        f"({shares:g} shares at {tleg['strike']:g}, the cash already secures them"
-                        + (f"; wheel breakeven {be:.2f}" if be is not None else "")
-                        + "). "
-                    )
-                parts.append(
-                    f"the {row['leg']} is tested ({row['spot']:g} at or through the strike): "
-                    + choice
-                    + (
-                        f"Rolls to {cands['expiration']} at "
-                        + (
-                            "this session's roll-out chains"
-                            if cands.get("source")
-                            # The income reading is taken in the afternoon; which afternoon it was
-                            # is its own `quoted_at`, never assumed to be the day before.
-                            else "the income reading's quotes"
-                        )
-                        + " -- "
-                        + _roll_text("net-zero", cands.get("net_zero"), cands.get("net_zero_why"))
-                        + "; "
-                        + _roll_text(
-                            "premium gambit", cands.get("premium_gambit"), cands.get("premium_gambit_why")
-                        )
-                        if cands.get("expiration")
-                        else f"No roll priced: {cands.get('why')}"
-                    )
-                )
+            parts = [
+                f"the {row['leg']} is tested ({row['spot']:g} at or through the strike): "
+                f"roll out in time or close. {_rolls_text(cands)}"
+                for _, row, cands in tested
+            ]
             fired.append(
                 _fire(
                     "wheel.tested",
@@ -2325,15 +2364,15 @@ def _wheel_rules(
                 )
             )
             trade.setdefault("leg_orders", {})["wheel.tested"] = _order([leg for leg, *_ in tested])
-        elif watching:
-            # Every tested short is a wheel put with time to run: a review, with no order to send.
+        if reviewed:
+            # A review: no order to send, since holding it or taking the shares is as much the answer.
             fired.append(
                 _fire(
                     "wheel.tested",
                     REVIEW,
                     wr["tested"]["evidence"],
-                    _watch_text(trade, cycle, tested_rows, wr["tested"]),
-                    [leg["label"] for leg, _ in tested_rows],
+                    _wheel_put_text(trade, cycle, reviewed),
+                    [leg["label"] for leg, *_ in reviewed],
                 )
             )
         if item["holds_shares"] and cycle["assignments"] >= 1 and not off("wheel.next_leg"):
@@ -2547,6 +2586,11 @@ def _decide(trade: dict[str, Any], rules: dict[str, Any], legs: list[dict[str, A
     return trade
 
 
+def _watching(trade: dict[str, Any]) -> list[dict[str, Any]]:
+    """The wheel puts past their strike that nothing asks a look at yet (`_put_due`)."""
+    return [w for note in trade.get("wheel") or [] for w in note.get("watching") or []]
+
+
 def _rule_rank(rule: str) -> int:
     """A rule's place in the fixed tie-break order; a data review or an unknown rule sorts last."""
     try:
@@ -2577,7 +2621,14 @@ def _recommend(trade: dict[str, Any], rules: dict[str, Any], legs: list[dict[str
                 reason += "; waiting for the call: " + ", ".join(
                     f"{f['rule']} ({f['action'].lower()})" for f in held
                 )
-        elif trade.get("earnings") and trade["earnings"]["before_nearest_short_expiry"]:
+        else:
+            for w in _watching(trade):
+                reason += (
+                    f"; the {w['leg']} is at or through its strike, but the stock is at or over the wheel "
+                    f"breakeven of {w['breakeven']:.2f}, with {w['dte']} days and "
+                    f"{w['extrinsic']:.2f} a share of time value left"
+                )
+        if rule == "hold" and trade.get("earnings") and trade["earnings"]["before_nearest_short_expiry"]:
             reason += f"; earnings {trade['earnings']['date']} fall inside the trade"
         trade["recommendation"] = {
             "action": HOLD,

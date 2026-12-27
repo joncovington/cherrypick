@@ -13,6 +13,13 @@ beyond the latest release.
 
 ### In detail
 
+- **A put you wheel is never told to roll or close.** A short put marked `wheel` that is through its strike
+  is now held. It becomes a review when the stock is under the wheel breakeven, when a tested put has under
+  0.10 a share of time value, at 21 days to expiry, and in the last 3 days, where it used to say roll or
+  close, or close. Its card no longer shows a stop. Puts not marked keep every stop and exit.
+  `wheel.tested.review_beyond_days` is gone from `manage.json`: a copy that still sets it is reported and
+  ignored. **Measurement boundary, manage, 2026-12-26:** wheel-put verdicts from this date are not
+  comparable with earlier ones.
 - **A MEIC condor with both sides stopped frees its buying power, its slot and its strikes.** One whose
   sides stopped at different times counted against new entries until the close, in paper and live. It
   now stops counting when the second side's stop fills; with one side stopped it still counts in full.
