@@ -533,8 +533,8 @@ const STRIKES_HELP: CardHelpContent = {
       <HelpSection title="The marks">
         <p>
           The legs of each arm&apos;s open condors, by strike, with how many it holds. Filled is short and hollow is long. A strike held on
-          both the put and the call side, or both ways, has a mark for each. A condor with one side stopped keeps both sides here until it
-          closes, which is how the rule counts it.
+          both the put and the call side, or both ways, has a mark for each. A condor with one side stopped keeps both sides here, and one
+          with both stopped is off the line, which is how the rule counts them.
         </p>
       </HelpSection>
       <HelpSection title="Each arm's rule">

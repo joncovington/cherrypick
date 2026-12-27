@@ -141,7 +141,7 @@ the `tt` command table, then the Loop Steps. The rules in CLAUDE.md apply throug
    (0.0035) or the short put's `(spot − strike)/spot` < `min_put_otm_pct` (0.003).
 
    **Concurrent IC hard stop**: at `max_concurrent_ics` open ICs **across every symbol**, reject new
-   entries anywhere until one closes.
+   entries anywhere until one closes. A condor with both sides stopped is closed for this.
 
    **IV rank floor**: reject all new entries below `min_iv_rank` (0.30).
 

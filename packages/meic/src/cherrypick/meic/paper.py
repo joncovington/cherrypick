@@ -819,12 +819,25 @@ def drift_skewed_otm_floors(
 def ic_buying_power(ic: dict) -> float:
     """What one iron condor ties up: (width - net credit) x100 x quantity -- only one side can
     finish in the money, so the widest single-side loss net of the whole credit is the requirement.
-    Counted at full size until the IC leaves the open list, stopped side or not: the cap sizes
-    worst case, and a half-closed condor's remaining side still carries its own."""
+    Counted at full size while the condor holds a leg (`holds_a_leg`), one side stopped or not: the
+    cap sizes worst case, and a half-closed condor's remaining side still carries its own."""
     width, credit = ic.get("wing_width"), ic.get("net_credit")
     if width is None or credit is None:
         return 0.0
     return max(0.0, (float(width) - float(credit)) * 100 * float(ic.get("quantity") or 1))
+
+
+def holds_a_leg(ic: dict) -> bool:
+    """Whether a condor from the open list still holds either side: what an entry check counts.
+
+    With both sides stopped it holds nothing, as at the broker, so its buying power, its slot and its
+    strikes are free, although it stays on the open list until the close stamps it. A side is held
+    until its stop cost is recorded, and in live while its close is still working: the cost is written
+    on the broker's fill, just before the side is marked filled."""
+    return any(
+        ic.get(f"{side}_stop_cost") is None or ic.get(f"{side}_stop_fill_status") == "pending"
+        for side in ("put", "call")
+    )
 
 
 def evaluate_entry(
@@ -2299,7 +2312,7 @@ def process_symbol(
             results[name] = actions
             continue
 
-        still_open = _get_open_trades(symbol, name, snapshot["date"], db_path)
+        still_open = [t for t in _get_open_trades(symbol, name, snapshot["date"], db_path) if holds_a_leg(t)]
         # max_concurrent_ics is a per-(profile × symbol) cap: each portfolio (this profile on this
         # symbol) gets its own concurrency budget, so a busy symbol can't starve a quiet one of
         # slots. `still_open` is already scoped to this symbol + profile, so its length is the count.

@@ -27,6 +27,7 @@ a break on the arms it touches. A boundary date is a fact about the data.
 | 2026-11-16 | `pm1400-n1` and `pm1400-n3` added (`arm_added` breaks): `pm-200` at 14:00-14:30, entries at least 10 minutes apart, the resting stop modelled, one and three condors a session, research item 73's arms read forward. No other arm changes. |
 | 2026-12-22 | A blown-out quote holds the loop's own per-side stop for one tick (`stop_blowout_multiple`, 3 by default), paper, replay and live; resting stops are not held. Journaled as a break on every arm. |
 | 2026-11-27 | No new entries on a half day (an NYSE 13:00 close), paper and live. The current era from 2026-11-03 held no half day, so no session on either side was traded under the other rule and no break was journaled. |
+| 2026-12-28 | An iron condor with both sides stopped takes no slot, buying power or strike at entry checks, paper, replay and live. Before, one whose sides stopped at different ticks counted until the close. With one side stopped it counts in full. It reaches the arms that both stop per side and have a limit (`live`, `live-shadow`, `live-plus-otmfloor`); no row of an enabled arm or the live ledger was written after such a condor, so no break is journaled. |
 
 Other facts about the data:
 
@@ -177,7 +178,8 @@ journaled in `measurement_breaks`. How arms are designed and read is in
   business; `scripts/boundary_2026_11_24.py` adds them and retires the unpinned `live-shadow`.
 - **`bp-5k` / `bp-10k` / `bp-25k`** — control's gates and hold-to-expiry exits under live-account limits:
   `max_open_bp_dollars` (open ICs' (width − credit) × 100 plus the candidate's must fit, checked per
-  candidate so a too-wide candidate falls to a narrower one — `paper.ic_buying_power`),
+  candidate so a too-wide candidate falls to a narrower one — `paper.ic_buying_power`, over the condors
+  `paper.holds_a_leg` keeps),
   `overlap_scope: sign`, entries 10:00–14:30, and spacing that **scales with the cap** (20/10/3 min),
   or the larger caps never bind and two arms become one — `test_every_bp_arm_can_reach_its_own_cap`
   pins it. They differ from control only in those five sizing keys, which a test pins.

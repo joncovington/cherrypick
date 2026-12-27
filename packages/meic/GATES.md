@@ -158,6 +158,10 @@ regime-coverage read has enough tagged, non-degenerate sessions to say more.
 
 ## Capacity & Resource Gates
 
+In gates 12 and 13c, and in the strike overlap gate, a condor is open while it holds a leg. With one
+side stopped it counts in full. With both sides stopped, in one tick or at different ones, it takes no
+slot, buying power or strike (`paper.holds_a_leg`). In live a side whose close is still working is held.
+
 ### 11. Buying Power Gate (Global, Hard Stop)
 - **Trigger**: Insufficient cash to collateralize new IC
 - **Effect**: Reject entry

@@ -44,7 +44,7 @@ export interface MeicOpenCondor {
   net: number | null;
 }
 
-/** The stretch one condor counted against its arm's limit: from its entry until it left the book. */
+/** The stretch one condor counted against its arm's limit: from its entry until it stopped counting. */
 export interface MeicOpenSpan {
   arm: string;
   symbol: string;
