@@ -110,6 +110,13 @@ def test_live_a_close_still_working_counts(tmp_path, limit):
     assert (out["entry"], out.get("reason")) == ("skipped", LIMITS[limit][1])
 
 
+@pytest.mark.parametrize("limit", LIMITS)
+def test_live_a_recorded_cost_still_marked_pending_counts(tmp_path, limit):
+    """Both costs are written and the second side is not yet marked filled: still held."""
+    out = _live_entry(tmp_path, limit, ("put", "call"), call_stop_fill_status="pending")
+    assert (out["entry"], out.get("reason")) == ("skipped", LIMITS[limit][1])
+
+
 @pytest.mark.parametrize(
     ("row", "held"),
     [
