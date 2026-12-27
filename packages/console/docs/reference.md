@@ -68,6 +68,7 @@ Detail moved out of CLAUDE.md's Data rules. The rules there outrank it.
   one is counted), passed through as the metrics group's `modelled`.
 - **A module's `changes` tab reads `core.changes`** (`/api/changes/:module`, `readers/changes.ts`,
   the shared `components/changes/ChangesSlide.tsx`): every change under test with core's reading;
+  MEIC's tab is its own (`/api/meic/changes`), and its arm pages still read this one;
   for automations the backtest's declared items go to core as `--declares`, a licensed one left out
   while `backtestResultsOn` is false. MEIC passes `armCards={false}` to the shared performance
   slide: its arms are compared in its own arm comparison table,

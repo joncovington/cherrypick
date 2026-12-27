@@ -65,6 +65,7 @@ python run.py gate-blocks --date 2026-08-25  # per-stream block reasons for one 
 python run.py settlement-audit               # does the ledger reproduce its own convention?
 python run.py gex-gate                       # what the negative-GEX gate refused
 python run.py ahead --arm control            # the next sessions: what its dated gates do there
+python run.py changes [--scope all]          # each arm against the one it is read against
 ```
 
 - `run.py headline` is what the console's `server/test/meic-mirror.test.ts` checks `readers/meic.ts`
@@ -73,6 +74,13 @@ python run.py ahead --arm control            # the next sessions: what its dated
   streamer, ledger writer and broker client keep their own argv: `paper_loop` shells out to `python -m
   cherrypick.meic.db` and `...meic.tt` every tick, and the orchestrator's jobspec, onboarding and the
   suite's skills name those module paths.
+- **`changes`** (`changes.py`, the console's changes tab) reads an arm against the one its registry entry
+  names, `_against`, else `control`. Like every `_` key it is a note no loop reads. It counts a pair from
+  the last break that touched either arm: a break scoped to an arm touches that arm; a book-wide one
+  touches every arm, except a `stop_rule_changed`, which touches only arms with
+  `per_side_stop_management` on (`ONLY_ARMS_WITH`). An arm's settings now stand for its settings then,
+  since the journal does not record which arms a book-wide break reached. `core.changes`, which the
+  scorecard and the arm pages read, keeps its own rule: control, from the latest book-wide break.
 - **Regime-cuts artifact:** `python -m cherrypick.meic.regime_cuts --write` (its own entry point because
   it writes a file) — every arm with resolved rows in the era, cut by every regime dimension and the
   declared gex × trend cross-tab, in the `cherrypick.core.regimecuts` shape, to

@@ -1,4 +1,3 @@
-import { ChangesSlide } from "../../components/changes/ChangesSlide";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { MeicArmPage, meicArmHref } from "../../pages/Meic/MeicArmPage";
@@ -28,6 +27,7 @@ import { MeicSummary, useMeicHref, type MeicHeadProps } from "../../pages/Meic/S
 import { MeicClosedTrades } from "../../pages/Meic/MeicClosedTrades";
 import { MeicPositionsTab } from "../../pages/Meic/MeicPositions";
 import type { MeicScope } from "../../pages/Meic/MeicTables";
+import { MeicChangesTab } from "../../pages/Meic/MeicChanges";
 import { MeicCostsTab } from "../../pages/Meic/MeicCosts";
 import { MeicReportTab } from "../../pages/Meic/MeicReport";
 import { ModuleFrame } from "../ModuleFrame";
@@ -130,7 +130,9 @@ export function sessionChoices(day: string | null, newest: string[]): string[] {
 }
 
 export function MeicLightbox({ slide }: { slide: string }) {
-  const [mode, setMode] = useMode();
+  const [pageMode, setMode] = useMode();
+  // The changes tab reads the paper record alone, so its pickers are paper's whatever the page is on.
+  const mode: TradingMode = slide === "changes" ? "paper" : pageMode;
   const [symbolSel, setSymbol] = useState<string | null>(null);
   const [profileSel, setProfile] = useState<string | null>(null);
   const [era, setEra] = useState<string | null>(null);
@@ -143,7 +145,8 @@ export function MeicLightbox({ slide }: { slide: string }) {
   // read an arm at a time, there as everywhere.
   const board = slide === "arms" && armPage === null && mode === "paper";
   // These tabs list every paper arm themselves, which is where their arm is picked.
-  const listed = ["forest", "attempts", "positions", "exits", "performance", "report", "costs"].includes(slide) && mode === "paper";
+  const listed =
+    ["forest", "attempts", "positions", "exits", "performance", "report", "costs", "changes"].includes(slide) && mode === "paper";
 
   const scope = useQuery<MeicScopeData>({
     queryKey: ["meic-scope", mode, era],
@@ -362,7 +365,12 @@ export function MeicLightbox({ slide }: { slide: string }) {
       ownControls: true,
       render: () => <MeicCostsTab key={mode} {...head} scope={scopeArgs} onArm={setProfile} ready={eraKnown} />,
     },
-    { id: "changes", label: MEIC_LABEL.changes, render: () => <ChangesSlide module="meic" /> },
+    {
+      id: "changes",
+      label: MEIC_LABEL.changes,
+      ownControls: true,
+      render: () => <MeicChangesTab {...head} scope={scopeArgs} onArm={setProfile} ready={eraKnown} />,
+    },
     {
       id: "positions",
       label: MEIC_LABEL.positions,

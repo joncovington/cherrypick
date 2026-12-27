@@ -2179,6 +2179,23 @@ arm list and the card of arms alone ignore the arm.
 
 An arm's own page keeps the shared `ModuleCosts` card (`/api/meic/costs`). Made-up state: `tools/states/meic-costs-paper.json`.
 
+**MEIC changes tab** — `pages/Meic/MeicChanges.tsx`, its words and scales in `lib/meicChanges.ts`, over
+`GET /api/meic/changes?count=since|all` (`readers/meicChanges.ts` → `python -m cherrypick.meic.cli changes`). It asks
+whether any change is ready to decide, what the one pressed changes and whether it helped, which rule changes restarted
+a count, and what was tried before. Paper only: the tab reads the paper record whatever mode the page is on. The symbol,
+the era and the count reach every card, and every arm trading now is listed whether or not it has a session.
+
+- **MEIC picks the pairing and the start, core reads it.** An arm is read against the one its registry entry names
+  (`_against`), else control, and counted from the last rule change that touched either (`cherrypick.meic.changes`).
+  The gap, its 95% range and the reading are `core.compare`'s and `core.changes`'. The console renames the fields only.
+- **It can differ from other surfaces.** An arm's own page, the arms table, Compare and the scorecard read
+  `core.changes`: always against control, from the latest change to the whole book. The performance tab's range is 90%.
+- **Settings** are the two arms' as they resolve now, in `armwords`' words. From three up the count is a warning, since
+  the gap cannot say which one made it.
+- **An arm with no condor yet** is pressed here only, since the page's own arm filter holds just the ledger's arms.
+
+Made-up state: `tools/states/meic-changes.json`.
+
 **Earnings report tab** — `pages/Earnings/EarningsTradeReport.tsx` over `GET /api/earnings/trade-report?arm=`
 (`routes/modules.ts` → `readers/tradeReport.ts` with `EARNINGS_REPORT`). Earnings writes one paper file nightly
 (`cherrypick.earnings.trade_report`), one scope per arm and no pooled scope; the route takes no mode and reads

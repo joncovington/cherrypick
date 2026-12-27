@@ -23451,6 +23451,378 @@ button.sc-c:hover { border-color: var(--accent); }
   }
 }
 
+/* MEIC changes (pages/Meic/MeicChanges.tsx): every arm's gap to the one it is read against, what the one pressed
+   changes, and which rule changes restarted a count. Ranges, facts and the chart's frame are the performance tab's. */
+.cg-row {
+  display: grid;
+  grid-template-columns: minmax(0, 232px) 104px minmax(0, 1fr) 96px 156px 112px;
+  align-items: center;
+  gap: var(--sp-16);
+  font-size: var(--fs-12);
+}
+.cg-row > :nth-child(4),
+.cg-row > :nth-child(6) {
+  text-align: right;
+}
+.cg-head {
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-muted);
+}
+.pa-lead + .cg-head {
+  margin-top: 12px;
+}
+.cg-list,
+.cg-rules {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cg-list > li + li {
+  border-top: 1px solid var(--border);
+}
+.cg-list > .cg-row {
+  min-height: 56px;
+  padding: 8px 0;
+}
+.cg-list button.cg-row {
+  width: calc(100% + 24px);
+  min-height: 56px;
+  margin: 0 -12px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: var(--r-m);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-12);
+  text-align: left;
+  cursor: pointer;
+}
+.cg-list button.cg-row:hover {
+  background: var(--surface-raised);
+}
+.cg-list button.cg-row[aria-pressed="true"] {
+  background: var(--surface-hover);
+}
+.cg-list button.cg-row[aria-pressed="true"] .cg-word > :not(.chip-ok, .chip-bad) {
+  background: var(--surface);
+}
+.cg-what {
+  min-width: 0;
+}
+.cg-what > b,
+.cg-lane > b {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+  min-width: 0;
+  font-weight: var(--fw-strong);
+}
+.cg-what > small {
+  display: -webkit-box;
+  overflow: hidden;
+  margin-top: 2px;
+  padding-left: 16px;
+  color: var(--text-muted);
+  font-size: var(--fs-11);
+  line-height: 16px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.cg-what.is-plain > small {
+  padding-left: 0;
+}
+.cg-against {
+  color: var(--text-muted);
+}
+.cg-few {
+  display: flex;
+  justify-content: center;
+}
+.cg-gap {
+  font-family: var(--num-face);
+  white-space: nowrap;
+}
+.cg-prog {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--sp-12);
+}
+.cg-prog.is-later,
+.cg-prog.is-past {
+  display: block;
+}
+.cg-prog.is-later {
+  color: var(--text-muted);
+}
+.cg-prog b {
+  display: block;
+  font-family: var(--num-face);
+  font-weight: 400;
+}
+.cg-prog small {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--fs-11);
+  white-space: nowrap;
+}
+.cg-bar {
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--r-pill);
+  background: var(--track);
+}
+.cg-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--mt-settled);
+}
+.cg-bar > i.is-done {
+  background: var(--text);
+}
+.cg-scale > .rc-axis {
+  grid-column: 3;
+  text-align: left;
+}
+.rc-x .cg-unit {
+  font-size: inherit;
+}
+.rc-area.cg-area polygon {
+  fill-opacity: 0.18;
+}
+.mt-legend i.cg-band {
+  opacity: 0.35;
+}
+.cg-settings {
+  margin: 28px 0 16px;
+}
+.cg-settings > .pf-more {
+  margin-top: 8px;
+}
+.cg-set {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: center;
+  gap: var(--sp-16);
+  font-size: var(--fs-12);
+}
+.cg-list > .cg-set {
+  min-height: 40px;
+  padding: 6px 0;
+}
+.cg-list > .cg-set > span {
+  font-family: var(--num-face);
+  overflow-wrap: anywhere;
+}
+.cg-list > .cg-set > span:nth-child(2) {
+  color: var(--text-muted);
+}
+.cg-lane {
+  display: grid;
+  grid-template-columns: minmax(0, 152px) minmax(0, 1fr) 88px;
+  align-items: center;
+  gap: var(--sp-16);
+  font-size: var(--fs-12);
+}
+.cg-lane > :nth-child(3) {
+  text-align: right;
+  white-space: nowrap;
+}
+.cg-list > .cg-lane {
+  min-height: 40px;
+}
+.cg-list > .cg-lane > :nth-child(3) {
+  color: var(--text-muted);
+  font-family: var(--num-face);
+}
+.cg-list > .cg-lane.is-on {
+  margin: 0 -12px;
+  padding: 0 12px;
+  border-radius: var(--r-m);
+  background: var(--surface-hover);
+}
+.cg-lane > b > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cg-none {
+  text-align: right;
+}
+.cg-time {
+  position: relative;
+  height: 8px;
+}
+.cg-time > i {
+  position: absolute;
+  top: 0;
+  height: 8px;
+  border-radius: var(--r-s);
+}
+.cg-time > .is-counted,
+.mt-legend i.cg-counted {
+  background: var(--mt-settled);
+}
+.cg-time > .is-before,
+.mt-legend i.cg-before {
+  background: repeating-linear-gradient(135deg, var(--text-dim) 0 2px, var(--track) 2px 5px);
+}
+.cg-months > span {
+  position: relative;
+  grid-column: 2;
+  height: 20px;
+}
+.cg-months em {
+  position: absolute;
+  top: 4px;
+  color: var(--text-muted);
+  font-family: var(--num-face);
+  font-size: var(--fs-11);
+  font-style: normal;
+  white-space: nowrap;
+}
+.cg-rules > li {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+  gap: var(--sp-16);
+  padding: 14px 0;
+  font-size: var(--fs-12);
+}
+.cg-rules > li + li {
+  border-top: 1px solid var(--border);
+}
+.cg-rules b {
+  font-weight: var(--fw-strong);
+}
+.cg-rules button {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 2px 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--fs-11);
+  line-height: 16px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.cg-rules button.is-full {
+  display: block;
+}
+.cg-date {
+  color: var(--text-muted);
+  font-family: var(--num-face);
+}
+.cg-arms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-4) var(--sp-12);
+  margin-top: 8px;
+  font-size: var(--fs-11);
+}
+.cg-arms > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-6);
+}
+.cg-after {
+  font-family: var(--num-face);
+  text-align: right;
+}
+.cg-after > small {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--fs-11);
+}
+@container sscard (max-width: 900px) {
+  .cg-row {
+    grid-template-columns: minmax(0, 176px) minmax(0, 1fr) 80px 80px 108px;
+    gap: var(--sp-12);
+  }
+  .cg-row > .cg-against,
+  .cg-prog > .cg-bar {
+    display: none;
+  }
+  .cg-row > :nth-child(5) {
+    text-align: left;
+  }
+  .cg-prog {
+    display: block;
+  }
+  .cg-prog small {
+    white-space: normal;
+  }
+  .cg-scale > .rc-axis {
+    grid-column: 2;
+  }
+}
+@container sscard (max-width: 560px) {
+  .cg-row.cg-head,
+  .cg-scale {
+    display: none;
+  }
+  .cg-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--sp-6) var(--sp-12);
+  }
+  .cg-list > .cg-row,
+  .cg-list button.cg-row {
+    padding-block: 12px;
+  }
+  .cg-row > .rg-line,
+  .cg-row > .cg-few:not(:empty) {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+  .cg-row > .cg-few:empty {
+    display: none;
+  }
+  .cg-row > .cg-gap {
+    grid-row: 1;
+    grid-column: 2;
+    align-self: start;
+  }
+  .cg-row > .cg-prog {
+    grid-row: 3;
+    grid-column: 1;
+  }
+  .cg-row > .cg-word {
+    grid-row: 3;
+    grid-column: 2;
+  }
+  .cg-prog b,
+  .cg-prog small {
+    display: inline;
+    margin-right: 6px;
+  }
+  .cg-set {
+    gap: var(--sp-8);
+  }
+}
+@container sscard (max-width: 420px) {
+  .cg-lane.cg-head,
+  .cg-months em:nth-child(n + 2),
+  .cg-none > .chip,
+  .rc-x .cg-unit {
+    display: none;
+  }
+  .cg-lane {
+    grid-template-columns: minmax(0, 120px) minmax(0, 1fr) 80px;
+    gap: var(--sp-8);
+  }
+  .cg-rules > li {
+    grid-template-columns: 44px minmax(0, 1fr) 52px;
+    gap: var(--sp-8);
+  }
+}
 /* MEIC costs (pages/Meic/MeicCosts.tsx): the credit stepping down to the net, and what each arm and group paid.
    The lists and facts are the report's (`.mr-`, `.rc-`). */
 .mc-steps {
