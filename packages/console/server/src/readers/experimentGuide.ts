@@ -1,14 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { ExperimentGuide, ExperimentGuideEntry, GuideNote, GuideOverride, TradingMode } from "@console/shared";
-import { meicRiskConfigPath, type ConsoleConfig } from "../config.js";
+import type { ConsoleConfig } from "../config.js";
 import { armColumnOf, readJson, str, withReadOnlyDb } from "./db.js";
 import { registryFile, registryOf } from "./armStatus.js";
 
 /**
- * What each experiment arm (flies) or risk profile (MEIC) is, what makes it different, and when it
- * ran — assembled from the three places that already know, rather than from prose written a second
- * time here.
+ * What each experiment arm is, what makes it different, and when it ran — assembled from the three
+ * places that already know, rather than from prose written a second time here.
  *
  *  - The module's own config notes. The suite documents its configs in their own data (`_note`,
  *    `_history_note`), so these are the module describing itself, not the console describing it.
@@ -265,66 +264,6 @@ export function readFliesArmGuide(config: ConsoleConfig, mode: TradingMode): Exp
     ...base,
     configMissing: false,
     groupNotes: collectNotes(armsBlock),
-    breaks: measurementBreaks(dbPath),
-    entries: order([...entries, ...removedEntries(seen, new Set(entries.map((e) => e.name)))]),
-  };
-}
-
-// ---------------------------------------------------------------------------------------------
-// MEIC — risk profiles
-// ---------------------------------------------------------------------------------------------
-
-export function readMeicProfileGuide(config: ConsoleConfig, mode: TradingMode): ExperimentGuide {
-  const base: ExperimentGuide = {
-    module: "meic",
-    mode,
-    unit: "risk profile",
-    groupNotes: [],
-    breaks: [],
-    entries: [],
-    configMissing: true,
-  };
-  const doc = readJson(meicRiskConfigPath(config));
-  if (doc === null) return base;
-
-  const profiles = (doc["profiles"] ?? {}) as Record<string, unknown>;
-  // Unlike flies, a profile states every parameter rather than overriding a `defaults` block, so
-  // the base values come from the module's own config and the majority rule does most of the work.
-  const moduleConfig = readJson(path.join(config.paths.cherrypick, "config", "meic.json")) ?? {};
-  const dbPath = path.join(config.paths.meicDir, mode === "live" ? "meic_trades.db" : "paper_trades.db");
-  const seen = ledgerSpans(dbPath, "ic_trades");
-
-  const blocks = Object.entries(profiles).filter(([n, v]) => !n.startsWith("_") && typeof v === "object" && v !== null) as Array<
-    [string, Record<string, unknown>]
-  >;
-  const shared = majorityValues(blocks);
-
-  const entries: ExperimentGuideEntry[] = blocks.map(([name, block]) => {
-    const row = seen.get(name);
-    const enabled = block["enabled"] === true;
-    const meta = armMeta(block);
-    return {
-      name,
-      enabled,
-      retired: !enabled && (row !== undefined || meta.retiredOn !== null),
-      removed: false,
-      ...meta,
-      notes: collectNotes(block),
-      overrides: buildOverrides(block, moduleConfig, shared),
-      derived: [],
-      firstSession: row?.first ?? null,
-      lastSession: row?.last ?? null,
-      positions: row?.n ?? 0,
-    };
-  });
-
-  // The notes describing the profile set live at the root here, not inside `profiles`.
-  const groupNotes = [...collectNotes(doc), ...collectNotes(profiles)];
-
-  return {
-    ...base,
-    configMissing: false,
-    groupNotes,
     breaks: measurementBreaks(dbPath),
     entries: order([...entries, ...removedEntries(seen, new Set(entries.map((e) => e.name)))]),
   };

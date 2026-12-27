@@ -5,13 +5,14 @@ import type { ConsoleConfig } from "../config.js";
 import { readMeicForest, resolveMeicSession } from "../readers/meic.js";
 import { readMeicReport, readMeicReportRules, readMeicReportStudies, readMeicReportTrend } from "../readers/meicReport.js";
 import { readMeicChanges } from "../readers/meicChanges.js";
+import { readMeicGuide } from "../readers/meicGuide.js";
 import { readMeicCostRecord } from "../readers/meicCosts.js";
 import { readMeicRecord, readMeicRecordMarket } from "../readers/meicRecord.js";
 import { readMeicExits } from "../readers/meicExits.js";
 import { readMeicOpen } from "../readers/meicOpen.js";
 import { readEntryAttempts } from "../readers/attempts.js";
 import { readDecisions } from "../readers/decisions.js";
-import { isBookModule, readBookGuide, readFliesArmGuide, readMeicProfileGuide } from "../readers/experimentGuide.js";
+import { isBookModule, readBookGuide, readFliesArmGuide } from "../readers/experimentGuide.js";
 import { readOccupancy } from "../readers/occupancy.js";
 import { readRetiredArms } from "../readers/armStatus.js";
 import { SUMMARY_READERS } from "../readers/summary/index.js";
@@ -374,7 +375,8 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
   };
   app.get("/api/meic/costs", async (req) => readMeicCosts(config, parseMode(req.query), costsEra(req.query)));
   app.get("/api/flies/costs", async (req) => readFliesCosts(config, parseMode(req.query), costsEra(req.query)));
-  app.get("/api/meic/profiles", async (req) => readMeicProfileGuide(config, parseMode(req.query)));
+  // MEIC's help tab: its paper arms and what each sets, so it takes no mode and no filter.
+  app.get("/api/meic/guide", async () => readMeicGuide(config));
 
   app.get("/api/flies/analytics", async (req) => readFliesAnalytics(config, parseMode(req.query), parseFliesFilter(req.query)));
   app.get("/api/flies/loop", async (req) => readFliesLoopStatus(config, parseMode(req.query)));

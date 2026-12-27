@@ -10,7 +10,6 @@ import { readMeicRecord } from "../src/readers/meicRecord.js";
 import { readOccupancy } from "../src/readers/occupancy.js";
 import { readEntryAttempts } from "../src/readers/attempts.js";
 import { readExitReasons } from "../src/readers/exitReasons.js";
-import { readMeicProfileGuide } from "../src/readers/experimentGuide.js";
 
 /**
  * Every console reader of a meic ledger, run against the same rows under each name the arm column
@@ -101,13 +100,7 @@ function ledger(spelling: string): ConsoleConfig {
      VALUES (?, 'SPX', 'ic-3', 'open', ?, 'exp-1', ?, ?)`,
   ).run(DAY, `advised:${ARM}`, now, now);
   db.close();
-  const config = tmpConfig(tmp);
-  // The guide reads nothing without a risk-profile config; an empty registry lists the ledger's arms
-  // as removed-from-config, which is the path that reads the arm column.
-  const riskConfig = path.join(tmp, "config.risk.json");
-  fs.writeFileSync(riskConfig, JSON.stringify({ profiles: {} }));
-  (config.paths as { meicRiskConfig: string }).meicRiskConfig = riskConfig;
-  return config;
+  return tmpConfig(tmp);
 }
 
 const READERS: Record<string, (c: ConsoleConfig) => unknown> = {
@@ -121,7 +114,6 @@ const READERS: Record<string, (c: ConsoleConfig) => unknown> = {
   occupancy: (c) => readOccupancy(c, "meic", "paper", DAY),
   attempts: (c) => readEntryAttempts(c, "meic", "paper", DAY),
   exitReasons: (c) => readExitReasons(c, "meic"),
-  profileGuide: (c) => readMeicProfileGuide(c, "paper"),
 };
 
 // Only the two spellings a meic ledger has ever carried; `book`/`profile` belong to other modules.

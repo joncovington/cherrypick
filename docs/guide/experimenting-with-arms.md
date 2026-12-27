@@ -47,7 +47,8 @@ reads the shipped `config.risk.example.json`, which holds `control` alone. Copy 
 ### The rules for an arm block
 
 - An arm has a name (its key), `"enabled": true`, and the settings it changes. A `_summary` line saying
-  what it tests is good practice; keys that start with an underscore are comments.
+  what it tests is good practice; keys that start with an underscore are comments. MEIC's `help` tab also
+  reads `_asks`: write the arm's question, ending in a question mark, then a line on how it answers.
 - **Automations** lays an entry over the shipped arm of the same name (top-level keys replaced) and reads an entry under a new name as a new arm; a misspelt key stops the loop with its path.
 - **Contango, weeklyput and calendars** merge an arm onto the file's `defaults`, so an arm lists only the
   setting it changes.

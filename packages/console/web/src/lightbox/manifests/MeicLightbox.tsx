@@ -17,7 +17,6 @@ import { ModuleIntegrityStrip } from "../../components/ModuleIntegrityStrip";
 import { MeicSessionsTab } from "../../pages/Meic/MeicSessions";
 import { MeicRegimeTab } from "../../pages/Meic/MeicRegime";
 import { MeicExitsTab } from "../../pages/Meic/MeicExitsTab";
-import { ExperimentGuideView } from "../../components/ExperimentGuide";
 import { MeicAttemptsTab } from "../../pages/Meic/MeicAttempts";
 import { MeicForestTab } from "../../pages/Meic/MeicForest";
 import { MeicArmsTab } from "../../pages/Meic/MeicArms";
@@ -28,6 +27,7 @@ import { MeicClosedTrades } from "../../pages/Meic/MeicClosedTrades";
 import { MeicPositionsTab } from "../../pages/Meic/MeicPositions";
 import type { MeicScope } from "../../pages/Meic/MeicTables";
 import { MeicChangesTab } from "../../pages/Meic/MeicChanges";
+import { MeicHelpTab } from "../../pages/Meic/MeicHelp";
 import { MeicCostsTab } from "../../pages/Meic/MeicCosts";
 import { MeicReportTab } from "../../pages/Meic/MeicReport";
 import { ModuleFrame } from "../ModuleFrame";
@@ -131,8 +131,10 @@ export function sessionChoices(day: string | null, newest: string[]): string[] {
 
 export function MeicLightbox({ slide }: { slide: string }) {
   const [pageMode, setMode] = useMode();
-  // The changes tab reads the paper record alone, so its pickers are paper's whatever the page is on.
-  const mode: TradingMode = slide === "changes" ? "paper" : pageMode;
+  // The changes and help tabs are about the paper arms alone, so they read paper whatever the page is on.
+  const mode: TradingMode = slide === "changes" || slide === "guide" ? "paper" : pageMode;
+  // The help tab reads no session and no filter, so its header holds none.
+  const help = slide === "guide";
   const [symbolSel, setSymbol] = useState<string | null>(null);
   const [profileSel, setProfile] = useState<string | null>(null);
   const [era, setEra] = useState<string | null>(null);
@@ -412,13 +414,7 @@ export function MeicLightbox({ slide }: { slide: string }) {
     {
       id: "guide",
       label: MEIC_LABEL.guide,
-      render: () => (
-        <ExperimentGuideView
-          url="/api/meic/profiles"
-          mode={mode}
-          intro="Every ENABLED arm is evaluated on every tick — they are parallel arms of one experiment, not a ladder you pick a rung from, and active_profile no longer selects between them. Each description below is the module's own, read from this machine's meic.risk.json (or the shipped example until that exists), and 'what makes it different' is derived from the arm's settings: the values it does not share with the module's base config or with most of its siblings."
-        />
-      ),
+      render: () => <MeicHelpTab arm={profile} onArm={setProfile} />,
     },
   ];
 
@@ -430,37 +426,47 @@ export function MeicLightbox({ slide }: { slide: string }) {
       module="meic"
       slide={slide}
       slides={slides}
-      badge={ownControls && (mode === "paper" || slide === "regime") ? <span className="chip">paper</span> : <PaperLiveBadge mode={mode} />}
-      session={data?.session ?? null}
+      badge={
+        help || (ownControls && (mode === "paper" || slide === "regime")) ? (
+          <span className="chip">paper</span>
+        ) : (
+          <PaperLiveBadge mode={mode} />
+        )
+      }
+      session={help ? null : (data?.session ?? null)}
       loopPill={
-        <LoopPill
-          state={l?.state}
-          ageSeconds={l?.ageSeconds}
-          plain={ownControls}
-          detail={l?.lastLoopAt !== null && l !== undefined ? `last loop ${l.lastLoopAt} · ${l.action ?? ""}` : undefined}
-        />
+        help ? undefined : (
+          <LoopPill
+            state={l?.state}
+            ageSeconds={l?.ageSeconds}
+            plain={ownControls}
+            detail={l?.lastLoopAt !== null && l !== undefined ? `last loop ${l.lastLoopAt} · ${l.action ?? ""}` : undefined}
+          />
+        )
       }
       headerControls={
-        <>
-          {(data?.summaries.length ?? 0) > 0 && (
-            <select
-              className="chip review-session-select"
-              value={day ?? ""}
-              onChange={(e) => setDay(e.target.value === "" ? null : e.target.value)}
-              aria-label="session"
-              title="Governs every page with a session in it -- session, forest, attempts, positions and history -- so no two can describe different days side by side."
-            >
-              <option value="">latest session{day === null && data?.session != null ? ` (${data.session})` : ""}</option>
-              {choices.map((d) => (
-                <option key={d} value={d}>
-                  {d}
-                </option>
-              ))}
-            </select>
-          )}
-          {pickers}
-          <ModeToggle mode={mode} onChange={setMode} />
-        </>
+        help ? undefined : (
+          <>
+            {(data?.summaries.length ?? 0) > 0 && (
+              <select
+                className="chip review-session-select"
+                value={day ?? ""}
+                onChange={(e) => setDay(e.target.value === "" ? null : e.target.value)}
+                aria-label="session"
+                title="Governs every page with a session in it -- session, forest, attempts, positions and history -- so no two can describe different days side by side."
+              >
+                <option value="">latest session{day === null && data?.session != null ? ` (${data.session})` : ""}</option>
+                {choices.map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+            )}
+            {pickers}
+            <ModeToggle mode={mode} onChange={setMode} />
+          </>
+        )
       }
       persistentTop={
         emptyEra ? (

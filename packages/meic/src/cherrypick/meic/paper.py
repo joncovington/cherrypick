@@ -235,7 +235,7 @@ def load_base_config() -> dict:
     here only, so nothing that WRITES the config can be pointed elsewhere by it."""
     override = os.environ.get("MEIC_CONFIG")
     path = Path(os.path.expandvars(os.path.expanduser(override))) if override else _paths.config_path()
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         return json.load(f)
 
 

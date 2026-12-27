@@ -24,6 +24,12 @@ def test_load_profiles_external_file(tmp_path):
     assert profiles.load_profiles(external_path=f) == {"a": {"x": 1}}
 
 
+def test_load_profiles_reads_a_note_in_utf8_whatever_the_machines_default(tmp_path):
+    f = tmp_path / "profiles.json"
+    f.write_bytes('{"profiles": {"a": {"_note": "10 \u2014 20 \u00d7 credit"}}}'.encode())
+    assert profiles.load_profiles(external_path=f)["a"]["_note"] == "10 \u2014 20 \u00d7 credit"
+
+
 # --------------------------------------------------------------------------- attribution_tag
 def test_attribution_tag_returns_name_when_set():
     assert profiles.attribution_tag("aggressive") == "aggressive"

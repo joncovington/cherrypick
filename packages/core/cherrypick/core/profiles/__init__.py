@@ -59,7 +59,7 @@ def load_profiles(
     that moved and is about to run every arm on `defaults`.
     """
     if external_path is not None:
-        with open(external_path) as f:
+        with open(external_path, encoding="utf-8") as f:
             data = json.load(f)
         return _cfg.registry(data, label=label or str(external_path), log=log)
     return _cfg.registry(config, label=label or "inline config", log=log)

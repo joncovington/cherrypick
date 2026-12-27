@@ -66,6 +66,7 @@ python run.py settlement-audit               # does the ledger reproduce its own
 python run.py gex-gate                       # what the negative-GEX gate refused
 python run.py ahead --arm control            # the next sessions: what its dated gates do there
 python run.py changes [--scope all]          # each arm against the one it is read against
+python run.py arm-guide                      # what each arm sets, asks and is read against
 ```
 
 - `run.py headline` is what the console's `server/test/meic-mirror.test.ts` checks `readers/meic.ts`
@@ -82,6 +83,10 @@ python run.py changes [--scope all]          # each arm against the one it is re
   since the journal does not record which arms a book-wide break reached. `core.changes`, which the
   scorecard and the arm pages read, keeps its own rule: control, from the latest break scoped to the whole book or to the arm.
   An arm trading now that names one no longer trading is read against `control`, and the tab says so.
+- **`arm-guide`** (`guide.py`, the console's help tab) lists every arm trading now with its settings, which of them
+  differ from the arm `changes` reads it against, and its question; then the arms that stopped, with their dates and
+  why. It reads two notes no loop does: `_asks`, the question up to its first question mark and then how the arm
+  answers it, and `_retired_note` (else `_disabled_note`).
 - **Regime-cuts artifact:** `python -m cherrypick.meic.regime_cuts --write` (its own entry point because
   it writes a file) — every arm with resolved rows in the era, cut by every regime dimension and the
   declared gex × trend cross-tab, in the `cherrypick.core.regimecuts` shape, to

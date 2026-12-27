@@ -66,7 +66,7 @@ _STOP_ROWS = frozenset(
 )
 #: What leaving a setting out means, where it means something of its own.
 _ABSENT = {"meic:max_open_bp_dollars": "no limit", "meic:short_delta_target": "by VIX band"}
-_NO_COUNT_CAP = 999
+NO_COUNT_CAP = 999
 
 
 def touches(brk: Mapping, arm: str, params: Mapping | None) -> bool:
@@ -95,7 +95,7 @@ def against_of(arm: str, profiles: Mapping, among: Iterable[str] | None = None) 
     return asked, None
 
 
-def _stops(params: Mapping) -> bool:
+def stops(params: Mapping) -> bool:
     """Whether an arm stops each side. Left out it does, as `paper` reads it."""
     return bool(params.get("per_side_stop_management", True))
 
@@ -111,39 +111,41 @@ def _narrowed(params: Mapping) -> dict:
     }
 
 
-def settings_between(
-    arm: str, against: str, resolved: Mapping[str, Mapping], profiles: Mapping
-) -> list[dict]:
-    """The settings two arms do not share, in words: `[{label, against, own}]`."""
+def unlike(arm: str, against: str, resolved: Mapping[str, Mapping], profiles: Mapping) -> list[dict]:
+    """The settings two arms do not share, in words: `[{key, label, against, own}]`."""
     if arm not in resolved or against not in resolved:
         return []
     pair = [(n, _narrowed(resolved[n]), profiles.get(n) or {}) for n in (against, arm)]
     doc = _armwords.arm_settings("meic", pair, armwords.TABLE, armwords.SKIP, armwords.shared)
-    stops = [_stops(resolved[n]) for n in (against, arm)]
-    unlike = _MARKERS if all(stops) else _MARKERS | _STOP_ROWS
+    both_stop = [stops(resolved[n]) for n in (against, arm)]
+    left_out = _MARKERS if all(both_stop) else _MARKERS | _STOP_ROWS
 
     def said(row: Mapping, params: Mapping) -> str:
         key = row["key"]
-        if key == _STOP_AT and not _stops(params):
+        if key == _STOP_AT and not stops(params):
             return "no stop"
-        if (
-            key == "meic:daily_ic_trade_target"
-            and (params.get("daily_ic_trade_target") or 0) >= _NO_COUNT_CAP
-        ):
+        if key == "meic:daily_ic_trade_target" and (params.get("daily_ic_trade_target") or 0) >= NO_COUNT_CAP:
             return "no limit"
         return _ABSENT.get(key, row["value"]) if row["value"] == _armwords.DEFAULT else row["value"]
 
     theirs, mine = ({r["key"]: r for r in a["rows"]} for a in doc["arms"])
     out = []
     for key in dict.fromkeys([*mine, *theirs]):
-        if key in unlike:
+        if key in left_out:
             continue
         a, b = theirs.get(key), mine.get(key)
         left = said(a, resolved[against]) if a else _armwords.DEFAULT
         right = said(b, resolved[arm]) if b else _armwords.DEFAULT
         if left != right:
-            out.append({"label": (b or a)["label"], "against": left, "own": right})
+            out.append({"key": key, "label": (b or a)["label"], "against": left, "own": right})
     return out
+
+
+def settings_between(
+    arm: str, against: str, resolved: Mapping[str, Mapping], profiles: Mapping
+) -> list[dict]:
+    """`unlike` as the changes tab lists it: `[{label, against, own}]`."""
+    return [{k: r[k] for k in ("label", "against", "own")} for r in unlike(arm, against, resolved, profiles)]
 
 
 def _r(x: float | None) -> float | None:

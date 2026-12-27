@@ -18,6 +18,8 @@ Subcommands (all read-only):
                        reads config, writes nothing)
     changes            each arm beside the one it is read against, counted from the last rule change
                        that touched either, for the console's changes tab (`changes`)
+    arm-guide          what each arm sets, asks and is read against, and why the ones that stopped
+                       did, for the console's help tab (`guide`)
 
 This module was the last in the suite without a CLI, which is why two of the verbs above name
 questions that had been asked repeatedly and never run: `settlement-audit` (asked on five separate
@@ -268,6 +270,18 @@ def cmd_changes(args) -> int:
     return _emit(doc)
 
 
+def cmd_arm_guide(args) -> int:
+    """What each arm sets, asks and is read against (`guide`), and the arms that stopped."""
+    from cherrypick.meic import guide
+
+    try:
+        doc = guide.read(db_path=args.db, session=args.session)
+    except Exception as exc:  # noqa: BLE001 -- the console reads the reason, never a traceback
+        _emit({"ok": False, "error": f"{type(exc).__name__}: {exc}"})
+        return 1
+    return _emit(doc)
+
+
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="meic", description="MEIC 0DTE iron-condor module — read side")
     ap.add_argument("--db", help="paper ledger path (default: the resolved paper DB)")
@@ -333,6 +347,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--era", default="ALL", help='sampling era; default "ALL"')
     p.add_argument("--session", help="as of this ISO date; default today")
     p.set_defaults(func=cmd_changes)
+
+    p = sub.add_parser("arm-guide", help="what each arm sets, asks and is read against, for the help tab")
+    p.add_argument("--session", help="as of this ISO date; default today")
+    p.set_defaults(func=cmd_arm_guide)
 
     return ap
 

@@ -2196,6 +2196,21 @@ the era and the count reach every card, and every arm trading now is listed whet
 
 Made-up state: `tools/states/meic-changes.json`.
 
+**MEIC help tab** (slide `guide`) — `pages/Meic/MeicHelp.tsx`, its fixed parts in `lib/meicGuide.ts`, over
+`GET /api/meic/guide` (`readers/meicGuide.ts` → `python -m cherrypick.meic.cli arm-guide`). It says what a condor is,
+what each paper arm sets, what the one pressed is testing, which tab answers what, what the words mean and why the arms
+that stopped did. It holds no result and no figure from the ledger but dates. Paper only, and its header has no picker.
+
+- **MEIC says what differs.** The arm each is read against and the settings unlike it are the changes tab's own
+  (`cherrypick.meic.changes`). A gray cell is the same as that arm's; `N more` counts differences with no column.
+- **An arm's question** is its registry entry's `_asks`, up to the first question mark; the rest says how it answers. An
+  arm without one shows its `_summary`. Why an arm stopped is `_retired_note`, else `_disabled_note`.
+- **The tab list, the words and the example condor are fixed text.** Every MEIC tab needs its question in `ANSWERS`:
+  without one the page does not compile. The example's prices are made up and its payoff is worked out from them.
+- The arms' read failing leaves the fixed parts up. An arm with no condor yet is pressed here only.
+
+Made-up state: `tools/states/meic-help.json`.
+
 **Earnings report tab** — `pages/Earnings/EarningsTradeReport.tsx` over `GET /api/earnings/trade-report?arm=`
 (`routes/modules.ts` → `readers/tradeReport.ts` with `EARNINGS_REPORT`). Earnings writes one paper file nightly
 (`cherrypick.earnings.trade_report`), one scope per arm and no pooled scope; the route takes no mode and reads

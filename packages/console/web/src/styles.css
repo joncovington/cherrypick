@@ -23823,6 +23823,441 @@ button.sc-c:hover { border-color: var(--accent); }
     gap: var(--sp-8);
   }
 }
+
+/* MEIC help (pages/Meic/MeicHelp.tsx): one condor drawn, every arm's settings side by side, what the one pressed
+   asks, and where to look. The arm's name, its settings list and the pressed row are the changes tab's (`cg-`). */
+.hg-two {
+  display: grid;
+  grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
+  gap: var(--sp-24);
+}
+.hg-steps {
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+  line-height: 18px;
+}
+.hg-steps > li {
+  position: relative;
+  padding: 0 0 16px 32px;
+  counter-increment: step;
+}
+.hg-steps > li::before {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--r-pill);
+  background: var(--surface-hover);
+  color: var(--text);
+  content: counter(step);
+  font-family: var(--num-face);
+  font-size: var(--fs-11);
+  line-height: 20px;
+  text-align: center;
+}
+.hg-steps > li:not(:last-child)::after {
+  position: absolute;
+  top: 24px;
+  bottom: 4px;
+  left: 10px;
+  width: 1px;
+  background: var(--border-strong);
+  content: "";
+}
+.hg-steps b {
+  display: block;
+  color: var(--text);
+  font-weight: var(--fw-strong);
+}
+.hg-pay {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  row-gap: var(--sp-8);
+  margin-bottom: 16px;
+}
+.hg-pay + .mt-legend {
+  margin-bottom: 16px;
+}
+.hg-y,
+.hg-plot,
+.hg-legs {
+  position: relative;
+}
+.hg-y > span {
+  position: absolute;
+  right: 8px;
+  color: var(--text-dim);
+  font-family: var(--num-face);
+  font-size: var(--fs-11);
+  line-height: 16px;
+  transform: translateY(-50%);
+}
+.hg-plot {
+  height: 240px;
+}
+.hg-plot > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.hg-plot line {
+  stroke: var(--border);
+  vector-effect: non-scaling-stroke;
+}
+.hg-plot line.is-zero {
+  stroke: var(--text-dim);
+}
+.hg-plot polyline {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.hg-plot .is-keep {
+  fill: var(--mt-pos);
+  opacity: 0.22;
+}
+.hg-plot .is-lose {
+  fill: var(--mt-neg);
+  opacity: 0.18;
+}
+.hg-plot > i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px dashed var(--text-dim);
+}
+.hg-legs {
+  grid-column: 2;
+  height: 32px;
+}
+.hg-legs > span {
+  position: absolute;
+  padding-left: 4px;
+  font-size: var(--fs-11);
+  line-height: 16px;
+  white-space: nowrap;
+}
+.hg-legs > span.is-left {
+  padding: 0 4px 0 0;
+  text-align: right;
+  transform: translateX(-100%);
+}
+.hg-legs b {
+  display: block;
+  font-family: var(--num-face);
+  font-size: var(--fs-12);
+  font-weight: 500;
+}
+.hg-legs small {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--fs-11);
+}
+.hg-row {
+  display: grid;
+  grid-template-columns: minmax(0, 216px) 84px minmax(0, 1fr) 88px 72px 56px 76px 84px 52px;
+  align-items: center;
+  gap: var(--sp-16);
+  font-size: var(--fs-12);
+}
+.hg-row > :nth-child(n + 4) {
+  text-align: right;
+}
+.hg-head {
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-muted);
+}
+.cg-list > .hg-row {
+  min-height: 56px;
+  padding: 8px 0;
+}
+.cg-list button.hg-row {
+  width: calc(100% + 24px);
+  min-height: 56px;
+  margin: 0 -12px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: var(--r-m);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-12);
+  text-align: left;
+  cursor: pointer;
+}
+.cg-list button.hg-row:hover {
+  background: var(--surface-raised);
+}
+.cg-list button.hg-row[aria-pressed="true"] {
+  background: var(--surface-hover);
+}
+.hg-against {
+  color: var(--text-muted);
+}
+.hg-cell {
+  font-family: var(--num-face);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.hg-cell.is-same {
+  color: var(--text-dim);
+  font-weight: 400;
+}
+.hg-when {
+  position: relative;
+  height: 8px;
+  border-radius: var(--r-s);
+  background: var(--surface-hover);
+}
+[aria-pressed="true"] > .hg-when {
+  background: var(--border-strong);
+}
+.hg-when > i {
+  position: absolute;
+  top: 0;
+  height: 8px;
+  border-radius: var(--r-s);
+}
+.hg-when > i,
+.mt-legend i.hg-unlike {
+  background: var(--mt-settled);
+}
+.hg-when.is-same > i,
+.mt-legend i.hg-same {
+  background: var(--chart-neutral);
+}
+.hg-hours > span {
+  position: relative;
+  grid-column: 3;
+  height: 16px;
+}
+.hg-hours em {
+  position: absolute;
+  color: var(--text-dim);
+  font-family: var(--num-face);
+  font-size: var(--fs-11);
+  font-style: normal;
+  line-height: 16px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.hg-hours + .mt-legend {
+  margin-block: 12px 16px;
+}
+.hg-asks {
+  margin: 0;
+  font-size: var(--fs-16);
+  font-weight: var(--fw-strong);
+  line-height: 24px;
+  text-wrap: balance;
+}
+.hg-how {
+  margin: 8px 0 0;
+  color: var(--text-muted);
+  font-size: var(--fs-13);
+  line-height: 20px;
+}
+.hg-note {
+  max-width: 88ch;
+  margin: 20px 0 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+.hg-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--sp-24);
+}
+.hg-tabs h4 {
+  margin: 0;
+  padding-bottom: 8px;
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+  font-weight: 400;
+}
+.hg-tabs h4::first-letter {
+  text-transform: uppercase;
+}
+.hg-tabs ul,
+.hg-past {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hg-tabs li {
+  border-top: 1px solid var(--border);
+}
+.hg-tabs a {
+  display: block;
+  padding: 12px 0;
+  color: var(--text);
+  font-size: var(--fs-12);
+  line-height: 18px;
+  text-decoration: none;
+}
+.hg-tabs a > b {
+  display: block;
+  color: var(--accent-text);
+  font-weight: var(--fw-strong);
+}
+.hg-tabs a:hover > b {
+  text-decoration: underline;
+}
+.hg-words {
+  margin: 0;
+  font-size: var(--fs-12);
+  line-height: 18px;
+}
+.hg-words > div {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: var(--sp-16);
+  padding: 10px 0;
+}
+.hg-words > div + div {
+  border-top: 1px solid var(--border);
+}
+.hg-words dt {
+  font-weight: var(--fw-strong);
+}
+.hg-words dd {
+  margin: 0;
+  color: var(--text-muted);
+}
+.hg-past > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--sp-6) var(--sp-16);
+  padding: 12px 0;
+  font-size: var(--fs-12);
+  line-height: 18px;
+}
+.hg-past > li + li {
+  border-top: 1px solid var(--border);
+}
+.hg-past b {
+  font-weight: var(--fw-strong);
+  overflow-wrap: anywhere;
+}
+.hg-past small {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--fs-11);
+  line-height: 16px;
+}
+.hg-ended {
+  text-align: right;
+}
+.hg-ended > small {
+  margin-top: 4px;
+}
+.hg-past button {
+  display: -webkit-box;
+  overflow: hidden;
+  grid-column: 1 / -1;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--fs-11);
+  line-height: 16px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.hg-past button.is-full {
+  display: block;
+}
+@media (max-width: 1099px) {
+  .hg-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hg-row {
+    grid-template-columns: minmax(0, 148px) minmax(0, 1fr) 60px 48px 52px 72px 60px 48px;
+    gap: var(--sp-8);
+  }
+  .hg-row > .hg-against,
+  .hg-row .cg-what > small,
+  .hg-hours {
+    display: none;
+  }
+  .hg-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 599px) {
+  .hg-row.hg-head {
+    display: none;
+  }
+  .hg-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--sp-12);
+  }
+  .cg-list > .hg-row,
+  .cg-list button.hg-row {
+    padding-block: 12px;
+  }
+  .hg-row > .cg-what,
+  .hg-row > .hg-when {
+    grid-column: 1 / -1;
+  }
+  .hg-row .cg-what > small {
+    display: -webkit-box;
+  }
+  .hg-row > .hg-cell {
+    text-align: left;
+  }
+  .hg-row > .hg-cell.is-same {
+    display: none;
+  }
+  .hg-cell::before {
+    display: block;
+    color: var(--text-dim);
+    content: attr(data-label);
+    font-family: var(--text-face);
+    font-size: var(--fs-11);
+    font-weight: 400;
+    line-height: 16px;
+  }
+  .hg-plot {
+    height: 200px;
+  }
+  .hg-legs > span:last-child {
+    transform: translateX(-12px);
+  }
+  .hg-tabs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hg-words > div {
+    grid-template-columns: 96px minmax(0, 1fr);
+  }
+  .hg-past > li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hg-ended {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-8);
+    text-align: left;
+  }
+  .hg-ended > small {
+    margin: 0;
+  }
+}
 /* MEIC costs (pages/Meic/MeicCosts.tsx): the credit stepping down to the net, and what each arm and group paid.
    The lists and facts are the report's (`.mr-`, `.rc-`). */
 .mc-steps {
