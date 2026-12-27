@@ -7,6 +7,7 @@
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { breakevenArmed } from "../src/readers/earningsPositions.js";
 import { EARNINGS_RULES, exitLimits, sessionsBetween } from "../src/readers/earningsCommon.js";
 
 const PACKAGES = path.resolve(__dirname, "..", "..", "..");
@@ -18,6 +19,8 @@ d = m.POLICY_DEFAULTS
 print(json.dumps({
     "holdDays": d["hold_winners_max_days"], "overnight": list(m.OVERNIGHT), "exits": d["exec_window_start"],
     "expiryClose": d["expiry_close_time"], "retired": list(h.STRAT_TEST_RETIRED), "scan": p.ENTRY_SCAN_AT,
+    "spreadPatience": d["spread_gate_patience_minutes"], "pinDollars": d["pin_guard_dollars"],
+    "pinWindow": d["pin_guard_window_minutes"],
     "midFrom": scanner.MID_EXIT_FROM, "lastEntry": p.ENTRY_WINDOW_END, "halfDayShift": s.for_date(date(2026, 12, 24)).shift,
 }))
 `;
@@ -49,6 +52,21 @@ pairs = json.loads(sys.argv[1])
 print(json.dumps({"spans": [db_paper.session_span(at(a), at(b)) for a, b in pairs]}))
 `;
 
+// argv[1]: [[session, "HH:MM", gross dollars]] on a 1.32 credit; whether each alone arms the breakeven copy.
+const ARMS = `
+import json, sys
+from datetime import datetime, time
+from zoneinfo import ZoneInfo
+from cherrypick.earnings import exit_arm as x
+def armed(day, hhmm, gross):
+    at = datetime.fromisoformat(day + "T" + hhmm).replace(tzinfo=ZoneInfo("America/New_York")).timestamp()
+    if not x.executable(day, at, "2027-01-20", time(9, 40)):
+        return False
+    share = x.share_of_credit(132.0, 132.0 - gross)
+    return x.trail_state([share, 1.0], 0.5, 0.0)["armed_at"] is not None
+print(json.dumps({"armed": [armed(*m) for m in json.loads(sys.argv[1])]}))
+`;
+
 function python(program: string, ...args: string[]): Record<string, unknown> | undefined {
   const out = spawnSync("python", ["-c", program, ...args], {
     encoding: "utf-8",
@@ -78,6 +96,19 @@ describe.skipIf(rules === undefined)("the console's copy of earnings' rules", ()
     ];
     const cal = { available: true, holidays: ["2027-01-18"], earlyCloses: [] };
     expect(python(SPANS, JSON.stringify(pairs))).toEqual({ spans: pairs.map(([a, b]) => sessionsBetween(a, b, cal)) });
+  });
+
+  it("arms the breakeven copy where the module does", () => {
+    const marks: Array<[string, string, number]> = [
+      ["2027-01-21", "09:40", 33],
+      ["2027-01-21", "09:40", 32.5],
+      ["2027-01-21", "09:39", 60],
+      ["2027-01-20", "15:50", 60],
+      ["2027-01-22", "15:59", 90],
+    ];
+    const got = marks.map(([session, time, gross]) => breakevenArmed([{ session, time, gross }], "2027-01-20", 66, EARNINGS_RULES.exits));
+    expect(python(ARMS, JSON.stringify(marks))).toEqual({ armed: got });
+    expect(got).toEqual([true, false, false, false, true]);
   });
 
   it("puts the stop and the target where the module closes, and not a dollar before", () => {

@@ -89,6 +89,7 @@ import { readEarningsLive } from "../readers/earningsLive.js";
 import { readEarningsChanges } from "../readers/earningsChanges.js";
 import { readEarningsReport } from "../readers/earningsReport.js";
 import { readEarningsClosed, readEarningsTrade } from "../readers/earningsClosed.js";
+import { readEarningsPosition, readEarningsPositions } from "../readers/earningsPositions.js";
 import { readEarningsToday } from "../readers/earningsToday.js";
 import { readMarketHolidays } from "../services/marketHolidaysBridge.js";
 import { readScreenMetrics } from "../services/screenBridge.js";
@@ -754,6 +755,16 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
   app.get<{ Params: { id: string } }>("/api/earnings/trade/:id", async (req, reply) => {
     const t = readEarningsTrade(config, req.params.id, await readMarketHolidays());
     return t ?? reply.code(404).send({ error: "no such trade" });
+  });
+  // The positions tab: what is held now, narrowed to a name or a strategy; and one open trade opened up.
+  app.get("/api/earnings/positions", async (req) => {
+    const q = (req.query ?? {}) as Record<string, unknown>;
+    const text = (k: string) => (typeof q[k] === "string" && q[k] !== "" ? (q[k] as string) : null);
+    return readEarningsPositions(config, { symbol: text("symbol"), strategy: text("strategy") }, await readMarketHolidays());
+  });
+  app.get<{ Params: { id: string } }>("/api/earnings/position/:id", async (req, reply) => {
+    const t = readEarningsPosition(config, req.params.id, await readMarketHolidays());
+    return t ?? reply.code(404).send({ error: "no such open trade" });
   });
   app.get("/api/earnings/analytics", async (req) => readEarningsAnalytics(config, parseMode(req.query), parseEarningsEra(req.query)));
   // The strategy verdict, from the module's own derivation (verdictBridge.ts). Era-default like

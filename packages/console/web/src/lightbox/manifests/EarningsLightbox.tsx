@@ -14,11 +14,12 @@ import { DataCard, fmtMoney, fmtNum } from "../../components/DataTable";
 import { Pager, usePage } from "../../components/ScopeBar";
 import { fmtCash, fmtIvr, fmtPrice } from "../../lib/format";
 import { EarningsHistory } from "../../pages/Earnings/EarningsHistory";
-import { EarningsLiveCard, EarningsManagementLog } from "../../pages/Earnings/EarningsLive";
+import { EarningsManagementLog } from "../../pages/Earnings/EarningsLive";
 import type { EarningsAnalytics } from "../../pages/Earnings/EarningsSession";
 import { EarningsLoopPill, EarningsToday } from "../../pages/Earnings/EarningsToday";
 import { EDGE_LABEL, EarningsPerformance } from "../../pages/Earnings/EarningsVerdict";
 import { ScreenRejections } from "../../pages/Earnings/ScreenRejections";
+import { EarningsPositions } from "../../pages/Earnings/EarningsPositions";
 import { EarningsTradeReport } from "../../pages/Earnings/EarningsTradeReport";
 import { ModuleFrame } from "../ModuleFrame";
 import { EARNINGS_SLIDES, type EarningsSlideId } from "../navGroups";
@@ -239,33 +240,9 @@ export function EarningsLightbox({ slide }: { slide: string }) {
     {
       id: "positions",
       label: EARNINGS_LABEL.positions,
+      ownControls: true,
       render: () => (
-        <div className="cards cards-wide">
-          <EarningsLiveCard mode={mode} />
-          <DataCard
-            title={`Open positions — ${mode} book, entry side`}
-            headers={["strategy", "sym", "exp", "qty", "price", "entry", "entry cost", "max loss"]}
-            numFrom={3}
-            loading={analytics.isLoading}
-            rowCount={a?.openPositions.length ?? 0}
-            empty="no open positions"
-          >
-            {a?.openPositions.map((p, i) => (
-              <tr key={`${p.symbol}-${i}`}>
-                <td>{p.strategy}</td>
-                <td>{p.symbol}</td>
-                <td className="muted">{p.expiration ?? "—"}</td>
-                <td>{fmtNum(p.quantity, 0)}</td>
-                <td>{fmtPrice(p.price)}</td>
-                <td>{fmtCash(p.credit)}</td>
-                <td className="muted" title="entry fees and slippage charged so far">
-                  {fmtMoney(p.entryCost)}
-                </td>
-                <td>{p.maxLoss != null ? fmtMoney(-Math.abs(p.maxLoss)) : "—"}</td>
-              </tr>
-            ))}
-          </DataCard>
-        </div>
+        <EarningsPositions integrity={<IntegrityStrip data={data} updatedAt={dataUpdatedAt} />} integrityAttention={attention} />
       ),
     },
     {
@@ -293,7 +270,7 @@ export function EarningsLightbox({ slide }: { slide: string }) {
       headerControls={<EraScope era={era} onChange={setEra} />}
       integrity={<IntegrityStrip data={data} updatedAt={dataUpdatedAt} />}
       integrityAttention={attention}
-      loopPill={["summary", "history", "changes"].includes(slide) ? <EarningsLoopPill /> : undefined}
+      loopPill={["summary", "history", "changes", "positions"].includes(slide) ? <EarningsLoopPill /> : undefined}
     />
   );
 }

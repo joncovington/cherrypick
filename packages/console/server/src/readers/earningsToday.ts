@@ -110,7 +110,7 @@ function readMoves(
     .sort((a, b) => Math.abs(b.net ?? 0) - Math.abs(a.net ?? 0) || a.symbol.localeCompare(b.symbol));
 }
 
-function heldTrade(p: EarningsOpenPosition, extras: Extras, settings: Json, today: string, cal: Calendar): EarningsHeldTrade {
+export function heldTrade(p: EarningsOpenPosition, extras: Extras, settings: Json, today: string, cal: Calendar): EarningsHeldTrade {
   const entered = sessionDate(p.openedAt);
   const entryCost = extras.entryCost.get(p.orderId) ?? null;
   const entrySlippage = extras.entrySlippage.get(p.orderId) ?? null;
@@ -137,12 +137,12 @@ function heldTrade(p: EarningsOpenPosition, extras: Extras, settings: Json, toda
   };
 }
 
-const minutes = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3));
-const clockOf = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
-const isClock = (v: unknown): v is string => typeof v === "string" && /^\d{2}:\d{2}$/.test(v);
+export const minutes = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3));
+export const clockOf = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+export const isClock = (v: unknown): v is string => typeof v === "string" && /^\d{2}:\d{2}$/.test(v);
 
 /** When a trade expiring on `day` is closed: a strategy's own time over the shared one (`policy_for`). */
-function expiryCloseOn(day: string, settings: Json, cal: Calendar, strategy?: string): string {
+export function expiryCloseOn(day: string, settings: Json, cal: Calendar, strategy?: string): string {
   const management = obj(settings["management"]);
   const own = strategy === undefined ? undefined : obj(management[strategy])["expiry_close_time"];
   const set = own ?? management["expiry_close_time"];
@@ -150,7 +150,7 @@ function expiryCloseOn(day: string, settings: Json, cal: Calendar, strategy?: st
   return cal.earlyCloses.includes(day) ? clockOf(minutes(at) - EARNINGS_RULES.halfDayShift) : at;
 }
 
-function heldOf(trades: EarningsHeldTrade[], settings: Json, cal: Calendar, loopAt: string | null): EarningsHeld {
+export function heldOf(trades: EarningsHeldTrade[], settings: Json, cal: Calendar, loopAt: string | null): EarningsHeld {
   const marks = trades.map((t) => t.markedAt).filter((m): m is string => m !== null);
   const expiry = trades
     .map((t) => t.expiration)
