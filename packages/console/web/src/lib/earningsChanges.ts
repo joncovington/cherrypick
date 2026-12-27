@@ -34,7 +34,7 @@ export function ruleName(c: Pick<EarningsChange, "kind" | "rule">): string {
 /** What the arm did to the trades it changed. */
 export const didWords = (c: Pick<EarningsChange, "kind" | "rule">) =>
   c.kind === "filter" ? "left out" : c.rule === "protect-breakeven" ? "closed early" : "closed by its rule";
-export const sameWords = (c: Pick<EarningsChange, "kind">) => (c.kind === "filter" ? "both took" : "both closed the same way");
+export const sameWords = (c: Pick<EarningsChange, "kind">) => (c.kind === "filter" ? "both took" : "its rule did not act on");
 
 export const judged = (c: Pick<EarningsChange, "status">) => c.status !== "pending";
 
@@ -52,7 +52,7 @@ export function leadWords(x: Pick<EarningsChanges, "changes" | "needed">): strin
     return `${passed} passed, ${done.length - passed} did not. A pass only proposes the change.`;
   }
   const most = Math.max(0, ...x.changes.map((c) => c.reports));
-  return `Each is judged once, after ${x.needed} reports. ${most === 0 ? "None has seen one yet." : `The furthest has ${most}.`}`;
+  return `Each is judged from ${x.needed} reports on. ${most === 0 ? "None has seen one yet." : `The furthest has ${most}.`}`;
 }
 
 /** Judged ones first, then the module's order. */
@@ -89,6 +89,7 @@ export function ruleRows(c: Pick<EarningsChange, "kind" | "rule" | "strategy" | 
       : { label: "Who is entered", original: enters, copy: "the same ones", differs: false },
     same("Takes profit at", butterfly ? pct(c.rules.widthPct, "its width") : pct(c.rules.targetPct, "the credit")),
     same("Stops at", butterfly ? "no stop" : pct(c.rules.stopPct, "the credit lost")),
+    ...(c.rules.firstMorning ? [same("Losing on the first morning", "closes")] : []),
     ...(c.rule === "protect-breakeven"
       ? [{ label: "Falls back to breakeven", original: "stays open", copy: "closes, once it has been halfway to target", differs: true }]
       : []),

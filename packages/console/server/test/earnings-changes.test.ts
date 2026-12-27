@@ -108,12 +108,15 @@ describe("the changes under test", () => {
     fs.writeFileSync(file, JSON.stringify(settings));
     let rules = (await readEarningsChanges(config, NOW)).changes.map((c) => c.rules);
     expect(rules).toEqual([
-      { targetPct: 35, stopPct: 50, widthPct: null, sessions: 4 },
-      { targetPct: null, stopPct: null, widthPct: 50, sessions: null },
+      { targetPct: 35, stopPct: 50, widthPct: null, sessions: 4, firstMorning: true },
+      { targetPct: null, stopPct: null, widthPct: 50, sessions: null, firstMorning: false },
     ]);
     fs.writeFileSync(file, "{}");
     rules = (await readEarningsChanges(config, NOW)).changes.map((c) => c.rules);
-    expect(rules[0]).toEqual({ targetPct: null, stopPct: null, widthPct: null, sessions: 3 });
+    expect(rules[0]).toEqual({ targetPct: null, stopPct: null, widthPct: null, sessions: 3, firstMorning: true });
+    fs.writeFileSync(file, JSON.stringify({ management: { iron_condor: { close_losers_first_morning: false } } }));
+    rules = (await readEarningsChanges(config, NOW)).changes.map((c) => c.rules);
+    expect(rules[0]!.firstMorning).toBe(false);
   });
 
   it("says why when the module could not be asked, and still lists the trials", async () => {
@@ -143,10 +146,10 @@ describe("the ended trials", () => {
     ]);
   });
 
-  it("reads none, not an error, where there is no ledger", async () => {
+  it("says there is no ledger yet, not that the module is missing", async () => {
     const empty = fs.mkdtempSync(path.join(os.tmpdir(), "no-ledger-"));
     const x = await readEarningsChanges({ ...config, paths: { ...config.paths, earningsDir: empty } }, NOW);
-    expect(x.trials).toEqual([]);
+    expect(x).toMatchObject({ error: "no paper ledger yet", changes: [], trials: [] });
     fs.rmSync(empty, { recursive: true });
   });
 });

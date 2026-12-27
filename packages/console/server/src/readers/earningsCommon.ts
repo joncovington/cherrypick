@@ -126,6 +126,13 @@ export const sessionCap = (strategy: string, settings: Json): number | null =>
       EARNINGS_RULES.holdDays)
     : null;
 
+/** Whether a strategy closes a loser on the first morning after entry (`management.POLICY_DEFAULTS`: on). */
+export const closesFirstMorning = (strategy: string, settings: Json): boolean => {
+  const all = obj(settings["management"]);
+  const set = obj(all[strategy])["close_losers_first_morning"] ?? all["close_losers_first_morning"] ?? true;
+  return (EARNINGS_RULES.overnight as readonly string[]).includes(strategy) && set !== false;
+};
+
 export function readSettings(config: ConsoleConfig): Json {
   try {
     return obj(JSON.parse(fs.readFileSync(path.join(config.paths.cherrypick, "config", "earnings.json"), "utf-8")));

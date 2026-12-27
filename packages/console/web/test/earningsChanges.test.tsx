@@ -58,7 +58,7 @@ describe("every change", () => {
     expect(leadWords({ needed: 70, changes: [{ ...none, status: "fail" }, { ...none, status: "pass" }, none] })).toContain(
       "1 passed, 1 did not",
     );
-    expect(leadWords(early)).toBe("Each is judged once, after 70 reports. The furthest has 6.");
+    expect(leadWords(early)).toBe("Each is judged from 70 reports on. The furthest has 6.");
     expect(leadWords({ needed: 70, changes: [none] })).toContain("None has seen one yet.");
   });
 
@@ -125,10 +125,12 @@ describe("one change", () => {
         .filter((r) => r.differs)
         .map((r) => r.label);
     expect([differ(FILTER), differ(BREAKEVEN), differ(HOLD)]).toEqual([["Who is entered"], ["Falls back to breakeven"], ["Held at most"]]);
-    const c = { ...arm(judged, FILTER), rules: { targetPct: 35, stopPct: null, widthPct: null, sessions: 4 } };
+    const c = { ...arm(judged, FILTER), rules: { targetPct: 35, stopPct: null, widthPct: null, sessions: 4, firstMorning: false } };
     const out = text(html(<OneCard c={c} needed={70} />));
     expect(out).toContain("Takes profit at 35% of the credit the same");
     expect(out).toContain("Stops at n/r the same");
+    expect(out).not.toContain("first morning");
+    expect(text(html(<OneCard c={arm(judged, FILTER)} needed={70} />))).toContain("Losing on the first morning closes the same");
     expect(out).toContain("Held at most 4 sessions the same");
     expect(ruleRows(arm(judged, HOLD)).at(-1)).toMatchObject({ original: "to its expiration day", copy: "3 sessions" });
   });
@@ -141,7 +143,7 @@ describe("the pairs", () => {
   it("lists the first six it changed, then the rest, the same ones and the total", () => {
     expect(out.match(/ec-name/g)).toHaveLength(6);
     expect(text(out)).toContain(
-      `${c.rest.pairs} more it changed › ${fmtUsd(c.rest.difference)} ${c.same.pairs} pairs both closed the same way ${fmtUsd(c.same.difference)} All ${c.pairs.length} closed pairs ${fmtUsd(c.difference!)}`,
+      `${c.rest.pairs} more it changed › ${fmtUsd(c.rest.difference)} ${c.same.pairs} pairs its rule did not act on ${fmtUsd(c.same.difference)} All ${c.pairs.length} closed pairs ${fmtUsd(c.difference!)}`,
     );
   });
 

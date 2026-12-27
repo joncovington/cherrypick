@@ -4,10 +4,11 @@ own control, in one shape. The console's changes tab draws it.
 The pairs, the interval and the verdict are `filtered_arm.read`'s and `exit_arm.read`'s own; this module
 adds up their pairs and picks nothing. A difference is the arm's net less its control's over the closed
 pairs, an entry a filter left out counting at $0. An open pair and an entry with no twin are counted and
-priced into nothing.
+left out of the difference.
 
 - `tests.effect`: the pairs the rule changed add up to more than $0.
 - `tests.return`: the arm's net over capital at risk beats the control's. None when either has no reading.
+  A filter's is over every closed trade on each side, so an entry with no twin counts there.
 
 Both are what the verdict asks once `needed` events have closed; before that they are readings so far.
 
