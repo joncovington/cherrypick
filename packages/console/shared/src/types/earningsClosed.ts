@@ -89,10 +89,12 @@ export interface EarningsFilledLeg {
 export interface EarningsTradeDetail {
   orderId: string;
   entered: string | null;
-  /** The price a share, as filled at the middle; null while open, or never saved. */
+  /** The price a share, as filled; null while open, or never saved. */
   entryPrice: number | null;
   exitPrice: number | null;
   legs: EarningsFilledLeg[];
+  /** Whether it is marked and closed at the middle of the quote; an old trade is at the far side of it. */
+  atMid: boolean;
   /** What the trade stood at, before costs, at each saved price. Thinned, keeping each stretch's extremes. */
   path: Array<{ at: string; session: string; gross: number }>;
   high: number | null;

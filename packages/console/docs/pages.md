@@ -1368,7 +1368,8 @@ same rule.
     flagged trades are counted, with a chip each; Performance leaves flagged ones out. The paper ledger only.
   - A report is a name and its entry session, with the trades of it that closed in the range. Eight a page.
   - An opened trade draws its usable marks before costs, thinned to about 240 points that keep every stretch's
-    extremes. Its stop and target come from the settings as they are now, and an ended trial has none drawn. Leg
+    extremes. Its stop and target come from the settings as they are now, and an ended trial has none drawn. A trade
+    entered before `midFrom` was priced at the bid or ask, and says so. Leg
     prices are n/r on trades from before they were saved.
   - Made-up states: `tools/states/earnings-history-busy.json`, `-narrowed.json`, `-empty.json`.
 - **Performance** (`pages/Earnings/EarningsVerdict.tsx`, `EarningsArmCards.tsx`): the strategy verdict

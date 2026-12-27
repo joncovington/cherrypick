@@ -105,6 +105,20 @@ describe("the reports", () => {
     expect(text(out)).toContain("n/r expected, moved");
   });
 
+  it("says a flagged trade is counted only where it is", () => {
+    const [r] = busy.reports.rows;
+    const flagged = (apart: boolean) =>
+      html(
+        list({
+          ...busy,
+          reports: { ...busy.reports, rows: [{ ...r!, rows: [{ ...r!.rows[0]!, apart, arm: "filtered:iron_condor", flag: "x" }] }] },
+        }),
+      );
+    expect(flagged(false)).toContain("Counted here; Performance leaves it out.");
+    expect(flagged(true)).toContain("Set apart, so it is in no total.");
+    expect(flagged(true)).not.toContain("Counted here");
+  });
+
   it("links to what is still open, and gives a report of copies alone no net", () => {
     expect(text(out)).toMatch(/\d still open/);
     const only = { ...busy.reports.rows[0]!, trades: 0, net: null, open: 0 };
@@ -154,6 +168,11 @@ describe("one trade opened", () => {
       { day: "d2", x: 100 },
     ]);
     expect(pathOf({ path: [], stop: null, target: null })).toBeNull();
+  });
+
+  it("calls the price the middle only for a trade that was marked there", () => {
+    expect(text(html(<PathChart d={detail} />))).toContain("before costs, at the middle price");
+    expect(text(html(<PathChart d={{ ...detail, atMid: false }} />))).toContain("before costs, at the price to close");
   });
 
   it("lists the legs in words, n/r where a quote was not saved", () => {

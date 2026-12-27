@@ -35,6 +35,8 @@ beforeAll(() => {
     "INSERT INTO position_marks (order_id, marked_at, session_date, spot, exit_debit, unrealized_pnl, source, usable) VALUES ('a1', ?, '2027-01-21', 60, 9, -700, 'stream', 0)",
   ).run(at("2027-01-21", "14:35"));
   db.prepare("UPDATE entry_reviews SET timing = 'After market close' WHERE scan_date = '2027-01-20' AND symbol = 'ZZA'").run();
+  // The scan guessed this one's time, so nobody recorded it.
+  db.prepare("UPDATE entry_reviews SET timing = 'After market close', timing_assumed = 1 WHERE symbol = 'ZZB'").run();
   db.close();
   setVerdictCaller(() => flagged(["b1", "f1"]));
 });
@@ -171,6 +173,7 @@ describe("the reports", () => {
     expect([zza.expectedPct, zza.movedPct]).toEqual([move.expectedPct, move.movedPct]);
     expect([zza.trades, zza.net, zza.when]).toEqual([2, 118, "after"]);
     expect(zza.rows.map((t) => t.orderId)).toEqual(["a2", "a1", "f1", "x1"]);
+    expect(h.reports.rows.find((r) => r.symbol === "ZZB")!.when).toBe("unknown");
   });
 
   it("keep trades that closed on different days together, and split them when the range does", async () => {
@@ -233,6 +236,10 @@ describe("one trade opened up", () => {
     expect([t.high, t.low, t.sessionsHeld]).toEqual([0, -60, 1]);
     expect([t.stop, t.target, t.maxLoss]).toEqual([-100, 100, 300]);
     expect(t.move).toMatchObject({ before: 100, after: 88, expectedPct: 8 });
+  });
+
+  it("says which trades were priced at the middle: those entered since the exits were", () => {
+    expect([trade("a1").atMid, trade("old").atMid]).toEqual([true, false]);
   });
 
   it("gives a trial no stop or target: it ran under settings of its own", () => {

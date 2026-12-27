@@ -442,7 +442,7 @@ export function PathChart({ d }: { d: EarningsTradeDetail }) {
       </div>
       <Legend
         items={[
-          ["eh-key is-path", "before costs, at the middle price"],
+          ["eh-key is-path", d.atMid ? "before costs, at the middle price" : "before costs, at the price to close"],
           ...(d.target === null ? [] : [["eh-key is-target", "target"] as [string, string]]),
           ...(d.stop === null ? [] : [["eh-key is-stop", "stop"] as [string, string]]),
         ]}
@@ -560,6 +560,14 @@ function TradeDetail({ r, row }: { r: EarningsClosedReport; row: EarningsClosedR
                 { label: "Contracts", value: d.contracts ?? NR },
               ]}
             />
+            {!d.atMid && (
+              <WarnChip tone="plain" label="closed at the quote" title="How this trade was priced">
+                <p>
+                  Trades entered before Oct 26 were marked and closed at the bid or the ask, not the middle. So the legs&apos; middles above
+                  do not add up to the price it closed at.
+                </p>
+              </WarnChip>
+            )}
           </section>
           <section>
             <h4>Expected move against the real one</h4>
@@ -653,7 +661,10 @@ function TradeRow({
           </button>
           {row.apart && <span className="chip">{row.arm!.startsWith("advised") ? "ended trial" : "set apart"}</span>}
           {row.flag !== null && (
-            <span className="chip chip-warn" title="A fault in the loop, not a decision. Counted here; Performance leaves it out.">
+            <span
+              className="chip chip-warn"
+              title={`A fault in the loop, not a decision. ${row.apart ? "Set apart, so it is in no total." : "Counted here; Performance leaves it out."}`}
+            >
               flagged
             </span>
           )}
@@ -810,6 +821,13 @@ export function EarningsHistory(p: EarningsHistoryProps) {
     wanted.current = null;
     document.getElementById(`trade-${f.trade}`)?.scrollIntoView({ block: "center" });
   }, [shown, f.trade]);
+  // A new range or era closes the opened trade too, or the list would stay on its page.
+  const read = useRef(scope);
+  useEffect(() => {
+    if (read.current === scope) return;
+    read.current = scope;
+    if (f.trade !== null) f.set({ trade: null });
+  });
   // A filter closes the opened trade: it may not be among what is left.
   const filter = (changes: Partial<Record<Filter, string | null>>) => f.set({ ...changes, trade: null });
   const narrowed = from !== null || to !== null || FILTERS.some((k) => f[k] !== null);

@@ -26,6 +26,8 @@ export const EARNINGS_RULES = {
   exits: "09:40",
   expiryClose: "15:20",
   retired: ["atm_calendar", "double_calendar", "broken_wing_butterfly"],
+  /** Trades entered from here on close, and are marked, at the middle price; older ones at the far side. */
+  midFrom: "2026-10-26",
   scan: "15:35",
   lastEntry: "15:55",
   /** Minutes a half day closes early, and its expiry close with it. */

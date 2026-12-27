@@ -13,12 +13,12 @@ const PACKAGES = path.resolve(__dirname, "..", "..", "..");
 const RULES = `
 import json
 from datetime import date
-from cherrypick.earnings import management as m, paper_loop as p, session_clock as s, strat_test_harness as h
+from cherrypick.earnings import management as m, paper_loop as p, scanner, session_clock as s, strat_test_harness as h
 d = m.POLICY_DEFAULTS
 print(json.dumps({
     "holdDays": d["hold_winners_max_days"], "overnight": list(m.OVERNIGHT), "exits": d["exec_window_start"],
     "expiryClose": d["expiry_close_time"], "retired": list(h.STRAT_TEST_RETIRED), "scan": p.ENTRY_SCAN_AT,
-    "lastEntry": p.ENTRY_WINDOW_END, "halfDayShift": s.for_date(date(2026, 12, 24)).shift,
+    "midFrom": scanner.MID_EXIT_FROM, "lastEntry": p.ENTRY_WINDOW_END, "halfDayShift": s.for_date(date(2026, 12, 24)).shift,
 }))
 `;
 // argv[1]: [gross dollars]; the module's verdict on a 1.32 credit, and on a two-lot 2.30 debit fly five wide.

@@ -86,12 +86,13 @@ const eventOf = (t: EarningsTradeRow) => `${t.symbol}|${sessionDate(t.openedAt) 
 const refOf = (t: Closed | undefined): EarningsTradeRef | null =>
   t === undefined ? null : { orderId: t.orderId, symbol: t.symbol, strategy: t.strategy, closedOn: sessionDate(t.closedAt)!, net: t.net };
 
-/** When each name's report was due, by name and the day it was screened. */
+/** When each name's report was due, by name and the day it was screened. A time the scan had to assume is not one. */
 function readTimes(db: DatabaseHandle): Map<string, string> {
   if (!hasTable(db, "entry_reviews")) return new Map();
+  const known = hasColumn(db, "entry_reviews", "timing_assumed") ? "CASE WHEN timing_assumed = 1 THEN NULL ELSE timing END" : "timing";
   return new Map(
     db
-      .prepare<[], Json>("SELECT symbol, scan_date, MAX(timing) AS timing FROM entry_reviews GROUP BY symbol, scan_date")
+      .prepare<[], Json>(`SELECT symbol, scan_date, MAX(${known}) AS timing FROM entry_reviews GROUP BY symbol, scan_date`)
       .all()
       .map((r) => [`${String(r["symbol"])}|${String(r["scan_date"])}`, str(r["timing"]) ?? ""]),
   );
@@ -335,6 +336,7 @@ export function readEarningsTrade(
       legs: list(parsed(raw["legs_json"]))
         .map((l) => legOf(l, exits))
         .filter((l): l is EarningsFilledLeg => l !== null),
+      atMid: entered !== null && entered >= EARNINGS_RULES.midFrom,
       path: thin(points),
       high: gross.length === 0 ? null : Math.max(...gross),
       low: gross.length === 0 ? null : Math.min(...gross),
