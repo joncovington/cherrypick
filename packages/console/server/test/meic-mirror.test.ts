@@ -25,6 +25,7 @@ import { describe, expect, it } from "vitest";
 
 import { loadConfig } from "../src/config.js";
 import { readMeicPerformance, readMeicOpenExposure } from "../src/readers/meic.js";
+import { readMeicRecord } from "../src/readers/meicRecord.js";
 
 const REPO = path.resolve(__dirname, "..", "..", "..", "..");
 const MEIC_PKG = path.join(REPO, "packages", "meic");
@@ -93,6 +94,16 @@ describe.skipIf(!available)("the console's MEIC mirror agrees with the module it
       expect.soft(row.netPnl, `${row.arm} net`).toBeCloseTo(theirs[row.arm]?.net_pnl ?? NaN, 2);
       expect.soft(row.grossPnl, `${row.arm} gross`).toBeCloseTo(theirs[row.arm]?.gross_pnl ?? NaN, 2);
       expect.soft(row.fees, `${row.arm} fees`).toBeCloseTo(theirs[row.arm]?.fees ?? NaN, 2);
+    }
+  });
+
+  it("reports the performance tab's arm rows as the module does", async () => {
+    const theirs = moduleHeadline()!.headline.arms;
+    const { arms } = await readMeicRecord(loadConfig(), "paper", { symbol: null, profile: null, era: "ALL" });
+    expect(new Set(arms.map((a) => a.arm))).toEqual(new Set(Object.keys(theirs)));
+    for (const a of arms) {
+      expect.soft([a.condors, a.sessions], a.arm).toEqual([theirs[a.arm]?.trades, theirs[a.arm]?.sessions]);
+      expect.soft(a.net, `${a.arm} net`).toBeCloseTo(theirs[a.arm]?.net_pnl ?? NaN, 1);
     }
   });
 

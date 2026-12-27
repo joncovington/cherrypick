@@ -23,13 +23,12 @@ import { ExperimentGuideView } from "../../components/ExperimentGuide";
 import { MeicAttemptsTab } from "../../pages/Meic/MeicAttempts";
 import { MeicForestTab } from "../../pages/Meic/MeicForest";
 import { MeicArmsTab } from "../../pages/Meic/MeicArms";
-import { MeicPerformanceTab } from "../../pages/Meic/MeicPerformanceTab";
+import { MeicRecordTab } from "../../pages/Meic/MeicRecord";
 import { stepDay } from "../../lib/stepDay";
 import { MeicSummary, useMeicHref, type MeicHeadProps } from "../../pages/Meic/SummarySlide";
 import { MeicClosedTrades } from "../../pages/Meic/MeicClosedTrades";
 import { MeicPositionsTab } from "../../pages/Meic/MeicPositions";
 import type { MeicScope } from "../../pages/Meic/MeicTables";
-import { PerformanceSlide } from "../../components/performance/PerformanceSlide";
 import { MeicTradeReportTab } from "../../pages/Meic/MeicTradeReport";
 import { ModuleFrame } from "../ModuleFrame";
 import { MEIC_SLIDES, type MeicSlideId } from "../navGroups";
@@ -144,7 +143,7 @@ export function MeicLightbox({ slide }: { slide: string }) {
   // read an arm at a time, there as everywhere.
   const board = slide === "arms" && armPage === null && mode === "paper";
   // These tabs list every paper arm themselves, which is where their arm is picked.
-  const listed = ["forest", "attempts", "positions", "exits"].includes(slide) && mode === "paper";
+  const listed = ["forest", "attempts", "positions", "exits", "performance"].includes(slide) && mode === "paper";
 
   const scope = useQuery<MeicScopeData>({
     queryKey: ["meic-scope", mode, era],
@@ -345,17 +344,11 @@ export function MeicLightbox({ slide }: { slide: string }) {
         <MeicRegimeTab key={mode} {...head} arm={mode === "paper" ? profile : null} onArm={mode === "paper" ? setProfile : null} />
       ),
     },
-    // One tab since 2026-10-30: the suite's calibration reading
-    // every module shares, then MEIC's own performance view, which was the `calibration` tab.
     {
       id: "performance",
       label: MEIC_LABEL.performance,
-      render: () => (
-        <>
-          <PerformanceSlide module="meic" mode={mode} arm={profile} armCards={false} setApart={meicSetApartGroup} />
-          <MeicPerformanceTab mode={mode} symbol={symbol} profile={profile} era={resolvedEra} ready={eraKnown} />
-        </>
-      ),
+      ownControls: true,
+      render: () => <MeicRecordTab key={mode} {...head} scope={scopeArgs} onArm={setProfile} ready={eraKnown} />,
     },
     { id: "report", label: MEIC_LABEL.report, render: () => <MeicTradeReportTab mode={mode} arm={profile} symbol={symbol} /> },
     { id: "costs", label: MEIC_LABEL.costs, render: () => <ModuleCosts module="meic" mode={mode} era={era} arm={profile} /> },

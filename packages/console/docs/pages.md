@@ -1169,6 +1169,20 @@ list keeps every arm, and the rest of the tab reads the one pressed. While that 
 so no figure is ever under another arm's name. The set-apart arms come last and are in no other figure until
 one is pressed; past studies stay folded. In live the arm in the head card is the only one read.
 
+**MEIC's `performance` tab** (`pages/Meic/MeicRecord.tsx`, its arithmetic in `lib/meicRecord.ts`) reads the
+ledger, symbol, era and arm the page is on, every card alike. The server reads one set of rows for the
+ledger, symbol and era and picks the arm out of it (`readMeicRecord`, `/api/meic/record`), so no card can miss
+a filter another obeys. The arm list alone ignores the arm, since it is where one is picked. It leads with how
+many arms are clearly making money: the whole 90% range of the net a condor above zero. The range is taken
+between sessions and needs ten of them (`MIN_SESSIONS`, as `core.changes` does). Retired arms are in the "all
+arms" sum but not in that count, and fold under the list; control and past studies are in neither. "Against
+control" is the mean over shared sessions of the arm's net a condor less control's, inside the same symbol and
+era, so it can differ from the reading on `changes`, which covers every symbol over the current measurement
+era. Prices from entry to close and the SPX trend come from core (`/api/meic/record/market`), joined to the
+same rows by order id and by day, so they wait on their own and never hold up the rest. A dashed line on the
+chart is a measurement break that changed a rule for that arm or for every arm; an outage, the loop's speed and
+an arm joining or leaving are not marked. In live the arm in the head card is the only one read.
+
 **MEIC's `regime` tab** (`pages/Meic/MeicRegime.tsx`, its words and order in `lib/meicRegime.ts`) reads one
 night's regime-cuts file, stepped with the page's own session; it is paper only in either mode, and in live
 mode its arm pick stays on the tab. Readable means some cut of the arm's is not `underpowered`, the writer's
@@ -1403,12 +1417,10 @@ While any settled condor in the window never recorded its fees the reader return
 fees, fee drag, premium kept and return on risk. By arm takes the same rule row by row, as do an
 entry hour, a delta, wing or weekday bucket, the sessions won and lost and the pairs' fee bar. Every MEIC
 reader builds a net through `readers/meicNet.ts` (`MEIC_NET`, NULL without fees, and the `FEES_MISSING`
-count beside it), so the performance tab's arm table, the sessions tab and
-the forest's realised figure read n/r the same way. So do the day and cumulative series: the equity and
-drawdown curve stops before the first day holding such a condor (`seriesFees` says which day and how
-many), and the risk ratios and the max drawdown tile read n/r; a period holding one has no bar and no
-win rate, expectancy or averages, and the cumulative line stops before it; each study-arm line stops at
-its own first such day; and the deep calendar's day and its week read n/r. Each card says where its
+count beside it), so the sessions tab and
+the forest's realised figure read n/r the same way. So do the day and cumulative series: the
+performance chart stops before the first day holding such a condor, and the net, the fees, the ratios and
+the figures over the whole record read n/r; a day, week or month holding one has no bar; and the deep calendar's day and its week read n/r. Each card says where its
 series stops and why.
 
 While the window reaches today (all time does) and something is held, `partial_entry` included as the loop

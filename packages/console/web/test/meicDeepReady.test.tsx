@@ -47,7 +47,7 @@ describe("the sessions tab's reads wait for the page's era (#1739)", () => {
   });
 
   it("holds the performance and attempts tabs' reads the same way, drawing their skeletons meanwhile", () => {
-    const reads = { performance: ["meic-performance"], attempts: ["attempts", "occupancy"] };
+    const reads = { performance: ["meic-record"], attempts: ["attempts", "occupancy"] };
     const known = new QueryClient();
     known.setQueryData(["meic-scope", "paper", null], { symbols: [], arms: [], eras: [{ era: "e1", trades: 3 }], currentEra: "e1" });
     for (const [slide, keys] of Object.entries(reads)) {
