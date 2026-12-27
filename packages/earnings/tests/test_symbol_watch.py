@@ -99,6 +99,29 @@ def test_classify_tier_will_not_fail_a_name_on_a_perishable_reading(overrides):
     assert "may still clear by the entry window" in reasons[0]
 
 
+@pytest.mark.parametrize(
+    "overrides, miss",
+    [
+        ({"iv_rv_ratio": 0.9}, ("iv_rv_ratio", "may_clear", 0.9, 1.25)),
+        ({"iv_rv_ratio": 1.1}, ("iv_rv_ratio", "near", 1.1, 1.25)),
+        ({"iv_rv_ratio": None}, ("iv_rv_ratio", "missing", None, 1.25)),
+        ({"avg_volume": 600_000}, ("avg_volume", "fail", 600_000, 1_500_000)),
+        ({"winrate": 0.45}, ("winrate", "near", 0.45, 0.5)),
+        ({"term_structure": 0.01}, ("term_structure", "may_clear", 0.01, -0.004)),
+        ({"expected_move_pct": 0.01}, ("expected_move", "may_clear", 0.5, 0.9)),
+    ],
+)
+def test_tier_misses_records_the_reading_and_the_bar_it_needs(overrides, miss):
+    [got] = symbol_watch.tier_misses(_clean_entry(**overrides), {})
+    assert (got["criterion"], got["kind"], got["measured"], got["needs"]) == miss
+    assert "message" not in got
+
+
+def test_tier_misses_is_empty_for_a_clean_row_and_for_one_never_judged():
+    assert symbol_watch.tier_misses(_clean_entry(), {}) == []
+    assert symbol_watch.tier_misses(_clean_entry(price=None, winrate=0.1), {}) == []
+
+
 def test_classify_tier_thresholds_come_from_the_strategies_own_config():
     """The badge must answer against the bars that will really be applied. A parallel ladder can
     agree today and drift silently tomorrow."""
@@ -263,6 +286,7 @@ def test_compute_symbol_entry_happy_path(monkeypatch):
     from datetime import date
 
     entry = symbol_watch._compute_symbol_entry("AAPL", date(2026, 8, 20), "After market close", {})
+    assert entry["tier_misses"] == symbol_watch.tier_misses(entry, {})
 
     assert entry["symbol"] == "AAPL"
     assert entry["earnings_date"] == "2026-08-20"

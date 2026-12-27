@@ -279,3 +279,85 @@ def test_load_trade_costs_ignores_positions_with_no_risk_recorded(tmp_path):
     conn.commit()
     conn.close()
     assert sm.load_trade_costs(db) == []
+
+
+# --------------------------------------------------------------------------- the console's breakdown
+
+
+def _detail(reason, measured, threshold, comparator="<"):
+    return {"reason": reason, "measured": measured, "threshold": threshold, "comparator": comparator}
+
+
+def _night():
+    """One night: a name opened by two strategies and dropped by three, and five turned away."""
+    out = [_row(symbol="AAA", strategy=s, outcome="accepted") for s in sm.CURRENT_STRATEGIES[:6]]
+    fates = [
+        ("iron_fly", "opened", None),
+        ("double_calendar", "opened", None),
+        ("iron_condor", "dropped", "not_tradable: thin; spread 9%"),
+        ("atm_calendar", "dropped", "not_tradable: illiquid"),
+        ("directional_credit_spread", "dropped", "risk_cap_exceeded"),
+    ]
+    out += [
+        _row(symbol="AAA", strategy=s, stage="execution", outcome=o, reason=r, tier=None) for s, o, r in fates
+    ]
+    volume, spread, price = "avg_volume_below_minimum", "bid_ask_spread_too_wide", "price_below_minimum"
+    out += [
+        _rejected([volume], [_detail(volume, 90.0, 100)], symbol="BBB"),
+        _rejected(["no_listed_options"], [{"reason": "no_listed_options"}], symbol="CCC"),
+        _rejected([spread], [_detail(spread, 0.20, 0.15, ">")], symbol="DDD"),
+        _rejected([spread, price], [_detail(spread, 0.16, 0.15, ">"), _detail(price, 9, 10)], symbol="EEE"),
+        _rejected(["price_unverified", price], symbol="FFF"),
+    ]
+    return [{**r, "id": i} for i, r in enumerate(out)]
+
+
+def test_breakdown_steps_add_up():
+    b = sm.breakdown(_night())
+    assert (b["screened"], b["accepted"], b["rejected"], b["opened"]) == (11, 6, 5, 2)
+    assert b["drops"] == [{"reason": "not_tradable", "count": 2}, {"reason": "risk_cap_exceeded", "count": 1}]
+    assert b["unrecorded"] == 1
+    assert b["opened"] + sum(d["count"] for d in b["drops"]) + b["unrecorded"] == b["accepted"]
+
+
+def test_breakdown_counts_a_repeated_scan_once_and_by_its_last_row():
+    rows = _night()
+    again = {**next(r for r in rows if r["symbol"] == "DDD"), "id": 99, "outcome": "accepted", "reason": None}
+    b = sm.breakdown([again, *rows])
+    assert (b["screened"], b["accepted"], b["rejected"]) == (11, 7, 4)
+
+
+def test_breakdown_splits_the_checks_by_whether_a_chain_was_read():
+    b = sm.breakdown(_night())
+    assert {e["reason"]: e["total"] for e in b["first"]} == {
+        "avg_volume_below_minimum": 1,
+        "no_listed_options": 1,
+    }
+    assert b["chain"] == [
+        {"reason": "bid_ask_spread_too_wide", "total": 2, "sole": 1},
+        {"reason": "price_below_minimum", "total": 2, "sole": 0},
+    ]
+    assert b["unmeasured"] == 1
+
+
+def test_breakdown_distance_is_a_share_of_the_threshold_for_a_lone_blocker_only():
+    b = sm.breakdown(_night())
+    assert b["distances"] == [
+        {"reason": "bid_ask_spread_too_wide", "first": False, "bands": [0, 0, 1, 0]},
+        {"reason": "avg_volume_below_minimum", "first": True, "bands": [1, 0, 0, 0]},
+    ]
+    term = "term_structure_insufficient"
+    far = _rejected([term], [_detail(term, 0.001, -0.004, ">")], symbol="GGG")
+    assert sm.breakdown([far])["distances"][0]["bands"] == [0, 0, 0, 1]
+
+
+def test_breakdown_counts_what_has_no_distance():
+    """An old row with a reason and no number is counted; a yes-or-no gate has no distance at all."""
+    flag = _rejected(["no_weekly_options"], [_detail("no_weekly_options", False, None, "flag")], symbol="HHH")
+    old = _rejected(["price_below_minimum"], symbol="III")
+    b = sm.breakdown([flag, old])
+    assert (b["distances"], b["unread"]) == ([], 1)
+
+
+def test_a_missing_reading_is_no_first_check():
+    assert [sm.is_first_check(r) for r in ("winrate_below_minimum", "winrate_unverified")] == [True, False]

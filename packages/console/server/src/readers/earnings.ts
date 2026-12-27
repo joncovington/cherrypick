@@ -9,7 +9,15 @@ import {
   earningsSetApartGroup,
   notEarningsSetApartClause,
 } from "@console/shared";
-import type { EarningsCloses, EarningsPayload, EarningsTradeRow, EarningsTradeTotals, EntryReviewRow, TradingMode } from "@console/shared";
+import type {
+  EarningsCloses,
+  EarningsMiss,
+  EarningsPayload,
+  EarningsTradeRow,
+  EarningsTradeTotals,
+  EntryReviewRow,
+  TradingMode,
+} from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { registryArms } from "./armStatus.js";
 import { suiteEra, withReadOnlyDb, num, str, armColumnOf, hasColumn, type DatabaseHandle } from "./db.js";
@@ -191,6 +199,8 @@ function readReviews(dbPath: string, mode: TradingMode, since: string | null): E
   });
 }
 
+const MISS_KINDS: ReadonlyArray<EarningsMiss["kind"]> = ["fail", "may_clear", "near", "missing"];
+
 export interface UpcomingEarningsRow {
   symbol: string;
   earningsDate: string;
@@ -203,6 +213,8 @@ export interface UpcomingEarningsRow {
   ivRank: number | null;
   tier: string;
   tierReasons: string[];
+  /** Empty for a reading saved before the scan kept them. */
+  tierMisses: EarningsMiss[];
 }
 
 export interface SymbolWatchPayload {
@@ -245,6 +257,16 @@ export function readSymbolWatch(config: ConsoleConfig): SymbolWatchPayload {
         ivRank: num(entry["iv_rank"]),
         tier: str(entry["tier"]) ?? "unknown",
         tierReasons: Array.isArray(entry["tier_reasons"]) ? entry["tier_reasons"].map(String) : [],
+        tierMisses: (Array.isArray(entry["tier_misses"]) ? (entry["tier_misses"] as Array<Record<string, unknown>>) : []).flatMap((m) =>
+          MISS_KINDS.includes(m["kind"] as EarningsMiss["kind"])
+            ? {
+                criterion: String(m["criterion"]),
+                kind: m["kind"] as EarningsMiss["kind"],
+                measured: num(m["measured"]),
+                needs: num(m["needs"]),
+              }
+            : [],
+        ),
       });
     }
   }

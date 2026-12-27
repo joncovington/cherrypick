@@ -394,6 +394,88 @@ def coverage_gaps(rows: list[dict]) -> list[dict]:
     ]
 
 
+# The gates `rank_strategies.evaluate_symbol` tries before it asks for an option chain. When every
+# strategy fails one of these no chain is read, so the other gates never ran and "blocked by this
+# gate alone" says nothing about the rest of the name.
+FIRST_CRITERIA = ("avg_volume", "iv_rv_ratio", "winrate")
+NO_OPTIONS = "no_listed_options"
+
+# Upper edges of the distance bands, as a share of the threshold; the fourth band is further off.
+DISTANCE_EDGES = (0.10, 0.25, 0.50)
+
+
+def is_first_check(reason: str) -> bool:
+    if reason.endswith("_unverified"):
+        return False
+    return reason == NO_OPTIONS or reason.startswith(tuple(f"{c}_" for c in FIRST_CRITERIA))
+
+
+def _latest(rows: list[dict]) -> dict[tuple, dict]:
+    """One row per name, strategy, arm and night; a repeated scan's last row stands."""
+    out: dict[tuple, dict] = {}
+    for r in sorted(rows, key=lambda r: r.get("id") or 0):
+        out[(r.get("scan_date"), r.get("symbol"), r.get("strategy"), r.get("arm"))] = r
+    return out
+
+
+def breakdown(rows: list[dict]) -> dict:
+    """Every figure of the console's screening tab, counted in one unit: a name, a strategy, a night.
+
+    The steps add up: screened is accepted plus rejected, and accepted is opened, plus each kind of
+    drop, plus `unrecorded` (accepted before execution rows existed). `first` and `chain` split the
+    gates by whether a chain had been read, `_unverified` reasons are only in `unmeasured`, and a
+    distance is one candidate blocked by that gate alone, against the threshold recorded that night.
+    """
+    screened = _latest(strategy_rows(rows, STAGE_SCREEN))
+    executed = _latest(strategy_rows(rows, STAGE_EXECUTION))
+    accepted = {k for k, r in screened.items() if r.get("outcome") == "accepted"}
+    rejected = [r for k, r in screened.items() if k not in accepted]
+
+    fates = {k: executed.get(k) for k in accepted}
+    opened = sum(1 for r in fates.values() if r is not None and r.get("outcome") == "opened")
+    drops: Counter = Counter(
+        (r.get("reason") or "unspecified").split(":")[0].strip()
+        for r in fates.values()
+        if r is not None and r.get("outcome") != "opened"
+    )
+
+    failed = [
+        {"reason": e["reason"], "total": e["total"], "sole": e["sole"]}
+        for e in reason_frequency(rejected)
+        if not e["reason"].endswith("_unverified")
+    ]
+    bands: dict[str, list[int]] = {}
+    unread: Counter = Counter()
+    for b in sole_blockers(rejected):
+        if b["comparator"] == "flag" or b["reason"] == NO_OPTIONS or b["reason"].endswith("_unverified"):
+            continue
+        if not (_is_numeric(b["measured"]) and _is_numeric(b["threshold"]) and b["threshold"]):
+            unread[b["reason"]] += 1
+            continue
+        off = round(abs(b["measured"] - b["threshold"]) / abs(b["threshold"]), 9)
+        at = next((i for i, edge in enumerate(DISTANCE_EDGES) if off <= edge), len(DISTANCE_EDGES))
+        bands.setdefault(b["reason"], [0] * (len(DISTANCE_EDGES) + 1))[at] += 1
+
+    first = sorted((e for e in failed if is_first_check(e["reason"])), key=lambda e: -e["total"])
+    return {
+        "screened": len(screened),
+        "accepted": len(accepted),
+        "opened": opened,
+        "drops": [{"reason": k, "count": n} for k, n in drops.most_common()],
+        "unrecorded": sum(1 for r in fates.values() if r is None),
+        "rejected": len(rejected),
+        "unmeasured": sum(1 for r in rejected if any(x.endswith("_unverified") for x in split_reasons(r))),
+        "first": [{"reason": e["reason"], "total": e["total"]} for e in first],
+        "chain": [e for e in failed if not is_first_check(e["reason"])],
+        "distances": [
+            {"reason": e["reason"], "first": is_first_check(e["reason"]), "bands": bands[e["reason"]]}
+            for e in failed
+            if e["reason"] in bands
+        ],
+        "unread": sum(unread.values()),
+    }
+
+
 def load_trade_costs(
     db_path: Path | str,
     profile: str | None = None,

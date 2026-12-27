@@ -23,6 +23,10 @@ a mirror with a test against the module itself. These are the current ones.
   `readers/earningsPositions.ts`'s `breakevenArmed` vs `exit_arm.trail_state` over `exit_arm.executable` marks,
   `patienceMinutes` and `checkOwed` vs `management.spread_patience_spent` and `first_check_pending`, and
   `endsOf`'s pin window vs `management._pin_risk`.
+- `server/test/earnings-screening.test.ts` — `readers/earningsScreening.ts`'s `isFirstCheck` vs
+  `screen_metrics.is_first_check` over every reason the scanner can give, and its scan time, reach and entry
+  time vs `paper_loop`'s defaults. `web/test/earningsScreening.test.tsx` holds the distance bands' words to
+  `screen_metrics.DISTANCE_EDGES`, read from this checkout.
 - `server/test/earnings-report-mirror.test.ts` — `readers/earningsReport.ts`'s `SPLIT_NAMES` and `NEEDS` vs
   `cherrypick.earnings.trade_report`'s bands, `core.tradereport.MIN_TRADES` and `core.slices.MIN_N`.
 - `server/test/flies-mirror.test.ts` — `analytics/fliesPayoff.ts` is a port of `fly.py`'s payoff

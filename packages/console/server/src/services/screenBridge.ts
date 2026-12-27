@@ -1,3 +1,4 @@
+import type { EarningsScreenBreakdown } from "@console/shared";
 import { AsyncMemo } from "./asyncMemo.js";
 import { spawnModuleCliAsync } from "./moduleCli.js";
 
@@ -52,7 +53,9 @@ export interface ScreenMetrics {
     comparator: string | null;
   }>;
   /** Rows the classifier set aside, and why — printed rather than silently dropped. */
-  excluded: Array<{ label: string; rows: number }>;
+  excluded: Array<{ kind: string; rows: number; note: string }>;
+  /** Every figure of the screening tab, counted by name, strategy and night. */
+  breakdown: EarningsScreenBreakdown;
   coverage: Record<string, unknown>;
 }
 

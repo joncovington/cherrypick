@@ -1389,6 +1389,19 @@ same rule.
     first, or on its expiration day, has no expiry line. The first morning's check is `owed` until a pass could act.
   - With nothing held: the last session's closes and the next session with entries.
   - Made-up states: `tools/states/earnings-positions-open.json`, `-idle.json`.
+- **Screening** (`pages/Earnings/EarningsScreening.tsx`, its words in `lib/earningsScreening.ts`). `ownControls`. Two
+  reads: `GET /api/earnings/screening?day=&era=` (`readers/earningsScreening.ts`) for the morning scan and one session's
+  reviews, and `GET /api/earnings/screen` for the module's own counts (`screen_metrics.breakdown`), which are slower, so
+  only their cards wait on them. The era narrows the counts and the sessions to step through (`?day=`); the names
+  reporting soon are always the latest morning's.
+  - A name's state comes from the snapshot's `tier_misses`. "May still clear" is short only on readings that move during
+    the day, and "not checked" has a reading missing. A snapshot saved without `tier_misses` shows the module's words.
+  - Every count in the steps and the reasons is one name, one strategy, one night. Average volume, past
+    reports, IV and listed options are checked first, mostly with no chain read, so they have no "only this" count
+    and stay out of the near-miss total.
+  - One session's names are each listed once: opened, or under what stopped them after passing, or under the check most
+    strategies failed (`isFirstCheck` mirrors the module's).
+  - Made-up states: `tools/states/earnings-screening-full.json`, `-empty.json`.
 - **Changes** (`pages/Earnings/EarningsChanges.tsx` over `GET /api/earnings/changes`; `readers/earningsChanges.ts` ->
   `python -m cherrypick.earnings.changes`). `ownControls`, and no scope: each arm is counted from the session it
   started. The one pressed is in the address (`?change=<arm>`).

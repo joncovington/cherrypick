@@ -300,6 +300,7 @@ def main() -> None:
                 "sole": sm.sole_blockers(rows)[: args.limit],
                 "excluded": sm.excluded_summary(rows),
                 "coverage": sm.measurement_coverage(rows),
+                "breakdown": sm.breakdown(rows),
             },
             sys.stdout,
             default=str,
