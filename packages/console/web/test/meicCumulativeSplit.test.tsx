@@ -66,10 +66,9 @@ describe("the cumulative cards MEIC's slide hands its arms to (#1779)", () => {
     expect([colourSlot(0, 1), colourSlot(2, 0), colourSlot(ARM_COLORS.length - 1, 1)]).toEqual([1, 2, 0]);
   });
 
-  it("is what MEIC's performance tab draws: the lightbox hands the slide MEIC's rule", () => {
-    expect(cards(render(<MeicLightbox slide="performance" />))).toEqual([
-      ["bp-25k,bp-10k", "0"],
-      ["control,advised:late", "2"],
-    ]);
+  it("is not what MEIC's own performance tab draws: that page reads one arm's path, under every filter", () => {
+    const out = render(<MeicLightbox slide="performance" />);
+    expect(cards(out)).toEqual([]);
+    expect(out).toContain("Which record is this?");
   });
 });

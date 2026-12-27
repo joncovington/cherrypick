@@ -840,7 +840,7 @@ const KNOWN_COLUMNS: Record<string, string[]> = {
   measurement_breaks: ["id", "break_date", "scope", "kind", "reason", "detail", "created_at"],
 };
 
-const RESOLVED = "status NOT IN ('cancelled','pending','partial_entry')";
+export const RESOLVED = "status NOT IN ('cancelled','pending','partial_entry')";
 
 export interface MeicScope {
   symbols: string[];
@@ -1119,7 +1119,7 @@ export interface MeicPerformance {
   regimeCoverage: Array<{ dimension: string; tagged: number; untagged: number; coveragePct: number; degenerate: boolean }>;
 }
 
-const REGIME_DIMENSIONS: Array<[string, string]> = [
+export const REGIME_DIMENSIONS: Array<[string, string]> = [
   ["vol_implied", "entry_vol_implied_bucket"],
   ["vol_event", "entry_vol_event_bucket"],
   ["vol_realized", "entry_vol_realized_bucket"],

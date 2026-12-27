@@ -3,6 +3,7 @@ import type { FastifyInstance } from "fastify";
 import { isArmSettingModule, type TradingMode } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { readMeicForest, resolveMeicSession } from "../readers/meic.js";
+import { readMeicRecord, readMeicRecordMarket } from "../readers/meicRecord.js";
 import { readMeicExits } from "../readers/meicExits.js";
 import { readMeicOpen } from "../readers/meicOpen.js";
 import { readEntryAttempts } from "../readers/attempts.js";
@@ -238,6 +239,8 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
       parseFliesFilter(req.query).date,
     );
   });
+  app.get("/api/meic/record", async (req) => readMeicRecord(config, parseMode(req.query), parseMeicScope(req.query)));
+  app.get("/api/meic/record/market", async (req) => readMeicRecordMarket(config, parseMode(req.query), parseMeicScope(req.query)));
   app.get("/api/meic/open", async (req) =>
     readMeicOpen(config, parseMode(req.query), parseFliesFilter(req.query).date, parseMeicScope(req.query)),
   );
