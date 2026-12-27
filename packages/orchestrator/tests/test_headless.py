@@ -6,11 +6,11 @@ VISIBLE console — a terminal window flashing on the user's screen on every wat
 restart, and desktop toast (observed 2026-07-29 restarting the streamer and services). Even
 `-WindowStyle Hidden` flashes: the console is created before PowerShell hides it.
 
-So the rule: every `subprocess.run` / `subprocess.Popen` call site in the orchestrator passes
-`creationflags` (CREATE_NO_WINDOW from orchestrator.util, or an equivalent inline constant where a
-module deliberately imports nothing — the notifier). The one exception is connect.py, whose delegated
-credential entry is INTERACTIVE by design — the module's own tool prompts for secrets with hidden
-input in the user's console, so it must share that console.
+So the rule: every `subprocess.run` / `subprocess.Popen` / `_procs.run_unthrottled` call site in the
+orchestrator passes `creationflags` (CREATE_NO_WINDOW from orchestrator.util, or an equivalent inline
+constant where a module deliberately imports nothing — the notifier). The one exception is connect.py,
+whose delegated credential entry is INTERACTIVE by design — the module's own tool prompts for secrets
+with hidden input in the user's console, so it must share that console.
 """
 
 import ast
@@ -21,6 +21,9 @@ SRC = Path(__file__).resolve().parent.parent / "src" / "cherrypick"
 # connect.py delegates hidden-input secret entry to the module's own CLI in the user's console.
 INTERACTIVE_EXEMPT = {"connect.py"}
 
+# `core.procs.run_unthrottled` is `subprocess.run` with the child kept off power throttling.
+SPAWNS = {("subprocess", "run"), ("subprocess", "Popen"), ("_procs", "run_unthrottled")}
+
 
 def _subprocess_calls(tree: ast.AST):
     for node in ast.walk(tree):
@@ -29,9 +32,8 @@ def _subprocess_calls(tree: ast.AST):
         fn = node.func
         if (
             isinstance(fn, ast.Attribute)
-            and fn.attr in ("run", "Popen")
             and isinstance(fn.value, ast.Name)
-            and fn.value.id == "subprocess"
+            and (fn.value.id, fn.attr) in SPAWNS
         ):
             yield node
 

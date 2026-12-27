@@ -289,6 +289,6 @@ def test_the_status_reader_passes_a_login_through(monkeypatch):
 
         return R()
 
-    monkeypatch.setattr(livearm.subprocess, "run", run)
+    monkeypatch.setattr(livearm._procs, "run_unthrottled", run)
     livearm.run_module_status({"modules": {"meic": {"path": "."}}}, "alt")
     assert seen["argv"][-3:] == ["--status", "--login", "alt"]
