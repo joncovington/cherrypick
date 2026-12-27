@@ -47,7 +47,16 @@ from cherrypick.core.registry import EARNINGS_FILTERED, EARNINGS_FILTERED_STRATE
 
 from . import entry_hypotheses
 from .entry_hypotheses import SAMPLE_EVENTS
-from .verdict import BOOTSTRAP_DRAWS, BOOTSTRAP_SEED, CI_LEVEL, _quantile, event_of, net_of, session_of
+from .verdict import (
+    BOOTSTRAP_DRAWS,
+    BOOTSTRAP_SEED,
+    CI_LEVEL,
+    _quantile,
+    event_of,
+    net_of,
+    pair_row,
+    session_of,
+)
 
 # The first session the arm may open anything, dated in code like STRAT_TEST_STARTS.
 START = "2026-12-21"
@@ -151,6 +160,7 @@ def read(conn: sqlite3.Connection, strategy: str) -> dict:
     # Per-event difference, arm net minus control net, over closed trades; an event is a control's.
     diffs: dict = {}
     drift = {"pairs": 0, "net": 0.0}
+    pairs: list[dict] = []
     for t in _closed(classes["kept"]):
         twin = twins[f"filtered-{t['order_id']}"]
         if twin.get("status") != "closed":
@@ -158,10 +168,12 @@ def read(conn: sqlite3.Connection, strategy: str) -> dict:
         d = net_of(twin) - net_of(t)
         drift["pairs"] += 1
         drift["net"] += d
+        pairs.append(pair_row(t, twin, False))
         diffs[event_of(t)] = diffs.get(event_of(t), 0.0) + d
     skipped_closed = _closed(classes["skipped"])
     for t in skipped_closed:
         diffs[event_of(t)] = diffs.get(event_of(t), 0.0) - net_of(t)
+        pairs.append(pair_row(t, None, True))
 
     control_closed, arm_closed = _closed(control), _closed(arm)
     skip_effect = {
@@ -199,6 +211,8 @@ def read(conn: sqlite3.Connection, strategy: str) -> dict:
             "net": round(sum(net_of(t) for t in arm_closed), 2),
             "ror_pct": arm_ror,
         },
+        "pairs": pairs,
+        "open_pairs": len(classes["kept"]) + len(classes["skipped"]) - len(pairs),
         "difference_interval": _interval(diffs),
         "bootstrap": {"seed": BOOTSTRAP_SEED, "draws": BOOTSTRAP_DRAWS, "cluster": "symbol + open session"},
         "verdict": verdict,
