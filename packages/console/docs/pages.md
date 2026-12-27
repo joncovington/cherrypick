@@ -2133,22 +2133,38 @@ with IV every ~15 s, the per-strike profile, spot), so any level can be rebuilt 
 copied panel's order-flow rows are left out (no tape or depth feed). Shown while the GEX recorder is on,
 as GEX is.
 
-**MEIC report tab** — `pages/Meic/MeicTradeReport.tsx` over `GET /api/meic/trade-report?mode=paper|live`
-(`routes/modules.ts` → `readers/tradeReport.ts`). MEIC writes one file a mode nightly
-(`cherrypick.meic.trade_report`, contract `cherrypick.core.tradereport`). The reader returns the asked
-mode's file as written and refuses one whose scopes name the other mode, so live never shows paper. A
-missing or unreadable file comes back empty with the reason the tab shows. The tab follows the header's
-Paper/Live toggle and opens on the picked arm (and symbol, live), else the first scope; the scopes the file holds
-are listed above it as chips. Sections appear in the writer's order. Each avoid or improve row carries its status as a chip,
-and a withheld scope says how many of 50 trades it has. The page computes nothing. Made-up states:
-`tools/states/meic-trade-report-paper.json` and `-live.json`.
+**MEIC report tab** — `pages/Meic/MeicReport.tsx`, its choices and words in `lib/meicReport.ts`, over
+`GET /api/meic/report` (`readers/meicReport.ts`). It asks where the money of the condors picked went, what the
+worst tenth of them shared, which groups did better or worse, and whether any group is worth testing. The rows
+are the performance tab's own (`meicRecord.rowsKept`), so the ledger, symbol, era and arm reach every card and
+the two tabs agree. The arm list alone ignores the arm, since it is where one is picked. An arm is read over the
+whole era, with the rule changes inside its record on a chip.
+
+- **Groups.** Seven splits by what was known at entry and one by how the condor ended, each adding up to the
+  scope, with what was never recorded in a row of its own. The range and its ten sessions are `cutOf`'s. Under
+  50 condors (`core.tradereport.MIN_TRADES`) nothing is split or suggested.
+- **VIX** is the last close before the session, from the file `core.volindex` reads, in `MEIC_BANDS`.
+  `VIX_BANDS` mirrors them and `server/test/meic-report.test.ts` holds the two together. The **SPX trend** is
+  core's, from the daily bars before the session (`/api/meic/report/trend`), and loads after the rest: the cards
+  that count it wait for it, and say so when it could not be read.
+- **Worth testing** lists a group only when it was known before entry, has a range and is clear of zero. The
+  count is out of the groups that could have been listed, and a tenth of them is what luck would give. How a
+  condor ended is never suggested.
+- **Standing** names the newest study on the split (`STUDIED`, ids only). Each verdict is read from the register
+  through the studies board (`/api/meic/report/studies`), so none is written in the code. A split no study is
+  matched to says "no study listed".
+- **Rules and fills** are the nightly report's words (`/api/meic/report/rules` → `readTradeReport`, contract
+  `cherrypick.core.tradereport`), which refuses a file of the other mode.
+
+A loss opens in the closed trades (`?trade=<id>&sort=worst`), and every loss there with `?outcome=losses`.
+Made-up states: `tools/states/meic-trade-report-paper.json` and `-live.json`.
 
 **Earnings report tab** — `pages/Earnings/EarningsTradeReport.tsx` over `GET /api/earnings/trade-report?arm=`
 (`routes/modules.ts` → `readers/tradeReport.ts` with `EARNINGS_REPORT`). Earnings writes one paper file nightly
 (`cherrypick.earnings.trade_report`), one scope per arm and no pooled scope; the route takes no mode and reads
 only `data/earnings/`, never MEIC's file. The arms are chips named through `earningsArmName` with their trade
 counts; a set-apart arm (filtered, exit) carries its group as a chip with a hover card. Picking a chip asks for
-that arm; the view is MEIC's `TradeReportView`, unchanged. Detail view only. Made-up state:
+that arm; the view is `TradeReportView` (`pages/Meic/MeicTradeReport.tsx`), which the study reports share. Detail view only. Made-up state:
 `tools/states/earnings-trade-report.json`.
 
 **Regime-cuts slide** (flies: `components/RegimeCutsTab.tsx`; MEIC: `pages/Meic/MeicRegime.tsx`, above) over

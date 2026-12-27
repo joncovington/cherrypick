@@ -395,8 +395,9 @@ const ENDING_OPTIONS: ReadonlyArray<{ value: MeicEnding; label: string }> = [
  * draws the table, so the cards above it on the history tab can filter it and open a trade in it.
  */
 export function useClosedTable(mode: TradingMode, scope: MeicScope) {
-  const [outcome, setOutcome] = useState<(typeof OUTCOMES)[number]>("all");
   const [params] = useSearchParams();
+  // `?outcome=losses` opens the table on the losses alone (the report tab links here with it).
+  const [outcome, setOutcome] = useState<(typeof OUTCOMES)[number]>(() => OUTCOMES.find((o) => o === params.get("outcome")) ?? "all");
   // `?ending=stopped` opens the table on those trades alone (the exits tab links here with it).
   const [ending, setEnding] = useState<MeicEnding | null>(
     () => ENDING_OPTIONS.find((o) => o.value === params.get("ending"))?.value ?? null,
@@ -412,13 +413,18 @@ export function useClosedTable(mode: TradingMode, scope: MeicScope) {
   const paging = usePage([mode, scope.day, scope.symbol, scope.profile, scope.era, outcome, ending, reason, debounced, from, to]);
   // The attribution's over-bound list links here with `?trade=<id>`: that trade is open, scrolled to.
   const asked = params.get("trade");
+  const worst = params.get("sort") === "worst";
   const [open, setOpen] = useState<string | null>(asked);
   const [target, setTarget] = useState<string | null>(asked);
   useEffect(() => {
     if (asked === null) return;
     setOpen(asked);
     setTarget(asked);
-  }, [asked]);
+    // `sort=worst` puts a large loss on the first page, where it can be scrolled to.
+    if (worst) paging.setSort("net", "asc");
+    // The sort is the link's, once: a press of a column after it stands.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asked, worst]);
   return {
     outcome,
     setOutcome,
