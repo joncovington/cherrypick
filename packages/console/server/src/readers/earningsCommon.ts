@@ -28,6 +28,12 @@ export const EARNINGS_RULES = {
   retired: ["atm_calendar", "double_calendar", "broken_wing_butterfly"],
   /** Trades entered from here on close, and are marked, at the middle price; older ones at the far side. */
   midFrom: "2026-10-26",
+  /** Minutes wide quotes may hold a close, and the last hour's guard on a sold strike: how near, for how long. */
+  spreadPatience: 30,
+  pinDollars: 1,
+  pinWindow: 60,
+  /** Minutes before the close the loop stops checking. */
+  managementTail: 20,
   scan: "15:35",
   lastEntry: "15:55",
   /** Minutes a half day closes early, and its expiry close with it. */
@@ -132,6 +138,12 @@ export const closesFirstMorning = (strategy: string, settings: Json): boolean =>
   const set = obj(all[strategy])["close_losers_first_morning"] ?? all["close_losers_first_morning"] ?? true;
   return (EARNINGS_RULES.overnight as readonly string[]).includes(strategy) && set !== false;
 };
+
+/** One of `management.policy_for`'s settings: the strategy's own, then the shared one, then the module's. */
+export function policyOf(strategy: string, settings: Json, key: string): unknown {
+  const all = obj(settings["management"]);
+  return obj(all[strategy])[key] ?? all[key];
+}
 
 export function readSettings(config: ConsoleConfig): Json {
   try {
@@ -262,6 +274,21 @@ export interface ReportMove {
   movedPct: number | null;
 }
 
+/** A name's price when its trades were entered, which is the one the scan reviewed it at, and the move its
+ *  options priced in, in percent either way. */
+export function entryReader(
+  db: DatabaseHandle,
+  extras: Extras,
+): (symbol: string, entered: string, rows: ReadonlyArray<{ orderId: string }>) => { before: number | null; expectedPct: number | null } {
+  const reviews = readReviews(db);
+  return (symbol, entered, rows) => {
+    const review = reviews.get(`${symbol}|${entered}`);
+    const saved = rows.map((r) => num((extras.context.get(r.orderId) ?? {})["expected_move_pct"])).find((v) => v !== null && v > 0);
+    const share = saved ?? review?.expectedPct ?? null;
+    return { before: review?.price ?? null, expectedPct: share === null || share <= 0 ? null : share * 100 };
+  };
+}
+
 /**
  * How far a stock moved over its report, against what the options priced in. The price at entry is the one
  * the scan reviewed the name at; the price after is the first the loop saved in the next session, and a
@@ -280,7 +307,7 @@ export function moveReader(
           WHERE order_id = ? AND session_date > ? AND spot IS NOT NULL ORDER BY marked_at LIMIT 1`,
       )
     : null;
-  const reviews = readReviews(db);
+  const entryOf = entryReader(db, extras);
   return (symbol, entered, rows) => {
     let found: { session: string; spot: number } | null = null;
     for (const r of rows) {
@@ -295,15 +322,12 @@ export function moveReader(
     const after = found !== null && found.session === session ? found.spot : null;
     // Before the day's first price the report has not been read yet.
     if (after === null && session === today) return null;
-    const review = reviews.get(`${symbol}|${entered}`);
-    const saved = rows.map((r) => num((extras.context.get(r.orderId) ?? {})["expected_move_pct"])).find((v) => v !== null && v > 0);
-    const share = saved ?? review?.expectedPct ?? null;
-    const before = review?.price ?? null;
+    const { before, expectedPct } = entryOf(symbol, entered, rows);
     return {
       session,
       before,
       after,
-      expectedPct: share === null || share <= 0 ? null : share * 100,
+      expectedPct,
       movedPct: before === null || after === null ? null : (after / before - 1) * 100,
     };
   };

@@ -239,7 +239,7 @@ export async function readEarningsClosed(
 }
 
 /** A leg from its OCC symbol: the root, yymmdd, C or P, and the strike in thousandths. */
-function legOf(raw: unknown, exits: Map<string, Json>): EarningsFilledLeg | null {
+export function legOf(raw: unknown, exits: Map<string, Json>): EarningsFilledLeg | null {
   const l = obj(raw);
   const symbol = String(l["symbol"] ?? "");
   const m = /(\d{2})(\d{2})(\d{2})([CP])(\d{8})$/.exec(symbol);
@@ -264,7 +264,7 @@ type Point = EarningsTradeDetail["path"][number];
 
 /** At most about `max` points: each stretch gives its lowest and highest, in the order they came, and the
  *  first and last points stay. */
-export function thin(points: readonly Point[], max: number = POINTS): Point[] {
+export function thin<P extends { gross: number }>(points: readonly P[], max: number = POINTS): P[] {
   if (points.length <= max) return [...points];
   const size = Math.ceil((points.length / max) * 2);
   const keep = new Set([0, points.length - 1]);

@@ -1,0 +1,97 @@
+{
+  "route": "/earnings/positions",
+  "note": "Earnings' positions tab with nothing open, on a half day. Made up.",
+  "widths": [1440, 768, 390],
+  "expect": ["Nothing is open", "half day, no entries", "No entry scan starts after this"],
+  "api": {
+    "/api/earnings/positions": {
+      "today": "2026-12-24",
+      "tradingDay": true,
+      "halfDay": true,
+      "options": {
+        "names": [],
+        "strategies": []
+      },
+      "held": {
+        "trades": [],
+        "names": 0,
+        "entry": 0,
+        "closeNow": 0,
+        "entryFees": 0,
+        "entrySlippage": 0,
+        "net": 0,
+        "atRisk": 0,
+        "unmarked": 0,
+        "oldestMark": null,
+        "nextExpiry": null,
+        "loopAt": "2026-12-24T17:59:00Z",
+        "gross": 0,
+        "blocked": 0,
+        "firstEnd": null
+      },
+      "byName": [],
+      "byExpiry": [],
+      "events": [],
+      "calendar": [],
+      "copies": [],
+      "idle": {
+        "day": "2026-12-21",
+        "rows": [
+          {
+            "orderId": "c0",
+            "mode": "paper",
+            "arm": "strat_test:iron_fly",
+            "strategy": "iron_fly",
+            "symbol": "HALX",
+            "openedAt": "2026-12-18T20:41:00Z",
+            "closedAt": "2026-12-21T14:40:00Z",
+            "exitReason": "profit_target",
+            "net": 149.88
+          },
+          {
+            "orderId": "c1",
+            "mode": "paper",
+            "arm": "strat_test:iron_condor",
+            "strategy": "iron_condor",
+            "symbol": "HALX",
+            "openedAt": "2026-12-18T20:41:00Z",
+            "closedAt": "2026-12-21T14:40:00Z",
+            "exitReason": "profit_target",
+            "net": 72.48
+          },
+          {
+            "orderId": "c2",
+            "mode": "paper",
+            "arm": "strat_test:directional_credit_spread",
+            "strategy": "directional_credit_spread",
+            "symbol": "NORV",
+            "openedAt": "2026-12-18T20:41:00Z",
+            "closedAt": "2026-12-21T14:52:00Z",
+            "exitReason": "stop_loss",
+            "net": -118.56
+          },
+          {
+            "orderId": "c3",
+            "mode": "paper",
+            "arm": "strat_test:iron_condor",
+            "strategy": "iron_condor",
+            "symbol": "TESK",
+            "openedAt": "2026-12-18T20:41:00Z",
+            "closedAt": "2026-12-21T14:40:00Z",
+            "exitReason": "max_hold",
+            "net": -41.12
+          }
+        ],
+        "nextEntry": "2026-12-28"
+      },
+      "clock": {
+        "now": "12:59",
+        "exits": "09:40",
+        "expiryClose": "12:20",
+        "scan": null,
+        "lastEntry": null,
+        "close": "13:00"
+      }
+    }
+  }
+}

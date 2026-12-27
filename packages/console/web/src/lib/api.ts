@@ -85,6 +85,8 @@ import type {
   FliesPayload,
   EarningsCloses,
   EarningsChanges,
+  EarningsPositionDetail,
+  EarningsPositions,
   EarningsReport,
   EarningsClosed,
   EarningsToday,
@@ -1189,6 +1191,27 @@ export function useEarningsClosed(q: {
     queryFn: () => getJson<EarningsClosed>(`/api/earnings/closed?${params.toString()}`),
     refetchInterval: 60_000,
     placeholderData: (prev) => prev,
+  });
+}
+
+/** Earnings' open trades, narrowed to a name or a strategy. */
+export function useEarningsPositions(q: { symbol: string | null; strategy: string | null }) {
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries(q)) if (v !== null) params.set(k, v);
+  return useQuery<EarningsPositions>({
+    queryKey: ["earnings-positions", params.toString()],
+    queryFn: () => getJson<EarningsPositions>(`/api/earnings/positions?${params.toString()}`),
+    refetchInterval: 30_000,
+    placeholderData: (prev) => prev,
+  });
+}
+
+/** One open earnings trade opened up. */
+export function useEarningsPosition(orderId: string) {
+  return useQuery<EarningsPositionDetail>({
+    queryKey: ["earnings-position", orderId],
+    queryFn: () => getJson<EarningsPositionDetail>(`/api/earnings/position/${encodeURIComponent(orderId)}`),
+    refetchInterval: 30_000,
   });
 }
 

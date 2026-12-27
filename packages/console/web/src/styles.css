@@ -26039,3 +26039,444 @@ button.sc-c:hover { border-color: var(--accent); }
     grid-column: 2;
   }
 }
+
+/* Earnings positions (pages/Earnings/EarningsPositions.tsx): what is held now. Rows, bars and the dated list are the
+   today tab's (`.ey-`). */
+.ep-two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-24);
+}
+.mt-figs.ep-figs {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.ep-risk {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) 84px 84px;
+  gap: var(--sp-12);
+  align-items: center;
+}
+.ep-price {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr) 88px;
+  gap: var(--sp-16);
+  align-items: center;
+}
+.ep-copy {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr) 150px 132px 90px;
+  gap: var(--sp-16);
+  align-items: center;
+}
+.ey-rows > .ep-risk {
+  min-height: 48px;
+}
+.ey-rows > :is(.ep-price, .ep-copy) {
+  min-height: 58px;
+}
+.ep-risk > :nth-child(n + 3),
+.ep-price > :last-child,
+.ep-copy > :nth-child(n + 4) {
+  text-align: right;
+}
+.ep-copy em {
+  display: none;
+  color: var(--text-muted);
+  font-style: normal;
+  font-weight: 400;
+}
+.ep-copy .ey-n > small {
+  display: block;
+}
+.ep-state {
+  color: var(--text-muted);
+}
+.ep-bar,
+.ep-bar > i {
+  display: block;
+  height: 8px;
+  border-radius: var(--r-bar);
+}
+.ep-bar {
+  background: var(--track);
+}
+.ep-bar > i {
+  background: color-mix(in srgb, var(--accent) 45%, var(--text-muted));
+}
+.ep-row {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr) 128px 196px 84px;
+  gap: var(--sp-20);
+  align-items: center;
+  width: calc(100% + 24px);
+  min-height: 72px;
+  margin: 0 -12px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--r-s);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-12);
+  text-align: left;
+}
+button.ep-row {
+  cursor: pointer;
+}
+button.ep-row:hover {
+  background: var(--surface-hover);
+}
+.ep-row.ep-head {
+  min-height: 28px;
+  color: var(--text-muted);
+}
+.ep-row > :last-child {
+  text-align: right;
+}
+.ep-row small {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--fs-11);
+}
+.ep-row b {
+  font-weight: var(--fw-strong);
+}
+.ep-strikes {
+  min-width: 0;
+}
+.ep-strikes > small,
+.ep-loop > small {
+  margin-top: 4px;
+}
+.ep-near {
+  white-space: nowrap;
+}
+.ep-event > p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-4) var(--sp-20);
+  margin: 0;
+  padding: 16px 0 4px;
+  border-top: 1px solid var(--border-strong);
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+}
+.ep-event > p b {
+  color: var(--text);
+  font-family: var(--num-face);
+  font-weight: 400;
+}
+.ep-event > p > b.ey-id {
+  min-width: 84px;
+  font-size: var(--fs-14);
+  font-weight: var(--fw-strong);
+}
+.ep-event > ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ep-event > ul > li + li {
+  border-top: 1px solid var(--border);
+}
+.ep-ruler {
+  position: relative;
+  display: block;
+  height: 24px;
+  background: linear-gradient(var(--track), var(--track)) 0 50% / 100% 2px no-repeat;
+}
+.ep-ruler > i {
+  position: absolute;
+}
+.ep-ruler > .ep-move {
+  top: 4px;
+  height: 16px;
+  border-radius: var(--r-bar);
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.ep-ruler > .ep-span {
+  top: 11px;
+  height: 2px;
+  background: var(--text-muted);
+}
+.ep-ruler > .ep-sold {
+  top: 5px;
+  width: 3px;
+  height: 14px;
+  margin-left: -1px;
+  background: var(--warn);
+}
+.ep-ruler > .ep-bought {
+  top: 8px;
+  width: 3px;
+  height: 8px;
+  margin-left: -1px;
+  background: var(--text-muted);
+}
+.ep-ruler > .ep-was {
+  top: 9px;
+  width: 6px;
+  height: 6px;
+  margin-left: -3px;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1.5px var(--text);
+}
+.ep-ruler > .ep-now {
+  top: 0;
+  width: 2px;
+  height: 24px;
+  margin-left: -1px;
+  background: var(--text);
+}
+.ep-open {
+  margin: 4px -12px 12px;
+  padding: 16px 12px;
+  border-radius: var(--r-m);
+  background: var(--surface-hover);
+}
+.ep-open h4 {
+  margin: 0 0 8px;
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+  font-weight: 400;
+}
+.ep-charts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-24);
+}
+.ep-plot,
+.ep-x {
+  position: relative;
+  margin-right: 104px;
+}
+.ep-plot {
+  height: 150px;
+}
+.ep-plot > svg {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+}
+.ep-plot polyline {
+  fill: none;
+  stroke: var(--accent-text);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+.ep-shut {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+}
+.ep-line {
+  position: absolute;
+  inset-inline: 0;
+  border-top: 1px dashed;
+}
+.ep-line > em {
+  position: absolute;
+  left: calc(100% + 8px);
+  transform: translateY(-50%);
+  font-size: var(--fs-11);
+  font-style: normal;
+  white-space: nowrap;
+}
+.ep-line.is-sold {
+  color: var(--warn);
+}
+.ep-line.is-target {
+  color: var(--mt-pos);
+}
+.ep-line.is-stop {
+  color: var(--mt-neg);
+}
+.ep-line.is-zero {
+  border-top-style: solid;
+  border-color: var(--border-strong);
+  color: var(--text-muted);
+}
+.ep-pt {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  border-radius: 50%;
+}
+.ep-pt.is-now {
+  background: var(--text);
+}
+.ep-pt.is-best,
+.mt-legend i.ep-k-best {
+  background: var(--mt-pos);
+}
+.ep-pt.is-worst,
+.mt-legend i.ep-k-worst {
+  background: var(--mt-neg);
+}
+.ep-pt.is-start {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1.5px var(--text);
+}
+.ep-x {
+  height: 18px;
+  margin-top: 4px;
+  color: var(--text-muted);
+  font-family: var(--num-face);
+  font-size: var(--fs-11);
+}
+.ep-x > span {
+  position: absolute;
+  white-space: nowrap;
+}
+.ep-x > .is-last {
+  transform: translateX(-100%);
+}
+.mt-legend i:is(.ep-k-path, .ep-k-sold, .ep-k-target, .ep-k-stop) {
+  width: 14px;
+  height: 0;
+  margin-bottom: 3px;
+  border-radius: 0;
+  border-top: 1px dashed;
+}
+.mt-legend i.ep-k-path {
+  border-top: 2px solid var(--accent-text);
+}
+.mt-legend i.ep-k-sold {
+  color: var(--warn);
+}
+.mt-legend i.ep-k-target {
+  color: var(--mt-pos);
+}
+.mt-legend i.ep-k-stop {
+  color: var(--mt-neg);
+}
+.mt-legend i:is(.ep-k-best, .ep-k-worst, .ep-k-was) {
+  border-radius: 50%;
+}
+.mt-legend i.ep-k-shut {
+  background: color-mix(in srgb, var(--text) 18%, transparent);
+}
+.mt-legend i:is(.ep-k-soldmark, .ep-k-bought, .ep-k-now) {
+  width: 3px;
+  height: 12px;
+  border-radius: 0;
+  background: var(--warn);
+}
+.mt-legend i.ep-k-bought {
+  height: 8px;
+  background: var(--text-muted);
+}
+.mt-legend i.ep-k-now {
+  width: 2px;
+  background: var(--text);
+}
+.mt-legend i.ep-k-was {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--text);
+}
+.ep-parts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--sp-24);
+}
+.ep-parts .mt-sums {
+  margin: 0;
+}
+.ey-clock.ep-log > li,
+.ey-clock.ep-dates > li {
+  padding: 6px 0;
+}
+.ey-clock.ep-log > li {
+  grid-template-columns: 12px 84px minmax(0, 1fr);
+  gap: var(--sp-8);
+  min-height: 44px;
+}
+.ey-clock.ep-dates > li {
+  grid-template-columns: 12px 104px minmax(0, 1fr);
+}
+@container sscard (max-width: 1000px) {
+  .mt-figs.ep-figs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ep-row {
+    grid-template-columns: 100px minmax(0, 1fr) 160px 76px;
+    gap: var(--sp-12);
+  }
+  .ep-near {
+    display: none;
+  }
+  .ep-charts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ep-parts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ep-copy {
+    grid-template-columns: 92px minmax(0, 1fr) 112px 116px 80px;
+    gap: var(--sp-8);
+  }
+}
+@container sscard (max-width: 480px) {
+  .ep-two,
+  .ep-parts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ep-head,
+  .ep-price.ey-cols,
+  .ep-risk.ey-cols,
+  .ep-copy.ey-cols {
+    display: none;
+  }
+  .ep-risk {
+    grid-template-columns: 84px minmax(0, 1fr) 56px 72px;
+    gap: var(--sp-8);
+  }
+  .ep-price {
+    grid-template-columns: 88px minmax(0, 1fr) 76px;
+    gap: var(--sp-8);
+  }
+  .ep-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--sp-8) var(--sp-12);
+    padding: 12px;
+  }
+  .ep-row > .ep-strikes,
+  .ep-row > .ep-loop {
+    grid-column: 1 / -1;
+  }
+  .ep-row > .ep-strikes {
+    grid-row: 2;
+  }
+  .ep-row > .ep-loop {
+    grid-row: 3;
+  }
+  .ep-plot,
+  .ep-x {
+    margin-right: 92px;
+  }
+  .ep-x > :nth-child(2):not(:last-child) {
+    display: none;
+  }
+  .ep-copy {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--sp-4) var(--sp-12);
+    padding: 12px 0;
+  }
+  .ep-copy > .ep-state {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .ep-copy > .ep-rule {
+    grid-column: 1 / -1;
+  }
+  .ep-copy > .ey-n:nth-child(4) {
+    text-align: left;
+  }
+  .ep-copy em {
+    display: inline;
+  }
+}

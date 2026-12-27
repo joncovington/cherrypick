@@ -1375,6 +1375,20 @@ same rule.
     entered before `midFrom` was priced at the bid or ask, and says so. Leg
     prices are n/r on trades from before they were saved.
   - Made-up states: `tools/states/earnings-history-busy.json`, `-narrowed.json`, `-empty.json`.
+- **Positions** (`pages/Earnings/EarningsPositions.tsx`, its words in `lib/earningsPositions.ts`, over
+  `GET /api/earnings/positions?symbol=&strategy=`; `readers/earningsPositions.ts`). `ownControls`, and no date: open
+  means now. The name and the strategy picked narrow every card. One trade is open at a time (`?trade=<id>`, the first
+  by itself, `none` for none), read from `GET /api/earnings/position/:id`.
+  - A held trade is the today tab's own (`heldTrade`), priced at the loop's last usable mark. "Close now" is the middle
+    price, so no closing cost is in the net, and a chip says so. The path, the best and the worst are after entry costs;
+    the bars between stop and target are gross, as the rules read it.
+  - "Most they can lose" adds each trade's own worst case. A set-apart copy is in no sum: it stands beside the original
+    on the same name, strategy and entry session.
+  - "Held N of M min" is counted as `management.spread_patience_spent` counts it, and its end is dated only while the
+    loop will still be checking that day. The dated ends are the clock rules only: a trade the session limit closes
+    first, or on its expiration day, has no expiry line. The first morning's check is `owed` until a pass could act.
+  - With nothing held: the last session's closes and the next session with entries.
+  - Made-up states: `tools/states/earnings-positions-open.json`, `-idle.json`.
 - **Changes** (`pages/Earnings/EarningsChanges.tsx` over `GET /api/earnings/changes`; `readers/earningsChanges.ts` ->
   `python -m cherrypick.earnings.changes`). `ownControls`, and no scope: each arm is counted from the session it
   started. The one pressed is in the address (`?change=<arm>`).

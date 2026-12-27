@@ -1,0 +1,1142 @@
+{
+  "route": "/earnings/positions",
+  "note": "Earnings' positions tab: five open trades on four names, one exit held back by wide quotes, and six set-apart copies. Made up.",
+  "widths": [1440, 768, 390],
+  "expect": ["Every open trade", "held 12 of 30 min", "6 copies open"],
+  "api": {
+    "/api/earnings/positions": {
+      "today": "2027-01-21",
+      "tradingDay": true,
+      "halfDay": false,
+      "options": {
+        "names": ["BRYN", "HALX", "TESK", "ZEPH"],
+        "strategies": [
+          "directional_credit_spread",
+          "expected_move_butterfly",
+          "iron_condor",
+          "iron_fly"
+        ]
+      },
+      "held": {
+        "trades": [
+          {
+            "orderId": "T",
+            "symbol": "TESK",
+            "strategy": "iron_fly",
+            "entered": "2027-01-20",
+            "sessionsHeld": 1,
+            "sessionCap": 3,
+            "expiration": "2027-01-22",
+            "entryCash": 460,
+            "closeNow": -322,
+            "entryCost": 9.4,
+            "entrySlippage": 4.28,
+            "net": 128.6,
+            "markedAt": "2027-01-21T15:42:00.000Z",
+            "target": 230,
+            "stop": -230,
+            "maxLoss": 740,
+            "waiting": null,
+            "gross": 138,
+            "entryFees": 5.12,
+            "legs": [
+              {
+                "action": "buy",
+                "contracts": 1,
+                "kind": "put",
+                "strike": 130
+              },
+              {
+                "action": "sell",
+                "contracts": 1,
+                "kind": "put",
+                "strike": 142
+              },
+              {
+                "action": "sell",
+                "contracts": 1,
+                "kind": "call",
+                "strike": 142
+              },
+              {
+                "action": "buy",
+                "contracts": 1,
+                "kind": "call",
+                "strike": 154
+              }
+            ],
+            "nearest": {
+              "kind": "put",
+              "awayPct": -1.3561741613133516,
+              "above": true
+            },
+            "loop": {
+              "reason": "working",
+              "gate": null,
+              "waited": null,
+              "state": "holding"
+            }
+          },
+          {
+            "orderId": "Z",
+            "symbol": "ZEPH",
+            "strategy": "iron_condor",
+            "entered": "2027-01-20",
+            "sessionsHeld": 1,
+            "sessionCap": 3,
+            "expiration": "2027-01-22",
+            "entryCash": 132,
+            "closeNow": -61,
+            "entryCost": 6.12,
+            "entrySlippage": 1,
+            "net": 64.88,
+            "markedAt": "2027-01-21T15:42:00.000Z",
+            "target": 66,
+            "stop": -66,
+            "maxLoss": 368,
+            "waiting": {
+              "reason": "profit_target",
+              "gate": "spread_too_wide"
+            },
+            "gross": 71,
+            "entryFees": 5.12,
+            "legs": [
+              {
+                "action": "buy",
+                "contracts": 1,
+                "kind": "put",
+                "strike": 47
+              },
+              {
+                "action": "sell",
+                "contracts": 1,
+                "kind": "put",
+                "strike": 52
+              },
+              {
+                "action": "sell",
+                "contracts": 1,
+                "kind": "call",
+                "strike": 61
+              },
+              {
+                "action": "buy",
+                "contracts": 1,
+                "kind": "call",
+                "strike": 66
+              }
+            ],
+            "nearest": {
+              "kind": "call",
+              "awayPct": 6.643356643356638,
+              "above": true
+            },
+            "loop": {
+              "reason": "profit_target",
+              "gate": "spread_too_wide",
+              "waited": {
+                "minutes": 12,
+                "of": 30
+              },
+              "state": "held"
+            }
+          },
+          {
+            "orderId": "BC",
+            "symbol": "BRYN",
+            "strategy": "iron_condor",
+            "entered": "2027-01-19",
+            "sessionsHeld": 2,
+            "sessionCap": 3,
+            "expiration": "2027-01-29",
+            "entryCash": 150,
+            "closeNow": -96,
+            "entryCost": 6.3,
+            "entrySlippage": 1.18,
+            "net": 47.7,
+            "markedAt": "2027-01-21T15:42:00.000Z",
+            "target": 75,
+            "stop": -75,
+            "maxLoss": 850,
+            "waiting": null,
+            "gross": 54,
+            "entryFees": 5.12,
+            "legs": [
+              {
+                "action": "buy",
+                "contracts": 1,
+                "kind": "put",
+                "strike": 185
+              },
+              {
+                "action": "sell",
+                "contracts": 1,
+                "kind": "put",
+                "strike": 195
+              },
+              {
+                "action": "sell",
+                "contracts": 1,
+                "kind": "call",
+                "strike": 225
+              },
+              {
+                "action": "buy",
+                "contracts": 1,
+                "kind": "call",
+                "strike": 235
+              }
+            ],
+            "nearest": {
+              "kind": "put",
+              "awayPct": 5.933429811866865,
+              "above": false
+            },
+            "loop": {
+              "reason": "working",
+              "gate": null,
+              "waited": null,
+              "state": "holding"
+            }
+          },
+          {
+            "orderId": "H",
+            "symbol": "HALX",
+            "strategy": "expected_move_butterfly",
+            "entered": "2027-01-20",
+            "sessionsHeld": 1,
+            "sessionCap": null,
+            "expiration": "2027-01-22",
+            "entryCash": -115,
+            "closeNow": 148,
+            "entryCost": 6.4,
+            "entrySlippage": 1.28,
+            "net": 26.6,
+            "markedAt": "2027-01-21T15:42:00.000Z",
+            "target": 135,
+            "stop": null,
+            "maxLoss": 115,
+            "waiting": null,
+            "gross": 33,
+            "entryFees": 5.12,
+            "legs": [
+              {
+                "action": "buy",
+                "contracts": 1,
+                "kind": "call",
+                "strike": 85
+              },
+              {
+                "action": "sell",
+                "contracts": 2,
+                "kind": "call",
+                "strike": 90
+              },
+              {
+                "action": "buy",
+                "contracts": 1,
+                "kind": "call",
+                "strike": 95
+              }
+            ],
+            "nearest": {
+              "kind": "middle",
+              "awayPct": 4.7729918509895155,
+              "above": true
+            },
+            "loop": {
+              "reason": "working",
+              "gate": null,
+              "waited": null,
+              "state": "holding"
+            }
+          },
+          {
+            "orderId": "BS",
+            "symbol": "BRYN",
+            "strategy": "directional_credit_spread",
+            "entered": "2027-01-19",
+            "sessionsHeld": 2,
+            "sessionCap": 3,
+            "expiration": "2027-01-29",
+            "entryCash": 180,
+            "closeNow": -210,
+            "entryCost": 4.85,
+            "entrySlippage": 2.29,
+            "net": -34.85,
+            "markedAt": "2027-01-21T15:42:00.000Z",
+            "target": 90,
+            "stop": -90,
+            "maxLoss": 820,
+            "waiting": null,
+            "gross": -30,
+            "entryFees": 2.56,
+            "legs": [
+              {
+                "action": "buy",
+                "contracts": 1,
+                "kind": "put",
+                "strike": 195
+              },
+              {
+                "action": "sell",
+                "contracts": 1,
+                "kind": "put",
+                "strike": 205
+              }
+            ],
+            "nearest": {
+              "kind": "put",
+              "awayPct": 1.109503135552345,
+              "above": false
+            },
+            "loop": {
+              "reason": "working",
+              "gate": null,
+              "waited": null,
+              "state": "holding"
+            }
+          }
+        ],
+        "names": 4,
+        "entry": 807,
+        "closeNow": -541,
+        "entryFees": 23.04,
+        "entrySlippage": 10.03,
+        "net": 232.93,
+        "atRisk": 2893,
+        "unmarked": 0,
+        "oldestMark": "2027-01-21T15:42:00.000Z",
+        "nextExpiry": {
+          "date": "2027-01-22",
+          "trades": 3,
+          "closeBy": "15:20"
+        },
+        "loopAt": null,
+        "gross": 266,
+        "blocked": 1,
+        "firstEnd": {
+          "day": "2027-01-22",
+          "time": "09:40"
+        }
+      },
+      "byName": [
+        {
+          "key": "BRYN",
+          "trades": 2,
+          "atRisk": 1670,
+          "net": 12.85
+        },
+        {
+          "key": "TESK",
+          "trades": 1,
+          "atRisk": 740,
+          "net": 128.6
+        },
+        {
+          "key": "ZEPH",
+          "trades": 1,
+          "atRisk": 368,
+          "net": 64.88
+        },
+        {
+          "key": "HALX",
+          "trades": 1,
+          "atRisk": 115,
+          "net": 26.6
+        }
+      ],
+      "byExpiry": [
+        {
+          "key": "2027-01-22",
+          "trades": 3,
+          "atRisk": 1223,
+          "net": 220.08,
+          "capped": false
+        },
+        {
+          "key": "2027-01-29",
+          "trades": 2,
+          "atRisk": 1670,
+          "net": 12.85,
+          "capped": true
+        }
+      ],
+      "events": [
+        {
+          "symbol": "ZEPH",
+          "entered": "2027-01-20",
+          "priceEntry": 56.4,
+          "priceNow": 57.2,
+          "movedPct": 1.4184397163120588,
+          "expectedPct": null,
+          "scale": {
+            "lo": 46.05,
+            "hi": 66.95
+          },
+          "trades": [
+            {
+              "orderId": "Z",
+              "symbol": "ZEPH",
+              "strategy": "iron_condor",
+              "entered": "2027-01-20",
+              "sessionsHeld": 1,
+              "sessionCap": 3,
+              "expiration": "2027-01-22",
+              "entryCash": 132,
+              "closeNow": -61,
+              "entryCost": 6.12,
+              "entrySlippage": 1,
+              "net": 64.88,
+              "markedAt": "2027-01-21T15:42:00.000Z",
+              "target": 66,
+              "stop": -66,
+              "maxLoss": 368,
+              "waiting": {
+                "reason": "profit_target",
+                "gate": "spread_too_wide"
+              },
+              "gross": 71,
+              "entryFees": 5.12,
+              "legs": [
+                {
+                  "action": "buy",
+                  "contracts": 1,
+                  "kind": "put",
+                  "strike": 47
+                },
+                {
+                  "action": "sell",
+                  "contracts": 1,
+                  "kind": "put",
+                  "strike": 52
+                },
+                {
+                  "action": "sell",
+                  "contracts": 1,
+                  "kind": "call",
+                  "strike": 61
+                },
+                {
+                  "action": "buy",
+                  "contracts": 1,
+                  "kind": "call",
+                  "strike": 66
+                }
+              ],
+              "nearest": {
+                "kind": "call",
+                "awayPct": 6.643356643356638,
+                "above": true
+              },
+              "loop": {
+                "reason": "profit_target",
+                "gate": "spread_too_wide",
+                "waited": {
+                  "minutes": 12,
+                  "of": 30
+                },
+                "state": "held"
+              }
+            }
+          ]
+        },
+        {
+          "symbol": "BRYN",
+          "entered": "2027-01-19",
+          "priceEntry": 212,
+          "priceNow": 207.3,
+          "movedPct": -2.2169811320754684,
+          "expectedPct": 4.8,
+          "scale": {
+            "lo": 182.5,
+            "hi": 237.5
+          },
+          "trades": [
+            {
+              "orderId": "BC",
+              "symbol": "BRYN",
+              "strategy": "iron_condor",
+              "entered": "2027-01-19",
+              "sessionsHeld": 2,
+              "sessionCap": 3,
+              "expiration": "2027-01-29",
+              "entryCash": 150,
+              "closeNow": -96,
+              "entryCost": 6.3,
+              "entrySlippage": 1.18,
+              "net": 47.7,
+              "markedAt": "2027-01-21T15:42:00.000Z",
+              "target": 75,
+              "stop": -75,
+              "maxLoss": 850,
+              "waiting": null,
+              "gross": 54,
+              "entryFees": 5.12,
+              "legs": [
+                {
+                  "action": "buy",
+                  "contracts": 1,
+                  "kind": "put",
+                  "strike": 185
+                },
+                {
+                  "action": "sell",
+                  "contracts": 1,
+                  "kind": "put",
+                  "strike": 195
+                },
+                {
+                  "action": "sell",
+                  "contracts": 1,
+                  "kind": "call",
+                  "strike": 225
+                },
+                {
+                  "action": "buy",
+                  "contracts": 1,
+                  "kind": "call",
+                  "strike": 235
+                }
+              ],
+              "nearest": {
+                "kind": "put",
+                "awayPct": 5.933429811866865,
+                "above": false
+              },
+              "loop": {
+                "reason": "working",
+                "gate": null,
+                "waited": null,
+                "state": "holding"
+              }
+            },
+            {
+              "orderId": "BS",
+              "symbol": "BRYN",
+              "strategy": "directional_credit_spread",
+              "entered": "2027-01-19",
+              "sessionsHeld": 2,
+              "sessionCap": 3,
+              "expiration": "2027-01-29",
+              "entryCash": 180,
+              "closeNow": -210,
+              "entryCost": 4.85,
+              "entrySlippage": 2.29,
+              "net": -34.85,
+              "markedAt": "2027-01-21T15:42:00.000Z",
+              "target": 90,
+              "stop": -90,
+              "maxLoss": 820,
+              "waiting": null,
+              "gross": -30,
+              "entryFees": 2.56,
+              "legs": [
+                {
+                  "action": "buy",
+                  "contracts": 1,
+                  "kind": "put",
+                  "strike": 195
+                },
+                {
+                  "action": "sell",
+                  "contracts": 1,
+                  "kind": "put",
+                  "strike": 205
+                }
+              ],
+              "nearest": {
+                "kind": "put",
+                "awayPct": 1.109503135552345,
+                "above": false
+              },
+              "loop": {
+                "reason": "working",
+                "gate": null,
+                "waited": null,
+                "state": "holding"
+              }
+            }
+          ]
+        },
+        {
+          "symbol": "TESK",
+          "entered": "2027-01-20",
+          "priceEntry": 144.4,
+          "priceNow": 140.1,
+          "movedPct": -2.977839335180066,
+          "expectedPct": 5.1,
+          "scale": {
+            "lo": 128.8,
+            "hi": 155.2
+          },
+          "trades": [
+            {
+              "orderId": "T",
+              "symbol": "TESK",
+              "strategy": "iron_fly",
+              "entered": "2027-01-20",
+              "sessionsHeld": 1,
+              "sessionCap": 3,
+              "expiration": "2027-01-22",
+              "entryCash": 460,
+              "closeNow": -322,
+              "entryCost": 9.4,
+              "entrySlippage": 4.28,
+              "net": 128.6,
+              "markedAt": "2027-01-21T15:42:00.000Z",
+              "target": 230,
+              "stop": -230,
+              "maxLoss": 740,
+              "waiting": null,
+              "gross": 138,
+              "entryFees": 5.12,
+              "legs": [
+                {
+                  "action": "buy",
+                  "contracts": 1,
+                  "kind": "put",
+                  "strike": 130
+                },
+                {
+                  "action": "sell",
+                  "contracts": 1,
+                  "kind": "put",
+                  "strike": 142
+                },
+                {
+                  "action": "sell",
+                  "contracts": 1,
+                  "kind": "call",
+                  "strike": 142
+                },
+                {
+                  "action": "buy",
+                  "contracts": 1,
+                  "kind": "call",
+                  "strike": 154
+                }
+              ],
+              "nearest": {
+                "kind": "put",
+                "awayPct": -1.3561741613133516,
+                "above": true
+              },
+              "loop": {
+                "reason": "working",
+                "gate": null,
+                "waited": null,
+                "state": "holding"
+              }
+            }
+          ]
+        },
+        {
+          "symbol": "HALX",
+          "entered": "2027-01-20",
+          "priceEntry": 84.2,
+          "priceNow": 85.9,
+          "movedPct": 2.0190023752969077,
+          "expectedPct": 6.2,
+          "scale": {
+            "lo": 78.17858000000001,
+            "hi": 95.80102
+          },
+          "trades": [
+            {
+              "orderId": "H",
+              "symbol": "HALX",
+              "strategy": "expected_move_butterfly",
+              "entered": "2027-01-20",
+              "sessionsHeld": 1,
+              "sessionCap": null,
+              "expiration": "2027-01-22",
+              "entryCash": -115,
+              "closeNow": 148,
+              "entryCost": 6.4,
+              "entrySlippage": 1.28,
+              "net": 26.6,
+              "markedAt": "2027-01-21T15:42:00.000Z",
+              "target": 135,
+              "stop": null,
+              "maxLoss": 115,
+              "waiting": null,
+              "gross": 33,
+              "entryFees": 5.12,
+              "legs": [
+                {
+                  "action": "buy",
+                  "contracts": 1,
+                  "kind": "call",
+                  "strike": 85
+                },
+                {
+                  "action": "sell",
+                  "contracts": 2,
+                  "kind": "call",
+                  "strike": 90
+                },
+                {
+                  "action": "buy",
+                  "contracts": 1,
+                  "kind": "call",
+                  "strike": 95
+                }
+              ],
+              "nearest": {
+                "kind": "middle",
+                "awayPct": 4.7729918509895155,
+                "above": true
+              },
+              "loop": {
+                "reason": "working",
+                "gate": null,
+                "waited": null,
+                "state": "holding"
+              }
+            }
+          ]
+        }
+      ],
+      "calendar": [
+        {
+          "day": "2027-01-21",
+          "time": "11:00",
+          "kind": "patience",
+          "trades": [
+            {
+              "orderId": "Z",
+              "symbol": "ZEPH",
+              "strategy": "iron_condor"
+            }
+          ]
+        },
+        {
+          "day": "2027-01-22",
+          "time": "09:40",
+          "kind": "sessions",
+          "trades": [
+            {
+              "orderId": "BC",
+              "symbol": "BRYN",
+              "strategy": "iron_condor"
+            },
+            {
+              "orderId": "BS",
+              "symbol": "BRYN",
+              "strategy": "directional_credit_spread"
+            }
+          ]
+        },
+        {
+          "day": "2027-01-22",
+          "time": "15:00",
+          "kind": "pin",
+          "trades": [
+            {
+              "orderId": "Z",
+              "symbol": "ZEPH",
+              "strategy": "iron_condor"
+            },
+            {
+              "orderId": "T",
+              "symbol": "TESK",
+              "strategy": "iron_fly"
+            },
+            {
+              "orderId": "H",
+              "symbol": "HALX",
+              "strategy": "expected_move_butterfly"
+            }
+          ]
+        },
+        {
+          "day": "2027-01-22",
+          "time": "15:20",
+          "kind": "expiry",
+          "trades": [
+            {
+              "orderId": "Z",
+              "symbol": "ZEPH",
+              "strategy": "iron_condor"
+            },
+            {
+              "orderId": "T",
+              "symbol": "TESK",
+              "strategy": "iron_fly"
+            },
+            {
+              "orderId": "H",
+              "symbol": "HALX",
+              "strategy": "expected_move_butterfly"
+            }
+          ]
+        }
+      ],
+      "copies": [
+        {
+          "orderId": "hB",
+          "arm": "exit:hold-3:expected_move_butterfly",
+          "symbol": "BRYN",
+          "strategy": "expected_move_butterfly",
+          "loop": {
+            "reason": "working",
+            "gate": null,
+            "waited": null,
+            "state": "holding"
+          },
+          "sessionsHeld": 2,
+          "armed": null,
+          "net": 95.6,
+          "original": {
+            "net": 67.2,
+            "closedAt": "2027-01-21T15:12:00.000Z"
+          }
+        },
+        {
+          "orderId": "hH",
+          "arm": "exit:hold-3:expected_move_butterfly",
+          "symbol": "HALX",
+          "strategy": "expected_move_butterfly",
+          "loop": {
+            "reason": "working",
+            "gate": null,
+            "waited": null,
+            "state": "holding"
+          },
+          "sessionsHeld": 1,
+          "armed": null,
+          "net": 26.6,
+          "original": {
+            "net": 26.6,
+            "closedAt": null
+          }
+        },
+        {
+          "orderId": "xB",
+          "arm": "exit:protect-breakeven:iron_condor",
+          "symbol": "BRYN",
+          "strategy": "iron_condor",
+          "loop": {
+            "reason": "working",
+            "gate": null,
+            "waited": null,
+            "state": "holding"
+          },
+          "sessionsHeld": 2,
+          "armed": true,
+          "net": 47.7,
+          "original": {
+            "net": 47.7,
+            "closedAt": null
+          }
+        },
+        {
+          "orderId": "xZ",
+          "arm": "exit:protect-breakeven:iron_condor",
+          "symbol": "ZEPH",
+          "strategy": "iron_condor",
+          "loop": {
+            "reason": "profit_target",
+            "gate": "spread_too_wide",
+            "waited": {
+              "minutes": 12,
+              "of": 30
+            },
+            "state": "held"
+          },
+          "sessionsHeld": 1,
+          "armed": true,
+          "net": 64.88,
+          "original": {
+            "net": 64.88,
+            "closedAt": null
+          }
+        },
+        {
+          "orderId": "fZ",
+          "arm": "filtered:iron_condor",
+          "symbol": "ZEPH",
+          "strategy": "iron_condor",
+          "loop": {
+            "reason": "profit_target",
+            "gate": "spread_too_wide",
+            "waited": {
+              "minutes": 12,
+              "of": 30
+            },
+            "state": "held"
+          },
+          "sessionsHeld": 1,
+          "armed": null,
+          "net": 64.88,
+          "original": {
+            "net": 64.88,
+            "closedAt": null
+          }
+        },
+        {
+          "orderId": "fT",
+          "arm": "filtered:iron_fly",
+          "symbol": "TESK",
+          "strategy": "iron_fly",
+          "loop": {
+            "reason": "working",
+            "gate": null,
+            "waited": null,
+            "state": "holding"
+          },
+          "sessionsHeld": 1,
+          "armed": null,
+          "net": 128.6,
+          "original": {
+            "net": 128.6,
+            "closedAt": null
+          }
+        }
+      ],
+      "idle": null,
+      "clock": {
+        "now": "10:44",
+        "exits": "09:40",
+        "expiryClose": "15:20",
+        "scan": "15:35",
+        "lastEntry": "15:55",
+        "close": "16:00"
+      }
+    },
+    "/api/earnings/position/Z": {
+      "orderId": "Z",
+      "sessions": [
+        {
+          "day": "2027-01-20",
+          "close": "16:00"
+        },
+        {
+          "day": "2027-01-21",
+          "close": "16:00"
+        }
+      ],
+      "enteredAt": "15:41",
+      "priceEntry": 56.4,
+      "path": [
+        {
+          "day": "2027-01-20",
+          "time": "15:44",
+          "spot": 56.4,
+          "net": -6.12
+        },
+        {
+          "day": "2027-01-21",
+          "time": "09:30",
+          "spot": 57.45,
+          "net": 43.88
+        },
+        {
+          "day": "2027-01-21",
+          "time": "09:32",
+          "spot": 57.3,
+          "net": 62.88
+        },
+        {
+          "day": "2027-01-21",
+          "time": "09:34",
+          "spot": 57.05,
+          "net": 75.88
+        },
+        {
+          "day": "2027-01-21",
+          "time": "09:37",
+          "spot": 56.6,
+          "net": 51.88
+        },
+        {
+          "day": "2027-01-21",
+          "time": "09:40",
+          "spot": 56.2,
+          "net": 34.88
+        },
+        {
+          "day": "2027-01-21",
+          "time": "09:45",
+          "spot": 55.7,
+          "net": 1.88
+        },
+        {
+          "day": "2027-01-21",
+          "time": "09:50",
+          "spot": 55.35,
+          "net": -17.12
+        },
+        {
+          "day": "2027-01-21",
+          "time": "09:56",
+          "spot": 55.8,
+          "net": -0.12
+        },
+        {
+          "day": "2027-01-21",
+          "time": "10:03",
+          "spot": 56.3,
+          "net": 17.88
+        },
+        {
+          "day": "2027-01-21",
+          "time": "10:11",
+          "spot": 56.55,
+          "net": 30.88
+        },
+        {
+          "day": "2027-01-21",
+          "time": "10:18",
+          "spot": 56.9,
+          "net": 42.88
+        },
+        {
+          "day": "2027-01-21",
+          "time": "10:24",
+          "spot": 57.05,
+          "net": 51.88
+        },
+        {
+          "day": "2027-01-21",
+          "time": "10:30",
+          "spot": 57.15,
+          "net": 61.88
+        },
+        {
+          "day": "2027-01-21",
+          "time": "10:35",
+          "spot": 57.25,
+          "net": 66.88
+        },
+        {
+          "day": "2027-01-21",
+          "time": "10:42",
+          "spot": 57.2,
+          "net": 64.88
+        }
+      ],
+      "best": {
+        "day": "2027-01-21",
+        "time": "09:34",
+        "net": 75.88
+      },
+      "worst": {
+        "day": "2027-01-21",
+        "time": "09:50",
+        "net": -17.12
+      },
+      "target": 59.88,
+      "stop": -72.12,
+      "start": -6.12,
+      "sold": [
+        {
+          "kind": "put",
+          "strike": 52
+        },
+        {
+          "kind": "call",
+          "strike": 61
+        }
+      ],
+      "legs": [
+        {
+          "action": "buy",
+          "contracts": 1,
+          "kind": "put",
+          "strike": 47,
+          "cash": -15
+        },
+        {
+          "action": "sell",
+          "contracts": 1,
+          "kind": "put",
+          "strike": 52,
+          "cash": 82
+        },
+        {
+          "action": "sell",
+          "contracts": 1,
+          "kind": "call",
+          "strike": 61,
+          "cash": 78
+        },
+        {
+          "action": "buy",
+          "contracts": 1,
+          "kind": "call",
+          "strike": 66,
+          "cash": -13
+        }
+      ],
+      "difference": 0,
+      "firstCheck": {
+        "day": "2027-01-21",
+        "time": "09:40",
+        "state": "done"
+      },
+      "ends": {
+        "sessions": {
+          "cap": 3,
+          "day": null
+        },
+        "pin": {
+          "day": "2027-01-22",
+          "time": "15:00",
+          "dollars": 1
+        },
+        "expiry": {
+          "day": "2027-01-22",
+          "time": "15:20"
+        }
+      },
+      "assignment": true,
+      "log": [
+        {
+          "day": "2027-01-21",
+          "time": "10:30",
+          "loop": {
+            "reason": "profit_target",
+            "gate": "spread_too_wide",
+            "waited": {
+              "minutes": 12,
+              "of": 30
+            },
+            "state": "held"
+          }
+        },
+        {
+          "day": "2027-01-21",
+          "time": "09:40",
+          "loop": {
+            "reason": "working",
+            "gate": null,
+            "waited": null,
+            "state": "holding"
+          }
+        },
+        {
+          "day": "2027-01-21",
+          "time": "09:34",
+          "loop": {
+            "reason": "profit_target",
+            "gate": "before_exec_window",
+            "waited": null,
+            "state": "held"
+          }
+        },
+        {
+          "day": "2027-01-20",
+          "time": "15:44",
+          "loop": {
+            "reason": "entry_session",
+            "gate": null,
+            "waited": null,
+            "state": "entry"
+          }
+        }
+      ]
+    }
+  }
+}

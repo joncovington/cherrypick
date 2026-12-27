@@ -17,9 +17,12 @@ a mirror with a test against the module itself. These are the current ones.
 - `server/test/meic-report.test.ts` — `readers/meicReport.ts`'s `VIX_BANDS` and `MIN_CONDORS` vs
   `core.volindex.MEIC_BANDS` and `core.tradereport.MIN_TRADES`, read from core's source in this checkout.
 - `server/test/earnings-rules-mirror.test.ts` — `readers/earningsCommon.ts`'s `EARNINGS_RULES` (the
-  day's clock and the held-session limit), `exitLimits` (where a strategy's own rule closes a trade)
+  day's clock, the held-session limit, the wide-quote wait and the pin window), `exitLimits` (where a strategy's own rule closes a trade)
   and `sessionsBetween` (sessions held, weekends and holidays included) vs the earnings module's own
-  constants, exit functions and `db_paper.session_span`, run on the same inputs.
+  constants, exit functions and `db_paper.session_span`, run on the same inputs; and
+  `readers/earningsPositions.ts`'s `breakevenArmed` vs `exit_arm.trail_state` over `exit_arm.executable` marks,
+  `patienceMinutes` and `checkOwed` vs `management.spread_patience_spent` and `first_check_pending`, and
+  `endsOf`'s pin window vs `management._pin_risk`.
 - `server/test/earnings-report-mirror.test.ts` — `readers/earningsReport.ts`'s `SPLIT_NAMES` and `NEEDS` vs
   `cherrypick.earnings.trade_report`'s bands, `core.tradereport.MIN_TRADES` and `core.slices.MIN_N`.
 - `server/test/flies-mirror.test.ts` — `analytics/fliesPayoff.ts` is a port of `fly.py`'s payoff
