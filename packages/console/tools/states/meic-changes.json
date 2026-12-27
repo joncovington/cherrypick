@@ -305,6 +305,10 @@
           "path": []
         }
       ],
+      "unscored": {
+        "changes": 2,
+        "past": 0
+      },
       "rules": [
         {
           "date": "2026-11-13",

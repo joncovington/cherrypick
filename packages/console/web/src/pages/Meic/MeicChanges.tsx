@@ -95,11 +95,10 @@ function Scale({ axis }: { axis: number }) {
 }
 
 /** Condors of either side that no net was recorded for. */
-function Unscored({ of }: { of: readonly MeicChange[] }) {
-  const n = of.reduce((t, c) => t + c.unscored, 0);
+function Unscored({ n }: { n: number }) {
   return n === 0 ? null : (
     <WarnChip label={`${fmtCount(n)} with no net`} title="Left out of the gap">
-      <p>{condors(n)} counted here closed with no fees recorded, so no net is known. The gap is taken without them.</p>
+      <p>{condors(n)} counted here closed with no net recorded. The gap is taken without them.</p>
     </WarnChip>
   );
 }
@@ -119,7 +118,7 @@ const HEAD_HELP: CardHelpContent = {
       <HelpSection title="Since a rule changed">
         <p>
           Each pair is counted from the last rule change that touched either arm. A change that never reached an arm does not restart it: a
-          change to the stop leaves an arm that holds to the close alone. The log does not say which arms a change to the whole book
+          new rule for the stop leaves an arm that holds to the close alone. The log does not say which arms a change to the whole book
           reached, so that is judged by the settings each arm has now.
         </p>
       </HelpSection>
@@ -257,7 +256,7 @@ export function EveryChangeCard({
       warnings={
         <>
           <span className="chip">paper only</span>
-          <Unscored of={x.changes} />
+          <Unscored n={x.unscored.changes} />
         </>
       }
     >
@@ -468,7 +467,7 @@ export function OneChangeCard({ c, colours, needed }: { c: MeicChange; colours: 
     c.state === "later"
       ? [c.starts === null ? "Later" : shortDay(c.starts), "its first session", `nothing to read against ${c.against} until then`]
       : c.sessions === 0 || c.gap === null
-        ? ["0", "sessions paired", c.since === null ? "it has not closed a condor yet" : `since ${shortDay(c.since)}`]
+        ? ["0", "sessions paired", c.since === null ? "it closed no condor in what is picked" : `since ${shortDay(c.since)}`]
         : [
             <Cash key="g" v={c.gap} />,
             "a condor",
@@ -493,9 +492,9 @@ export function OneChangeCard({ c, colours, needed }: { c: MeicChange; colours: 
         <>
           <Whose arm={c.arm} colour={colour} />
           {c.asked !== null && (
-            <WarnChip label="read against control" title="The arm it names is not there">
+            <WarnChip label="read against control" title="The arm it names is not trading">
               <p>
-                Its settings ask to be read against {c.asked}, which is no other arm of the registry. It is read against control until that
+                Its settings ask to be read against {c.asked}, which is not another arm trading now. It is read against control until that
                 is put right.
               </p>
             </WarnChip>
@@ -509,7 +508,7 @@ export function OneChangeCard({ c, colours, needed }: { c: MeicChange; colours: 
           ) : (
             n > 0 && <span className="chip">{n === 1 ? "one setting" : "2 settings differ"}</span>
           )}
-          <Unscored of={[c]} />
+          <Unscored n={c.unscored} />
         </>
       }
     >
@@ -550,8 +549,8 @@ const COVERS_HELP: CardHelpContent = {
   body: (
     <HelpSection title="Counted since">
       <p>
-        The later of three days: the first session both arms had, and the last rule change that touched either one. What came before is
-        kept, and Whole era counts it.
+        The later of two days: the first session both arms had, and the last rule change that touched either one. Whole era leaves the rule
+        changes out of it.
       </p>
     </HelpSection>
   ),
@@ -580,7 +579,7 @@ export function CoversCard({ x, colours, picked, onLog }: { x: MeicChanges; colo
               </b>
               {since === null || c.first === null ? (
                 <span className="cg-none">
-                  <span className="chip">{c.state === "later" ? "not started" : "no condor yet"}</span>
+                  <span className="chip">{c.state === "later" ? "not started" : "no condor"}</span>
                 </span>
               ) : (
                 <span className="cg-time" role="img" aria-label={`${c.arm}: counted since ${shortDay(c.since!)}`}>
@@ -609,10 +608,10 @@ export function CoversCard({ x, colours, picked, onLog }: { x: MeicChanges; colo
           <i className="cg-counted" />
           counted
         </li>
-        {x.scope === "since" && (
+        {x.changes.some((c) => c.since !== null && c.first !== null && c.since > c.first) && (
           <li>
             <i className="cg-before" />
-            before a rule changed
+            not counted
           </li>
         )}
       </ul>
@@ -648,8 +647,8 @@ const RULES_HELP: CardHelpContent = {
       </HelpSection>
       <HelpSection title="The arms under it">
         <p>
-          Those it touched. A pair is counted again from that day if either arm is among them. A change to the stop touches only arms that
-          have one; any other change to the whole book is taken to touch every arm.
+          Those it touched. A pair is counted again from that day if either arm is among them. A Stop rule change touches only arms that
+          stop each side; any other change to the whole book is taken to touch every arm.
         </p>
       </HelpSection>
     </>
@@ -699,7 +698,7 @@ export function RulesCard({ x, colours, onLog }: { x: MeicChanges; colours: Colo
       ) : (
         <ul className="cg-rules">
           {(all ? x.rules : x.rules.slice(0, RULES_SHOWN)).map((r) => (
-            <Rule key={`${r.date} ${r.kind}`} r={r} colours={colours} />
+            <Rule key={`${r.date} ${r.kind} ${r.reason}`} r={r} colours={colours} />
           ))}
         </ul>
       )}
@@ -716,12 +715,12 @@ const PAST_HELP: CardHelpContent = {
     <>
       <HelpSection title="Past studies and retired arms">
         <p>
-          Each read over its own life, against the arm its settings name or control, by the same rules as a change still running. Those with
-          enough sessions to read come first.
+          Each read to its last session, against the arm its settings name or control. As for a change still running, the count starts at
+          the last rule change that touched either arm, and Whole era counts all of it. Those with enough sessions to read come first.
         </p>
       </HelpSection>
       <HelpSection title="Ended early">
-        <p>It stopped before ten sessions were paired, so its gap is not read.</p>
+        <p>It stopped with fewer than ten sessions paired in the count, so its gap is not read.</p>
       </HelpSection>
       <HelpSection title="Not the verdict it was closed on">
         <p>A study was closed on its own test, in the register. This is the paper record beside it.</p>
@@ -752,7 +751,7 @@ export function PastCard({ x }: { x: MeicChanges }) {
         <>
           {studies > 0 && <span className="chip">{studies === 1 ? "1 past study" : `${fmtCount(studies)} past studies`}</span>}
           {retired > 0 && <span className="chip">{count(retired, "retired arm")}</span>}
-          <Unscored of={past} />
+          <Unscored n={x.unscored.past} />
         </>
       }
     >

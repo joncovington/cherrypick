@@ -31,7 +31,16 @@ const PRINTED = {
 };
 const good = {
   ok: true,
-  json: { ok: true, min_sessions: 10, first: "2026-11-02", last: "2026-12-01", changes: [PRINTED], past: [], rules: [] },
+  json: {
+    ok: true,
+    min_sessions: 10,
+    first: "2026-11-02",
+    last: "2026-12-01",
+    changes: [PRINTED],
+    past: [],
+    rules: [],
+    unscored: { changes: 3, past: 1 },
+  },
   error: null,
 };
 
@@ -67,6 +76,7 @@ describe("MEIC's changes read", () => {
     const x = await readMeicChanges(CONFIG, "since", { symbol: null, era: null });
     const { togo, paired_first, paired_last, ...rest } = PRINTED;
     expect(x.changes).toEqual([{ ...rest, toGo: togo, pairedFirst: paired_first, pairedLast: paired_last }]);
+    expect(x.unscored).toEqual({ changes: 3, past: 1 });
     expect([x.error, x.needed, x.first, x.last]).toEqual([null, 10, "2026-11-02", "2026-12-01"]);
   });
 

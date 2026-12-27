@@ -70,9 +70,7 @@ Detail moved out of CLAUDE.md's Data rules. The rules there outrank it.
   the shared `components/changes/ChangesSlide.tsx`): every change under test with core's reading;
   MEIC's tab is its own (`/api/meic/changes`), and its arm pages still read this one;
   for automations the backtest's declared items go to core as `--declares`, a licensed one left out
-  while `backtestResultsOn` is false. MEIC passes `armCards={false}` to the shared performance
-  slide: its arms are compared in its own arm comparison table,
-  whose `vs control` column is that module's changes rows by arm tag.
+  while `backtestResultsOn` is false.
 - **A MEIC arm's page** (`/meic/arm/<name>`, framed as the arms tab, `pages/Meic/MeicArmPage.tsx`)
   composes MEIC's own tabs with the arm fixed (its record from the performance, changes and backtest
   reads in `pages/Meic/MeicArmRecord.tsx`, attempts, costs, regime cuts, analysis, history), so it

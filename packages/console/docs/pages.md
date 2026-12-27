@@ -2188,8 +2188,8 @@ the era and the count reach every card, and every arm trading now is listed whet
 - **MEIC picks the pairing and the start, core reads it.** An arm is read against the one its registry entry names
   (`_against`), else control, and counted from the last rule change that touched either (`cherrypick.meic.changes`).
   The gap, its 95% range and the reading are `core.compare`'s and `core.changes`'. The console renames the fields only.
-- **It can differ from other surfaces.** An arm's own page, the arms table, Compare and the scorecard read
-  `core.changes`: always against control, from the latest change to the whole book. The performance tab's range is 90%.
+- **It can differ from other surfaces.** An arm's own page, Compare and the scorecard read
+  `core.changes`: always against control, from the latest change to the whole book or to the arm itself. The performance tab's range is 90%.
 - **Settings** are the two arms' as they resolve now, in `armwords`' words. From three up the count is a warning, since
   the gap cannot say which one made it.
 - **An arm with no condor yet** is pressed here only, since the page's own arm filter holds just the ledger's arms.

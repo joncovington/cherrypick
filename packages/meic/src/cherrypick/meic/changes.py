@@ -2,13 +2,15 @@
 against, counted from the last rule change that touched either of them.
 
 Two rules here are MEIC's own, and are why this is not `core.changes`, which reads every arm against
-`control` from the latest book-wide break:
+`control` from the latest break scoped to the whole book or to the arm itself:
 
 - **Whom an arm is read against** is its registry entry's `_against`, else `control`. Like `_since` and
-  `_retired` it is a note: no loop reads it and it changes no trade.
+  `_retired` it is a note: no loop reads it and it changes no trade. An arm trading now can only be read
+  against another trading now, or its count would stop with the other's last session.
 - **A rule change restarts only the arms it touched** (`touches`). A break scoped to an arm touches that
-  arm. A book-wide one touches every arm, unless its kind is in `ONLY_ARMS_WITH`: a change to the per-side
-  stop never reached an arm that holds to the close. A kind not named there restarts every arm. The
+  arm. A book-wide one touches every arm, unless its kind is in `ONLY_ARMS_WITH`: a change to how the
+  per-side stop works never reached an arm that holds to the close. A kind not named there, `stop_changed`
+  (stops switched on or off) included, restarts every arm. The
   journal does not record which arms a book-wide break reached, so an arm's settings now stand for its
   settings then. A pair restarts when either side was touched.
 
@@ -43,7 +45,7 @@ PATH_FROM = 3
 #: Break kinds that restart no count: damage to a session, and an arm leaving, which ends its own.
 NOT_A_RESTART = _regimecuts.NON_BOUNDING_KINDS | {"arm_retired"}
 
-#: Book-wide kinds that reach only the arms with this setting on.
+#: Book-wide kinds that reach only the arms with this setting on. Left out it is on, as the loop reads it.
 ONLY_ARMS_WITH = {"stop_rule_changed": "per_side_stop_management"}
 
 _MARKERS = frozenset({"meic:follows_live", "meic:shadow_of"})
@@ -76,18 +78,26 @@ def touches(brk: Mapping, arm: str, params: Mapping | None) -> bool:
     if scope != "*":
         return scope == arm
     needs = ONLY_ARMS_WITH.get(brk["kind"])
-    return needs is None or params is None or bool(params.get(needs))
+    return needs is None or params is None or bool(params.get(needs, True))
 
 
-def against_of(arm: str, profiles: Mapping) -> tuple[str, str | None]:
-    """`(the arm this one is read against, the name it asked for where that is no arm)`."""
+def against_of(arm: str, profiles: Mapping, among: Iterable[str] | None = None) -> tuple[str, str | None]:
+    """`(the arm this one is read against, the name it asked for where that will not do)`. `among` narrows
+    whom it may name: the arms trading now, for one trading now."""
     asked = (profiles.get(arm) or {}).get(AGAINST_KEY)
     if not asked:
         return CONTROL, None
     asked = str(asked)
     if asked == arm or asked.startswith("_") or not isinstance(profiles.get(asked), Mapping):
         return CONTROL, asked
+    if among is not None and asked not in among:
+        return CONTROL, asked
     return asked, None
+
+
+def _stops(params: Mapping) -> bool:
+    """Whether an arm stops each side. Left out it does, as `paper` reads it."""
+    return bool(params.get("per_side_stop_management", True))
 
 
 def _narrowed(params: Mapping) -> dict:
@@ -109,12 +119,12 @@ def settings_between(
         return []
     pair = [(n, _narrowed(resolved[n]), profiles.get(n) or {}) for n in (against, arm)]
     doc = _armwords.arm_settings("meic", pair, armwords.TABLE, armwords.SKIP, armwords.shared)
-    stops = [bool(resolved[n].get("per_side_stop_management")) for n in (against, arm)]
+    stops = [_stops(resolved[n]) for n in (against, arm)]
     unlike = _MARKERS if all(stops) else _MARKERS | _STOP_ROWS
 
     def said(row: Mapping, params: Mapping) -> str:
         key = row["key"]
-        if key == _STOP_AT and not params.get("per_side_stop_management"):
+        if key == _STOP_AT and not _stops(params):
             return "no stop"
         if (
             key == "meic:daily_ic_trade_target"
@@ -210,6 +220,7 @@ def document(
         key=lambda b: (str(b["break_date"]), str(b["kind"]), str(b.get("scope") or "*")),
     )
     names = list(names)
+    lost: dict[str, set[int]] = {}
 
     def restarts(arm: str, until: str) -> list[str]:
         """The dates a rule changed under an arm, on or before `until`."""
@@ -222,7 +233,7 @@ def document(
         ]
 
     def one(arm: str, state: str) -> dict:
-        against, asked = against_of(arm, profiles)
+        against, asked = against_of(arm, profiles, names if state == "running" else None)
         until = session if state == "running" else last[arm]
         both = [d for d in (first.get(arm), first.get(against)) if d is not None]
         since = max(both) if arm in first else None
@@ -231,6 +242,8 @@ def document(
         cut = lambda a: [  # noqa: E731 -- one arm's rows over the count
             r for r in by_arm.get(a, []) if since is not None and since <= r["session"] <= until
         ]
+        mine, theirs = cut(arm), cut(against)
+        lost[arm] = {id(r) for r in [*mine, *theirs] if r.get("net_pnl") is None}
         starts = str((profiles.get(arm) or {}).get("_since") or "") or None
         waiting = state == "running" and arm not in first and starts is not None and starts > session
         summary = str((profiles.get(arm) or {}).get("_summary") or "").removeprefix("Retired: ")
@@ -245,7 +258,7 @@ def document(
             "last": last.get(arm),
             "since": since,
             "settings": settings_between(arm, against, resolved, profiles) if state == "running" else [],
-            **pair(cut(arm), cut(against), path=state == "running"),
+            **pair(mine, theirs, path=state == "running"),
         }
 
     under = [one(a, "running") for a in names if a != CONTROL]
@@ -264,13 +277,13 @@ def document(
     past.sort(key=lambda c: (str(c["last"]), c["arm"]), reverse=True)
 
     days = sorted({r["session"] for a in names for r in by_arm.get(a, [])})
-    rules: dict[tuple[str, str], dict] = {}
+    rules: dict[tuple[str, str, str], dict] = {}
     for b in log:
         date = str(b["break_date"])
         hit = [a for a in names if a in first and first[a] < date and touches(b, a, resolved.get(a))]
         if hit:
             rule = rules.setdefault(
-                (date, str(b["kind"])),
+                (date, str(b["kind"]), str(b["reason"])),
                 {"date": date, "kind": str(b["kind"]), "reason": str(b["reason"]), "arms": []},
             )
             rule["arms"] += [a for a in hit if a not in rule["arms"]]
@@ -283,6 +296,11 @@ def document(
         "last": days[-1] if days else None,
         "changes": under,
         "past": past,
+        # Each condor once: one of control's with no net sits in every pair read against it.
+        "unscored": {
+            k: len(set().union(*(lost[c["arm"]] for c in cards)))
+            for k, cards in (("changes", under), ("past", past))
+        },
         "rules": sorted(rules.values(), key=lambda r: (r["date"], r["kind"]), reverse=True),
     }
 

@@ -95,6 +95,7 @@ const doc = (over: Partial<MeicChanges> = {}): MeicChanges => ({
   last: "2026-12-01",
   changes: [ready, change(), none, later],
   past,
+  unscored: { changes: 0, past: 0 },
   rules: [
     { date: "2026-11-24", kind: "stop_rule_changed", reason: "a stop waits", arms: ["arm-n"], sessions: 1 },
     { date: "2026-11-03", kind: "novel_kind", reason: "something", arms: ["control", "arm-a"], sessions: 20 },
@@ -231,12 +232,20 @@ describe("the cards", () => {
     expect(text(<OneChangeCard c={change()} colours={colours} needed={10} />)).not.toContain("with no net");
   });
 
+  it("counts the condors with no net as MEIC did, not once for each pair", () => {
+    const x = doc({ changes: [change({ unscored: 1 }), change({ arm: "arm-b", unscored: 1 })], unscored: { changes: 1, past: 4 } });
+    expect(text(<EveryChangeCard x={x} colours={colours} picked={null} onPick={() => undefined} />)).toContain("1 with no net");
+    expect(text(<PastCard x={x} />)).toContain("4 with no net");
+  });
+
   it("draws what came before a rule change apart from what is counted", () => {
     const covers = (x: MeicChanges) => html(<CoversCard x={x} colours={colours} picked="arm-a" onLog={() => undefined} />);
     expect(covers(doc({ changes: [change()] }))).toContain("is-before");
     const whole = covers(doc({ scope: "all", changes: [change({ since: "2026-10-01" })] }));
     expect(whole).not.toContain("is-before");
-    expect(whole).not.toContain("before a rule changed");
+    expect(whole).not.toContain("not counted");
+    // An arm that began before the other did has uncounted days under Whole era too, and the legend says so.
+    expect(covers(doc({ scope: "all", changes: [change()] }))).toContain("not counted");
     expect(covers(doc())).toContain("not started");
   });
 

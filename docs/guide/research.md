@@ -12,7 +12,7 @@ Compare opens on the scorecard: one row per arm and automation in the suite's en
 
 - **Research:** the register's verdict for the study it carries forward.
 - **vs backtest:** its forward check, collecting until its declared sample, then confirm, drift or kill. While licensed results are hidden, a state set against a licensed backtest reads withheld.
-- **vs control:** the reading against the arm it is measured beside, as the module's `changes` tab gives it.
+- **vs control:** the reading against the arm it is measured beside, as the module's `changes` tab gives it. MEIC's tab may differ: it can read an arm against one other than control, and restarts a count only when a rule change touched either arm.
 - **Sample:** how far it has come: the forward check's count against its minimum, or the sessions the control reading still needs.
 - **Net and drawdown:** paper's, over the module's current era.
 

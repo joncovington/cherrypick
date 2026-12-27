@@ -98,6 +98,48 @@ def test_a_name_that_is_no_other_arm_falls_back_to_control_and_says_so(asked):
     assert changes.against_of("three", profiles) == ("control", asked)
 
 
+def test_an_arm_trading_now_is_read_only_against_another_trading_now():
+    profiles = {**PROFILES, "three": {"_against": "gone"}}
+    c = _by(_doc(profiles=profiles))["three"]
+    assert (c["against"], c["asked"]) == ("control", "gone")
+    # One that ended may still name another that did.
+    past = {**PROFILES, "gone": {"_against": "ended"}, "ended": {"enabled": False}}
+    assert _by(_doc(profiles=past), "past")["gone"]["against"] == "ended"
+
+
+def test_a_stop_setting_left_out_is_on_as_the_loop_reads_it():
+    bare = {k: v for k, v in STOPS.items() if k != "per_side_stop_management"}
+    resolved = {**RESOLVED, "one": bare}
+    doc = _doc([_brk(DAYS[20], "stop_rule_changed")], resolved=resolved)
+    assert _by(doc)["one"]["since"] == DAYS[20]
+    assert {"label": "Stop at, of the credit", "against": "no stop", "own": "2×"} in _by(doc)["one"][
+        "settings"
+    ]
+
+
+def test_stops_switched_on_or_off_for_the_whole_book_restarts_every_arm():
+    assert _by(_doc([_brk(DAYS[20], "stop_changed")]))["capped"]["since"] == DAYS[20]
+
+
+def test_two_changes_of_one_kind_on_one_day_keep_their_own_reasons():
+    breaks = [
+        {**_brk(DAYS[20], "config_changed", "one"), "reason": "wider"},
+        {**_brk(DAYS[20], "config_changed", "capped"), "reason": "bigger"},
+        {**_brk(DAYS[20], "config_changed", "three"), "reason": "wider"},
+    ]
+    got = {r["reason"]: r["arms"] for r in _doc(breaks)["rules"]}
+    assert got == {"wider": ["one", "three"], "bigger": ["capped"]}
+
+
+def test_a_condor_with_no_net_is_counted_once_however_many_pairs_it_sits_in():
+    broken = [{**_rows("control", DAYS[30:31], 0.0)[0], "net_pnl": None}]
+    doc = _doc(records=LEDGER + broken)
+    assert (_by(doc)["capped"]["unscored"], _by(doc)["one"]["unscored"]) == (1, 1)
+    assert doc["unscored"] == {"changes": 1, "past": 0}
+    early = [{**broken[0], "session": DAYS[6]}]
+    assert _doc(records=LEDGER + early)["unscored"] == {"changes": 1, "past": 1}
+
+
 def test_a_stop_change_restarts_only_arms_that_stop_and_whoever_is_read_against_them():
     got = _by(_doc([_brk(DAYS[20], "stop_rule_changed")]))
     assert got["capped"]["since"] == DAYS[0]

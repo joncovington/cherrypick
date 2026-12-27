@@ -35,7 +35,7 @@ Every tag is reported on its own.
 
 **There is no champion/challenger comparison.** No tag is named the live champion, and nothing emits a
 promote/retain verdict from tag readings. Deciding whether a variant earned anything is the
-operator's, read on a module's `changes` tab against its control. `compare_profiles`,
+operator's, read on a module's `changes` tab against its control (on MEIC's, against the arm its settings name). `compare_profiles`,
 `qualify_readings` and `QUALIFICATION_RULE` are the one qualification chain, which `calibrate` reads
 through.
 

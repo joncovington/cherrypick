@@ -65,6 +65,7 @@ export async function readMeicChanges(
     last: day(j["last"]),
     changes: list<Printed>(j["changes"]).map(changeOf),
     past: list<Printed>(j["past"]).map(changeOf),
+    unscored: (j["unscored"] as MeicChanges["unscored"] | undefined) ?? { changes: 0, past: 0 },
     rules: list<MeicRuleChange>(j["rules"]),
   };
 }

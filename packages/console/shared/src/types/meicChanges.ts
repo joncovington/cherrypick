@@ -14,7 +14,7 @@ export interface MeicChange {
   arm: string;
   /** The arm it is read against. */
   against: string;
-  /** The arm its settings asked for, where that is no arm: it is then read against control. */
+  /** The arm its settings asked for, where that is no arm trading now: it is then read against control. */
   asked: string | null;
   /** `later` has not reached its first session; a `study` is a past advisor arm. */
   state: "running" | "later" | "retired" | "study";
@@ -67,5 +67,7 @@ export interface MeicChanges {
   last: string | null;
   changes: MeicChange[];
   past: MeicChange[];
+  /** Condors with no net recorded, each counted once however many pairs it sits in. */
+  unscored: { changes: number; past: number };
   rules: MeicRuleChange[];
 }

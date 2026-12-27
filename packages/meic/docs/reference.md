@@ -80,7 +80,8 @@ python run.py changes [--scope all]          # each arm against the one it is re
   touches every arm, except a `stop_rule_changed`, which touches only arms with
   `per_side_stop_management` on (`ONLY_ARMS_WITH`). An arm's settings now stand for its settings then,
   since the journal does not record which arms a book-wide break reached. `core.changes`, which the
-  scorecard and the arm pages read, keeps its own rule: control, from the latest book-wide break.
+  scorecard and the arm pages read, keeps its own rule: control, from the latest break scoped to the whole book or to the arm.
+  An arm trading now that names one no longer trading is read against `control`, and the tab says so.
 - **Regime-cuts artifact:** `python -m cherrypick.meic.regime_cuts --write` (its own entry point because
   it writes a file) — every arm with resolved rows in the era, cut by every regime dimension and the
   declared gex × trend cross-tab, in the `cherrypick.core.regimecuts` shape, to
