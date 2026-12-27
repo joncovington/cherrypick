@@ -84,6 +84,28 @@ def flag_of(t: dict) -> str | None:
     return None
 
 
+def pair_row(control: dict, twin: dict | None, changed: bool) -> dict:
+    """One pair of an arm's read, control first. `twin` None is an entry the arm left out, which counts at
+    $0: `difference` is the arm's net less its control's. `changed` is whether the arm's rule did it."""
+
+    def side(t: dict) -> dict:
+        return {
+            "order_id": t["order_id"],
+            "net": round(net_of(t), 2),
+            "exit_reason": t.get("exit_reason"),
+            "closed": session_of(t.get("closed_at")),
+        }
+
+    return {
+        "symbol": control.get("symbol"),
+        "session": session_of(control.get("opened_at")),
+        "changed": changed,
+        "control": side(control),
+        "arm": None if twin is None else side(twin),
+        "difference": round((0.0 if twin is None else net_of(twin)) - net_of(control), 2),
+    }
+
+
 def event_of(t: dict) -> tuple[str, str | None]:
     return (t.get("symbol") or "", session_of(t.get("opened_at")))
 

@@ -87,6 +87,7 @@ import { readCalendarsPolicies } from "../services/calendarsBridge.js";
 import { readEarnings, readEarningsCloses, readSymbolWatch, readEarningsAnalytics } from "../readers/earnings.js";
 import { readVerdict } from "../services/verdictBridge.js";
 import { readEarningsLive } from "../readers/earningsLive.js";
+import { readEarningsChanges } from "../readers/earningsChanges.js";
 import { readEarningsClosed, readEarningsTrade } from "../readers/earningsClosed.js";
 import { readEarningsToday } from "../readers/earningsToday.js";
 import { readMarketHolidays } from "../services/marketHolidaysBridge.js";
@@ -464,6 +465,8 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
     const whole = (req.query as Record<string, unknown> | undefined)?.["count"] === "all";
     return readMeicChanges(config, whole ? "all" : "since", parseMeicScope(req.query));
   });
+  // Earnings' changes tab: paper only, and over each arm's whole count, so it takes no scope.
+  app.get("/api/earnings/changes", async () => readEarningsChanges(config));
   // Earnings' trade-analysis report: paper only (the live path sends no order yet), so the route takes no
   // `mode`; one scope of `data/earnings/trade_report-paper.json` as written, picked by `arm`.
   app.get("/api/earnings/trade-report", async (req) => {

@@ -1375,6 +1375,15 @@ same rule.
     entered before `midFrom` was priced at the bid or ask, and says so. Leg
     prices are n/r on trades from before they were saved.
   - Made-up states: `tools/states/earnings-history-busy.json`, `-narrowed.json`, `-empty.json`.
+- **Changes** (`pages/Earnings/EarningsChanges.tsx` over `GET /api/earnings/changes`; `readers/earningsChanges.ts` ->
+  `python -m cherrypick.earnings.changes`). `ownControls`, and no scope: each arm is counted from the session it
+  started. The one pressed is in the address (`?change=<arm>`).
+  - The pairs, the ranges and the verdicts are the module's. The console adds the changed pairs it does not list, the
+    originals' net on them, and the strategy's exits from the settings.
+  - A difference is over closed pairs, a trade a filter left out counting at $0. Pairs still open and trades with no
+    copy are counted and left out of it. A filter's net on each $100 at risk is over every closed trade on each side. Before the needed reports a range is gray and neither test says yes or no.
+  - Ended trials (`advised:` arms) have no paired read, so each shows its own net over the whole record.
+  - Made-up states: `tools/states/earnings-changes-judged.json`, `-early.json`.
 - **Performance** (`pages/Earnings/EarningsVerdict.tsx`, `EarningsArmCards.tsx`): the strategy verdict
   first, every strategy's net ÷ capital at risk with its event-clustered interval in one chart
   (`EarningsEdgeSection`), in the verdict's scope (paper ledger, controls only, flagged rows left out

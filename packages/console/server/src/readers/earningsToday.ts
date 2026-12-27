@@ -20,11 +20,10 @@ import {
 } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { isoStamp, sessionDate } from "../services/report.js";
-import { hasColumn, num, str, withReadOnlyDb, type DatabaseHandle } from "./db.js";
+import { hasColumn, str, withReadOnlyDb, type DatabaseHandle } from "./db.js";
 import { inRange } from "./dateRange.js";
 import { eraSince, isSettledClose, readSymbolWatch, readTrades } from "./earnings.js";
 import {
-  CREDIT,
   EARNINGS_RULES,
   NO_EXTRAS,
   etParts,
@@ -39,6 +38,8 @@ import {
   r2,
   readExtras,
   readSettings,
+  sessionCap,
+  strategySettings,
   reportTime,
   sessionsBetween,
   sum,
@@ -115,19 +116,14 @@ function heldTrade(p: EarningsOpenPosition, extras: Extras, settings: Json, toda
   const entrySlippage = extras.entrySlippage.get(p.orderId) ?? null;
   const closeNow = p.mark?.exitCash ?? null;
   const e = p.lastEvent;
-  // The module lays each strategy's block over the shared defaults (`scanner.merged_config`).
-  const own = { ...obj(settings["strategy_defaults"]), ...obj(obj(settings["strategies"])[p.strategy]) };
+  const own = strategySettings(p.strategy, settings);
   return {
     orderId: p.orderId,
     symbol: p.symbol,
     strategy: p.strategy,
     entered,
     sessionsHeld: entered === null || !cal.available ? null : sessionsBetween(entered, today, cal),
-    sessionCap: CREDIT.has(p.strategy)
-      ? (num(obj(obj(settings["management"])[p.strategy])["hold_winners_max_days"]) ??
-        num(obj(settings["management"])["hold_winners_max_days"]) ??
-        EARNINGS_RULES.holdDays)
-      : null,
+    sessionCap: sessionCap(p.strategy, settings),
     expiration: p.expiration,
     entryCash: p.entryCash,
     closeNow,

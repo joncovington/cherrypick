@@ -158,7 +158,16 @@ def read(conn, strategy: str = "iron_condor") -> dict:
     import random
 
     from .entry_hypotheses import SAMPLE_EVENTS
-    from .verdict import BOOTSTRAP_DRAWS, BOOTSTRAP_SEED, CI_LEVEL, _quantile, event_of, net_of, session_of
+    from .verdict import (
+        BOOTSTRAP_DRAWS,
+        BOOTSTRAP_SEED,
+        CI_LEVEL,
+        _quantile,
+        event_of,
+        net_of,
+        pair_row,
+        session_of,
+    )
 
     def rows(arm: str) -> list[dict]:
         got = [dict(r) for r in conn.execute("SELECT * FROM trades WHERE arm = ? ORDER BY opened_at", (arm,))]
@@ -188,7 +197,7 @@ def read(conn, strategy: str = "iron_condor") -> dict:
     # Closed pairs, split by the twin's exit; per-event difference (twin net minus control net).
     split = {"changed": {"pairs": 0, "net_difference": 0.0}, "same_exit": {"pairs": 0, "net_difference": 0.0}}
     diffs: dict = {}
-    closed_controls, closed_twins = [], []
+    closed_controls, closed_twins, pairs = [], [], []
     for t in closed(paired):
         twin = twins[f"{prefix}{t['order_id']}"]
         if twin.get("status") != "closed":
@@ -200,6 +209,7 @@ def read(conn, strategy: str = "iron_condor") -> dict:
         diffs[event_of(t)] = diffs.get(event_of(t), 0.0) + d
         closed_controls.append(t)
         closed_twins.append(twin)
+        pairs.append(pair_row(t, twin, twin.get("exit_reason") == reason))
     for side in split.values():
         side["net_difference"] = round(side["net_difference"], 2)
 
@@ -234,6 +244,8 @@ def read(conn, strategy: str = "iron_condor") -> dict:
         **split,
         "control": {"closed": len(control_closed), "ror_pct_on_pairs": control_ror},
         "arm_on_pairs": {"closed": len(closed_twins), "ror_pct": arm_ror},
+        "pairs": pairs,
+        "open_pairs": len(paired) - len(pairs),
         "difference_interval": interval,
         "bootstrap": {"seed": BOOTSTRAP_SEED, "draws": BOOTSTRAP_DRAWS, "cluster": "symbol + open session"},
         "verdict": decision,

@@ -50,6 +50,8 @@ const REASONS: Record<string, string> = {
   leg_stop_delta: "short leg's delta",
   pin_risk: "pin risk",
   expired: "expired",
+  protect_breakeven: "at breakeven",
+  hold_3: "after 3 sessions",
 };
 /** Why a trade closed. */
 export const reasonWords = (reason: string | null): string => (reason === null ? "n/r" : (REASONS[reason] ?? spoken(reason).toLowerCase()));

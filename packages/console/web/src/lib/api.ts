@@ -84,6 +84,7 @@ import type {
   MeicSummarySlice,
   FliesPayload,
   EarningsCloses,
+  EarningsChanges,
   EarningsClosed,
   EarningsToday,
   EarningsTradeDetail,
@@ -1156,6 +1157,15 @@ export function useEarningsToday(q: { range: string; day: string | null; era: st
     queryFn: () => getJson<EarningsToday>(`/api/earnings/today?${params.toString()}`),
     refetchInterval: 30_000,
     placeholderData: (prev) => prev,
+  });
+}
+
+/** Earnings' changes tab: every arm under test against its original, and the ended trials. */
+export function useEarningsChanges() {
+  return useQuery<EarningsChanges>({
+    queryKey: ["earnings-changes"],
+    queryFn: () => getJson<EarningsChanges>("/api/earnings/changes"),
+    refetchInterval: 60_000,
   });
 }
 
