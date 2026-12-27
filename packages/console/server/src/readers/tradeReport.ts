@@ -4,7 +4,8 @@ import type { TradeReport, TradeReportMode, TradeReportPayload, TradeReportScope
 import type { ConsoleConfig } from "../config.js";
 
 /**
- * A module's trade-analysis report, nightly under the supervisor. MEIC's
+ * A module's trade-analysis report, nightly under the supervisor (MEIC's tab takes only its rules and fills
+ * from here; its figures are `meicReport.ts`'s). MEIC's
  * (`python -m cherrypick.meic.trade_report --write --both`) is `data/meic/trade_report-paper.json` and
  * `trade_report-live.json`, one file a mode, never pooled; earnings' (`python -m
  * cherrypick.earnings.trade_report --write`) is `data/earnings/trade_report-paper.json` only, one scope

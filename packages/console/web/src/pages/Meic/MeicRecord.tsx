@@ -45,14 +45,15 @@ import { lineColours } from "./MeicArms";
 import type { MeicScope } from "./MeicTables";
 import { Cash, Foot, IntegrityChip, More, Pick, columnShort, condors, dayLabel, type MeicHeadProps } from "./SummarySlide";
 
-const count = (n: number, one: string) => `${fmtCount(n)} ${one}${n === 1 ? "" : "s"}`;
-const armName = (arm: string) => (isAdvisedArm(arm) ? arm.slice(arm.indexOf(":") + 1) : arm);
+export const count = (n: number, one: string) => `${fmtCount(n)} ${one}${n === 1 ? "" : "s"}`;
+export const armName = (arm: string) => (isAdvisedArm(arm) ? arm.slice(arm.indexOf(":") + 1) : arm);
 /** "Dec 9": the weekday is not the point here. */
-const shortDay = (iso: string) => dayLabel(iso).replace(/^\w+, /, "");
-const EVERY = "var(--accent-text)";
+export const shortDay = (iso: string) => dayLabel(iso).replace(/^\w+, /, "");
+export const EVERY = "var(--accent-text)";
 
 /** What one of the page's reads asks for: every filter, in its address and in the name it is kept under. */
-export function recordRead(what: "record" | "record/market", mode: string, scope: MeicScope) {
+type Read = "record" | "record/market" | "report" | "report/trend";
+export function recordRead(what: Read, mode: string, scope: MeicScope) {
   const params = new URLSearchParams({ mode });
   if (scope.symbol !== null) params.set("symbol", scope.symbol);
   if (scope.era !== null) params.set("era", scope.era);
@@ -61,7 +62,7 @@ export function recordRead(what: "record" | "record/market", mode: string, scope
   return { url: `/api/meic/${what}?${params.toString()}`, key: ["meic-record", what, rest, scope.profile] as const };
 }
 
-function useRecord<T>(what: "record" | "record/market", mode: string, scope: MeicScope, ready: boolean) {
+export function useRecord<T>(what: Read, mode: string, scope: MeicScope, ready: boolean) {
   const { url, key } = recordRead(what, mode, scope);
   return useQuery<T>({
     queryKey: key,
@@ -82,7 +83,7 @@ export function answered<T>(q: { data?: T; isPlaceholderData: boolean }): T | nu
 /* --- small parts ----------------------------------------------------------------------- */
 
 /** The arm a card reads, on every card below the list. */
-function Whose({ arm, colour }: { arm: string | null; colour: string }) {
+export function Whose({ arm, colour }: { arm: string | null; colour: string }) {
   return (
     <span className="chip rc-whose">
       <i className="fo-key" style={{ background: colour }} />
@@ -92,12 +93,12 @@ function Whose({ arm, colour }: { arm: string | null; colour: string }) {
 }
 
 const SIGN_CLASS: Partial<Record<MeicSign, string>> = { up: "is-worthless", down: "is-stopped" };
-const rangeSaid = (c: Pick<MeicCut, "perCondor" | "range" | "sign">) =>
+export const rangeSaid = (c: Pick<MeicCut, "perCondor" | "range" | "sign">) =>
   c.perCondor === null
     ? "net a condor not recorded"
     : `net a condor ${fmtUsd(c.perCondor)}, ${c.range === null ? "too few sessions for a range" : `90% range ${fmtUsd(c.range[0])} to ${fmtUsd(c.range[1])}`}`;
 
-function RangeBar({ c, axis, name }: { c: Pick<MeicCut, "perCondor" | "range" | "sign">; axis: number; name: string }) {
+export function RangeBar({ c, axis, name }: { c: Pick<MeicCut, "perCondor" | "range" | "sign">; axis: number; name: string }) {
   const at = (v: number) => ((Math.max(-axis, Math.min(axis, v)) + axis) / (2 * axis)) * 100;
   return (
     <span className="rg-line rc-line" role="img" aria-label={`${name}: ${rangeSaid(c)}`} title={rangeSaid(c)}>
@@ -116,7 +117,7 @@ function RangeBar({ c, axis, name }: { c: Pick<MeicCut, "perCondor" | "range" | 
   );
 }
 
-function AxisWords({ axis }: { axis: number }) {
+export function AxisWords({ axis }: { axis: number }) {
   return (
     <span className="rc-axis" aria-hidden="true">
       {[-1, 0, 1].map((k) => (
@@ -126,7 +127,7 @@ function AxisWords({ axis }: { axis: number }) {
   );
 }
 
-function RangeLegend() {
+export function RangeLegend() {
   return (
     <ul className="mt-legend rc-legend">
       <li>
@@ -145,7 +146,7 @@ function RangeLegend() {
   );
 }
 
-function Facts({ rows }: { rows: Array<[label: string, value: ReactNode, total?: boolean] | null> }) {
+export function Facts({ rows }: { rows: Array<[label: string, value: ReactNode, total?: boolean] | null> }) {
   return (
     <dl className="lt-sums mt-sums rc-facts">
       {rows.map((r) =>
@@ -182,7 +183,7 @@ const HEAD_HELP: CardHelpContent = {
   ),
 };
 
-function RecordHead({ p, stale, apart }: { p: MeicHeadProps; stale: boolean; apart: boolean }) {
+export function RecordHead({ p, stale, apart }: { p: MeicHeadProps; stale: boolean; apart: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <Card
@@ -1165,7 +1166,7 @@ export function RecordBody({
   );
 }
 
-const why = (e: unknown) => (e instanceof Error ? e.message : "unknown error");
+export const why = (e: unknown) => (e instanceof Error ? e.message : "unknown error");
 
 export function MeicRecordTab(p: MeicHeadProps & { scope: MeicScope; onArm: (arm: string | null) => void; ready: boolean }) {
   const q = useRecord<MeicRecord>("record", p.mode, p.scope, p.ready);

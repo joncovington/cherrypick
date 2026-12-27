@@ -3,6 +3,7 @@ import type { FastifyInstance } from "fastify";
 import { isArmSettingModule, type TradingMode } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { readMeicForest, resolveMeicSession } from "../readers/meic.js";
+import { readMeicReport, readMeicReportRules, readMeicReportStudies, readMeicReportTrend } from "../readers/meicReport.js";
 import { readMeicRecord, readMeicRecordMarket } from "../readers/meicRecord.js";
 import { readMeicExits } from "../readers/meicExits.js";
 import { readMeicOpen } from "../readers/meicOpen.js";
@@ -88,7 +89,7 @@ import { readGex } from "../readers/gex.js";
 import { buildGexProfile, gexSymbols } from "../services/gexProfile.js";
 import { buildGexPanel } from "../services/gexPanel.js";
 import { readLogTail } from "../readers/logs.js";
-import { getFeatures } from "../services/featuresBridge.js";
+import { backtestResultsOn, getFeatures } from "../services/featuresBridge.js";
 import { readAutomationReadingFor } from "../readers/automationReading.js";
 import { readAllAutomationReadings } from "../readers/automationReadings.js";
 import { readAutomationEntriesFor, readAutomationsEntries } from "../readers/automationEntries.js";
@@ -434,14 +435,12 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
     if (session === false) return reply.code(400).send(BAD_SESSION);
     return readRegimeCuts(config, "meic", session);
   });
-  // MEIC's trade-analysis report: one scope of the asked mode's file as written (paper unless
-  // `mode=live`), picked by the header's `arm` and `symbol`, and the list of scopes it holds.
-  app.get("/api/meic/trade-report", async (req) => {
-    const q = (req.query as Record<string, unknown> | undefined) ?? {};
-    const mode = q["mode"] === "live" ? "live" : "paper";
-    const word = (v: unknown) => (typeof v === "string" && /^[A-Za-z0-9:._-]{1,80}$/.test(v) ? v : null);
-    return readTradeReport(config, mode, word(q["arm"]), word(q["symbol"]));
-  });
+  // MEIC's report tab: the condors picked, worst to best, and the same ones split into groups. The trend
+  // (core's), the register's studies and the module's own words load apart, since each has its own source.
+  app.get("/api/meic/report", async (req) => readMeicReport(config, parseMode(req.query), parseMeicScope(req.query)));
+  app.get("/api/meic/report/trend", async (req) => readMeicReportTrend(config, parseMode(req.query), parseMeicScope(req.query)));
+  app.get("/api/meic/report/studies", async () => readMeicReportStudies(backtestResultsOn(await getFeatures())));
+  app.get("/api/meic/report/rules", async (req) => readMeicReportRules(config, parseMode(req.query)));
   // Earnings' trade-analysis report: paper only (the live path sends no order yet), so the route takes no
   // `mode`; one scope of `data/earnings/trade_report-paper.json` as written, picked by `arm`.
   app.get("/api/earnings/trade-report", async (req) => {

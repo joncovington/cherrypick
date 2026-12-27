@@ -131,7 +131,7 @@ export interface TradeReportScopeEntry {
   trades: number;
 }
 
-/** `GET /api/meic/trade-report?mode=&arm=&symbol=`: the scope the header picks, as written, and the
+/** `GET /api/earnings/trade-report?arm=`, and what `readTradeReport` hands on: the scope picked, as written, and the
  *  list of every scope in the mode's file. `report` null, with `reason`, when there is none to show. */
 export interface TradeReportPayload {
   mode: TradeReportMode;

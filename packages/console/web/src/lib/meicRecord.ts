@@ -114,7 +114,7 @@ export function tickWord(v: number): string {
 }
 
 /** The arms the tab counts: its own and still trading, or, in an era whose arms have all retired, those. */
-export function countedArms(arms: readonly MeicRecordArm[]): { counted: MeicRecordArm[]; retired: MeicRecordArm[] } {
+export function countedArms<A extends Pick<MeicRecordArm, "group" | "retired">>(arms: readonly A[]): { counted: A[]; retired: A[] } {
   const own = arms.filter((a) => a.group === null);
   const trading = own.filter((a) => !a.retired);
   return trading.length === 0 ? { counted: own, retired: [] } : { counted: trading, retired: own.filter((a) => a.retired) };

@@ -119,7 +119,7 @@ export const MEIC_SLIDES = [
   // `calibration` folded into `performance` 2026-10-30; the old id lands there (legacy below).
   // No analysis tab: each arm's page holds its analysis, and the old `analysis` id reaches performance.
   { id: "performance", label: "performance" },
-  // The trade-analysis report (`cherrypick.core.tradereport`), paper or live after the header's toggle.
+  // Where the money went, what the worst condors shared, and whether a group is worth testing.
   { id: "report", label: "report" },
   { id: "costs", label: "costs" },
   { id: "changes", label: "changes" },
