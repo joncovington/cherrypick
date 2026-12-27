@@ -7,10 +7,10 @@ import sqlite3
 from datetime import datetime
 
 import pytest
-from cherrypick.core import quotehistory
+from cherrypick.core import bs, chaindelta, quotehistory
 from cherrypick.core.clock import ET
 
-from cherrypick.backtest import fetch, settings, store
+from cherrypick.backtest import fetch, greeks, settings, store
 from cherrypick.backtest.vendor import VendorRefusal
 
 DAY = "2026-10-16"  # a Friday, full session
@@ -405,3 +405,35 @@ def test_the_vendors_index_close_stands_over_the_public_file():
         6020.0,
         "thetadata:index_eod",
     )
+
+
+def _floored_rows(day, minutes_left, vol=0.2, spot=6000.0):
+    """One instant's chain priced at `vol` with the time really left, carrying the IV a solver that
+    never counts less than an hour reports for the same prices."""
+    ts = _ts(day, 16, 0) - minutes_left * 60
+    years = minutes_left * 60 / chaindelta.YEAR_SECONDS
+    shown = vol * min(1.0, minutes_left / 60) ** 0.5
+    out = []
+    for strike in (5990.0, 5995.0, 6000.0, 6005.0, 6010.0):
+        for right in ("CALL", "PUT"):
+            mid = bs.price(spot, strike, years, vol, right[0], 0.0)
+            out.append({"strike": strike, "right": right, "ts": ts, "bid": mid - 0.01, "ask": mid + 0.01,
+                        "delta": 0.5, "iv": shown, "underlying": spot})  # fmt: skip
+    return out
+
+
+@pytest.mark.parametrize("minutes_left", (90, 60, 45, 15, 5))
+def test_last_hour_gamma_uses_the_vol_the_price_implies_with_the_time_really_left(minutes_left):
+    day = "2026-10-14"
+    built = fetch.build_session(_floored_rows(day, minutes_left), {}, day=day, each_side=5)
+    [(_, profile)] = built["profiles"]
+    want = greeks.bs_gamma(6000.0, 6000.0, 0.2, minutes_left * 60 / chaindelta.YEAR_SECONDS)
+    for side in ("call", "put"):
+        assert profile[6000.0][f"{side}_gamma"] == pytest.approx(want, rel=0.02)
+        assert profile[6000.0][f"{side}_iv"] == pytest.approx(20.0, abs=0.4)
+
+
+def test_before_the_last_hour_the_vendors_own_iv_stands():
+    rows = [{**r, "iv": 0.31} for r in _floored_rows("2026-10-14", 65)]
+    [(_, profile)] = fetch.build_session(rows, {}, day="2026-10-14", each_side=5)["profiles"]
+    assert profile[6000.0]["call_iv"] == 31.0

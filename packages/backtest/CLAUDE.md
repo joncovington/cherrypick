@@ -290,7 +290,9 @@ from a recording in kind:
 - **`age_s` is NULL.** An interval row is the quote standing at that instant; its age is not
   reported, and the replay treats NULL as fresh.
 - **Gamma is computed** (`greeks.bs_gamma`) from the row's IV, because gamma is a Professional
-  field. The recorder's gamma came from the live feed.
+  field. The recorder's gamma came from the live feed. In the last hour the IV is solved here from
+  the row's mid (`fetch.profile_ivs`): the vendor never counts less than an hour to expiry, so its
+  own IV is too low there. Sessions stored before that rule keep the vendor's (#2271).
 - **On a tier without greeks, delta, IV and spot are computed too.** `vendor.subscription` picks the
   path (`settings.TIERS`). Options Value serves quotes only, so the client asks the quote endpoint
   with the same arguments and fills each instant's chain from its own mids (`core.chaindelta`:
