@@ -41,6 +41,7 @@ import {
 } from "../../lib/meicAttempts";
 import { Lead } from "../Live/PortfolioCards";
 import { meicArmHref } from "./MeicArmPage";
+import { MeicAgreement } from "./MeicDivergenceCard";
 import { HeadCard, lineColours } from "./MeicArms";
 import { fmtPrice } from "./PayoffPlot";
 import { Foot, More, Pick, condors, dayLabel, plain, type MeicHeadProps } from "./SummarySlide";
@@ -763,6 +764,7 @@ export function MeicAttemptsTab(
           onGo={mode === "live" ? () => undefined : p.onArm}
         />
       )}
+      {date !== null && d !== undefined && d.arms.length > 1 && oneDetail(d.arms) === null && <MeicAgreement mode={mode} date={date} />}
     </div>
   );
 }
