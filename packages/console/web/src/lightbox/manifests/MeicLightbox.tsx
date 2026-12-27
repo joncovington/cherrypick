@@ -2,7 +2,6 @@ import { ChangesSlide } from "../../components/changes/ChangesSlide";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { MeicArmPage, meicArmHref } from "../../pages/Meic/MeicArmPage";
-import { ModuleCosts } from "../../components/costs/ModuleCosts";
 import { useQuery } from "@tanstack/react-query";
 import { meicSetApartGroup, type TradingMode } from "@console/shared";
 import { useMeic, getJson } from "../../lib/api";
@@ -29,6 +28,7 @@ import { MeicSummary, useMeicHref, type MeicHeadProps } from "../../pages/Meic/S
 import { MeicClosedTrades } from "../../pages/Meic/MeicClosedTrades";
 import { MeicPositionsTab } from "../../pages/Meic/MeicPositions";
 import type { MeicScope } from "../../pages/Meic/MeicTables";
+import { MeicCostsTab } from "../../pages/Meic/MeicCosts";
 import { MeicReportTab } from "../../pages/Meic/MeicReport";
 import { ModuleFrame } from "../ModuleFrame";
 import { MEIC_SLIDES, type MeicSlideId } from "../navGroups";
@@ -143,7 +143,7 @@ export function MeicLightbox({ slide }: { slide: string }) {
   // read an arm at a time, there as everywhere.
   const board = slide === "arms" && armPage === null && mode === "paper";
   // These tabs list every paper arm themselves, which is where their arm is picked.
-  const listed = ["forest", "attempts", "positions", "exits", "performance", "report"].includes(slide) && mode === "paper";
+  const listed = ["forest", "attempts", "positions", "exits", "performance", "report", "costs"].includes(slide) && mode === "paper";
 
   const scope = useQuery<MeicScopeData>({
     queryKey: ["meic-scope", mode, era],
@@ -356,7 +356,12 @@ export function MeicLightbox({ slide }: { slide: string }) {
       ownControls: true,
       render: () => <MeicReportTab key={mode} {...head} scope={scopeArgs} onArm={setProfile} ready={eraKnown} />,
     },
-    { id: "costs", label: MEIC_LABEL.costs, render: () => <ModuleCosts module="meic" mode={mode} era={era} arm={profile} /> },
+    {
+      id: "costs",
+      label: MEIC_LABEL.costs,
+      ownControls: true,
+      render: () => <MeicCostsTab key={mode} {...head} scope={scopeArgs} onArm={setProfile} ready={eraKnown} />,
+    },
     { id: "changes", label: MEIC_LABEL.changes, render: () => <ChangesSlide module="meic" /> },
     {
       id: "positions",

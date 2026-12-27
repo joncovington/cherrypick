@@ -41,6 +41,7 @@ export * from "./types/meicOpen.js";
 export * from "./types/meicExits.js";
 export * from "./types/meicRecord.js";
 export * from "./types/meicReport.js";
+export * from "./types/meicCosts.js";
 export * from "./types/meicLiveGap.js";
 export * from "./types/liveToday.js";
 export * from "./types/liveArming.js";

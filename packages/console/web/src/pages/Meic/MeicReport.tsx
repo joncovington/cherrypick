@@ -65,7 +65,7 @@ interface RailLine {
 }
 
 /** A list to pick from, beside what it picks. */
-function Rail({
+export function Rail({
   heads,
   lines,
   on,
@@ -102,13 +102,13 @@ function Rail({
   );
 }
 
-function ArmRail({
+export function ArmRail({
   x,
   colours,
   picked,
   onPick,
 }: {
-  x: MeicReport;
+  x: Pick<MeicReport, "arms" | "pooled" | "needed">;
   colours: Map<string, string>;
   picked: string | null;
   onPick: (arm: string | null) => void;
@@ -131,7 +131,7 @@ function ArmRail({
       ? [
           {
             key: "",
-            name: `all ${fmtCount(counted.length)} arms`,
+            name: counted.length > 1 ? `all ${fmtCount(counted.length)} arms` : count(counted.length, "arm"),
             value: fmtCount(x.pooled),
             note: retired.length > 0 ? `and ${fmtCount(retired.length)} retired` : undefined,
           },
@@ -377,7 +377,7 @@ export function SortedCard({
   );
 }
 
-export function Rules({ r }: { r: MeicReportRules }) {
+export function Rules({ r, only }: { r: MeicReportRules; only?: "fills" }) {
   if (r.reason !== null) return <p className="ts-empty">{r.reason}</p>;
   const part = (name: string, lines: string[]) => (
     <section className="mr-rules">
@@ -391,7 +391,7 @@ export function Rules({ r }: { r: MeicReportRules }) {
   );
   return (
     <>
-      {part("The rules", r.rules)}
+      {only === undefined && part("The rules", r.rules)}
       {part("How fills and fees are counted", [...r.fills, ...(r.caveat === null ? [] : [r.caveat])])}
     </>
   );

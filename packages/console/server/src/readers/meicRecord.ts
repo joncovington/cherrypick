@@ -30,7 +30,7 @@ import { readModuleMetricsAsync } from "../services/metricsBridge.js";
 import { retiredSince, standingsFor } from "./armStatus.js";
 import { hasColumn, icArmOrNull, memoReadOnlyDb, num, str, suiteEra } from "./db.js";
 import { readMeasurementBreaks } from "./integrity.js";
-import { REGIME_DIMENSIONS, RESOLVED, endingSql, meicCol, scopeSql, type MeicScopeFilter } from "./meic.js";
+import { REGIME_DIMENSIONS, RESOLVED, closedEntryCash, endingSql, meicCol, scopeSql, type MeicScopeFilter } from "./meic.js";
 import "./meicFeeFill.js";
 
 const round2 = (v: number) => Math.round(v * 100) / 100;
@@ -58,6 +58,12 @@ export interface CondorRow {
   fees: number | null;
   net: number | null;
   credit: number | null;
+  /** The credit as the closed trades' entry column shows it, unrounded. */
+  entry: number | null;
+  /** Null where the split was never recorded: it is inside `fees`. */
+  settlement: number | null;
+  /** Already inside `gross`. Null where none was modeled or measured. */
+  slippage: number | null;
   lots: number;
   hour: number | null;
   /** The market readings it was entered without. */
@@ -199,6 +205,24 @@ function ownOf(db: DatabaseHandle, rows: readonly CondorRow[], arm: string | nul
 export const ledgerOf = (config: ConsoleConfig, mode: TradingMode) =>
   path.join(config.paths.meicDir, mode === "live" ? "meic_trades.db" : "paper_trades.db");
 
+/** What `closedEntryCash` reads beside the row's own, and the costs. */
+const ENTRY_COLUMNS = [
+  "put_credit",
+  "call_credit",
+  "put_stop_cost",
+  "call_stop_cost",
+  "status",
+  "settlement_fees",
+  "slippage_dollars",
+  "entry_mid_at_submit",
+];
+
+/** The column defaults to 0, so a 0 is a figure only beside the mid it was measured from. */
+function slippageOf(r: Record<string, unknown>): number | null {
+  const v = num(r["slippage_dollars"]);
+  return v === 0 && num(r["entry_mid_at_submit"]) === null ? null : v;
+}
+
 /** Every settled condor of the ledger, symbol and era, whatever its arm. */
 function rowsIn(db: DatabaseHandle, scope: MeicScopeFilter): CondorRow[] {
   const sc = scopeSql(db, { ...scope, profile: null });
@@ -206,10 +230,10 @@ function rowsIn(db: DatabaseHandle, scope: MeicScopeFilter): CondorRow[] {
   return db
     .prepare<string[], Record<string, unknown>>(
       `SELECT ic_order_id, ${icArmOrNull(db) ?? "NULL"} AS arm, symbol, trade_date, entry_time, pnl, fees, net_credit, quantity,
-              ${["gex_positive_at_entry", "iv_pct_at_entry", "put_delta_at_entry", "call_delta_at_entry", "wing_width"]
+              ${[...ENTRY_COLUMNS, "gex_positive_at_entry", "iv_pct_at_entry", "put_delta_at_entry", "call_delta_at_entry", "wing_width"]
                 .map((c) => `${meicCol(db, c)} AS ${c}`)
                 .join(", ")}, ${endingSql(db)} AS ending,
-              ${meicCol(db, "dollar_multiplier")} AS per_point${readings.map(([, col]) => `, ${col}`).join("")}
+              ${meicCol(db, "dollar_multiplier")} AS dollar_multiplier${readings.map(([, col]) => `, ${col}`).join("")}
          FROM ic_trades WHERE ${RESOLVED} AND pnl IS NOT NULL${sc.and}`,
     )
     .all(...sc.params)
@@ -230,7 +254,10 @@ function rowsIn(db: DatabaseHandle, scope: MeicScopeFilter): CondorRow[] {
         gross,
         fees,
         net: fees === null ? null : gross - fees,
-        credit: credit === null ? null : credit * (num(r["per_point"]) ?? 100) * lots,
+        credit: credit === null ? null : credit * (num(r["dollar_multiplier"]) ?? 100) * lots,
+        entry: closedEntryCash(r),
+        settlement: num(r["settlement_fees"]),
+        slippage: slippageOf(r),
         lots,
         hour: hour === null ? null : Number(hour[1]),
         unread: readings.filter(([, col]) => (str(r[col]) ?? "") === "").map(([name]) => name),
