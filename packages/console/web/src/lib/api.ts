@@ -3,6 +3,7 @@ import { useMemo } from "react";
 import { sessionHolidaysFor } from "./marketProfile";
 import { pageReads } from "./pageReads";
 import type {
+  AttemptDaysPayload,
   AlertDaemonHealth,
   AutomationsReadiness,
   EarningsHistoryPayload,
@@ -418,6 +419,16 @@ export function useMarketHolidays(enabled = true) {
     queryFn: () => getJson<MarketHolidaysPayload>("/api/charts/market-holidays"),
     staleTime: 6 * 3_600_000,
     refetchInterval: (query) => (query.state.data?.available === true ? 6 * 3_600_000 : 60_000),
+  });
+}
+
+/** Every MEIC arm's entry checks for each day between two, for the ten-session strips. */
+export function useMeicAttemptDays(mode: TradingMode, from: string | null, to: string | null) {
+  return useQuery<AttemptDaysPayload>({
+    queryKey: ["meic", "attempt-days", mode, from, to],
+    enabled: from !== null && to !== null,
+    queryFn: () => getJson<AttemptDaysPayload>(`/api/meic/attempts/days?mode=${mode}&from=${from ?? ""}&to=${to ?? ""}`),
+    refetchInterval: 60_000,
   });
 }
 

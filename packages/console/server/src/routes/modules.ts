@@ -10,7 +10,7 @@ import { readMeicCostRecord } from "../readers/meicCosts.js";
 import { readMeicRecord, readMeicRecordMarket } from "../readers/meicRecord.js";
 import { readMeicExits } from "../readers/meicExits.js";
 import { readMeicOpen } from "../readers/meicOpen.js";
-import { readEntryAttempts } from "../readers/attempts.js";
+import { ATTEMPT_DAYS_MAX, readAttemptDays, readEntryAttempts } from "../readers/attempts.js";
 import { readDecisions } from "../readers/decisions.js";
 import { isBookModule, readBookGuide, readFliesArmGuide } from "../readers/experimentGuide.js";
 import { readOccupancy } from "../readers/occupancy.js";
@@ -265,6 +265,15 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
       arm: f.arm,
       symbol: f.symbol,
     });
+  });
+  // Every arm and symbol whatever the header picks, like the ten-session strip it explains.
+  app.get("/api/meic/attempts/days", async (req, reply) => {
+    const { from, to } = req.query as Record<string, unknown>;
+    const at = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? Date.parse(v) : NaN);
+    const span = (at(to) - at(from)) / 86_400_000;
+    if (!(span >= 0 && span < ATTEMPT_DAYS_MAX))
+      return reply.code(400).send({ error: `from and to must be dates, in order, at most ${String(ATTEMPT_DAYS_MAX)} days` });
+    return readAttemptDays(config, "meic", parseMode(req.query), from as string, to as string);
   });
   app.get("/api/meic/occupancy", async (req) => {
     const f = parseFliesFilter(req.query);

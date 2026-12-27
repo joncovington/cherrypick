@@ -10,6 +10,7 @@ import {
   armRecord,
   armRefusals,
   boardSum,
+  dayReasons,
   labelAtTop,
   mainReason,
   marketDaysTo,
@@ -20,7 +21,7 @@ import {
   type ArmSession,
   meicArmHref,
 } from "../src/lib/meicArms";
-import { ArmsTable, BookCard, ChecksCard, boardOrder, lineColours, noEntryWords, perfStatus } from "../src/pages/Meic/MeicArms";
+import { ArmsTable, BookCard, ChecksCard, Strip, boardOrder, lineColours, noEntryWords, perfStatus } from "../src/pages/Meic/MeicArms";
 import type { ForestArm, MeicForest } from "../src/pages/Meic/MeicForestCard";
 import { More } from "../src/pages/Meic/SummarySlide";
 
@@ -319,6 +320,41 @@ describe("the arms' table", () => {
     expect(out).toContain('class="is-up" style="height:25%"');
     expect(out).toContain('class="is-up" style="height:4%"');
     expect(out).toContain("Nov 9 -$1,000.00, Nov 10 +$500.00, Nov 11 +$3.00");
+  });
+
+  it("says on each empty day why the arm entered nothing, and a day's net where it closed", () => {
+    const day = (date: string, attempts: number, fills: number, refusals: Record<string, number>, refusalDetails = refusals) => ({
+      date,
+      arm: "a",
+      attempts,
+      fills,
+      refusals,
+      refusalDetails,
+    });
+    const why = dayReasons({
+      days: [
+        day("2026-11-09", 37, 0, { window_blocked: 30, gate_blocked: 7 }, { outside_entry_window: 30, credit_below_floor: 7 }),
+        day("2026-11-10", 5, 1, { gate_blocked: 4 }, { credit_below_floor: 4 }),
+        day("2026-11-12", 3, 0, { no_fill: 3 }),
+        day("2026-11-16", 9, 0, { window_blocked: 9 }, { half_day_no_entries: 9 }),
+      ],
+      voided: ["2026-11-13"],
+    });
+    expect(why("a", "2026-11-09")).toBe("no entry: credit below the floor");
+    expect(why("a", "2026-11-10")).toBe("entered, nothing closed");
+    expect(why("a", "2026-11-12")).toBe("no entry: did not fill");
+    expect(why("a", "2026-11-13")).toBe("session left out of the record");
+    expect(why("a", "2026-11-16")).toBe("no entry: half day");
+    // No check on record: nothing is claimed.
+    expect(why("b", "2026-11-09")).toBeNull();
+    expect(dayReasons(undefined)("a", "2026-11-09")).toBeNull();
+    const strip = armLines([], [], ok(group("a", [["2026-11-10", 40]])), DAYS, null, ["a"])[0]!.strip;
+    const at = (over: number | null) => html(<Strip arm="a" days={strip} why={why} initiallyOver={over} />);
+    expect(at(null)).toContain("Nov 9 no entry: credit below the floor, Nov 10 +$40.00, Nov 11 nothing closed");
+    expect(at(null)).not.toContain("abd-tip");
+    expect(text(at(0))).toBe("Mon, Nov 9 no entry: credit below the floor");
+    expect(text(at(1))).toBe("Tue, Nov 10 +$40.00");
+    expect(text(at(2))).toBe("Wed, Nov 11 nothing closed");
   });
 
   it("tells a day that closed at $0 from one that closed nothing", () => {

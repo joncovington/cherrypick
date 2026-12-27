@@ -1,8 +1,8 @@
 import path from "node:path";
-import type { TradingMode } from "@console/shared";
+import type { AttemptDay, AttemptDaysPayload, TradingMode } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { memoOnStore, memoReadOnlyDb, num, str, hasColumn, armColumnOf, type DatabaseHandle } from "./db.js";
-import { isVoidedSession } from "./voidedSession.js";
+import { isVoidedSession, voidedDates } from "./voidedSession.js";
 
 /**
  * The entry-attempts ledger — one row per evaluated entry opportunity per arm.
@@ -440,6 +440,56 @@ export function readEntryAttempts(
       timeline: downsampleTimeline(timeline),
       blockedByStrike,
     };
+  });
+}
+
+/** The most days one read of `readAttemptDays` covers. */
+export const ATTEMPT_DAYS_MAX = 31;
+
+/**
+ * Every arm's checks for each day from `from` to `to`, over every symbol: why an arm took nothing on a day
+ * other than the one in view. Counted in SQL off the `(trade_date, arm)` index, with a row's reason read as
+ * `readEntryAttempts` reads it, so a day here and that day opened on its own agree.
+ */
+export function readAttemptDays(
+  config: ConsoleConfig,
+  module: AttemptsModule,
+  mode: TradingMode,
+  from: string,
+  to: string,
+): AttemptDaysPayload {
+  const spec = SPECS[module];
+  const dbPath = path.join(spec.dir(config), spec.file(mode));
+  const empty: AttemptDaysPayload = { days: [], voided: [] };
+  return memoReadOnlyDb<AttemptDaysPayload>(dbPath, `attempt-days:${dbPath}:${from}:${to}`, empty, (db) => {
+    if (!hasColumn(db, spec.table, "outcome")) return empty;
+    const voided = voidedDates(db, module).filter((d) => d >= from && d <= to);
+    const rows = db
+      .prepare<[string, string], { date: string; arm: string | null; outcome: string | null; detail: string | null; n: number }>(
+        `SELECT trade_date AS date, ${armColumnOf(db, spec.table)} AS arm, outcome, block_detail AS detail, COUNT(*) AS n
+           FROM ${spec.table}
+          WHERE trade_date BETWEEN ? AND ?
+          GROUP BY 1, 2, 3, 4`,
+      )
+      .all(from, to);
+    const days = new Map<string, AttemptDay>();
+    for (const r of rows) {
+      if (voided.includes(r.date)) continue;
+      const arm = r.arm ?? "?";
+      const outcome = r.outcome ?? "gate_blocked";
+      const key = `${r.date}|${arm}`;
+      const day = days.get(key) ?? { date: r.date, arm, attempts: 0, fills: 0, refusals: {}, refusalDetails: {} };
+      days.set(key, day);
+      day.attempts += r.n;
+      if (outcome === "filled") {
+        day.fills += r.n;
+        continue;
+      }
+      const detail = r.detail ?? outcome;
+      day.refusals[outcome] = (day.refusals[outcome] ?? 0) + r.n;
+      day.refusalDetails[detail] = (day.refusalDetails[detail] ?? 0) + r.n;
+    }
+    return { days: [...days.values()], voided };
   });
 }
 
