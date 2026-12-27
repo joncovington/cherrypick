@@ -576,6 +576,25 @@ def cmd_derive_regimes(args) -> int:
     return 0
 
 
+def cmd_rebuild_gamma(args) -> int:
+    """List the stored sessions whose gamma counts to the wrong close (`gammarebuild`) and what a rebuild
+    would change. A dry run: it opens every store read-only and writes only its own report."""
+    from cherrypick.core.jsonio import write_json_atomic
+
+    from . import gammarebuild
+
+    out = gammarebuild.report(
+        paths.vendor_dir(settings.load(args.config)),
+        workers=args.workers,
+        log=lambda m: print(m, file=sys.stderr),
+    )
+    target = paths.results_dir() / "gamma-rebuild" / "dry-run.json"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    write_json_atomic(target, out)
+    _emit({"stores": out["stores"], "report": str(target)})
+    return 0
+
+
 def cmd_run(args) -> int:
     from . import runner
 
@@ -1021,6 +1040,12 @@ def main(argv: list[str] | None = None) -> int:
     dr = sub.add_parser("derive-regimes", help="backfill regime rows from stored profiles (no vendor call)")
     dr.add_argument("--dataset", default="SPX")
     dr.set_defaults(fn=cmd_derive_regimes)
+    rg = sub.add_parser(
+        "rebuild-gamma",
+        help="list stored sessions whose gamma counts to the wrong close (a dry run; no store is written)",
+    )
+    rg.add_argument("--workers", type=int, default=6, help="sessions read at once, one process each")
+    rg.set_defaults(fn=cmd_rebuild_gamma)
     rn = sub.add_parser("run", help="replay a module's arms over the store's sessions (results stay local)")
     rn.add_argument("module", choices=("flies", "meic"))
     rn.add_argument("--arms", default="control", help="comma-separated; control always runs beside them")
