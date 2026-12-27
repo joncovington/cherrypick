@@ -1,6 +1,12 @@
 import type { FastifyInstance } from "fastify";
 import type { ConsoleConfig } from "../config.js";
-import { MODULE_SCHEMA, readModulePerformance, type PerformanceModuleId } from "../readers/performance.js";
+import {
+  MODULE_SCHEMA,
+  readArmStandings,
+  readModuleExcursions,
+  readModulePerformance,
+  type PerformanceModuleId,
+} from "../readers/performance.js";
 import { readArmsRisk, readModuleAnalysis } from "../readers/analysis.js";
 import { readPnlCalendar, readPnlExcursion, readPnlTrace, readPnlTrades } from "../readers/pnlCalendar.js";
 import { readArmAttribution, readTradeAttribution } from "../readers/attribution.js";
@@ -22,6 +28,31 @@ export function registerPerformanceRoutes(app: FastifyInstance, config: ConsoleC
     const era = req.query.era === "ALL" ? "ALL" : "current";
     const mode = req.query.mode === "live" ? "live" : "paper";
     return readModulePerformance(config, module, era, mode);
+  });
+
+  // The swings cards' read, one row per closed position: apart, so a page that draws none never carries it.
+  app.get<{ Params: { module: string }; Querystring: { era?: string; mode?: string; arm?: string } }>(
+    "/api/performance/:module/excursions",
+    async (req, reply) => {
+      const { module } = req.params;
+      if (!isPerformanceModule(module)) {
+        reply.code(404);
+        return { ok: false, error: `unknown module ${JSON.stringify(module)}` };
+      }
+      const era = req.query.era === "ALL" ? "ALL" : "current";
+      const mode = req.query.mode === "live" ? "live" : "paper";
+      return readModuleExcursions(config, module, era, mode, req.query.arm || null);
+    },
+  );
+
+  // Each arm's standing alone, for the pages that only label arms.
+  app.get<{ Params: { module: string }; Querystring: { mode?: string } }>("/api/performance/:module/standings", async (req, reply) => {
+    const { module } = req.params;
+    if (!isPerformanceModule(module)) {
+      reply.code(404);
+      return { ok: false, error: `unknown module ${JSON.stringify(module)}` };
+    }
+    return readArmStandings(config, module, req.query.mode === "live" ? "live" : "paper");
   });
 
   // Every arm's net per session, for the Compare page's calendar tab (core.metrics' session nets).

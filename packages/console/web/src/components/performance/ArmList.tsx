@@ -2,13 +2,13 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import type { ArmStanding, PerformanceModuleId, TradingMode } from "@console/shared";
 import { fmtMoney } from "../../lib/format";
-import { useModulePerformance } from "../../lib/api";
+import { useArmStandingsRead } from "../../lib/api";
 
 /** Each arm's standing in `module`, by tag. A standing does not depend on the window (it is the
  *  module's registry and config), so this reads every era: an arm with no trade in the current one,
  *  shown under an older era, still has its standing. */
 export function useArmStandings(module: PerformanceModuleId, mode: TradingMode = "paper"): Map<string, ArmStanding | undefined> {
-  return new Map((useModulePerformance(module, "ALL", mode).data?.groups ?? []).map((g) => [g.tag, g.standing]));
+  return new Map(Object.entries(useArmStandingsRead(module, mode).data?.standings ?? {}));
 }
 
 /** One arm's row: where it stands and what says how it went. Every figure is the server's. */

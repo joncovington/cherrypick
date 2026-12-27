@@ -7,6 +7,7 @@ import type {
   ChangeRow,
   MeasurementBreak,
   ModuleChanges,
+  ModuleExcursionsResult,
   ModulePerformanceGroup,
   ModulePerformanceResult,
 } from "@console/shared";
@@ -271,29 +272,38 @@ const perf = (g: ModulePerformanceGroup, over: Partial<ModulePerformanceResult> 
     groups: [g, group({ tag: "control", tradeNets: Array.from({ length: 400 }, () => 1) })],
     exitReasons: [],
     breaks: [brk("2026-09-29", "arm_added", "bp-25k")],
-    excursions: {
-      ok: true,
-      error: null,
-      data: {
-        positions: [],
-        maeDistribution: { median: null, p90: null, n: 0 },
-        mfeDistribution: { median: null, p90: null, n: 0 },
-        notPriced: {},
-        notPricedByTag: { "bp-25k": { "not priced yet": 3 } },
-      },
-    },
-    maeNet: { ok: true, error: null, pairs: [], unmatched: 0, quartiles: null, byTag: {} },
     regime: undefined,
     error: null,
     ...over,
   }) as unknown as ModulePerformanceResult;
+
+const NONE_PRICED = {
+  excursions: {
+    ok: true,
+    error: null,
+    data: {
+      positions: [],
+      maeDistribution: { median: null, p90: null, n: 0 },
+      mfeDistribution: { median: null, p90: null, n: 0 },
+      notPriced: {},
+      notPricedByTag: { "bp-25k": { "not priced yet": 3 } },
+    },
+  },
+  maeNet: { ok: true, error: null, pairs: [], unmatched: 0, quartiles: null, byTag: {} },
+} as unknown as ModuleExcursionsResult;
 
 const changes = (rows: ChangeRow[]): ModuleChanges => ({ rows, error: null, withheld: 0, min_sessions: 10 }) as unknown as ModuleChanges;
 const noRun = { arm: "bp-25k", chosen: null, error: null, withheld: false, matches: [], reading: null } as unknown as ArmBacktestReading;
 
 const record = (
   name: string,
-  seed: { perf?: ModulePerformanceResult; changes?: ModuleChanges; reading?: ArmBacktestReading; readingFailed?: boolean },
+  seed: {
+    perf?: ModulePerformanceResult;
+    swings?: ModuleExcursionsResult | null;
+    changes?: ModuleChanges;
+    reading?: ArmBacktestReading;
+    readingFailed?: boolean;
+  },
 ) => {
   // A failed read stays failed on mount (no retry), as a client that already gave up on it reads.
   const qc = new QueryClient({ defaultOptions: { queries: { retryOnMount: false } } });
@@ -319,6 +329,7 @@ const record = (
     );
   }
   if (seed.perf) qc.setQueryData(["performance", "meic", "current", "paper"], seed.perf);
+  if (seed.swings !== null) qc.setQueryData(["excursions", "meic", "paper", name], seed.swings ?? NONE_PRICED);
   if (seed.changes) qc.setQueryData(["changes", "meic"], seed.changes);
   if (seed.reading) qc.setQueryData(["arm-reading", "meic", name], seed.reading);
   return renderToString(
@@ -367,7 +378,7 @@ describe("a MEIC arm's record", () => {
   });
 
   it("keeps a card that has something to show, and draws no waiting line when nothing waits", () => {
-    const priced = perf(group(), {
+    const swings = {
       excursions: {
         ok: true,
         error: null,
@@ -380,9 +391,10 @@ describe("a MEIC arm's record", () => {
         },
       },
       maeNet: { ok: true, error: null, pairs: [{ tag: "bp-25k", mae: -10, net: 5 }], unmatched: 0, quartiles: null, byTag: {} },
-    } as unknown as Partial<ModulePerformanceResult>);
+    } as unknown as ModuleExcursionsResult;
     const full = record("bp-25k", {
-      perf: priced,
+      perf: perf(group()),
+      swings,
       changes: changes([row()]),
       reading: { ...noRun, error: "the backtest package is not installed" },
     });
@@ -497,12 +509,21 @@ describe("a MEIC arm's record", () => {
 
   it("folds neither excursions nor the worst open loss when the excursions read failed", () => {
     const o = record("bp-25k", {
-      perf: perf(group(), { excursions: { ok: false, error: "x", data: null } } as unknown as Partial<ModulePerformanceResult>),
+      perf: perf(group()),
+      swings: { excursions: { ok: false, error: "x", data: null } },
       changes: changes([row()]),
       reading: noRun,
     });
     expect(o).not.toContain("excursions:");
     expect(o).not.toContain("worst open loss");
+  });
+
+  it("draws the record while the swings are still on their way, holding their place", () => {
+    const o = record("bp-25k", { perf: perf(group()), swings: null, changes: changes([row()]), reading: noRun });
+    expect(o).toContain("where it stands");
+    expect(o).toContain("How far did positions swing?");
+    expect(o).toContain("wait-chart");
+    expect(o).not.toContain("excursions:");
   });
 
   it("says when the arm has no closed trades in the window", () => {

@@ -10,14 +10,14 @@ import { useOpenParam } from "../../pages/Backtest/CardLightbox";
 import { controlScaleOf } from "../../pages/Backtest/StudyCards";
 import { BoxOpen, FliesBoxHost, type FliesBox } from "../../pages/Flies/FliesBoxes";
 import { MetricTiles } from "./MetricTiles";
-import { ExcursionsCard } from "./ExcursionsCard";
 import { CumulativeCard } from "./CumulativeCard";
 import { TradeNetHistogram } from "./TradeNetHistogram";
 import { ArmListSection } from "./ArmListSection";
 import { ArmStrip } from "./ArmStrip";
 import { SessionCalendar, calendarUntil } from "./SessionCalendar";
 import { UnderwaterCard } from "./UnderwaterCard";
-import { MaeNetCard, RegimeCard, RollingCard, TailCard } from "./PerformanceViews";
+import { RegimeCard, RollingCard, TailCard } from "./PerformanceViews";
+import { SwingsSection } from "./SwingsSection";
 import { GuideLink } from "../GuideLink";
 
 /** A row's win rate as a fraction, or null for an empty row. */
@@ -438,16 +438,7 @@ export function PerformanceSlide({
         </>
       )}
 
-      {data.excursions.ok && (
-        <Section concept="risk" question="How far did positions swing?">
-          <ExcursionsCard excursions={data.excursions} arm={arm} />
-          {data.maeNet !== undefined && (
-            <Card title="worst open loss against net" collapseKey={`performance-${module}-mae-net`} updatedAt={dataUpdatedAt}>
-              <MaeNetCard maeNet={data.maeNet} tag={arm} />
-            </Card>
-          )}
-        </Section>
-      )}
+      <SwingsSection module={module} mode={mode} arm={arm} />
       {tabs.length > 0 && <FliesBoxHost lb={lb} boxes={[box]} />}
     </div>
   );

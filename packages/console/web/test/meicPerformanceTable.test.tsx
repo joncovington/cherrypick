@@ -96,7 +96,6 @@ describe("MEIC's arms in one table", () => {
       heldBack: [],
       pairs: [],
       breaks: [],
-      excursions: { ok: false } as ModulePerformanceResult["excursions"],
       error: null,
     };
     const client = () => {
@@ -140,7 +139,7 @@ describe("MEIC's arms in one table", () => {
       ...empty,
       arms: [{ ...arm, netPnl: null, winRatePct: null, expectancy: null, profitFactor: null, maxDrawdown: null }],
     });
-    c.setQueryData(["performance", "meic", "ALL", "paper"], { ok: true, groups: [] });
+    c.setQueryData(["arm-standings", "meic", "paper"], { standings: {}, error: null });
     const out = html(<MeicPerformanceTab mode="paper" symbol={null} profile={null} />, c);
     const row = /<a href="\/meic\/arm\/bp-10k">bp-10k<\/a>[\s\S]*?<\/tr>/.exec(out)?.[0] ?? "";
     expect(row.match(/<span class="muted">n\/r<\/span>/g)).toHaveLength(5);
@@ -177,23 +176,16 @@ describe("MEIC's arms in one table", () => {
       byIvRank: [],
       regimeCoverage: [],
     };
-    const group = (tag: string, kind: "trading" | "retired" | "history", since: string | null = null) => ({
-      tag,
-      reading: {},
-      sessionNets: [],
-      tradeNets: [],
-      standing: { kind, since },
-    });
     const c = new QueryClient();
     c.setQueryData(["meic-performance", "paper", "daily", null, null, null], meicPerf);
-    c.setQueryData(["performance", "meic", "ALL", "paper"], {
-      ok: true,
-      groups: [
-        group("control", "trading"),
-        group("bp-10k", "trading"),
-        group("gex-open", "retired", "2026-11-10"),
-        group("advised:late", "history"),
-      ],
+    c.setQueryData(["arm-standings", "meic", "paper"], {
+      standings: {
+        control: { kind: "trading", since: null },
+        "bp-10k": { kind: "trading", since: null },
+        "gex-open": { kind: "retired", since: "2026-11-10" },
+        "advised:late": { kind: "history", since: null },
+      },
+      error: null,
     });
     const out = html(<MeicPerformanceTab mode="paper" symbol={null} profile={null} />, c);
     expect(out).toContain(

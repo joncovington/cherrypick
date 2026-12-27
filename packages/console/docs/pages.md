@@ -733,7 +733,8 @@ chosen arm per module held together, plus any backtest arms, a bridge.
   equal-risk scale factors are shown per arm.
 
 **The arm list** (`components/performance/ArmList.tsx`). Every arm under where it stands, from
-the `standing` the performance and analysis reads both carry (`readers/armStatus.ts::standingsFor`):
+the `standing` the performance and analysis reads both carry (`readers/armStatus.ts::standingsFor`), and
+`GET /api/performance/:module/standings` gives alone to a page that only labels arms:
 `trading`, `retired` (still configured, opens nothing new; earnings' date from its strategy report's
 `retired`, automations' from each automation's `retired`, every other module's `enabled: false` with
 no date) and `history` (the registry no longer names it, folded until shown). History outranks retired; an unreadable registry or report makes an arm trading, never hidden.
@@ -842,7 +843,11 @@ a card is never wider than the page at 768 or 390; a wide table scrolls inside i
 `GET /api/performance/:module`). Every figure comes from `core.metrics read`; the cards only draw it.
 A paper reading, and the paper calendar's nets, are kept two minutes, then served stale for up to an hour while it refreshes, a failed
 read never kept, and the tabs' default reads are prewarmed; `core.metrics`' live reading is never served
-past the two minutes. The excursions and their nets keep a memo of their own, stale-served in both modes.
+past the two minutes. The excursions and their nets are a read of their own
+(`GET /api/performance/:module/excursions`), one row per closed position, with a memo of their own,
+stale-served in both modes. The slide asks for them and draws them once its swings section is scrolled to
+(`SwingsSection`); an arm's page asks with `?arm=`, which sends that arm's rows and the other arms as bare
+points. The exit-reason tally is kept until the ledger is next written.
 They show on an arm's page, or on a module's performance tab once one arm is picked. With none
 picked, the tab says to pick one, except where it lists the arms (pmcc): each row opens a page.
 - **Rolling · 20 sessions:** mean net per session and Sharpe per session over the last 20 sessions.

@@ -1231,7 +1231,7 @@ export type {
   ExcursionsResult,
   ModulePerformanceResult,
 } from "@console/shared";
-import type { ModulePerformanceResult, PerformanceModuleId } from "@console/shared";
+import type { ArmStandingsResult, ModuleExcursionsResult, ModulePerformanceResult, PerformanceModuleId } from "@console/shared";
 import type { LibraryBoard, LibraryUncoveredBoard } from "@console/shared";
 import type {
   ArmsRiskResult,
@@ -1382,6 +1382,31 @@ export function useModulePerformance(module: PerformanceModuleId, era: "current"
   return useQuery<ModulePerformanceResult>({
     queryKey: ["performance", module, era, mode],
     queryFn: () => getJson<ModulePerformanceResult>(`/api/performance/${module}?era=${era}&mode=${mode}`),
+    refetchInterval: 60_000,
+    placeholderData: (prev) => prev,
+  });
+}
+
+/** One module's excursions and each one's net (`GET /api/performance/:module/excursions`), over
+ * `useModulePerformance`'s current window: megabytes for a large ledger, so asked for only once `enabled`.
+ * `arm` narrows it to what that arm's page draws. No earlier arm's answer stands in while one loads. */
+export function useModuleExcursions(module: PerformanceModuleId, mode: TradingMode, arm: string | null, enabled = true) {
+  return useQuery<ModuleExcursionsResult>({
+    queryKey: ["excursions", module, mode, arm],
+    queryFn: () =>
+      getJson<ModuleExcursionsResult>(
+        `/api/performance/${module}/excursions?era=current&mode=${mode}${arm === null ? "" : `&arm=${encodeURIComponent(arm)}`}`,
+      ),
+    enabled,
+    refetchInterval: 120_000,
+  });
+}
+
+/** Each arm's standing by tag (`GET /api/performance/:module/standings`), over every era. */
+export function useArmStandingsRead(module: PerformanceModuleId, mode: TradingMode) {
+  return useQuery<ArmStandingsResult>({
+    queryKey: ["arm-standings", module, mode],
+    queryFn: () => getJson<ArmStandingsResult>(`/api/performance/${module}/standings?mode=${mode}`),
     refetchInterval: 60_000,
     placeholderData: (prev) => prev,
   });

@@ -38,9 +38,15 @@ export const PREWARM_URLS = [
   "/api/performance/ladder?era=ALL&mode=paper",
   "/api/performance/earnings?era=current&mode=paper",
   "/api/performance/automations?era=current&mode=paper",
-  "/api/performance/automations?era=ALL&mode=paper",
+  "/api/performance/automations/standings?mode=paper",
   "/api/performance/weeklyput?era=current&mode=paper",
   "/api/performance/pmcc?era=current&mode=paper",
+  // The swings cards' own read, which prices every closed position's marks.
+  "/api/performance/meic/excursions?era=current&mode=paper",
+  "/api/performance/ladder/excursions?era=current&mode=paper",
+  "/api/performance/earnings/excursions?era=current&mode=paper",
+  "/api/performance/weeklyput/excursions?era=current&mode=paper",
+  "/api/performance/pmcc/excursions?era=current&mode=paper",
   "/api/calendar?mode=paper",
   // Not a bridge: its first read after a restart counts every pmcc mark (see readers/pmcc.ts).
   "/api/pmcc",
