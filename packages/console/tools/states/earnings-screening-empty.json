@@ -1,0 +1,197 @@
+{
+ "route": "/earnings/screening",
+ "note": "Earnings' screening tab with nothing reporting and an empty night. Made up.",
+ "widths": [
+  1440,
+  768,
+  390
+ ],
+ "expect": [
+  "No names in the next ten sessions",
+  "No earnings on the calendar",
+  "Go to the last day with names"
+ ],
+ "api": {
+  "/api/earnings/screening": {
+   "today": "2027-01-21",
+   "scan": {
+    "done": 0,
+    "total": 0,
+    "reach": 10,
+    "state": "done",
+    "at": "2027-01-21T11:41:00.000Z"
+   },
+   "entryAt": "15:35",
+   "notAtEntry": [
+    "iv_rv_ratio",
+    "winrate"
+   ],
+   "counts": {
+    "passes": 0,
+    "near": 0,
+    "clears": 0,
+    "fails": 0,
+    "unchecked": 0
+   },
+   "days": [
+    {
+     "day": "2027-01-21",
+     "names": 0,
+     "counts": {
+      "passes": 0,
+      "near": 0,
+      "clears": 0,
+      "fails": 0,
+      "unchecked": 0
+     }
+    },
+    {
+     "day": "2027-01-22",
+     "names": 0,
+     "counts": {
+      "passes": 0,
+      "near": 0,
+      "clears": 0,
+      "fails": 0,
+      "unchecked": 0
+     }
+    },
+    {
+     "day": "2027-01-25",
+     "names": 0,
+     "counts": {
+      "passes": 0,
+      "near": 0,
+      "clears": 0,
+      "fails": 0,
+      "unchecked": 0
+     }
+    },
+    {
+     "day": "2027-01-26",
+     "names": 0,
+     "counts": {
+      "passes": 0,
+      "near": 0,
+      "clears": 0,
+      "fails": 0,
+      "unchecked": 0
+     }
+    },
+    {
+     "day": "2027-01-27",
+     "names": 0,
+     "counts": {
+      "passes": 0,
+      "near": 0,
+      "clears": 0,
+      "fails": 0,
+      "unchecked": 0
+     }
+    },
+    {
+     "day": "2027-01-28",
+     "names": 0,
+     "counts": {
+      "passes": 0,
+      "near": 0,
+      "clears": 0,
+      "fails": 0,
+      "unchecked": 0
+     }
+    },
+    {
+     "day": "2027-01-29",
+     "names": 0,
+     "counts": {
+      "passes": 0,
+      "near": 0,
+      "clears": 0,
+      "fails": 0,
+      "unchecked": 0
+     }
+    },
+    {
+     "day": "2027-02-01",
+     "names": 0,
+     "counts": {
+      "passes": 0,
+      "near": 0,
+      "clears": 0,
+      "fails": 0,
+      "unchecked": 0
+     }
+    },
+    {
+     "day": "2027-02-02",
+     "names": 0,
+     "counts": {
+      "passes": 0,
+      "near": 0,
+      "clears": 0,
+      "fails": 0,
+      "unchecked": 0
+     }
+    },
+    {
+     "day": "2027-02-03",
+     "names": 0,
+     "counts": {
+      "passes": 0,
+      "near": 0,
+      "clears": 0,
+      "fails": 0,
+      "unchecked": 0
+     }
+    },
+    {
+     "day": "2027-02-04",
+     "names": 0,
+     "counts": {
+      "passes": 0,
+      "near": 0,
+      "clears": 0,
+      "fails": 0,
+      "unchecked": 0
+     }
+    }
+   ],
+   "names": [],
+   "review": {
+    "day": "2027-01-19",
+    "prev": "2027-01-15",
+    "next": "2027-01-20",
+    "lastWithNames": "2027-01-15",
+    "empty": "no earnings candidates on the calendar for this session",
+    "names": 0,
+    "opened": [],
+    "groups": [],
+    "assumed": 0
+   }
+  },
+  "/api/earnings/screen": {
+   "ok": true,
+   "error": null,
+   "metrics": {
+    "since": null,
+    "funnel": {
+     "prefiltered_symbols": 0
+    },
+    "excluded": [],
+    "breakdown": {
+     "screened": 0,
+     "accepted": 0,
+     "opened": 0,
+     "drops": [],
+     "unrecorded": 0,
+     "rejected": 0,
+     "unmeasured": 0,
+     "first": [],
+     "chain": [],
+     "distances": [],
+     "unread": 0
+    }
+   }
+  }
+ }
+}

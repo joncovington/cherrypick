@@ -1,0 +1,2582 @@
+{
+ "route": "/earnings/screening",
+ "note": "Earnings' screening tab on a busy morning. Made up.",
+ "widths": [
+  1440,
+  768,
+  390
+ ],
+ "expect": [
+  "19 of 118",
+  "4,120",
+  "just misses",
+  "5 of 23"
+ ],
+ "api": {
+  "/api/earnings/screening": {
+   "today": "2027-01-21",
+   "scan": {
+    "done": 118,
+    "total": 118,
+    "reach": 10,
+    "state": "done",
+    "at": "2027-01-21T11:41:00.000Z"
+   },
+   "entryAt": "15:35",
+   "notAtEntry": [
+    "iv_rv_ratio",
+    "winrate"
+   ],
+   "counts": {
+    "passes": 19,
+    "near": 25,
+    "clears": 6,
+    "fails": 58,
+    "unchecked": 10
+   },
+   "days": [
+    {
+     "day": "2027-01-21",
+     "names": 23,
+     "counts": {
+      "passes": 3,
+      "near": 3,
+      "clears": 1,
+      "fails": 14,
+      "unchecked": 2
+     }
+    },
+    {
+     "day": "2027-01-22",
+     "names": 17,
+     "counts": {
+      "passes": 2,
+      "near": 4,
+      "clears": 1,
+      "fails": 9,
+      "unchecked": 1
+     }
+    },
+    {
+     "day": "2027-01-25",
+     "names": 9,
+     "counts": {
+      "passes": 1,
+      "near": 2,
+      "clears": 0,
+      "fails": 5,
+      "unchecked": 1
+     }
+    },
+    {
+     "day": "2027-01-26",
+     "names": 17,
+     "counts": {
+      "passes": 3,
+      "near": 4,
+      "clears": 2,
+      "fails": 7,
+      "unchecked": 1
+     }
+    },
+    {
+     "day": "2027-01-27",
+     "names": 19,
+     "counts": {
+      "passes": 4,
+      "near": 4,
+      "clears": 1,
+      "fails": 8,
+      "unchecked": 2
+     }
+    },
+    {
+     "day": "2027-01-28",
+     "names": 13,
+     "counts": {
+      "passes": 2,
+      "near": 3,
+      "clears": 1,
+      "fails": 6,
+      "unchecked": 1
+     }
+    },
+    {
+     "day": "2027-01-29",
+     "names": 5,
+     "counts": {
+      "passes": 1,
+      "near": 1,
+      "clears": 0,
+      "fails": 3,
+      "unchecked": 0
+     }
+    },
+    {
+     "day": "2027-02-01",
+     "names": 5,
+     "counts": {
+      "passes": 1,
+      "near": 1,
+      "clears": 0,
+      "fails": 2,
+      "unchecked": 1
+     }
+    },
+    {
+     "day": "2027-02-02",
+     "names": 5,
+     "counts": {
+      "passes": 1,
+      "near": 2,
+      "clears": 0,
+      "fails": 2,
+      "unchecked": 0
+     }
+    },
+    {
+     "day": "2027-02-03",
+     "names": 5,
+     "counts": {
+      "passes": 1,
+      "near": 1,
+      "clears": 0,
+      "fails": 2,
+      "unchecked": 1
+     }
+    },
+    {
+     "day": "2027-02-04",
+     "names": 0,
+     "counts": {
+      "passes": 0,
+      "near": 0,
+      "clears": 0,
+      "fails": 0,
+      "unchecked": 0
+     }
+    }
+   ],
+   "names": [
+    {
+     "symbol": "ARDO",
+     "date": "2027-01-21",
+     "when": "before",
+     "expectedPct": 9.5,
+     "ivRv": 1.37,
+     "insidePct": 50,
+     "state": "passes",
+     "misses": [],
+     "note": null
+    },
+    {
+     "symbol": "PABA",
+     "date": "2027-01-21",
+     "when": "after",
+     "expectedPct": 7.8,
+     "ivRv": 1.48,
+     "insidePct": 75,
+     "state": "passes",
+     "misses": [],
+     "note": null
+    },
+    {
+     "symbol": "QUIL",
+     "date": "2027-01-21",
+     "when": "after",
+     "expectedPct": 5.800000000000001,
+     "ivRv": 1.39,
+     "insidePct": 67,
+     "state": "passes",
+     "misses": [],
+     "note": null
+    },
+    {
+     "symbol": "PABE",
+     "date": "2027-01-21",
+     "when": "after",
+     "expectedPct": 5.8999999999999995,
+     "ivRv": 1.09,
+     "insidePct": 75,
+     "state": "near",
+     "misses": [
+      {
+       "criterion": "iv_rv_ratio",
+       "kind": "near",
+       "measured": 1.09,
+       "needs": 1.25
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PABO",
+     "date": "2027-01-21",
+     "when": "before",
+     "expectedPct": 7.5,
+     "ivRv": 1.39,
+     "insidePct": 46,
+     "state": "near",
+     "misses": [
+      {
+       "criterion": "winrate",
+       "kind": "near",
+       "measured": 0.46,
+       "needs": 0.5
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PADA",
+     "date": "2027-01-21",
+     "when": "after",
+     "expectedPct": 8,
+     "ivRv": 1.09,
+     "insidePct": 57.99999999999999,
+     "state": "near",
+     "misses": [
+      {
+       "criterion": "iv_rv_ratio",
+       "kind": "near",
+       "measured": 1.09,
+       "needs": 1.25
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PADE",
+     "date": "2027-01-21",
+     "when": "after",
+     "expectedPct": 9.3,
+     "ivRv": 0.91,
+     "insidePct": 50,
+     "state": "clears",
+     "misses": [
+      {
+       "criterion": "iv_rv_ratio",
+       "kind": "may_clear",
+       "measured": 0.91,
+       "needs": 1.25
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PADO",
+     "date": "2027-01-21",
+     "when": "after",
+     "expectedPct": 8.200000000000001,
+     "ivRv": 1.28,
+     "insidePct": 50,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      },
+      {
+       "criterion": "price",
+       "kind": "fail",
+       "measured": 4.5,
+       "needs": 10
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PAGA",
+     "date": "2027-01-21",
+     "when": "before",
+     "expectedPct": 6.2,
+     "ivRv": 1.27,
+     "insidePct": 67,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PAGE",
+     "date": "2027-01-21",
+     "when": "after",
+     "expectedPct": 7.1,
+     "ivRv": 1.43,
+     "insidePct": 75,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PAGO",
+     "date": "2027-01-21",
+     "when": "after",
+     "expectedPct": 8.4,
+     "ivRv": 1.48,
+     "insidePct": 75,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      },
+      {
+       "criterion": "price",
+       "kind": "fail",
+       "measured": 4.5,
+       "needs": 10
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PAKA",
+     "date": "2027-01-21",
+     "when": "before",
+     "expectedPct": 8.5,
+     "ivRv": 1.4,
+     "insidePct": 57.99999999999999,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PAKE",
+     "date": "2027-01-21",
+     "when": "after",
+     "expectedPct": 9.3,
+     "ivRv": 1.28,
+     "insidePct": 57.99999999999999,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PAKO",
+     "date": "2027-01-21",
+     "when": "after",
+     "expectedPct": 7.199999999999999,
+     "ivRv": 1.32,
+     "insidePct": 75,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      },
+      {
+       "criterion": "price",
+       "kind": "fail",
+       "measured": 4.5,
+       "needs": 10
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PALA",
+     "date": "2027-01-21",
+     "when": "before",
+     "expectedPct": 8.799999999999999,
+     "ivRv": 1.47,
+     "insidePct": 75,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PALE",
+     "date": "2027-01-21",
+     "when": "after",
+     "expectedPct": 7.3,
+     "ivRv": 1.35,
+     "insidePct": 67,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PALO",
+     "date": "2027-01-21",
+     "when": "after",
+     "expectedPct": 7.3999999999999995,
+     "ivRv": 1.36,
+     "insidePct": 57.99999999999999,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      },
+      {
+       "criterion": "price",
+       "kind": "fail",
+       "measured": 4.5,
+       "needs": 10
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PANA",
+     "date": "2027-01-21",
+     "when": "before",
+     "expectedPct": 9.5,
+     "ivRv": 1.42,
+     "insidePct": 50,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PANE",
+     "date": "2027-01-21",
+     "when": "after",
+     "expectedPct": 9.2,
+     "ivRv": 1.5,
+     "insidePct": 57.99999999999999,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PANO",
+     "date": "2027-01-21",
+     "when": "after",
+     "expectedPct": 8.3,
+     "ivRv": 1.34,
+     "insidePct": 50,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      },
+      {
+       "criterion": "price",
+       "kind": "fail",
+       "measured": 4.5,
+       "needs": 10
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PEBA",
+     "date": "2027-01-21",
+     "when": "before",
+     "expectedPct": 8.4,
+     "ivRv": 1.31,
+     "insidePct": 67,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PEBE",
+     "date": "2027-01-21",
+     "when": "after",
+     "expectedPct": null,
+     "ivRv": null,
+     "insidePct": 50,
+     "state": "unchecked",
+     "misses": [],
+     "note": "no option chain"
+    },
+    {
+     "symbol": "PEBO",
+     "date": "2027-01-21",
+     "when": "before",
+     "expectedPct": null,
+     "ivRv": null,
+     "insidePct": 50,
+     "state": "unchecked",
+     "misses": [],
+     "note": "no option chain"
+    },
+    {
+     "symbol": "MERX",
+     "date": "2027-01-22",
+     "when": "after",
+     "expectedPct": 9.4,
+     "ivRv": 1.26,
+     "insidePct": 75,
+     "state": "passes",
+     "misses": [],
+     "note": null
+    },
+    {
+     "symbol": "PEDA",
+     "date": "2027-01-22",
+     "when": "before",
+     "expectedPct": 8.7,
+     "ivRv": 1.47,
+     "insidePct": 50,
+     "state": "passes",
+     "misses": [],
+     "note": null
+    },
+    {
+     "symbol": "PEDE",
+     "date": "2027-01-22",
+     "when": "before",
+     "expectedPct": 8.5,
+     "ivRv": 1.34,
+     "insidePct": 46,
+     "state": "near",
+     "misses": [
+      {
+       "criterion": "winrate",
+       "kind": "near",
+       "measured": 0.46,
+       "needs": 0.5
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PEDO",
+     "date": "2027-01-22",
+     "when": "after",
+     "expectedPct": 7.3,
+     "ivRv": 1.09,
+     "insidePct": 67,
+     "state": "near",
+     "misses": [
+      {
+       "criterion": "iv_rv_ratio",
+       "kind": "near",
+       "measured": 1.09,
+       "needs": 1.25
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PEGA",
+     "date": "2027-01-22",
+     "when": "after",
+     "expectedPct": 4.5,
+     "ivRv": 1.29,
+     "insidePct": 46,
+     "state": "near",
+     "misses": [
+      {
+       "criterion": "winrate",
+       "kind": "near",
+       "measured": 0.46,
+       "needs": 0.5
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "VANT",
+     "date": "2027-01-22",
+     "when": "after",
+     "expectedPct": 7.8,
+     "ivRv": 1.09,
+     "insidePct": 75,
+     "state": "near",
+     "misses": [
+      {
+       "criterion": "iv_rv_ratio",
+       "kind": "near",
+       "measured": 1.09,
+       "needs": 1.25
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PEGE",
+     "date": "2027-01-22",
+     "when": "after",
+     "expectedPct": 9.700000000000001,
+     "ivRv": 0.91,
+     "insidePct": 67,
+     "state": "clears",
+     "misses": [
+      {
+       "criterion": "iv_rv_ratio",
+       "kind": "may_clear",
+       "measured": 0.91,
+       "needs": 1.25
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PEGO",
+     "date": "2027-01-22",
+     "when": "after",
+     "expectedPct": 7.9,
+     "ivRv": 1.3,
+     "insidePct": 50,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      },
+      {
+       "criterion": "price",
+       "kind": "fail",
+       "measured": 4.5,
+       "needs": 10
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PEKA",
+     "date": "2027-01-22",
+     "when": "before",
+     "expectedPct": 9.9,
+     "ivRv": 1.34,
+     "insidePct": 67,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PEKE",
+     "date": "2027-01-22",
+     "when": "after",
+     "expectedPct": 9.8,
+     "ivRv": 1.48,
+     "insidePct": 75,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PEKO",
+     "date": "2027-01-22",
+     "when": "after",
+     "expectedPct": 6.6000000000000005,
+     "ivRv": 1.47,
+     "insidePct": 75,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      },
+      {
+       "criterion": "price",
+       "kind": "fail",
+       "measured": 4.5,
+       "needs": 10
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PELA",
+     "date": "2027-01-22",
+     "when": "before",
+     "expectedPct": 8,
+     "ivRv": 1.4,
+     "insidePct": 50,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PELE",
+     "date": "2027-01-22",
+     "when": "after",
+     "expectedPct": 7.9,
+     "ivRv": 1.49,
+     "insidePct": 67,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PELO",
+     "date": "2027-01-22",
+     "when": "after",
+     "expectedPct": 6.9,
+     "ivRv": 1.43,
+     "insidePct": 57.99999999999999,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      },
+      {
+       "criterion": "price",
+       "kind": "fail",
+       "measured": 4.5,
+       "needs": 10
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PENA",
+     "date": "2027-01-22",
+     "when": "before",
+     "expectedPct": 9.700000000000001,
+     "ivRv": 1.36,
+     "insidePct": 67,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PENE",
+     "date": "2027-01-22",
+     "when": "after",
+     "expectedPct": 7.3999999999999995,
+     "ivRv": 1.39,
+     "insidePct": 50,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PENO",
+     "date": "2027-01-22",
+     "when": "after",
+     "expectedPct": null,
+     "ivRv": null,
+     "insidePct": 50,
+     "state": "unchecked",
+     "misses": [],
+     "note": "no option chain"
+    },
+    {
+     "symbol": "PIBA",
+     "date": "2027-01-25",
+     "when": "after",
+     "expectedPct": 4.6,
+     "ivRv": 1.41,
+     "insidePct": 57.99999999999999,
+     "state": "passes",
+     "misses": [],
+     "note": null
+    },
+    {
+     "symbol": "PIBE",
+     "date": "2027-01-25",
+     "when": "after",
+     "expectedPct": 4.8,
+     "ivRv": 1.09,
+     "insidePct": 75,
+     "state": "near",
+     "misses": [
+      {
+       "criterion": "iv_rv_ratio",
+       "kind": "near",
+       "measured": 1.09,
+       "needs": 1.25
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PIBO",
+     "date": "2027-01-25",
+     "when": "before",
+     "expectedPct": 6.4,
+     "ivRv": 1.48,
+     "insidePct": 46,
+     "state": "near",
+     "misses": [
+      {
+       "criterion": "winrate",
+       "kind": "near",
+       "measured": 0.46,
+       "needs": 0.5
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PIDA",
+     "date": "2027-01-25",
+     "when": "after",
+     "expectedPct": 8.6,
+     "ivRv": 1.27,
+     "insidePct": 50,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      },
+      {
+       "criterion": "price",
+       "kind": "fail",
+       "measured": 4.5,
+       "needs": 10
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PIDE",
+     "date": "2027-01-25",
+     "when": "before",
+     "expectedPct": 9.8,
+     "ivRv": 1.27,
+     "insidePct": 67,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PIDO",
+     "date": "2027-01-25",
+     "when": "after",
+     "expectedPct": 5.8999999999999995,
+     "ivRv": 1.37,
+     "insidePct": 67,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PIGA",
+     "date": "2027-01-25",
+     "when": "after",
+     "expectedPct": 5.5,
+     "ivRv": 1.3,
+     "insidePct": 67,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      },
+      {
+       "criterion": "price",
+       "kind": "fail",
+       "measured": 4.5,
+       "needs": 10
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PIGE",
+     "date": "2027-01-25",
+     "when": "before",
+     "expectedPct": 9.1,
+     "ivRv": 1.32,
+     "insidePct": 75,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PIGO",
+     "date": "2027-01-25",
+     "when": "after",
+     "expectedPct": null,
+     "ivRv": null,
+     "insidePct": 50,
+     "state": "unchecked",
+     "misses": [],
+     "note": "no option chain"
+    },
+    {
+     "symbol": "PIKA",
+     "date": "2027-01-26",
+     "when": "after",
+     "expectedPct": 6.2,
+     "ivRv": 1.31,
+     "insidePct": 67,
+     "state": "passes",
+     "misses": [],
+     "note": null
+    },
+    {
+     "symbol": "PIKE",
+     "date": "2027-01-26",
+     "when": "before",
+     "expectedPct": 5.800000000000001,
+     "ivRv": 1.3,
+     "insidePct": 75,
+     "state": "passes",
+     "misses": [],
+     "note": null
+    },
+    {
+     "symbol": "PIKO",
+     "date": "2027-01-26",
+     "when": "after",
+     "expectedPct": 8.1,
+     "ivRv": 1.28,
+     "insidePct": 67,
+     "state": "passes",
+     "misses": [],
+     "note": null
+    },
+    {
+     "symbol": "KELQ",
+     "date": "2027-01-26",
+     "when": "after",
+     "expectedPct": 9.700000000000001,
+     "ivRv": 1.42,
+     "insidePct": 46,
+     "state": "near",
+     "misses": [
+      {
+       "criterion": "winrate",
+       "kind": "near",
+       "measured": 0.46,
+       "needs": 0.5
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PILA",
+     "date": "2027-01-26",
+     "when": "before",
+     "expectedPct": 6.9,
+     "ivRv": 1.47,
+     "insidePct": 46,
+     "state": "near",
+     "misses": [
+      {
+       "criterion": "winrate",
+       "kind": "near",
+       "measured": 0.46,
+       "needs": 0.5
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PILE",
+     "date": "2027-01-26",
+     "when": "after",
+     "expectedPct": 4.9,
+     "ivRv": 1.09,
+     "insidePct": 57.99999999999999,
+     "state": "near",
+     "misses": [
+      {
+       "criterion": "iv_rv_ratio",
+       "kind": "near",
+       "measured": 1.09,
+       "needs": 1.25
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PILO",
+     "date": "2027-01-26",
+     "when": "after",
+     "expectedPct": 9.4,
+     "ivRv": 1.37,
+     "insidePct": 46,
+     "state": "near",
+     "misses": [
+      {
+       "criterion": "winrate",
+       "kind": "near",
+       "measured": 0.46,
+       "needs": 0.5
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PINA",
+     "date": "2027-01-26",
+     "when": "after",
+     "expectedPct": 8.799999999999999,
+     "ivRv": 0.91,
+     "insidePct": 57.99999999999999,
+     "state": "clears",
+     "misses": [
+      {
+       "criterion": "iv_rv_ratio",
+       "kind": "may_clear",
+       "measured": 0.91,
+       "needs": 1.25
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PINE",
+     "date": "2027-01-26",
+     "when": "before",
+     "expectedPct": 6.2,
+     "ivRv": 0.91,
+     "insidePct": 57.99999999999999,
+     "state": "clears",
+     "misses": [
+      {
+       "criterion": "iv_rv_ratio",
+       "kind": "may_clear",
+       "measured": 0.91,
+       "needs": 1.25
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PINO",
+     "date": "2027-01-26",
+     "when": "before",
+     "expectedPct": 8.9,
+     "ivRv": 1.34,
+     "insidePct": 57.99999999999999,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "POBA",
+     "date": "2027-01-26",
+     "when": "after",
+     "expectedPct": 6.800000000000001,
+     "ivRv": 1.38,
+     "insidePct": 67,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "POBE",
+     "date": "2027-01-26",
+     "when": "after",
+     "expectedPct": 7.1,
+     "ivRv": 1.41,
+     "insidePct": 67,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      },
+      {
+       "criterion": "price",
+       "kind": "fail",
+       "measured": 4.5,
+       "needs": 10
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "POBO",
+     "date": "2027-01-26",
+     "when": "before",
+     "expectedPct": 6.800000000000001,
+     "ivRv": 1.36,
+     "insidePct": 75,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PODA",
+     "date": "2027-01-26",
+     "when": "after",
+     "expectedPct": 5.4,
+     "ivRv": 1.26,
+     "insidePct": 75,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PODE",
+     "date": "2027-01-26",
+     "when": "after",
+     "expectedPct": 7.6,
+     "ivRv": 1.5,
+     "insidePct": 57.99999999999999,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      },
+      {
+       "criterion": "price",
+       "kind": "fail",
+       "measured": 4.5,
+       "needs": 10
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "SOVQ",
+     "date": "2027-01-26",
+     "when": "after",
+     "expectedPct": 9.3,
+     "ivRv": 1.34,
+     "insidePct": 50,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      },
+      {
+       "criterion": "price",
+       "kind": "fail",
+       "measured": 4.5,
+       "needs": 10
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PODO",
+     "date": "2027-01-26",
+     "when": "after",
+     "expectedPct": null,
+     "ivRv": null,
+     "insidePct": 50,
+     "state": "unchecked",
+     "misses": [],
+     "note": "no option chain"
+    },
+    {
+     "symbol": "POGA",
+     "date": "2027-01-27",
+     "when": "after",
+     "expectedPct": 7.5,
+     "ivRv": 1.47,
+     "insidePct": 50,
+     "state": "passes",
+     "misses": [],
+     "note": null
+    },
+    {
+     "symbol": "POGE",
+     "date": "2027-01-27",
+     "when": "before",
+     "expectedPct": 9.2,
+     "ivRv": 1.49,
+     "insidePct": 50,
+     "state": "passes",
+     "misses": [],
+     "note": null
+    },
+    {
+     "symbol": "POGO",
+     "date": "2027-01-27",
+     "when": "after",
+     "expectedPct": 9,
+     "ivRv": 1.27,
+     "insidePct": 57.99999999999999,
+     "state": "passes",
+     "misses": [],
+     "note": null
+    },
+    {
+     "symbol": "POKA",
+     "date": "2027-01-27",
+     "when": "after",
+     "expectedPct": 9.4,
+     "ivRv": 1.48,
+     "insidePct": 50,
+     "state": "passes",
+     "misses": [],
+     "note": null
+    },
+    {
+     "symbol": "POKE",
+     "date": "2027-01-27",
+     "when": "after",
+     "expectedPct": 4.6,
+     "ivRv": 1.09,
+     "insidePct": 57.99999999999999,
+     "state": "near",
+     "misses": [
+      {
+       "criterion": "iv_rv_ratio",
+       "kind": "near",
+       "measured": 1.09,
+       "needs": 1.25
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "POKO",
+     "date": "2027-01-27",
+     "when": "before",
+     "expectedPct": 7.3,
+     "ivRv": 1.32,
+     "insidePct": 46,
+     "state": "near",
+     "misses": [
+      {
+       "criterion": "winrate",
+       "kind": "near",
+       "measured": 0.46,
+       "needs": 0.5
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "POLA",
+     "date": "2027-01-27",
+     "when": "after",
+     "expectedPct": 7.3999999999999995,
+     "ivRv": 1.09,
+     "insidePct": 50,
+     "state": "near",
+     "misses": [
+      {
+       "criterion": "iv_rv_ratio",
+       "kind": "near",
+       "measured": 1.09,
+       "needs": 1.25
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "POLE",
+     "date": "2027-01-27",
+     "when": "after",
+     "expectedPct": 6.4,
+     "ivRv": 1.32,
+     "insidePct": 46,
+     "state": "near",
+     "misses": [
+      {
+       "criterion": "winrate",
+       "kind": "near",
+       "measured": 0.46,
+       "needs": 0.5
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "POLO",
+     "date": "2027-01-27",
+     "when": "after",
+     "expectedPct": 9,
+     "ivRv": 0.91,
+     "insidePct": 57.99999999999999,
+     "state": "clears",
+     "misses": [
+      {
+       "criterion": "iv_rv_ratio",
+       "kind": "may_clear",
+       "measured": 0.91,
+       "needs": 1.25
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PONA",
+     "date": "2027-01-27",
+     "when": "after",
+     "expectedPct": 5.6000000000000005,
+     "ivRv": 1.39,
+     "insidePct": 50,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      },
+      {
+       "criterion": "price",
+       "kind": "fail",
+       "measured": 4.5,
+       "needs": 10
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PONE",
+     "date": "2027-01-27",
+     "when": "before",
+     "expectedPct": 5.4,
+     "ivRv": 1.45,
+     "insidePct": 57.99999999999999,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PONO",
+     "date": "2027-01-27",
+     "when": "after",
+     "expectedPct": 9,
+     "ivRv": 1.26,
+     "insidePct": 75,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PUBA",
+     "date": "2027-01-27",
+     "when": "after",
+     "expectedPct": 4.8,
+     "ivRv": 1.33,
+     "insidePct": 67,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      },
+      {
+       "criterion": "price",
+       "kind": "fail",
+       "measured": 4.5,
+       "needs": 10
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PUBE",
+     "date": "2027-01-27",
+     "when": "before",
+     "expectedPct": 7.9,
+     "ivRv": 1.38,
+     "insidePct": 50,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PUBO",
+     "date": "2027-01-27",
+     "when": "after",
+     "expectedPct": 7.1,
+     "ivRv": 1.45,
+     "insidePct": 50,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PUDA",
+     "date": "2027-01-27",
+     "when": "after",
+     "expectedPct": 9.2,
+     "ivRv": 1.45,
+     "insidePct": 50,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      },
+      {
+       "criterion": "price",
+       "kind": "fail",
+       "measured": 4.5,
+       "needs": 10
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PUDE",
+     "date": "2027-01-27",
+     "when": "before",
+     "expectedPct": 5.2,
+     "ivRv": 1.28,
+     "insidePct": 50,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "FENQ",
+     "date": "2027-01-27",
+     "when": "after",
+     "expectedPct": null,
+     "ivRv": null,
+     "insidePct": 50,
+     "state": "unchecked",
+     "misses": [],
+     "note": "no option chain"
+    },
+    {
+     "symbol": "PUDO",
+     "date": "2027-01-27",
+     "when": "before",
+     "expectedPct": null,
+     "ivRv": null,
+     "insidePct": 50,
+     "state": "unchecked",
+     "misses": [],
+     "note": "no option chain"
+    },
+    {
+     "symbol": "PUGA",
+     "date": "2027-01-28",
+     "when": "after",
+     "expectedPct": 6.6000000000000005,
+     "ivRv": 1.35,
+     "insidePct": 67,
+     "state": "passes",
+     "misses": [],
+     "note": null
+    },
+    {
+     "symbol": "PUGE",
+     "date": "2027-01-28",
+     "when": "before",
+     "expectedPct": 6.5,
+     "ivRv": 1.31,
+     "insidePct": 67,
+     "state": "passes",
+     "misses": [],
+     "note": null
+    },
+    {
+     "symbol": "PUGO",
+     "date": "2027-01-28",
+     "when": "after",
+     "expectedPct": 6.9,
+     "ivRv": 1.09,
+     "insidePct": 50,
+     "state": "near",
+     "misses": [
+      {
+       "criterion": "iv_rv_ratio",
+       "kind": "near",
+       "measured": 1.09,
+       "needs": 1.25
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PUKA",
+     "date": "2027-01-28",
+     "when": "before",
+     "expectedPct": 8.4,
+     "ivRv": 1.35,
+     "insidePct": 46,
+     "state": "near",
+     "misses": [
+      {
+       "criterion": "winrate",
+       "kind": "near",
+       "measured": 0.46,
+       "needs": 0.5
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PUKE",
+     "date": "2027-01-28",
+     "when": "after",
+     "expectedPct": 7.6,
+     "ivRv": 1.09,
+     "insidePct": 75,
+     "state": "near",
+     "misses": [
+      {
+       "criterion": "iv_rv_ratio",
+       "kind": "near",
+       "measured": 1.09,
+       "needs": 1.25
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PUKO",
+     "date": "2027-01-28",
+     "when": "after",
+     "expectedPct": 7.8,
+     "ivRv": 0.91,
+     "insidePct": 75,
+     "state": "clears",
+     "misses": [
+      {
+       "criterion": "iv_rv_ratio",
+       "kind": "may_clear",
+       "measured": 0.91,
+       "needs": 1.25
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PULA",
+     "date": "2027-01-28",
+     "when": "after",
+     "expectedPct": 8,
+     "ivRv": 1.27,
+     "insidePct": 75,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      },
+      {
+       "criterion": "price",
+       "kind": "fail",
+       "measured": 4.5,
+       "needs": 10
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PULE",
+     "date": "2027-01-28",
+     "when": "before",
+     "expectedPct": 4.8,
+     "ivRv": 1.41,
+     "insidePct": 67,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PULO",
+     "date": "2027-01-28",
+     "when": "after",
+     "expectedPct": 6.800000000000001,
+     "ivRv": 1.43,
+     "insidePct": 75,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PUNA",
+     "date": "2027-01-28",
+     "when": "after",
+     "expectedPct": 4.6,
+     "ivRv": 1.31,
+     "insidePct": 67,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      },
+      {
+       "criterion": "price",
+       "kind": "fail",
+       "measured": 4.5,
+       "needs": 10
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PUNE",
+     "date": "2027-01-28",
+     "when": "before",
+     "expectedPct": 8.3,
+     "ivRv": 1.28,
+     "insidePct": 75,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "PUNO",
+     "date": "2027-01-28",
+     "when": "after",
+     "expectedPct": 5.7,
+     "ivRv": 1.29,
+     "insidePct": 50,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "RABA",
+     "date": "2027-01-28",
+     "when": "after",
+     "expectedPct": null,
+     "ivRv": null,
+     "insidePct": 50,
+     "state": "unchecked",
+     "misses": [],
+     "note": "no option chain"
+    },
+    {
+     "symbol": "RABE",
+     "date": "2027-01-29",
+     "when": "after",
+     "expectedPct": 5.2,
+     "ivRv": 1.43,
+     "insidePct": 75,
+     "state": "passes",
+     "misses": [],
+     "note": null
+    },
+    {
+     "symbol": "RABO",
+     "date": "2027-01-29",
+     "when": "after",
+     "expectedPct": 8.200000000000001,
+     "ivRv": 1.09,
+     "insidePct": 50,
+     "state": "near",
+     "misses": [
+      {
+       "criterion": "iv_rv_ratio",
+       "kind": "near",
+       "measured": 1.09,
+       "needs": 1.25
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "RADA",
+     "date": "2027-01-29",
+     "when": "after",
+     "expectedPct": 9,
+     "ivRv": 1.43,
+     "insidePct": 75,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      },
+      {
+       "criterion": "price",
+       "kind": "fail",
+       "measured": 4.5,
+       "needs": 10
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "RADE",
+     "date": "2027-01-29",
+     "when": "before",
+     "expectedPct": 5.3,
+     "ivRv": 1.45,
+     "insidePct": 50,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "RADO",
+     "date": "2027-01-29",
+     "when": "after",
+     "expectedPct": 7.3999999999999995,
+     "ivRv": 1.4,
+     "insidePct": 75,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "RAGA",
+     "date": "2027-02-01",
+     "when": "after",
+     "expectedPct": 5.5,
+     "ivRv": 1.27,
+     "insidePct": 50,
+     "state": "passes",
+     "misses": [],
+     "note": null
+    },
+    {
+     "symbol": "RAGE",
+     "date": "2027-02-01",
+     "when": "after",
+     "expectedPct": 4.6,
+     "ivRv": 1.09,
+     "insidePct": 75,
+     "state": "near",
+     "misses": [
+      {
+       "criterion": "iv_rv_ratio",
+       "kind": "near",
+       "measured": 1.09,
+       "needs": 1.25
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "RAGO",
+     "date": "2027-02-01",
+     "when": "after",
+     "expectedPct": 9.1,
+     "ivRv": 1.49,
+     "insidePct": 67,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      },
+      {
+       "criterion": "price",
+       "kind": "fail",
+       "measured": 4.5,
+       "needs": 10
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "RAKA",
+     "date": "2027-02-01",
+     "when": "before",
+     "expectedPct": 8.9,
+     "ivRv": 1.27,
+     "insidePct": 57.99999999999999,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "RAKE",
+     "date": "2027-02-01",
+     "when": "after",
+     "expectedPct": null,
+     "ivRv": null,
+     "insidePct": 50,
+     "state": "unchecked",
+     "misses": [],
+     "note": "no option chain"
+    },
+    {
+     "symbol": "RAKO",
+     "date": "2027-02-02",
+     "when": "after",
+     "expectedPct": 7.5,
+     "ivRv": 1.47,
+     "insidePct": 57.99999999999999,
+     "state": "passes",
+     "misses": [],
+     "note": null
+    },
+    {
+     "symbol": "RALA",
+     "date": "2027-02-02",
+     "when": "after",
+     "expectedPct": 9.1,
+     "ivRv": 1.09,
+     "insidePct": 57.99999999999999,
+     "state": "near",
+     "misses": [
+      {
+       "criterion": "iv_rv_ratio",
+       "kind": "near",
+       "measured": 1.09,
+       "needs": 1.25
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "RALE",
+     "date": "2027-02-02",
+     "when": "before",
+     "expectedPct": 8.1,
+     "ivRv": 1.37,
+     "insidePct": 46,
+     "state": "near",
+     "misses": [
+      {
+       "criterion": "winrate",
+       "kind": "near",
+       "measured": 0.46,
+       "needs": 0.5
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "RALO",
+     "date": "2027-02-02",
+     "when": "after",
+     "expectedPct": 5.8999999999999995,
+     "ivRv": 1.4,
+     "insidePct": 67,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      },
+      {
+       "criterion": "price",
+       "kind": "fail",
+       "measured": 4.5,
+       "needs": 10
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "RANA",
+     "date": "2027-02-02",
+     "when": "before",
+     "expectedPct": 7.6,
+     "ivRv": 1.49,
+     "insidePct": 75,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "RANE",
+     "date": "2027-02-03",
+     "when": "after",
+     "expectedPct": 7.3,
+     "ivRv": 1.49,
+     "insidePct": 75,
+     "state": "passes",
+     "misses": [],
+     "note": null
+    },
+    {
+     "symbol": "RANO",
+     "date": "2027-02-03",
+     "when": "after",
+     "expectedPct": 9.1,
+     "ivRv": 1.09,
+     "insidePct": 75,
+     "state": "near",
+     "misses": [
+      {
+       "criterion": "iv_rv_ratio",
+       "kind": "near",
+       "measured": 1.09,
+       "needs": 1.25
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "REBA",
+     "date": "2027-02-03",
+     "when": "after",
+     "expectedPct": 8.3,
+     "ivRv": 1.44,
+     "insidePct": 75,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      },
+      {
+       "criterion": "price",
+       "kind": "fail",
+       "measured": 4.5,
+       "needs": 10
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "REBE",
+     "date": "2027-02-03",
+     "when": "before",
+     "expectedPct": 5.4,
+     "ivRv": 1.36,
+     "insidePct": 57.99999999999999,
+     "state": "fails",
+     "misses": [
+      {
+       "criterion": "avg_volume",
+       "kind": "fail",
+       "measured": 620000,
+       "needs": 1500000
+      }
+     ],
+     "note": null
+    },
+    {
+     "symbol": "REBO",
+     "date": "2027-02-03",
+     "when": "after",
+     "expectedPct": null,
+     "ivRv": null,
+     "insidePct": 50,
+     "state": "unchecked",
+     "misses": [],
+     "note": "no option chain"
+    }
+   ],
+   "review": {
+    "day": "2027-01-20",
+    "prev": "2027-01-19",
+    "next": null,
+    "lastWithNames": null,
+    "empty": null,
+    "names": 23,
+    "opened": [
+     {
+      "symbol": "BRYN",
+      "date": "2027-01-21",
+      "when": "before",
+      "assumed": false,
+      "expectedPct": 4.7,
+      "ivRv": 1.27,
+      "insidePct": 50,
+      "opened": [
+       "expected_move_butterfly"
+      ],
+      "others": "bid_ask_spread_too_wide"
+     },
+     {
+      "symbol": "HALX",
+      "date": "2027-01-20",
+      "when": "after",
+      "assumed": false,
+      "expectedPct": 6.2,
+      "ivRv": 1.38,
+      "insidePct": 67,
+      "opened": [
+       "iron_fly",
+       "iron_condor",
+       "expected_move_butterfly"
+      ],
+      "others": "bid_ask_spread_too_wide"
+     },
+     {
+      "symbol": "NORV",
+      "date": "2027-01-20",
+      "when": "after",
+      "assumed": false,
+      "expectedPct": 8.4,
+      "ivRv": 1.51,
+      "insidePct": 57.99999999999999,
+      "opened": [
+       "iron_fly",
+       "iron_condor",
+       "directional_credit_spread"
+      ],
+      "others": "bid_ask_spread_too_wide"
+     },
+     {
+      "symbol": "TESK",
+      "date": "2027-01-21",
+      "when": "before",
+      "assumed": true,
+      "expectedPct": 5.1,
+      "ivRv": 1.29,
+      "insidePct": 75,
+      "opened": [
+       "iron_fly",
+       "iron_condor"
+      ],
+      "others": "bid_ask_spread_too_wide"
+     },
+     {
+      "symbol": "ZEPH",
+      "date": "2027-01-20",
+      "when": "after",
+      "assumed": false,
+      "expectedPct": null,
+      "ivRv": 1.34,
+      "insidePct": 57.99999999999999,
+      "opened": [
+       "iron_condor",
+       "directional_credit_spread"
+      ],
+      "others": "bid_ask_spread_too_wide"
+     }
+    ],
+    "groups": [
+     {
+      "kind": "first",
+      "reason": "avg_volume_below_minimum",
+      "names": [
+       {
+        "symbol": "ALDO",
+        "date": "2027-01-20",
+        "when": "after"
+       },
+       {
+        "symbol": "BREV",
+        "date": "2027-01-20",
+        "when": "after"
+       },
+       {
+        "symbol": "CADE",
+        "date": "2027-01-20",
+        "when": "after"
+       },
+       {
+        "symbol": "DORN",
+        "date": "2027-01-20",
+        "when": "after"
+       },
+       {
+        "symbol": "ELMO",
+        "date": "2027-01-20",
+        "when": "after"
+       },
+       {
+        "symbol": "FARO",
+        "date": "2027-01-20",
+        "when": "after"
+       },
+       {
+        "symbol": "GILT",
+        "date": "2027-01-20",
+        "when": "after"
+       },
+       {
+        "symbol": "HOVE",
+        "date": "2027-01-20",
+        "when": "after"
+       },
+       {
+        "symbol": "IRIS",
+        "date": "2027-01-20",
+        "when": "after"
+       },
+       {
+        "symbol": "JUTE",
+        "date": "2027-01-20",
+        "when": "after"
+       },
+       {
+        "symbol": "KNOX",
+        "date": "2027-01-20",
+        "when": "after"
+       }
+      ]
+     },
+     {
+      "kind": "first",
+      "reason": "no_listed_options",
+      "names": [
+       {
+        "symbol": "LARK",
+        "date": "2027-01-20",
+        "when": "after"
+       },
+       {
+        "symbol": "MOSS",
+        "date": "2027-01-20",
+        "when": "after"
+       },
+       {
+        "symbol": "NILE",
+        "date": "2027-01-20",
+        "when": "after"
+       }
+      ]
+     },
+     {
+      "kind": "screen",
+      "reason": "bid_ask_spread_too_wide",
+      "names": [
+       {
+        "symbol": "OPAL",
+        "date": "2027-01-20",
+        "when": "after"
+       },
+       {
+        "symbol": "PIKE",
+        "date": "2027-01-20",
+        "when": "after"
+       }
+      ]
+     },
+     {
+      "kind": "passed",
+      "reason": "not_tradable",
+      "names": [
+       {
+        "symbol": "SAGE",
+        "date": "2027-01-20",
+        "when": "after"
+       }
+      ]
+     },
+     {
+      "kind": "screen",
+      "reason": "price_below_minimum",
+      "names": [
+       {
+        "symbol": "RUNE",
+        "date": "2027-01-20",
+        "when": "after"
+       }
+      ]
+     }
+    ],
+    "assumed": 1
+   }
+  },
+  "/api/earnings/screen": {
+   "ok": true,
+   "error": null,
+   "metrics": {
+    "since": "2026-10-05",
+    "funnel": {
+     "prefiltered_symbols": 7
+    },
+    "excluded": [],
+    "breakdown": {
+     "screened": 4120,
+     "accepted": 168,
+     "opened": 92,
+     "drops": [
+      {
+       "reason": "strategy_retired",
+       "count": 31
+      },
+      {
+       "reason": "entry_window_closed",
+       "count": 18
+      },
+      {
+       "reason": "not_tradable",
+       "count": 17
+      },
+      {
+       "reason": "order_build_failed",
+       "count": 6
+      },
+      {
+       "reason": "risk_cap_exceeded",
+       "count": 4
+      }
+     ],
+     "unrecorded": 0,
+     "rejected": 3952,
+     "unmeasured": 48,
+     "first": [
+      {
+       "reason": "avg_volume_below_minimum",
+       "total": 2610
+      },
+      {
+       "reason": "no_listed_options",
+       "total": 310
+      }
+     ],
+     "chain": [
+      {
+       "reason": "bid_ask_spread_too_wide",
+       "total": 720,
+       "sole": 96
+      },
+      {
+       "reason": "expected_move_pct_below_minimum",
+       "total": 140,
+       "sole": 24
+      },
+      {
+       "reason": "price_below_minimum",
+       "total": 300,
+       "sole": 18
+      },
+      {
+       "reason": "no_weekly_options",
+       "total": 650,
+       "sole": 12
+      },
+      {
+       "reason": "insufficient_skew_signal",
+       "total": 70,
+       "sole": 11
+      },
+      {
+       "reason": "combined_open_interest_below_minimum",
+       "total": 210,
+       "sole": 4
+      },
+      {
+       "reason": "front_expiration_days_too_far_out",
+       "total": 420,
+       "sole": 0
+      },
+      {
+       "reason": "combined_option_volume_below_minimum",
+       "total": 340,
+       "sole": 0
+      },
+      {
+       "reason": "term_structure_insufficient",
+       "total": 120,
+       "sole": 0
+      }
+     ],
+     "distances": [
+      {
+       "reason": "avg_volume_below_minimum",
+       "first": true,
+       "bands": [
+        118,
+        203,
+        512,
+        1697
+       ]
+      },
+      {
+       "reason": "bid_ask_spread_too_wide",
+       "first": false,
+       "bands": [
+        31,
+        29,
+        21,
+        15
+       ]
+      },
+      {
+       "reason": "expected_move_pct_below_minimum",
+       "first": false,
+       "bands": [
+        9,
+        7,
+        6,
+        2
+       ]
+      },
+      {
+       "reason": "price_below_minimum",
+       "first": false,
+       "bands": [
+        2,
+        4,
+        7,
+        5
+       ]
+      },
+      {
+       "reason": "insufficient_skew_signal",
+       "first": false,
+       "bands": [
+        5,
+        3,
+        2,
+        1
+       ]
+      },
+      {
+       "reason": "combined_open_interest_below_minimum",
+       "first": false,
+       "bands": [
+        0,
+        1,
+        1,
+        2
+       ]
+      }
+     ],
+     "unread": 80
+    }
+   }
+  }
+ }
+}

@@ -89,6 +89,7 @@ import { readEarningsLive } from "../readers/earningsLive.js";
 import { readEarningsChanges } from "../readers/earningsChanges.js";
 import { readEarningsReport } from "../readers/earningsReport.js";
 import { readEarningsClosed, readEarningsTrade } from "../readers/earningsClosed.js";
+import { readEarningsScreening } from "../readers/earningsScreening.js";
 import { readEarningsPosition, readEarningsPositions } from "../readers/earningsPositions.js";
 import { readEarningsToday } from "../readers/earningsToday.js";
 import { readMarketHolidays } from "../services/marketHolidaysBridge.js";
@@ -765,6 +766,12 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
   app.get<{ Params: { id: string } }>("/api/earnings/position/:id", async (req, reply) => {
     const t = readEarningsPosition(config, req.params.id, await readMarketHolidays());
     return t ?? reply.code(404).send({ error: "no such open trade" });
+  });
+  // The screening tab: this morning's scan of the names reporting soon, and what one session reviewed.
+  app.get("/api/earnings/screening", async (req) => {
+    const q = (req.query ?? {}) as Record<string, unknown>;
+    const day = typeof q["day"] === "string" && /^\d{4}-\d{2}-\d{2}$/.test(q["day"]) ? q["day"] : null;
+    return readEarningsScreening(config, { day, era: parseEarningsEra(req.query) }, await readMarketHolidays());
   });
   app.get("/api/earnings/analytics", async (req) => readEarningsAnalytics(config, parseMode(req.query), parseEarningsEra(req.query)));
   // The strategy verdict, from the module's own derivation (verdictBridge.ts). Era-default like

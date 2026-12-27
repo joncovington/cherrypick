@@ -280,10 +280,61 @@ def prefilter_symbols(symbols, config: dict, *, session: str | None = None) -> t
     return keep, dropped
 
 
+def _tier_misses(entry: dict, config: dict) -> list[dict]:
+    """Every bar this row does not clear, as `{criterion, kind, measured, needs, message}`. `kind`:
+
+    - `fail`: below even the near-miss floor, on a reading that will not move before the entry window.
+    - `may_clear`: below the bar now, on a reading that can move (`_PERISHABLE_TIER_CRITERIA`).
+    - `near`: inside the near-miss band.
+    - `missing`: no reading, so nothing was judged.
+
+    `needs` is always the strict bar. Not called for a row whose chain never resolved.
+    """
+    t = _tier_thresholds(config)
+    out: list[dict] = []
+
+    def miss(criterion: str, kind: str, measured, needs, message: str) -> None:
+        if kind == "fail" and criterion in _PERISHABLE_TIER_CRITERIA:
+            # Genuinely under the bar right now, and equally genuinely may not be by 15:35.
+            kind, message = "may_clear", f"{message} (may still clear by the entry window)"
+        out.append(
+            {"criterion": criterion, "kind": kind, "measured": measured, "needs": needs, "message": message}
+        )
+
+    def banded(criterion: str, value, text, unavailable: str | None = None) -> None:
+        """A bar with a near-miss floor under it."""
+        strict, floor = t[f"min_{criterion}"], t[f"near_miss_min_{criterion}"]
+        if value is None:
+            miss(criterion, "missing", None, strict, unavailable or f"{criterion} unavailable")
+        elif value < floor:
+            miss(criterion, "fail", value, strict, f"{text(value)} below {text(floor, True)}")
+        elif value < strict:
+            miss(criterion, "near", value, strict, f"{text(value)} in near-miss band (<{text(strict, True)})")
+
+    def words(name: str, fmt: str):
+        return lambda v, bare=False: format(v, fmt) if bare else f"{name}{format(v, fmt)}"
+
+    price, oi = entry["price"], entry["combined_open_interest"]
+    banded("price", price, lambda v, bare=False: f"${v:.2f}" if bare else f"price ${v:.2f}")
+    if oi < t["min_combined_open_interest"]:
+        floor = t["min_combined_open_interest"]
+        miss("combined_open_interest", "fail", oi, floor, f"open interest {oi:.0f} below {floor}")
+    term, cap = entry["term_structure"], t["min_term_structure"]
+    if term > cap:
+        miss("term_structure", "fail", term, cap, f"term structure {term:.4f} above {cap:.4f}")
+    dollars, need = entry["expected_move_pct"] * price, t["min_expected_move_dollars"]
+    if dollars < need:
+        miss("expected_move", "fail", dollars, need, f"expected move ${dollars:.2f} below ${need:.2f}")
+    banded("iv_rv_ratio", entry.get("iv_rv_ratio"), words("iv/rv ", ".2f"), "iv/rv ratio unavailable")
+    banded("winrate", entry.get("winrate"), words("winrate ", ".0%"))
+    banded("avg_volume", entry.get("avg_volume"), words("avg volume ", ".0f"), "avg volume unavailable")
+    return out
+
+
 def classify_tier(entry: dict, config: dict) -> tuple[str | None, list[str]]:
     """EarningsEdgeDetection-style recommended/near_miss/fail badge for one symbol's preview
     row. A screener signal only -- it never gates which symbols get scanned (that's the
-    universe filter in refresh_symbol_watch) or which rows scout displays; it just ranks what's
+    universe filter in refresh_symbol_watch) or which rows a page displays; it just ranks what's
     already there.
 
     Thresholds are the loosest bar any live strategy actually applies (`_tier_thresholds`), not an
@@ -294,7 +345,8 @@ def classify_tier(entry: dict, config: dict) -> tuple[str | None, list[str]]:
     Returns `(None, [reason])` when a chain-dependent mandatory input never resolved (price,
     term_structure, expected_move_pct, or combined_open_interest all come from the same
     broker-chain branch in `_compute_symbol_entry` -- if the chain fetch failed, the entry's own
-    `error` already explains why, and there is nothing meaningful to score). Otherwise:
+    `error` already explains why, and there is nothing meaningful to score). Otherwise, from
+    `_tier_misses`:
     - `"fail"`: at least one gate is below even its near-miss floor.
     - `"near_miss"`: every gate clears its near-miss floor, at least one below the strict bar
       (this also covers a soft signal -- iv_rv_ratio/winrate/avg_volume -- that's simply
@@ -302,77 +354,27 @@ def classify_tier(entry: dict, config: dict) -> tuple[str | None, list[str]]:
       the rest of this module uses for liquidity).
     - `"recommended"`: every gate clears its strict bar.
     """
-    t = _tier_thresholds(config)
-    price = entry.get("price")
-    oi = entry.get("combined_open_interest")
-    term_structure = entry.get("term_structure")
-    expected_move_pct = entry.get("expected_move_pct")
-
-    if price is None or term_structure is None or expected_move_pct is None or oi is None:
+    if not _chain_resolved(entry):
         return None, [entry.get("error") or "insufficient data to classify"]
-
-    expected_move_dollars = expected_move_pct * price
-    iv_rv_ratio = entry.get("iv_rv_ratio")
-    winrate = entry.get("winrate")
-    avg_volume = entry.get("avg_volume")
-
-    fails: list[str] = []
-    near_misses: list[str] = []
-
-    def miss(criterion: str, message: str) -> None:
-        """Record a criterion below even its loosest bar. A perishable one lands in near_misses:
-        it is genuinely under the bar right now, and equally genuinely may not be by 15:35."""
-        if criterion in _PERISHABLE_TIER_CRITERIA:
-            near_misses.append(f"{message} (may still clear by the entry window)")
-        else:
-            fails.append(message)
-
-    if price < t["near_miss_min_price"]:
-        fails.append(f"price ${price:.2f} below ${t['near_miss_min_price']:.2f}")
-    elif price < t["min_price"]:
-        near_misses.append(f"price ${price:.2f} in near-miss band (<${t['min_price']:.2f})")
-
-    if oi < t["min_combined_open_interest"]:
-        miss("combined_open_interest", f"open interest {oi:.0f} below {t['min_combined_open_interest']}")
-
-    if term_structure > t["min_term_structure"]:
-        miss(
-            "term_structure",
-            f"term structure {term_structure:.4f} above {t['min_term_structure']:.4f}",
-        )
-
-    if expected_move_dollars < t["min_expected_move_dollars"]:
-        miss(
-            "expected_move",
-            f"expected move ${expected_move_dollars:.2f} below ${t['min_expected_move_dollars']:.2f}",
-        )
-
-    if iv_rv_ratio is None:
-        near_misses.append("iv/rv ratio unavailable")
-    elif iv_rv_ratio < t["near_miss_min_iv_rv_ratio"]:
-        miss("iv_rv_ratio", f"iv/rv {iv_rv_ratio:.2f} below {t['near_miss_min_iv_rv_ratio']:.2f}")
-    elif iv_rv_ratio < t["min_iv_rv_ratio"]:
-        near_misses.append(f"iv/rv {iv_rv_ratio:.2f} in near-miss band (<{t['min_iv_rv_ratio']:.2f})")
-
-    if winrate is None:
-        near_misses.append("winrate unavailable")
-    elif winrate < t["near_miss_min_winrate"]:
-        fails.append(f"winrate {winrate:.0%} below {t['near_miss_min_winrate']:.0%}")
-    elif winrate < t["min_winrate"]:
-        near_misses.append(f"winrate {winrate:.0%} in near-miss band (<{t['min_winrate']:.0%})")
-
-    if avg_volume is None:
-        near_misses.append("avg volume unavailable")
-    elif avg_volume < t["near_miss_min_avg_volume"]:
-        fails.append(f"avg volume {avg_volume:.0f} below {t['near_miss_min_avg_volume']:.0f}")
-    elif avg_volume < t["min_avg_volume"]:
-        near_misses.append(f"avg volume {avg_volume:.0f} in near-miss band (<{t['min_avg_volume']:.0f})")
-
+    misses = _tier_misses(entry, config)
+    fails = [m["message"] for m in misses if m["kind"] == "fail"]
     if fails:
         return "fail", fails
-    if near_misses:
-        return "near_miss", near_misses
+    if misses:
+        return "near_miss", [m["message"] for m in misses]
     return "recommended", []
+
+
+def _chain_resolved(entry: dict) -> bool:
+    keys = ("price", "term_structure", "expected_move_pct", "combined_open_interest")
+    return all(entry.get(k) is not None for k in keys)
+
+
+def tier_misses(entry: dict, config: dict) -> list[dict]:
+    """`_tier_misses` for the snapshot, without the prose; empty where there was no chain to judge."""
+    if not _chain_resolved(entry):
+        return []
+    return [{k: v for k, v in m.items() if k != "message"} for m in _tier_misses(entry, config)]
 
 
 def _collapse_to_nearest_date(raw_rows: list[dict]) -> dict[str, dict]:
@@ -499,6 +501,7 @@ def _compute_symbol_entry(
         "refreshed_at": time.time(),
     }
     entry["tier"], entry["tier_reasons"] = classify_tier(entry, config)
+    entry["tier_misses"] = tier_misses(entry, config)
     return entry
 
 

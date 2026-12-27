@@ -87,6 +87,8 @@ import type {
   EarningsChanges,
   EarningsPositionDetail,
   EarningsPositions,
+  EarningsScreenCounts,
+  EarningsScreening,
   EarningsReport,
   EarningsClosed,
   EarningsToday,
@@ -1203,6 +1205,28 @@ export function useEarningsPositions(q: { symbol: string | null; strategy: strin
     queryFn: () => getJson<EarningsPositions>(`/api/earnings/positions?${params.toString()}`),
     refetchInterval: 30_000,
     placeholderData: (prev) => prev,
+  });
+}
+
+/** Earnings' screening tab: this morning's scan, and one session's reviews. */
+export function useEarningsScreening(q: { day: string | null; era: string | null }) {
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries(q)) if (v !== null) params.set(k, v);
+  return useQuery<EarningsScreening>({
+    queryKey: ["earnings-screening", params.toString()],
+    queryFn: () => getJson<EarningsScreening>(`/api/earnings/screening?${params.toString()}`),
+    refetchInterval: 60_000,
+    placeholderData: (prev) => prev,
+  });
+}
+
+/** The module's own counts of what its screen did, over the era. A subprocess the server keeps for two minutes. */
+export function useEarningsScreen(era: string | null) {
+  return useQuery<EarningsScreenCounts>({
+    queryKey: ["earnings-screen-counts", era ?? ""],
+    queryFn: () => getJson<EarningsScreenCounts>(`/api/earnings/screen?mode=paper${era === null ? "" : `&era=${era}`}`),
+    staleTime: 120_000,
+    refetchInterval: 120_000,
   });
 }
 

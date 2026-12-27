@@ -59,6 +59,8 @@ Rejections are also recorded **per stage**, so a candidate that cleared the scre
 
 `python -m cherrypick.earnings.screen_report` reads all of this back: the funnel, which gates fired, which ones fired *alone* (the only rejections a threshold change can rescue), how far each fell short, and `--what-if REASON=THRESHOLD` for how many more names a different bar would have admitted. It counts candidates, never P&L — a name that was never traded has no outcome to attribute.
 
+The morning forward scan keeps the same detail for the names it reads: each entry of `symbol_watch.json` has `tier_misses`, one `{criterion, kind, measured, needs}` per limit the reading fell short on. `kind` is `fail`, `may_clear` (a reading that can still move before the entry window), `near` or `missing`, and `needs` is the strict limit.
+
 Two cautions for anyone analysing this data. The reason vocabulary drifts: older rows hold reasons the current map doesn't recognise, which are recorded as bare names rather than dropped. And a `*_unverified` reason is not a screening result at all — it means the value could not be measured, which is a data-pipeline problem wearing a rejection's clothes. `iv_rv_ratio_unverified` and `winrate_unverified` should be read as coverage gaps, not as names that failed.
 
 ## The accept/reject decision
