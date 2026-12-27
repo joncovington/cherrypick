@@ -161,7 +161,7 @@
     {
      "symbol": "ARDO",
      "date": "2027-01-21",
-     "when": "before",
+     "when": "after",
      "expectedPct": 9.5,
      "ivRv": 1.37,
      "insidePct": 50,
@@ -212,7 +212,7 @@
     {
      "symbol": "PABO",
      "date": "2027-01-21",
-     "when": "before",
+     "when": "after",
      "expectedPct": 7.5,
      "ivRv": 1.39,
      "insidePct": 46,
@@ -290,7 +290,7 @@
     {
      "symbol": "PAGA",
      "date": "2027-01-21",
-     "when": "before",
+     "when": "after",
      "expectedPct": 6.2,
      "ivRv": 1.27,
      "insidePct": 67,
@@ -350,7 +350,7 @@
     {
      "symbol": "PAKA",
      "date": "2027-01-21",
-     "when": "before",
+     "when": "after",
      "expectedPct": 8.5,
      "ivRv": 1.4,
      "insidePct": 57.99999999999999,
@@ -410,7 +410,7 @@
     {
      "symbol": "PALA",
      "date": "2027-01-21",
-     "when": "before",
+     "when": "after",
      "expectedPct": 8.799999999999999,
      "ivRv": 1.47,
      "insidePct": 75,
@@ -470,7 +470,7 @@
     {
      "symbol": "PANA",
      "date": "2027-01-21",
-     "when": "before",
+     "when": "after",
      "expectedPct": 9.5,
      "ivRv": 1.42,
      "insidePct": 50,
@@ -530,7 +530,7 @@
     {
      "symbol": "PEBA",
      "date": "2027-01-21",
-     "when": "before",
+     "when": "after",
      "expectedPct": 8.4,
      "ivRv": 1.31,
      "insidePct": 67,
@@ -559,7 +559,7 @@
     {
      "symbol": "PEBO",
      "date": "2027-01-21",
-     "when": "before",
+     "when": "after",
      "expectedPct": null,
      "ivRv": null,
      "insidePct": 50,

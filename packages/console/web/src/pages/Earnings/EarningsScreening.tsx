@@ -187,8 +187,8 @@ export function SoonCard({ x }: { x: Screening }) {
       )}
       <WarnChip label="morning reading" title="Read before the open">
         <p>
-          Prices, implied volatility and open interest move during the day. Only price, past reports and average volume can fail a name this
-          early.
+          Implied volatility, open interest and the expected move change during the day, so a name short on those may still pass. One well
+          short on price, past reports or average volume is failed now.
         </p>
       </WarnChip>
     </>
@@ -391,7 +391,7 @@ const WHY_HELP = help("Why names were turned away", [
   ["Only this", "Turned away by this check and no other. Only these could be let in by moving its limit."],
   [
     "Checked first",
-    "These need no option chain. When one fails, the module skips the rest to save time, so nobody knows what else would have failed.",
+    "Volume, past reports, IV and whether options are listed need no option chain. When every strategy fails one of them, the module skips the rest to save time, so nobody knows what else would have failed.",
   ],
 ]);
 
@@ -422,7 +422,7 @@ export function WhyCard({ b }: { b: EarningsScreenBreakdown }) {
       {b.first.length > 0 && (
         <>
           <div className="ey-cols es-why">
-            <span>Checked first. If one fails, the option checks are not run</span>
+            <span>Checked first, before the option chain</span>
             <span>Failed</span>
             <span />
           </div>
@@ -484,7 +484,7 @@ export function WhyCard({ b }: { b: EarningsScreenBreakdown }) {
 const NEAR_HELP = help("Near misses against each limit", [
   ["Who is here", "Only what one check alone turned away. A name that failed several would still fail the rest."],
   ["The distance", "How far the reading sat from the limit in force that night, as a share of the limit."],
-  ["Average volume", "The option checks were not run on these, so a looser limit would not let them all in."],
+  ["Checked first", "The option checks were not run on most of these, so a looser limit would not let them all in."],
 ]);
 
 function BandRow({ d }: { d: EarningsScreenBreakdown["distances"][number] }) {
@@ -550,7 +550,7 @@ export function NearCard({ b }: { b: EarningsScreenBreakdown }) {
           {first.length > 0 && (
             <>
               <div className="ey-cols es-near-row">
-                <span>Checked first. The option checks were not run</span>
+                <span>Checked first, mostly with no option chain read</span>
                 <span />
               </div>
               <ul className="ey-rows">
@@ -570,7 +570,10 @@ export function NearCard({ b }: { b: EarningsScreenBreakdown }) {
 /* --- one session's reviews ----------------------------------------------------------------------------- */
 
 const REVIEW_HELP = help("Reviewed at the entry window", [
-  ["Which names", "Every name the calendar had reporting after that session's close or before the next open."],
+  [
+    "Which names",
+    "Every name the entry scan reached, reporting after that session's close or before the next open. One set aside earlier, on the morning's readings, is not listed.",
+  ],
   ["Expected, IV to usual move, Stayed inside", "As read by the entry scan that afternoon, not that morning."],
   [
     "Why the others did not open",

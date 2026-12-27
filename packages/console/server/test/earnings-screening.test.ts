@@ -69,7 +69,9 @@ describe("the names reporting soon", () => {
     watch([
       ["PASS", D, "recommended"],
       ["NEAR", D, "near_miss", [["winrate", "near", 0.46, 0.5]]],
-      ["MAYB", D, "near_miss", [["winrate", "near", 0.46, 0.5], IV]],
+      ["MAYB", D, "near_miss", [["combined_open_interest", "may_clear", 90, 100], IV]],
+      ["MIXD", D, "near_miss", [["winrate", "near", 0.46, 0.5], IV]],
+      ["PART", D, "near_miss", [["avg_volume", "missing", null, 1_500_000], IV]],
       ["GONE", D, "near_miss", [["avg_volume", "missing", null, 1_500_000]]],
       ["FAIL", D, "fail", [IV, ["avg_volume", "fail", 6e5, 1.5e6]]],
       ["NOCH", D, null],
@@ -77,15 +79,26 @@ describe("the names reporting soon", () => {
     const x = read();
     expect(x.names.map((n) => [n.symbol, n.state])).toEqual([
       ["PASS", "passes"],
+      ["MIXD", "near"],
       ["NEAR", "near"],
       ["MAYB", "clears"],
       ["FAIL", "fails"],
       ["GONE", "unchecked"],
       ["NOCH", "unchecked"],
+      ["PART", "unchecked"],
     ]);
-    expect(x.counts).toEqual({ passes: 1, near: 1, clears: 1, fails: 1, unchecked: 2 });
+    expect(x.counts).toEqual({ passes: 1, near: 2, clears: 1, fails: 1, unchecked: 3 });
     // What matters most comes first: a fail before what may clear, that before a near miss.
-    expect(x.names.map((n) => n.misses[0]?.criterion ?? null)).toEqual([null, "winrate", "iv_rv_ratio", "avg_volume", "avg_volume", null]);
+    expect(x.names.map((n) => n.misses[0]?.criterion ?? null)).toEqual([
+      null,
+      "iv_rv_ratio",
+      "winrate",
+      "iv_rv_ratio",
+      "avg_volume",
+      "avg_volume",
+      null,
+      "iv_rv_ratio",
+    ]);
     expect(x.names[0]).toMatchObject({ expectedPct: 7.3, ivRv: 1.42, insidePct: 67, when: "after" });
   });
 
@@ -120,6 +133,15 @@ describe("the names reporting soon", () => {
       ],
     ]);
     expect(read().names[0]!.misses.map((m) => m.criterion)).toEqual(["iv_rv_ratio", "price"]);
+  });
+
+  it("drops a name that reported before today's open", () => {
+    watch([
+      ["GONE", D, "recommended", [], "Before market open"],
+      ["LATE", D, "recommended"],
+      ["NEXT", "2027-01-22", "recommended", [], "Before market open"],
+    ]);
+    expect(read().names.map((n) => n.symbol)).toEqual(["LATE", "NEXT"]);
   });
 
   it("starts the days at today when the last scan was yesterday's", () => {
@@ -172,6 +194,8 @@ describe("the names reporting soon", () => {
     expect([read().notAtEntry, read().entryAt]).toEqual([[], "15:35"]);
     settings({ symbol_screen: { avg_volume: "pass", winrate: "off", iv_rv_ratio: "off" }, entry_scan_at: "15:40" });
     expect([read().notAtEntry, read().entryAt]).toEqual([["iv_rv_ratio", "winrate"], "15:40"]);
+    settings({ entry_scan_at: undefined, entry_window_start: "15:30" });
+    expect(read().entryAt).toBe("15:30");
   });
 });
 
@@ -265,6 +289,12 @@ describe("one session's reviews", () => {
     const r = read().review!;
     expect(r.opened.map((o) => [o.symbol, o.others])).toEqual([["TWCE", null]]);
     expect(r.groups).toMatchObject([{ kind: "first", reason: "no_listed_options" }]);
+  });
+
+  it("reads the one shared arm too, where the strategies are kept together", () => {
+    review(W, "ONE");
+    log(W, "ONE", "iron_fly", "execution", "opened", null, "strat_test");
+    expect(read().review!.opened.map((o) => o.opened)).toEqual([["iron_fly"]]);
   });
 
   it("reads the later of two scans, and calls a mix of checks a screen failure", () => {
