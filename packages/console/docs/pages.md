@@ -252,8 +252,6 @@ other rows foot to the hero. The sessions tab says so on a chip. A picked arm, s
 not, reads alone. Reads that are one block per arm (the forest, the arms tab, attempts, costs) keep
 every arm. Sessions are built from `ic_trades` under the page scope: `daily_summary` has no arm column.
 
-With every arm, the performance tab's cumulative chart (`PerformanceSlide`, given `setApart`) draws
-the set-apart arms beneath the arms, on an axis of their own; measurement breaks mark the arms' chart.
 The Overview's suite totals and curve (`services/report.ts`) count MEIC's arms alone, from the
 review's `pooled` block, as the review's row does (split from the arm rows for sets before fact set
 v11).

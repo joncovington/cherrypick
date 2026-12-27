@@ -5,7 +5,8 @@ import path from "node:path";
 import Database from "better-sqlite3";
 import { loadConfig } from "../src/config.js";
 import { closePooledDbs } from "../src/readers/db.js";
-import { readMeicDeepAnalytics, readMeicPerformance, readMeicScope, readMeicSummary } from "../src/readers/meic.js";
+import { readMeicDeepAnalytics, readMeicScope, readMeicSummary } from "../src/readers/meic.js";
+import { readMeicRecord } from "../src/readers/meicRecord.js";
 
 /**
  * MEIC's page-wide reads are memoised on the ledger's stamp (each was 0.8-5 s of the event loop on
@@ -36,18 +37,18 @@ function trade(db: Database.Database, id: string, symbol: string, pnl: number): 
 afterEach(() => closePooledDbs());
 
 describe("MEIC's memoised page reads", () => {
-  it("answer again once the ledger is written", () => {
+  it("answer again once the ledger is written", async () => {
     const { db, config } = ledger();
     trade(db, "t1", "SPX", 10);
-    const trades = () => readMeicPerformance(config, "paper", "daily", null, null, "ALL").arms.reduce((s, a) => s + a.trades, 0);
+    const trades = async () => (await readMeicRecord(config, "paper", ALL)).arms.reduce((s, a) => s + a.condors, 0);
     expect(readMeicScope(config, "paper", "ALL").symbols).toEqual(["SPX"]);
-    expect(trades()).toBe(1);
+    expect(await trades()).toBe(1);
     expect(readMeicSummary(config, "paper", ALL, "all", DAY).hero.trades).toBe(1);
     expect(readMeicDeepAnalytics(config, "paper", ALL).bySymbol.map((r) => r.bucket)).toEqual(["SPX"]);
 
     trade(db, "t2", "XSP", 20);
     expect(readMeicScope(config, "paper", "ALL").symbols).toEqual(["SPX", "XSP"]);
-    expect(trades()).toBe(2);
+    expect(await trades()).toBe(2);
     expect(readMeicSummary(config, "paper", ALL, "all", DAY).hero.trades).toBe(2);
     expect(
       readMeicDeepAnalytics(config, "paper", ALL)
@@ -57,14 +58,14 @@ describe("MEIC's memoised page reads", () => {
     db.close();
   });
 
-  it("keep each scope's answer apart on an unchanged ledger", () => {
+  it("keep each scope's answer apart on an unchanged ledger", async () => {
     const { db, config } = ledger();
     trade(db, "t1", "SPX", 10);
     trade(db, "t2", "XSP", 20);
-    const perf = (symbol: string | null) =>
-      readMeicPerformance(config, "paper", "daily", symbol, null, "ALL").arms.reduce((s, a) => s + a.trades, 0);
-    expect(perf(null)).toBe(2);
-    expect(perf("SPX")).toBe(1);
+    const perf = async (symbol: string | null) =>
+      (await readMeicRecord(config, "paper", { ...ALL, symbol })).arms.reduce((s, a) => s + a.condors, 0);
+    expect(await perf(null)).toBe(2);
+    expect(await perf("SPX")).toBe(1);
     const summary = (symbol: string | null) => readMeicSummary(config, "paper", { ...ALL, symbol }, "all", DAY).hero.trades;
     expect(summary(null)).toBe(2);
     expect(summary("XSP")).toBe(1);

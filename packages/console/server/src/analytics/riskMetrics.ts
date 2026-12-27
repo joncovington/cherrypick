@@ -115,8 +115,8 @@ export const PERIODS = { TRADING_SESSIONS: 252, TRADING_WEEKS: 52 } as const;
  * Below this many observations an annualized ratio is not yet meaningful: `mean/sd x sqrt(252)`
  * over a few dozen days swings on one outlier day. Deliberately NOT core.metrics.MIN_EFFECTIVE_N
  * (14): that bar answers "may this variant conclude anything", this one "is a 252-scaled ratio
- * stable yet", and the second needs more data than the first. Lived in MeicPerformanceTab as a
- * bare `< 30` until 2026-09-24; it is decided here, beside the ratio, and published as a flag.
+ * stable yet", and the second needs more data than the first. It is decided here, beside the ratio,
+ * and published as a flag.
  */
 export const RATIO_MIN_OBSERVATIONS = 30;
 

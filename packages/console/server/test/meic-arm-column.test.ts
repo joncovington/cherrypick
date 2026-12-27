@@ -5,14 +5,8 @@ import path from "node:path";
 import Database from "better-sqlite3";
 import type { ConsoleConfig } from "../src/config.js";
 import { ARM_COLUMNS, closePooledDbs } from "../src/readers/db.js";
-import {
-  readMeicScope,
-  readMeicPerformance,
-  readMeicAnalytics,
-  readMeicForest,
-  readMeicDivergence,
-  NO_SCOPE,
-} from "../src/readers/meic.js";
+import { readMeicScope, readMeicAnalytics, readMeicForest, readMeicDivergence, NO_SCOPE } from "../src/readers/meic.js";
+import { readMeicRecord } from "../src/readers/meicRecord.js";
 import { readOccupancy } from "../src/readers/occupancy.js";
 import { readEntryAttempts } from "../src/readers/attempts.js";
 import { readExitReasons } from "../src/readers/exitReasons.js";
@@ -118,8 +112,8 @@ function ledger(spelling: string): ConsoleConfig {
 
 const READERS: Record<string, (c: ConsoleConfig) => unknown> = {
   scope: (c) => readMeicScope(c, "paper", "ALL"),
-  performance: (c) => readMeicPerformance(c, "paper", "session", null, null, "ALL"),
-  performanceFilteredToTheArm: (c) => readMeicPerformance(c, "paper", "session", null, ARM, "ALL"),
+  performance: (c) => readMeicRecord(c, "paper", { ...NO_SCOPE, era: "ALL" }),
+  performanceFilteredToTheArm: (c) => readMeicRecord(c, "paper", { ...NO_SCOPE, era: "ALL", profile: ARM }),
   analytics: (c) => readMeicAnalytics(c, "paper", { ...NO_SCOPE, era: "ALL" }),
   analyticsScopedToTheArm: (c) => readMeicAnalytics(c, "paper", { ...NO_SCOPE, era: "ALL", profile: ARM }),
   forest: (c) => readMeicForest(c, "paper", DAY, { ...NO_SCOPE, era: "ALL" }),
@@ -137,12 +131,13 @@ afterEach(() => closePooledDbs());
 
 describe("every console reader of a meic ledger reads its arm column under either name", () => {
   for (const [name, read] of Object.entries(READERS)) {
-    it(name, () => {
-      const out = SPELLINGS.map((s) => {
-        const payload = read(ledger(s));
+    it(name, async () => {
+      const out: string[] = [];
+      for (const s of SPELLINGS) {
+        const payload = await read(ledger(s));
         closePooledDbs();
-        return JSON.stringify(payload);
-      });
+        out.push(JSON.stringify(payload));
+      }
       for (const [i, s] of SPELLINGS.entries()) {
         expect(out[i], `${name} under \`${s}\` never names the arm -- read as empty`).toContain(ARM);
       }

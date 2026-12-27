@@ -12,7 +12,6 @@ import {
   readMeicDeepAnalytics,
   readMeicSessions,
   readMeicForest,
-  readMeicPerformance,
   readMeicSummary,
 } from "../src/readers/meic.js";
 
@@ -64,7 +63,6 @@ function figures(fees: number | null) {
   const meic = readMeic(config, "paper", { ...NO_TRADE_QUERY, era: "ALL", view: "history" });
   const wins = readMeic(config, "paper", { ...NO_TRADE_QUERY, era: "ALL", view: "history", outcome: "wins" });
   const losses = readMeic(config, "paper", { ...NO_TRADE_QUERY, era: "ALL", view: "history", outcome: "losses" });
-  const perf = readMeicPerformance(config, "paper", "daily", null, null, "ALL");
   const deep = readMeicDeepAnalytics(config, "paper", ALL);
   const analytics = readMeicAnalytics(config, "paper", ALL);
   const session = readMeicSessions(config, "paper", ALL).sessions[0];
@@ -76,12 +74,6 @@ function figures(fees: number | null) {
     sessionWin: meic.summaries[0]?.winRatePct,
     winsListed: wins.trades.rows.length,
     lossesListed: losses.trades.rows.length,
-    perfArmNet: perf.arms[0]?.netPnl,
-    perfArmWin: perf.arms[0]?.winRatePct,
-    perfArmExpectancy: perf.arms[0]?.expectancy,
-    perfArmProfitFactor: perf.arms[0]?.profitFactor,
-    perfArmDrawdown: perf.arms[0]?.maxDrawdown,
-    perfSessionAvg: perf.bySession[0]?.avgNet,
     deepWingAvg: deep.byWing[0]?.avgNet,
     deepWingWin: deep.byWing[0]?.winPct,
     tabNet: session?.net,
@@ -150,21 +142,11 @@ function seriesHome(rows: Array<[string, string, number, number | null]>) {
   return { ...base, paths: { ...base.paths, meicDir: dir, cherrypick: dir } };
 }
 
-/** The day and cumulative series the performance and deep reads serve. */
-function series(rows: Array<[string, string, number, number | null]>) {
-  const config = seriesHome(rows);
-  const perf = readMeicPerformance(config, "paper", "daily", null, null, "ALL");
-  const deep = readMeicDeepAnalytics(config, "paper", ALL);
-  return {
-    equity: perf.equity.map((e) => [e.date, e.netPnl]),
-    seriesFees: perf.seriesFees,
-    sharpe: perf.risk.sharpe,
-    periods: perf.periods.map((p) => [p.period, p.trades, p.netPnl, p.cumulative, p.winRatePct]),
-    study: perf.studyArms.map((a) => [a.arm, a.points.map((p) => [p.date, p.cumulative]), a.fees]),
-    calendar: readMeicSessions(config, "paper", ALL)
-      .sessions.map((s) => [s.date, s.net])
-      .reverse(),
-  };
+/** Each session's net as the calendar serves it, oldest first. */
+function calendar(rows: Array<[string, string, number, number | null]>) {
+  return readMeicSessions(seriesHome(rows), "paper", ALL)
+    .sessions.map((s) => [s.date, s.net])
+    .reverse();
 }
 
 /** Arm a: D1 +$100 and -$50, D2 +$80 and +$20, D3 +$30; arm b: D3 +$10 and -$5. `gap` is the fees of D2's +$20. */
@@ -178,103 +160,32 @@ const SERIES = (gap: number | null): Array<[string, string, number, number | nul
   [D3, "b", -5, 1],
 ];
 
-describe("a day holding a condor without recorded fees has no net in a series (#1835)", () => {
-  it("reads every day and cumulative with the fees recorded", () => {
-    const f = series(SERIES(3));
-    expect(f.equity).toEqual([
-      [D1, 44],
-      [D2, 94],
-      [D3, 30],
-    ]);
-    expect(f.seriesFees).toEqual({ condors: 0, from: null });
-    expect(f.sharpe).toEqual(expect.any(Number));
-    expect(f.periods).toEqual([
-      [D1, 2, 44, 44, 50],
-      [D2, 2, 94, 138, 100],
-      [D3, 3, 30, 168, expect.closeTo(66.67, 2)],
-    ]);
-    expect(f.study).toEqual([
-      [
-        "a",
-        [
-          [D1, 44],
-          [D2, 138],
-          [D3, 165],
-        ],
-        { condors: 0, from: null },
-      ],
-      ["b", [[D3, 3]], { condors: 0, from: null }],
-    ]);
-    expect(f.calendar).toEqual([
+describe("a day holding a condor without recorded fees has no net in the calendar (#1835)", () => {
+  it("reads every day with the fees recorded", () => {
+    expect(calendar(SERIES(3))).toEqual([
       [D1, 44],
       [D2, 94],
       [D3, 30],
     ]);
   });
 
-  it("stops each curve before the day, and reads that day and every cumulative after it n/r", () => {
-    const f = series(SERIES(null));
-    // D2 is a mixed day: its other condor's net is recorded, and still the day has none.
-    expect(f.equity).toEqual([[D1, 44]]);
-    expect(f.seriesFees).toEqual({ condors: 1, from: D2 });
-    expect(f.sharpe).toBeNull();
-    expect(f.periods).toEqual([
-      [D1, 2, 44, 44, 50],
-      [D2, 2, null, null, null],
-      [D3, 3, 30, null, expect.closeTo(66.67, 2)],
-    ]);
-    // Each arm stops at its own gap: b never had one.
-    expect(f.study).toEqual([
-      ["a", [[D1, 44]], { condors: 1, from: D2 }],
-      ["b", [[D3, 3]], { condors: 0, from: null }],
-    ]);
-    expect(f.calendar).toEqual([
+  it("reads that day n/r, though its other condor's net is recorded", () => {
+    expect(calendar(SERIES(null))).toEqual([
       [D1, 44],
       [D2, null],
       [D3, 30],
     ]);
   });
-
-  it("reads every risk ratio n/r on a gap, though the days before it alone would give them", () => {
-    // Seven recorded sessions, then one whose condor's fees are `last`.
-    const days = ["2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05", "2026-11-06", "2026-11-09", "2026-11-10"];
-    const pnls = [120, -60, 90, -150, 70, 40, -30];
-    const rows = (last: number | null): Array<[string, string, number, number | null]> => [
-      ...days.map((d, i): [string, string, number, number | null] => [d, "a", pnls[i]!, 3]),
-      ["2026-11-11", "a", 25, last],
-    ];
-    const recorded = readMeicPerformance(seriesHome(rows(3)), "paper", "daily", null, null, "ALL").risk;
-    expect([recorded.sharpe, recorded.sortino, recorded.calmar, recorded.recoveryFactor]).toEqual([
-      expect.any(Number),
-      expect.any(Number),
-      expect.any(Number),
-      expect.any(Number),
-    ]);
-    closePooledDbs();
-    const gap = readMeicPerformance(seriesHome(rows(null)), "paper", "daily", null, null, "ALL");
-    expect(gap.equity).toHaveLength(7);
-    expect(gap.risk).toMatchObject({ sharpe: null, sortino: null, calmar: null, recoveryFactor: null, sampleSize: 7 });
-  });
-
-  it("draws no curve at all when the first day is the one", () => {
-    const rows = SERIES(3).map(([day, arm, pnl, fee], i): [string, string, number, number | null] => [day, arm, pnl, i === 0 ? null : fee]);
-    const f = series(rows);
-    expect(f.equity).toEqual([]);
-    expect(f.seriesFees).toEqual({ condors: 1, from: D1 });
-    expect(f.periods.map((p) => p[3])).toEqual([null, null, null]);
-    expect(f.study[0]).toEqual(["a", [], { condors: 1, from: D1 }]);
-  });
 });
 
 describe("the MEIC readers build a net only through `meicNet`", () => {
-  // Every net goes through `MEIC_NET` and its `FEES_MISSING` gate, the day series included
-  // (`untilFeesUnrecorded`), so a new site that reads a missing fee as $0 fails here.
+  // Every net goes through `MEIC_NET` and its `FEES_MISSING` gate, so a new site that reads a missing
+  // fee as $0 fails here.
   const src = fs.readFileSync(path.join(__dirname, "..", "src", "readers", "meic.ts"), "utf-8").split("\n");
   it("has no SQL net that reads a missing fee as $0", () => {
     expect(src.filter((l) => /COALESCE\(fees, ?0(\.0)?\)/.test(l))).toEqual([]);
   });
-  it("subtracts a coalesced fee only in the arm table, whose every net figure is gated on its own fee count", () => {
-    const sites = src.filter((l) => /- Number\(r\["fees"\] \?\? 0\)/.test(l));
-    expect(sites).toHaveLength(2);
+  it("subtracts no fee read as $0 where it is missing", () => {
+    expect(src.filter((l) => /- Number\(r\["fees"\] \?\? 0\)/.test(l))).toEqual([]);
   });
 });

@@ -116,13 +116,6 @@ export interface ArmMarked {
   unmarked?: number;
 }
 
-/** Where a MEIC day series stops for unrecorded fees: how many settled condors in its window lack
- *  fees, and the first day holding one (null with none). From that day the series has no net. */
-export interface FeesUnrecorded {
-  condors: number;
-  from: string | null;
-}
-
 /** A weekday of an arm's calendar. `net` where it closed something, 0 with `quiet` where the loop ran
  *  and closed nothing; no `net` where nothing is known of it. `partial` where the loop made no pass
  *  for over half an hour of the regular session (`core.analysis.loop_gap`), the gap's ET from and to,

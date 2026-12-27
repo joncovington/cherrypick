@@ -142,8 +142,7 @@ describe("annualization", () => {
 });
 
 describe("undersampledFlag", () => {
-  // The rule lived in MeicPerformanceTab as a bare `< 30` until 2026-09-24; it is decided here now,
-  // beside the ratio it qualifies, and the page only reads the flag.
+  // The rule is decided beside the ratio it qualifies, and a page only reads the flag.
   const days = (n: number) =>
     equityCurve(Array.from({ length: n }, (_, i) => ({ date: `2026-08-${String(i + 1).padStart(2, "0")}`, net: i % 2 ? 100 : -50 })));
 

@@ -1,16 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
-import { MemoryRouter } from "react-router-dom";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactElement } from "react";
 import { DailyRiskTiles, dailyRiskFlag, dailyRiskNote, type DailyRisk } from "../src/components/performance/DailyRiskTiles";
-import { MeicPerformanceTab } from "../src/pages/Meic/MeicPerformanceTab";
 import { Gauge } from "../src/components/summary/kit";
 
 /**
  * The views left on the old layout after the shared tabs (2026-11-07): the daily risk ratios say what
- * they are behind the ?, MEIC's own performance view asks its questions with the trends in a lightbox,
- * a gauge's right tick stays inside the drawing.
+ * they are behind the ?, and a gauge's right tick stays inside the drawing.
  */
 
 const text = (el: ReactElement) => renderToString(el).replace(/<!--\s*-->/g, "");
@@ -42,74 +38,6 @@ describe("the daily risk ratios", () => {
     expect(dailyRiskFlag(risk({ sharpeOverfitFlag: true }))).toBe("sharpe on a small sample");
     expect(dailyRiskFlag(risk({ undersampledFlag: true, sharpeOverfitFlag: true }))).toBe("too few sessions");
     expect(text(<>{dailyRiskNote(risk())}</>)).not.toContain("help-warn");
-  });
-});
-
-const perf = {
-  arms: [
-    {
-      arm: "control",
-      trades: 20,
-      sessions: 5,
-      grossPnl: 300,
-      fees: 40,
-      netPnl: 260,
-      winRatePct: 60,
-      expectancy: 13,
-      profitFactor: 1.4,
-      maxDrawdown: 90,
-    },
-  ],
-  equity: [{ date: "2026-11-02", netPnl: 50, equity: 100050, drawdown: 0 }],
-  risk: risk(),
-  periods: [
-    {
-      period: "2026-11-02",
-      trades: 4,
-      netPnl: 50,
-      cumulative: 50,
-      winRatePct: 75,
-      profitFactor: 2,
-      avgWin: 30,
-      avgLoss: -20,
-      expectancy: 12.5,
-    },
-  ],
-  studyArms: [],
-  bySession: [],
-  byIvRank: [],
-  regimeCoverage: [{ dimension: "gex", tagged: 20, untagged: 0, coveragePct: 100, degenerate: false }],
-};
-
-function meicPerf(): string {
-  const client = new QueryClient();
-  client.setQueryData(["meic-performance", "paper", "daily", null, null, null], perf);
-  return text(
-    <QueryClientProvider client={client}>
-      <MemoryRouter>
-        <MeicPerformanceTab mode="paper" symbol={null} profile={null} />
-      </MemoryRouter>
-    </QueryClientProvider>,
-  );
-}
-
-describe("MEIC's own performance view", () => {
-  it("asks its questions, apart from the shared view's above it", () => {
-    const out = meicPerf();
-    for (const q of ["How do the arms compare, risk-adjusted?", "How did it build up, period by period?", "When does it do better?"])
-      expect(out).toContain(q);
-    expect(out).not.toContain("How has each arm done?");
-    expect(out).toContain("1-lot samples");
-    expect(out).toContain("ignores the header&#x27;s scope");
-  });
-
-  it("keeps the trend charts in a lightbox, fees as a cost, and no caption in the cards", () => {
-    const out = meicPerf();
-    expect(out).toContain("win rate, expectancy, wins and losses, trades");
-    expect(out).not.toContain("expectancy per trade");
-    expect(out).toContain("-$40.00");
-    expect(out).not.toContain("Annualised on 252");
-    expect(out).not.toContain("not a sized book");
   });
 });
 
