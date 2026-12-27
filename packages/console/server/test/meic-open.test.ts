@@ -8,6 +8,7 @@ import { closePooledDbs } from "../src/readers/db.js";
 import { buyingPowerLimit, sideStop } from "../src/readers/meicArmConfig.js";
 import { readMeicSummary } from "../src/readers/meic.js";
 import { readMeicOpen } from "../src/readers/meicOpen.js";
+import { readOccupancy } from "../src/readers/occupancy.js";
 
 /** The positions tab's read: what a session holds, marked, and what each arm had open against its limit. */
 
@@ -185,5 +186,51 @@ describe("an arm's settings", () => {
     expect(sideStop("traded", "paper", c, null, 1.5)).toBe(4.5);
     expect(sideStop("traded", "paper", c, 2, 1.5)).toBe(3);
     expect(sideStop("shadow", "paper", c, null, 1)).toBe(3);
+  });
+});
+
+describe("a condor with both sides stopped", () => {
+  const stopped = (db: Database.Database, id: number, day: string, side: "put" | "call", at: string) =>
+    insert(db, "ic_spread_legs", {
+      ic_order_id: `c${id}`,
+      side,
+      status: "stopped",
+      exit_time: `${day} ${at}`,
+      created_at: day,
+      updated_at: day,
+    });
+  /** Sides stopped at 11:40 and 12:10, once still `partial` and once settled at the close, beside one stopped on one side. */
+  function seeded(day: string) {
+    const h = home();
+    const both = { trade_date: day, put_stop_cost: 0.9, call_stop_cost: 0.8, pnl: -70 };
+    condor(h.db, 1, { ...both, status: "partial" });
+    condor(h.db, 2, { ...both, status: "stopped", exit_time: `${day} 16:00:30` });
+    condor(h.db, 3, { trade_date: day, status: "partial", put_stop_cost: 0.9 });
+    for (const id of [1, 2]) {
+      stopped(h.db, id, day, "put", "11:40:00");
+      stopped(h.db, id, day, "call", "12:10:00");
+    }
+    stopped(h.db, 3, day, "put", "11:40:00");
+    return h;
+  }
+  const ends = (day: string) => {
+    const { db, config } = seeded(day);
+    const to = readMeicOpen(config, "paper", day, ALL, NOON).spans.map((s) => s.to);
+    db.close();
+    return to;
+  };
+
+  it("counts to the second side's stop, settled since or not", () => {
+    expect(ends("2026-12-28")).toEqual(["2026-12-28 12:10:00", "2026-12-28 12:10:00", null]);
+  });
+
+  it("counted to the close in a session before MEIC freed it", () => {
+    expect(ends("2026-12-24")).toEqual([null, "2026-12-24 16:00:30", null]);
+  });
+
+  it("holds no strikes, while one with a side stopped keeps all four", () => {
+    const { db, config } = seeded(DAY);
+    expect(readOccupancy(config, "meic", "paper", DAY).legs.map((l) => l.count)).toEqual([1, 1, 1, 1]);
+    db.close();
   });
 });

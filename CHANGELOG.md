@@ -13,6 +13,11 @@ beyond the latest release.
 
 ### In detail
 
+- **A MEIC condor with both sides stopped frees its buying power, its slot and its strikes.** One whose
+  sides stopped at different times counted against new entries until the close, in paper and live. It
+  now stops counting when the second side's stop fills; with one side stopped it still counts in full.
+  The positions tab's buying power lanes follow the same rule from 2026-12-28, and Strikes held now
+  shows condors with one side stopped.
 - **The daily position evaluation says which trades make the stress loss, and holds new ideas past the limit.**
   On a cash account or IRA the stress limit (SPY down 20%, volatility up) is split over the trades, and
   given again without the trades expiring next. A trade our model cannot price is estimated from

@@ -2,6 +2,7 @@ import path from "node:path";
 import type { TradingMode } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { withReadOnlyDb, num, str, icArm } from "./db.js";
+import { heldSql } from "./meic.js";
 import { armSetting, readMeicArmConfig } from "./meicArmConfig.js";
 import { NO_ATTEMPTS_SCOPE, type AttemptsScope } from "./attempts.js";
 
@@ -118,7 +119,8 @@ export function readOccupancy(
       if (tradeDate === null) return empty;
       const armColumn = icArm(db); // the registry arm on the live ledger, `arm` or `risk_profile` on paper
       // The page's arm/symbol narrowing, so the map shows what the scoped arm actually holds.
-      const clauses = ["trade_date = ?", "status = 'open'"];
+      // One with a side stopped keeps both sides' strikes; with both stopped it holds none.
+      const clauses = ["trade_date = ?", heldSql(db)];
       const params: string[] = [tradeDate];
       if (scope.arm !== null) {
         clauses.push(`${armColumn} = ?`);

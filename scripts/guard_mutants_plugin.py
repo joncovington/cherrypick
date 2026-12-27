@@ -1805,6 +1805,18 @@ MUTANTS: tuple[Mutant, ...] = (
         replacement="no_quantity_cap",
     ),
     Mutant(
+        id="meic-held-condor-counts",
+        breaks="live enters as if a condor holding or closing a side took no slot, buying power or strike",
+        package="meic",
+        tests=(
+            "tests/test_both_sides_stopped.py::test_live_one_side_stopped_still_counts",
+            "tests/test_both_sides_stopped.py::test_live_a_close_still_working_counts",
+        ),
+        module="cherrypick.meic.paper",
+        attr="holds_a_leg",
+        replacement="always_false",
+    ),
+    Mutant(
         id="meic-live-restrictions",
         breaks="a restricted or day-trade-starved account opens a new IC at the tick",
         package="meic",

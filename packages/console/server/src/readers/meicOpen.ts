@@ -26,7 +26,11 @@ const round2 = (v: number) => Math.round(v * 100) / 100;
 const whole = (vs: Array<number | null>): number | null =>
   vs.some((v) => v === null) ? null : round2(vs.reduce<number>((t, v) => t + v!, 0));
 
-/** `paper.ic_buying_power`: the wing less the credit, for as long as the condor is on the book, one side stopped or not. */
+/** From this session MEIC stops counting a condor once both its sides have stopped (`paper.holds_a_leg`); an
+ *  earlier session counted it to the close, and reads as it was counted. */
+const BOTH_STOPPED_FREES_FROM = "2026-12-28";
+
+/** `paper.ic_buying_power`: the wing less the credit, while the condor holds a leg, one side stopped or not. */
 const buyingPower = (r: Record<string, unknown>): number | null => {
   const wing = num(r["wing_width"]);
   const credit = num(r["net_credit"]);
@@ -121,11 +125,11 @@ export function readMeicOpen(
     const marks = markCondors(config, legs, now.getTime());
 
     const stopTimes = new Map<string, string>();
-    if (heldRows.length > 0 && hasTable(db, "ic_spread_legs")) {
+    if (rows.length > 0 && hasTable(db, "ic_spread_legs")) {
       for (const s of db
         .prepare<string[], Record<string, unknown>>(
           `SELECT ic_order_id, side, exit_time FROM ic_spread_legs
-            WHERE status = 'stopped' AND ic_order_id IN (SELECT ic_order_id FROM ic_trades WHERE trade_date = ? AND ${heldSql(db)})`,
+            WHERE status = 'stopped' AND ic_order_id IN (SELECT ic_order_id FROM ic_trades WHERE trade_date = ?)`,
         )
         .all(tradeDate)) {
         const at = str(s["exit_time"]);
@@ -190,12 +194,21 @@ export function readMeicOpen(
       heldRows.map((r, i) => ({ mark: marks.get(Number(r["id"])) ?? null, entryCash: condors[i]!.entry, feesToDate: condors[i]!.fees })),
     );
 
+    /** When the second side's stop freed the condor; null unless both stopped, and before MEIC freed one. */
+    const bothStoppedAt = (r: Record<string, unknown>): string | null => {
+      if (tradeDate < BOTH_STOPPED_FREES_FROM) return null;
+      const id = str(r["ic_order_id"]) ?? "";
+      const [put, call] = [stopTimes.get(`${id}|put`), stopTimes.get(`${id}|call`)];
+      // One day's stamps in one format, so the later one sorts last.
+      return put === undefined || call === undefined ? null : put > call ? put : call;
+    };
+
     const spans: MeicOpenSpan[] = rows.map((r) => {
       return {
         arm: armOf(r),
         symbol: symbolOf(r),
         from: str(r["entry_time"]) ?? str(r["created_at"]),
-        to: str(r["exit_time"]),
+        to: bothStoppedAt(r) ?? str(r["exit_time"]),
         buyingPower: buyingPower(r) ?? 0,
         working: str(r["status"]) === "pending",
       };

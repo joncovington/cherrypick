@@ -188,7 +188,8 @@ const ROOM_HELP: CardHelpContent = {
       <HelpSection title="What is counted">
         <p>
           A condor takes its wing width less its credit, times 100, from its entry until it leaves the book. With one side stopped it still
-          counts in full, which is how MEIC reads it against the limit.
+          counts in full; with both stopped it frees it, which is how MEIC reads it against the limit. A session before 2026-12-28 counted a
+          condor stopped on both sides at different times until the close.
         </p>
       </HelpSection>
       <HelpSection title="The lane">

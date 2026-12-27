@@ -1171,7 +1171,8 @@ what holds it), and after the close its last entry. The arm picked is read below
 checks inside its own entry times, its refusals by recorded reason, and its longest waits with the minutes
 each reason held it. The counts are the server's over every row (`refusalDetails`); the timeline is thinned
 and only draws. A check records why the last strike pair it tried failed, so a reason's count is how often it
-had the last word. **Strikes held** draws the legs of each arm's open condors on one line of prices, for one
+had the last word. **Strikes held** draws the legs of each arm's open condors on one line of prices (one side
+stopped keeps both sides; both stopped, neither), for one
 symbol, with the strike rule the arm's config sets now (`overlap_scope`, resolved by `strikeRule` in
 `readers/occupancy.ts`). MEIC does not record which strike refused an entry, so none is marked.
 
@@ -1182,8 +1183,9 @@ says so. **If everything closed now** adds the open condors up: entry, buying ba
 net. The mark is the one the today tab and Live use (`readers/meicMark.ts`), so the three agree. Fees are those
 charged so far; closing would add its own. **Buying power, by arm** has a lane for each arm from 9:30 to 4:00 ET:
 the share of its limit in use, the limit a dashed line at the top, and a plain line while an arm with no limit
-holds something. A condor counts its wing less its credit until it leaves the book, one side stopped or not, as
-MEIC counts it. The limit is `max_open_bp_dollars` as MEIC merges it (`readers/meicArmConfig.ts`), for an arm and a
+holds something. A condor counts its wing less its credit until it leaves the book, one side stopped or not; with both
+sides stopped it stops counting at the second stop, as MEIC counts it. A session before 2026-12-28 reads as it was
+counted, to the close. The limit is `max_open_bp_dollars` as MEIC merges it (`readers/meicArmConfig.ts`), for an arm and a
 symbol together, from the config now even on a past session. After the close the lanes stay and read the most
 that was open at once. **Every open condor** lists them nearest a short strike first, on one line of prices: its
 short put to its short call with the index between, the nearest short of a side still held, how far that

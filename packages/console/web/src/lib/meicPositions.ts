@@ -104,8 +104,7 @@ export interface Lane {
 }
 
 /**
- * What an arm had open through the day, to minute `end`. A condor counts in full from its entry until it leaves
- * the book. An order not filled yet counts as buying power and not as a condor.
+ * What an arm had open through the day, to minute `end`. A condor counts in full over its span. An order not filled yet counts as buying power and not as a condor.
  */
 export function laneOf(spans: MeicOpenSpan[], end: number): Lane {
   const events = spans.flatMap((s) => {

@@ -1375,7 +1375,11 @@ def _manage_entry(
     # `paper.evaluate_entry`, which paper shares: its own quarterly rule is a partial-day one.
     if _cal.is_quarterly_expiry(_cal.date.fromisoformat(str(snapshot["date"]))):
         return {"entry": "skipped", "reason": _live.QUARTER_END_REASON}
-    open_ics = paper._get_open_trades(symbol, EXECUTION_MODE, snapshot["date"], db_path)
+    open_ics = [
+        t
+        for t in paper._get_open_trades(symbol, EXECUTION_MODE, snapshot["date"], db_path)
+        if paper.holds_a_leg(t)
+    ]
     if len(open_ics) >= params["max_concurrent_ics"]:
         return {"entry": "skipped", "reason": "max_concurrent_ics_reached"}
     todays_entries, last_entry_min = paper._profile_day_stats(
