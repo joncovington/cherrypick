@@ -8,7 +8,7 @@ import { getJson } from "../lib/api";
 import { CardWait } from "./CardWait";
 
 /**
- * What each experiment arm (flies) or risk profile (MEIC) is, and why it isn't one of the others.
+ * What each experiment arm is, and why it isn't one of the others.
  *
  * Everything shown is read from the module rather than written about it: the descriptions are the
  * config's own `_note`/`_history_note` entries, and "what makes it different" is derived from the

@@ -5,7 +5,7 @@ import path from "node:path";
 import Database from "better-sqlite3";
 import type { ConsoleConfig } from "../src/config.js";
 import { closePooledDbs } from "../src/readers/db.js";
-import { HISTORY_SUMMARY, readFliesArmGuide, readMeicProfileGuide } from "../src/readers/experimentGuide.js";
+import { HISTORY_SUMMARY, readFliesArmGuide } from "../src/readers/experimentGuide.js";
 
 /**
  * The arm guide answers "what makes this arm different from the others", and the whole value of it
@@ -184,96 +184,5 @@ describe("a missing config", () => {
     const guide = readFliesArmGuide(gone, "paper");
     expect(guide.configMissing).toBe(true);
     expect(guide.entries).toHaveLength(0);
-  });
-});
-
-/**
- * MEIC's shape differs from flies' in two ways that matter: a profile states every parameter rather
- * than overriding a `defaults` block (so the majority rule does the work), and its book carries
- * profiles the config no longer defines at all.
- */
-describe("MEIC risk profiles", () => {
-  let meicConfig: ConsoleConfig;
-
-  beforeAll(() => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "console-meicguide-"));
-    fs.mkdirSync(path.join(tmp, "config"), { recursive: true });
-    fs.writeFileSync(
-      path.join(tmp, "config", "meic.json"),
-      JSON.stringify({
-        min_iv_rank: 0.3,
-        stop_trigger_ratio: 0.95,
-        advice: { enabled: true, base_profile: "open" },
-      }),
-    );
-    fs.writeFileSync(
-      path.join(tmp, "config.risk.json"),
-      JSON.stringify({
-        _description: "Parallel arms of one experiment, not a ladder.",
-        active_profile: "control",
-        profiles: {
-          control: { enabled: true, min_iv_rank: 0.3, stop_trigger_ratio: 0.95, _note: "The baseline." },
-          open: { enabled: true, min_iv_rank: 0.0, stop_trigger_ratio: 0.95, _note: "Removes the IV floor." },
-          sign: { enabled: true, min_iv_rank: 0.3, stop_trigger_ratio: 0.95, _note: "Same gates as control." },
-        },
-      }),
-    );
-    const dir = path.join(tmp, "meic");
-    fs.mkdirSync(dir, { recursive: true });
-    const db = new Database(path.join(dir, "paper_trades.db"));
-    db.exec(`
-      CREATE TABLE ic_trades (id INTEGER PRIMARY KEY, risk_profile TEXT, trade_date TEXT);
-      CREATE TABLE measurement_breaks (
-        id INTEGER PRIMARY KEY, break_date TEXT, scope TEXT, kind TEXT, reason TEXT, detail TEXT, created_at TEXT
-      );
-    `);
-    const ins = db.prepare("INSERT INTO ic_trades (risk_profile, trade_date) VALUES (?, ?)");
-    ins.run("control", "2026-08-12");
-    ins.run("open", "2026-08-13");
-    ins.run("large-spx", "2026-07-13");
-    ins.run("advised:open", "2026-08-14");
-    ins.run("advised:control", "2026-08-13");
-    db.close();
-
-    // Its own advisor dir: the flies tests above create a store under theirs, and an absent store
-    // is the state these tests pin (the pre-2026-09-17 rule).
-    meicConfig = {
-      ...config,
-      paths: { ...config.paths, meicDir: dir, cherrypick: tmp, meicRiskConfig: path.join(tmp, "config.risk.json") },
-    };
-  });
-
-  const guide = () => readMeicProfileGuide(meicConfig, "paper");
-
-  it("distinguishes on the value the profile does not share with its siblings", () => {
-    const open = guide().entries.find((e) => e.name === "open")!;
-    const distinguishing = open.overrides.filter((o) => !o.sharedByMostArms && !o.matchesDefault);
-    expect(distinguishing.map((o) => o.key)).toEqual(["min_iv_rank"]);
-    // The base value comes from the module's own config, since risk profiles have no defaults block.
-    expect(distinguishing[0]!.fallback).toBe(0.3);
-  });
-
-  it("a profile matching the base and its siblings has nothing distinguishing", () => {
-    const control = guide().entries.find((e) => e.name === "control")!;
-    expect(control.overrides.filter((o) => !o.sharedByMostArms && !o.matchesDefault)).toHaveLength(0);
-  });
-
-  it("lists profiles the book still holds but the config has dropped", () => {
-    const gone = guide().entries.find((e) => e.name === "large-spx")!;
-    expect(gone).toMatchObject({ removed: true, positions: 1, enabled: false });
-    // Nothing to describe it with — that is the point of flagging it rather than omitting it.
-    expect(gone.notes).toHaveLength(0);
-  });
-
-  it("a past advisor book reads as the dropped profiles do, never a running profile", () => {
-    for (const name of ["advised:open", "advised:control", "large-spx"]) {
-      const e = guide().entries.find((x) => x.name === name)!;
-      expect(e).toMatchObject({ enabled: false, retired: false, removed: true, summary: HISTORY_SUMMARY });
-    }
-  });
-
-  it("takes the set-level notes from the config root", () => {
-    expect(guide().groupNotes.map((n) => n.key)).toContain("description");
-    expect(guide().unit).toBe("risk profile");
   });
 });

@@ -1,0 +1,236 @@
+{
+  "route": "/meic/guide?mode=paper",
+  "note": "MEIC's help tab on made-up arms: one with a question, one with many settings, one naming an arm that is not there, one not begun, and six that stopped.",
+  "widths": [1440, 768, 390],
+  "expect": [
+    "$160",
+    "1 not started",
+    "Does an invented cap cost anything?",
+    "2 more",
+    "Its own note",
+    "live only",
+    "past study",
+    "1 more"
+  ],
+  "api": {
+    "/api/meic/guide": {
+      "error": null,
+      "arms": [
+        {
+          "arm": "control",
+          "against": null,
+          "asked": null,
+          "says": "the invented control",
+          "asks": null,
+          "how": null,
+          "first": "2026-10-01",
+          "starts": null,
+          "started": true,
+          "symbols": ["SPX"],
+          "cells": {
+            "when": ["10:00", "14:30"],
+            "a_day": "no limit",
+            "delta": "by VIX",
+            "wings": "10",
+            "stop": "none",
+            "buying_power": "no limit"
+          },
+          "differs": [],
+          "also": 0,
+          "settings": [],
+          "note": null
+        },
+        {
+          "arm": "arm-a",
+          "against": "control",
+          "asked": null,
+          "says": "an invented arm",
+          "asks": "Does an invented cap cost anything?",
+          "how": "It waits for one condor to end before it sells the next.",
+          "first": "2026-10-01",
+          "starts": null,
+          "started": true,
+          "symbols": ["SPX"],
+          "cells": {
+            "when": ["10:00", "14:30"],
+            "a_day": "no limit",
+            "delta": "by VIX",
+            "wings": "10",
+            "stop": "none",
+            "buying_power": "$4,000"
+          },
+          "differs": ["buying_power"],
+          "also": 0,
+          "settings": [
+            {
+              "label": "Buying power",
+              "against": "no limit",
+              "own": "$4,000"
+            }
+          ],
+          "note": "Made up note, as long as a real one would be, kept behind its button."
+        },
+        {
+          "arm": "arm-b",
+          "against": "control",
+          "asked": null,
+          "says": "an invented arm unlike control in many ways",
+          "asks": null,
+          "how": null,
+          "first": "2026-10-01",
+          "starts": null,
+          "started": true,
+          "symbols": ["SPX"],
+          "cells": {
+            "when": ["14:00", "14:30"],
+            "a_day": "2",
+            "delta": "by VIX",
+            "wings": "10",
+            "stop": "2× credit",
+            "buying_power": "no limit"
+          },
+          "differs": ["when", "a_day", "stop"],
+          "also": 2,
+          "settings": [
+            {
+              "label": "Entry window",
+              "against": "10:00–14:30",
+              "own": "14:00–14:30"
+            },
+            {
+              "label": "Condors a day",
+              "against": "no limit",
+              "own": "2"
+            },
+            {
+              "label": "Stop",
+              "against": "none",
+              "own": "2× credit"
+            },
+            {
+              "label": "Smallest credit",
+              "against": "0.15",
+              "own": "0.2"
+            },
+            {
+              "label": "Stop order",
+              "against": "none",
+              "own": "resting"
+            }
+          ],
+          "note": null
+        },
+        {
+          "arm": "arm-c",
+          "against": "control",
+          "asked": "arm-z",
+          "says": "an invented arm that names one not trading",
+          "asks": null,
+          "how": null,
+          "first": "2026-10-01",
+          "starts": null,
+          "started": true,
+          "symbols": ["SPX"],
+          "cells": {
+            "when": ["10:00", "14:30"],
+            "a_day": "no limit",
+            "delta": "by VIX",
+            "wings": "10",
+            "stop": "none",
+            "buying_power": "no limit"
+          },
+          "differs": [],
+          "also": 0,
+          "settings": [],
+          "note": null
+        },
+        {
+          "arm": "arm-d",
+          "against": "arm-b",
+          "asked": null,
+          "says": "an invented arm",
+          "asks": "Do invented wings help?",
+          "how": null,
+          "first": null,
+          "starts": "2026-12-01",
+          "started": false,
+          "symbols": ["SPX"],
+          "cells": {
+            "when": ["14:00", "14:30"],
+            "a_day": "2",
+            "delta": "by VIX",
+            "wings": "20",
+            "stop": "2× credit",
+            "buying_power": "no limit"
+          },
+          "differs": ["wings"],
+          "also": 0,
+          "settings": [
+            {
+              "label": "Wings",
+              "against": "10",
+              "own": "20"
+            }
+          ],
+          "note": null
+        }
+      ],
+      "past": [
+        {
+          "arm": "arm-live",
+          "state": "live",
+          "says": "the invented live arm",
+          "first": "2026-10-01",
+          "last": "2026-10-09",
+          "ended": null,
+          "why": "Made up reason it is off in paper."
+        },
+        {
+          "arm": "arm-old",
+          "state": "ended",
+          "says": "an invented floor",
+          "first": "2026-10-01",
+          "last": "2026-10-30",
+          "ended": "2026-11-02",
+          "why": "Made up reason it ended. Made up reason it ended. Made up reason it ended. Made up reason it ended. Made up reason it ended. Made up reason it ended. Made up reason it ended. Made up reason it ended. "
+        },
+        {
+          "arm": "advised:made-up",
+          "state": "gone",
+          "says": null,
+          "first": "2026-10-05",
+          "last": "2026-10-12",
+          "ended": null,
+          "why": null
+        },
+        {
+          "arm": "arm-e",
+          "state": "gone",
+          "says": null,
+          "first": "2026-10-02",
+          "last": "2026-10-02",
+          "ended": null,
+          "why": null
+        },
+        {
+          "arm": "arm-f",
+          "state": "off",
+          "says": "an invented arm never run",
+          "first": null,
+          "last": null,
+          "ended": null,
+          "why": null
+        },
+        {
+          "arm": "arm-g",
+          "state": "gone",
+          "says": null,
+          "first": "2026-10-01",
+          "last": "2026-10-06",
+          "ended": null,
+          "why": null
+        }
+      ]
+    }
+  }
+}

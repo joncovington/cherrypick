@@ -501,8 +501,8 @@ export interface ReviewPayload {
 }
 
 /**
- * The experiment guide: what each of a module's arms/profiles is, what distinguishes it, and how it
- * got here. One shape for flies' arms and MEIC's risk profiles, because the question is the same and
+ * The experiment guide: what each of a module's arms is, what distinguishes it, and how it
+ * got here. One shape for every module that has one, because the question is the same and
  * a second copy of the answer is a second copy that can drift.
  *
  * Every field is derived from what the module actually runs off — its config's own notes, the
@@ -563,9 +563,9 @@ export interface ExperimentGuideEntry {
 }
 
 export interface ExperimentGuide {
-  module: "flies" | "meic" | "calendars" | "pmcc" | "curve" | "contango" | "bwb";
+  module: "flies" | "calendars" | "pmcc" | "curve" | "contango" | "bwb";
   mode: TradingMode;
-  /** What the module calls these — "arm" or "risk profile". */
+  /** What the module calls these — "arm". */
   unit: string;
   /** Notes attached to the block as a whole (e.g. a retired width sweep). */
   groupNotes: GuideNote[];
