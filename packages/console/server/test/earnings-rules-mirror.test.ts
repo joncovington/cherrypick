@@ -12,7 +12,7 @@ import { EARNINGS_RULES, exitLimits, sessionsBetween } from "../src/readers/earn
 
 const PACKAGES = path.resolve(__dirname, "..", "..", "..");
 const RULES = `
-import json
+import inspect, json, re
 from datetime import date
 from cherrypick.earnings import management as m, paper_loop as p, scanner, session_clock as s, strat_test_harness as h
 d = m.POLICY_DEFAULTS
@@ -21,6 +21,7 @@ print(json.dumps({
     "expiryClose": d["expiry_close_time"], "retired": list(h.STRAT_TEST_RETIRED), "scan": p.ENTRY_SCAN_AT,
     "spreadPatience": d["spread_gate_patience_minutes"], "pinDollars": d["pin_guard_dollars"],
     "pinWindow": d["pin_guard_window_minutes"], "managementTail": s.MANAGEMENT_END_BEFORE_CLOSE,
+    "widestLeg": d["max_leg_spread_pct"], "perCheck": int(re.search(r'"max_executions_per_tick", (\\d+)', inspect.getsource(p.manage)).group(1)),
     "midFrom": scanner.MID_EXIT_FROM, "lastEntry": p.ENTRY_WINDOW_END, "halfDayShift": s.for_date(date(2026, 12, 24)).shift,
 }))
 `;

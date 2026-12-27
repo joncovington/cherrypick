@@ -32,6 +32,9 @@ export const EARNINGS_RULES = {
   spreadPatience: 30,
   pinDollars: 1,
   pinWindow: 60,
+  /** The widest a leg may be quoted, as a share of its price, and the closes one check may take. */
+  widestLeg: 0.35,
+  perCheck: 3,
   /** Minutes before the close the loop stops checking. */
   managementTail: 20,
   scan: "15:35",
