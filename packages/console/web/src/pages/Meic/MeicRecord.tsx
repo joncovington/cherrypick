@@ -52,7 +52,7 @@ export const shortDay = (iso: string) => dayLabel(iso).replace(/^\w+, /, "");
 export const EVERY = "var(--accent-text)";
 
 /** What one of the page's reads asks for: every filter, in its address and in the name it is kept under. */
-type Read = "record" | "record/market" | "report" | "report/trend";
+type Read = "record" | "record/market" | "report" | "report/trend" | "cost-record";
 export function recordRead(what: Read, mode: string, scope: MeicScope) {
   const params = new URLSearchParams({ mode });
   if (scope.symbol !== null) params.set("symbol", scope.symbol);

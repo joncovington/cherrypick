@@ -503,7 +503,7 @@ export function meicTradeCash(
  * its entry is that side's premium, as `summariseExits` counts it: with both sides' the exit would hold
  * premium nobody has paid back.
  */
-function closedEntryCash(r: Record<string, unknown>): number | null {
+export function closedEntryCash(r: Record<string, unknown>): number | null {
   const mult = num(r["dollar_multiplier"]) ?? 100;
   const qty = num(r["quantity"]) ?? 1;
   const put = num(r["put_credit"]);

@@ -2159,6 +2159,26 @@ whole era, with the rule changes inside its record on a chip.
 A loss opens in the closed trades (`?trade=<id>&sort=worst`), and every loss there with `?outcome=losses`.
 Made-up states: `tools/states/meic-trade-report-paper.json` and `-live.json`.
 
+**MEIC costs tab** — `pages/Meic/MeicCosts.tsx`, its sums and words in `lib/meicCosts.ts`, over
+`GET /api/meic/cost-record` (`readers/meicCosts.ts`). It asks where the credit went, whether costs decide an arm's
+result, which condors cost the most, whether paper charges what live pays, and how many sessions an arm got into. The
+rows are the performance tab's own (`meicRecord.rowsKept`), so the ledger, symbol, era and arm reach every card. The
+arm list and the card of arms alone ignore the arm.
+
+- **Cost drag** is trading fees, settlement and slippage over the credit. Slippage is inside gross, so the steps from
+  credit to net leave it out and the bars hatch it.
+- **Not recorded is not zero.** A condor closed early never split its settlement from its fees: the whole stays in
+  trading fees, its settlement reads `n/r`, and a chip counts them. A slippage of exactly 0 counts as a figure only
+  beside the entry mid it was measured from, since the column defaults to 0. Shares and averages are taken over the
+  condors that recorded every cost, and a chip says how many were left out.
+- **Paper against live** reads one symbol (the one picked, else SPX) and condors opened from 2:00 on in both ledgers,
+  and warns when either side has under 50. Live is one arm: the one picked, or on the paper page the one with the most condors.
+  Live slippage is measured at entry alone.
+- **Sessions with an entry** counts a session once, as entered on any fill, else under its last refusal. The attempts
+  carry no era, so an era runs from its first condor to the next era's first.
+
+An arm's own page keeps the shared `ModuleCosts` card (`/api/meic/costs`). Made-up state: `tools/states/meic-costs-paper.json`.
+
 **Earnings report tab** — `pages/Earnings/EarningsTradeReport.tsx` over `GET /api/earnings/trade-report?arm=`
 (`routes/modules.ts` → `readers/tradeReport.ts` with `EARNINGS_REPORT`). Earnings writes one paper file nightly
 (`cherrypick.earnings.trade_report`), one scope per arm and no pooled scope; the route takes no mode and reads

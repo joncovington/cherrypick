@@ -1,0 +1,285 @@
+{
+  "route": "/meic/costs?mode=paper",
+  "note": "MEIC's costs tab on made-up condors: early closes with no settlement split, three with no slippage recorded, an arm costs turn from ahead to behind, and thin live.",
+  "widths": [1440, 390],
+  "expect": [
+    "of every credit went to costs",
+    "1 of 2",
+    "3 without every cost",
+    "10 with no settlement split",
+    "6 live condors, too few",
+    "Sessions with an entry"
+  ],
+  "api": {
+    "/api/meic/cost-record": {
+      "mode": "paper",
+      "arms": [
+        {
+          "arm": "arm-a",
+          "group": null,
+          "retired": false,
+          "condors": 40,
+          "sessions": 20,
+          "credit": 6000.0,
+          "gross": 900.0,
+          "fees": 290.0,
+          "settlement": 40.0,
+          "unsplit": 0,
+          "net": 570.0,
+          "costed": {
+            "condors": 40,
+            "credit": 6000.0,
+            "gross": 900.0,
+            "fees": 290.0,
+            "settlement": 40.0,
+            "slippage": 170.0
+          }
+        },
+        {
+          "arm": "arm-b",
+          "group": null,
+          "retired": false,
+          "condors": 60,
+          "sessions": 20,
+          "credit": 7000.0,
+          "gross": 500.0,
+          "fees": 460.0,
+          "settlement": 120.0,
+          "unsplit": 10,
+          "net": -80.0,
+          "costed": {
+            "condors": 60,
+            "credit": 7000.0,
+            "gross": 500.0,
+            "fees": 460.0,
+            "settlement": 120.0,
+            "slippage": 300.0
+          }
+        },
+        {
+          "arm": "arm-old",
+          "group": null,
+          "retired": true,
+          "condors": 5,
+          "sessions": 5,
+          "credit": 500.0,
+          "gross": -200.0,
+          "fees": 35.0,
+          "settlement": 0.0,
+          "unsplit": 0,
+          "net": -235.0,
+          "costed": {
+            "condors": 5,
+            "credit": 500.0,
+            "gross": -200.0,
+            "fees": 35.0,
+            "settlement": 0,
+            "slippage": 20.0
+          }
+        },
+        {
+          "arm": "control",
+          "group": "control",
+          "retired": false,
+          "condors": 400,
+          "sessions": 20,
+          "credit": 50000.0,
+          "gross": 4000.0,
+          "fees": 2800.0,
+          "settlement": 600.0,
+          "unsplit": 0,
+          "net": 600.0,
+          "costed": {
+            "condors": 400,
+            "credit": 50000.0,
+            "gross": 4000.0,
+            "fees": 2800.0,
+            "settlement": 600.0,
+            "slippage": 1700.0
+          }
+        }
+      ],
+      "pooled": 108,
+      "own": {
+        "condors": 108,
+        "sessions": 20,
+        "credit": 13500.0,
+        "gross": 1200.0,
+        "fees": 785.0,
+        "settlement": 160.0,
+        "unsplit": 10,
+        "net": 255.0,
+        "costed": {
+          "condors": 105,
+          "credit": 13500.0,
+          "gross": 1200.0,
+          "fees": 785.0,
+          "settlement": 160.0,
+          "slippage": 490.0
+        }
+      },
+      "splits": [
+        {
+          "key": "credit",
+          "groups": [
+            {
+              "key": "100",
+              "condors": 50,
+              "sessions": 18,
+              "credit": 4000.0,
+              "gross": 200.0,
+              "fees": 360.0,
+              "settlement": 90.0,
+              "unsplit": 0,
+              "net": -250.0,
+              "costed": {
+                "condors": 50,
+                "credit": 4000.0,
+                "gross": 200.0,
+                "fees": 360.0,
+                "settlement": 90.0,
+                "slippage": 190.0
+              }
+            },
+            {
+              "key": "150",
+              "condors": 58,
+              "sessions": 20,
+              "credit": 9500.0,
+              "gross": 1000.0,
+              "fees": 425.0,
+              "settlement": 70.0,
+              "unsplit": 10,
+              "net": 505.0,
+              "costed": {
+                "condors": 58,
+                "credit": 9500.0,
+                "gross": 1000.0,
+                "fees": 425.0,
+                "settlement": 70.0,
+                "slippage": 300.0
+              }
+            }
+          ]
+        },
+        {
+          "key": "ending",
+          "groups": [
+            {
+              "key": "expired",
+              "condors": 98,
+              "sessions": 20,
+              "credit": 12000.0,
+              "gross": 1500.0,
+              "fees": 685.0,
+              "settlement": 160.0,
+              "unsplit": 0,
+              "net": 655.0,
+              "costed": {
+                "condors": 98,
+                "credit": 12000.0,
+                "gross": 1500.0,
+                "fees": 685.0,
+                "settlement": 160.0,
+                "slippage": 400.0
+              }
+            },
+            {
+              "key": "early",
+              "condors": 10,
+              "sessions": 2,
+              "credit": 1500.0,
+              "gross": -300.0,
+              "fees": 100.0,
+              "settlement": null,
+              "unsplit": 10,
+              "net": -400.0,
+              "costed": {
+                "condors": 10,
+                "credit": 1500.0,
+                "gross": -300.0,
+                "fees": 100.0,
+                "settlement": 0,
+                "slippage": 90.0
+              }
+            }
+          ]
+        }
+      ],
+      "compare": {
+        "symbol": "SPX",
+        "fromHour": 14,
+        "paper": {
+          "condors": 30,
+          "sessions": 15,
+          "credit": 4200.0,
+          "gross": 700.0,
+          "fees": 212.0,
+          "settlement": 30.0,
+          "unsplit": 0,
+          "net": 458.0,
+          "costed": {
+            "condors": 30,
+            "credit": 4200.0,
+            "gross": 700.0,
+            "fees": 212.0,
+            "settlement": 30.0,
+            "slippage": 125.0
+          }
+        },
+        "live": {
+          "condors": 6,
+          "sessions": 6,
+          "credit": 900.0,
+          "gross": 100.0,
+          "fees": 46.0,
+          "settlement": 0.0,
+          "unsplit": 0,
+          "net": 54.0,
+          "costed": {
+            "condors": 6,
+            "credit": 900.0,
+            "gross": 100.0,
+            "fees": 46.0,
+            "settlement": 0,
+            "slippage": 36.0
+          }
+        },
+        "liveArm": "arm-live",
+        "needed": 50
+      },
+      "entries": [
+        {
+          "arm": "arm-a",
+          "group": null,
+          "retired": false,
+          "sessions": 20,
+          "entered": 18,
+          "refusals": [
+            {
+              "outcome": "window_blocked",
+              "sessions": 2
+            }
+          ]
+        },
+        {
+          "arm": "arm-b",
+          "group": null,
+          "retired": false,
+          "sessions": 20,
+          "entered": 12,
+          "refusals": [
+            {
+              "outcome": "gate_blocked",
+              "sessions": 5
+            },
+            {
+              "outcome": "window_blocked",
+              "sessions": 3
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
