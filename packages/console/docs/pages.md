@@ -2144,7 +2144,7 @@ whole era, with the rule changes inside its record on a chip.
   scope, with what was never recorded in a row of its own. The range and its ten sessions are `cutOf`'s. Under
   50 condors (`core.tradereport.MIN_TRADES`) nothing is split or suggested.
 - **VIX** is the last close before the session, from the file `core.volindex` reads, in `MEIC_BANDS`.
-  `VIX_BANDS` mirrors them and `server/test/meic-report.test.ts` holds the two together. The **SPX trend** is
+  `VIX_BANDS` mirrors them and `server/test/meic-report.test.ts` holds the two together. The **SPX trend, prior days** is
   core's, from the daily bars before the session (`/api/meic/report/trend`), and loads after the rest: the cards
   that count it wait for it, and say so when it could not be read.
 - **Worth testing** lists a group only when it was known before entry, has a range and is clear of zero. The

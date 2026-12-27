@@ -611,8 +611,9 @@ const GROUPS_HELP: CardHelpContent = {
       </HelpSection>
       <HelpSection title="What each split reads">
         <p>
-          VIX is its last close before the session, in the bands MEIC&apos;s own delta rule uses. The SPX trend comes from daily bars before
-          the session opened. Dealer gamma, IV percentile and the larger of the two short deltas are as recorded at entry.
+          VIX is its last close before the session, in the bands MEIC&apos;s own delta rule uses. The SPX trend is the one the days before
+          the session made, so it was known at the open; it is not what SPX did that day. Dealer gamma, IV percentile and the larger of the
+          two short deltas are as recorded at entry.
         </p>
       </HelpSection>
       <HelpSection title="Known after">
@@ -779,7 +780,7 @@ const LEADS_HELP: CardHelpContent = {
       <HelpSection title="Standing">
         <p>
           The newest study in the register that tried a rule on this reading, and its result. It may have tried other values than this
-          group&apos;s, so hold the chip to see what each one asked. No study listed means none is matched to this split here.
+          group&apos;s, so open the chip to see what each one asked. No study listed means none is matched to this split here.
         </p>
       </HelpSection>
       <HelpSection title="A lead, not a finding">
@@ -813,10 +814,15 @@ export function LeadsCard({
         </span>
       );
     const s = standingOf(split, studies.studies);
+    if (s === null) return <span className="chip">no study listed</span>;
     return (
-      <span className={`chip ${s.tone}`} title={s.said}>
-        {s.word}
-      </span>
+      <WarnChip tone={s.tone} label={s.word} title={`Studies on ${SPLIT_NAME[split]}`}>
+        <ul>
+          {s.all.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      </WarnChip>
     );
   };
   return (
@@ -981,7 +987,7 @@ export function MeicReportTab(p: MeicHeadProps & { scope: MeicScope; onArm: (arm
     queryKey: ["meic-report-studies"],
     queryFn: () => getJson<MeicReportStudies>("/api/meic/report/studies"),
     // A register that could not be read is asked for again; one that was hardly moves.
-    refetchInterval: (s) => (s.state.data?.error == null ? 300_000 : 20_000),
+    refetchInterval: (s) => (s.state.data?.error == null ? 300_000 : 60_000),
   });
   const x = q.data;
   const trend = answered(t);

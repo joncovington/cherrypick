@@ -410,21 +410,22 @@ export function useClosedTable(mode: TradingMode, scope: MeicScope) {
     return () => clearTimeout(t);
   }, [search]);
   const { from, to } = useUrlDateRange();
-  const paging = usePage([mode, scope.day, scope.symbol, scope.profile, scope.era, outcome, ending, reason, debounced, from, to]);
+  // `?sort=worst` puts a large loss on the first page, where it can be scrolled to.
+  const worst = params.get("sort") === "worst";
+  const paging = usePage(
+    [mode, scope.day, scope.symbol, scope.profile, scope.era, outcome, ending, reason, debounced, from, to],
+    undefined,
+    worst ? { sort: "net", dir: "asc" } : {},
+  );
   // The attribution's over-bound list links here with `?trade=<id>`: that trade is open, scrolled to.
   const asked = params.get("trade");
-  const worst = params.get("sort") === "worst";
   const [open, setOpen] = useState<string | null>(asked);
   const [target, setTarget] = useState<string | null>(asked);
   useEffect(() => {
     if (asked === null) return;
     setOpen(asked);
     setTarget(asked);
-    // `sort=worst` puts a large loss on the first page, where it can be scrolled to.
-    if (worst) paging.setSort("net", "asc");
-    // The sort is the link's, once: a press of a column after it stands.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [asked, worst]);
+  }, [asked]);
   return {
     outcome,
     setOutcome,

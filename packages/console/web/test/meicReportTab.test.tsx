@@ -164,7 +164,7 @@ describe("worth testing", () => {
   it("says what to test and where each stands", () => {
     const t = text(card());
     expect(t).toContain("3 of 7 groups clear of zero fewer than one would be by luck alone");
-    expect(t).toMatch(/downtrend SPX trend skip then .*? no study listed/);
+    expect(t).toMatch(/downtrend SPX trend, prior days skip then .*? no study listed/);
     expect(t).toMatch(/18 and under VIX, prior close trade only then .*? item 31 failed/);
     expect(t).not.toContain("expired worthless");
   });
@@ -184,10 +184,12 @@ describe("worth testing", () => {
   it("leads with the newest study and names them all", () => {
     expect(standingOf("vix", STUDIES.studies)).toEqual({
       word: "item 31 failed",
-      tone: "",
-      said: "Item 31, failed: second\nItem 12, passed: first",
+      tone: "plain",
+      all: ["Item 31, failed: second", "Item 12, passed: first"],
     });
-    expect(standingOf("vix", [{ split: "vix", id: 9, title: "t", status: "declared" }]).word).toBe("item 9 waiting");
+    expect(standingOf("vix", [{ split: "vix", id: 9, title: "t", status: "declared" }])!.word).toBe("item 9 waiting");
+    expect(standingOf("gamma", STUDIES.studies)).toBeNull();
+    expect(text(card())).toContain("Item 12, passed: first");
   });
 });
 
@@ -222,7 +224,9 @@ describe("the groups card", () => {
   );
   it("counts the clear ones of each split, and marks what is known after", () => {
     const t = text(card());
-    expect(t).toMatch(/Entry time 0 of 2 VIX, prior close 1 of 2 Dealer gamma 1 of 2 SPX trend 1 of 2 .*?How it ended known after 2 of 2/);
+    expect(t).toMatch(
+      /Entry time 0 of 2 VIX, prior close 1 of 2 Dealer gamma 1 of 2 SPX trend, prior days 1 of 2 .*?How it ended known after 2 of 2/,
+    );
     expect(clearIn(SPLITS[2]!)).toEqual({ clear: 1, of: 2 });
   });
   it("draws no bar under ten sessions, and the whole under the groups", () => {
@@ -231,7 +235,7 @@ describe("the groups card", () => {
     expect(t).toMatch(/All 20 100 .*?\+\$10\.00 \+\$1,000\.00/);
   });
   it("holds the trend's place while it loads", () => {
-    expect(text(card({ splits: SPLITS, trendWaits: true }))).toContain("SPX trend …");
+    expect(text(card({ splits: SPLITS, trendWaits: true }))).toContain("SPX trend, prior days …");
   });
 });
 
@@ -326,6 +330,15 @@ describe("the chart and the links", () => {
   });
   it("opens the closed trades on the losses its link names", () => {
     const Probe = () => <i>{useClosedTable("paper", { day: null, symbol: null, profile: null, era: null }).outcome}</i>;
+    const Sort = () => <i>{JSON.stringify(useClosedTable("paper", { day: null, symbol: null, profile: null, era: null }).paging.page)}</i>;
+    const sorted = (q: string) =>
+      renderToString(
+        <MemoryRouter initialEntries={[`/meic/history${q}`]}>
+          <Sort />
+        </MemoryRouter>,
+      ).replace(/&quot;/g, '"');
+    expect(sorted("?sort=worst")).toContain('"sort":"net","dir":"asc"');
+    expect(sorted("")).not.toContain('"sort"');
     const at = (q: string) =>
       renderToString(
         <MemoryRouter initialEntries={[`/meic/history${q}`]}>

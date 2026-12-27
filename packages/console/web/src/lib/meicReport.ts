@@ -8,7 +8,7 @@ export const SPLIT_NAME: Record<MeicSplitKey, string> = {
   entry: "Entry time",
   vix: "VIX, prior close",
   gamma: "Dealer gamma",
-  trend: "SPX trend",
+  trend: "SPX trend, prior days",
   iv: "IV percentile",
   delta: "Short delta",
   width: "Wing width",
@@ -100,26 +100,21 @@ export function leadsOf(splits: readonly MeicSplit[]): { leads: Lead[]; of: numb
 export const luckWords = (byLuck: number) =>
   byLuck < 1 ? "fewer than one would be by luck alone" : `about ${String(Math.round(byLuck))} would be by luck alone`;
 
-const STATUS: Record<string, { word: string; tone: string }> = {
-  passed: { word: "passed", tone: "chip-ok" },
-  failed: { word: "failed", tone: "" },
-  no_verdict: { word: "no verdict", tone: "" },
-  provisional: { word: "provisional", tone: "" },
-  declared: { word: "waiting", tone: "" },
-  running: { word: "running", tone: "" },
-  retired: { word: "retired", tone: "" },
-};
+const STATUS: Record<string, string> = { declared: "waiting" };
 
-/** What the register holds on a split: its newest study leads, and the rest are named with it. */
-export function standingOf(split: MeicSplitKey, studies: MeicReportStudies["studies"]): { word: string; tone: string; said: string } {
+/** What the register holds on a split: its newest study leads, and the rest are named with it. Null with none. */
+export function standingOf(
+  split: MeicSplitKey,
+  studies: MeicReportStudies["studies"],
+): { word: string; tone: "ok" | "plain"; all: string[] } | null {
   const mine = studies.filter((s) => s.split === split).sort((a, b) => b.id - a.id);
-  const say = (s: string) => STATUS[s]?.word ?? s.replace(/_/g, " ");
+  const say = (s: string) => STATUS[s] ?? s.replace(/_/g, " ");
   const newest = mine[0];
-  if (newest === undefined) return { word: "no study listed", tone: "", said: "no study in the register is listed for this split" };
+  if (newest === undefined) return null;
   return {
     word: `item ${String(newest.id)} ${say(newest.status)}`,
-    tone: STATUS[newest.status]?.tone ?? "",
-    said: mine.map((s) => `Item ${String(s.id)}, ${say(s.status)}: ${s.title}`).join("\n"),
+    tone: newest.status === "passed" ? "ok" : "plain",
+    all: mine.map((s) => `Item ${String(s.id)}, ${say(s.status)}: ${s.title}`),
   };
 }
 

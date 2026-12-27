@@ -8,6 +8,7 @@ import { loadConfig } from "../src/config.js";
 import { closePooledDbs } from "../src/readers/db.js";
 import { readMeicRecord, readMeicRecordMarket } from "../src/readers/meicRecord.js";
 import {
+  MIN_CONDORS,
   STUDIED,
   VIX_BANDS,
   readMeicReport,
@@ -407,6 +408,13 @@ describe("the groups", () => {
     setMetricsCaller(() => ({ ok: false, metrics: null, error: "no bars today" }));
     const { split } = await readMeicReportTrend(home({ paper: MINE }), "paper", all);
     expect([split.error, split.groups]).toEqual(["no bars today", []]);
+  });
+  it("need as many condors as the nightly report does", () => {
+    const core = fs.readFileSync(
+      path.join(__dirname, "..", "..", "..", "core", "cherrypick", "core", "tradereport", "__init__.py"),
+      "utf-8",
+    );
+    expect(Number(/^MIN_TRADES = (\d+)$/m.exec(core)![1])).toBe(MIN_CONDORS);
   });
   it("use the bands MEIC's own delta rule steps by", () => {
     const core = fs.readFileSync(path.join(__dirname, "..", "..", "..", "core", "cherrypick", "core", "volindex", "__init__.py"), "utf-8");
