@@ -1,7 +1,8 @@
 /**
  * Earnings' screening tab (`GET /api/earnings/screening`): this morning's forward scan of the names that
  * report soon, and what one session's entry scan reviewed. The counts over many nights are the module's own
- * (`screen_metrics.breakdown`, through screenBridge.ts); nothing here classifies a rejection.
+ * (`screen_metrics.breakdown`, through screenBridge.ts). The one judgment made here is which of a night's recorded
+ * reasons stands for a name (`whyOf`).
  */
 import path from "node:path";
 import {
@@ -40,8 +41,9 @@ function stateOf(tier: string, misses: readonly EarningsMiss[]): EarningsMorning
   if (tier === "recommended") return "passes";
   if (tier === "fail") return "fails";
   if (tier !== "near_miss") return "unchecked";
-  if (misses.length > 0 && misses.every((m) => m.kind === "missing")) return "unchecked";
-  return misses.some((m) => m.kind === "may_clear") ? "clears" : "near";
+  // One reading that will not move before the entry scan is enough to keep it short.
+  if (misses.length === 0 || misses.some((m) => m.kind === "near")) return "near";
+  return misses.some((m) => m.kind === "missing") ? "unchecked" : "clears";
 }
 
 const RANK: Record<EarningsMiss["kind"], number> = { fail: 0, may_clear: 1, near: 2, missing: 3 };
@@ -122,7 +124,7 @@ function reviewOf(db: DatabaseHandle, since: string | null, asked: string | null
   const log = db
     .prepare<[string, number, string], Json>(
       `SELECT symbol, strategy, stage, outcome, reason FROM scan_log
-        WHERE scan_date = ? AND stage IN ('screen', 'execution') AND substr(arm, 1, ?) = ? ORDER BY id`,
+        WHERE scan_date = ? AND stage IN ('screen', 'execution') AND (substr(arm, 1, ?) = ? OR arm = 'strat_test') ORDER BY id`,
     )
     .all(day, EARNINGS_STRATEGY_PREFIX.length, EARNINGS_STRATEGY_PREFIX);
   // One row a strategy and a stage; a repeated scan's last row stands.
@@ -204,7 +206,8 @@ export function readEarningsScreening(
   const scan = scanOf(w, settings, cal, today, time);
   const names = w.rows
     .map(soonOf)
-    .filter((r) => r.date >= today)
+    // One that reported before today's open was entered, or not, the session before.
+    .filter((r) => r.date > today || (r.date === today && r.when !== "before"))
     .sort((a, b) => a.date.localeCompare(b.date) || ORDER.indexOf(a.state) - ORDER.indexOf(b.state) || a.symbol.localeCompare(b.symbol));
   const span = windowOf(scan, today, cal);
   // A date the market is shut on counts on the session after it; past the window, on its last one.
@@ -213,7 +216,7 @@ export function readEarningsScreening(
   return {
     today,
     scan,
-    entryAt: isClock(settings["entry_scan_at"]) ? settings["entry_scan_at"] : SCAN.entryAt,
+    entryAt: [settings["entry_scan_at"], settings["entry_window_start"]].find(isClock) ?? SCAN.entryAt,
     notAtEntry: SOFT.filter((c) => levels[c] === "off"),
     counts: count(names),
     days: span.map((day) => {

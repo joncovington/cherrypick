@@ -6,7 +6,7 @@ import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { EarningsScreenBreakdown, EarningsScreenCounts, EarningsScreening as Screening } from "@console/shared";
-import { LIMIT_AT, meterOf, missWords, nearOf, reportWords, whyWords } from "../src/lib/earningsScreening";
+import { BANDS, LIMIT_AT, meterOf, missWords, nearOf, reportWords, whyWords } from "../src/lib/earningsScreening";
 import { EarningsScreening, NearCard, ReviewCard, ScanChip, SoonCard, StepsCard, WhyCard } from "../src/pages/Earnings/EarningsScreening";
 
 /** Earnings' screening tab on the made-up states `pnpm state-preview` draws. */
@@ -103,6 +103,14 @@ describe("the words", () => {
       "Reason not recorded",
     ]);
     expect(reportWords({ date: null, when: "unknown" })).toBe("time not given");
+  });
+  it("names the distance bands the module counts", () => {
+    const src = fs.readFileSync(
+      path.resolve(__dirname, "..", "..", "..", "earnings", "src", "cherrypick", "earnings", "screen_metrics.py"),
+      "utf-8",
+    );
+    expect(/DISTANCE_EDGES = \((.*)\)/.exec(src)![1]).toBe("0.10, 0.25, 0.50");
+    expect(BANDS.map(([, words]) => words)).toEqual(["within a tenth", "a tenth to a quarter", "a quarter to half", "further off"]);
   });
   it("has words for every reason the scanner can give", () => {
     const src = fs.readFileSync(

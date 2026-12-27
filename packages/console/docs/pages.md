@@ -1396,8 +1396,9 @@ same rule.
   reporting soon are always the latest morning's.
   - A name's state comes from the snapshot's `tier_misses`. "May still clear" is short only on readings that move during
     the day, and "not checked" has a reading missing. A snapshot saved without `tier_misses` shows the module's words.
-  - Every count in the steps and the reasons is one name, one strategy, one night. Average volume and listed options are
-    checked first and end the check, so they have no "only this" count and stay out of the near-miss total.
+  - Every count in the steps and the reasons is one name, one strategy, one night. Average volume, past
+    reports, IV and listed options are checked first, mostly with no chain read, so they have no "only this" count
+    and stay out of the near-miss total.
   - One session's names are each listed once: opened, or under what stopped them after passing, or under the check most
     strategies failed (`isFirstCheck` mirrors the module's).
   - Made-up states: `tools/states/earnings-screening-full.json`, `-empty.json`.
