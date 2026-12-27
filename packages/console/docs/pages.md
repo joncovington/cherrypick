@@ -2173,7 +2173,7 @@ arm list and the card of arms alone ignore the arm.
   condors that recorded every cost, and a chip says how many were left out.
 - **Paper against live** reads one symbol (the one picked, else SPX) and condors opened from 2:00 on in both ledgers,
   and warns when either side has under 50. Live is one arm: the one picked, or on the paper page the one with the most condors.
-  Live slippage is measured at entry alone.
+  Live slippage is measured at entry and modeled on a stop or early close, so only its entry part tests paper's model.
 - **Sessions with an entry** counts a session once, as entered on any fill, else under its last refusal. The attempts
   carry no era, so an era runs from its first condor to the next era's first.
 

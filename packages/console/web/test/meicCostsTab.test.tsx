@@ -159,7 +159,7 @@ describe("from credit to net", () => {
     expect(t).toContain("Net at twice the slippage +$100.00");
     expect(t).toContain("slippage modeled");
     expect(t).not.toContain("no settlement split");
-    expect(card(sum(), { mode: "live" })).toContain("slippage measured at entry");
+    expect(card(sum(), { mode: "live" })).toContain("entry slippage measured, stops modeled");
   });
   it("reads a settlement never split as n/r, not as nothing", () => {
     const t = card(early);
@@ -171,6 +171,7 @@ describe("from credit to net", () => {
     const t = card(sum({}, { condors: 7 }));
     expect(t).toContain("3 without every cost");
     expect(t).toContain("Net at twice the slippage n/r");
+    expect(t).toContain("Slippage, already in gross n/r");
   });
   it("says so when the steps cannot be drawn, or nothing has closed", () => {
     expect(card(sum({ fees: null, net: null }))).toContain("the steps do not add up");
@@ -187,6 +188,19 @@ describe("every arm", () => {
     expect(t).not.toContain("arm-old");
     expect(t).toContain("1 retired arm");
     expect(t).toContain("1 past study");
+  });
+  it("says what its averages leave out, over the arms it shows", () => {
+    const x = record({
+      arms: [
+        { ...listed("arm-a"), ...early },
+        { ...listed("arm-b"), ...sum({ condors: 14 }) },
+        { ...listed("arm-old", { retired: true }), ...early },
+      ],
+    });
+    const t = text(<ArmsCostCard x={x} colours={COLOURS} picked={null} />);
+    expect(t).toContain("4 without every cost");
+    expect(t).toContain("10 with no settlement split");
+    expect(text(<ArmsCostCard x={x} colours={COLOURS} picked="arm-old" />)).toContain("20 with no settlement split");
   });
   it("shows a retired arm or past study that is picked", () => {
     expect(text(<ArmsCostCard x={record()} colours={COLOURS} picked="arm-old" />)).toContain("arm-old");
@@ -217,6 +231,12 @@ describe("paper against live", () => {
     expect(t).toContain("Paper condors, arm-a 10");
     expect(t).toContain("Live condors, arm-live 10");
     expect(text(<CompareCard x={record({ mode: "live" })} arm="arm-live" />)).toContain("Paper condors, all arms");
+  });
+  it("says what its averages leave out, on either side", () => {
+    const { compare } = record();
+    const t = text(<CompareCard x={record({ compare: { ...compare, paper: early, live: sum({ condors: 13 }) } })} arm={null} />);
+    expect(t).toContain("3 without every cost");
+    expect(t).toContain("10 with no settlement split");
   });
   it("warns of thin paper by the same rule", () => {
     const { compare } = record();

@@ -93,11 +93,12 @@ function PartsLegend() {
 }
 
 /** What a card's figures leave out or hold together, on every card that averages costs. */
-function Gaps({ c }: { c: MeicCostSum }) {
-  const out = uncosted(c);
+function Gaps({ of }: { of: readonly MeicCostSum[] }) {
+  const add = (count: (c: MeicCostSum) => number) => of.reduce((t, c) => t + count(c), 0);
+  const [out, unsplit] = [add(uncosted), add((c) => c.unsplit)];
   return (
     <>
-      {out > 0 && c.condors > 0 && (
+      {out > 0 && (
         <WarnChip label={`${fmtCount(out)} without every cost`} title="Left out of the shares and averages">
           <p>
             {condors(out)} here {out === 1 ? "has" : "have"} no slippage, fees or credit recorded. The first MEIC records had no modeled
@@ -105,11 +106,11 @@ function Gaps({ c }: { c: MeicCostSum }) {
           </p>
         </WarnChip>
       )}
-      {c.unsplit > 0 && (
-        <WarnChip tone="plain" label={`${fmtCount(c.unsplit)} with no settlement split`} title="Settlement not recorded apart">
+      {unsplit > 0 && (
+        <WarnChip tone="plain" label={`${fmtCount(unsplit)} with no settlement split`} title="Settlement not recorded apart">
           <p>
-            {condors(c.unsplit)}, mostly closed early, recorded one fee for everything. All of it is counted in trading fees, and the
-            settlement of {c.unsplit === 1 ? "it" : "them"} is not recorded.
+            {condors(unsplit)}, mostly closed early, recorded one fee for everything. All of it is counted in trading fees, and the
+            settlement of {unsplit === 1 ? "it" : "them"} is not recorded.
           </p>
         </WarnChip>
       )}
@@ -135,7 +136,8 @@ const NET_HELP: CardHelpContent = {
       <HelpSection title="Slippage">
         <p>
           How much worse than the middle price the fills were. It is already inside gross, so it is never subtracted again. On paper it is
-          modeled on every fill. On live it is measured at entry: the middle price when the order was sent, less the fill.
+          modeled on every fill. On live the entry is measured, as the middle price when the order was sent less the fill, and a stop or
+          early close is modeled as on paper.
         </p>
       </HelpSection>
       <HelpSection title="Net at twice the slippage">
@@ -199,9 +201,9 @@ export function CreditCard({
   const lb = useOpenParam("fills");
   const { own } = x;
   const k = costsOf(own);
-  const slip = own.costed?.slippage ?? null;
-  // Only over the whole scope: a net less a part's slippage would be neither.
-  const twice = own.net === null || slip === null || uncosted(own) > 0 ? null : own.net - slip;
+  // Only over the whole scope: beside the steps, a part's slippage would read as all of it.
+  const slip = uncosted(own) > 0 ? null : (own.costed?.slippage ?? null);
+  const twice = own.net === null || slip === null ? null : own.net - slip;
   const main = (
     <div>
       <Lead value={pct(k?.drag)} unit="of every credit went to costs">
@@ -242,8 +244,8 @@ export function CreditCard({
       warnings={
         <>
           <Whose arm={arm} colour={colour} />
-          <span className="chip">{x.mode === "live" ? "slippage measured at entry" : "slippage modeled"}</span>
-          <Gaps c={own} />
+          <span className="chip">{x.mode === "live" ? "entry slippage measured, stops modeled" : "slippage modeled"}</span>
+          <Gaps of={[own]} />
         </>
       }
     >
@@ -335,7 +337,12 @@ export function ArmsCostCard({ x, colours, picked }: { x: MeicCostRecord; colour
       collapseKey="meic-costs-arms"
       className="lv-12 ss-card"
       help={ARMS_HELP}
-      warnings={x.mode === "live" ? <Whose arm={picked} colour={EVERY} /> : <span className="chip">every arm</span>}
+      warnings={
+        <>
+          {x.mode === "live" ? <Whose arm={picked} colour={EVERY} /> : <span className="chip">every arm</span>}
+          <Gaps of={shown.map(({ a }) => a)} />
+        </>
+      }
     >
       {shown.length === 0 ? (
         <p className="ts-empty">no condor has closed here yet</p>
@@ -455,7 +462,7 @@ export function DragCard({ x, arm, colour }: Shared) {
       warnings={
         <>
           <Whose arm={arm} colour={colour} />
-          <Gaps c={x.own} />
+          <Gaps of={[x.own]} />
         </>
       }
     >
@@ -507,8 +514,8 @@ const COMPARE_HELP: CardHelpContent = {
       </HelpSection>
       <HelpSection title="Slippage">
         <p>
-          Paper&apos;s is a model of every fill. Live&apos;s is measured at entry alone, so what a live stop conceded on the way out is not
-          in it. A live figure above paper&apos;s says paper charges too little.
+          Paper&apos;s is a model of every fill. Live&apos;s is measured at entry, and modeled like paper&apos;s on a stop or an early
+          close. So a gap between the two comes from the entry fills, or from one side being stopped more often.
         </p>
       </HelpSection>
     </>
@@ -555,6 +562,7 @@ export function CompareCard({ x, arm }: { x: MeicCostRecord; arm: string | null 
                 </WarnChip>
               ),
           )}
+          <Gaps of={[paper, live]} />
         </>
       }
     >
