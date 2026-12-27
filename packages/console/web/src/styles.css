@@ -195,7 +195,7 @@
   outline-offset: 2px;
 }
 
-:is(.study-tab, .bt-row, .vr-row, .al-row, .al-fold, .th-sort, .row-open, .ga-over-row, .sc-c, .er-slot, .tape-item, .tape-pause, .b-sec > summary):focus-visible {
+:is(.study-tab, .bt-row, .vr-row, .al-row, .al-fold, .th-sort, .row-open, .sc-c, .er-slot, .tape-item, .tape-pause, .b-sec > summary):focus-visible {
   outline-offset: -2px;
 }
 
@@ -20519,25 +20519,7 @@ span.b-start {
   color: var(--chart-orange);
 }
 
-/* A MEIC arm's record (pages/Meic/MeicArmRecord.tsx): the read-window and control lines, the
-   statistics folded over the per-trade net, the grouped changes under the chart, the waiting line,
-   and the drawdown as a card of its own. */
-.ar-line {
-  margin: 0;
-  font-size: var(--fs-13);
-  line-height: 1.45;
-}
-.ar-stats {
-  font-size: var(--fs-13);
-  margin-bottom: 0.6rem;
-}
-.ar-stats > summary {
-  cursor: pointer;
-  line-height: 1.45;
-}
-.ar-stats[open] > summary {
-  margin-bottom: 0.6rem;
-}
+/* The grouped changes under the cumulative chart, and the card that lists what waits on data. */
 .ar-breaks {
   margin: 0.6rem 0 0;
   padding-left: 1.3rem;
@@ -20558,11 +20540,6 @@ span.b-start {
   border-style: dashed;
   font-size: var(--fs-13);
 }
-.ar-drawdown .uw {
-  margin-top: 0;
-  padding-top: 0;
-  border-top: 0;
-}
 
 /* The drawdown under the cumulative chart: its four figures, then the fall below the running high. */
 .uw {
@@ -20576,9 +20553,8 @@ span.b-start {
   color: var(--text-muted);
 }
 
-/* Greek P&L attribution (components/attribution/): the arm page's two cards and a trade's card.
-   Each card body is its own container, so the ladder folds by the card's width, not the window's:
-   the same markup sits in a full-width arm page and in the trade drill of a narrow table. */
+/* Greek P&L attribution (components/attribution/): a trade's card. Its body is its own container, so the
+   ladder folds by the card's width, not the window's: it also sits in the drill of a narrow table. */
 .ga {
   container: ga / inline-size;
   display: flex;
@@ -20805,43 +20781,6 @@ span.b-start {
   max-height: 22rem;
   overflow: auto;
 }
-.ga-over {
-  display: flex;
-  flex-direction: column;
-}
-.ga-over-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1.6fr) 7rem 7rem 1.2rem;
-  align-items: center;
-  column-gap: var(--sp-12);
-  padding: 0.5rem 0.6rem;
-  border-bottom: 1px solid var(--border);
-  font-size: var(--fs-14);
-  min-height: 2.6rem;
-  color: var(--text);
-  text-decoration: none;
-}
-a.ga-over-row:hover,
-a.ga-over-row:focus-visible {
-  background: var(--surface-hover);
-}
-.ga-over-row.ga-head {
-  min-height: 0;
-  padding-block: 0.35rem;
-  background: var(--surface-sunken);
-  font-size: var(--fs-11);
-  font-weight: var(--fw-strong);
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-}
-.ga-over-row > :nth-child(2),
-.ga-over-row > :nth-child(3) {
-  text-align: right;
-}
-.ga-go {
-  color: var(--text-muted);
-}
 .row-open {
   cursor: pointer;
 }
@@ -20908,13 +20847,6 @@ a.ga-over-row:focus-visible {
     margin-left: 4rem;
   }
   .ga-xax span:nth-child(even) {
-    display: none;
-  }
-  .ga-over-row {
-    grid-template-columns: minmax(0, 1fr) 6.5rem 1.2rem;
-    min-height: 3rem;
-  }
-  .ga-hide-p {
     display: none;
   }
   .ga-more .btn {
