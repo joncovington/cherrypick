@@ -118,7 +118,7 @@ def _at(day: str, hh: int, mm: int) -> float:
 def profile_ivs(group: list[dict], *, day: str, ts: float, close_ts: float) -> list[float | None]:
     """Each row's IV for the profile at one instant, in row order: the row's own while the vendor's
     clock agrees with the time really left, else solved from the chain's mids (`core.chaindelta`). A
-    tier without greeks already fills its rows that way, so its sessions read the same either way.
+    tier without greeks fills its rows counting to 16:00 too, so the same rule corrects an early close.
 
     None where no vol prices the mid, and never the vendor's IV rescaled in its place: on those
     strikes its gamma disagrees with the opposite option's, which should equal it. None for the

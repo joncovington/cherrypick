@@ -13,6 +13,9 @@ beyond the latest release.
 
 ### In detail
 
+- **`rebuild-gamma` lists the stored sessions whose last-hour or half-day gamma is wrong (#2271).** It judges each
+  session on its own rows and counts the gamma, walls and net GEX signs a rebuild would change. A dry run: it
+  writes to no store.
 - **Same-day gamma from the vendor's history is right in the last hour and on half days.** The vendor counts
   to 16:00 even on a half day, and never less than an hour, when it solves volatility; we computed gamma from
   that volatility with the time really left. Newly fetched sessions now solve it from the quote itself wherever
