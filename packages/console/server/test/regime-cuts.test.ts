@@ -474,3 +474,48 @@ describe("shapeRegimeCuts", () => {
     expect(cuts.era.start).toBeNull();
   });
 });
+
+describe("the last cut that could be read", () => {
+  const write = (session: string, underpowered: boolean, latest = false) => {
+    const doc = structuredClone(minimal({ module: "meic", session })) as {
+      arms: { dimensions: Record<string, { underpowered: boolean }> }[];
+    };
+    for (const a of doc.arms) for (const d of Object.values(a.dimensions)) d.underpowered = underpowered;
+    for (const name of [`regime_cuts-${session}.json`, ...(latest ? ["regime_cuts.json"] : [])])
+      fs.writeFileSync(path.join(tmp, "meic", name), JSON.stringify(doc));
+  };
+  const last = (session?: string) => {
+    const p = readRegimeCuts(config, "meic", session);
+    return p.status === "ok" ? p.lastReadable : p.status;
+  };
+
+  it("is the newest one before a cut in which no arm can be read", () => {
+    write("2026-09-14", false);
+    write("2026-09-15", false);
+    write("2026-09-16", true);
+    write("2026-09-18", true, true);
+    write("2026-09-21", false);
+    expect(last()).toBe("2026-09-15");
+    expect(last("2026-09-16")).toBe("2026-09-15");
+  });
+
+  it("is not offered while the cut itself can be read, or when there is no earlier one", () => {
+    write("2026-09-15", false);
+    write("2026-09-18", false, true);
+    expect(last()).toBeNull();
+    write("2026-09-15", true);
+    write("2026-09-18", true, true);
+    expect(last()).toBeNull();
+  });
+
+  it("passes over a file it cannot read, and reads one again once it is rewritten", () => {
+    write("2026-09-15", false);
+    write("2026-09-18", true, true);
+    const bad = path.join(tmp, "meic", "regime_cuts-2026-09-16.json");
+    fs.writeFileSync(bad, "{");
+    expect(last()).toBe("2026-09-15");
+    write("2026-09-16", false);
+    fs.utimesSync(bad, new Date(), new Date(Date.now() + 5000));
+    expect(last()).toBe("2026-09-16");
+  });
+});

@@ -1169,6 +1169,19 @@ list keeps every arm, and the rest of the tab reads the one pressed. While that 
 so no figure is ever under another arm's name. The set-apart arms come last and are in no other figure until
 one is pressed; past studies stay folded. In live the arm in the head card is the only one read.
 
+**MEIC's `regime` tab** (`pages/Meic/MeicRegime.tsx`, its words and order in `lib/meicRegime.ts`) reads one
+night's regime-cuts file, stepped with the page's own session; it is paper only in either mode, and in live
+mode its arm pick stays on the tab. Readable means some cut of the arm's is not `underpowered`, the writer's
+flag. With one such arm it leads with how many same-day comparisons stand out beside how many would by luck
+(`multiplicity`, every arm in the file counted; the chip turns at one chance in twenty of as many), then one
+arm's net a condor in each kind of market, then the pairs. A range is the writer's `netInterval` over the
+cell's condors, and is colored only where `intervalExcludesZero`; the two-way grid colors by net a condor
+alone and hatches a thin cell. All ranges share one scale, set by the widest one that is not `fragile`, so a
+fragile one can run to the edge. Kinds are named low, normal and high rather than by their thresholds, which
+are config; the values seen are in the hover. With no such arm it says how many sessions are left
+(`sessionsNeeded`), about when (full market days ahead, and no date without the calendar), what restarted the
+count, which markets have come up, and links to `lastReadable`, the newest earlier file with a readable arm.
+
 "Did the stops pay?" sets what each stopped side paid (`*_stop_cost`) against what that side cost at the
 settlement (`*_settle_value`, recorded for stopped sides too), before fees, both as whole-position cash. The
 interval is taken between sessions, not between stops, since the stops of one session answer to one move
@@ -2128,7 +2141,7 @@ counts; a set-apart arm (filtered, exit) carries its group as a chip with a hove
 that arm; the view is MEIC's `TradeReportView`, unchanged. Detail view only. Made-up state:
 `tools/states/earnings-trade-report.json`.
 
-**Regime-cuts slide** (flies and MEIC) — `components/RegimeCutsTab.tsx` over
+**Regime-cuts slide** (flies: `components/RegimeCutsTab.tsx`; MEIC: `pages/Meic/MeicRegime.tsx`, above) over
 `GET /api/<module>/regime-cuts[?session=YYYY-MM-DD]` (`routes/modules.ts` → `readers/regimeCuts.ts`).
 The module writes the artifact nightly (contract: `cherrypick.core.regimecuts`); the reader derives
 only the union of dimension keys for layout. Every number, the era and `thin` come off the file —
@@ -2142,7 +2155,8 @@ only the union of dimension keys for layout. Every number, the era and `thin` co
   "not stamped"); paired rows dim at the writer's `paired_alpha`, never a console constant or the
   interval `alpha`. The fixture sets the two alphas apart so borrowing one for the other fails.
 - Verify: after `pnpm --filter @console/shared build && pnpm build` and a restart,
-  `MSYS_NO_PATHCONV=1 pnpm ui-check --route /flies/regime --expect "era since"`, and `/meic/regime`.
+  `MSYS_NO_PATHCONV=1 pnpm ui-check --route /flies/regime --expect "era since"`, and `/meic/regime`
+  with `--expect "Which night"`.
 
 **Analysis slide** (every trading module, under study after performance) — `components/analysis/AnalysisSlide.tsx`
 over `GET /api/analysis/:module` (`routes/performance.ts` → `readers/analysis.ts` →

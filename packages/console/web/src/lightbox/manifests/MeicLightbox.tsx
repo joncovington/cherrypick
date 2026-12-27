@@ -17,6 +17,7 @@ import { ScopeSelect, EraSelect, LoopPill } from "../../components/ScopeBar";
 import { ArmSelect } from "../../components/ArmSelect";
 import { ModuleIntegrityStrip } from "../../components/ModuleIntegrityStrip";
 import { MeicSessionsTab } from "../../pages/Meic/MeicSessions";
+import { MeicRegimeTab } from "../../pages/Meic/MeicRegime";
 import { MeicExitsTab } from "../../pages/Meic/MeicExitsTab";
 import { ExperimentGuideView } from "../../components/ExperimentGuide";
 import { MeicAttemptsTab } from "../../pages/Meic/MeicAttempts";
@@ -29,7 +30,6 @@ import { MeicClosedTrades } from "../../pages/Meic/MeicClosedTrades";
 import { MeicPositionsTab } from "../../pages/Meic/MeicPositions";
 import type { MeicScope } from "../../pages/Meic/MeicTables";
 import { PerformanceSlide } from "../../components/performance/PerformanceSlide";
-import { RegimeCutsTab } from "../../components/RegimeCutsTab";
 import { MeicTradeReportTab } from "../../pages/Meic/MeicTradeReport";
 import { ModuleFrame } from "../ModuleFrame";
 import { MEIC_SLIDES, type MeicSlideId } from "../navGroups";
@@ -337,7 +337,14 @@ export function MeicLightbox({ slide }: { slide: string }) {
       ownControls: true,
       render: () => <MeicExitsTab key={mode} {...head} scope={scopeArgs} onArm={setProfile} ready={eraKnown} />,
     },
-    { id: "regime", label: MEIC_LABEL.regime, render: () => <RegimeCutsTab module="meic" arm={profile} /> },
+    {
+      id: "regime",
+      label: MEIC_LABEL.regime,
+      ownControls: true,
+      render: () => (
+        <MeicRegimeTab key={mode} {...head} arm={mode === "paper" ? profile : null} onArm={mode === "paper" ? setProfile : null} />
+      ),
+    },
     // One tab since 2026-10-30: the suite's calibration reading
     // every module shares, then MEIC's own performance view, which was the `calibration` tab.
     {
@@ -412,7 +419,7 @@ export function MeicLightbox({ slide }: { slide: string }) {
       module="meic"
       slide={slide}
       slides={slides}
-      badge={ownControls && mode === "paper" ? <span className="chip">paper</span> : <PaperLiveBadge mode={mode} />}
+      badge={ownControls && (mode === "paper" || slide === "regime") ? <span className="chip">paper</span> : <PaperLiveBadge mode={mode} />}
       session={data?.session ?? null}
       loopPill={
         <LoopPill

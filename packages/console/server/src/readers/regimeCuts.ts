@@ -1,22 +1,23 @@
 import fs from "node:fs";
 import path from "node:path";
-import type {
-  RegimeArm,
-  RegimeBreak,
-  RegimeCell,
-  RegimeCellHistory,
-  RegimeCrossCell,
-  RegimeCrossTab,
-  RegimeCuts,
-  RegimeCutsModule,
-  RegimeCutsPayload,
-  RegimeDimension,
-  RegimeMultiplicity,
-  RegimePair,
-  RegimeToday,
-  RegimeTodayCell,
-  RegimeTodayWhy,
-  RegimeRobustness,
+import {
+  regimeArmReadable,
+  type RegimeArm,
+  type RegimeBreak,
+  type RegimeCell,
+  type RegimeCellHistory,
+  type RegimeCrossCell,
+  type RegimeCrossTab,
+  type RegimeCuts,
+  type RegimeCutsModule,
+  type RegimeCutsPayload,
+  type RegimeDimension,
+  type RegimeMultiplicity,
+  type RegimePair,
+  type RegimeToday,
+  type RegimeTodayCell,
+  type RegimeTodayWhy,
+  type RegimeRobustness,
 } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { num, obj, readOnlyDb, str } from "./db.js";
@@ -313,6 +314,30 @@ function latestLedgerSession(config: ConsoleConfig, module: RegimeCutsModule): s
   return out.status === "ok" ? out.value : null;
 }
 
+/** Whether a dated cut has an arm that can be read, kept until the file is written again. */
+const readable = new Map<string, { at: number; yes: boolean }>();
+
+function cutReadable(file: string): boolean {
+  let yes = false;
+  let at = 0;
+  try {
+    at = fs.statSync(file).mtimeMs;
+    const known = readable.get(file);
+    if (known?.at === at) return known.yes;
+    yes = armList(obj(JSON.parse(fs.readFileSync(file, "utf-8")))).some((a) => regimeArmReadable(arm(a)));
+  } catch {
+    // One that cannot be read is not one to send a reader to.
+  }
+  readable.set(file, { at, yes });
+  return yes;
+}
+
+function lastReadable(dir: string, sessions: string[], cuts: RegimeCuts): string | null {
+  if (cuts.arms.some(regimeArmReadable)) return null;
+  const before = sessions.filter((s) => cuts.session !== null && s < cuts.session);
+  return before.reverse().find((s) => cutReadable(path.join(dir, `regime_cuts-${s}.json`))) ?? null;
+}
+
 export function readRegimeCuts(config: ConsoleConfig, module: RegimeCutsModule, session?: string | null): RegimeCutsPayload {
   const dir = moduleDir(config, module);
   const file = path.join(dir, session ? `regime_cuts-${session}.json` : LATEST);
@@ -338,5 +363,5 @@ export function readRegimeCuts(config: ConsoleConfig, module: RegimeCutsModule, 
   const latest = latestLedgerSession(config, module);
   const stale =
     latest !== null && cuts.session !== null && latest > cuts.session ? { artifactSession: cuts.session, latestSession: latest } : null;
-  return { status: "ok", cuts, stale, sessions };
+  return { status: "ok", cuts, stale, lastReadable: lastReadable(dir, sessions, cuts), sessions };
 }

@@ -163,6 +163,11 @@ export interface RegimeArm {
   today: Record<string, RegimeTodayCell> | null;
 }
 
+/** One kind of market can be told from another for this arm in at least one cut: the writer's own flag. */
+export function regimeArmReadable(arm: Pick<RegimeArm, "dimensions">): boolean {
+  return Object.values(arm.dimensions).some((d) => !d.underpowered);
+}
+
 export interface RegimeCrossCell {
   buckets: string[];
   sessions: number;
@@ -227,6 +232,8 @@ export type RegimeCutsPayload =
       cuts: RegimeCuts;
       /** Set when the ledger holds a session newer than the artifact's; null when it cannot be told. */
       stale: { artifactSession: string; latestSession: string } | null;
+      /** Where no arm of this cut can be read, the newest earlier session whose cut had one; else null. */
+      lastReadable: string | null;
       /** Every dated artifact on disk, oldest first, for the session picker. */
       sessions: string[];
     }
