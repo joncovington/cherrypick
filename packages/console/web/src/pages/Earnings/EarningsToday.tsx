@@ -32,6 +32,25 @@ import {
   trackOf,
   waitingWords,
 } from "../../lib/earningsToday";
+import {
+  Legend,
+  Money,
+  MoveBar,
+  NR,
+  NetBars,
+  ROWS,
+  Rows,
+  ShowAll,
+  apartRows,
+  at12,
+  help,
+  moneyRows,
+  outside,
+  shortDay,
+  signedPct,
+  stamp,
+  whole,
+} from "./EarningsParts";
 import { Section } from "../../components/Section";
 import { Card } from "../../components/DataTable";
 import { CardWait } from "../../components/CardWait";
@@ -54,66 +73,6 @@ import {
   useUrlRange,
   windowWords,
 } from "../Meic/SummarySlide";
-
-const NR = <span className="muted">n/r</span>;
-/** "Dec 18". */
-const shortDay = (iso: string) =>
-  dayLabel(iso)
-    .replace(/^\w+, /, "")
-    .replace(/, \d{4}$/, "");
-const whole = (v: number) => `${v < 0 ? "-" : v > 0 ? "+" : ""}$${Math.round(Math.abs(v)).toLocaleString("en-US")}`;
-const signedPct = (v: number) => `${v < 0 ? "-" : v > 0 ? "+" : ""}${Math.abs(v).toFixed(1)}%`;
-const at12 = (iso: string) => clock12(etClock(iso));
-
-const help = (title: string, parts: Array<[string, ReactNode]>): CardHelpContent => ({
-  title,
-  body: (
-    <>
-      {parts.map(([h, words]) => (
-        <HelpSection key={h} title={h}>
-          <p>{words}</p>
-        </HelpSection>
-      ))}
-    </>
-  ),
-});
-
-type Row = { label: string; value: ReactNode; total?: boolean };
-function Rows({ rows }: { rows: Row[] }) {
-  return (
-    <dl className="lt-sums mt-sums">
-      {rows.map((r) => (
-        <div key={r.label} className={r.total ? "is-total" : undefined}>
-          <dt>{r.label}</dt>
-          <dd>{r.value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
-function Legend({ items }: { items: Array<[string, string]> }) {
-  return (
-    <ul className="mt-legend ey-legend" aria-label="legend">
-      {items.map(([cls, words]) => (
-        <li key={words}>
-          <i className={cls} />
-          {words}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-/** Rows shown before the rest are asked for. */
-const ROWS = 8;
-function ShowAll({ all, n, onToggle }: { all: boolean; n: number; onToggle: () => void }) {
-  return n <= ROWS ? null : (
-    <button type="button" className="pf-more" aria-expanded={all} onClick={onToggle}>
-      {all ? "Fewer" : `All ${fmtCount(n)}`}
-    </button>
-  );
-}
 
 /* --------------------------------------------------------------------------- The head card */
 
@@ -338,17 +297,7 @@ function NetCard({ t }: { t: Today }) {
           </dl>
           <CostBar m={m} />
         </div>
-        <Rows
-          rows={[
-            { label: "Entries", value: <Cash v={m.entry} /> },
-            { label: "Exits", value: <Cash v={m.exit} /> },
-            { label: "Gross", value: <Cash v={m.gross} />, total: true },
-            { label: "Fees", value: <Cost v={m.fees} /> },
-            { label: "Settlement fees", value: <Cost v={m.settlement} /> },
-            { label: "Slippage", value: <Cost v={m.slippage} /> },
-            { label: "Net", value: <Cash v={m.net} />, total: true },
-          ]}
-        />
+        <Rows rows={moneyRows(m)} />
       </div>
       <Foot>
         <More to="/earnings/history">Every closed trade</More>
@@ -368,22 +317,6 @@ const MOVE_HELP = help("What the options priced in, and what happened", [
   ["Moved", "From the price at entry to the first price saved in the next session. A stock that keeps going after that is not in it."],
   ["n/r", "The expected move or a price was not saved. That report is left out of the count."],
 ]);
-
-const outside = (m: EarningsMove) => m.expectedPct !== null && m.movedPct !== null && Math.abs(m.movedPct) > m.expectedPct;
-
-function MoveBar({ m, axis }: { m: EarningsMove; axis: number }) {
-  const px = (v: number) => `${(((v + axis) / (2 * axis)) * 100).toFixed(1)}%`;
-  const said = `${m.symbol}: expected ${m.expectedPct === null ? "not recorded" : `${m.expectedPct.toFixed(1)}% either way`}, moved ${m.movedPct === null ? "not recorded" : signedPct(m.movedPct)}`;
-  return (
-    <span className="ey-move" role="img" aria-label={said}>
-      {m.expectedPct !== null && (
-        <i className="ey-expected" style={{ left: px(-m.expectedPct), width: `${((m.expectedPct / axis) * 100).toFixed(1)}%` }} />
-      )}
-      <i className="ey-zero" />
-      {m.movedPct !== null && <i className={`ey-moved ${outside(m) ? "is-out" : ""}`} style={{ left: px(m.movedPct) }} />}
-    </span>
-  );
-}
 
 function MovesCard({ t, className }: { t: Today; className: string }) {
   const [all, setAll] = useState(false);
@@ -698,12 +631,6 @@ function HeldCard({ t, open, full }: { t: Today; open: EarningsHeld; full: boole
   );
 }
 
-/** A stamp as its time today, or its date and time. */
-function stamp(iso: string, today: string): string {
-  const day = new Date(iso).toLocaleDateString("en-CA", { timeZone: "America/New_York" });
-  return day === today ? at12(iso) : `${shortDay(day)}, ${at12(iso)}`;
-}
-
 /* --------------------------------------------------------------------------- What closed */
 
 const CLOSED_HELP = help("What closed, and why", [
@@ -794,10 +721,6 @@ function ClosedCard({ t }: { t: Today }) {
       </Foot>
     </Card>
   );
-}
-
-function Money({ v, cls, cost = false }: { v: number | null; cls: string; cost?: boolean }) {
-  return <span className={`ey-n ${cls}`}>{cost ? <Cost v={v} /> : <Cash v={v} />}</span>;
 }
 
 /* --------------------------------------------------------------------------- What is coming */
@@ -998,47 +921,12 @@ const ERA_HELP = help("The era so far", [
 /** The weeks the chart draws. */
 const WEEKS = 26;
 
-function apartRows({ apart, trials }: Today["era"]): Row[] {
-  const rest = apart.filter((a) => a.group !== "advised").map((a) => ({ label: armWords(a.arm), value: <Cash v={a.net} /> }));
-  return trials.arms === 0 ? rest : [...rest, { label: plural(trials.arms, "ended trial"), value: <Cash v={trials.net} /> }];
-}
-
 function Weeks({ weeks }: { weeks: Today["era"]["weeks"] }) {
-  const shown = weeks.slice(-WEEKS);
-  const max = Math.max(1, ...shown.map((w) => Math.abs(w.net)));
-  const axis = whole(max).slice(1);
   return (
-    <div className="ey-weeks">
-      <div className="ey-plot">
-        <span className="ey-axis ey-n" aria-hidden="true">
-          <span>+{axis}</span>
-          <span>$0</span>
-          <span>-{axis}</span>
-        </span>
-        <ul aria-label="net by week">
-          {shown.map((w) => {
-            const said = `week of ${shortDay(w.week)}: ${w.trades === 0 ? "nothing closed" : `${fmtUsd(w.net)} on ${plural(w.trades, "trade")}`}`;
-            return (
-              <li key={w.week} title={said} aria-label={said}>
-                <span>{w.net > 0 && <i className="ey-kept" style={{ height: `${((w.net / max) * 100).toFixed(1)}%` }} />}</span>
-                <span>{w.net < 0 && <i className="ey-lost" style={{ height: `${((-w.net / max) * 100).toFixed(1)}%` }} />}</span>
-              </li>
-            );
-          })}
-        </ul>
-      </div>
-      <div className="ey-x ey-n" aria-hidden="true">
-        {spread(shown.length, 4).map((i) => (
-          <span key={i}>{shortDay(shown[i]!.week)}</span>
-        ))}
-      </div>
-      <Legend
-        items={[
-          ["ey-kept", "made money"],
-          ["ey-lost", "lost money"],
-        ]}
-      />
-    </div>
+    <NetBars
+      what="net by week"
+      bars={weeks.slice(-WEEKS).map((w) => ({ day: w.week, net: w.net, trades: w.trades, said: `week of ${shortDay(w.week)}` }))}
+    />
   );
 }
 

@@ -259,7 +259,7 @@ Detail moved out of CLAUDE.md's Data rules. The rules there outrank it.
 - **Where a module classifies its own data, ask it — don't re-derive.** `services/screenBridge.ts`
   reads earnings screening metrics via `python -m cherrypick.earnings.screen_report --json`, memoised
   ~2 min; `services/verdictBridge.ts` reads the strategy verdict (`strategy_report --json`) the
-  same way, and earnings' history takes its `flagged` column from it. A histogram built here off `scan_log` once named gates that never blocked a candidate alone:
+  same way, and earnings' history takes its `flagged` chip from it (n/r, not zero, when the module could not be asked). A histogram built here off `scan_log` once named gates that never blocked a candidate alone:
   `scan_log` pools four reason vocabularies and has no sole-blocker column, which `screen_metrics`
   already solves.
 

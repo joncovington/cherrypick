@@ -1,0 +1,292 @@
+{
+  "route": "/earnings/history?symbol=HALX&strategy=iron_condor",
+  "note": "Earnings' history tab on made-up trades, narrowed to one name and strategy.",
+  "widths": [1440, 768, 390],
+  "expect": ["Clear filters"],
+  "api": {
+    "/api/earnings/closed": {
+      "today": "2027-01-21",
+      "since": "2026-10-05",
+      "options": {
+        "strategies": [
+          "atm_calendar",
+          "broken_wing_butterfly",
+          "directional_credit_spread",
+          "double_calendar",
+          "expected_move_butterfly",
+          "iron_condor",
+          "iron_fly"
+        ],
+        "symbols": [
+          "ARDO",
+          "BRYN",
+          "CALDR",
+          "HALX",
+          "MORV",
+          "NORV",
+          "OSTRA",
+          "PELN",
+          "QUIL",
+          "RIVEN",
+          "SOLN",
+          "TARQ",
+          "TESK",
+          "VANT",
+          "WEXL",
+          "ZEPH"
+        ],
+        "reasons": [
+          "assignment_risk",
+          "expired",
+          "expiry_close",
+          "max_hold",
+          "pead_loser",
+          "pin_risk",
+          "profit_target",
+          "stop_loss",
+          "time_exit"
+        ]
+      },
+      "money": {
+        "trades": 3,
+        "wins": 2,
+        "entry": 481,
+        "exit": -390,
+        "gross": 91,
+        "fees": 29.04,
+        "settlement": 0,
+        "slippage": 26.42,
+        "net": 35.54,
+        "costs": 55.46,
+        "best": 74.86,
+        "worst": -105.45,
+        "atRisk": null
+      },
+      "perTrade": 11.85,
+      "best": {
+        "orderId": "MADE-0287",
+        "symbol": "HALX",
+        "strategy": "iron_condor",
+        "closedOn": "2026-12-09",
+        "net": 74.86
+      },
+      "worst": {
+        "orderId": "MADE-0087",
+        "symbol": "HALX",
+        "strategy": "iron_condor",
+        "closedOn": "2026-10-09",
+        "net": -105.45
+      },
+      "flagged": {
+        "trades": 1,
+        "net": 66.13
+      },
+      "retired": [],
+      "endings": [
+        {
+          "reason": "profit_target",
+          "trades": 2,
+          "net": 140.99
+        },
+        {
+          "reason": "max_hold",
+          "trades": 1,
+          "net": -105.45
+        }
+      ],
+      "otherEndings": null,
+      "days": [
+        {
+          "day": "2026-10-09",
+          "trades": 2,
+          "net": -39.32
+        },
+        {
+          "day": "2026-12-09",
+          "trades": 1,
+          "net": 74.86
+        }
+      ],
+      "bestDay": 74.86,
+      "worstDay": -39.32,
+      "apart": [
+        {
+          "arm": "advised:early-target:iron_condor",
+          "group": "advised",
+          "trades": 1,
+          "net": 66.1
+        },
+        {
+          "arm": "filtered:iron_condor",
+          "group": "filtered",
+          "trades": 1,
+          "net": 71.84
+        }
+      ],
+      "trials": {
+        "arms": 1,
+        "trades": 1,
+        "net": 66.1
+      },
+      "reports": {
+        "rows": [
+          {
+            "symbol": "HALX",
+            "entered": "2026-12-08",
+            "when": "after",
+            "expectedPct": 6.02,
+            "movedPct": -2.6292852992446325,
+            "trades": 1,
+            "net": 74.86,
+            "open": 0,
+            "rows": [
+              {
+                "mode": "paper",
+                "orderId": "MADE-0287",
+                "symbol": "HALX",
+                "strategy": "iron_condor",
+                "expiration": "2026-12-11",
+                "entryCredit": 1.6,
+                "quantity": 1,
+                "entryCash": 160,
+                "exitCash": -65,
+                "exitKind": "closed",
+                "exitReason": "profit_target",
+                "gross": 95,
+                "fees": 5.68,
+                "settlementFees": 0,
+                "slippage": 14.46,
+                "net": 74.86,
+                "openedAt": "2026-12-08T20:52:00.000Z",
+                "closedAt": "2026-12-09T14:54:37.000Z",
+                "arm": "strat_test:iron_condor",
+                "flag": null,
+                "apart": false
+              },
+              {
+                "mode": "paper",
+                "orderId": "MADE-0288",
+                "symbol": "HALX",
+                "strategy": "iron_condor",
+                "expiration": "2026-12-11",
+                "entryCredit": 1.58,
+                "quantity": 1,
+                "entryCash": 158,
+                "exitCash": -67,
+                "exitKind": "closed",
+                "exitReason": "profit_target",
+                "gross": 91,
+                "fees": 5.68,
+                "settlementFees": 0,
+                "slippage": 13.48,
+                "net": 71.84,
+                "openedAt": "2026-12-08T20:39:00.000Z",
+                "closedAt": "2026-12-09T14:48:38.000Z",
+                "arm": "filtered:iron_condor",
+                "flag": null,
+                "apart": true
+              }
+            ]
+          },
+          {
+            "symbol": "HALX",
+            "entered": "2026-10-08",
+            "when": "after",
+            "expectedPct": 6.87,
+            "movedPct": 0.010507512871704705,
+            "trades": 1,
+            "net": 66.13,
+            "open": 0,
+            "rows": [
+              {
+                "mode": "paper",
+                "orderId": "MADE-0104",
+                "symbol": "HALX",
+                "strategy": "iron_condor",
+                "expiration": "2026-10-09",
+                "entryCredit": 1.58,
+                "quantity": 1,
+                "entryCash": 158,
+                "exitCash": -77,
+                "exitKind": "closed",
+                "exitReason": "profit_target",
+                "gross": 81,
+                "fees": 11.68,
+                "settlementFees": 0,
+                "slippage": 3.19,
+                "net": 66.13,
+                "openedAt": "2026-10-08T19:52:00.000Z",
+                "closedAt": "2026-10-09T13:47:04.000Z",
+                "arm": "strat_test:iron_condor",
+                "flag": "same_minute",
+                "apart": false
+              },
+              {
+                "mode": "paper",
+                "orderId": "MADE-0105",
+                "symbol": "HALX",
+                "strategy": "iron_condor",
+                "expiration": "2026-10-09",
+                "entryCredit": 1.72,
+                "quantity": 1,
+                "entryCash": 172,
+                "exitCash": -85,
+                "exitKind": "closed",
+                "exitReason": "profit_target",
+                "gross": 87,
+                "fees": 11.68,
+                "settlementFees": 0,
+                "slippage": 9.22,
+                "net": 66.1,
+                "openedAt": "2026-10-08T19:39:00.000Z",
+                "closedAt": "2026-10-09T13:44:05.000Z",
+                "arm": "advised:early-target:iron_condor",
+                "flag": null,
+                "apart": true
+              }
+            ]
+          },
+          {
+            "symbol": "HALX",
+            "entered": "2026-10-06",
+            "when": "after",
+            "expectedPct": null,
+            "movedPct": 3.623633460262865,
+            "trades": 1,
+            "net": -105.45,
+            "open": 0,
+            "rows": [
+              {
+                "mode": "paper",
+                "orderId": "MADE-0087",
+                "symbol": "HALX",
+                "strategy": "iron_condor",
+                "expiration": "2026-10-09",
+                "entryCredit": 1.63,
+                "quantity": 1,
+                "entryCash": 163,
+                "exitCash": -248,
+                "exitKind": "closed",
+                "exitReason": "max_hold",
+                "gross": -85,
+                "fees": 11.68,
+                "settlementFees": 0,
+                "slippage": 8.77,
+                "net": -105.45,
+                "openedAt": "2026-10-06T19:46:00.000Z",
+                "closedAt": "2026-10-09T19:20:37.000Z",
+                "arm": "strat_test:iron_condor",
+                "flag": null,
+                "apart": false
+              }
+            ]
+          }
+        ],
+        "total": 3,
+        "offset": 0,
+        "limit": 8,
+        "sort": "newest"
+      }
+    }
+  }
+}

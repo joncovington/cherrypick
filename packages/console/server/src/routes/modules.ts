@@ -1,6 +1,6 @@
 import { isoDate, parseDateRange } from "../readers/dateRange.js";
 import type { FastifyInstance } from "fastify";
-import { isArmSettingModule, type TradingMode } from "@console/shared";
+import { EARNINGS_REPORT_SORTS, isArmSettingModule, type TradingMode } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { readMeicForest, resolveMeicSession } from "../readers/meic.js";
 import { readMeicReport, readMeicReportRules, readMeicReportStudies, readMeicReportTrend } from "../readers/meicReport.js";
@@ -87,6 +87,7 @@ import { readCalendarsPolicies } from "../services/calendarsBridge.js";
 import { readEarnings, readEarningsCloses, readSymbolWatch, readEarningsAnalytics } from "../readers/earnings.js";
 import { readVerdict } from "../services/verdictBridge.js";
 import { readEarningsLive } from "../readers/earningsLive.js";
+import { readEarningsClosed, readEarningsTrade } from "../readers/earningsClosed.js";
 import { readEarningsToday } from "../readers/earningsToday.js";
 import { readMarketHolidays } from "../services/marketHolidaysBridge.js";
 import { readScreenMetrics } from "../services/screenBridge.js";
@@ -725,6 +726,31 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
       },
       await readMarketHolidays(),
     );
+  });
+  // The history tab in one read: the closed trades of a range, narrowed (`readEarningsClosed`).
+  app.get("/api/earnings/closed", async (req) => {
+    const q = (req.query ?? {}) as Record<string, unknown>;
+    const text = (k: string) => (typeof q[k] === "string" && q[k] !== "" ? (q[k] as string) : null);
+    const offset = Number(q["offset"]);
+    return readEarningsClosed(
+      config,
+      {
+        era: parseEarningsEra(q),
+        range: parseDateRange(q),
+        strategy: text("strategy"),
+        symbol: text("symbol"),
+        // "none" asks for the trades that recorded no reason.
+        reason: text("reason") === "none" ? "" : text("reason"),
+        sort: EARNINGS_REPORT_SORTS.find((s) => s === q["sort"]) ?? "newest",
+        offset: Number.isInteger(offset) && offset > 0 ? offset : 0,
+        at: text("at"),
+      },
+      await readMarketHolidays(),
+    );
+  });
+  app.get<{ Params: { id: string } }>("/api/earnings/trade/:id", async (req, reply) => {
+    const t = readEarningsTrade(config, req.params.id, await readMarketHolidays());
+    return t ?? reply.code(404).send({ error: "no such trade" });
   });
   app.get("/api/earnings/analytics", async (req) => readEarningsAnalytics(config, parseMode(req.query), parseEarningsEra(req.query)));
   // The strategy verdict, from the module's own derivation (verdictBridge.ts). Era-default like

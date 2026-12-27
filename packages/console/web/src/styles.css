@@ -25193,3 +25193,326 @@ button.sc-c:hover { border-color: var(--accent); }
     gap: var(--sp-2);
   }
 }
+
+/* Earnings > history: a report is a band, its trades the rows under it on the closed list's columns; an
+   opened trade is a panel of three parts. */
+.eh-days {
+  margin-bottom: 24px;
+}
+.eh-days + .ey-weeks {
+  align-self: stretch;
+}
+.eh-days + .ey-weeks .ey-plot li {
+  grid-template-rows: 64px 64px;
+}
+.eh-days + .ey-weeks .ey-plot > ul {
+  gap: var(--sp-2);
+}
+:is(.ct-dot, .mt-stack i).eh-s4 {
+  background: color-mix(in srgb, var(--accent) 70%, var(--text-muted));
+}
+:is(.ct-dot, .mt-stack i).eh-s5 {
+  background: color-mix(in srgb, var(--mt-pos) 40%, var(--accent));
+}
+:is(.ct-dot, .mt-stack i).eh-s6 {
+  background: var(--text-muted);
+}
+.eh-other {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+}
+.eh-sort {
+  margin-bottom: 16px;
+}
+.eh-cols {
+  margin-top: 0;
+}
+.eh-cols,
+.eh-list > .eh-row {
+  display: grid;
+  grid-template-columns: 264px minmax(0, 1fr) repeat(7, 78px);
+  gap: var(--sp-12);
+  align-items: center;
+}
+.eh-cols > :nth-child(n + 3),
+.eh-row > :nth-child(n + 3),
+.eh-net {
+  text-align: right;
+}
+.eh-list > .eh-report {
+  display: grid;
+  grid-template-columns: 304px minmax(0, 1fr) auto 128px;
+  gap: var(--sp-12);
+  align-items: center;
+  min-height: 60px;
+  margin: 12px -12px 0;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: var(--r-m);
+  background: var(--surface-hover);
+}
+.eh-report small {
+  display: block;
+}
+.eh-report :is(.ey-id, .eh-net b) {
+  font-size: var(--fs-14);
+}
+.eh-moved {
+  display: grid;
+  grid-template-columns: minmax(0, 200px) minmax(0, 1fr);
+  gap: var(--sp-16);
+  align-items: center;
+}
+.eh-report + .eh-row {
+  border-top-color: transparent;
+}
+.eh-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-8);
+}
+.eh-name button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-8);
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: var(--fw-strong);
+  text-align: left;
+  cursor: pointer;
+}
+.eh-name button:hover {
+  color: var(--accent-text);
+}
+.eh-name button > i {
+  width: 10px;
+  font-style: normal;
+  color: var(--text-muted);
+}
+.eh-row.is-apart :is(.eh-name button, .ey-why) {
+  color: var(--text-muted);
+}
+.eh-row.is-apart > :is(.ey-n, b) {
+  opacity: 0.65;
+}
+.eh-list > .eh-opened {
+  padding: 4px 0 24px;
+  border-top-color: transparent;
+}
+.eh-money {
+  display: none;
+}
+.eh-three {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-24);
+}
+.eh-three > section {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-strong);
+}
+.eh-three h4 {
+  margin: 0 0 16px;
+  font-size: var(--fs-13);
+  font-weight: var(--fw-strong);
+}
+.eh-three > section > .mt-sums {
+  margin-top: auto;
+}
+.eh-three .pf-more {
+  align-self: flex-start;
+  margin-top: 12px;
+}
+.eh-path {
+  position: relative;
+  height: 148px;
+  margin-left: 56px;
+}
+.eh-path svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.eh-path :is(line, polyline) {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+.eh-path polyline {
+  stroke: var(--accent-text);
+  stroke-width: 1.75px;
+  stroke-linejoin: round;
+}
+.eh-cut {
+  stroke: var(--border-strong);
+}
+.eh-line {
+  stroke: var(--chart-grid-strong);
+}
+.eh-line:is(.is-stop, .is-target) {
+  stroke: var(--mt-pos);
+  stroke-dasharray: 3 4;
+}
+.eh-line.is-stop {
+  stroke: var(--mt-neg);
+}
+.eh-end {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  margin: -3px 0 0 -4px;
+  border-radius: 50%;
+}
+.eh-ys > span {
+  position: absolute;
+  right: calc(100% + 8px);
+  font-size: var(--fs-12);
+  line-height: 12px;
+  color: var(--text-muted);
+  transform: translateY(-50%);
+}
+.eh-x {
+  margin-left: 56px;
+}
+.mt-legend i.eh-key {
+  width: 12px;
+  height: 2px;
+  margin-bottom: 3px;
+  background: var(--accent-text);
+}
+.mt-legend i.eh-key.is-target {
+  background: var(--mt-pos);
+}
+.mt-legend i.eh-key.is-stop {
+  background: var(--mt-neg);
+}
+.eh-legs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 64px 64px;
+  gap: var(--sp-12);
+  align-items: center;
+}
+.eh-legs.is-head {
+  padding-bottom: 8px;
+  font-size: var(--fs-12);
+  color: var(--text-muted);
+}
+.eh-legs > :nth-child(n + 2) {
+  text-align: right;
+}
+.ey-rows > .eh-legs {
+  min-height: 36px;
+}
+.ey-rows > .eh-legs.is-total {
+  border-top-color: var(--border-strong);
+}
+.eh-move {
+  margin: 0 0 8px;
+  font-size: var(--fs-12);
+  color: var(--text-muted);
+}
+.eh-move b {
+  margin-right: 4px;
+  font-size: var(--fs-20);
+  color: var(--text);
+}
+.eh-pager {
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--fs-12);
+}
+.eh-pager > span:last-child {
+  display: flex;
+  gap: var(--sp-8);
+}
+.eh-pager .pf-more:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+@container pfcard (max-width: 980px) {
+  .eh-cols,
+  .eh-list > .eh-row {
+    grid-template-columns: 148px minmax(0, 1fr) repeat(5, 68px);
+    gap: var(--sp-8);
+  }
+  .eh-list > .eh-report {
+    grid-template-columns: 148px minmax(0, 1fr) auto;
+  }
+  .eh-moved {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .eh-open {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+  .eh-open:empty {
+    display: none;
+  }
+  .eh-row > .ey-why small {
+    white-space: normal;
+  }
+  .eh-money {
+    display: block;
+    max-width: 420px;
+    margin-bottom: 20px;
+  }
+  .eh-three {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .eh-three > section:last-child {
+    grid-column: 1 / -1;
+  }
+}
+@container pfcard (max-width: 560px) {
+  .eh-cols {
+    display: none;
+  }
+  .eh-list > .eh-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 var(--sp-12);
+    padding: 8px 0;
+  }
+  .eh-row > .ey-why {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    padding-left: 18px;
+    color: var(--text-muted);
+    text-align: left;
+  }
+  .eh-row > .ey-why small {
+    display: inline;
+    margin-left: 4px;
+  }
+  .eh-row > b.ey-n {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .eh-name button {
+    min-height: 44px;
+  }
+  .eh-list > .eh-report {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .eh-moved {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+  .eh-open {
+    grid-row: 3;
+  }
+  .eh-money {
+    max-width: none;
+  }
+  .eh-three {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
