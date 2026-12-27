@@ -1,0 +1,547 @@
+{
+  "route": "/earnings/changes",
+  "note": "Earnings' changes tab a week in. Made up.",
+  "widths": [1440, 768, 390],
+  "expect": ["0 of 4", "too early", "judged at 70"],
+  "api": {
+    "/api/earnings/changes": {
+      "error": null,
+      "needed": 70,
+      "changes": [
+        {
+          "arm": "filtered:iron_condor",
+          "kind": "filter",
+          "rule": "filter",
+          "strategy": "iron_condor",
+          "start": "2026-12-21",
+          "changed": {
+            "pairs": 0,
+            "difference": 0
+          },
+          "same": {
+            "pairs": 5,
+            "difference": -2
+          },
+          "difference": -2,
+          "interval": [-6, 0],
+          "originals": null,
+          "rest": {
+            "pairs": 0,
+            "difference": 0
+          },
+          "noCopy": 2,
+          "openPairs": 0,
+          "perHundred": {
+            "original": -12.07,
+            "copy": -18.41
+          },
+          "tests": {
+            "effect": null,
+            "return": false
+          },
+          "reports": 6,
+          "status": "pending",
+          "pairs": [
+            {
+              "symbol": "MORV",
+              "session": "2026-12-25",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-004-iron_condor",
+                "net": -272.5,
+                "reason": "stop_loss",
+                "closedOn": "2026-12-26"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-004-iron_condor",
+                "net": -274.5,
+                "reason": "stop_loss",
+                "closedOn": "2026-12-26"
+              },
+              "difference": -2
+            },
+            {
+              "symbol": "HALX",
+              "session": "2026-12-24",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-003-iron_condor",
+                "net": 88.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-25"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-003-iron_condor",
+                "net": 88.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-25"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "CALDR",
+              "session": "2026-12-23",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-002-iron_condor",
+                "net": 79.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-24"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-002-iron_condor",
+                "net": 79.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-24"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "BRYN",
+              "session": "2026-12-22",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-001-iron_condor",
+                "net": 50.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-23"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-001-iron_condor",
+                "net": 50.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-23"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "ARDO",
+              "session": "2026-12-21",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-000-iron_condor",
+                "net": -243.5,
+                "reason": "stop_loss",
+                "closedOn": "2026-12-22"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-000-iron_condor",
+                "net": -243.5,
+                "reason": "stop_loss",
+                "closedOn": "2026-12-22"
+              },
+              "difference": 0
+            }
+          ],
+          "rules": {
+            "targetPct": 50,
+            "stopPct": 50,
+            "widthPct": null,
+            "sessions": 3
+          }
+        },
+        {
+          "arm": "filtered:iron_fly",
+          "kind": "filter",
+          "rule": "filter",
+          "strategy": "iron_fly",
+          "start": "2026-12-21",
+          "changed": {
+            "pairs": 3,
+            "difference": 76.5
+          },
+          "same": {
+            "pairs": 1,
+            "difference": 0
+          },
+          "difference": 76.5,
+          "interval": [-298.5, 459.35],
+          "originals": -76.5,
+          "rest": {
+            "pairs": 0,
+            "difference": 0
+          },
+          "noCopy": 2,
+          "openPairs": 0,
+          "perHundred": {
+            "original": 4.15,
+            "copy": 16.79
+          },
+          "tests": {
+            "effect": true,
+            "return": true
+          },
+          "reports": 5,
+          "status": "pending",
+          "pairs": [
+            {
+              "symbol": "MORV",
+              "session": "2026-12-25",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-004-iron_fly",
+                "net": 50.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-26"
+              },
+              "copy": null,
+              "difference": -50.5
+            },
+            {
+              "symbol": "HALX",
+              "session": "2026-12-24",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-003-iron_fly",
+                "net": 99.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-25"
+              },
+              "copy": null,
+              "difference": -99.5
+            },
+            {
+              "symbol": "CALDR",
+              "session": "2026-12-23",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-002-iron_fly",
+                "net": 66.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-24"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-002-iron_fly",
+                "net": 66.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-24"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "BRYN",
+              "session": "2026-12-22",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-001-iron_fly",
+                "net": -226.5,
+                "reason": "stop_loss",
+                "closedOn": "2026-12-23"
+              },
+              "copy": null,
+              "difference": 226.5
+            }
+          ],
+          "rules": {
+            "targetPct": 50,
+            "stopPct": 50,
+            "widthPct": null,
+            "sessions": 3
+          }
+        },
+        {
+          "arm": "exit:protect-breakeven:iron_condor",
+          "kind": "exit",
+          "rule": "protect-breakeven",
+          "strategy": "iron_condor",
+          "start": "2026-12-21",
+          "changed": {
+            "pairs": 2,
+            "difference": -208
+          },
+          "same": {
+            "pairs": 4,
+            "difference": -3
+          },
+          "difference": -211,
+          "interval": [-424, -5],
+          "originals": 168,
+          "rest": {
+            "pairs": 0,
+            "difference": 0
+          },
+          "noCopy": 0,
+          "openPairs": 1,
+          "perHundred": {
+            "original": -12.07,
+            "copy": -22.37
+          },
+          "tests": {
+            "effect": false,
+            "return": false
+          },
+          "reports": 6,
+          "status": "pending",
+          "pairs": [
+            {
+              "symbol": "NORV",
+              "session": "2026-12-28",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-005-iron_condor",
+                "net": 50.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-29"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-005-iron_condor",
+                "net": 49.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-29"
+              },
+              "difference": -1
+            },
+            {
+              "symbol": "MORV",
+              "session": "2026-12-25",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-004-iron_condor",
+                "net": -272.5,
+                "reason": "stop_loss",
+                "closedOn": "2026-12-26"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-004-iron_condor",
+                "net": -273.5,
+                "reason": "stop_loss",
+                "closedOn": "2026-12-26"
+              },
+              "difference": -1
+            },
+            {
+              "symbol": "HALX",
+              "session": "2026-12-24",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-003-iron_condor",
+                "net": 88.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-25"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-003-iron_condor",
+                "net": -19.5,
+                "reason": "protect_breakeven",
+                "closedOn": "2026-12-25"
+              },
+              "difference": -108
+            },
+            {
+              "symbol": "CALDR",
+              "session": "2026-12-23",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-002-iron_condor",
+                "net": 79.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-24"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-002-iron_condor",
+                "net": -20.5,
+                "reason": "protect_breakeven",
+                "closedOn": "2026-12-24"
+              },
+              "difference": -100
+            },
+            {
+              "symbol": "BRYN",
+              "session": "2026-12-22",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-001-iron_condor",
+                "net": 50.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-23"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-001-iron_condor",
+                "net": 50.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-23"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "ARDO",
+              "session": "2026-12-21",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-000-iron_condor",
+                "net": -243.5,
+                "reason": "stop_loss",
+                "closedOn": "2026-12-22"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-000-iron_condor",
+                "net": -244.5,
+                "reason": "stop_loss",
+                "closedOn": "2026-12-22"
+              },
+              "difference": -1
+            }
+          ],
+          "rules": {
+            "targetPct": 50,
+            "stopPct": 50,
+            "widthPct": null,
+            "sessions": 3
+          }
+        },
+        {
+          "arm": "exit:hold-3:expected_move_butterfly",
+          "kind": "exit",
+          "rule": "hold-3",
+          "strategy": "expected_move_butterfly",
+          "start": "2026-12-21",
+          "changed": {
+            "pairs": 3,
+            "difference": -201
+          },
+          "same": {
+            "pairs": 0,
+            "difference": 0
+          },
+          "difference": -201,
+          "interval": [-326, -76],
+          "originals": 274.5,
+          "rest": {
+            "pairs": 0,
+            "difference": 0
+          },
+          "noCopy": 0,
+          "openPairs": 1,
+          "perHundred": {
+            "original": 29.26,
+            "copy": 7.84
+          },
+          "tests": {
+            "effect": false,
+            "return": false
+          },
+          "reports": 3,
+          "status": "pending",
+          "pairs": [
+            {
+              "symbol": "NORV",
+              "session": "2026-12-28",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-005-expected_move_butterfly",
+                "net": 105.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-01"
+              },
+              "copy": {
+                "orderId": "exit-hold-3-PAIR-005-expected_move_butterfly",
+                "net": -34.5,
+                "reason": "hold_3",
+                "closedOn": "2026-12-31"
+              },
+              "difference": -140
+            },
+            {
+              "symbol": "HALX",
+              "session": "2026-12-24",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-003-expected_move_butterfly",
+                "net": 63.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-28"
+              },
+              "copy": {
+                "orderId": "exit-hold-3-PAIR-003-expected_move_butterfly",
+                "net": 17.5,
+                "reason": "hold_3",
+                "closedOn": "2026-12-27"
+              },
+              "difference": -46
+            },
+            {
+              "symbol": "CALDR",
+              "session": "2026-12-23",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-002-expected_move_butterfly",
+                "net": 105.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-27"
+              },
+              "copy": {
+                "orderId": "exit-hold-3-PAIR-002-expected_move_butterfly",
+                "net": 90.5,
+                "reason": "hold_3",
+                "closedOn": "2026-12-26"
+              },
+              "difference": -15
+            }
+          ],
+          "rules": {
+            "targetPct": null,
+            "stopPct": null,
+            "widthPct": 50,
+            "sessions": null
+          }
+        }
+      ],
+      "trials": [
+        {
+          "arm": "advised:early-target:directional_credit_spread",
+          "strategy": "directional_credit_spread",
+          "retired": false,
+          "first": "2026-09-15",
+          "last": "2026-10-30",
+          "trades": 14,
+          "net": 331.07
+        },
+        {
+          "arm": "advised:early-target:iron_fly",
+          "strategy": "iron_fly",
+          "retired": false,
+          "first": "2026-09-15",
+          "last": "2026-10-28",
+          "trades": 5,
+          "net": 576.13
+        },
+        {
+          "arm": "advised:tight-stop:iron_condor",
+          "strategy": "iron_condor",
+          "retired": false,
+          "first": "2026-09-17",
+          "last": "2026-10-28",
+          "trades": 8,
+          "net": -9.29
+        },
+        {
+          "arm": "advised:tight-stop:iron_fly",
+          "strategy": "iron_fly",
+          "retired": false,
+          "first": "2026-09-25",
+          "last": "2026-10-26",
+          "trades": 4,
+          "net": 324.92
+        },
+        {
+          "arm": "advised:early-target:iron_condor",
+          "strategy": "iron_condor",
+          "retired": false,
+          "first": "2026-09-17",
+          "last": "2026-10-22",
+          "trades": 9,
+          "net": 387.99
+        },
+        {
+          "arm": "advised:tight-stop:directional_credit_spread",
+          "strategy": "directional_credit_spread",
+          "retired": false,
+          "first": "2026-09-15",
+          "last": "2026-10-08",
+          "trades": 5,
+          "net": -0.91
+        }
+      ]
+    }
+  }
+}

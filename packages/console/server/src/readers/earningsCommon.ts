@@ -112,6 +112,20 @@ export function exitLimits(
   return none;
 }
 
+/** A strategy's block laid over the shared defaults, as the module does (`scanner.merged_config`). */
+export const strategySettings = (strategy: string, settings: Json): Json => ({
+  ...obj(settings["strategy_defaults"]),
+  ...obj(obj(settings["strategies"])[strategy]),
+});
+
+/** The sessions a strategy is held at most; null for one that runs to its expiration day. */
+export const sessionCap = (strategy: string, settings: Json): number | null =>
+  CREDIT.has(strategy)
+    ? (num(obj(obj(settings["management"])[strategy])["hold_winners_max_days"]) ??
+      num(obj(settings["management"])["hold_winners_max_days"]) ??
+      EARNINGS_RULES.holdDays)
+    : null;
+
 export function readSettings(config: ConsoleConfig): Json {
   try {
     return obj(JSON.parse(fs.readFileSync(path.join(config.paths.cherrypick, "config", "earnings.json"), "utf-8")));

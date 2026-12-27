@@ -1,0 +1,4234 @@
+{
+  "route": "/earnings/changes",
+  "note": "Earnings' changes tab with two changes judged. Made up.",
+  "widths": [1440, 768, 390],
+  "expect": ["2 of 4", "ready to judge", "Ended trials"],
+  "api": {
+    "/api/earnings/changes": {
+      "error": null,
+      "needed": 70,
+      "changes": [
+        {
+          "arm": "filtered:iron_condor",
+          "kind": "filter",
+          "rule": "filter",
+          "strategy": "iron_condor",
+          "start": "2026-12-21",
+          "changed": {
+            "pairs": 9,
+            "difference": 886.5
+          },
+          "same": {
+            "pairs": 62,
+            "difference": -35
+          },
+          "difference": 851.5,
+          "interval": [132.95, 1740],
+          "originals": -886.5,
+          "rest": {
+            "pairs": 3,
+            "difference": 378.5
+          },
+          "noCopy": 2,
+          "openPairs": 1,
+          "perHundred": {
+            "original": -12.26,
+            "copy": -11.07
+          },
+          "tests": {
+            "effect": true,
+            "return": true
+          },
+          "reports": 73,
+          "status": "pass",
+          "pairs": [
+            {
+              "symbol": "ARDO",
+              "session": "2027-02-09",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-072-iron_condor",
+                "net": 43.5,
+                "reason": "profit_target",
+                "closedOn": "2027-02-10"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-072-iron_condor",
+                "net": 41.5,
+                "reason": "profit_target",
+                "closedOn": "2027-02-10"
+              },
+              "difference": -2
+            },
+            {
+              "symbol": "ZEPH",
+              "session": "2027-02-08",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-071-iron_condor",
+                "net": -91.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-02-09"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-071-iron_condor",
+                "net": -93.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-02-09"
+              },
+              "difference": -2
+            },
+            {
+              "symbol": "TESK",
+              "session": "2027-02-08",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-070-iron_condor",
+                "net": 59.5,
+                "reason": "profit_target",
+                "closedOn": "2027-02-09"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-070-iron_condor",
+                "net": 58.5,
+                "reason": "profit_target",
+                "closedOn": "2027-02-09"
+              },
+              "difference": -1
+            },
+            {
+              "symbol": "TARQ",
+              "session": "2027-02-05",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-069-iron_condor",
+                "net": 97.5,
+                "reason": "profit_target",
+                "closedOn": "2027-02-06"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-069-iron_condor",
+                "net": 95.5,
+                "reason": "profit_target",
+                "closedOn": "2027-02-06"
+              },
+              "difference": -2
+            },
+            {
+              "symbol": "RIVEN",
+              "session": "2027-02-05",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-068-iron_condor",
+                "net": -135.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-02-06"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-068-iron_condor",
+                "net": -137.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-02-06"
+              },
+              "difference": -2
+            },
+            {
+              "symbol": "QUIL",
+              "session": "2027-02-04",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-067-iron_condor",
+                "net": 48.5,
+                "reason": "profit_target",
+                "closedOn": "2027-02-05"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-067-iron_condor",
+                "net": 47.5,
+                "reason": "profit_target",
+                "closedOn": "2027-02-05"
+              },
+              "difference": -1
+            },
+            {
+              "symbol": "OSTRA",
+              "session": "2027-02-04",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-066-iron_condor",
+                "net": 103.5,
+                "reason": "profit_target",
+                "closedOn": "2027-02-05"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-066-iron_condor",
+                "net": 101.5,
+                "reason": "profit_target",
+                "closedOn": "2027-02-05"
+              },
+              "difference": -2
+            },
+            {
+              "symbol": "NORV",
+              "session": "2027-02-03",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-065-iron_condor",
+                "net": -337.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-02-04"
+              },
+              "copy": null,
+              "difference": 337.5
+            },
+            {
+              "symbol": "MORV",
+              "session": "2027-02-03",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-064-iron_condor",
+                "net": -291.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-02-04"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-064-iron_condor",
+                "net": -290.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-02-04"
+              },
+              "difference": 1
+            },
+            {
+              "symbol": "HALX",
+              "session": "2027-02-02",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-063-iron_condor",
+                "net": 81.5,
+                "reason": "profit_target",
+                "closedOn": "2027-02-03"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-063-iron_condor",
+                "net": 82.5,
+                "reason": "profit_target",
+                "closedOn": "2027-02-03"
+              },
+              "difference": 1
+            },
+            {
+              "symbol": "CALDR",
+              "session": "2027-02-02",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-062-iron_condor",
+                "net": -2.5,
+                "reason": "profit_target",
+                "closedOn": "2027-02-03"
+              },
+              "copy": null,
+              "difference": 2.5
+            },
+            {
+              "symbol": "BRYN",
+              "session": "2027-02-01",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-061-iron_condor",
+                "net": 103.5,
+                "reason": "profit_target",
+                "closedOn": "2027-02-02"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-061-iron_condor",
+                "net": 103.5,
+                "reason": "profit_target",
+                "closedOn": "2027-02-02"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "ARDO",
+              "session": "2027-02-01",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-060-iron_condor",
+                "net": -6.5,
+                "reason": "profit_target",
+                "closedOn": "2027-02-02"
+              },
+              "copy": null,
+              "difference": 6.5
+            },
+            {
+              "symbol": "ZEPH",
+              "session": "2027-01-29",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-059-iron_condor",
+                "net": 67.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-30"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-059-iron_condor",
+                "net": 68.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-30"
+              },
+              "difference": 1
+            },
+            {
+              "symbol": "TESK",
+              "session": "2027-01-29",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-058-iron_condor",
+                "net": 112.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-30"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-058-iron_condor",
+                "net": 110.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-30"
+              },
+              "difference": -2
+            },
+            {
+              "symbol": "TARQ",
+              "session": "2027-01-28",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-057-iron_condor",
+                "net": 46.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-29"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-057-iron_condor",
+                "net": 46.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-29"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "RIVEN",
+              "session": "2027-01-28",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-056-iron_condor",
+                "net": -301.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-29"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-056-iron_condor",
+                "net": -301.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-29"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "QUIL",
+              "session": "2027-01-27",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-055-iron_condor",
+                "net": 65.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-28"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-055-iron_condor",
+                "net": 65.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-28"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "OSTRA",
+              "session": "2027-01-27",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-054-iron_condor",
+                "net": -121.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-28"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-054-iron_condor",
+                "net": -121.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-28"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "NORV",
+              "session": "2027-01-26",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-053-iron_condor",
+                "net": 36.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-27"
+              },
+              "copy": null,
+              "difference": -36.5
+            },
+            {
+              "symbol": "MORV",
+              "session": "2027-01-26",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-052-iron_condor",
+                "net": -97.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-27"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-052-iron_condor",
+                "net": -97.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-27"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "HALX",
+              "session": "2027-01-25",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-051-iron_condor",
+                "net": -279.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-26"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-051-iron_condor",
+                "net": -278.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-26"
+              },
+              "difference": 1
+            },
+            {
+              "symbol": "CALDR",
+              "session": "2027-01-25",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-050-iron_condor",
+                "net": -169.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-26"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-050-iron_condor",
+                "net": -170.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-26"
+              },
+              "difference": -1
+            },
+            {
+              "symbol": "BRYN",
+              "session": "2027-01-22",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-049-iron_condor",
+                "net": 66.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-23"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-049-iron_condor",
+                "net": 65.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-23"
+              },
+              "difference": -1
+            },
+            {
+              "symbol": "ARDO",
+              "session": "2027-01-22",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-048-iron_condor",
+                "net": 77.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-23"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-048-iron_condor",
+                "net": 76.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-23"
+              },
+              "difference": -1
+            },
+            {
+              "symbol": "ZEPH",
+              "session": "2027-01-21",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-047-iron_condor",
+                "net": 82.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-22"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-047-iron_condor",
+                "net": 82.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-22"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "TESK",
+              "session": "2027-01-21",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-046-iron_condor",
+                "net": 49.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-22"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-046-iron_condor",
+                "net": 49.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-22"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "TARQ",
+              "session": "2027-01-20",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-045-iron_condor",
+                "net": 7.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-21"
+              },
+              "copy": null,
+              "difference": -7.5
+            },
+            {
+              "symbol": "RIVEN",
+              "session": "2027-01-20",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-044-iron_condor",
+                "net": -203.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-21"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-044-iron_condor",
+                "net": -204.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-21"
+              },
+              "difference": -1
+            },
+            {
+              "symbol": "QUIL",
+              "session": "2027-01-19",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-043-iron_condor",
+                "net": 73.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-20"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-043-iron_condor",
+                "net": 71.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-20"
+              },
+              "difference": -2
+            },
+            {
+              "symbol": "OSTRA",
+              "session": "2027-01-19",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-042-iron_condor",
+                "net": 109.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-20"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-042-iron_condor",
+                "net": 109.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-20"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "NORV",
+              "session": "2027-01-18",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-041-iron_condor",
+                "net": -277.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-19"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-041-iron_condor",
+                "net": -277.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-19"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "MORV",
+              "session": "2027-01-18",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-040-iron_condor",
+                "net": -156.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-19"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-040-iron_condor",
+                "net": -156.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-19"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "HALX",
+              "session": "2027-01-15",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-039-iron_condor",
+                "net": -148.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-16"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-039-iron_condor",
+                "net": -149.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-16"
+              },
+              "difference": -1
+            },
+            {
+              "symbol": "CALDR",
+              "session": "2027-01-15",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-038-iron_condor",
+                "net": 85.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-16"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-038-iron_condor",
+                "net": 85.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-16"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "BRYN",
+              "session": "2027-01-14",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-037-iron_condor",
+                "net": 80.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-15"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-037-iron_condor",
+                "net": 79.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-15"
+              },
+              "difference": -1
+            },
+            {
+              "symbol": "ARDO",
+              "session": "2027-01-14",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-036-iron_condor",
+                "net": -179.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-15"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-036-iron_condor",
+                "net": -181.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-15"
+              },
+              "difference": -2
+            },
+            {
+              "symbol": "ZEPH",
+              "session": "2027-01-13",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-035-iron_condor",
+                "net": -141.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-14"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-035-iron_condor",
+                "net": -141.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-14"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "TESK",
+              "session": "2027-01-13",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-034-iron_condor",
+                "net": 104.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-14"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-034-iron_condor",
+                "net": 105.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-14"
+              },
+              "difference": 1
+            },
+            {
+              "symbol": "TARQ",
+              "session": "2027-01-12",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-033-iron_condor",
+                "net": -205.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-13"
+              },
+              "copy": null,
+              "difference": 205.5
+            },
+            {
+              "symbol": "RIVEN",
+              "session": "2027-01-12",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-032-iron_condor",
+                "net": -151.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-13"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-032-iron_condor",
+                "net": -153.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-13"
+              },
+              "difference": -2
+            },
+            {
+              "symbol": "QUIL",
+              "session": "2027-01-11",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-031-iron_condor",
+                "net": 74.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-12"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-031-iron_condor",
+                "net": 73.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-12"
+              },
+              "difference": -1
+            },
+            {
+              "symbol": "OSTRA",
+              "session": "2027-01-11",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-030-iron_condor",
+                "net": -306.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-12"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-030-iron_condor",
+                "net": -306.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-12"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "NORV",
+              "session": "2027-01-08",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-029-iron_condor",
+                "net": -290.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-09"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-029-iron_condor",
+                "net": -292.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-09"
+              },
+              "difference": -2
+            },
+            {
+              "symbol": "MORV",
+              "session": "2027-01-08",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-028-iron_condor",
+                "net": -222.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-09"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-028-iron_condor",
+                "net": -222.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-09"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "HALX",
+              "session": "2027-01-07",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-027-iron_condor",
+                "net": 61.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-08"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-027-iron_condor",
+                "net": 59.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-08"
+              },
+              "difference": -2
+            },
+            {
+              "symbol": "CALDR",
+              "session": "2027-01-07",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-026-iron_condor",
+                "net": 53.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-08"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-026-iron_condor",
+                "net": 53.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-08"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "BRYN",
+              "session": "2027-01-06",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-025-iron_condor",
+                "net": 99.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-07"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-025-iron_condor",
+                "net": 98.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-07"
+              },
+              "difference": -1
+            },
+            {
+              "symbol": "ARDO",
+              "session": "2027-01-06",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-024-iron_condor",
+                "net": 52.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-07"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-024-iron_condor",
+                "net": 53.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-07"
+              },
+              "difference": 1
+            },
+            {
+              "symbol": "ZEPH",
+              "session": "2027-01-05",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-023-iron_condor",
+                "net": -290.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-06"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-023-iron_condor",
+                "net": -292.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-06"
+              },
+              "difference": -2
+            },
+            {
+              "symbol": "TESK",
+              "session": "2027-01-05",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-022-iron_condor",
+                "net": 67.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-06"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-022-iron_condor",
+                "net": 66.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-06"
+              },
+              "difference": -1
+            },
+            {
+              "symbol": "TARQ",
+              "session": "2027-01-04",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-021-iron_condor",
+                "net": 112.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-05"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-021-iron_condor",
+                "net": 111.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-05"
+              },
+              "difference": -1
+            },
+            {
+              "symbol": "RIVEN",
+              "session": "2027-01-04",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-020-iron_condor",
+                "net": -294.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-05"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-020-iron_condor",
+                "net": -295.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-05"
+              },
+              "difference": -1
+            },
+            {
+              "symbol": "QUIL",
+              "session": "2027-01-01",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-019-iron_condor",
+                "net": 82.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-02"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-019-iron_condor",
+                "net": 81.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-02"
+              },
+              "difference": -1
+            },
+            {
+              "symbol": "OSTRA",
+              "session": "2027-01-01",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-018-iron_condor",
+                "net": 80.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-02"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-018-iron_condor",
+                "net": 80.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-02"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "NORV",
+              "session": "2026-12-31",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-017-iron_condor",
+                "net": -200.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-01"
+              },
+              "copy": null,
+              "difference": 200.5
+            },
+            {
+              "symbol": "MORV",
+              "session": "2026-12-31",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-016-iron_condor",
+                "net": -192.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-01"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-016-iron_condor",
+                "net": -192.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-01"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "HALX",
+              "session": "2026-12-30",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-015-iron_condor",
+                "net": -121.5,
+                "reason": "stop_loss",
+                "closedOn": "2026-12-31"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-015-iron_condor",
+                "net": -120.5,
+                "reason": "stop_loss",
+                "closedOn": "2026-12-31"
+              },
+              "difference": 1
+            },
+            {
+              "symbol": "CALDR",
+              "session": "2026-12-30",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-014-iron_condor",
+                "net": 35.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-31"
+              },
+              "copy": null,
+              "difference": -35.5
+            },
+            {
+              "symbol": "BRYN",
+              "session": "2026-12-29",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-013-iron_condor",
+                "net": 60.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-30"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-013-iron_condor",
+                "net": 58.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-30"
+              },
+              "difference": -2
+            },
+            {
+              "symbol": "ARDO",
+              "session": "2026-12-29",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-012-iron_condor",
+                "net": 42.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-30"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-012-iron_condor",
+                "net": 41.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-30"
+              },
+              "difference": -1
+            },
+            {
+              "symbol": "ZEPH",
+              "session": "2026-12-28",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-011-iron_condor",
+                "net": 87.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-29"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-011-iron_condor",
+                "net": 87.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-29"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "TESK",
+              "session": "2026-12-28",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-010-iron_condor",
+                "net": -213.5,
+                "reason": "stop_loss",
+                "closedOn": "2026-12-29"
+              },
+              "copy": null,
+              "difference": 213.5
+            },
+            {
+              "symbol": "TARQ",
+              "session": "2026-12-25",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-009-iron_condor",
+                "net": 101.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-26"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-009-iron_condor",
+                "net": 102.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-26"
+              },
+              "difference": 1
+            },
+            {
+              "symbol": "RIVEN",
+              "session": "2026-12-25",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-008-iron_condor",
+                "net": 98.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-26"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-008-iron_condor",
+                "net": 98.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-26"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "QUIL",
+              "session": "2026-12-24",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-007-iron_condor",
+                "net": -144.5,
+                "reason": "stop_loss",
+                "closedOn": "2026-12-25"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-007-iron_condor",
+                "net": -144.5,
+                "reason": "stop_loss",
+                "closedOn": "2026-12-25"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "MORV",
+              "session": "2026-12-23",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-004-iron_condor",
+                "net": -272.5,
+                "reason": "stop_loss",
+                "closedOn": "2026-12-24"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-004-iron_condor",
+                "net": -274.5,
+                "reason": "stop_loss",
+                "closedOn": "2026-12-24"
+              },
+              "difference": -2
+            },
+            {
+              "symbol": "HALX",
+              "session": "2026-12-22",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-003-iron_condor",
+                "net": 88.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-23"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-003-iron_condor",
+                "net": 88.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-23"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "CALDR",
+              "session": "2026-12-22",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-002-iron_condor",
+                "net": 79.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-23"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-002-iron_condor",
+                "net": 79.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-23"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "BRYN",
+              "session": "2026-12-21",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-001-iron_condor",
+                "net": 50.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-22"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-001-iron_condor",
+                "net": 50.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-22"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "ARDO",
+              "session": "2026-12-21",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-000-iron_condor",
+                "net": -243.5,
+                "reason": "stop_loss",
+                "closedOn": "2026-12-22"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-000-iron_condor",
+                "net": -243.5,
+                "reason": "stop_loss",
+                "closedOn": "2026-12-22"
+              },
+              "difference": 0
+            }
+          ],
+          "rules": {
+            "targetPct": 50,
+            "stopPct": 50,
+            "widthPct": null,
+            "sessions": 3
+          }
+        },
+        {
+          "arm": "filtered:iron_fly",
+          "kind": "filter",
+          "rule": "filter",
+          "strategy": "iron_fly",
+          "start": "2026-12-21",
+          "changed": {
+            "pairs": 9,
+            "difference": 573.5
+          },
+          "same": {
+            "pairs": 39,
+            "difference": -14
+          },
+          "difference": 559.5,
+          "interval": [-165.18, 1378.65],
+          "originals": -573.5,
+          "rest": {
+            "pairs": 3,
+            "difference": 76.5
+          },
+          "noCopy": 1,
+          "openPairs": 1,
+          "perHundred": {
+            "original": -4.11,
+            "copy": -1.47
+          },
+          "tests": {
+            "effect": true,
+            "return": true
+          },
+          "reports": 49,
+          "status": "pending",
+          "pairs": [
+            {
+              "symbol": "ZEPH",
+              "session": "2027-02-08",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-071-iron_fly",
+                "net": 47.5,
+                "reason": "profit_target",
+                "closedOn": "2027-02-09"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-071-iron_fly",
+                "net": 45.5,
+                "reason": "profit_target",
+                "closedOn": "2027-02-09"
+              },
+              "difference": -2
+            },
+            {
+              "symbol": "RIVEN",
+              "session": "2027-02-05",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-068-iron_fly",
+                "net": -314.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-02-06"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-068-iron_fly",
+                "net": -315.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-02-06"
+              },
+              "difference": -1
+            },
+            {
+              "symbol": "QUIL",
+              "session": "2027-02-04",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-067-iron_fly",
+                "net": -144.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-02-05"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-067-iron_fly",
+                "net": -145.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-02-05"
+              },
+              "difference": -1
+            },
+            {
+              "symbol": "OSTRA",
+              "session": "2027-02-04",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-066-iron_fly",
+                "net": 77.5,
+                "reason": "profit_target",
+                "closedOn": "2027-02-05"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-066-iron_fly",
+                "net": 76.5,
+                "reason": "profit_target",
+                "closedOn": "2027-02-05"
+              },
+              "difference": -1
+            },
+            {
+              "symbol": "NORV",
+              "session": "2027-02-03",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-065-iron_fly",
+                "net": 78.5,
+                "reason": "profit_target",
+                "closedOn": "2027-02-04"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-065-iron_fly",
+                "net": 78.5,
+                "reason": "profit_target",
+                "closedOn": "2027-02-04"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "MORV",
+              "session": "2027-02-03",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-064-iron_fly",
+                "net": -207.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-02-04"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-064-iron_fly",
+                "net": -207.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-02-04"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "HALX",
+              "session": "2027-02-02",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-063-iron_fly",
+                "net": 44.5,
+                "reason": "profit_target",
+                "closedOn": "2027-02-03"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-063-iron_fly",
+                "net": 42.5,
+                "reason": "profit_target",
+                "closedOn": "2027-02-03"
+              },
+              "difference": -2
+            },
+            {
+              "symbol": "CALDR",
+              "session": "2027-02-02",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-062-iron_fly",
+                "net": -247.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-02-03"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-062-iron_fly",
+                "net": -248.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-02-03"
+              },
+              "difference": -1
+            },
+            {
+              "symbol": "BRYN",
+              "session": "2027-02-01",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-061-iron_fly",
+                "net": -240.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-02-02"
+              },
+              "copy": null,
+              "difference": 240.5
+            },
+            {
+              "symbol": "ARDO",
+              "session": "2027-02-01",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-060-iron_fly",
+                "net": 108.5,
+                "reason": "profit_target",
+                "closedOn": "2027-02-02"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-060-iron_fly",
+                "net": 108.5,
+                "reason": "profit_target",
+                "closedOn": "2027-02-02"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "ZEPH",
+              "session": "2027-01-29",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-059-iron_fly",
+                "net": 100.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-30"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-059-iron_fly",
+                "net": 100.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-30"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "TARQ",
+              "session": "2027-01-28",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-057-iron_fly",
+                "net": -129.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-29"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-057-iron_fly",
+                "net": -128.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-29"
+              },
+              "difference": 1
+            },
+            {
+              "symbol": "RIVEN",
+              "session": "2027-01-28",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-056-iron_fly",
+                "net": 99.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-29"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-056-iron_fly",
+                "net": 98.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-29"
+              },
+              "difference": -1
+            },
+            {
+              "symbol": "QUIL",
+              "session": "2027-01-27",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-055-iron_fly",
+                "net": 106.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-28"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-055-iron_fly",
+                "net": 106.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-28"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "OSTRA",
+              "session": "2027-01-27",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-054-iron_fly",
+                "net": -152.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-28"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-054-iron_fly",
+                "net": -154.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-28"
+              },
+              "difference": -2
+            },
+            {
+              "symbol": "CALDR",
+              "session": "2027-01-25",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-050-iron_fly",
+                "net": 50.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-26"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-050-iron_fly",
+                "net": 50.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-26"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "BRYN",
+              "session": "2027-01-22",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-049-iron_fly",
+                "net": 101.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-23"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-049-iron_fly",
+                "net": 101.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-23"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "ARDO",
+              "session": "2027-01-22",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-048-iron_fly",
+                "net": 97.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-23"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-048-iron_fly",
+                "net": 97.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-23"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "TARQ",
+              "session": "2027-01-20",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-045-iron_fly",
+                "net": -104.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-21"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-045-iron_fly",
+                "net": -103.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-21"
+              },
+              "difference": 1
+            },
+            {
+              "symbol": "QUIL",
+              "session": "2027-01-19",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-043-iron_fly",
+                "net": 105.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-20"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-043-iron_fly",
+                "net": 106.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-20"
+              },
+              "difference": 1
+            },
+            {
+              "symbol": "NORV",
+              "session": "2027-01-18",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-041-iron_fly",
+                "net": 42.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-19"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-041-iron_fly",
+                "net": 42.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-19"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "MORV",
+              "session": "2027-01-18",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-040-iron_fly",
+                "net": -77.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-19"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-040-iron_fly",
+                "net": -76.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-19"
+              },
+              "difference": 1
+            },
+            {
+              "symbol": "CALDR",
+              "session": "2027-01-15",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-038-iron_fly",
+                "net": -175.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-16"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-038-iron_fly",
+                "net": -177.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-16"
+              },
+              "difference": -2
+            },
+            {
+              "symbol": "BRYN",
+              "session": "2027-01-14",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-037-iron_fly",
+                "net": 62.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-15"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-037-iron_fly",
+                "net": 62.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-15"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "ARDO",
+              "session": "2027-01-14",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-036-iron_fly",
+                "net": 78.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-15"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-036-iron_fly",
+                "net": 78.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-15"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "ZEPH",
+              "session": "2027-01-13",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-035-iron_fly",
+                "net": -103.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-14"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-035-iron_fly",
+                "net": -104.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-14"
+              },
+              "difference": -1
+            },
+            {
+              "symbol": "TESK",
+              "session": "2027-01-13",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-034-iron_fly",
+                "net": 42.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-14"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-034-iron_fly",
+                "net": 41.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-14"
+              },
+              "difference": -1
+            },
+            {
+              "symbol": "TARQ",
+              "session": "2027-01-12",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-033-iron_fly",
+                "net": -169.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-13"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-033-iron_fly",
+                "net": -171.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-13"
+              },
+              "difference": -2
+            },
+            {
+              "symbol": "OSTRA",
+              "session": "2027-01-11",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-030-iron_fly",
+                "net": 71.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-12"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-030-iron_fly",
+                "net": 72.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-12"
+              },
+              "difference": 1
+            },
+            {
+              "symbol": "TESK",
+              "session": "2027-01-05",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-022-iron_fly",
+                "net": 74.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-06"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-022-iron_fly",
+                "net": 74.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-06"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "RIVEN",
+              "session": "2027-01-04",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-020-iron_fly",
+                "net": 65.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-05"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-020-iron_fly",
+                "net": 65.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-05"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "QUIL",
+              "session": "2027-01-01",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-019-iron_fly",
+                "net": 79.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-02"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-019-iron_fly",
+                "net": 79.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-02"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "OSTRA",
+              "session": "2027-01-01",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-018-iron_fly",
+                "net": 101.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-02"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-018-iron_fly",
+                "net": 101.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-02"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "NORV",
+              "session": "2026-12-31",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-017-iron_fly",
+                "net": -183.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-01"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-017-iron_fly",
+                "net": -182.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-01"
+              },
+              "difference": 1
+            },
+            {
+              "symbol": "MORV",
+              "session": "2026-12-31",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-016-iron_fly",
+                "net": -254.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-01"
+              },
+              "copy": null,
+              "difference": 254.5
+            },
+            {
+              "symbol": "HALX",
+              "session": "2026-12-30",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-015-iron_fly",
+                "net": 49.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-31"
+              },
+              "copy": null,
+              "difference": -49.5
+            },
+            {
+              "symbol": "CALDR",
+              "session": "2026-12-30",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-014-iron_fly",
+                "net": -184.5,
+                "reason": "stop_loss",
+                "closedOn": "2026-12-31"
+              },
+              "copy": null,
+              "difference": 184.5
+            },
+            {
+              "symbol": "BRYN",
+              "session": "2026-12-29",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-013-iron_fly",
+                "net": 55.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-30"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-013-iron_fly",
+                "net": 55.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-30"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "ARDO",
+              "session": "2026-12-29",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-012-iron_fly",
+                "net": 97.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-30"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-012-iron_fly",
+                "net": 96.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-30"
+              },
+              "difference": -1
+            },
+            {
+              "symbol": "TESK",
+              "session": "2026-12-28",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-010-iron_fly",
+                "net": 110.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-29"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-010-iron_fly",
+                "net": 108.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-29"
+              },
+              "difference": -2
+            },
+            {
+              "symbol": "TARQ",
+              "session": "2026-12-25",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-009-iron_fly",
+                "net": 108.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-26"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-009-iron_fly",
+                "net": 108.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-26"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "RIVEN",
+              "session": "2026-12-25",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-008-iron_fly",
+                "net": 45.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-26"
+              },
+              "copy": null,
+              "difference": -45.5
+            },
+            {
+              "symbol": "QUIL",
+              "session": "2026-12-24",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-007-iron_fly",
+                "net": -235.5,
+                "reason": "stop_loss",
+                "closedOn": "2026-12-25"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-007-iron_fly",
+                "net": -235.5,
+                "reason": "stop_loss",
+                "closedOn": "2026-12-25"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "OSTRA",
+              "session": "2026-12-24",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-006-iron_fly",
+                "net": 87.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-25"
+              },
+              "copy": null,
+              "difference": -87.5
+            },
+            {
+              "symbol": "MORV",
+              "session": "2026-12-23",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-004-iron_fly",
+                "net": 50.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-24"
+              },
+              "copy": null,
+              "difference": -50.5
+            },
+            {
+              "symbol": "HALX",
+              "session": "2026-12-22",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-003-iron_fly",
+                "net": 99.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-23"
+              },
+              "copy": null,
+              "difference": -99.5
+            },
+            {
+              "symbol": "CALDR",
+              "session": "2026-12-22",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-002-iron_fly",
+                "net": 66.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-23"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-002-iron_fly",
+                "net": 66.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-23"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "BRYN",
+              "session": "2026-12-21",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-001-iron_fly",
+                "net": -226.5,
+                "reason": "stop_loss",
+                "closedOn": "2026-12-22"
+              },
+              "copy": null,
+              "difference": 226.5
+            }
+          ],
+          "rules": {
+            "targetPct": 50,
+            "stopPct": 50,
+            "widthPct": null,
+            "sessions": 3
+          }
+        },
+        {
+          "arm": "exit:protect-breakeven:iron_condor",
+          "kind": "exit",
+          "rule": "protect-breakeven",
+          "strategy": "iron_condor",
+          "start": "2026-12-21",
+          "changed": {
+            "pairs": 21,
+            "difference": 914
+          },
+          "same": {
+            "pairs": 52,
+            "difference": -40
+          },
+          "difference": 874,
+          "interval": [-380.15, 2142.05],
+          "originals": -1361.5,
+          "rest": {
+            "pairs": 15,
+            "difference": 220
+          },
+          "noCopy": 0,
+          "openPairs": 1,
+          "perHundred": {
+            "original": -12.26,
+            "copy": -8.75
+          },
+          "tests": {
+            "effect": true,
+            "return": true
+          },
+          "reports": 73,
+          "status": "pass",
+          "pairs": [
+            {
+              "symbol": "ARDO",
+              "session": "2027-02-09",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-072-iron_condor",
+                "net": 43.5,
+                "reason": "profit_target",
+                "closedOn": "2027-02-10"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-072-iron_condor",
+                "net": 43.5,
+                "reason": "profit_target",
+                "closedOn": "2027-02-10"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "ZEPH",
+              "session": "2027-02-08",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-071-iron_condor",
+                "net": -91.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-02-09"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-071-iron_condor",
+                "net": -93.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-02-09"
+              },
+              "difference": -2
+            },
+            {
+              "symbol": "TESK",
+              "session": "2027-02-08",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-070-iron_condor",
+                "net": 59.5,
+                "reason": "profit_target",
+                "closedOn": "2027-02-09"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-070-iron_condor",
+                "net": 59.5,
+                "reason": "profit_target",
+                "closedOn": "2027-02-09"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "TARQ",
+              "session": "2027-02-05",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-069-iron_condor",
+                "net": 97.5,
+                "reason": "profit_target",
+                "closedOn": "2027-02-06"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-069-iron_condor",
+                "net": 97.5,
+                "reason": "profit_target",
+                "closedOn": "2027-02-06"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "RIVEN",
+              "session": "2027-02-05",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-068-iron_condor",
+                "net": -135.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-02-06"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-068-iron_condor",
+                "net": -136.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-02-06"
+              },
+              "difference": -1
+            },
+            {
+              "symbol": "QUIL",
+              "session": "2027-02-04",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-067-iron_condor",
+                "net": 48.5,
+                "reason": "profit_target",
+                "closedOn": "2027-02-05"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-067-iron_condor",
+                "net": 48.5,
+                "reason": "profit_target",
+                "closedOn": "2027-02-05"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "OSTRA",
+              "session": "2027-02-04",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-066-iron_condor",
+                "net": 103.5,
+                "reason": "profit_target",
+                "closedOn": "2027-02-05"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-066-iron_condor",
+                "net": 103.5,
+                "reason": "profit_target",
+                "closedOn": "2027-02-05"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "NORV",
+              "session": "2027-02-03",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-065-iron_condor",
+                "net": -337.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-02-04"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-065-iron_condor",
+                "net": -18.5,
+                "reason": "protect_breakeven",
+                "closedOn": "2027-02-04"
+              },
+              "difference": 319
+            },
+            {
+              "symbol": "MORV",
+              "session": "2027-02-03",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-064-iron_condor",
+                "net": -291.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-02-04"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-064-iron_condor",
+                "net": -19.5,
+                "reason": "protect_breakeven",
+                "closedOn": "2027-02-04"
+              },
+              "difference": 272
+            },
+            {
+              "symbol": "HALX",
+              "session": "2027-02-02",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-063-iron_condor",
+                "net": 81.5,
+                "reason": "profit_target",
+                "closedOn": "2027-02-03"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-063-iron_condor",
+                "net": 79.5,
+                "reason": "profit_target",
+                "closedOn": "2027-02-03"
+              },
+              "difference": -2
+            },
+            {
+              "symbol": "CALDR",
+              "session": "2027-02-02",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-062-iron_condor",
+                "net": -2.5,
+                "reason": "profit_target",
+                "closedOn": "2027-02-03"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-062-iron_condor",
+                "net": -23.5,
+                "reason": "protect_breakeven",
+                "closedOn": "2027-02-03"
+              },
+              "difference": -21
+            },
+            {
+              "symbol": "BRYN",
+              "session": "2027-02-01",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-061-iron_condor",
+                "net": 103.5,
+                "reason": "profit_target",
+                "closedOn": "2027-02-02"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-061-iron_condor",
+                "net": 101.5,
+                "reason": "profit_target",
+                "closedOn": "2027-02-02"
+              },
+              "difference": -2
+            },
+            {
+              "symbol": "ARDO",
+              "session": "2027-02-01",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-060-iron_condor",
+                "net": -6.5,
+                "reason": "profit_target",
+                "closedOn": "2027-02-02"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-060-iron_condor",
+                "net": -7.5,
+                "reason": "profit_target",
+                "closedOn": "2027-02-02"
+              },
+              "difference": -1
+            },
+            {
+              "symbol": "ZEPH",
+              "session": "2027-01-29",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-059-iron_condor",
+                "net": 67.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-30"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-059-iron_condor",
+                "net": 65.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-30"
+              },
+              "difference": -2
+            },
+            {
+              "symbol": "TESK",
+              "session": "2027-01-29",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-058-iron_condor",
+                "net": 112.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-30"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-058-iron_condor",
+                "net": 110.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-30"
+              },
+              "difference": -2
+            },
+            {
+              "symbol": "TARQ",
+              "session": "2027-01-28",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-057-iron_condor",
+                "net": 46.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-29"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-057-iron_condor",
+                "net": -20.5,
+                "reason": "protect_breakeven",
+                "closedOn": "2027-01-29"
+              },
+              "difference": -67
+            },
+            {
+              "symbol": "RIVEN",
+              "session": "2027-01-28",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-056-iron_condor",
+                "net": -301.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-29"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-056-iron_condor",
+                "net": -22.5,
+                "reason": "protect_breakeven",
+                "closedOn": "2027-01-29"
+              },
+              "difference": 279
+            },
+            {
+              "symbol": "QUIL",
+              "session": "2027-01-27",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-055-iron_condor",
+                "net": 65.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-28"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-055-iron_condor",
+                "net": -22.5,
+                "reason": "protect_breakeven",
+                "closedOn": "2027-01-28"
+              },
+              "difference": -88
+            },
+            {
+              "symbol": "OSTRA",
+              "session": "2027-01-27",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-054-iron_condor",
+                "net": -121.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-28"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-054-iron_condor",
+                "net": -121.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-28"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "NORV",
+              "session": "2027-01-26",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-053-iron_condor",
+                "net": 36.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-27"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-053-iron_condor",
+                "net": 35.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-27"
+              },
+              "difference": -1
+            },
+            {
+              "symbol": "MORV",
+              "session": "2027-01-26",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-052-iron_condor",
+                "net": -97.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-27"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-052-iron_condor",
+                "net": -97.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-27"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "HALX",
+              "session": "2027-01-25",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-051-iron_condor",
+                "net": -279.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-26"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-051-iron_condor",
+                "net": -281.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-26"
+              },
+              "difference": -2
+            },
+            {
+              "symbol": "CALDR",
+              "session": "2027-01-25",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-050-iron_condor",
+                "net": -169.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-26"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-050-iron_condor",
+                "net": -23.5,
+                "reason": "protect_breakeven",
+                "closedOn": "2027-01-26"
+              },
+              "difference": 146
+            },
+            {
+              "symbol": "BRYN",
+              "session": "2027-01-22",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-049-iron_condor",
+                "net": 66.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-23"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-049-iron_condor",
+                "net": 66.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-23"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "ARDO",
+              "session": "2027-01-22",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-048-iron_condor",
+                "net": 77.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-23"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-048-iron_condor",
+                "net": 77.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-23"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "ZEPH",
+              "session": "2027-01-21",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-047-iron_condor",
+                "net": 82.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-22"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-047-iron_condor",
+                "net": 81.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-22"
+              },
+              "difference": -1
+            },
+            {
+              "symbol": "TESK",
+              "session": "2027-01-21",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-046-iron_condor",
+                "net": 49.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-22"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-046-iron_condor",
+                "net": -18.5,
+                "reason": "protect_breakeven",
+                "closedOn": "2027-01-22"
+              },
+              "difference": -68
+            },
+            {
+              "symbol": "TARQ",
+              "session": "2027-01-20",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-045-iron_condor",
+                "net": 7.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-21"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-045-iron_condor",
+                "net": 7.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-21"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "RIVEN",
+              "session": "2027-01-20",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-044-iron_condor",
+                "net": -203.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-21"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-044-iron_condor",
+                "net": -205.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-21"
+              },
+              "difference": -2
+            },
+            {
+              "symbol": "QUIL",
+              "session": "2027-01-19",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-043-iron_condor",
+                "net": 73.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-20"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-043-iron_condor",
+                "net": 73.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-20"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "OSTRA",
+              "session": "2027-01-19",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-042-iron_condor",
+                "net": 109.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-20"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-042-iron_condor",
+                "net": -22.5,
+                "reason": "protect_breakeven",
+                "closedOn": "2027-01-20"
+              },
+              "difference": -132
+            },
+            {
+              "symbol": "NORV",
+              "session": "2027-01-18",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-041-iron_condor",
+                "net": -277.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-19"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-041-iron_condor",
+                "net": -23.5,
+                "reason": "protect_breakeven",
+                "closedOn": "2027-01-19"
+              },
+              "difference": 254
+            },
+            {
+              "symbol": "MORV",
+              "session": "2027-01-18",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-040-iron_condor",
+                "net": -156.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-19"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-040-iron_condor",
+                "net": -23.5,
+                "reason": "protect_breakeven",
+                "closedOn": "2027-01-19"
+              },
+              "difference": 133
+            },
+            {
+              "symbol": "HALX",
+              "session": "2027-01-15",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-039-iron_condor",
+                "net": -148.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-16"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-039-iron_condor",
+                "net": -148.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-16"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "CALDR",
+              "session": "2027-01-15",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-038-iron_condor",
+                "net": 85.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-16"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-038-iron_condor",
+                "net": -20.5,
+                "reason": "protect_breakeven",
+                "closedOn": "2027-01-16"
+              },
+              "difference": -106
+            },
+            {
+              "symbol": "BRYN",
+              "session": "2027-01-14",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-037-iron_condor",
+                "net": 80.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-15"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-037-iron_condor",
+                "net": 79.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-15"
+              },
+              "difference": -1
+            },
+            {
+              "symbol": "ARDO",
+              "session": "2027-01-14",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-036-iron_condor",
+                "net": -179.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-15"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-036-iron_condor",
+                "net": -18.5,
+                "reason": "protect_breakeven",
+                "closedOn": "2027-01-15"
+              },
+              "difference": 161
+            },
+            {
+              "symbol": "ZEPH",
+              "session": "2027-01-13",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-035-iron_condor",
+                "net": -141.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-14"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-035-iron_condor",
+                "net": -141.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-14"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "TESK",
+              "session": "2027-01-13",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-034-iron_condor",
+                "net": 104.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-14"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-034-iron_condor",
+                "net": 104.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-14"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "TARQ",
+              "session": "2027-01-12",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-033-iron_condor",
+                "net": -205.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-13"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-033-iron_condor",
+                "net": -19.5,
+                "reason": "protect_breakeven",
+                "closedOn": "2027-01-13"
+              },
+              "difference": 186
+            },
+            {
+              "symbol": "RIVEN",
+              "session": "2027-01-12",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-032-iron_condor",
+                "net": -151.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-13"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-032-iron_condor",
+                "net": -153.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-13"
+              },
+              "difference": -2
+            },
+            {
+              "symbol": "QUIL",
+              "session": "2027-01-11",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-031-iron_condor",
+                "net": 74.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-12"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-031-iron_condor",
+                "net": 74.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-12"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "OSTRA",
+              "session": "2027-01-11",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-030-iron_condor",
+                "net": -306.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-12"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-030-iron_condor",
+                "net": -308.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-12"
+              },
+              "difference": -2
+            },
+            {
+              "symbol": "NORV",
+              "session": "2027-01-08",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-029-iron_condor",
+                "net": -290.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-09"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-029-iron_condor",
+                "net": -290.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-09"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "MORV",
+              "session": "2027-01-08",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-028-iron_condor",
+                "net": -222.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-09"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-028-iron_condor",
+                "net": -222.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-09"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "HALX",
+              "session": "2027-01-07",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-027-iron_condor",
+                "net": 61.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-08"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-027-iron_condor",
+                "net": 59.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-08"
+              },
+              "difference": -2
+            },
+            {
+              "symbol": "CALDR",
+              "session": "2027-01-07",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-026-iron_condor",
+                "net": 53.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-08"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-026-iron_condor",
+                "net": 53.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-08"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "BRYN",
+              "session": "2027-01-06",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-025-iron_condor",
+                "net": 99.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-07"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-025-iron_condor",
+                "net": 98.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-07"
+              },
+              "difference": -1
+            },
+            {
+              "symbol": "ARDO",
+              "session": "2027-01-06",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-024-iron_condor",
+                "net": 52.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-07"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-024-iron_condor",
+                "net": 51.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-07"
+              },
+              "difference": -1
+            },
+            {
+              "symbol": "ZEPH",
+              "session": "2027-01-05",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-023-iron_condor",
+                "net": -290.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-06"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-023-iron_condor",
+                "net": -290.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-06"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "TESK",
+              "session": "2027-01-05",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-022-iron_condor",
+                "net": 67.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-06"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-022-iron_condor",
+                "net": 66.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-06"
+              },
+              "difference": -1
+            },
+            {
+              "symbol": "TARQ",
+              "session": "2027-01-04",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-021-iron_condor",
+                "net": 112.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-05"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-021-iron_condor",
+                "net": -22.5,
+                "reason": "protect_breakeven",
+                "closedOn": "2027-01-05"
+              },
+              "difference": -135
+            },
+            {
+              "symbol": "RIVEN",
+              "session": "2027-01-04",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-020-iron_condor",
+                "net": -294.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-05"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-020-iron_condor",
+                "net": -22.5,
+                "reason": "protect_breakeven",
+                "closedOn": "2027-01-05"
+              },
+              "difference": 272
+            },
+            {
+              "symbol": "QUIL",
+              "session": "2027-01-01",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-019-iron_condor",
+                "net": 82.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-02"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-019-iron_condor",
+                "net": 80.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-02"
+              },
+              "difference": -2
+            },
+            {
+              "symbol": "OSTRA",
+              "session": "2027-01-01",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-018-iron_condor",
+                "net": 80.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-02"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-018-iron_condor",
+                "net": -23.5,
+                "reason": "protect_breakeven",
+                "closedOn": "2027-01-02"
+              },
+              "difference": -104
+            },
+            {
+              "symbol": "NORV",
+              "session": "2026-12-31",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-017-iron_condor",
+                "net": -200.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-01"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-017-iron_condor",
+                "net": -201.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-01"
+              },
+              "difference": -1
+            },
+            {
+              "symbol": "MORV",
+              "session": "2026-12-31",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-016-iron_condor",
+                "net": -192.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-01"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-016-iron_condor",
+                "net": -192.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-01"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "HALX",
+              "session": "2026-12-30",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-015-iron_condor",
+                "net": -121.5,
+                "reason": "stop_loss",
+                "closedOn": "2026-12-31"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-015-iron_condor",
+                "net": -121.5,
+                "reason": "stop_loss",
+                "closedOn": "2026-12-31"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "CALDR",
+              "session": "2026-12-30",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-014-iron_condor",
+                "net": 35.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-31"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-014-iron_condor",
+                "net": -23.5,
+                "reason": "protect_breakeven",
+                "closedOn": "2026-12-31"
+              },
+              "difference": -59
+            },
+            {
+              "symbol": "BRYN",
+              "session": "2026-12-29",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-013-iron_condor",
+                "net": 60.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-30"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-013-iron_condor",
+                "net": 59.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-30"
+              },
+              "difference": -1
+            },
+            {
+              "symbol": "ARDO",
+              "session": "2026-12-29",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-012-iron_condor",
+                "net": 42.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-30"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-012-iron_condor",
+                "net": 42.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-30"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "ZEPH",
+              "session": "2026-12-28",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-011-iron_condor",
+                "net": 87.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-29"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-011-iron_condor",
+                "net": 85.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-29"
+              },
+              "difference": -2
+            },
+            {
+              "symbol": "TESK",
+              "session": "2026-12-28",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-010-iron_condor",
+                "net": -213.5,
+                "reason": "stop_loss",
+                "closedOn": "2026-12-29"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-010-iron_condor",
+                "net": -214.5,
+                "reason": "stop_loss",
+                "closedOn": "2026-12-29"
+              },
+              "difference": -1
+            },
+            {
+              "symbol": "TARQ",
+              "session": "2026-12-25",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-009-iron_condor",
+                "net": 101.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-26"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-009-iron_condor",
+                "net": -18.5,
+                "reason": "protect_breakeven",
+                "closedOn": "2026-12-26"
+              },
+              "difference": -120
+            },
+            {
+              "symbol": "RIVEN",
+              "session": "2026-12-25",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-008-iron_condor",
+                "net": 98.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-26"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-008-iron_condor",
+                "net": 98.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-26"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "QUIL",
+              "session": "2026-12-24",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-007-iron_condor",
+                "net": -144.5,
+                "reason": "stop_loss",
+                "closedOn": "2026-12-25"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-007-iron_condor",
+                "net": -145.5,
+                "reason": "stop_loss",
+                "closedOn": "2026-12-25"
+              },
+              "difference": -1
+            },
+            {
+              "symbol": "OSTRA",
+              "session": "2026-12-24",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-006-iron_condor",
+                "net": 52.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-25"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-006-iron_condor",
+                "net": 51.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-25"
+              },
+              "difference": -1
+            },
+            {
+              "symbol": "NORV",
+              "session": "2026-12-23",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-005-iron_condor",
+                "net": 50.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-24"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-005-iron_condor",
+                "net": 49.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-24"
+              },
+              "difference": -1
+            },
+            {
+              "symbol": "MORV",
+              "session": "2026-12-23",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-004-iron_condor",
+                "net": -272.5,
+                "reason": "stop_loss",
+                "closedOn": "2026-12-24"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-004-iron_condor",
+                "net": -273.5,
+                "reason": "stop_loss",
+                "closedOn": "2026-12-24"
+              },
+              "difference": -1
+            },
+            {
+              "symbol": "HALX",
+              "session": "2026-12-22",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-003-iron_condor",
+                "net": 88.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-23"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-003-iron_condor",
+                "net": -19.5,
+                "reason": "protect_breakeven",
+                "closedOn": "2026-12-23"
+              },
+              "difference": -108
+            },
+            {
+              "symbol": "CALDR",
+              "session": "2026-12-22",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-002-iron_condor",
+                "net": 79.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-23"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-002-iron_condor",
+                "net": -20.5,
+                "reason": "protect_breakeven",
+                "closedOn": "2026-12-23"
+              },
+              "difference": -100
+            },
+            {
+              "symbol": "BRYN",
+              "session": "2026-12-21",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-001-iron_condor",
+                "net": 50.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-22"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-001-iron_condor",
+                "net": 50.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-22"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "ARDO",
+              "session": "2026-12-21",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-000-iron_condor",
+                "net": -243.5,
+                "reason": "stop_loss",
+                "closedOn": "2026-12-22"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-000-iron_condor",
+                "net": -244.5,
+                "reason": "stop_loss",
+                "closedOn": "2026-12-22"
+              },
+              "difference": -1
+            }
+          ],
+          "rules": {
+            "targetPct": 50,
+            "stopPct": 50,
+            "widthPct": null,
+            "sessions": 3
+          }
+        },
+        {
+          "arm": "exit:hold-3:expected_move_butterfly",
+          "kind": "exit",
+          "rule": "hold-3",
+          "strategy": "expected_move_butterfly",
+          "start": "2026-12-21",
+          "changed": {
+            "pairs": 25,
+            "difference": -164
+          },
+          "same": {
+            "pairs": 10,
+            "difference": 0
+          },
+          "difference": -164,
+          "interval": [-1368.05, 1096.1],
+          "originals": -237.5,
+          "rest": {
+            "pairs": 19,
+            "difference": -176
+          },
+          "noCopy": 0,
+          "openPairs": 0,
+          "perHundred": {
+            "original": -4.69,
+            "copy": -6.14
+          },
+          "tests": {
+            "effect": false,
+            "return": false
+          },
+          "reports": 35,
+          "status": "pending",
+          "pairs": [
+            {
+              "symbol": "ARDO",
+              "session": "2027-02-09",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-072-expected_move_butterfly",
+                "net": -285.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-02-13"
+              },
+              "copy": {
+                "orderId": "exit-hold-3-PAIR-072-expected_move_butterfly",
+                "net": -28.5,
+                "reason": "hold_3",
+                "closedOn": "2027-02-12"
+              },
+              "difference": 257
+            },
+            {
+              "symbol": "TESK",
+              "session": "2027-02-08",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-070-expected_move_butterfly",
+                "net": 60.5,
+                "reason": "profit_target",
+                "closedOn": "2027-02-12"
+              },
+              "copy": {
+                "orderId": "exit-hold-3-PAIR-070-expected_move_butterfly",
+                "net": 60.5,
+                "reason": "profit_target",
+                "closedOn": "2027-02-11"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "TARQ",
+              "session": "2027-02-05",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-069-expected_move_butterfly",
+                "net": 87.5,
+                "reason": "profit_target",
+                "closedOn": "2027-02-09"
+              },
+              "copy": {
+                "orderId": "exit-hold-3-PAIR-069-expected_move_butterfly",
+                "net": -16.5,
+                "reason": "hold_3",
+                "closedOn": "2027-02-08"
+              },
+              "difference": -104
+            },
+            {
+              "symbol": "NORV",
+              "session": "2027-02-03",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-065-expected_move_butterfly",
+                "net": 74.5,
+                "reason": "profit_target",
+                "closedOn": "2027-02-07"
+              },
+              "copy": {
+                "orderId": "exit-hold-3-PAIR-065-expected_move_butterfly",
+                "net": 49.5,
+                "reason": "hold_3",
+                "closedOn": "2027-02-06"
+              },
+              "difference": -25
+            },
+            {
+              "symbol": "MORV",
+              "session": "2027-02-03",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-064-expected_move_butterfly",
+                "net": -276.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-02-07"
+              },
+              "copy": {
+                "orderId": "exit-hold-3-PAIR-064-expected_move_butterfly",
+                "net": -94.5,
+                "reason": "hold_3",
+                "closedOn": "2027-02-06"
+              },
+              "difference": 182
+            },
+            {
+              "symbol": "BRYN",
+              "session": "2027-02-01",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-061-expected_move_butterfly",
+                "net": 102.5,
+                "reason": "profit_target",
+                "closedOn": "2027-02-05"
+              },
+              "copy": {
+                "orderId": "exit-hold-3-PAIR-061-expected_move_butterfly",
+                "net": -97.5,
+                "reason": "hold_3",
+                "closedOn": "2027-02-04"
+              },
+              "difference": -200
+            },
+            {
+              "symbol": "TESK",
+              "session": "2027-01-29",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-058-expected_move_butterfly",
+                "net": 81.5,
+                "reason": "profit_target",
+                "closedOn": "2027-02-02"
+              },
+              "copy": {
+                "orderId": "exit-hold-3-PAIR-058-expected_move_butterfly",
+                "net": -16.5,
+                "reason": "hold_3",
+                "closedOn": "2027-02-01"
+              },
+              "difference": -98
+            },
+            {
+              "symbol": "RIVEN",
+              "session": "2027-01-28",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-056-expected_move_butterfly",
+                "net": 86.5,
+                "reason": "profit_target",
+                "closedOn": "2027-02-01"
+              },
+              "copy": {
+                "orderId": "exit-hold-3-PAIR-056-expected_move_butterfly",
+                "net": -20.5,
+                "reason": "hold_3",
+                "closedOn": "2027-01-31"
+              },
+              "difference": -107
+            },
+            {
+              "symbol": "QUIL",
+              "session": "2027-01-27",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-055-expected_move_butterfly",
+                "net": -78.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-31"
+              },
+              "copy": {
+                "orderId": "exit-hold-3-PAIR-055-expected_move_butterfly",
+                "net": -78.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-30"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "HALX",
+              "session": "2027-01-25",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-051-expected_move_butterfly",
+                "net": -232.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-29"
+              },
+              "copy": {
+                "orderId": "exit-hold-3-PAIR-051-expected_move_butterfly",
+                "net": -26.5,
+                "reason": "hold_3",
+                "closedOn": "2027-01-28"
+              },
+              "difference": 206
+            },
+            {
+              "symbol": "ZEPH",
+              "session": "2027-01-21",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-047-expected_move_butterfly",
+                "net": 90.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-25"
+              },
+              "copy": {
+                "orderId": "exit-hold-3-PAIR-047-expected_move_butterfly",
+                "net": -23.5,
+                "reason": "hold_3",
+                "closedOn": "2027-01-24"
+              },
+              "difference": -114
+            },
+            {
+              "symbol": "NORV",
+              "session": "2027-01-18",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-041-expected_move_butterfly",
+                "net": -109.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-22"
+              },
+              "copy": {
+                "orderId": "exit-hold-3-PAIR-041-expected_move_butterfly",
+                "net": 54.5,
+                "reason": "hold_3",
+                "closedOn": "2027-01-21"
+              },
+              "difference": 164
+            },
+            {
+              "symbol": "BRYN",
+              "session": "2027-01-14",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-037-expected_move_butterfly",
+                "net": 84.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-18"
+              },
+              "copy": {
+                "orderId": "exit-hold-3-PAIR-037-expected_move_butterfly",
+                "net": -72.5,
+                "reason": "hold_3",
+                "closedOn": "2027-01-17"
+              },
+              "difference": -157
+            },
+            {
+              "symbol": "ZEPH",
+              "session": "2027-01-13",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-035-expected_move_butterfly",
+                "net": -207.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-17"
+              },
+              "copy": {
+                "orderId": "exit-hold-3-PAIR-035-expected_move_butterfly",
+                "net": -12.5,
+                "reason": "hold_3",
+                "closedOn": "2027-01-16"
+              },
+              "difference": 195
+            },
+            {
+              "symbol": "TARQ",
+              "session": "2027-01-12",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-033-expected_move_butterfly",
+                "net": -136.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-16"
+              },
+              "copy": {
+                "orderId": "exit-hold-3-PAIR-033-expected_move_butterfly",
+                "net": -136.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-15"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "RIVEN",
+              "session": "2027-01-12",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-032-expected_move_butterfly",
+                "net": 102.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-16"
+              },
+              "copy": {
+                "orderId": "exit-hold-3-PAIR-032-expected_move_butterfly",
+                "net": -88.5,
+                "reason": "hold_3",
+                "closedOn": "2027-01-15"
+              },
+              "difference": -191
+            },
+            {
+              "symbol": "OSTRA",
+              "session": "2027-01-11",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-030-expected_move_butterfly",
+                "net": 47.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-15"
+              },
+              "copy": {
+                "orderId": "exit-hold-3-PAIR-030-expected_move_butterfly",
+                "net": 47.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-14"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "HALX",
+              "session": "2027-01-07",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-027-expected_move_butterfly",
+                "net": 96.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-11"
+              },
+              "copy": {
+                "orderId": "exit-hold-3-PAIR-027-expected_move_butterfly",
+                "net": 96.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-10"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "BRYN",
+              "session": "2027-01-06",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-025-expected_move_butterfly",
+                "net": 84.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-10"
+              },
+              "copy": {
+                "orderId": "exit-hold-3-PAIR-025-expected_move_butterfly",
+                "net": -36.5,
+                "reason": "hold_3",
+                "closedOn": "2027-01-09"
+              },
+              "difference": -121
+            },
+            {
+              "symbol": "ZEPH",
+              "session": "2027-01-05",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-023-expected_move_butterfly",
+                "net": 48.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-09"
+              },
+              "copy": {
+                "orderId": "exit-hold-3-PAIR-023-expected_move_butterfly",
+                "net": -89.5,
+                "reason": "hold_3",
+                "closedOn": "2027-01-08"
+              },
+              "difference": -138
+            },
+            {
+              "symbol": "TESK",
+              "session": "2027-01-05",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-022-expected_move_butterfly",
+                "net": -198.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-09"
+              },
+              "copy": {
+                "orderId": "exit-hold-3-PAIR-022-expected_move_butterfly",
+                "net": -198.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-08"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "RIVEN",
+              "session": "2027-01-04",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-020-expected_move_butterfly",
+                "net": -232.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-08"
+              },
+              "copy": {
+                "orderId": "exit-hold-3-PAIR-020-expected_move_butterfly",
+                "net": -40.5,
+                "reason": "hold_3",
+                "closedOn": "2027-01-07"
+              },
+              "difference": 192
+            },
+            {
+              "symbol": "QUIL",
+              "session": "2027-01-01",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-019-expected_move_butterfly",
+                "net": -98.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-05"
+              },
+              "copy": {
+                "orderId": "exit-hold-3-PAIR-019-expected_move_butterfly",
+                "net": 91.5,
+                "reason": "hold_3",
+                "closedOn": "2027-01-04"
+              },
+              "difference": 190
+            },
+            {
+              "symbol": "OSTRA",
+              "session": "2027-01-01",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-018-expected_move_butterfly",
+                "net": -118.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-05"
+              },
+              "copy": {
+                "orderId": "exit-hold-3-PAIR-018-expected_move_butterfly",
+                "net": 23.5,
+                "reason": "hold_3",
+                "closedOn": "2027-01-04"
+              },
+              "difference": 142
+            },
+            {
+              "symbol": "CALDR",
+              "session": "2026-12-30",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-014-expected_move_butterfly",
+                "net": 109.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-03"
+              },
+              "copy": {
+                "orderId": "exit-hold-3-PAIR-014-expected_move_butterfly",
+                "net": 4.5,
+                "reason": "hold_3",
+                "closedOn": "2027-01-02"
+              },
+              "difference": -105
+            },
+            {
+              "symbol": "BRYN",
+              "session": "2026-12-29",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-013-expected_move_butterfly",
+                "net": -84.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-02"
+              },
+              "copy": {
+                "orderId": "exit-hold-3-PAIR-013-expected_move_butterfly",
+                "net": 20.5,
+                "reason": "hold_3",
+                "closedOn": "2027-01-01"
+              },
+              "difference": 105
+            },
+            {
+              "symbol": "ARDO",
+              "session": "2026-12-29",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-012-expected_move_butterfly",
+                "net": 62.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-02"
+              },
+              "copy": {
+                "orderId": "exit-hold-3-PAIR-012-expected_move_butterfly",
+                "net": 62.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-01"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "ZEPH",
+              "session": "2026-12-28",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-011-expected_move_butterfly",
+                "net": 88.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-01"
+              },
+              "copy": {
+                "orderId": "exit-hold-3-PAIR-011-expected_move_butterfly",
+                "net": -49.5,
+                "reason": "hold_3",
+                "closedOn": "2026-12-31"
+              },
+              "difference": -138
+            },
+            {
+              "symbol": "TESK",
+              "session": "2026-12-28",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-010-expected_move_butterfly",
+                "net": -283.5,
+                "reason": "stop_loss",
+                "closedOn": "2027-01-01"
+              },
+              "copy": {
+                "orderId": "exit-hold-3-PAIR-010-expected_move_butterfly",
+                "net": -283.5,
+                "reason": "stop_loss",
+                "closedOn": "2026-12-31"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "RIVEN",
+              "session": "2026-12-25",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-008-expected_move_butterfly",
+                "net": 74.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-29"
+              },
+              "copy": {
+                "orderId": "exit-hold-3-PAIR-008-expected_move_butterfly",
+                "net": 74.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-28"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "QUIL",
+              "session": "2026-12-24",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-007-expected_move_butterfly",
+                "net": 92.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-28"
+              },
+              "copy": {
+                "orderId": "exit-hold-3-PAIR-007-expected_move_butterfly",
+                "net": -5.5,
+                "reason": "hold_3",
+                "closedOn": "2026-12-27"
+              },
+              "difference": -98
+            },
+            {
+              "symbol": "OSTRA",
+              "session": "2026-12-24",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-006-expected_move_butterfly",
+                "net": 61.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-28"
+              },
+              "copy": {
+                "orderId": "exit-hold-3-PAIR-006-expected_move_butterfly",
+                "net": 61.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-27"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "NORV",
+              "session": "2026-12-23",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-005-expected_move_butterfly",
+                "net": 105.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-27"
+              },
+              "copy": {
+                "orderId": "exit-hold-3-PAIR-005-expected_move_butterfly",
+                "net": -34.5,
+                "reason": "hold_3",
+                "closedOn": "2026-12-26"
+              },
+              "difference": -140
+            },
+            {
+              "symbol": "HALX",
+              "session": "2026-12-22",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-003-expected_move_butterfly",
+                "net": 63.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-26"
+              },
+              "copy": {
+                "orderId": "exit-hold-3-PAIR-003-expected_move_butterfly",
+                "net": 17.5,
+                "reason": "hold_3",
+                "closedOn": "2026-12-25"
+              },
+              "difference": -46
+            },
+            {
+              "symbol": "CALDR",
+              "session": "2026-12-22",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-002-expected_move_butterfly",
+                "net": 105.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-26"
+              },
+              "copy": {
+                "orderId": "exit-hold-3-PAIR-002-expected_move_butterfly",
+                "net": 90.5,
+                "reason": "hold_3",
+                "closedOn": "2026-12-25"
+              },
+              "difference": -15
+            }
+          ],
+          "rules": {
+            "targetPct": null,
+            "stopPct": null,
+            "widthPct": 50,
+            "sessions": null
+          }
+        }
+      ],
+      "trials": [
+        {
+          "arm": "advised:early-target:directional_credit_spread",
+          "strategy": "directional_credit_spread",
+          "retired": false,
+          "first": "2026-09-15",
+          "last": "2026-10-30",
+          "trades": 14,
+          "net": 331.07
+        },
+        {
+          "arm": "advised:early-target:iron_fly",
+          "strategy": "iron_fly",
+          "retired": false,
+          "first": "2026-09-15",
+          "last": "2026-10-28",
+          "trades": 5,
+          "net": 576.13
+        },
+        {
+          "arm": "advised:tight-stop:iron_condor",
+          "strategy": "iron_condor",
+          "retired": false,
+          "first": "2026-09-17",
+          "last": "2026-10-28",
+          "trades": 8,
+          "net": -9.29
+        },
+        {
+          "arm": "advised:tight-stop:iron_fly",
+          "strategy": "iron_fly",
+          "retired": false,
+          "first": "2026-09-25",
+          "last": "2026-10-26",
+          "trades": 4,
+          "net": 324.92
+        },
+        {
+          "arm": "advised:early-target:iron_condor",
+          "strategy": "iron_condor",
+          "retired": false,
+          "first": "2026-09-17",
+          "last": "2026-10-22",
+          "trades": 9,
+          "net": 387.99
+        },
+        {
+          "arm": "advised:tight-stop:directional_credit_spread",
+          "strategy": "directional_credit_spread",
+          "retired": false,
+          "first": "2026-09-15",
+          "last": "2026-10-08",
+          "trades": 5,
+          "net": -0.91
+        }
+      ]
+    }
+  }
+}

@@ -25516,3 +25516,288 @@ button.sc-c:hover { border-color: var(--accent); }
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Earnings changes (pages/Earnings/EarningsChanges.tsx): each arm under test, the one pressed, its pairs, and the
+   ended trials. The rows, the bar and the pressed state are MEIC's changes tab's; ranges are its performance tab's. */
+.cg-row.ec-row {
+  grid-template-columns: minmax(0, 220px) 132px minmax(0, 1fr) 92px 116px 112px;
+}
+.cg-list button.ec-row {
+  min-height: 72px;
+}
+.ec-row > .cg-few .chip {
+  position: static;
+}
+.ec-did > *,
+.ec-all > *,
+.ec-seen > * {
+  display: block;
+}
+.ec-did b,
+.ec-all b,
+.ec-seen b,
+.ec-both b,
+.ec-diff,
+.ec-side b,
+.ec-trial > b,
+.cg-list > .ec-trial > :nth-child(3) {
+  font-family: var(--num-face);
+  font-weight: var(--fw-strong);
+  white-space: nowrap;
+}
+.ec-did small,
+.ec-all small {
+  margin-top: 2px;
+  color: var(--text-muted);
+  font-size: var(--fs-11);
+}
+.ec-seen > .cg-bar {
+  margin-bottom: 4px;
+}
+.ec-seen > span:last-child {
+  color: var(--text-muted);
+  font-family: var(--num-face);
+}
+.ec-seen b {
+  color: var(--text);
+  font-weight: 400;
+}
+.ec-two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--sp-24);
+}
+.ec-both {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-12);
+  padding: 4px 0 12px;
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+}
+.ec-both b {
+  color: var(--text);
+}
+.ec-tests {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ec-tests > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-16);
+  padding: 14px 0;
+  border-top: 1px solid var(--border);
+  font-size: var(--fs-12);
+}
+.ec-tests b {
+  display: block;
+  font-weight: var(--fw-strong);
+}
+.ec-tests small {
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+}
+.ec-tests .chip {
+  flex: none;
+}
+.cg-list > .ec-rule > span,
+.cg-list > .ec-rule > span:nth-child(2) {
+  color: var(--text-muted);
+  font-family: inherit;
+}
+.cg-list > .ec-rule > strong {
+  font-weight: var(--fw-strong);
+}
+.ec-pair {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 200px) minmax(0, 200px) minmax(0, 1fr) 92px;
+  align-items: center;
+  gap: var(--sp-16);
+  font-size: var(--fs-12);
+}
+.cg-list > .ec-pair {
+  min-height: 48px;
+  padding: 6px 0;
+}
+.ec-diff {
+  text-align: right;
+}
+.ec-pair.cg-head > .ec-diff {
+  font-family: inherit;
+  font-weight: inherit;
+}
+.ec-name > * {
+  display: block;
+}
+.ec-name b {
+  font-family: var(--num-face);
+}
+.ec-name small,
+.ec-side small {
+  color: var(--text-muted);
+  font-size: var(--fs-11);
+}
+.ec-side {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-8);
+  min-width: 0;
+}
+.cg-list > .ec-pair.is-sum {
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-height: 40px;
+  color: var(--text-muted);
+}
+.is-sum > .link-button {
+  justify-self: start;
+}
+.cg-list > .ec-pair.is-total {
+  border-top-color: var(--border-strong, var(--text-faint));
+  color: var(--text);
+}
+.is-total > b:first-child {
+  font-weight: var(--fw-strong);
+}
+.ec-trial {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) 56px 92px;
+  align-items: center;
+  gap: var(--sp-16);
+  font-size: var(--fs-12);
+}
+.cg-list > .ec-trial {
+  min-height: 52px;
+  padding: 6px 0;
+}
+.ec-trial > :nth-child(n + 3) {
+  text-align: right;
+}
+@container sscard (max-width: 860px) {
+  .cg-row.ec-row {
+    grid-template-columns: minmax(0, 160px) 112px minmax(0, 1fr) 84px 104px;
+    gap: var(--sp-4) var(--sp-12);
+  }
+  .cg-head.ec-row > :last-child {
+    display: none;
+  }
+  .cg-list button.ec-row > :not(.ec-seen, .cg-word) {
+    grid-row: 1 / 3;
+  }
+  .cg-list button.ec-row > .ec-seen {
+    align-self: end;
+  }
+  .cg-list button.ec-row > .cg-word {
+    grid-row: 2;
+    grid-column: 5;
+    align-self: start;
+    text-align: left;
+  }
+  .ec-row.cg-scale > .rc-axis {
+    grid-column: 3;
+  }
+  .ec-pair {
+    grid-template-columns: 56px minmax(0, 1fr) minmax(0, 1fr) 80px;
+    gap: var(--sp-12);
+  }
+  .ec-pair > .mt-zero,
+  .ec-pair.cg-head > :nth-child(4) {
+    display: none;
+  }
+}
+@container sscard (max-width: 560px) {
+  .ec-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cg-head.ec-row,
+  .cg-head.ec-pair,
+  .cg-head.ec-trial {
+    display: none;
+  }
+  .cg-row.ec-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--sp-8) var(--sp-12);
+  }
+  .cg-list button.ec-row > .cg-what {
+    grid-row: 1;
+  }
+  .cg-list button.ec-row > .cg-word {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .cg-list button.ec-row > :is(.rg-line, .cg-few) {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+  .cg-list button.ec-row > .ec-did {
+    grid-row: 3;
+    grid-column: 1;
+  }
+  .cg-list button.ec-row > .ec-all {
+    grid-row: 3;
+    grid-column: 2;
+  }
+  .cg-list button.ec-row > .ec-seen {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-row: 4;
+    grid-column: 1 / -1;
+    align-items: center;
+    gap: var(--sp-12);
+  }
+  .ec-seen > .cg-bar {
+    margin: 0;
+  }
+  .cg-set.ec-rule {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--sp-4) var(--sp-12);
+    padding: 10px 0;
+  }
+  .ec-rule > :first-child {
+    grid-column: 1 / -1;
+  }
+  .cg-list > .ec-pair {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--sp-4) var(--sp-12);
+    padding: 10px 0;
+  }
+  .ec-pair > .ec-name {
+    display: flex;
+    align-items: baseline;
+    gap: var(--sp-8);
+  }
+  .ec-pair > .ec-diff {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .ec-pair > .ec-side {
+    grid-column: 1 / -1;
+  }
+  .ec-side.is-original small::before {
+    content: "original: ";
+  }
+  .ec-side.is-copy small::before {
+    content: "copy: ";
+  }
+  .cg-list > .ec-trial {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--sp-4) var(--sp-12);
+    padding: 10px 0;
+  }
+  .ec-trial > b {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .ec-trial > :nth-child(3) {
+    grid-row: 2;
+    grid-column: 2;
+    color: var(--text-muted);
+  }
+  .cg-list > .ec-trial > :nth-child(3)::after {
+    content: " trades";
+  }
+}

@@ -1,4 +1,4 @@
-import { ChangesSlide } from "../../components/changes/ChangesSlide";
+import { EarningsChanges } from "../../pages/Earnings/EarningsChanges";
 import { ModuleArmPage, armHref } from "../../components/armpage/ModuleArmPage";
 import { EarningsArmEdge } from "../../pages/Earnings/EarningsArmEdge";
 import { useParams } from "react-router-dom";
@@ -227,7 +227,7 @@ export function EarningsLightbox({ slide }: { slide: string }) {
       render: () => <SharedCosts module="earnings" armLink={(arm) => armHref("earnings", arm)} />,
     },
     { id: "report", label: EARNINGS_LABEL.report, render: () => <EarningsTradeReport /> },
-    { id: "changes", label: EARNINGS_LABEL.changes, render: () => <ChangesSlide module="earnings" /> },
+    { id: "changes", label: EARNINGS_LABEL.changes, ownControls: true, render: () => <EarningsChanges /> },
     { id: "guide", label: EARNINGS_LABEL.guide, render: () => <EarningsHelp /> },
     {
       id: "positions",
@@ -286,7 +286,7 @@ export function EarningsLightbox({ slide }: { slide: string }) {
       headerControls={<EraScope era={era} onChange={setEra} />}
       integrity={<IntegrityStrip data={data} updatedAt={dataUpdatedAt} />}
       integrityAttention={attention}
-      loopPill={slide === "summary" || slide === "history" ? <EarningsLoopPill /> : undefined}
+      loopPill={["summary", "history", "changes"].includes(slide) ? <EarningsLoopPill /> : undefined}
     />
   );
 }
