@@ -29,14 +29,14 @@ export interface Pair {
 export function pairOf(own: readonly MeicRecordDay[], other: readonly MeicRecordDay[] | null): Pair {
   const path = pathOf(own);
   const [first, last] = [path[0]?.date, path.at(-1)?.date];
-  if (first === undefined || last === undefined) return { days: [], left: other === null ? null : "none" };
+  if (first === undefined || last === undefined) return { days: [], left: null };
   const alone = (left: Pair["left"]): Pair => ({ days: path.map((p) => ({ date: p.date, own: p.soFar, other: null })), left });
   if (other === null) return alone(null);
   const beside = other.filter((d) => d.date >= first && d.date <= last);
   if (beside.length === 0) return alone("none");
   if (beside.some((d) => d.net === null)) return alone("fees");
   const sold = (days: readonly MeicRecordDay[]) => days.reduce((n, d) => n + d.condors, 0);
-  if (sold(beside) > TOO_MANY * sold(own)) return alone("size");
+  if (sold(beside) > TOO_MANY * sold(own.filter((d) => d.date <= last))) return alone("size");
   const net = new Map([...beside].sort((a, b) => a.date.localeCompare(b.date)).map((d) => [d.date, d.net ?? 0]));
   const mine = new Map(path.map((p) => [p.date, p.soFar]));
   let [soFar, theirs] = [0, 0];
@@ -83,8 +83,8 @@ export function moneySteps(
   const whole = t.trades === own.condors;
   const { gross, fees, net } = whole ? own : { gross: t.gross, fees: t.fees === null ? null : t.fees + (t.settlement ?? 0), net: t.net };
   if (fees === null || net === null) return null;
-  // Settlement recorded for none of them is inside the fees, and reads as not recorded.
-  const settled = t.settlement === null || t.settlementNotRecorded >= t.trades ? null : t.settlement;
+  // One condor without its settlement recorded holds it in its fees, so a sum of the rest would read as all of it.
+  const settled = t.settlement === null || t.settlementNotRecorded > 0 ? null : t.settlement;
   let at = 0;
   const step = (key: MoneyStep["key"], name: string, says: string | null, value: number | null): MoneyStep => {
     const from = at;

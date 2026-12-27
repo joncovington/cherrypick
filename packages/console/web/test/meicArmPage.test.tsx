@@ -178,7 +178,10 @@ describe("the two nets", () => {
     expect(left([day("2026-12-01", null)])).toBe("fees");
     expect(left([day("2026-12-01", 5, 21)])).toBe("size");
     expect(pairOf(DAYS, [day("2026-12-01", 5, 20)]).left).toBeNull();
-    expect(pairOf([], [day("2026-12-01", 5)]).days).toEqual([]);
+    // Its own first day has no fees: nothing is drawn, and that is no fault of the other's.
+    expect(pairOf([day("2026-11-30", null)], [day("2026-12-01", 5)])).toEqual({ days: [], left: null });
+    // The arm's condors after its last day with fees are not on the chart, so they do not count.
+    expect(pairOf([DAYS[0]!, day("2026-12-01", null, 50)], [day("2026-11-30", 5, 11)]).left).toBe("size");
   });
 });
 
@@ -208,6 +211,11 @@ describe("the money steps", () => {
     const { steps } = moneySteps(totals({ settlement: 0, settlementNotRecorded: 4 }), own)!;
     expect(steps.find((s) => s.key === "settlement")).toMatchObject({ value: null, says: "not recorded apart from the fees" });
     expect(steps.find((s) => s.key === "fees")).toMatchObject({ value: -30, says: "trading and settlement fees" });
+    // One condor without it is enough: the rest is a part, and would read as all of it.
+    const part = moneySteps(totals({ settlement: 6, settlementNotRecorded: 1 }), own)!.steps;
+    expect(part.find((s) => s.key === "settlement")!.value).toBeNull();
+    expect(part.find((s) => s.key === "fees")!.value).toBe(-30);
+    expect(part.at(-2)!.to).toBeCloseTo(own.net!, 9);
     expect(moneySteps(totals(), { ...own, fees: null, net: null })).toBeNull();
   });
 });
@@ -628,6 +636,7 @@ describe("the page", () => {
     calendar?: boolean;
     began?: boolean;
     closed?: boolean;
+    lost?: "changes" | "guide";
   }) => {
     const mode = o.mode ?? "paper";
     const client = new QueryClient();
@@ -643,8 +652,13 @@ describe("the page", () => {
     const at = `mode=${mode}&era=sample`;
     const put = (key: unknown[], data: unknown) => client.setQueryData(key, data);
     put(["meic-record", "record", at, "arm-a"], x);
-    put(["meic-guide"], guide);
-    put(["meic-changes", "/api/meic/changes?count=since&era=sample"], { error: null, needed: 10, changes: [c], past: [] });
+    put(["meic-guide"], o.lost === "guide" ? { error: "made-up trouble", arms: [], past: [] } : guide);
+    put(
+      ["meic-changes", "/api/meic/changes?count=since&era=sample"],
+      o.lost === "changes"
+        ? { error: "made-up trouble", needed: 10, changes: [], past: [] }
+        : { error: null, needed: 10, changes: [c], past: [] },
+    );
     put(["meic-sessions", mode, null, "arm-a", "sample"], { mode, sessions: o.closed === false ? [] : [row("2026-12-03", 40)] });
     put(["arm-reading", "meic", "arm-a"], o.run === false ? reading({ chosen: null, reading: null }) : reading());
     put(
@@ -698,6 +712,16 @@ describe("the page", () => {
     expect(out).toContain("Which days made money?");
     for (const w of ["Against arm-b", "Against its backtest", "Regime cuts", "The next ten sessions"]) expect(out).not.toContain(w);
     expect(answeredPage({ mode: "live" })).toContain("The next ten sessions");
+  });
+
+  it("says when a read it leans on failed, rather than dropping the card", () => {
+    const changes = answeredPage({ lost: "changes" });
+    expect(changes).toContain("Against the other arm");
+    expect(changes).toContain("it could not be read: made-up trouble");
+    expect(answeredPage({ lost: "guide" })).toContain("cannot say whether it has begun or stopped: made-up trouble");
+    expect(answeredPage({})).not.toContain("could not be read");
+    // The changes read knows a stopped arm too.
+    expect(answeredPage({ lost: "guide", past: true })).toContain("How did arm-a do?");
   });
 
   it("shows what an arm that has not begun will test, and says when nothing has closed", () => {

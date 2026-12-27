@@ -1110,8 +1110,8 @@ Detail view only (`SIMPLE_HIDDEN_PAGES`); shortcut `g b`.
 changes a read. A tab whose content is one block per arm follows it: session, forest, timeline,
 attempts, decisions, positions, history, sessions, MEIC's today, and performance, analysis, costs and
 regime cuts. A past advisor book stays with its arm (`lib/armTag.ts`: `<arm>@<experiment>` is that
-arm). On performance and an arm's page the cumulative chart draws the reference (`control`) beside the
-picked arm, unless it trades on another scale (`chartReference`: more than ten times the other arms'
+arm). On performance and a shared arm page the cumulative chart draws the reference (`control`) beside the
+picked arm (a MEIC arm's page has its own chart and rule, below), unless it trades on another scale (`chartReference`: more than ten times the other arms'
 median trades a session, MEIC's control), when it is left off and the card says so; on regime cuts
 the document-level chance baseline still counts the whole cut, and says so. A tab whose point is a
 comparison across arms (gates vs control, live vs paper, selector, MEIC's by-arm card) or a
@@ -1260,12 +1260,15 @@ its tab. The forest draws one symbol, so its link also picks the arm's where it 
   charm and the residual, under plain names with the Greek ones in the card's help, through fills, fees and settlement
   to the net. When every condor of the record is priced, the ledger's own gross and fees are used and the last step is
   the record's net to the cent. Otherwise the row is named for the ones read, and a chip says how many. Slippage is inside
-  fills. Settlement recorded for none reads n/r.
+  fills. With settlement not recorded for one of them, settlement reads n/r and
+  the fees hold it.
 - **The last session** is always the newest one, whatever day is picked, and for a stopped arm the last it closed a
   condor in. **The next ten sessions** (`/api/ahead/meic`) goes by a gate's label, never its words (`aheadOf`). A stopped
   arm has no such card, nor has an arm only live trades.
 - **Everything else about it** gives one figure for each of exits, regime cuts, report, costs, attempts and closed
   trades. Attempts counts every session it was checked in, and regime cuts read last night's file, whatever era is picked.
+
+A failed changes or guide read is said on the page, since each decides which cards an arm has.
 
 An arm that has not begun shows its question and settings, its backtest and the days ahead. One with no closed condor in
 the pick says so; in live it offers the paper record. A live page has no comparison, backtest or regime line.
@@ -1379,8 +1382,7 @@ narrows it drops slippage, then gives a trade two lines with its arm and ending 
 keeps the time, the condor and the net; the net is never cut. An opened row (`MeicTradeDetail.tsx`) shows
 how far the trade went, where its money came from (the attribution's parts to the gross, then the row's
 own costs to its net) and how it got in, each saying so where nothing was recorded, with the full
-attribution and the full record one press away. `?trade=<id>` opens one trade. An arm's page draws the
-same table with a date range of its own and no cards.
+attribution and the full record one press away. `?trade=<id>` opens one trade.
 
 **MEIC's sessions tab** (`pages/Meic/MeicSessions.tsx`) is every session of the scope with a close, a line
 each. One read (`/api/meic/sessions`, `readMeicSessions`) serves the lines over the rows the history tab

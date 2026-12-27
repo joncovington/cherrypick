@@ -56,7 +56,7 @@ definition tooltip, cell, kind); the controls come from that list.
 - **Deliberate differences:** flies' range sits at the top of its History tab and bounds the summaries
   too, so a narrowed tab never sets one table beside cards answering for the era. MEIC's history is one
   session by default; a range replaces the header's day. Its head card holds the range, which bounds its
-  cards and table alike; on an arm's page the table keeps the bar, whose no-range button reads `session`.
+  cards and table alike.
   Earnings' range bounds its history and totals only.
 
 ## Select controls: pill or box

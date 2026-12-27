@@ -1516,9 +1516,10 @@ export function MeicArmPage(
           ],
     [market.isLoading, market.data],
   );
+  const unread = !paper ? null : (guide.data?.error ?? (guide.isError && guide.data === undefined ? why(guide.error) : null));
   const entry = paper ? (guide.data?.arms.find((a) => a.arm === name) ?? null) : null;
   const waiting = entry !== null && entry.first === null;
-  const past = paper && (guide.data?.past.some((a) => a.arm === name) ?? false);
+  const past = paper && (guide.data?.past.some((a) => a.arm === name) === true || change?.state === "retired" || change?.state === "study");
   const colour = colourOf(x, name);
   const rows = mine.data?.sessions;
   // The newest session, whatever day the other tabs are on; for an arm that stopped, the last it closed one in.
@@ -1544,7 +1545,8 @@ export function MeicArmPage(
   const next = <NextCard q={got(ahead)} starts={waiting ? (entry.starts ?? "") : null} />;
   const toLast = () => {
     pick();
-    if (day !== null) p.onDay(day);
+    // Null is the newest session, which this card reads whatever day the other tabs were on.
+    p.onDay(day);
   };
   const lastAsks = coming ? "What did it just do, and what is coming?" : "What did it do last?";
   const last = (
@@ -1570,6 +1572,9 @@ export function MeicArmPage(
     <div className="pf-layout pf-plain pa-layout mt-layout">
       <Section concept="stand" tag={null} question="Which record is this?">
         <RecordHead p={p} stale={rec.isError && x !== null} apart={false} />
+        {unread !== null && (
+          <p className="ts-empty">its settings could not be read, so this page cannot say whether it has begun or stopped: {unread}</p>
+        )}
       </Section>
       {loading ? (
         rec.isError && x === null ? (
@@ -1626,8 +1631,21 @@ export function MeicArmPage(
           <Section
             concept="income"
             tag={null}
-            question={change === null ? "Which days made money?" : past ? "Did it work?" : "Is it working?"}
+            question={
+              paper && !changes.isSuccess
+                ? "Is it working?"
+                : change === null
+                  ? "Which days made money?"
+                  : past
+                    ? "Did it work?"
+                    : "Is it working?"
+            }
           >
+            {paper && !(changes.data !== undefined && changes.data.error === null) && (
+              <Card title="Against the other arm" collapseKey="meic-arm-against" className="fl-w6 ss-card">
+                <Waiting failed={changes.data?.error ?? (changes.isError ? why(changes.error) : null)} />
+              </Card>
+            )}
             {change !== null && <AgainstCard c={change} guide={entry} needed={changes.data!.needed} onArm={pick} />}
             {rows === undefined ? (
               <Card title="Net by session" collapseKey="meic-arm-days" className="fl-w6 ss-card">
@@ -1641,7 +1659,7 @@ export function MeicArmPage(
                 today={etToday()}
                 clock={etTimeOfDay(Date.now())}
                 ended={past}
-                alone={change === null}
+                alone={change === null && (!paper || (changes.data !== undefined && changes.data.error === null))}
                 name={name}
                 colour={colour}
                 onOpen={(day, tab) => {
