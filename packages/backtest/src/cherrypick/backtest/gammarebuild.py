@@ -13,15 +13,19 @@ mid as the fetch does now, and left blank where no vol prices it or it has no us
 outside that range has no stored quote, so its IV is rescaled by the root of the vendor's clock over the
 time really left.
 
-Read-only: every store is opened read-only and nothing here writes to one. The report holds counts and
-dates, and stays under the backtest data directory with the stores it describes.
+`report` is the dry run: it opens every store read-only. `apply` rebuilds. Each session is one
+transaction that keeps the old values in the same store, rewrites the profile and the regime rows derived
+from it, and commits only if the session then reads `right`. A stopped run is started again: a session
+already rebuilt is passed over. `apply(..., restore=True)` puts the old values back.
 """
 
 from __future__ import annotations
 
 import bisect
 import math
+import sqlite3
 import statistics
+import time
 from collections.abc import Iterable
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from datetime import date
@@ -33,10 +37,14 @@ from cherrypick.core import db as _db
 from cherrypick.core import progress as core_progress
 
 from . import fetch, greeks, store
-from .regimes import regime_row
+from .regimes import regime_row, write_row
 
 JOB = "backtest-rebuild-gamma"
 RIGHT, WRONG, UNCLEAR = "right", "wrong", "unclear"
+REBUILT, DONE, REFUSED = "rebuilt", "done", "refused"
+RESTORED, NOT_REBUILT = "restored", "none"
+#: The profile columns a rebuild rewrites. Open interest, quotes and delta are never touched.
+VALUES = ("call_gamma", "put_gamma", "call_iv", "put_iv")
 #: `judge` reads strikes with a solved |delta| in this range: near the money, where the IV is well fixed.
 JUDGE_DELTA = (0.15, 0.85)
 #: Instants whose two clocks differ by less than this factor in IV cannot tell the two kinds apart.
@@ -111,50 +119,36 @@ def _moved(old: float | None, new: float | None) -> bool:
     return not math.isclose(old, new, rel_tol=1e-3, abs_tol=1e-12)
 
 
-def read_session(conn, symbol: str, day: str) -> dict:
-    """One session's verdict and, where it is wrong, what a rebuild would change in it."""
+def _load(conn, symbol: str, day: str) -> dict:
+    """One session's affected instants, each with its profile rows, quotes and spot, and its verdict."""
     # Bounded by time as well as by day: the profile's index is on (symbol, ts), so a day alone reads
     # every row the symbol has.
     start = fetch._at(day, *fetch.OPEN)
     end = fetch._at(day, *fetch.VENDOR_IV_CLOSE)
     profiles: dict[float, list[dict]] = {}
     for r in conn.execute(
-        "SELECT ts, strike, call_oi, put_oi, call_gamma, put_gamma, call_iv, put_iv "
+        "SELECT rowid AS id, ts, strike, call_oi, put_oi, call_gamma, put_gamma, call_iv, put_iv "
         "FROM gex_profile_history WHERE symbol = ? AND ts BETWEEN ? AND ? AND trade_date = ? ORDER BY ts",
         (symbol, start, end, day),
     ):
         profiles.setdefault(float(r["ts"]), []).append(dict(r))
-    affected = [(ts, *clocks(day, ts)) for ts in profiles]
-    affected = [(ts, left, counted) for ts, left, counted in affected if left != counted]
+    at = [(ts, *clocks(day, ts)) for ts in profiles]
+    at = [(ts, left, counted) for ts, left, counted in at if left != counted]
     out = {
         "day": day,
         "half_day": _cal.session_close_hhmm(date.fromisoformat(day)) != "16:00",
         "kind": UNCLEAR,
-        "instants": len(affected),
+        "instants": [],
     }
-    if not affected:
+    if not at:
         return out
     sample_ids = {
         float(r["ts"]): r["id"]
         for r in conn.execute(
             "SELECT id, ts FROM gex_quote_samples WHERE symbol = ? AND trade_date = ? AND ts >= ?",
-            (symbol, day, affected[0][0]),
+            (symbol, day, at[0][0]),
         )
     }
-    rights = {v: k for k, v in store.SIDES.items()}
-    quotes = {
-        ts: [
-            {"strike": r["strike"], "right": rights[r["side"]], "bid": r["bid"], "ask": r["ask"]}
-            for r in conn.execute(
-                "SELECT side, strike, bid, ask FROM gex_quotes WHERE sample_id = ?", (sample_ids[ts],)
-            )
-        ]
-        for ts, _left, _counted in affected
-        if ts in sample_ids
-    }
-    out["kind"] = judge(lean(profiles[ts], quotes.get(ts, []), left, n) for ts, left, n in affected)
-    if out["kind"] != WRONG:
-        return out
     trail = [
         (float(r["ts"]), float(r["spot"]))
         for r in conn.execute(
@@ -163,18 +157,52 @@ def read_session(conn, symbol: str, day: str) -> dict:
         )
     ]
     times = [t for t, _ in trail]
-    moved = {"rows": 0, "read": 0, "call_wall": 0, "put_wall": 0, "net_sign": 0}
-    for ts, left, counted in affected:
+    rights = {v: k for k, v in store.SIDES.items()}
+    for ts, left, counted in at:
+        quotes = [
+            {"strike": r["strike"], "right": rights[r["side"]], "bid": r["bid"], "ask": r["ask"]}
+            for r in conn.execute(
+                "SELECT side, strike, bid, ask FROM gex_quotes WHERE sample_id = ?", (sample_ids.get(ts),)
+            )
+        ]
         i = bisect.bisect_right(times, ts) - 1
-        if i < 0:
-            continue
-        spot, old = trail[i][1], profiles[ts]
-        new = rebuilt(old, quotes.get(ts, []), spot, left, counted)
+        out["instants"].append(
+            {
+                "ts": ts,
+                "left": left,
+                "counted": counted,
+                "profile": profiles[ts],
+                "quotes": quotes,
+                "spot": trail[i][1] if i >= 0 else None,
+            }
+        )
+    out["kind"] = judge(lean(x["profile"], x["quotes"], x["left"], x["counted"]) for x in out["instants"])
+    return out
+
+
+def _corrected(loaded: dict) -> list[tuple[dict, list[dict]]]:
+    """(instant, its rebuilt rows) for each affected instant with a spot."""
+    return [
+        (x, rebuilt(x["profile"], x["quotes"], x["spot"], x["left"], x["counted"]))
+        for x in loaded["instants"]
+        if x["spot"] is not None
+    ]
+
+
+def read_session(conn, symbol: str, day: str) -> dict:
+    """One session's verdict and, where it is wrong, what a rebuild would change in it."""
+    loaded = _load(conn, symbol, day)
+    out = {**loaded, "instants": len(loaded["instants"])}
+    if out["kind"] != WRONG:
+        return out
+    moved = {"rows": 0, "read": 0, "call_wall": 0, "put_wall": 0, "net_sign": 0}
+    for x, new in _corrected(loaded):
+        old = x["profile"]
         moved["rows"] += sum(
             any(_moved(a[f"{s}_gamma"], b[f"{s}_gamma"]) for s in ("call", "put"))
             for a, b in zip(old, new, strict=True)
         )
-        was, now = regime_row(old, spot), regime_row(new, spot)
+        was, now = regime_row(old, x["spot"]), regime_row(new, x["spot"])
         if was is None or now is None:
             continue
         moved["read"] += 1
@@ -182,6 +210,88 @@ def read_session(conn, symbol: str, day: str) -> dict:
         moved["put_wall"] += was["put_wall"] != now["put_wall"]
         moved["net_sign"] += (was["net_gex"] > 0) != (now["net_gex"] > 0)
     return {**out, **moved}
+
+
+def _write(conn, symbol: str, day: str, instants: list[tuple[float, float, list[dict]]]) -> None:
+    """Write `(ts, spot, rows)` over the stored profile rows and the regime rows derived from them. A
+    session that never had regime rows gets none."""
+    conn.executemany(
+        f"UPDATE gex_profile_history SET {', '.join(f'{c} = ?' for c in VALUES)} WHERE rowid = ?",
+        [(*(r[c] for c in VALUES), r["id"]) for _ts, _spot, rows in instants for r in rows],
+    )
+    for ts, spot, rows in instants:
+        had = conn.execute(
+            "DELETE FROM gex_regime_history WHERE symbol = ? AND ts = ? AND trade_date = ?", (symbol, ts, day)
+        ).rowcount
+        reading = regime_row(rows, spot) if had else None
+        if reading is not None:
+            write_row(conn, symbol, day, ts, reading)
+
+
+def rebuild_session(conn, symbol: str, day: str) -> str:
+    """Rebuild one session in one transaction, its old values kept in `gamma_before_rebuild`. Returns
+    `rebuilt`, or why nothing was written: `done` (rebuilt before), its verdict when that is not `wrong`,
+    or `refused` when the rebuilt session does not read `right`."""
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        done = "SELECT 1 FROM gamma_rebuilds WHERE symbol = ? AND trade_date = ?"
+        if conn.execute(done, (symbol, day)).fetchone():
+            conn.rollback()
+            return DONE
+        loaded = _load(conn, symbol, day)
+        if loaded["kind"] != WRONG:
+            conn.rollback()
+            return loaded["kind"]
+        new = _corrected(loaded)
+        rows = [r for x, _ in new for r in x["profile"]]
+        conn.executemany(
+            f"INSERT INTO gamma_before_rebuild (symbol, trade_date, ts, strike, {', '.join(VALUES)}) "
+            "VALUES (?,?,?,?,?,?,?,?)",
+            [(symbol, day, r["ts"], r["strike"], *(r[c] for c in VALUES)) for r in rows],
+        )
+        _write(conn, symbol, day, [(x["ts"], x["spot"], made) for x, made in new])
+        if _load(conn, symbol, day)["kind"] != RIGHT:
+            conn.rollback()
+            return REFUSED
+        conn.execute("INSERT INTO gamma_rebuilds VALUES (?,?,?,?)", (symbol, day, time.time(), len(rows)))
+        conn.commit()
+        return REBUILT
+    except BaseException:
+        conn.rollback()
+        raise
+
+
+def restore_session(conn, symbol: str, day: str) -> str:
+    """Put one rebuilt session's old values back, in one transaction. `restored`; `none` when the
+    session was never rebuilt; `refused`, the kept values left in place, when they are not exactly the rows
+    a restore would write."""
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        old = {
+            (r["ts"], r["strike"]): dict(r)
+            for r in conn.execute(
+                "SELECT * FROM gamma_before_rebuild WHERE symbol = ? AND trade_date = ?", (symbol, day)
+            )
+        }
+        if not old:
+            conn.rollback()
+            return NOT_REBUILT
+        back = []
+        instants = [x for x in _load(conn, symbol, day)["instants"] if x["spot"] is not None]
+        if {(r["ts"], r["strike"]) for x in instants for r in x["profile"]} != set(old):
+            conn.rollback()
+            return REFUSED
+        for x in instants:
+            rows = [{**r, **{c: old[r["ts"], r["strike"]][c] for c in VALUES}} for r in x["profile"]]
+            back.append((x["ts"], x["spot"], rows))
+        _write(conn, symbol, day, back)
+        for table in ("gamma_before_rebuild", "gamma_rebuilds"):
+            conn.execute(f"DELETE FROM {table} WHERE symbol = ? AND trade_date = ?", (symbol, day))
+        conn.commit()
+        return RESTORED
+    except BaseException:
+        conn.rollback()
+        raise
 
 
 def stored_sessions(path: Path) -> list[tuple[str, str]]:
@@ -199,6 +309,53 @@ def stored_sessions(path: Path) -> list[tuple[str, str]]:
         ]
     finally:
         conn.close()
+
+
+def _apply_store(path: str, sessions: list[tuple[str, str]], restore: bool) -> list[dict]:
+    """Rebuild (or restore) one store's sessions, by one writer."""
+    conn = store.open_store(Path(path), *store.RECORDER_DDL, *store.VENDOR_DDL, row_factory=sqlite3.Row)
+    act = restore_session if restore else rebuild_session
+    try:
+        return [
+            {"store": Path(path).name, "symbol": s, "day": d, "outcome": act(conn, s, d)} for s, d in sessions
+        ]
+    finally:
+        conn.close()
+
+
+def apply(vendor_dir: Path, *, workers: int, restore: bool = False, log=print) -> dict:
+    """Rebuild every wrong session under `vendor_dir`, or put every rebuilt one back. Stores run beside
+    each other, each with one writer; the outcomes are counted by store."""
+    work = []
+    for path in sorted(vendor_dir.glob("*.db")):
+        found = stored_sessions(path)
+        work += [(str(path), found[i : i + CHUNK]) for i in range(0, len(found), CHUNK)]
+    queues: dict[str, list] = {}
+    for path, chunk in work:
+        queues.setdefault(path, []).append(chunk)
+    rows: list[dict] = []
+    totals = core_progress.counts_by(Path(p).stem for p, chunk in work for _ in chunk)
+    with core_progress.Reporter(JOB) as rep:
+        rep.phase("sessions", total=sum(totals.values()), unit="sessions", by=totals)
+        with ProcessPoolExecutor(max_workers=max(1, workers)) as pool:
+            # One chunk of a store is in flight at a time, so a store never has two writers.
+            live = {pool.submit(_apply_store, p, q.pop(0), restore): p for p, q in queues.items()}
+            while live:
+                f = next(as_completed(live))
+                path = live.pop(f)
+                done = f.result()
+                rows += done
+                rep.advance("sessions", len(done), key=Path(path).stem)
+                if queues[path]:
+                    live[pool.submit(_apply_store, path, queues[path].pop(0), restore)] = path
+    counts: dict[str, dict[str, int]] = {}
+    for r in rows:
+        line = counts.setdefault(r["store"], {})
+        line[r["outcome"]] = line.get(r["outcome"], 0) + 1
+    written = sum(r["outcome"] in (REBUILT, RESTORED) for r in rows)
+    log(f"{len(rows)} sessions, {written} written")
+    rows.sort(key=lambda r: (r["store"], r["symbol"], r["day"]))
+    return {"stores": dict(sorted(counts.items())), "sessions": rows}
 
 
 def _read_chunk(path: str, symbol: str, days: list[str]) -> list[dict]:

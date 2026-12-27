@@ -9,7 +9,7 @@ import pytest
 from cherrypick.core import bs, chaindelta
 from cherrypick.core import progress as core_progress
 
-from cherrypick.backtest import fetch, gammarebuild, store
+from cherrypick.backtest import fetch, gammarebuild, regimes, store
 
 FULL, EARLY = "2026-10-14", "2026-11-27"
 STRIKES = [6000.0 + 5 * i for i in range(-12, 13)]
@@ -42,6 +42,7 @@ def _store(tmp_path, day, *, vendor_clock, monkeypatch, each_side=40):
     path = tmp_path / "SPX-60s.db"
     conn = store.open_store(path, *store.RECORDER_DDL, *store.VENDOR_DDL, row_factory=store.sqlite3.Row)
     fetch.write_session(conn, built, symbol="SPX", day=day, vendor="fake", root="SPXW", cadence=60)
+    regimes.derive(conn, "SPX", day)
     conn.commit()
     conn.close()
     return path
@@ -114,3 +115,143 @@ def test_the_report_counts_by_store_and_leaves_every_store_as_it_was(tmp_path, m
     assert (line["store"], line["sessions"], line["wrong"], line["right"]) == ("SPX-60s.db", 1, 1, 0)
     assert line["first"] == line["last"] == FULL
     assert hashlib.sha256(path.read_bytes()).hexdigest() == before
+
+
+PROFILE = (
+    "SELECT ts, strike, call_oi, put_oi, call_gamma, put_gamma, call_iv, put_iv FROM gex_profile_history"
+)
+TABLES = {
+    "profile": f"{PROFILE} ORDER BY ts, strike",
+    "regimes": "SELECT ts, spot, net_gex, zero_gamma, call_wall, put_wall FROM gex_regime_history "
+    "ORDER BY ts",
+    "quotes": "SELECT * FROM gex_quotes ORDER BY sample_id, side, strike",
+    "sessions": "SELECT symbol, trade_date, status, samples, quotes, profiles FROM vendor_sessions",
+}
+
+
+def _open(path):
+    return store.open_store(path, *store.RECORDER_DDL, *store.VENDOR_DDL, row_factory=store.sqlite3.Row)
+
+
+def _rows(path, *names):
+    conn = gammarebuild._db.connect_ro(path)
+    try:
+        return {n: [tuple(r) for r in conn.execute(TABLES[n])] for n in names or TABLES}
+    finally:
+        conn.close()
+
+
+def _pair(tmp_path, day, monkeypatch):
+    """The same session as an older fetch stored it, and as the fetch stores it now."""
+    for sub in ("old", "new"):
+        (tmp_path / sub).mkdir()
+    return (
+        _store(tmp_path / "old", day, vendor_clock=True, monkeypatch=monkeypatch),
+        _store(tmp_path / "new", day, vendor_clock=False, monkeypatch=monkeypatch),
+    )
+
+
+def _act(path, act, day):
+    conn = _open(path)
+    try:
+        return act(conn, "SPX", day)
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize("day", (FULL, EARLY))
+def test_a_rebuilt_session_is_the_one_the_fetch_stores_now(tmp_path, monkeypatch, day):
+    old, new = _pair(tmp_path, day, monkeypatch)
+    before = _rows(old)
+    assert before["profile"] != _rows(new)["profile"] and before["regimes"]
+    assert _act(old, gammarebuild.rebuild_session, day) == gammarebuild.REBUILT
+    assert _rows(old) == _rows(new)
+    assert _rows(old, "quotes", "sessions") == {k: before[k] for k in ("quotes", "sessions")}
+
+
+def test_a_restored_session_is_as_it_was_and_can_be_rebuilt_again(tmp_path, monkeypatch):
+    old, _new = _pair(tmp_path, FULL, monkeypatch)
+    before = _rows(old)
+    assert _act(old, gammarebuild.restore_session, FULL) == gammarebuild.NOT_REBUILT
+    _act(old, gammarebuild.rebuild_session, FULL)
+    assert _act(old, gammarebuild.restore_session, FULL) == gammarebuild.RESTORED
+    assert _rows(old) == before
+    assert _act(old, gammarebuild.rebuild_session, FULL) == gammarebuild.REBUILT
+
+
+@pytest.mark.parametrize("floor", (1800.0, 7200.0))
+def test_a_restore_that_would_miss_a_kept_row_refuses_and_keeps_them(tmp_path, monkeypatch, floor):
+    old, _new = _pair(tmp_path, FULL, monkeypatch)
+    before = _rows(old)
+    _act(old, gammarebuild.rebuild_session, FULL)
+    once = _rows(old)
+    with monkeypatch.context() as m:
+        m.setattr(fetch, "VENDOR_IV_FLOOR_SECONDS", floor)
+        assert _act(old, gammarebuild.restore_session, FULL) == gammarebuild.REFUSED
+    assert _rows(old) == once
+    assert _act(old, gammarebuild.restore_session, FULL) == gammarebuild.RESTORED
+    assert _rows(old) == before
+
+
+def test_a_right_session_and_one_already_rebuilt_are_left_alone(tmp_path, monkeypatch):
+    old, new = _pair(tmp_path, FULL, monkeypatch)
+    before = _rows(new)
+    assert _act(new, gammarebuild.rebuild_session, FULL) == gammarebuild.RIGHT
+    assert _rows(new) == before
+    _act(old, gammarebuild.rebuild_session, FULL)
+    once = _rows(old)
+    assert _act(old, gammarebuild.rebuild_session, FULL) == gammarebuild.DONE
+    assert _rows(old) == once
+
+
+def test_a_session_nothing_can_judge_is_left_alone(tmp_path, monkeypatch):
+    old, _new = _pair(tmp_path, FULL, monkeypatch)
+    conn = _open(old)
+    conn.execute("DELETE FROM gex_quotes")
+    conn.commit()
+    conn.close()
+    before = _rows(old)
+    assert _act(old, gammarebuild.rebuild_session, FULL) == gammarebuild.UNCLEAR
+    assert _rows(old) == before
+
+
+@pytest.mark.parametrize("fault", ("dies", "reads wrong"))
+def test_a_rebuild_that_dies_or_does_not_read_right_writes_nothing(tmp_path, monkeypatch, fault):
+    old, _new = _pair(tmp_path, FULL, monkeypatch)
+    before = _rows(old)
+    if fault == "dies":
+        monkeypatch.setattr(gammarebuild, "write_row", lambda *_a: 1 / 0)
+        with pytest.raises(ZeroDivisionError):
+            _act(old, gammarebuild.rebuild_session, FULL)
+    else:
+        monkeypatch.setattr(gammarebuild, "rebuilt", lambda profile, *_a: profile)
+        assert _act(old, gammarebuild.rebuild_session, FULL) == gammarebuild.REFUSED
+    assert _rows(old) == before
+    conn = gammarebuild._db.connect_ro(old)
+    assert conn.execute("SELECT COUNT(*) FROM gamma_before_rebuild").fetchone()[0] == 0
+    conn.close()
+
+
+def test_a_refetch_drops_the_kept_values_with_the_session(tmp_path, monkeypatch):
+    old, _new = _pair(tmp_path, FULL, monkeypatch)
+    _act(old, gammarebuild.rebuild_session, FULL)
+    conn = _open(old)
+    store.clear_session(conn, "SPX", FULL)
+    left = [
+        conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
+        for t in ("gamma_rebuilds", "gamma_before_rebuild")
+    ]
+    conn.close()
+    assert left == [0, 0]
+
+
+def test_apply_rebuilds_every_store_and_restore_puts_them_back(tmp_path, monkeypatch):
+    monkeypatch.setattr(core_progress, "progress_dir", lambda: tmp_path / "progress")
+    path = _store(tmp_path, FULL, vendor_clock=True, monkeypatch=monkeypatch)
+    before = _rows(path)
+    quiet = {"workers": 1, "log": lambda _m: None}
+    assert gammarebuild.apply(tmp_path, **quiet)["stores"] == {"SPX-60s.db": {"rebuilt": 1}}
+    assert gammarebuild.report(tmp_path, **quiet)["stores"][0]["wrong"] == 0
+    assert gammarebuild.apply(tmp_path, **quiet)["stores"] == {"SPX-60s.db": {"done": 1}}
+    assert gammarebuild.apply(tmp_path, restore=True, **quiet)["stores"] == {"SPX-60s.db": {"restored": 1}}
+    assert _rows(path) == before
