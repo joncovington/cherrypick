@@ -286,14 +286,14 @@ export function ZeroBar({ v, max }: { v: number | null; max: number }) {
 
 /** The mean's 95% interval on one line: the interval as a zone, the mean as a marker, zero ticked where
  *  it does not run into an end. Blue, not green: a range is not a gain. */
-function IntervalLine({ mean, lo, hi }: { mean: number; lo: number; hi: number }) {
+export function IntervalLine({ mean, lo, hi, what = "net per condor" }: { mean: number; lo: number; hi: number; what?: string }) {
   const a = Math.min(lo, 0);
   const b = Math.max(hi, 0);
   const pad = (b - a || 1) * 0.12;
   const at = (v: number) => ((v - a + pad) / (b - a + 2 * pad)) * 100;
   const pc = (v: number) => `${at(v).toFixed(2)}%`;
   const whole = (v: number) => `${v < 0 ? "-" : v > 0 ? "+" : ""}$${Math.round(Math.abs(v)).toLocaleString("en-US")}`;
-  const said = `net per condor ${fmtUsd(mean)}, 95% interval ${fmtUsd(lo)} to ${fmtUsd(hi)}`;
+  const said = `${what} ${fmtUsd(mean)}, 95% interval ${fmtUsd(lo)} to ${fmtUsd(hi)}`;
   const zero = Math.abs(at(0) - at(lo)) >= 12 && Math.abs(at(0) - at(hi)) >= 12;
   // Two ends too close to print apart share one label.
   const together = at(hi) - at(lo) < 24;
@@ -416,35 +416,58 @@ export function IntegrityChip({ p, open, onToggle }: { p: MeicHeadProps; open: b
   );
 }
 
-function HeadCard({
+/** The range in the address (`?range=week`): a link to a page is a link to the range it names. Anything
+ *  unstated or unrecognized is the tab's own `fallback`. */
+export function useUrlRange(fallback: Range): [Range, (r: Range) => void] {
+  const [params, setParams] = useSearchParams();
+  const stated = params.get("range");
+  const range: Range = (RANGES as readonly string[]).includes(stated ?? "") ? (stated as Range) : fallback;
+  return [
+    range,
+    (r) => {
+      const next = new URLSearchParams(params);
+      if (r === fallback) next.delete("range");
+      else next.set("range", r);
+      setParams(next, { replace: true });
+    },
+  ];
+}
+
+/** The head card of a tab that reads a range: the ledger, the range, the session it is around and the pickers. */
+export function RangeHead({
   p,
   range,
   onRange,
-  s,
-  lastTraded,
+  win,
+  chips,
+  help = HEAD_HELP,
+  collapseKey = "meic-today-head",
 }: {
-  p: MeicSummaryProps;
+  p: MeicHeadProps;
   range: Range;
   onRange: (r: Range) => void;
-  s: MeicSummarySlice | null;
-  lastTraded: string | null;
+  /** The window read; null until it is. */
+  win: { from: string | null; label: string } | null;
+  /** The tab's own chips, ahead of the integrity one. */
+  chips?: ReactNode;
+  help?: CardHelpContent;
+  collapseKey?: string;
 }) {
   const [integrityOpen, setIntegrityOpen] = useState(false);
   const isDay = range === "day";
-  const latest = p.day === null ? (p.session ?? s?.window.from ?? null) : null;
-  const tested = TESTED_STATUS["meic"];
+  const latest = p.day === null ? (p.session ?? win?.from ?? null) : null;
   return (
     <Card
       title="MEIC"
-      collapseKey="meic-today-head"
+      collapseKey={collapseKey}
       className="is-head lv-12 mt-head"
-      help={HEAD_HELP}
+      help={help}
       controls={
         <>
           <ModeToggle mode={p.mode} onChange={p.onMode} underlined />
           <Pick label="range" options={RANGES} value={range} onPick={onRange} />
           <span className="mt-day">
-            {!isDay && <b>{s === null ? "…" : windowWords(s.window.label)}</b>}
+            {!isDay && <b>{win === null ? "…" : windowWords(win.label)}</b>}
             {isDay ? <SessionStep p={p} latest={latest} /> : null}
             {/* A week, month or year is the one holding the session, so the session is picked there too. */}
             {!isDay && range !== "all" && p.sessions.length > 0 ? (
@@ -455,16 +478,7 @@ function HeadCard({
       }
       warnings={
         <>
-          {lastTraded !== null && (
-            <WarnChip tone="plain" label="latest session" title="Nothing traded today">
-              <p>{dayLabel(lastTraded)} is the latest session with a trade, so the page reads it until one opens today.</p>
-            </WarnChip>
-          )}
-          {tested && (
-            <WarnChip label="no tested edge" title="What history says">
-              <p>{tested.words}</p>
-            </WarnChip>
-          )}
+          {chips}
           <IntegrityChip p={p} open={integrityOpen} onToggle={() => setIntegrityOpen((v) => !v)} />
         </>
       }
@@ -1155,17 +1169,8 @@ function Refused({ s, className }: { s: MeicSummarySlice; className: string }) {
  * state, so a window that reads nothing can be left again.
  */
 export function MeicSummary(p: MeicSummaryProps) {
-  // The range rides the URL (?range=week): a link to a page is a link to the range it names, the
-  // console's own convention for mode. Anything unstated or unrecognised falls through to the day.
-  const [params, setParams] = useSearchParams();
-  const stated = params.get("range");
-  const range: Range = (RANGES as readonly string[]).includes(stated ?? "") ? (stated as Range) : "day";
-  const setRange = (r: Range) => {
-    const next = new URLSearchParams(params);
-    if (r === "day") next.delete("range");
-    else next.set("range", r);
-    setParams(next, { replace: true });
-  };
+  const [range, setRange] = useUrlRange("day");
+  const tested = TESTED_STATUS["meic"];
   const q = useMeicSummary({
     mode: p.mode,
     symbol: p.scope?.symbol ?? null,
@@ -1186,7 +1191,26 @@ export function MeicSummary(p: MeicSummaryProps) {
   return (
     <div className="pf-layout pf-plain pa-layout mt-layout">
       <Section concept="stand" tag={null} question="Which session is this?">
-        <HeadCard p={p} range={range} onRange={setRange} s={s} lastTraded={lastTraded} />
+        <RangeHead
+          p={p}
+          range={range}
+          onRange={setRange}
+          win={s?.window ?? null}
+          chips={
+            <>
+              {lastTraded !== null && (
+                <WarnChip tone="plain" label="latest session" title="Nothing traded today">
+                  <p>{dayLabel(lastTraded)} is the latest session with a trade, so the page reads it until one opens today.</p>
+                </WarnChip>
+              )}
+              {tested && (
+                <WarnChip label="no tested edge" title="What history says">
+                  <p>{tested.words}</p>
+                </WarnChip>
+              )}
+            </>
+          }
+        />
       </Section>
       {q.isError && <p className="ts-empty">the summary read failed: {q.error instanceof Error ? q.error.message : "unknown error"}</p>}
       {q.isLoading && <CardWait shape="page" />}

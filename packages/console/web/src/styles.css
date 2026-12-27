@@ -21984,3 +21984,296 @@ button.sc-c:hover { border-color: var(--accent); }
     display: none;
   }
 }
+
+/* MEIC > exits: each arm's condors as one bar of endings, which is also how an arm is picked; every stop
+   against what holding would have cost; and what a touched side came to. The rows are the attempts tab's. */
+.at-row.xt-row {
+  grid-template-columns: 152px 64px minmax(0, 1fr) 72px 88px 64px 96px;
+}
+.at-rows .xt-row.is-still {
+  cursor: default;
+}
+.at-rows .xt-row.is-still:hover {
+  background: none;
+}
+.xt-row .at-n {
+  font-size: var(--fs-12);
+  font-weight: 400;
+}
+.xt-row .mt-stack {
+  height: 10px;
+}
+.is-apart .xt-row .mt-stack {
+  opacity: 0.5;
+}
+.at-rows .xt-share {
+  color: var(--text-muted);
+  font-family: var(--num-face);
+}
+.xt-row > .xt-net,
+.xt-most > .xt-net {
+  text-align: right;
+  white-space: nowrap;
+}
+.at-rows .xt-net {
+  font-family: var(--num-face);
+}
+.xt-legend {
+  margin: 12px 0;
+}
+.xt-two {
+  margin-bottom: 16px;
+}
+.xt-read {
+  margin-bottom: 12px;
+}
+.xt-chart {
+  position: relative;
+  touch-action: pan-y;
+}
+.xt-chart > i {
+  position: absolute;
+  border-radius: var(--r-bar);
+}
+.xt-chart > .is-at {
+  filter: brightness(1.35);
+}
+.xt-chart > .xt-zero {
+  right: 0;
+  left: 0;
+  border-top: 1px solid var(--border-strong);
+  border-radius: 0;
+}
+.xt-chart > em {
+  position: absolute;
+  color: var(--text-muted);
+  font-family: var(--num-face);
+  font-size: var(--fs-11);
+  font-style: normal;
+}
+.xt-chart > .is-up {
+  top: 0;
+  right: 0;
+}
+.xt-chart > .is-down {
+  bottom: 0;
+  left: 0;
+}
+.xt-table {
+  width: 100%;
+  margin-bottom: 16px;
+  border-collapse: collapse;
+  font-size: var(--fs-12);
+}
+.xt-table th,
+.xt-table td {
+  padding: 11px 0 11px 12px;
+  border-top: 1px solid var(--border);
+  font-weight: 400;
+  text-align: right;
+  white-space: nowrap;
+}
+.xt-table td {
+  font-family: var(--num-face);
+}
+.xt-table thead th {
+  padding-top: 12px;
+  padding-bottom: 6px;
+  color: var(--text-muted);
+}
+.xt-table tr > :first-child {
+  padding-left: 0;
+  text-align: left;
+}
+.xt-table .fo-key {
+  margin-right: 8px;
+}
+.xt-table tbody b {
+  font-weight: var(--fw-strong);
+}
+.xt-table .chip {
+  margin-left: 8px;
+}
+.xt-table .is-apart :is(th, td, b) {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+.xt-when {
+  margin: 12px 0 8px;
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+  font-weight: 400;
+}
+.xt-hours + .xt-when {
+  margin-top: 20px;
+}
+.xt-hours {
+  display: grid;
+  grid-template-columns: repeat(var(--xt-n), minmax(0, 1fr));
+  align-items: end;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.xt-hours li {
+  display: grid;
+  justify-items: center;
+}
+.xt-hours b {
+  margin-bottom: 4px;
+  font-family: var(--num-face);
+  font-size: var(--fs-12);
+  font-weight: 400;
+}
+.xt-hours i {
+  width: 28px;
+  max-width: 70%;
+  border-radius: var(--r-bar) var(--r-bar) 0 0;
+}
+.xt-touch {
+  background: var(--mt-settled);
+}
+.xt-hours small {
+  width: 100%;
+  padding-top: 4px;
+  border-top: 1px solid var(--border-strong);
+  color: var(--text-muted);
+  font-family: var(--num-face);
+  font-size: var(--fs-11);
+  text-align: center;
+}
+.at-row.xt-most {
+  grid-template-columns: 72px 160px minmax(0, 1fr) 72px 72px 104px;
+  text-decoration: none;
+}
+.at-row.xt-most > :nth-child(2),
+.at-row.xt-most > :nth-child(3) {
+  text-align: left;
+}
+.at-rows :is(.xt-day, .xt-price) {
+  font-family: var(--num-face);
+  white-space: nowrap;
+}
+.at-rows :is(.xt-day, .xt-side) {
+  color: var(--text-muted);
+}
+.xt-arm {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.xt-arm .fo-key {
+  margin-right: 8px;
+}
+.at-row.xt-pair {
+  grid-template-columns: minmax(0, 260px) 64px minmax(0, 1fr) 64px;
+}
+.at-rows .xt-pair.is-still {
+  cursor: default;
+}
+.at-rows .xt-pair.is-still:hover {
+  background: none;
+}
+.xt-pair .at-n {
+  font-size: var(--fs-12);
+  font-weight: 400;
+}
+.xt-agree {
+  position: relative;
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: var(--track);
+}
+.xt-agree > i {
+  display: block;
+  height: 100%;
+  border-radius: var(--r-pill);
+  background: var(--mt-settled);
+}
+.xt-agree > .is-alike {
+  background: var(--warn);
+}
+.xt-agree > em {
+  position: absolute;
+  top: -3px;
+  width: 2px;
+  height: 12px;
+  background: var(--text);
+}
+@container sscard (max-width: 900px) {
+  .at-row.xt-row {
+    grid-template-columns: 136px 56px minmax(0, 1fr) 64px 88px;
+  }
+  .xt-row > .xt-share:not(.is-kept) {
+    display: none;
+  }
+  .xt-table :is(th, td) {
+    padding-left: 6px;
+  }
+  .xt-table .chip {
+    display: block;
+    width: max-content;
+    margin: 4px 0 0 16px;
+  }
+  .at-row.xt-most {
+    grid-template-columns: 56px 144px minmax(0, 1fr) 48px 56px 88px;
+  }
+  .at-head.xt-most > :nth-child(5) {
+    display: block;
+  }
+}
+@container sscard (max-width: 560px) {
+  .at-rows .at-row.xt-row {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  .xt-row > .xt-share.is-kept {
+    display: none;
+  }
+  .at-rows .xt-row > .mt-stack {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+  .at-rows .at-row.xt-row > .at-n {
+    grid-column: 2;
+    color: var(--text-muted);
+  }
+  .at-rows .xt-row > .xt-net {
+    grid-row: 1;
+    grid-column: 3;
+  }
+  .xt-table :is(th, td):is(:nth-child(3), :nth-child(4), :nth-child(5)) {
+    display: none;
+  }
+  .xt-table tbody th {
+    white-space: normal;
+  }
+  .at-rows .at-row.xt-most {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .xt-most > .xt-side {
+    grid-row: 2;
+    grid-column: 1 / 3;
+  }
+  .xt-most > .xt-net {
+    grid-row: 1;
+    grid-column: 3;
+  }
+  .xt-most > .xt-price {
+    display: none;
+  }
+  .at-rows .at-row.xt-pair {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  .xt-pair > .xt-agree {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+  .at-rows .xt-pair > .at-n {
+    grid-column: 2;
+    color: var(--text-muted);
+  }
+  .xt-pair > .xt-net {
+    grid-row: 1;
+    grid-column: 3;
+  }
+}

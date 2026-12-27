@@ -17,7 +17,7 @@ import { ScopeSelect, EraSelect, LoopPill } from "../../components/ScopeBar";
 import { ArmSelect } from "../../components/ArmSelect";
 import { ModuleIntegrityStrip } from "../../components/ModuleIntegrityStrip";
 import { MeicSessionsTab } from "../../pages/Meic/MeicSessions";
-import { MeicDivergenceCard } from "../../pages/Meic/MeicDivergenceCard";
+import { MeicExitsTab } from "../../pages/Meic/MeicExitsTab";
 import { ExperimentGuideView } from "../../components/ExperimentGuide";
 import { MeicAttemptsTab } from "../../pages/Meic/MeicAttempts";
 import { MeicForestTab } from "../../pages/Meic/MeicForest";
@@ -143,8 +143,8 @@ export function MeicLightbox({ slide }: { slide: string }) {
   // The arms board shows every arm of the paper ledger, so its arm picker opens an arm's page. Live is
   // read an arm at a time, there as everywhere.
   const board = slide === "arms" && armPage === null && mode === "paper";
-  // The forest, the attempts and the positions list every paper arm themselves, which is where their arm is picked.
-  const listed = (slide === "forest" || slide === "attempts" || slide === "positions") && mode === "paper";
+  // These tabs list every paper arm themselves, which is where their arm is picked.
+  const listed = ["forest", "attempts", "positions", "exits"].includes(slide) && mode === "paper";
 
   const scope = useQuery<MeicScopeData>({
     queryKey: ["meic-scope", mode, era],
@@ -198,7 +198,6 @@ export function MeicLightbox({ slide }: { slide: string }) {
   });
   const analytics = useMeicAnalytics(mode, symbol, profile, era);
   const a = analytics.data;
-  const totalExits = a?.exitReasons.reduce((s, r) => s + r.count, 0) ?? 0;
   const l = loop.data;
   const eras = scope.data?.eras ?? [];
   const activeEraCount = eras.find((e) => e.era === activeEra)?.trades ?? 0;
@@ -335,58 +334,8 @@ export function MeicLightbox({ slide }: { slide: string }) {
     {
       id: "exits",
       label: MEIC_LABEL.exits,
-      render: () => (
-        <div className="pf-layout">
-          <Section concept="hist" tag="exits" question="How do positions end, and what do fees take?">
-            <DataCard
-              title="Exit reasons"
-              className="lv-4"
-              headers={["reason", "count", "%"]}
-              numFrom={1}
-              tableClass="data-table-labelled"
-              loading={analytics.isLoading}
-              rowCount={a?.exitReasons.length ?? 0}
-              updatedAt={analytics.dataUpdatedAt}
-            >
-              {a?.exitReasons.map((r) => (
-                <tr key={r.reason}>
-                  <td>{r.reason}</td>
-                  <td>{r.count}</td>
-                  <td className="muted">{totalExits > 0 ? `${((r.count / totalExits) * 100).toFixed(1)}%` : "—"}</td>
-                </tr>
-              ))}
-            </DataCard>
-            <Card title="Fee drag (this era)" className="lv-8" updatedAt={analytics.dataUpdatedAt}>
-              <TileGrid count={4}>
-                <Tile label="premium collected" value={a !== undefined ? fmtMoney(a.feeDrag.credit) : "—"} />
-                <Tile
-                  label="trading fees"
-                  value={a !== undefined ? fmtMoney(a.feeDrag.fees) : "—"}
-                  tone="neg"
-                  title="commissions and exchange fees; settlement is its own figure and outside fee drag"
-                />
-                <Tile
-                  label="settlement"
-                  value={a === undefined ? "—" : a.feeDrag.settlementFees === null ? "n/r" : fmtMoney(a.feeDrag.settlementFees)}
-                  title={
-                    a?.feeDrag.settlementFees === null
-                      ? "not recorded on every trade in this era; the unrecorded trades' settlement is inside trading fees"
-                      : "exercise / assignment fees at settlement"
-                  }
-                />
-                <Tile
-                  label="fee drag"
-                  value={fmtPct(a?.feeDrag.dragPct ?? null, 1)}
-                  title="trading fees ÷ premium collected, settled trades"
-                />
-              </TileGrid>
-            </Card>
-          </Section>
-          <Section concept="add" tag="arms" question="Do the arms reach different entry decisions?">
-            <MeicDivergenceCard mode={mode} date={null} era={resolvedEra} className="lv-12" />
-          </Section>
-        </div>
-      ),
+      ownControls: true,
+      render: () => <MeicExitsTab key={mode} {...head} scope={scopeArgs} onArm={setProfile} ready={eraKnown} />,
     },
     { id: "regime", label: MEIC_LABEL.regime, render: () => <RegimeCutsTab module="meic" arm={profile} /> },
     // One tab since 2026-10-30: the suite's calibration reading

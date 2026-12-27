@@ -118,7 +118,7 @@ export interface MeicScopeFilter {
 export const NO_SCOPE: MeicScopeFilter = { symbol: null, profile: null, era: null };
 
 /** Page-wide scope (era × symbol × profile), the shape every MEIC read is narrowed by. */
-function scopeSql(db: DatabaseHandle, scope: MeicScopeFilter): { and: string; params: string[] } {
+export function scopeSql(db: DatabaseHandle, scope: MeicScopeFilter): { and: string; params: string[] } {
   const clauses: string[] = [];
   const params: string[] = [];
   const era = scope.era ?? CURRENT_ERA;
@@ -530,7 +530,7 @@ function closedCash(r: Record<string, unknown>): Pick<MeicTradeRow, "entryCash" 
 }
 
 /** A condor closed before the bell by the loop: it has a settle value on record that it never paid. */
-const forcedOut = (r: Record<string, unknown>): boolean =>
+export const forcedOut = (r: Record<string, unknown>): boolean =>
   str(r["status"]) === "force_closed" || (str(r["exit_reason"]) ?? "").includes("force");
 
 /** Whether a side is over: on a half-stopped condor only the stopped one is. */

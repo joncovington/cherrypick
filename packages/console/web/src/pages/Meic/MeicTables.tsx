@@ -396,7 +396,11 @@ const ENDING_OPTIONS: ReadonlyArray<{ value: MeicEnding; label: string }> = [
  */
 export function useClosedTable(mode: TradingMode, scope: MeicScope) {
   const [outcome, setOutcome] = useState<(typeof OUTCOMES)[number]>("all");
-  const [ending, setEnding] = useState<MeicEnding | null>(null);
+  const [params] = useSearchParams();
+  // `?ending=stopped` opens the table on those trades alone (the exits tab links here with it).
+  const [ending, setEnding] = useState<MeicEnding | null>(
+    () => ENDING_OPTIONS.find((o) => o.value === params.get("ending"))?.value ?? null,
+  );
   const [reason, setReason] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [debounced, setDebounced] = useState("");
@@ -407,7 +411,6 @@ export function useClosedTable(mode: TradingMode, scope: MeicScope) {
   const { from, to } = useUrlDateRange();
   const paging = usePage([mode, scope.day, scope.symbol, scope.profile, scope.era, outcome, ending, reason, debounced, from, to]);
   // The attribution's over-bound list links here with `?trade=<id>`: that trade is open, scrolled to.
-  const [params] = useSearchParams();
   const asked = params.get("trade");
   const [open, setOpen] = useState<string | null>(asked);
   const [target, setTarget] = useState<string | null>(asked);
