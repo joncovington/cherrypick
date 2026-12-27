@@ -97,14 +97,22 @@ def _skipped(t: dict[str, Any]) -> str:
         text = (
             f" It was opened {_days(s['entry_dte'])} before its {_day(s['expiration'])} expiry, inside "
             f"the {s['limit']}-day time exit, so that exit does not apply: it is managed by its take "
-            "profit, stop and the expiry close."
+            + (
+                "profit, the wheel breakeven and a review at expiry."
+                if t.get("wheel_put")
+                else "profit, stop and the expiry close."
+            )
         )
     due = t.get("expiry_close_due")
     if due:
         text += (
             f" Its expiring legs were opened {_days(due['entry_dte'])} before expiry, inside the "
-            f"{due['limit']}-day expiry window, so the expiry close falls on {_day(due['date'])} itself: "
-            "close before that day's close."
+            f"{due['limit']}-day expiry window, so the expiry "
+            + (
+                f"review falls on {_day(due['date'])} itself."
+                if t.get("wheel_put")
+                else f"close falls on {_day(due['date'])} itself: close before that day's close."
+            )
         )
     if (t.get("covered") or {}).get("held_into_expiry"):
         text += (
@@ -165,9 +173,23 @@ def _hold(t: dict[str, Any]) -> str:
     if ps and (ps.get("low") or ps.get("high")):
         waits.append(f"close it if the stock closes {_band(ps)}")
     if te and te.get("date"):
-        waits.append(f"close or roll it on {_day(te['date'])} whatever happens")
+        waits.append(
+            f"review it on {_day(te['date'])}"
+            if t.get("wheel_put")
+            else f"close or roll it on {_day(te['date'])} whatever happens"
+        )
     tail = (" It is waiting to " + "; ".join(waits) + ".") if waits else ""
-    return head + tail + _skipped(t) + _earnings(t)
+    return head + tail + _watched(t) + _skipped(t) + _earnings(t)
+
+
+def _watched(t: dict[str, Any]) -> str:
+    """A wheel put past its strike that is held: why that alone is not a reason to act."""
+    return "".join(
+        f" The stock is through the {w['leg']}'s strike, but still at or over the wheel's breakeven of "
+        f"{w['breakeven']:.2f}, and you would take the shares, so it is held."
+        for note in t.get("wheel") or []
+        for w in note.get("watching") or []
+    )
 
 
 def _earnings_hold(t: dict[str, Any]) -> str:
@@ -336,7 +358,12 @@ def _explain(t: dict[str, Any]) -> str:
                 f"The short was sold {_days(st['days'])} before its expiry, so this trade runs on its long's "
                 f"clock, and the long's time exit ({_day(te_day)}) has come. "
             )
-        if action == "ROLL_OR_CLOSE":
+        if action == "REVIEW":
+            why = (
+                when + "You wheel this name, so the rule asks for a look rather than an exit: hold it, roll "
+                "it out for a net credit, close it, or let it go to assignment and take the shares."
+            )
+        elif action == "ROLL_OR_CLOSE":
             why = (
                 when + "In the last three weeks the remaining premium comes with the most risk, so the rule "
                 "exits now. This trade is profitable, so you can either close it or roll it out to about 45 "
@@ -353,6 +380,19 @@ def _explain(t: dict[str, Any]) -> str:
             "The market has moved through one of your short strikes. What is left to win is "
             f"{_usd(pf.get('upside_from_now'))}, against {_usd(pf.get('downside_from_now'))} still at risk. "
             "You would not open a trade on those odds today, so the reason for holding it is gone. Close it."
+        )
+    elif (
+        rule == "expiry"
+        and action == "REVIEW"
+        and (not t.get("wheel_put") or (t.get("nearest_short_dte") or 0) < 0)
+    ):
+        # An expired leg the broker still lists: nothing is left to close.
+        why = f"{(rec.get('reason') or '').capitalize()}."
+    elif rule == "expiry" and action == "REVIEW":
+        why = (
+            "This put expires within days and settles into shares. You wheel this name, so taking them is "
+            "fine: in the money at the close, it buys the shares at the strike. Roll or close it if you "
+            "would rather not hold them; an exercise can still come after the closing bell."
         )
     elif rule == "expiry":
         why = (
@@ -465,12 +505,21 @@ def _explain(t: dict[str, Any]) -> str:
     cash = f" {_close_cash(t)}" if action == "CLOSE_LEGS" else ""
     also = ""
     if rec.get("agreeing"):
-        also = " The " + _names(rec["agreeing"]) + " points the same way."
+        names = _names(rec["agreeing"])
+        if t.get("wheel_put"):
+            # On a put you wheel the time exit asks for a look; it does not roll a winner.
+            names = names.replace(PLAIN["credit.time_exit"], "21-day review")
+        also = " The " + names + " points the same way."
     conflict = ""
     if rec.get("conflicts"):
         conflict = " The " + _names(rec["conflicts"]) + " points the other way: weigh it before acting."
     rb = t.get("roll_blocked") or {}
     if rb.get("rule") == "roll.naked_put" and rb.get("reason") == "earnings":
+        if t.get("wheel_put"):
+            return (
+                f"{pos} {why}{cash}{also}{conflict} No roll is proposed: one to {_day(rb.get('expiration'))} "
+                f"would carry the put through earnings on {_day(rb.get('earnings_date'))}."
+            )
         blocked = (
             f" Rolling it out instead is not an option: a roll to {_day(rb.get('expiration'))} would carry "
             f"the put through earnings on {_day(rb.get('earnings_date'))}. Consider re-opening it after "

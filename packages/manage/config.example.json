@@ -181,10 +181,9 @@
       "evidence": "mechanics"
     },
     "tested": {
-      "_comment": "A short at or through its strike: roll or close. The net-zero and premium-gambit rolls out in time are priced on the snapshot's quoted chain and each judged by check-roll. A tested wheel PUT with more than review_beyond_days left (the horizon the snapshot reads roll-out chains inside, the orchestrator's roll_out.max_short_days) and at least review_min_extrinsic a share of extrinsic value is a review instead: with no roll to price and time value left, assignment is unlikely and is the wheel's next step anyway. The floor is a broker's rule of thumb for when early exercise becomes likely: practice, untested.",
+      "_comment": "A short at or through its strike: roll or close. The net-zero and premium-gambit rolls out in time are priced on the snapshot's quoted chain and each judged by check-roll. A PUT on a name you wheel is never a roll or a close for being tested, since assignment is the wheel's next step: it is held, and becomes a review when the stock is under the wheel breakeven (tested or not), when a tested put has less than review_min_extrinsic a share of extrinsic value, or when its time exit or expiry window comes. The floor is a broker's rule of thumb for when early exercise becomes likely: practice, untested.",
       "enabled": true,
       "evidence": "practice",
-      "review_beyond_days": 60,
       "review_min_extrinsic": 0.10
     },
     "next_leg": {
