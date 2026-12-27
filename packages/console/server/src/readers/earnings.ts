@@ -633,12 +633,8 @@ export interface EarningsPageRequest {
 
 export const EARNINGS_FIRST_PAGE: EarningsPageRequest = { trades: FIRST_PAGE, reviews: FIRST_PAGE };
 
-/**
- * The history's sortable columns, by the web table's column ids (`HISTORY_SORTS` in
- * pages/Earnings/EarningsHistory.tsx, which a test holds to this list). The date cells show the
- * day; the sort reads the whole stamp, which orders the same days and keeps a day's trades in
- * their clock order.
- */
+/** The columns `/api/earnings` orders the whole closed list by. The date keys read the whole stamp, which
+ *  orders the same days and keeps a day's trades in their clock order. */
 export const EARNINGS_HISTORY_SORTS: SortAccessors<EarningsTradeRow> = {
   opened: (r) => r.openedAt,
   closed: (r) => r.closedAt,

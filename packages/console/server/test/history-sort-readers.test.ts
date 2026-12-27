@@ -195,8 +195,4 @@ describe("each web table offers only the sorts its reader names", () => {
   it("flies", async () => {
     expect(listIn(web("Flies/HistoryTab.tsx"), "TRADE_LOG_SORTS").sort()).toEqual(Object.keys(TRADE_LOG_SORTS).sort());
   });
-
-  it("earnings", async () => {
-    expect(listIn(web("Earnings/EarningsHistory.tsx"), "HISTORY_SORTS").sort()).toEqual(Object.keys(EARNINGS_HISTORY_SORTS).sort());
-  });
 });

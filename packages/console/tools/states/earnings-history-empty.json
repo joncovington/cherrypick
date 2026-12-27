@@ -1,0 +1,93 @@
+{
+  "route": "/earnings/history?symbol=NONE",
+  "note": "Earnings' history tab with nothing matching.",
+  "widths": [1440, 768, 390],
+  "expect": ["Nothing closed matches these filters"],
+  "api": {
+    "/api/earnings/closed": {
+      "today": "2027-01-21",
+      "since": "2026-10-05",
+      "options": {
+        "strategies": [
+          "atm_calendar",
+          "broken_wing_butterfly",
+          "directional_credit_spread",
+          "double_calendar",
+          "expected_move_butterfly",
+          "iron_condor",
+          "iron_fly"
+        ],
+        "symbols": [
+          "ARDO",
+          "BRYN",
+          "CALDR",
+          "HALX",
+          "MORV",
+          "NORV",
+          "OSTRA",
+          "PELN",
+          "QUIL",
+          "RIVEN",
+          "SOLN",
+          "TARQ",
+          "TESK",
+          "VANT",
+          "WEXL",
+          "ZEPH"
+        ],
+        "reasons": [
+          "assignment_risk",
+          "expired",
+          "expiry_close",
+          "max_hold",
+          "pead_loser",
+          "pin_risk",
+          "profit_target",
+          "stop_loss",
+          "time_exit"
+        ]
+      },
+      "money": {
+        "trades": 0,
+        "wins": 0,
+        "entry": 0,
+        "exit": 0,
+        "gross": 0,
+        "fees": 0,
+        "settlement": 0,
+        "slippage": 0,
+        "net": 0,
+        "costs": 0,
+        "best": null,
+        "worst": null,
+        "atRisk": null
+      },
+      "perTrade": null,
+      "best": null,
+      "worst": null,
+      "flagged": {
+        "trades": 0,
+        "net": 0
+      },
+      "retired": [],
+      "endings": [],
+      "otherEndings": null,
+      "days": [],
+      "bestDay": null,
+      "worstDay": null,
+      "apart": [],
+      "trials": {
+        "arms": 0,
+        "trades": 0,
+        "net": 0
+      },
+      "reports": {
+        "rows": [],
+        "total": 0,
+        "offset": 0,
+        "limit": 8,
+        "sort": "newest"
+      }
+    }
+  }
+}

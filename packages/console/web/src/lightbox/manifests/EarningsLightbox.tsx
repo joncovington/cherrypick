@@ -14,7 +14,6 @@ import { DataCard, fmtMoney, fmtNum } from "../../components/DataTable";
 import { Pager, usePage } from "../../components/ScopeBar";
 import { fmtCash, fmtIvr, fmtPrice } from "../../lib/format";
 import { EarningsHistory } from "../../pages/Earnings/EarningsHistory";
-import { useUrlDateRange } from "../../components/table/DateRange";
 import { EarningsLiveCard, EarningsManagementLog } from "../../pages/Earnings/EarningsLive";
 import type { EarningsAnalytics } from "../../pages/Earnings/EarningsSession";
 import { EarningsLoopPill, EarningsToday } from "../../pages/Earnings/EarningsToday";
@@ -100,21 +99,8 @@ export function EarningsLightbox({ slide }: { slide: string }) {
   // The page shows the paper record: the live path sends no order yet, so there is no mode toggle.
   const mode: TradingMode = "paper";
   const [era, setEra] = useState<string | null>(null);
-  // The history's date range, in the page address; it bounds the history table and its totals only.
-  const range = useUrlDateRange();
-  const [historyStrategy, setHistoryStrategy] = useState<string | null>(null);
-  const tradesPage = usePage([era, range.from, range.to, historyStrategy]);
   const reviewsPage = usePage();
-  const { data, isLoading, isError, isPlaceholderData, dataUpdatedAt } = useEarnings(
-    tradesPage.page,
-    reviewsPage.page,
-    era,
-    {
-      from: range.from,
-      to: range.to,
-    },
-    historyStrategy,
-  );
+  const { data, isLoading, isError, isPlaceholderData, dataUpdatedAt } = useEarnings(reviewsPage.page, era);
   const upcoming = useUpcoming();
   const analytics = useEarningsAnalytics(mode, era);
   const a = analytics.data;
@@ -278,16 +264,13 @@ export function EarningsLightbox({ slide }: { slide: string }) {
     {
       id: "history",
       label: EARNINGS_LABEL.history,
+      ownControls: true,
       render: () => (
         <EarningsHistory
-          data={data}
-          loading={isLoading}
-          isError={isError}
-          busy={isPlaceholderData}
-          ranged={range.from !== null || range.to !== null}
-          strategy={historyStrategy}
-          onStrategy={setHistoryStrategy}
-          page={{ ...tradesPage.page, setOffset: tradesPage.setOffset, setLimit: tradesPage.setLimit, toggleSort: tradesPage.toggleSort }}
+          era={era}
+          pickers={<EraScope era={era} onChange={setEra} />}
+          integrity={<IntegrityStrip data={data} updatedAt={dataUpdatedAt} />}
+          integrityAttention={attention}
         />
       ),
     },
@@ -303,7 +286,7 @@ export function EarningsLightbox({ slide }: { slide: string }) {
       headerControls={<EraScope era={era} onChange={setEra} />}
       integrity={<IntegrityStrip data={data} updatedAt={dataUpdatedAt} />}
       integrityAttention={attention}
-      loopPill={slide === "summary" ? <EarningsLoopPill /> : undefined}
+      loopPill={slide === "summary" || slide === "history" ? <EarningsLoopPill /> : undefined}
     />
   );
 }

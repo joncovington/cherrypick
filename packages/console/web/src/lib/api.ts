@@ -83,7 +83,9 @@ import type {
   MeicSummarySlice,
   FliesPayload,
   EarningsCloses,
+  EarningsClosed,
   EarningsToday,
+  EarningsTradeDetail,
   EarningsPayload,
   GexPayload,
   Paged,
@@ -1055,21 +1057,15 @@ export function useEarningsCloses(mode: TradingMode, range: DateRangeQuery, limi
   });
 }
 
-export function useEarnings(
-  trades: PageState,
-  reviews: PageState,
-  era: string | null = null,
-  range: DateRangeQuery = NO_DATE_RANGE,
-  strategy: string | null = null,
-) {
+/** Earnings' reviews a page at a time, with the ledger's integrity readings. */
+export function useEarnings(reviews: PageState, era: string | null = null) {
   const params = new URLSearchParams();
-  pageParams(params, "trades", trades);
+  // The payload carries the closed trades too; the history tab reads them from `useEarningsClosed`.
+  pageParams(params, "trades", { offset: 0, limit: 1 });
   pageParams(params, "reviews", reviews);
   if (era !== null) params.set("era", era);
-  rangeParams(params, range);
-  if (strategy !== null) params.set("strategy", strategy);
   return useQuery<EarningsPayload>({
-    queryKey: ["earnings", trades, reviews, era, range.from, range.to, strategy],
+    queryKey: ["earnings", reviews, era],
     queryFn: () => getJson<EarningsPayload>(`/api/earnings?${params.toString()}`),
     refetchInterval: 30_000,
     placeholderData: (prev) => prev,
@@ -1149,6 +1145,37 @@ export function useEarningsToday(q: { range: string; day: string | null; era: st
     queryFn: () => getJson<EarningsToday>(`/api/earnings/today?${params.toString()}`),
     refetchInterval: 30_000,
     placeholderData: (prev) => prev,
+  });
+}
+
+/** Earnings' history tab in one read. `at` asks for the page holding that trade, whatever `offset` says. */
+export function useEarningsClosed(q: {
+  era: string | null;
+  from: string | null;
+  to: string | null;
+  strategy: string | null;
+  symbol: string | null;
+  reason: string | null;
+  sort: string;
+  offset: number;
+  at: string | null;
+}) {
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries(q)) if (v !== null) params.set(k, String(v));
+  return useQuery<EarningsClosed>({
+    queryKey: ["earnings-closed", params.toString()],
+    queryFn: () => getJson<EarningsClosed>(`/api/earnings/closed?${params.toString()}`),
+    refetchInterval: 60_000,
+    placeholderData: (prev) => prev,
+  });
+}
+
+/** One earnings trade opened up: its path, legs and move. */
+export function useEarningsTrade(orderId: string) {
+  return useQuery<EarningsTradeDetail>({
+    queryKey: ["earnings-trade", orderId],
+    queryFn: () => getJson<EarningsTradeDetail>(`/api/earnings/trade/${encodeURIComponent(orderId)}`),
+    refetchInterval: 60_000,
   });
 }
 

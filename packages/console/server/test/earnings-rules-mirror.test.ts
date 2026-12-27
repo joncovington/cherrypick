@@ -7,7 +7,7 @@
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { EARNINGS_RULES, exitLimits, sessionsBetween } from "../src/readers/earningsToday.js";
+import { EARNINGS_RULES, exitLimits, sessionsBetween } from "../src/readers/earningsCommon.js";
 
 const PACKAGES = path.resolve(__dirname, "..", "..", "..");
 const RULES = `

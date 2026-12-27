@@ -1355,9 +1355,22 @@ same rule.
     counted once by the reason it met most. On a closed day the names are the next session's.
   - *Net by week* is the era whatever day is picked, the set-apart arms listed and in none of its figures.
   - What is open and what is coming show only while the window holds today.
-  - `EARNINGS_RULES` and `exitLimits` mirror the module's rules; `server/test/earnings-rules-mirror.test.ts` runs the
+  - `EARNINGS_RULES` and `exitLimits` (`readers/earningsCommon.ts`) mirror the module's rules; `server/test/earnings-rules-mirror.test.ts` runs the
     module's own functions beside them.
   - Made-up states: `tools/states/earnings-today-busy.json`, `-quiet.json`, `-scanned.json`.
+- **History** (`pages/Earnings/EarningsHistory.tsx` over `GET /api/earnings/closed`, one read for the tab, and `GET
+  /api/earnings/trade/:id` for an opened trade; `readers/earningsClosed.ts`). `ownControls`, as today. The range
+  (by the day a trade closed), strategy, name, reason and era narrow every card; all but the era are in the address,
+  as is the opened trade (`?trade=`), whose page the read finds.
+  - Which trades a total counts, the money sum and a report's move come from `readers/earningsCommon.ts`, which today
+    reads too; `server/test/earnings-closed.test.ts` holds the two tabs' era to the same cents.
+  - Totals are the strategy arms' alone. A set-apart trade is a row in its report, dimmed. Retired strategies and
+    flagged trades are counted, with a chip each; Performance leaves flagged ones out. The paper ledger only.
+  - A report is a name and its entry session, with the trades of it that closed in the range. Eight a page.
+  - An opened trade draws its usable marks before costs, thinned to about 240 points that keep every stretch's
+    extremes. Its stop and target come from the settings as they are now, and an ended trial has none drawn. Leg
+    prices are n/r on trades from before they were saved.
+  - Made-up states: `tools/states/earnings-history-busy.json`, `-narrowed.json`, `-empty.json`.
 - **Performance** (`pages/Earnings/EarningsVerdict.tsx`, `EarningsArmCards.tsx`): the strategy verdict
   first, every strategy's net ÷ capital at risk with its event-clustered interval in one chart
   (`EarningsEdgeSection`), in the verdict's scope (paper ledger, controls only, flagged rows left out

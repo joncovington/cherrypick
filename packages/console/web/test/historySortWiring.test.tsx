@@ -6,7 +6,7 @@ import type { ReactElement } from "react";
 
 /**
  * Which headers of the server-paged history tables sort (2026-10-16): MEIC's history and positions,
- * the flies trade log and the earnings history. Each is a page of a server result, so a header may
+ * and the flies trade log. Each is a page of a server result, so a header may
  * sort only where the server orders the whole result by it -- the lists are held to the readers'
  * accessors by server/test/history-sort-readers.test.ts. Rendered with no rows: the headers are
  * the contract here, not the cells.
@@ -28,7 +28,6 @@ vi.mock("../src/lib/api", async (orig) => ({
 }));
 
 const { MeicHistoryTable, MeicPositionsTable, MEIC_TRADE_SORTS, historyColumns } = await import("../src/pages/Meic/MeicTables");
-const { EarningsHistory, HISTORY_SORTS } = await import("../src/pages/Earnings/EarningsHistory");
 const { HistoryTab } = await import("../src/pages/Flies/HistoryTab");
 
 function render(el: ReactElement): string {
@@ -62,56 +61,6 @@ describe("server-sorted history headers", () => {
       "price",
       "entry",
     ]);
-  });
-
-  it("earnings history sorts its reader's columns once the page can toggle the sort", () => {
-    const page = { offset: 0, limit: 100, setOffset: () => {}, setLimit: () => {} };
-    expect(
-      buttons(
-        render(
-          <EarningsHistory
-            data={undefined}
-            loading={false}
-            isError={false}
-            busy={false}
-            ranged={false}
-            strategy={null}
-            onStrategy={() => {}}
-            page={page}
-          />,
-        ),
-      ),
-    ).toEqual([]);
-    const sortable = buttons(
-      render(
-        <EarningsHistory
-          data={undefined}
-          loading={false}
-          isError={false}
-          busy={false}
-          ranged={false}
-          strategy={null}
-          onStrategy={() => {}}
-          page={{ ...page, toggleSort: () => {} }}
-        />,
-      ),
-    );
-    expect(sortable).toEqual([
-      "opened",
-      "closed",
-      "sym",
-      "strategy",
-      "qty",
-      "price",
-      "entry",
-      "exit",
-      "gross",
-      "fees",
-      "settle",
-      "slip",
-      "net",
-    ]);
-    expect(sortable).toEqual(HISTORY_SORTS.map((id) => id));
   });
 
   it("the flies trade log sorts its money and identity columns; kind, wing, window, how and pinned stay plain", () => {

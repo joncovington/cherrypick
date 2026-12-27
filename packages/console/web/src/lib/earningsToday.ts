@@ -3,7 +3,9 @@ import {
   earningsArmName,
   earningsSetApartGroup,
   type EarningsClock,
+  type EarningsFilledLeg,
   type EarningsHeldTrade,
+  type EarningsTradeDetail,
   type EarningsWindowMoney,
 } from "@console/shared";
 
@@ -133,4 +135,48 @@ export const costShare = (m: EarningsWindowMoney): number | null => (m.gross > 0
 export function spread(length: number, n: number): number[] {
   if (length <= n) return Array.from({ length }, (_, i) => i);
   return Array.from({ length: n }, (_, i) => Math.round((i * (length - 1)) / (n - 1)));
+}
+
+/** "Sell 2 puts 100". */
+export const legWords = (l: Pick<EarningsFilledLeg, "action" | "contracts" | "kind" | "strike">): string =>
+  `${l.action === "sell" ? "Sell" : "Buy"} ${l.contracts} ${l.kind}${l.contracts === 1 ? "" : "s"} ${l.strike}`;
+
+export interface PathShape {
+  /** One line a session, as SVG points in percent of the box. */
+  runs: string[];
+  /** Each session and where it starts. */
+  sessions: Array<{ day: string; x: number }>;
+  lines: Array<{ key: "zero" | "stop" | "target"; value: number; y: number }>;
+  zero: number;
+  last: { gross: number; y: number };
+}
+
+/** A trade's saved prices laid out in a box 100 by 100. The scale always holds zero, the stop and the
+ *  target, so a path is read against what would have ended it. Null with nothing saved. */
+export function pathOf(d: Pick<EarningsTradeDetail, "path" | "stop" | "target">): PathShape | null {
+  if (d.path.length === 0) return null;
+  const gross = d.path.map((p) => p.gross);
+  const ends = [d.stop, d.target].filter((v): v is number => v !== null);
+  const [lo, hi] = [Math.min(0, ...gross, ...ends), Math.max(0, ...gross, ...ends)];
+  const span = hi - lo || 1;
+  const y = (v: number) => Math.round((4 + ((hi - v) / span) * 92) * 100) / 100;
+  const x = (i: number) => Math.round((d.path.length === 1 ? 100 : (i / (d.path.length - 1)) * 100) * 100) / 100;
+  const runs = new Map<string, string[]>();
+  const sessions: PathShape["sessions"] = [];
+  d.path.forEach((p, i) => {
+    const run = runs.get(p.session) ?? [];
+    if (run.length === 0) sessions.push({ day: p.session, x: x(i) });
+    run.push(`${x(i)},${y(p.gross)}`);
+    runs.set(p.session, run);
+  });
+  const lines: PathShape["lines"] = [{ key: "zero", value: 0, y: y(0) }];
+  if (d.stop !== null) lines.push({ key: "stop", value: d.stop, y: y(d.stop) });
+  if (d.target !== null) lines.push({ key: "target", value: d.target, y: y(d.target) });
+  return {
+    runs: [...runs.values()].map((r) => r.join(" ")),
+    sessions,
+    lines,
+    zero: y(0),
+    last: { gross: gross.at(-1)!, y: y(gross.at(-1)!) },
+  };
 }
