@@ -48,6 +48,12 @@ export const PREWARM_URLS = [
   "/api/performance/weeklyput/excursions?era=current&mode=paper",
   "/api/performance/pmcc/excursions?era=current&mode=paper",
   "/api/calendar?mode=paper",
+  // Every modification under test, on each module's changes tab, arm pages and MEIC's performance tab.
+  "/api/changes/meic",
+  "/api/changes/earnings",
+  "/api/changes/ladder",
+  "/api/changes/weeklyput",
+  "/api/changes/automations",
   // Not a bridge: its first read after a restart counts every pmcc mark (see readers/pmcc.ts).
   "/api/pmcc",
   // The Backtest page's boards. The gated ones answer 404 while the results gate is closed.
