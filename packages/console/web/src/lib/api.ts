@@ -85,6 +85,7 @@ import type {
   FliesPayload,
   EarningsCloses,
   EarningsChanges,
+  EarningsReport,
   EarningsClosed,
   EarningsToday,
   EarningsTradeDetail,
@@ -1502,9 +1503,9 @@ export function useOpeningRange(session: string | null = null) {
  *  the file is rewritten once a day. */
 export function useEarningsTradeReport(arm: string | null) {
   const qs = arm === null ? "" : `?arm=${encodeURIComponent(arm)}`;
-  return useQuery<TradeReportPayload>({
+  return useQuery<EarningsReport>({
     queryKey: ["earnings-trade-report", arm],
-    queryFn: () => getJson<TradeReportPayload>(`/api/earnings/trade-report${qs}`),
+    queryFn: () => getJson<EarningsReport>(`/api/earnings/trade-report${qs}`),
     refetchInterval: 300_000,
     placeholderData: (prev) => prev,
   });

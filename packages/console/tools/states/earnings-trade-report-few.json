@@ -1,0 +1,602 @@
+{
+  "route": "/earnings/report",
+  "note": "Earnings' report tab, an arm with too few trades to split into groups. Made up.",
+  "widths": [1440, 768, 390],
+  "expect": ["of 50 closed trades", "too few"],
+  "api": {
+    "/api/earnings/trade-report": {
+      "reason": null,
+      "asOf": "2027-02-13",
+      "start": "2026-11-06",
+      "needed": 50,
+      "groupNeeds": 30,
+      "arms": [
+        {
+          "arm": "strat_test:iron_condor",
+          "apart": false,
+          "trades": 93
+        },
+        {
+          "arm": "strat_test:iron_fly",
+          "apart": false,
+          "trades": 69
+        },
+        {
+          "arm": "strat_test:expected_move_butterfly",
+          "apart": false,
+          "trades": 58
+        },
+        {
+          "arm": "strat_test:directional_credit_spread",
+          "apart": false,
+          "trades": 44
+        },
+        {
+          "arm": "exit:protect-breakeven:iron_condor",
+          "apart": true,
+          "trades": 75
+        },
+        {
+          "arm": "filtered:iron_condor",
+          "apart": true,
+          "trades": 71
+        },
+        {
+          "arm": "filtered:iron_fly",
+          "apart": true,
+          "trades": 45
+        },
+        {
+          "arm": "exit:hold-3:expected_move_butterfly",
+          "apart": true,
+          "trades": 39
+        }
+      ],
+      "own": {
+        "arm": "strat_test:directional_credit_spread",
+        "credit": true,
+        "trades": 44,
+        "sessions": 29,
+        "last": "2027-01-21",
+        "noNet": 0,
+        "money": {
+          "entry": 7609,
+          "exit": -6778,
+          "gross": 831,
+          "fees": 124.96,
+          "settlement": 0,
+          "slippage": 644.98,
+          "net": 61.06
+        },
+        "perTrade": 1.39,
+        "won": 61.36000000000001,
+        "avgWin": 81.12,
+        "avgLoss": -125.25,
+        "profitFactor": 1.029,
+        "fall": 571.71,
+        "topThree": 21.65,
+        "capped": 61.06,
+        "sorted": [
+          {
+            "symbol": "QUIL",
+            "entered": "2026-12-28",
+            "net": -155.93
+          },
+          {
+            "symbol": "NORV",
+            "entered": "2027-01-20",
+            "net": -155.86
+          },
+          {
+            "symbol": "ARDO",
+            "entered": "2026-12-09",
+            "net": -149.12
+          },
+          {
+            "symbol": "WEXL",
+            "entered": "2026-12-09",
+            "net": -139.77
+          },
+          {
+            "symbol": "MORV",
+            "entered": "2026-12-07",
+            "net": -137.64
+          },
+          {
+            "symbol": "SOLN",
+            "entered": "2027-01-06",
+            "net": -136.63
+          },
+          {
+            "symbol": "NORV",
+            "entered": "2026-11-06",
+            "net": -135.03
+          },
+          {
+            "symbol": "MORV",
+            "entered": "2026-11-19",
+            "net": -131.62
+          },
+          {
+            "symbol": "TARQ",
+            "entered": "2027-01-19",
+            "net": -123.6
+          },
+          {
+            "symbol": "BRYN",
+            "entered": "2027-01-08",
+            "net": -123.18
+          },
+          {
+            "symbol": "OSTRA",
+            "entered": "2027-01-08",
+            "net": -121.4
+          },
+          {
+            "symbol": "ZEPH",
+            "entered": "2026-11-24",
+            "net": -117.69
+          },
+          {
+            "symbol": "WEXL",
+            "entered": "2026-12-28",
+            "net": -108.74
+          },
+          {
+            "symbol": "SOLN",
+            "entered": "2026-12-28",
+            "net": -106.78
+          },
+          {
+            "symbol": "TESK",
+            "entered": "2026-12-04",
+            "net": -104.32
+          },
+          {
+            "symbol": "SOLN",
+            "entered": "2026-12-04",
+            "net": -95.18
+          },
+          {
+            "symbol": "ARDO",
+            "entered": "2027-01-15",
+            "net": -86.68
+          },
+          {
+            "symbol": "CALDR",
+            "entered": "2026-11-30",
+            "net": 54.56
+          },
+          {
+            "symbol": "NORV",
+            "entered": "2026-12-01",
+            "net": 63.86
+          },
+          {
+            "symbol": "MORV",
+            "entered": "2026-12-04",
+            "net": 67.15
+          },
+          {
+            "symbol": "QUIL",
+            "entered": "2027-01-19",
+            "net": 68.2
+          },
+          {
+            "symbol": "WEXL",
+            "entered": "2026-12-23",
+            "net": 70.85
+          },
+          {
+            "symbol": "QUIL",
+            "entered": "2027-01-15",
+            "net": 72.29
+          },
+          {
+            "symbol": "WEXL",
+            "entered": "2027-01-12",
+            "net": 73.43
+          },
+          {
+            "symbol": "RIVEN",
+            "entered": "2027-01-20",
+            "net": 74.12
+          },
+          {
+            "symbol": "SOLN",
+            "entered": "2026-12-02",
+            "net": 74.68
+          },
+          {
+            "symbol": "OSTRA",
+            "entered": "2027-01-13",
+            "net": 77.79
+          },
+          {
+            "symbol": "HALX",
+            "entered": "2026-11-12",
+            "net": 78.3
+          },
+          {
+            "symbol": "SOLN",
+            "entered": "2026-11-24",
+            "net": 80.14
+          },
+          {
+            "symbol": "ARDO",
+            "entered": "2027-01-05",
+            "net": 81.63
+          },
+          {
+            "symbol": "VANT",
+            "entered": "2026-12-24",
+            "net": 82.46
+          },
+          {
+            "symbol": "BRYN",
+            "entered": "2026-12-02",
+            "net": 83.5
+          },
+          {
+            "symbol": "VANT",
+            "entered": "2026-12-09",
+            "net": 83.89
+          },
+          {
+            "symbol": "BRYN",
+            "entered": "2026-12-21",
+            "net": 83.98
+          },
+          {
+            "symbol": "CALDR",
+            "entered": "2027-01-19",
+            "net": 87.5
+          },
+          {
+            "symbol": "HALX",
+            "entered": "2026-12-08",
+            "net": 87.89
+          },
+          {
+            "symbol": "HALX",
+            "entered": "2026-12-21",
+            "net": 88.23
+          },
+          {
+            "symbol": "MORV",
+            "entered": "2026-11-09",
+            "net": 88.3
+          },
+          {
+            "symbol": "RIVEN",
+            "entered": "2026-12-11",
+            "net": 88.38
+          },
+          {
+            "symbol": "BRYN",
+            "entered": "2026-11-10",
+            "net": 89.56
+          },
+          {
+            "symbol": "SOLN",
+            "entered": "2026-12-14",
+            "net": 90.73
+          },
+          {
+            "symbol": "PELN",
+            "entered": "2026-12-01",
+            "net": 96.87
+          },
+          {
+            "symbol": "BRYN",
+            "entered": "2026-12-31",
+            "net": 99.32
+          },
+          {
+            "symbol": "TARQ",
+            "entered": "2026-11-18",
+            "net": 102.62
+          }
+        ],
+        "points": [
+          {
+            "day": "2026-11-09",
+            "running": -135.03
+          },
+          {
+            "day": "2026-11-10",
+            "running": -46.73
+          },
+          {
+            "day": "2026-11-13",
+            "running": 31.57
+          },
+          {
+            "day": "2026-11-13",
+            "running": 121.13
+          },
+          {
+            "day": "2026-11-19",
+            "running": 223.75
+          },
+          {
+            "day": "2026-11-20",
+            "running": 92.13
+          },
+          {
+            "day": "2026-11-25",
+            "running": 172.27
+          },
+          {
+            "day": "2026-11-25",
+            "running": 54.58
+          },
+          {
+            "day": "2026-12-01",
+            "running": 109.14
+          },
+          {
+            "day": "2026-12-02",
+            "running": 206.01
+          },
+          {
+            "day": "2026-12-02",
+            "running": 269.87
+          },
+          {
+            "day": "2026-12-03",
+            "running": 353.37
+          },
+          {
+            "day": "2026-12-04",
+            "running": 428.05
+          },
+          {
+            "day": "2026-12-07",
+            "running": 332.87
+          },
+          {
+            "day": "2026-12-07",
+            "running": 228.55
+          },
+          {
+            "day": "2026-12-07",
+            "running": 295.7
+          },
+          {
+            "day": "2026-12-08",
+            "running": 158.06
+          },
+          {
+            "day": "2026-12-09",
+            "running": 245.95
+          },
+          {
+            "day": "2026-12-10",
+            "running": 96.83
+          },
+          {
+            "day": "2026-12-10",
+            "running": -42.94
+          },
+          {
+            "day": "2026-12-10",
+            "running": 40.95
+          },
+          {
+            "day": "2026-12-14",
+            "running": 129.33
+          },
+          {
+            "day": "2026-12-15",
+            "running": 220.06
+          },
+          {
+            "day": "2026-12-22",
+            "running": 304.04
+          },
+          {
+            "day": "2026-12-22",
+            "running": 392.27
+          },
+          {
+            "day": "2026-12-24",
+            "running": 463.12
+          },
+          {
+            "day": "2026-12-28",
+            "running": 545.58
+          },
+          {
+            "day": "2026-12-29",
+            "running": 436.84
+          },
+          {
+            "day": "2026-12-29",
+            "running": 330.06
+          },
+          {
+            "day": "2026-12-29",
+            "running": 174.13
+          },
+          {
+            "day": "2027-01-04",
+            "running": 273.45
+          },
+          {
+            "day": "2027-01-06",
+            "running": 355.08
+          },
+          {
+            "day": "2027-01-07",
+            "running": 218.45
+          },
+          {
+            "day": "2027-01-11",
+            "running": 97.05
+          },
+          {
+            "day": "2027-01-11",
+            "running": -26.13
+          },
+          {
+            "day": "2027-01-14",
+            "running": 51.66
+          },
+          {
+            "day": "2027-01-15",
+            "running": 125.09
+          },
+          {
+            "day": "2027-01-19",
+            "running": 38.41
+          },
+          {
+            "day": "2027-01-20",
+            "running": 106.61
+          },
+          {
+            "day": "2027-01-20",
+            "running": -16.99
+          },
+          {
+            "day": "2027-01-20",
+            "running": 70.51
+          },
+          {
+            "day": "2027-01-21",
+            "running": 144.63
+          },
+          {
+            "day": "2027-01-21",
+            "running": 216.92
+          },
+          {
+            "day": "2027-01-21",
+            "running": 61.06
+          }
+        ],
+        "stopsBefore": null,
+        "marks": [
+          {
+            "symbol": "QUIL",
+            "entered": "2026-12-28",
+            "net": -155.93,
+            "at": 29
+          },
+          {
+            "symbol": "NORV",
+            "entered": "2027-01-20",
+            "net": -155.86,
+            "at": 43
+          },
+          {
+            "symbol": "ARDO",
+            "entered": "2026-12-09",
+            "net": -149.12,
+            "at": 18
+          },
+          {
+            "symbol": "TARQ",
+            "entered": "2026-11-18",
+            "net": 102.62,
+            "at": 4
+          }
+        ],
+        "losses": [
+          {
+            "symbol": "QUIL",
+            "entered": "2026-12-28",
+            "net": -155.93,
+            "closed": "2026-12-29",
+            "reason": "stop_loss",
+            "timesCredit": 0.77,
+            "readings": {
+              "iv_rv_ratio": "1–1.3",
+              "dispersion": "≥0.2",
+              "implied_vs_avg_actual": "<0.9",
+              "capital_at_risk": "<500",
+              "expected_move_method": "event_variance",
+              "timing": "after close"
+            }
+          },
+          {
+            "symbol": "NORV",
+            "entered": "2027-01-20",
+            "net": -155.86,
+            "closed": "2027-01-21",
+            "reason": "stop_loss",
+            "timesCredit": 0.87,
+            "readings": {
+              "iv_rv_ratio": "<0.75",
+              "dispersion": "<0.1",
+              "implied_vs_avg_actual": null,
+              "capital_at_risk": "<500",
+              "expected_move_method": "event_variance",
+              "timing": "after close"
+            }
+          },
+          {
+            "symbol": "ARDO",
+            "entered": "2026-12-09",
+            "net": -149.12,
+            "closed": "2026-12-10",
+            "reason": "stop_loss",
+            "timesCredit": 0.79,
+            "readings": {
+              "iv_rv_ratio": "1–1.3",
+              "dispersion": "0.1–0.2",
+              "implied_vs_avg_actual": "≥0.9",
+              "capital_at_risk": "<500",
+              "expected_move_method": "event_variance",
+              "timing": "before open"
+            }
+          },
+          {
+            "symbol": "WEXL",
+            "entered": "2026-12-09",
+            "net": -139.77,
+            "closed": "2026-12-10",
+            "reason": "stop_loss",
+            "timesCredit": 0.79,
+            "readings": {
+              "iv_rv_ratio": "≥1.3",
+              "dispersion": null,
+              "implied_vs_avg_actual": "<0.9",
+              "capital_at_risk": "<500",
+              "expected_move_method": "straddle_fallback",
+              "timing": "before open"
+            }
+          },
+          {
+            "symbol": "MORV",
+            "entered": "2026-12-07",
+            "net": -137.64,
+            "closed": "2026-12-08",
+            "reason": "stop_loss",
+            "timesCredit": 0.8,
+            "readings": {
+              "iv_rv_ratio": "<0.75",
+              "dispersion": "<0.1",
+              "implied_vs_avg_actual": "<0.9",
+              "capital_at_risk": "<500",
+              "expected_move_method": "event_variance",
+              "timing": "before open"
+            }
+          }
+        ],
+        "splits": null,
+        "leads": null,
+        "rules": [
+          "A directional credit spread opened the session before the report.",
+          "Paper only; sized to the paper capital basis."
+        ],
+        "fills": [
+          "Fills are modelled: entries at mid less modelled slippage, exits priced at mid.",
+          "Slippage is charged as a cost in its own column, beside the broker schedule's fees and any settlement fee."
+        ],
+        "caveat": "Paper fills are optimistic by an unknown amount: a wide single-name spread can fill worse than the modelled slippage around a report, and no paper fill is ever refused."
+      }
+    }
+  }
+}

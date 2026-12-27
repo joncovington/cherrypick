@@ -2261,13 +2261,21 @@ that stopped did. It holds no result and no figure from the ledger but dates. Pa
 
 Made-up state: `tools/states/meic-help.json`.
 
-**Earnings report tab** — `pages/Earnings/EarningsTradeReport.tsx` over `GET /api/earnings/trade-report?arm=`
-(`routes/modules.ts` → `readers/tradeReport.ts` with `EARNINGS_REPORT`). Earnings writes one paper file nightly
-(`cherrypick.earnings.trade_report`), one scope per arm and no pooled scope; the route takes no mode and reads
-only `data/earnings/`, never MEIC's file. The arms are chips named through `earningsArmName` with their trade
-counts; a set-apart arm (filtered, exit) carries its group as a chip with a hover card. Picking a chip asks for
-that arm; the view is `TradeReportView` (`pages/Meic/MeicTradeReport.tsx`), which the study reports share. Detail view only. Made-up state:
-`tools/states/earnings-trade-report.json`.
+**Earnings report tab** (slide `report`) — `pages/Earnings/EarningsTradeReport.tsx`, its words in `lib/earningsReport.ts`,
+over `GET /api/earnings/trade-report?arm=` (`readers/earningsReport.ts` over `readTradeReport` with `EARNINGS_REPORT`).
+Earnings writes one paper file nightly (`cherrypick.earnings.trade_report`), one scope an arm and none pooled; the route
+takes no mode and never reads MEIC's file. The arm list picks the arm every card reads.
+
+- **What is the module's and what is added here.** The headline figures, groups and leads are the file's. The reader adds
+  the money column up from the file's own trades, and a total with a missing part is n/r. A debit arm has no entry or exit.
+- **"not recorded"** is a split's trades with no such reading, or no net: their count and net are the arm's less the
+  groups'. So every split makes the same trades and the same net.
+- **Under `needed` trades** an arm has no groups and no leads: the card counts the trades it has, and the last section is
+  left out. A group under `groupNeeds` is gray and is never a lead. "How it ended" is known only after, so it is never a lead.
+- **A lead is never advice.** Its standing is the module's, and none is listed while a trade has no net.
+- `SPLIT_NAMES` and `NEEDS` mirror the module ([mirrors.md](mirrors.md)).
+
+Made-up states: `tools/states/earnings-trade-report.json` and `earnings-trade-report-few.json`.
 
 **Regime-cuts slide** (flies: `components/RegimeCutsTab.tsx`; MEIC: `pages/Meic/MeicRegime.tsx`, above) over
 `GET /api/<module>/regime-cuts[?session=YYYY-MM-DD]` (`routes/modules.ts` → `readers/regimeCuts.ts`).
