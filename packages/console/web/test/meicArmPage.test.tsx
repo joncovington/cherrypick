@@ -32,6 +32,7 @@ import {
   TestCard,
   changeOf,
   colourOf,
+  soleSymbol,
 } from "../src/pages/Meic/MeicArmPage";
 
 /** One MEIC arm's page, on made-up arms: what each card says, and which of them a kind of arm has. */
@@ -500,6 +501,7 @@ describe("the last session", () => {
       alone={false}
       past={over.past ?? false}
       onArm={nothing}
+      onForest={nothing}
     />
   );
   it("counts what it sold and the checks inside its entry times", () => {
@@ -587,6 +589,7 @@ describe("the page", () => {
       usualEra
       ready={ready}
       onArm={nothing}
+      onSymbol={nothing}
       onOpen={nothing}
     />
   );
@@ -616,4 +619,102 @@ describe("the page", () => {
     expect(scoped.filter((q) => !q.key.includes("XSP"))).toEqual([]);
     expect(scoped.some((q) => q.on && q.key.includes("attribution"))).toBe(true);
   });
+
+  /** The page with its reads answered: `past` stopped, `run` has a stored run, `calendar` can be asked ahead. */
+  const answeredPage = (o: {
+    mode?: "paper" | "live";
+    past?: boolean;
+    run?: boolean;
+    calendar?: boolean;
+    began?: boolean;
+    closed?: boolean;
+  }) => {
+    const mode = o.mode ?? "paper";
+    const client = new QueryClient();
+    const one = { day: null, symbol: null, profile: "arm-a", era: "sample" };
+    const last = o.past === true ? "2026-12-03" : null;
+    const x = o.closed === false ? record({ condors: 0, sessions: 0, days: [], outcomes: null }) : record();
+    const guide = {
+      error: null,
+      arms: o.past === true ? [] : [guideArm(o.began === false ? { first: null, started: false, starts: "2027-01-04" } : {})],
+      past: o.past === true ? [{ arm: "arm-a", state: "ended", says: null, first: null, last: null, ended: null, why: null }] : [],
+    };
+    const c = change(o.past === true ? { state: "retired", settings: [] } : {});
+    const at = `mode=${mode}&era=sample`;
+    const put = (key: unknown[], data: unknown) => client.setQueryData(key, data);
+    put(["meic-record", "record", at, "arm-a"], x);
+    put(["meic-guide"], guide);
+    put(["meic-changes", "/api/meic/changes?count=since&era=sample"], { error: null, needed: 10, changes: [c], past: [] });
+    put(["meic-sessions", mode, null, "arm-a", "sample"], { mode, sessions: o.closed === false ? [] : [row("2026-12-03", 40)] });
+    put(["arm-reading", "meic", "arm-a"], o.run === false ? reading({ chosen: null, reading: null }) : reading());
+    put(
+      ["sessions-ahead", "meic", "arm-a"],
+      o.calendar === false ? { error: "no such arm", sessions: [] } : { error: null, sessions: [ahead()] },
+    );
+    put(["attempts", "meic", mode, last, "arm-a", null, "sample"], checks([rail()]));
+    put(["meic-open", mode, { ...one, day: last }], book(0));
+    const el = (
+      <MeicArmPage
+        {...({ mode, day: null, onMode: nothing, onDay: nothing, sessions: [], session: null } as unknown as Parameters<
+          typeof MeicArmPage
+        >[0])}
+        name="arm-a"
+        scope={one}
+        usualEra
+        ready
+        onArm={nothing}
+        onSymbol={nothing}
+        onOpen={nothing}
+      />
+    );
+    return plain(html(el, client));
+  };
+
+  it("has every section for an arm trading on paper", () => {
+    const out = answeredPage({});
+    for (const q of ["How is arm-a doing?", "Is it working?", "Is it trading as its backtest did?", "Where did its money come from?"])
+      expect(out).toContain(q);
+    expect(out).toContain("What did it just do, and what is coming?");
+    expect(out).toContain("The next ten sessions");
+    expect(out).toContain("Regime cuts");
+  });
+
+  it("speaks of a stopped arm in the past, and reads the last session it closed a condor in", () => {
+    const out = answeredPage({ past: true });
+    for (const q of ["How did arm-a do?", "Did it work?", "Did it trade as its backtest did?", "What did it do last?"])
+      expect(out).toContain(q);
+    expect(out).not.toContain("The next ten sessions");
+    // Seeded under that day alone, so the card has it only by asking for it.
+    expect(out).toContain("1 condor sold Dec 3");
+  });
+
+  it("drops a stopped arm's backtest where no run matches, and keeps a running one's", () => {
+    expect(answeredPage({ past: true, run: false })).not.toContain("Against its backtest");
+    expect(answeredPage({ run: false })).toContain("No backtest has these settings");
+  });
+
+  it("has no comparison, backtest or regime line in live, nor the days ahead of an arm only live trades", () => {
+    const out = answeredPage({ mode: "live", calendar: false });
+    expect(out).toContain("Which days made money?");
+    for (const w of ["Against arm-b", "Against its backtest", "Regime cuts", "The next ten sessions"]) expect(out).not.toContain(w);
+    expect(answeredPage({ mode: "live" })).toContain("The next ten sessions");
+  });
+
+  it("shows what an arm that has not begun will test, and says when nothing has closed", () => {
+    const later = answeredPage({ began: false, closed: false });
+    expect(later).toContain("What will arm-a test?");
+    expect(later).not.toContain("Its record");
+    expect(answeredPage({ closed: false })).toContain("arm-a has closed none on paper");
+    expect(answeredPage({ closed: false })).not.toContain("Open its paper record");
+    expect(answeredPage({ closed: false, mode: "live" })).toContain("Open its paper record");
+  });
+});
+
+it("knows the symbol a session's book was in only where the arm traded one", () => {
+  const arms = (...symbols: string[]) =>
+    ({ arms: [...symbols.map((symbol) => ({ arm: "arm-a", symbol })), { arm: "arm-b", symbol: "SPX" }] }) as never;
+  expect(soleSymbol(arms("XSP"), "arm-a")).toBe("XSP");
+  expect(soleSymbol(arms("XSP", "SPX"), "arm-a")).toBeNull();
+  expect(soleSymbol(arms(), "arm-a")).toBeNull();
+  expect(soleSymbol(undefined, "arm-a")).toBeNull();
 });

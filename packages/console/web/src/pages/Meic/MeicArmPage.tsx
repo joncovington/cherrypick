@@ -1093,6 +1093,12 @@ const LAST_HELP: CardHelpContent = {
   ),
 };
 
+/** The one symbol the arm traded that session. The forest draws one symbol, and by itself takes the busiest. */
+export function soleSymbol(open: MeicOpenBook | undefined, name: string): string | null {
+  const own = (open?.arms ?? []).filter((a) => a.arm === name);
+  return own.length === 1 ? own[0]!.symbol : null;
+}
+
 export function LastCard({
   q,
   open,
@@ -1102,6 +1108,7 @@ export function LastCard({
   alone,
   past,
   onArm,
+  onForest,
 }: {
   q: Got<AttemptsPayload>;
   open: MeicOpenBook | undefined;
@@ -1114,6 +1121,7 @@ export function LastCard({
   /** It has stopped, so nothing of it can be open. */
   past: boolean;
   onArm: () => void;
+  onForest: () => void;
 }) {
   const d = q.data;
   const a = d?.arms.find((r) => r.arm === name);
@@ -1202,7 +1210,7 @@ export function LastCard({
         <More to="/meic/positions" onClick={onArm}>
           Positions
         </More>
-        <More to="/meic/forest" onClick={onArm}>
+        <More to="/meic/forest" onClick={onForest}>
           Forest
         </More>
       </Foot>
@@ -1477,6 +1485,7 @@ export function MeicArmPage(
     /** False until the page knows its era: the reads wait. */
     ready: boolean;
     onArm: (arm: string) => void;
+    onSymbol: (symbol: string) => void;
     onOpen: OpenDay;
   },
 ) {
@@ -1533,6 +1542,10 @@ export function MeicArmPage(
   // The calendar is asked of the paper arms, so an arm only live trades has no answer there.
   const coming = !past && (paper || (ahead.data !== undefined && ahead.data.error === null));
   const next = <NextCard q={got(ahead)} starts={waiting ? (entry.starts ?? "") : null} />;
+  const toLast = () => {
+    pick();
+    if (day !== null) p.onDay(day);
+  };
   const lastAsks = coming ? "What did it just do, and what is coming?" : "What did it do last?";
   const last = (
     <LastCard
@@ -1543,9 +1556,11 @@ export function MeicArmPage(
       past={past}
       name={name}
       colour={colour}
-      onArm={() => {
-        pick();
-        if (day !== null) p.onDay(day);
+      onArm={toLast}
+      onForest={() => {
+        toLast();
+        const symbol = scope.symbol === null ? soleSymbol(open.data, name) : null;
+        if (symbol !== null) p.onSymbol(symbol);
       }}
     />
   );

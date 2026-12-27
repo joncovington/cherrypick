@@ -788,8 +788,8 @@ overnight, a cell also carries `● N held` where positions were open at that se
 `OPEN_AS_OF_READERS`), so a $0 day that was carrying
 risk reads so; the note explains the mark once. It is display only: the metrics still count the sessions with a close.
 
-On an arm's page the breakdowns (short-call delta, wing width, weekday, entry hour) are one card
-(`BreakdownsPanel` in `pages/Meic/MeicBreakdownsPanel.tsx`). A bucket holding under 2% of its cut's
+On MEIC's sessions tab the net is split by short-call delta, wing width, weekday and entry hour in one
+card. A bucket holding under 2% of its cut's
 trades is too small to read beside the others (`foldThinBuckets` in `lib/power.tsx`): it has no row, and
 a line under the table names it with its trades and sessions. A cut left with nothing to compare is one
 line at the card's foot (`powerNote`). On MEIC's sessions, performance and attempts tabs the era's reads
@@ -872,8 +872,8 @@ picked, the tab says to pick one, except where it lists the arms (pmcc): each ro
   priced yet. On an arm's page the card still reads the whole tab: that arm's positions are drawn in
   colour, with their hover, over every other arm's in one faint layer (one path, not an element per
   position), and the median tiles say they are all arms'.
-- **Worst open loss against net:** this card sits under the MAE/MFE card. Each position's MAE is plotted against its net from the same ledger. The two are joined in
-  core (`core.metrics mae-net`, which reads the positions on stdin) on the position id, with core's
+- **Worst open loss against net:** this card sits under the MAE/MFE card. Each position's MAE is plotted
+  against its net from the same ledger. The two are joined in core (`core.metrics mae-net`, which reads the positions on stdin) on the position id, with core's
   MAE quarters. A position with no trade of that id is counted and said, never given a net.
 
 **Compare's calendar tab** (`/compare/calendar`, `pages/Compare/CalendarTab.tsx` over
@@ -1243,7 +1243,7 @@ arm. A live page keeps the header's arm picker and reads its one arm.
 **A MEIC arm's page** (`pages/Meic/MeicArmPage.tsx`, its arithmetic in `lib/meicArmPage.ts`) answers how one arm is
 doing and links to the tabs for the rest. It has no read of its own: each card reads what a tab reads, with this arm,
 the symbol and the era picked, and every scoped read waits until the era is known. A link picks the arm before it opens
-its tab.
+its tab. The forest draws one symbol, so its link also picks the arm's where it traded one that session.
 
 - **Its record** steps from gross to fees to the net, with the net a condor, the share that made money, the deepest fall
   and the worst session. The chart is its net so far beside the arm its settings name (`_against`, else control, as on

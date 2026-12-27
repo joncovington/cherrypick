@@ -309,6 +309,7 @@ export function MeicLightbox({ slide }: { slide: string }) {
             usualEra={era === null || era === defaultEra}
             ready={eraKnown}
             onArm={setProfile}
+            onSymbol={setSymbol}
             onOpen={openDay}
           />
         ) : (

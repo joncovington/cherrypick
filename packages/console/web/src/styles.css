@@ -24559,6 +24559,7 @@ button.sc-c:hover { border-color: var(--accent); }
 }
 .ap-cal > .ss-day {
   align-items: flex-start;
+  padding: 0 8px;
 }
 .ap-cal > :nth-child(-n + 7) {
   align-self: end;

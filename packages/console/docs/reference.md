@@ -83,7 +83,7 @@ Detail moved out of CLAUDE.md's Data rules. The rules there outrank it.
   its `BacktestCard`): the backtest package's `read arm-reading`, passed
   through, its figures withheld while `backtestResultsOn` is false (the matching run still named).
   A MEIC arm's page and an automation's page show the sessions ahead (`/api/ahead/:module?arm=`,
-  `readers/ahead.ts`): the module's own `cli ahead`
+  `readers/ahead.ts`; the automation's in `components/armpage/SessionsAhead.tsx`): the module's own `cli ahead`
   (`core.ahead`), passed through; the page words and computes nothing. An automation's page shows
   today's conditions (`TodayConditionsCard`) from `/api/automations/automation/conditions` (`readers/automationConditions.ts`,
   the automations package's `cli conditions`, put in the regime cuts' shape by
