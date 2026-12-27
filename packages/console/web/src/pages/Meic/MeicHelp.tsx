@@ -17,7 +17,7 @@ import { fmtUsd } from "../../components/summary/kit";
 import { getJson } from "../../lib/api";
 import { fmtCount } from "../../lib/format";
 import { MANY_SETTINGS } from "../../lib/meicChanges";
-import { CONDOR, WORDS, across, clockWord, hourOf, openedArm, stateWord, tabsByGroup } from "../../lib/meicGuide";
+import { CONDOR, WORDS, across, clockWord, hourOf, openedArm, pressArm, stateWord, tabsByGroup } from "../../lib/meicGuide";
 import { Lead } from "../Live/PortfolioCards";
 import { meicArmHref } from "./MeicArmPage";
 import { lineColours } from "./MeicArms";
@@ -50,10 +50,7 @@ const CONDOR_HELP: CardHelpContent = {
   body: (
     <>
       <HelpSection title="The picture">
-        <p>
-          What one condor is worth at the close for each price the index could end at, before fees. The prices are made up, and the shape is
-          the same for every one MEIC sells.
-        </p>
+        <p>What one condor is worth at the close for each price the index could end at, before fees. The prices are made up.</p>
       </HelpSection>
       <HelpSection title="What it needs">
         <p>
@@ -69,7 +66,7 @@ const STEPS: ReadonlyArray<[step: string, does: string]> = [
   ["Check", "Every tick, each arm asks whether its rules let it sell another condor."],
   ["Sell", "It sells a call and a put away from the price, and buys one further out on each side. The credit is paid at once."],
   ["Hold or stop", "Some arms hold to the close. Others buy a side back when it costs a set multiple of the credit."],
-  ["Settle", "What is left is settled in cash at the close, and the net is what remains after fees."],
+  ["Settle", "What is left is settled in cash at the close, or closed early on a few set days. The net is what remains after fees."],
 ];
 
 function Payoff() {
@@ -601,8 +598,7 @@ export function HelpBody({
 }
 
 export function MeicHelpTab({ arm, onArm }: { arm: string | null; onArm: (arm: string) => void }) {
-  // The page only holds an arm its ledger has: one that has not started is held here.
-  const [waiting, setWaiting] = useState<string | null>(null);
+  const [held, setHeld] = useState<string | null>(null);
   const q = useQuery<MeicGuide>({
     queryKey: ["meic-guide"],
     queryFn: async () => {
@@ -618,12 +614,8 @@ export function MeicHelpTab({ arm, onArm }: { arm: string | null; onArm: (arm: s
       <HelpBody
         x={q.data}
         failed={q.isError ? why(q.error) : null}
-        arm={waiting ?? arm}
-        onArm={(next) => {
-          const begun = q.data?.arms.some((a) => a.arm === next && a.first !== null) ?? false;
-          setWaiting(begun ? null : next);
-          if (begun) onArm(next);
-        }}
+        arm={held ?? arm}
+        onArm={(next) => pressArm(q.data, next, setHeld, onArm)}
       />
     </div>
   );

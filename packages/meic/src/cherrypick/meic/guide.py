@@ -173,7 +173,7 @@ def _lives(path: Path) -> dict[str, tuple[str, str]]:
         column = _core_db.arm_column(conn, "ic_trades")
         rows = conn.execute(
             f"SELECT {column}, MIN(trade_date), MAX(trade_date) FROM ic_trades"  # noqa: S608
-            f" WHERE {column} IS NOT NULL GROUP BY {column}"
+            f" WHERE {column} IS NOT NULL AND status IS NOT 'cancelled' GROUP BY {column}"
         )
         return {str(r[0]): (str(r[1]), str(r[2])) for r in rows}
     finally:

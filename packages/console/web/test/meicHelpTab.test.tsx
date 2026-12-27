@@ -3,7 +3,7 @@ import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import type { MeicGuide, MeicGuideArm, MeicGuidePastArm } from "@console/shared";
 import { MEIC_SLIDES } from "../src/lightbox/navGroups";
-import { CONDOR, across, clockWord, openedArm, stateWord, tabsByGroup, worthAt } from "../src/lib/meicGuide";
+import { CONDOR, across, clockWord, openedArm, pressArm, stateWord, tabsByGroup, worthAt } from "../src/lib/meicGuide";
 import { ArmsCard, CondorCard, HelpBody, OneArmCard, PastArmsCard, TabsCard } from "../src/pages/Meic/MeicHelp";
 
 /** MEIC's help tab: what each card says of the arms, and that every tab has a question. */
@@ -167,6 +167,20 @@ describe("the arms that stopped", () => {
 });
 
 describe("the page", () => {
+  it("holds the arm pressed even when the page will not, and hands on only one with a condor", () => {
+    const held: string[] = [];
+    const handed: string[] = [];
+    for (const a of ["arm-a", "arm-l"])
+      pressArm(
+        x,
+        a,
+        (n) => held.push(n),
+        (n) => handed.push(n),
+      );
+    expect(held).toEqual(["arm-a", "arm-l"]);
+    expect(handed).toEqual(["arm-a"]);
+  });
+
   it("opens the arm asked for, else the first that is read against another", () => {
     expect(openedArm(x, "arm-l")?.arm).toBe("arm-l");
     expect(openedArm(x, "control")?.arm).toBe("arm-a");

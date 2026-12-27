@@ -174,10 +174,16 @@ def test_past_arms_lead_with_lives_then_the_those_that_say_why():
 def test_lives_are_an_arms_first_and_last_session_under_either_column(tmp_path, column):
     db = tmp_path / "paper.db"
     with sqlite3.connect(db) as c:
-        c.execute(f"CREATE TABLE ic_trades (trade_date TEXT, {column} TEXT)")
+        c.execute(f"CREATE TABLE ic_trades (trade_date TEXT, {column} TEXT, status TEXT)")
         c.executemany(
-            "INSERT INTO ic_trades VALUES (?, ?)",
-            [("2026-11-03", "a"), ("2026-11-01", "a"), ("2026-11-02", "b"), ("2026-11-02", None)],
+            "INSERT INTO ic_trades VALUES (?, ?, ?)",
+            [
+                ("2026-10-30", "a", "cancelled"),
+                ("2026-11-03", "a", None),
+                ("2026-11-01", "a", "expired"),
+                ("2026-11-02", "b", "stopped"),
+                ("2026-11-02", None, "expired"),
+            ],
         )
     c.close()
     assert guide._lives(db) == {"a": ("2026-11-01", "2026-11-03"), "b": ("2026-11-02", "2026-11-02")}

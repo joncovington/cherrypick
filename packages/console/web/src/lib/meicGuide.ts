@@ -34,7 +34,7 @@ export function tabsByGroup() {
 
 export const WORDS: ReadonlyArray<[word: string, means: string]> = [
   ["Arm", "One set of rules, traded on paper beside the others."],
-  ["Control", "The plain arm the others are read against."],
+  ["Control", "The plain arm most others are read against."],
   ["Credit", "What selling a condor pays you at the start."],
   ["Net", "What is left after every fee."],
   ["Wings", "The points between the strike sold and the one bought to cap the loss."],
@@ -89,6 +89,13 @@ export const clockWord = (clock: string) => {
   const [h, m] = clock.split(":");
   return `${String(((Number(h) + 11) % 12) + 1)}:${m ?? "00"}`;
 };
+
+/** Pressing an arm: held here whatever the page makes of it, and handed to the page only when it has a
+ *  condor. The page drops an arm its era has none of, which would undo the press. */
+export function pressArm(x: MeicGuide | undefined, arm: string, hold: (arm: string) => void, hand: (arm: string) => void): void {
+  hold(arm);
+  if (x?.arms.some((a) => a.arm === arm && a.first !== null) ?? false) hand(arm);
+}
 
 /** The arm whose card is open: the one asked for, else the first that is read against another. */
 export function openedArm(x: MeicGuide, arm: string | null): MeicGuideArm | null {
