@@ -179,6 +179,20 @@ def test_a_restored_session_is_as_it_was_and_can_be_rebuilt_again(tmp_path, monk
     assert _act(old, gammarebuild.rebuild_session, FULL) == gammarebuild.REBUILT
 
 
+@pytest.mark.parametrize("floor", (1800.0, 7200.0))
+def test_a_restore_that_would_miss_a_kept_row_refuses_and_keeps_them(tmp_path, monkeypatch, floor):
+    old, _new = _pair(tmp_path, FULL, monkeypatch)
+    before = _rows(old)
+    _act(old, gammarebuild.rebuild_session, FULL)
+    once = _rows(old)
+    with monkeypatch.context() as m:
+        m.setattr(fetch, "VENDOR_IV_FLOOR_SECONDS", floor)
+        assert _act(old, gammarebuild.restore_session, FULL) == gammarebuild.REFUSED
+    assert _rows(old) == once
+    assert _act(old, gammarebuild.restore_session, FULL) == gammarebuild.RESTORED
+    assert _rows(old) == before
+
+
 def test_a_right_session_and_one_already_rebuilt_are_left_alone(tmp_path, monkeypatch):
     old, new = _pair(tmp_path, FULL, monkeypatch)
     before = _rows(new)

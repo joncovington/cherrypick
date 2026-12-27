@@ -262,8 +262,9 @@ def rebuild_session(conn, symbol: str, day: str) -> str:
 
 
 def restore_session(conn, symbol: str, day: str) -> str:
-    """Put one rebuilt session's old values back, in one transaction. `restored`, or `none` when the
-    session was never rebuilt."""
+    """Put one rebuilt session's old values back, in one transaction. `restored`; `none` when the
+    session was never rebuilt; `refused`, the kept values left in place, when they are not exactly the rows
+    a restore would write."""
     conn.execute("BEGIN IMMEDIATE")
     try:
         old = {
@@ -276,10 +277,13 @@ def restore_session(conn, symbol: str, day: str) -> str:
             conn.rollback()
             return NOT_REBUILT
         back = []
-        for x in _load(conn, symbol, day)["instants"]:
-            if x["spot"] is not None:
-                rows = [{**r, **{c: old[r["ts"], r["strike"]][c] for c in VALUES}} for r in x["profile"]]
-                back.append((x["ts"], x["spot"], rows))
+        instants = [x for x in _load(conn, symbol, day)["instants"] if x["spot"] is not None]
+        if {(r["ts"], r["strike"]) for x in instants for r in x["profile"]} != set(old):
+            conn.rollback()
+            return REFUSED
+        for x in instants:
+            rows = [{**r, **{c: old[r["ts"], r["strike"]][c] for c in VALUES}} for r in x["profile"]]
+            back.append((x["ts"], x["spot"], rows))
         _write(conn, symbol, day, back)
         for table in ("gamma_before_rebuild", "gamma_rebuilds"):
             conn.execute(f"DELETE FROM {table} WHERE symbol = ? AND trade_date = ?", (symbol, day))
@@ -310,7 +314,6 @@ def stored_sessions(path: Path) -> list[tuple[str, str]]:
 def _apply_store(path: str, sessions: list[tuple[str, str]], restore: bool) -> list[dict]:
     """Rebuild (or restore) one store's sessions, by one writer."""
     conn = store.open_store(Path(path), *store.RECORDER_DDL, *store.VENDOR_DDL, row_factory=sqlite3.Row)
-    conn.execute("PRAGMA busy_timeout = 60000")
     act = restore_session if restore else rebuild_session
     try:
         return [
