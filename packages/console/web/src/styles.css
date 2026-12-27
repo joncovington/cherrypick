@@ -13752,6 +13752,14 @@ button.ss-day:hover {
   line-height: 16px;
   white-space: normal;
 }
+/* An arm with no entry: why, on its own line at every width. */
+.abd-ended .abd-idle {
+  display: block;
+  color: var(--text);
+}
+.abd-table .abd-ended .abd-idle + small {
+  display: block;
+}
 .abd-ended .mt-stack,
 .abd-strip,
 .abd-why .mt-stack {
@@ -13842,6 +13850,10 @@ button.ss-day:hover {
 .abd-checks td {
   color: var(--text-muted);
   white-space: nowrap;
+}
+.abd-checks td.abd-main {
+  line-height: 16px;
+  white-space: normal;
 }
 .abd-checks td:is(:nth-child(2), .abd-share) {
   font-family: var(--num-face);

@@ -2,6 +2,7 @@ import { meicSetApartGroup, type ModulePerformanceGroup } from "@console/shared"
 import type { ArmRailEntry } from "../components/Attempts";
 import { armNetAndSessions } from "../components/performance/ArmStrip";
 import { niceTicks } from "../components/chart/scales";
+import { reasonWords } from "./meicReasons";
 
 /** The arms tab's figures, worked out from its three reads: the forest, the attempts and the performance. */
 
@@ -101,14 +102,20 @@ export function armStrip(g: ModulePerformanceGroup | undefined, days: string[]):
   return days.map((date) => ({ date, net: unknown(date) ? "n/r" : (nets.get(date) ?? "nothing") }));
 }
 
+const OUTSIDE = "outside_entry_window";
+
+/** An arm's checks inside its own entry times. */
 export interface Refusals {
   checks: number;
+  /** The checks outside its entry times, in no other figure here. */
+  outside: number;
   fills: number;
   /** The checks a rule turned away. An entry that cleared every rule and did not fill is not one. */
   refused: number;
   unfilled: number;
   /** By outcome, in the shared order (`REFUSAL_ORDER`), so a reason keeps its place on every arm's bar. */
   parts: Array<{ key: string; n: number }>;
+  /** The commonest recorded reason (`refusalDetails`), and its share of the refused. */
   top: { key: string; share: number } | null;
 }
 
@@ -127,27 +134,40 @@ export function armRefusals(r: ArmRailEntry | undefined): Refusals | null {
     const i = (REFUSAL_ORDER as readonly string[]).indexOf(k);
     return i === -1 ? REFUSAL_ORDER.length : i;
   };
+  const outside = r.refusalDetails[OUTSIDE] ?? 0;
   const parts = Object.entries(r.refusals)
+    .map(([k, n]): [string, number] => [k, k === "window_blocked" ? n - outside : n])
     .filter(([k, n]) => k !== "no_fill" && n > 0)
     .map(([key, n]) => ({ key, n }))
     .sort((a, b) => at(a.key) - at(b.key) || a.key.localeCompare(b.key));
   const refused = parts.reduce((s, p) => s + p.n, 0);
-  const most = parts.reduce<{ key: string; n: number } | null>((m, p) => (m === null || p.n > m.n ? p : m), null);
+  // Two recorded reasons can share a wording: they count as one, under the commoner one's key.
+  const said = new Map<string, { key: string; n: number }>();
+  for (const [key, n] of Object.entries(r.refusalDetails).sort((a, b) => b[1] - a[1])) {
+    if (key === OUTSIDE || key === "no_fill" || n <= 0) continue;
+    const words = reasonWords(key);
+    said.set(words, { key: said.get(words)?.key ?? key, n: (said.get(words)?.n ?? 0) + n });
+  }
+  const most = [...said.values()].reduce<{ key: string; n: number } | null>((m, p) => (m === null || p.n > m.n ? p : m), null);
   return {
-    checks: r.attempts,
+    checks: r.attempts - outside,
+    outside,
     fills: r.fills,
     refused,
     unfilled: r.refusals["no_fill"] ?? 0,
     parts,
-    top: most === null ? null : { key: most.key, share: most.n / refused },
+    top: most === null || refused === 0 ? null : { key: most.key, share: most.n / refused },
   };
 }
 
+/** Why an arm entered nothing: its commonest refusal, or its hours where it was never inside them. */
+export const mainReason = (r: Refusals): string | null => r.top?.key ?? (r.checks === 0 && r.outside > 0 ? OUTSIDE : null);
+
 /** The one reason every arm's every check was refused, or null where they differ or anything filled. */
 export function oneReason(all: Refusals[]): string | null {
-  const key = all[0]?.parts[0]?.key;
-  if (key === undefined) return null;
-  return all.every((r) => r.fills === 0 && r.unfilled === 0 && r.parts.length === 1 && r.parts[0]!.key === key) ? key : null;
+  const key = all[0] === undefined ? null : mainReason(all[0]);
+  if (key === null) return null;
+  return all.every((r) => r.fills === 0 && r.unfilled === 0 && (r.top?.share ?? 1) === 1 && mainReason(r) === key) ? key : null;
 }
 
 /** A line for every arm that entered or checked an entry, and for each of `also` (the arm a live page reads). */

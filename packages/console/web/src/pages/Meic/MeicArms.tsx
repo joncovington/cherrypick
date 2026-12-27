@@ -12,7 +12,6 @@ import { Link, Navigate, useLocation, useSearchParams } from "react-router-dom";
 import type { ModulePerformanceResult, TradingMode } from "@console/shared";
 import { armParamTarget } from "../../components/armpage/ModuleArmPage";
 import { useAttempts, type AttemptsScope } from "../../components/Attempts";
-import { OUTCOME_REASON_OF } from "../../components/chart/tokens";
 import { CardWait } from "../../components/CardWait";
 import { HelpSection, type CardHelpContent } from "../../components/CardHelp";
 import { Card, SortTh, sortRows, type SortState } from "../../components/DataTable";
@@ -25,6 +24,7 @@ import { fmtCash, fmtCount, plural } from "../../lib/format";
 import {
   armLines,
   boardSum,
+  mainReason,
   marketDaysTo,
   oneReason,
   payoffWindow,
@@ -34,6 +34,7 @@ import {
   type PayoffWindow,
   type StripDay,
 } from "../../lib/meicArms";
+import { reasonShort, reasonWords } from "../../lib/meicReasons";
 import { Lead } from "../Live/PortfolioCards";
 import { meicArmHref } from "../../lib/meicArms";
 import { PayoffPlot, fmtPrice } from "./PayoffPlot";
@@ -358,7 +359,8 @@ const ARMS_HELP: CardHelpContent = {
       <HelpSection title="This session">
         <p>
           The arm&apos;s realized net and how its condors ended: worthless at the close, settled in the money, stopped, or closed early. An
-          arm holding condors with none closed has no net yet; one that entered nothing has none at all.
+          arm holding condors with none closed has no net yet; one that entered nothing has none at all, and the commonest reason its checks
+          were refused is under it.
         </p>
       </HelpSection>
       <HelpSection title="Last 10 sessions">
@@ -444,11 +446,13 @@ const ENDS = [
 function SessionCells({ l }: { l: ArmLine }) {
   const s = l.session;
   if (s === null) {
+    const why = l.checks === null ? null : mainReason(l.checks);
     return (
       <>
         <td className="abd-today">{DASH}</td>
         <td className="abd-ended">
           <span className="abd-idle">no entry</span>
+          {why !== null && <small title={reasonWords(why)}>{reasonShort(why)}</small>}
         </td>
       </>
     );
@@ -611,17 +615,17 @@ export function ArmsTable({
 
 /* --- the entry checks ------------------------------------------------------------ */
 
-/** A refusal in the few words a table has room for; the card's help gives the whole of each. */
-const REASON: Record<string, string> = {
-  window_blocked: "outside its entry times",
+/** What each color of the bar holds. The main refusal beside it names the rule itself. */
+const GROUP: Record<string, string> = {
+  window_blocked: "no-entry day or at a limit",
   cadence_blocked: "too soon after its last entry",
-  sign_rule_blocked: "sign rule or strike held",
-  gate_blocked: "an entry gate or a wait",
+  sign_rule_blocked: "a strike already held",
+  gate_blocked: "credit, delta or another gate",
   duplicate_blocked: "same structure already held",
-  no_candidate: "no candidate it could enter",
+  no_candidate: "no candidate cleared every gate",
 };
-const reasonOf = (key: string) => REASON[key] ?? plain(key);
-const reasonClass = (key: string) => (key in REASON ? `abd-r-${key}` : "abd-r-other");
+const groupOf = (key: string) => GROUP[key] ?? plain(key);
+const groupClass = (key: string) => (key in GROUP ? `abd-r-${key}` : "abd-r-other");
 
 const CHECKS_HELP: CardHelpContent = {
   title: "Why the rest were refused",
@@ -629,16 +633,15 @@ const CHECKS_HELP: CardHelpContent = {
     <>
       <HelpSection title="A check">
         <p>
-          Each time the loop runs, every arm is asked whether it may enter. Filled is how many of those checks became a condor. The bar is
-          every refusal by its reason, and the share is the commonest one&apos;s part of them.
+          Each time the loop runs, every arm is asked whether it may enter. Only the checks inside an arm&apos;s own entry times count here.
+          Filled is how many of them became a condor.
         </p>
       </HelpSection>
       <HelpSection title="The reasons">
-        {Object.entries(REASON).map(([k, short]) => (
-          <p key={k}>
-            <strong>{short}</strong>: {OUTCOME_REASON_OF[k]}
-          </p>
-        ))}
+        <p>
+          The bar is every refusal, grouped by the kind of rule. The main refusal is the one rule that refused most often, and the share is
+          its part of them all.
+        </p>
       </HelpSection>
       <HelpSection title="Not filled">
         <p>An entry that cleared every rule and did not fill was refused by none of them, so it is in neither the bar nor the share.</p>
@@ -651,9 +654,9 @@ export function ChecksCard({ lines }: { lines: ArmLine[] }) {
   const rows = lines.flatMap((l) => (l.checks === null ? [] : [{ arm: l.arm, c: l.checks }]));
   const only = oneReason(rows.map((r) => r.c));
   const most = Math.max(...rows.map((r) => r.c.checks), 0);
-  const even = rows.every((r) => r.c.checks === most);
+  const upTo = `${rows.every((r) => r.c.checks === most) ? "" : "up to "}${plural(most, "check")} an arm`;
   const keys = [...new Set(rows.flatMap((r) => r.c.parts.map((p) => p.key)))].sort((a, b) => {
-    const order = Object.keys(REASON);
+    const order = Object.keys(GROUP);
     return (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99);
   });
   return (
@@ -664,8 +667,11 @@ export function ChecksCard({ lines }: { lines: ArmLine[] }) {
         <div className="abd-none is-small">
           <b>Every check was refused for the same reason</b>
           <p>
-            {even ? "" : "Up to "}
-            {plural(most, "check")} an arm, each {OUTCOME_REASON_OF[only] ?? reasonOf(only)}.
+            {only === "half_day_no_entries"
+              ? `A half day: MEIC takes no entries on it. The loop still ran, ${upTo}.`
+              : most === 0
+                ? "No arm was checked inside its entry times."
+                : `Inside their entry times, ${upTo}, each refused: ${reasonWords(only)}.`}
           </p>
         </div>
       ) : (
@@ -682,7 +688,8 @@ export function ChecksCard({ lines }: { lines: ArmLine[] }) {
             </thead>
             <tbody>
               {rows.map(({ arm, c }) => {
-                const said = c.parts.map((p) => `${fmtCount(p.n)} ${reasonOf(p.key)}`).join(", ");
+                const said = c.parts.map((p) => `${fmtCount(p.n)} ${groupOf(p.key)}`).join(", ");
+                const why = mainReason(c);
                 return (
                   <tr key={arm}>
                     <th scope="row">{arm}</th>
@@ -693,12 +700,12 @@ export function ChecksCard({ lines }: { lines: ArmLine[] }) {
                       {c.parts.length > 0 ? (
                         <span className="mt-stack" role="img" aria-label={said} title={said}>
                           {c.parts.map((p) => (
-                            <i key={p.key} className={reasonClass(p.key)} style={{ flexGrow: p.n }} />
+                            <i key={p.key} className={groupClass(p.key)} style={{ flexGrow: p.n }} />
                           ))}
                         </span>
                       ) : null}
                     </td>
-                    <td className="abd-main">{c.top === null ? "none refused" : reasonOf(c.top.key)}</td>
+                    <td className="abd-main">{why === null ? "none refused" : reasonWords(why)}</td>
                     <td className="abd-share">{c.top === null ? "–" : `${Math.round(c.top.share * 100)}%`}</td>
                   </tr>
                 );
@@ -708,8 +715,8 @@ export function ChecksCard({ lines }: { lines: ArmLine[] }) {
           <ul className="mt-legend abd-legend">
             {keys.map((k) => (
               <li key={k}>
-                <i className={reasonClass(k)} />
-                {reasonOf(k)}
+                <i className={groupClass(k)} />
+                {groupOf(k)}
               </li>
             ))}
           </ul>

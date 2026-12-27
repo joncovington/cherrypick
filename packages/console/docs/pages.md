@@ -1132,10 +1132,12 @@ those sessions. With a past session picked the strip and the record stop there. 
 recorded makes a net `n/r`, and with more than one the strip's later days too, since the read dates only
 the first. In live the record is the arm that took each close (the trade's
 `live_arm`); a live close from before that column is grouped as `live`. Control and past advisor arms
-(`meicSetApartGroup`) keep a line at the foot, in no sum and on no shared scale. **Entry checks** shows
-how many of each arm's checks filled and the refusals by reason, with the commonest one's share of the
-refusals; an entry that did not fill cleared every rule and is no refusal. A day when every check had
-one reason says it once. A line opens the arm's page (`/meic/arm/<name>`, with the page's query), and
+(`meicSetApartGroup`) keep a line at the foot, in no sum and on no shared scale. An arm with no
+entry says why under it, in the short words of `lib/meicReasons.ts`: its commonest recorded refusal.
+**Entry checks** counts only the checks inside an arm's own entry times: how many filled, the refusals
+grouped by kind of rule, and the one rule that refused most (`refusalDetails`) with its share of the
+refusals; an entry that did not fill cleared every rule and is no refusal. A day when every one of those
+checks had one reason says it once. A line opens the arm's page (`/meic/arm/<name>`, with the page's query), and
 so does the arm picker, which here reads "open an arm"; in live the tab reads one arm, the picked one.
 An old `?arm=` link goes to that arm's page with the rest of its query.
 It sits after `today` and replaces `forest` in the simple view; `forest` and `attempts` stay as tabs.
