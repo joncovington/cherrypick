@@ -47,7 +47,7 @@ export interface EarningsReportSplit {
   /** Known only once the trade has closed. */
   after: boolean;
   groups: EarningsReportGroup[];
-  /** The trades with no such reading, so the groups and this make every trade. */
+  /** The trades with no such reading, or no net, so the groups and this make every trade. */
   none: { trades: number; net: number | null } | null;
 }
 
@@ -96,6 +96,8 @@ export interface EarningsReportArm {
   /** Worst first. */
   sorted: EarningsReportTrade[];
   points: Array<{ day: string | null; running: number }>;
+  /** The session the line stops before, where a trade that closed in it has no net; null for a whole line. */
+  stopsBefore: string | null;
   /** The three worst, then the best, by their place in `points`. */
   marks: Array<EarningsReportTrade & { at: number }>;
   losses: EarningsReportLoss[];

@@ -49,13 +49,17 @@ function tradeOf(label: string | null | undefined, closed: string | null, net: n
 function moneyOf(rows: readonly TradeReportHistoryRow[], credit: boolean): EarningsReportArm["money"] {
   const add = (f: (r: TradeReportHistoryRow) => number | null) => whole(rows, f);
   const cost = (f: (r: TradeReportHistoryRow) => number | null) => add((r) => (f(r) === null ? null : Math.abs(f(r)!)));
+  const [fees, settlement, slippage] = [cost((r) => r.fees), cost((r) => r.settlement), cost((r) => r.slippage)];
+  // A split shown as n/r leaves what is known of it inside the fees, so the column still adds up.
+  const inside = (split: number | null, f: (r: TradeReportHistoryRow) => number | null) =>
+    split === null ? sum(rows, (r) => Math.abs(f(r) ?? 0)) : 0;
   return {
     entry: credit ? add((r) => r.entry) : null,
     exit: credit ? add((r) => r.exit) : null,
     gross: add((r) => r.gross),
-    fees: cost((r) => r.fees),
-    settlement: cost((r) => r.settlement),
-    slippage: cost((r) => r.slippage),
+    fees: fees === null ? null : r2(fees + inside(settlement, (r) => r.settlement) + inside(slippage, (r) => r.slippage)),
+    settlement,
+    slippage,
     net: add((r) => r.net),
   };
 }
@@ -75,17 +79,20 @@ function splitsOf(r: TradeReport, net: number | null): EarningsReportSplit[] | n
         thin: g.thin,
       }));
       const grouped = whole(groups, (g) => g.net);
+      // A trade with no net is in no group, so it is counted here with those that lack the reading.
+      const left = r.footnote.trades - groups.reduce((n, g) => n + g.trades, 0);
       return {
         key: t.feature,
         after: t.outcome,
         groups,
-        none: t.no_value === 0 ? null : { trades: t.no_value, net: net === null || grouped === null ? null : r2(net - grouped) },
+        none: left === 0 ? null : { trades: left, net: net === null || grouped === null ? null : r2(net - grouped) },
       };
     });
 }
 
 function leadsOf(r: TradeReport, splits: EarningsReportSplit[] | null): EarningsReportArm["leads"] {
-  if (splits === null || r.avoid.withheld || r.improve.withheld) return null;
+  // The module lists none while a trade has no net: that is unknown, not none.
+  if (splits === null || r.avoid.withheld || r.improve.withheld || r.footnote.no_net > 0) return null;
   const keyOf = (name: string) => EARNINGS_SPLITS.find((k) => SPLIT_NAMES[k] === name);
   const lead =
     (why: EarningsReportLead["why"]) =>
@@ -95,9 +102,11 @@ function leadsOf(r: TradeReport, splits: EarningsReportSplit[] | null): Earnings
         ? []
         : [{ split, key: i.bucket, why, trades: i.trades, won: pct(i.win_rate), perTrade, status: i.status, reason: i.reason }];
     };
+  // The best of a losing split is a loser too, and is listed once.
+  const lost = r.avoid.rows.flatMap(lead("lost"));
   const groups = splits.filter((s) => !s.after).flatMap((s) => s.groups);
   return {
-    rows: [...r.avoid.rows.flatMap(lead("lost")), ...r.improve.rows.flatMap(lead("best"))],
+    rows: [...lost, ...r.improve.rows.flatMap(lead("best")).filter((b) => !lost.some((l) => l.split === b.split && l.key === b.key))],
     big: groups.filter((g) => !g.thin).length,
     of: groups.length,
   };
@@ -131,6 +140,7 @@ function armOf(r: TradeReport): EarningsReportArm {
     capped: real(h.counterfactual_net),
     sorted: r.trades_sorted.map((t) => tradeOf(t.label, t.session, t.net)),
     points: points.map((p) => ({ day: p.session, running: p.running })),
+    stopsBefore: r.cumulative.stops_before,
     marks: marked,
     losses: r.largest_losses.map((l) => ({
       ...tradeOf(l.label, l.session, l.net),

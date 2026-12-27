@@ -2268,11 +2268,11 @@ takes no mode and never reads MEIC's file. The arm list picks the arm every card
 
 - **What is the module's and what is added here.** The headline figures, groups and leads are the file's. The reader adds
   the money column up from the file's own trades, and a total with a missing part is n/r. A debit arm has no entry or exit.
-- **"not recorded"** is a split's trades with no such reading: their count is the file's, their net the arm's less the
+- **"not recorded"** is a split's trades with no such reading, or no net: their count and net are the arm's less the
   groups'. So every split makes the same trades and the same net.
 - **Under `needed` trades** an arm has no groups and no leads: the card counts the trades it has, and the last section is
   left out. A group under `groupNeeds` is gray and is never a lead. "How it ended" is known only after, so it is never a lead.
-- **A lead is never advice.** Its standing (in a forward test, confounded, not adopted) is the module's.
+- **A lead is never advice.** Its standing is the module's, and none is listed while a trade has no net.
 - `SPLIT_NAMES` and `NEEDS` mirror the module ([mirrors.md](mirrors.md)).
 
 Made-up states: `tools/states/earnings-trade-report.json` and `earnings-trade-report-few.json`.

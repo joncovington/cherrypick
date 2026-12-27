@@ -32,9 +32,7 @@ const strategyOf = (arm: string) => {
   const { name, twinOf } = earningsArmName(arm);
   return twinOf ?? name;
 };
-const Trades = ({ own }: { own: EarningsReportArm }) => (
-  <More to={`/earnings/history?strategy=${strategyOf(own.arm)}`}>Every closed trade</More>
-);
+const Trades = ({ own }: { own: EarningsReportArm }) => <More to={`/earnings/history?strategy=${strategyOf(own.arm)}`}>Closed trades</More>;
 const named = (t: EarningsReportTrade) => `${t.symbol}${t.entered === null ? "" : `, ${shortDay(t.entered)}`}`;
 
 /* --- the head card --------------------------------------------------------------------- */
@@ -273,7 +271,10 @@ export function MoneyCard({ x, own, onPick }: { x: EarningsReport; own: Earnings
 /* --- how it built up ------------------------------------------------------------------- */
 
 const LINE_HELP = help("Running net, trade by trade", [
-  ["The line", "The net added up one trade at a time, in the order they closed. Its last point is the net above."],
+  [
+    "The line",
+    "The net added up one trade at a time, in the order they closed. Its last point is the net above, unless a trade has no net: then the line stops before that day.",
+  ],
   ["The marks", "The three worst trades and the best, by the same numbers as the list under the chart."],
 ]);
 
@@ -291,10 +292,23 @@ export function LineCard({ own }: { own: EarningsReportArm }) {
       collapseKey="earnings-report-line"
       className="lv-12 ss-card"
       help={LINE_HELP}
-      warnings={<Arm own={own} />}
+      warnings={
+        <>
+          <Arm own={own} />
+          {own.stopsBefore !== null && (
+            <WarnChip label={`stops before ${shortDay(own.stopsBefore)}`} title="The line stops">
+              <p>A trade closed that day recorded no net, so the running net after it is not known.</p>
+            </WarnChip>
+          )}
+        </>
+      }
     >
       {points.length < 2 ? (
-        <p className="ts-empty">the line starts with the second closed trade</p>
+        <p className="ts-empty">
+          {own.stopsBefore === null
+            ? "the line starts with the second closed trade"
+            : `no line: a trade closed ${shortDay(own.stopsBefore)} has no net`}
+        </p>
       ) : (
         <>
           <Plot ticks={ticks} y={y} said={`running net over ${points.length} trades, ending ${fmtUsd(points.at(-1)!.running)}`}>
@@ -570,7 +584,7 @@ export function GroupCard({ x, own, onPick }: { x: EarningsReport; own: Earnings
           items={[
             ["is-worthless", "made money a trade"],
             ["is-stopped", "lost money a trade"],
-            ["rg-gray", `under ${x.groupNeeds} trades, not a finding`],
+            ["rg-gray", `under ${x.groupNeeds} trades or not recorded`],
           ]}
         />
       </div>
@@ -583,11 +597,11 @@ export function GroupCard({ x, own, onPick }: { x: EarningsReport; own: Earnings
 const LEAD_HELP = help("Groups a test could be declared on", [
   [
     "What is listed",
-    "A group large enough to read that lost money on average, and the best group of each split where it beat the arm's own average.",
+    "A group large enough to read that lost money on average, and the best of the large ones in each split where it beat the arm's own average. One that is both is listed once, as a loser.",
   ],
   [
     "Standing",
-    "In a forward test means a filter over this group was declared before its trades were made, and is being scored on its own. Not adopted means nobody has tried it.",
+    "In a forward test means a declared filter that skips this group is being scored on later trades of its own. Not adopted means no declared filter skips exactly this group; one that reads two things at once may still touch it.",
   ],
   [
     "A lead, never advice",

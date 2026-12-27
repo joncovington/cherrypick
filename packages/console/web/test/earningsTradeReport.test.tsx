@@ -74,6 +74,11 @@ describe("how it built up", () => {
     expect(s.match(/class="er-mark /g)).toHaveLength(own.marks.length);
     own.marks.forEach((m, i) => expect(text(s)).toContain(`${i + 1} ${m.symbol}`));
   });
+  it("says where the line stops, and why there is none", () => {
+    const stopped = { ...own, stopsBefore: "2026-12-01" };
+    expect(text(html(<LineCard own={stopped} />))).toContain("stops before Dec 1");
+    expect(text(html(<LineCard own={{ ...stopped, points: [], marks: [] }} />))).toContain("no line: a trade closed Dec 1 has no net");
+  });
   it("draws no line from one trade", () => {
     expect(html(<LineCard own={{ ...own, points: own.points.slice(0, 1), marks: [] }} />)).toContain("second closed trade");
   });
@@ -110,7 +115,13 @@ describe("every group", () => {
 
 describe("worth testing", () => {
   it("lists each lead with its standing, as a lead only", () => {
-    const s = text(html(<LeadCard x={full} own={own} />));
+    const [a, b, ...rest] = own.leads!.rows;
+    const rows = [
+      { ...a!, status: "forward-test" as const, reason: "scored on its own" },
+      { ...b!, status: "confounded" as const },
+      ...rest,
+    ];
+    const s = text(html(<LeadCard x={full} own={{ ...own, leads: { ...own.leads!, rows } }} />));
     expect(s).toContain(`${own.leads!.rows.length} groups listed`);
     for (const w of ["in a forward test", "confounded", "not adopted", "a lead, never advice"]) expect(s).toContain(w);
   });

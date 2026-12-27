@@ -78,6 +78,17 @@ describe("the money", () => {
     expect(own.splits!.every((s) => s.none === null || s.none.net === null)).toBe(true);
   });
 
+  it("keeps a missing split's known part in the fees, so the column still adds up", () => {
+    for (const r of scope(CONDOR).history) r.settlement = 0;
+    const whole = read().own!.money;
+    scope(CONDOR).history[0]!.settlement = null;
+    scope(CONDOR).history[1]!.slippage = null;
+    const m = read().own!.money;
+    expect([m.settlement, m.slippage]).toEqual([null, null]);
+    const known = scope(CONDOR).history.reduce((n, r) => n + Math.abs(r.slippage ?? 0), 0);
+    expect(m.fees).toBeCloseTo(whole.fees! + known, 2);
+  });
+
   it("reads a figure the module could not give as null", () => {
     (scope(CONDOR).headline as unknown as Record<string, unknown>).profit_factor = "n/r";
     expect(read().own!.profitFactor).toBeNull();
@@ -130,11 +141,32 @@ describe("the groups", () => {
     expect([x.own!.splits, x.own!.leads, x.needed]).toEqual([null, null, 50]);
   });
 
+  it("list a losing split's best group once, as a loser", () => {
+    const s = scope(CONDOR);
+    if (s.avoid.withheld || s.improve.withheld) throw new Error("the fixture withholds its leads");
+    const [best] = s.improve.rows;
+    s.avoid.rows = [{ ...best!, avg_net: -1 }];
+    s.improve.rows = [{ ...best!, avg_net: -1 }];
+    expect(read().own!.leads!.rows.map((l) => l.why)).toEqual(["lost"]);
+  });
+
+  it("count a trade with no net among the not recorded, list no lead, and say where the line stops", () => {
+    const s = scope(CONDOR);
+    const was = read().own!.splits![0]!.none?.trades ?? 0;
+    s.footnote.no_net = 1;
+    s.footnote.trades += 1;
+    s.cumulative.stops_before = "2026-12-01";
+    const own = read().own!;
+    expect(own.splits![0]!.none!.trades).toBe(was + 1);
+    expect([own.leads, own.stopsBefore]).toEqual([null, "2026-12-01"]);
+  });
+
   it("list both kinds of lead, and count only groups known at entry", () => {
     const own = read().own!;
     const s = scope(CONDOR);
     const n = (i: TradeReport["avoid"]) => (i.withheld ? 0 : i.rows.length);
     expect(own.leads!.rows).toHaveLength(n(s.avoid) + n(s.improve));
+    expect(n(s.improve)).toBeGreaterThan(0);
     expect(own.leads!.rows.filter((l) => l.why === "best")).toHaveLength(n(s.improve));
     const early = own.splits!.filter((x) => x.key !== "ending").flatMap((x) => x.groups);
     expect([own.leads!.of, own.leads!.big]).toEqual([early.length, early.filter((g) => !g.thin).length]);

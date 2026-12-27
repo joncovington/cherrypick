@@ -476,6 +476,7 @@
             "running": 61.06
           }
         ],
+        "stopsBefore": null,
         "marks": [
           {
             "symbol": "QUIL",

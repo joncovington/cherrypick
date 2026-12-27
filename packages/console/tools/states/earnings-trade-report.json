@@ -2,7 +2,7 @@
   "route": "/earnings/report",
   "note": "Earnings' report tab, an arm with enough trades to split into groups. Made up.",
   "widths": [1440, 768, 390],
-  "expect": ["Every group", "in a forward test", "n/r"],
+  "expect": ["Every group", "not adopted", "n/r"],
   "api": {
     "/api/earnings/trade-report": {
       "reason": null,
@@ -917,6 +917,7 @@
             "running": -2547.08
           }
         ],
+        "stopsBefore": null,
         "marks": [
           {
             "symbol": "NORV",
@@ -1302,8 +1303,8 @@
               "trades": 72,
               "won": 58.330000000000005,
               "perTrade": -34.05,
-              "status": "forward-test",
-              "reason": "A declared filter skips this group and is scored on its own forward trades."
+              "status": "not adopted",
+              "reason": null
             },
             {
               "split": "timing",
@@ -1312,8 +1313,8 @@
               "trades": 49,
               "won": 61.22,
               "perTrade": -30.17,
-              "status": "confounded",
-              "reason": "The other groups of this split are too small to tell the reading from the names in it."
+              "status": "not adopted",
+              "reason": null
             },
             {
               "split": "timing",
