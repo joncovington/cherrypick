@@ -1,9 +1,13 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { MeicDivergence, TradingMode } from "@console/shared";
-import { DataCard, fmtPct, sortRows, useSort } from "../../components/DataTable";
+import { Card, fmtPct } from "../../components/DataTable";
+import { Section } from "../../components/Section";
+import { WarnChip } from "../../components/WarnChip";
 import { HelpSection, type CardHelpContent } from "../../components/CardHelp";
 import { sessionQuery } from "../../components/Attempts";
 import { getJson } from "../../lib/api";
+import { fmtCount } from "../../lib/format";
 
 /**
  * Profile divergence: how often MEIC's arms reached DIFFERENT entry decisions on the same tick.
@@ -20,7 +24,7 @@ import { getJson } from "../../lib/api";
  */
 function DIVERGENCE_HELP(data: MeicDivergence | undefined): CardHelpContent {
   return {
-    title: "Arm divergence",
+    title: "Where two arms agree",
     body: (
       <HelpSection title="What agreement means">
         <p>
@@ -37,65 +41,89 @@ function DIVERGENCE_HELP(data: MeicDivergence | undefined): CardHelpContent {
   };
 }
 
-export function MeicDivergenceCard({
-  mode,
-  date,
-  era = null,
-  className,
-}: {
-  mode: TradingMode;
-  date: string | null;
-  /** The page's era: with no `date`, the server resolves the latest session within it. */
-  era?: string | null;
-  className?: string;
-}) {
-  const { data, isLoading, dataUpdatedAt } = useQuery<MeicDivergence>({
-    queryKey: ["meic-divergence", mode, date, era],
-    queryFn: async () => {
-      return getJson<MeicDivergence>(`/api/meic/divergence?${sessionQuery(mode, date, era)}`);
-    },
-    refetchInterval: 60_000,
-  });
+/** At or over this, two arms cannot be told apart on their entries. */
+export const TOO_ALIKE = 80;
+/** Pairs shown before the rest are asked for. */
+const PAIRS = 6;
 
-  const sort = useSort();
-  const allAgree = data?.allAgreeRatePct ?? null;
-  const pairs = sortRows(data?.pairs ?? [], sort, {
-    pair: (p) => p.arms,
-    ticks: (p) => p.ticks,
-    agreed: (p) => p.agreementRatePct,
-  });
+export function AgreementCard({ data }: { data: MeicDivergence }) {
+  const [all, setAll] = useState(false);
+  const pairs = [...data.pairs].sort((a, b) => (b.agreementRatePct ?? -1) - (a.agreementRatePct ?? -1) || a.arms.localeCompare(b.arms));
+  const alike = pairs.filter((p) => p.agreementRatePct !== null && p.agreementRatePct >= TOO_ALIKE).length;
+  const shown = all ? pairs : pairs.slice(0, PAIRS);
   return (
-    <DataCard
-      className={className}
+    <Card
+      title="Where two arms agree"
+      collapseKey="meic-attempts-agree"
+      className="lv-12 ss-card"
       help={DIVERGENCE_HELP(data)}
-      title={`Arm divergence${data?.date != null ? ` (${data.date})` : ""}`}
-      headers={[{ label: "pair", k: "pair" }, { label: "ticks", k: "ticks" }, { label: "agreed %", k: "agreed" }, ""]}
-      sort={sort}
-      numFrom={1}
-      loading={isLoading}
-      rowCount={data?.pairs.length ?? 0}
-      updatedAt={dataUpdatedAt}
-      empty="no ticks where two or more arms evaluated"
-      controls={
-        data !== undefined && data.ticks > 0 ? (
-          <span className="chip muted" title="Ticks where every evaluating arm reached the same outcome.">
-            all agree {fmtPct(allAgree, 1)} of {data.ticks.toLocaleString()} ticks
-          </span>
-        ) : undefined
+      warnings={
+        <>
+          {alike > 0 && (
+            <WarnChip label={`${fmtCount(alike)} too alike`} title="Cannot be told apart">
+              <p>
+                {alike === 1 ? "One pair" : `${fmtCount(alike)} pairs`} reached the same decision on {TOO_ALIKE}% of ticks or more. Their
+                entries cannot separate them, however long they run.
+              </p>
+            </WarnChip>
+          )}
+          {data.allAgreeRatePct !== null && (
+            <span className="chip" title="ticks where every arm that checked reached the same decision">
+              all agree on {fmtPct(data.allAgreeRatePct, 0)} of {fmtCount(data.ticks)} ticks
+            </span>
+          )}
+        </>
       }
     >
-      {pairs.map((p) => {
-        const rate = p.agreementRatePct;
-        const tooHigh = rate !== null && rate >= 80;
-        return (
-          <tr key={p.arms}>
-            <td>{p.arms}</td>
-            <td>{p.ticks.toLocaleString()}</td>
-            <td className={tooHigh ? "pnl-neg" : undefined}>{fmtPct(rate, 1)}</td>
-            <td className="muted">{tooHigh ? "cannot separate these two on entry decisions" : ""}</td>
-          </tr>
-        );
-      })}
-    </DataCard>
+      <div className="at-row at-head xt-pair">
+        <span>Two arms</span>
+        <span>Ticks</span>
+        <span>Same decision, the tick at {TOO_ALIKE}%</span>
+        <span>Agreed</span>
+      </div>
+      <ul className="at-rows">
+        {shown.map((p) => {
+          const rate = p.agreementRatePct;
+          return (
+            <li key={p.arms}>
+              <div className="at-row xt-pair is-still">
+                <span className="xt-arm" title={p.arms}>
+                  {p.arms}
+                </span>
+                <span className="at-n">{fmtCount(p.ticks)}</span>
+                <span className="xt-agree" aria-hidden="true">
+                  {rate !== null && <i className={rate >= TOO_ALIKE ? "is-alike" : undefined} style={{ width: `${rate.toFixed(1)}%` }} />}
+                  <em style={{ left: `${String(TOO_ALIKE)}%` }} />
+                </span>
+                <span className="xt-net">{fmtPct(rate, 0)}</span>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      {pairs.length > PAIRS && (
+        <div className="pf-mores pf-push">
+          <button type="button" className="pf-more" aria-expanded={all} onClick={() => setAll((v) => !v)}>
+            {all ? "Fewer pairs" : `${fmtCount(pairs.length - shown.length)} more ${pairs.length - shown.length === 1 ? "pair" : "pairs"}`}
+          </button>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+/** The card's own read of one session. Nothing is drawn until two arms checked the same tick: with one arm,
+ *  as in live, there is no question to ask. */
+export function MeicAgreement({ mode, date }: { mode: TradingMode; date: string }) {
+  const { data } = useQuery<MeicDivergence>({
+    queryKey: ["meic-divergence", mode, date],
+    queryFn: () => getJson<MeicDivergence>(`/api/meic/divergence?${sessionQuery(mode, date, null)}`),
+    refetchInterval: 60_000,
+  });
+  if (data === undefined || data.pairs.length === 0) return null;
+  return (
+    <Section concept="add" tag={null} question="Do the arms reach different entry decisions?">
+      <AgreementCard data={data} />
+    </Section>
   );
 }

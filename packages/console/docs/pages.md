@@ -243,8 +243,8 @@ all options.
 
 **MEIC's pooled figures are the arms' own.** With no arm picked, every MEIC figure that adds arms
 together (today's hero, gauges, legs, breakdowns, gate ledger and entries; the session tiles; the
-trade log, positions and history; the sessions tab, exit reasons and fee drag) leaves out the set-apart arms (`meicSetApartGroup` in `@console/shared`,
-`pooledScopeSql` in `readers/meic.ts`): the sampling arm `control` and the past advisor arms
+trade log, positions and history; the sessions tab, the exits and fee drag) leaves out the set-apart arms
+(`meicSetApartGroup` in `@console/shared`, `pooledScopeSql` in `readers/meic.ts`): the sampling arm `control` and the past advisor arms
 `advised:<experiment>`, each trading hundreds of condors a session against the arms' handful. Today
 names what it left out on a line under the hero (`setApart`, control and the advised arms each one
 line), and the by-arm card keeps each on its own row, marked "set apart", footed to that line as the
@@ -1161,6 +1161,26 @@ pays** gives every arm's range, its room (the distance from the index to the nea
 paying), and its best and worst at expiry, all before fees. An arm's own page keeps the forest card
 (`MeicForestCard.tsx`).
 
+**MEIC's `exits` tab** (`pages/Meic/MeicExitsTab.tsx`, its arithmetic in `lib/meicExits.ts`) reads one range
+of the ledger, the whole era unless the address names another (`?range=`), from one read
+(`/api/meic/exits`, `readMeicExits`). "How do the condors end?" gives each arm a bar of its closed condors by
+ending (`endingSql`, the closed trades' own rule) with its net a condor, and is where the arm is picked: the
+list keeps every arm, and the rest of the tab reads the one pressed. While that loads only the list stands,
+so no figure is ever under another arm's name. The set-apart arms come last and are in no other figure until
+one is pressed; past studies stay folded. In live the arm in the head card is the only one read.
+
+"Did the stops pay?" sets what each stopped side paid (`*_stop_cost`) against what that side cost at the
+settlement (`*_settle_value`, recorded for stopped sides too), before fees, both as whole-position cash. The
+interval is taken between sessions, not between stops, since the stops of one session answer to one move
+(`perStop`); under five sessions there is none, and while there is none or it holds zero a chip says there is
+no reading yet. Left out and counted on a chip: a side stopped today, and one with no settlement on record or
+on a condor closed before the bell, whose settle value is only of that moment. An arm set apart has its line
+in the table and is in no total. Past 90 stops a bar of the chart averages a run of neighbors. "What happens
+once a short is touched?" counts the sides whose short strike was reached by what became of them, the arms
+that hold apart from the arms with a stop (one that stopped a side in the window, else by today's config),
+and by the hour of the touch and of the stop. A stop opens its trade in the closed trades; the table's
+`?ending=` opens that tab on one ending. What fees take is on the costs tab.
+
 **MEIC's `attempts` tab** (`pages/Meic/MeicAttempts.tsx`, its figures in `lib/meicAttempts.ts`) reads one
 session's entry checks. **Every check, by arm** has a lane for each arm from 9:30 to 4:00 ET: a tall mark is an
 entry, a color is why a check was refused, a thin line is time outside its entry times or at a limit, and a
@@ -1174,6 +1194,9 @@ and only draws. A check records why the last strike pair it tried failed, so a r
 had the last word. **Strikes held** draws the legs of each arm's open condors on one line of prices, for one
 symbol, with the strike rule the arm's config sets now (`overlap_scope`, resolved by `strikeRule` in
 `readers/occupancy.ts`). MEIC does not record which strike refused an entry, so none is marked.
+With no arm picked, **Where two arms agree** closes the tab (`MeicDivergenceCard.tsx`): each pair's share of
+the session's checks that reached the same decision, the most alike first, and a chip counting the pairs at
+80% or over, whose results say little about each other.
 
 **MEIC's `positions` tab** (`pages/Meic/MeicPositions.tsx`, its figures in `lib/meicPositions.ts`, over
 `GET /api/meic/open` → `readers/meicOpen.ts`) reads what one session holds now. A condor leaves it when it
