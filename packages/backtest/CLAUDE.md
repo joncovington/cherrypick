@@ -292,7 +292,8 @@ from a recording in kind:
 - **Gamma is computed** (`greeks.bs_gamma`) from the row's IV, because gamma is a Professional
   field. The recorder's gamma came from the live feed. The vendor's IV counts to 16:00 on every day
   and never less than an hour, so it is too low in the last hour and all through an early close.
-  There it is solved here from the row's mid (`fetch.profile_ivs`). Sessions stored before that rule keep the vendor's (#2271).
+  There it is solved here from the row's mid (`fetch.profile_ivs`). Sessions fetched before
+  2026-12-28 (`vendor_sessions.fetched_at`, whatever their own date) keep the vendor's (#2271).
 - **On a tier without greeks, delta, IV and spot are computed too.** `vendor.subscription` picks the
   path (`settings.TIERS`). Options Value serves quotes only, so the client asks the quote endpoint
   with the same arguments and fills each instant's chain from its own mids (`core.chaindelta`:

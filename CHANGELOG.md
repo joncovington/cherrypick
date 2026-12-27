@@ -17,8 +17,8 @@ beyond the latest release.
   to 16:00 even on a half day, and never less than an hour, when it solves volatility; we computed gamma from
   that volatility with the time really left. Newly fetched sessions now solve it from the quote itself wherever
   the two differ, so walls, net GEX and zero gamma there are right. **Measurement boundary, backtest,
-  2026-12-28:** sessions already stored keep the old values until they are rebuilt (#2271), so do not compare
-  last-hour or half-day gamma across the two.
+  2026-12-28, by fetch time (`vendor_sessions.fetched_at`):** sessions fetched earlier keep the old values until
+  they are rebuilt (#2271), so do not compare last-hour or half-day gamma across the two.
 - **The ThetaData client no longer trusts a compromised certificate authority.** Its login and data calls
   each check the vendor against a list of roots bundled with a Python package, and older lists include an
   emSign root whose intermediates have guessable keys. The backtest vendor extra now requires `certifi`
