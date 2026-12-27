@@ -76,6 +76,7 @@ export * from "./types/earningsToday.js";
 export * from "./types/earningsChanges.js";
 export * from "./types/earningsPositions.js";
 export * from "./types/earningsScreening.js";
+export * from "./types/earningsDecisions.js";
 export * from "./types/earningsReport.js";
 export * from "./types/earningsClosed.js";
 export * from "./types/earningsVerdict.js";

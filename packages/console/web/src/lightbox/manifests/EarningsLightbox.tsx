@@ -10,7 +10,7 @@ import { IntegrityStrip } from "../../pages/Earnings/IntegrityStrip";
 import { PaperLiveBadge } from "../../components/shell/PaperLiveBadge";
 import { usePage } from "../../components/ScopeBar";
 import { EarningsHistory } from "../../pages/Earnings/EarningsHistory";
-import { EarningsManagementLog } from "../../pages/Earnings/EarningsLive";
+import { EarningsDecisions } from "../../pages/Earnings/EarningsDecisions";
 import { EarningsLoopPill, EarningsToday } from "../../pages/Earnings/EarningsToday";
 import { EDGE_LABEL, EarningsPerformance } from "../../pages/Earnings/EarningsVerdict";
 import { EarningsScreening } from "../../pages/Earnings/EarningsScreening";
@@ -67,10 +67,14 @@ export function EarningsLightbox({ slide }: { slide: string }) {
     {
       id: "decisions",
       label: EARNINGS_LABEL.decisions,
+      ownControls: true,
       render: () => (
-        <div className="cards cards-wide">
-          <EarningsManagementLog />
-        </div>
+        <EarningsDecisions
+          era={era}
+          pickers={<EraScope era={era} onChange={setEra} />}
+          integrity={<IntegrityStrip data={data} updatedAt={dataUpdatedAt} />}
+          integrityAttention={attention}
+        />
       ),
     },
     {
@@ -152,7 +156,7 @@ export function EarningsLightbox({ slide }: { slide: string }) {
       headerControls={<EraScope era={era} onChange={setEra} />}
       integrity={<IntegrityStrip data={data} updatedAt={dataUpdatedAt} />}
       integrityAttention={attention}
-      loopPill={["summary", "history", "changes", "positions", "screening"].includes(slide) ? <EarningsLoopPill /> : undefined}
+      loopPill={["summary", "history", "changes", "positions", "screening", "decisions"].includes(slide) ? <EarningsLoopPill /> : undefined}
     />
   );
 }

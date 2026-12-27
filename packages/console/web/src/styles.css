@@ -26798,3 +26798,316 @@ i.es-b4 {
     grid-column: 1 / -1;
   }
 }
+
+/* Earnings, decisions (pages/Earnings/EarningsDecisions.tsx) */
+.mt-figs.ed-figs {
+  grid-template-columns: repeat(4, minmax(0, auto));
+  margin-top: 24px;
+}
+i.ed-early {
+  background: color-mix(in srgb, var(--accent-text) 64%, var(--surface));
+}
+i.ed-wide {
+  background: var(--warn);
+}
+i.ed-turn {
+  background: var(--chart-special);
+}
+i.ed-other {
+  background: var(--neg);
+}
+i.ed-hold,
+i.ed-unpriced {
+  background: var(--chart-neutral);
+}
+i.ed-closed {
+  background: var(--mt-pos);
+}
+.ed-sq {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: var(--r-bar);
+}
+.ed-lane {
+  display: grid;
+  grid-template-columns: 112px 128px minmax(0, 1fr) 72px 72px 72px;
+  gap: var(--sp-16);
+  align-items: center;
+}
+.ed-cols {
+  padding-bottom: 8px;
+  font-size: var(--fs-12);
+  color: var(--text-muted);
+}
+.ed-lanes > li {
+  min-height: 0;
+}
+button.ed-lane {
+  width: calc(100% + 24px);
+  min-height: 48px;
+  margin: 0 -12px;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: var(--r-s);
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+button.ed-lane:hover,
+button.ed-lane.is-on {
+  background: var(--surface-raised);
+}
+.ed-lanes > .is-apart > button {
+  color: var(--text-muted);
+}
+.ed-why .chip {
+  display: table;
+  margin-top: 4px;
+}
+:is(.ed-first, .ed-out, .ed-held) {
+  text-align: right;
+  white-space: nowrap;
+}
+:is(.ed-first, .ed-out, .ed-wait) small {
+  display: block;
+}
+:is(.ed-out, .ed-held).is-wait {
+  color: var(--warn);
+}
+.ed-axis {
+  position: relative;
+  display: block;
+  height: 16px;
+  font-size: var(--fs-11);
+}
+.ed-axis > span {
+  position: absolute;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+.ed-axis > span:first-child {
+  transform: none;
+}
+.ed-line {
+  position: relative;
+  display: block;
+  height: 20px;
+  background: linear-gradient(var(--track), var(--track)) 0 50% / 100% 1px no-repeat;
+}
+.ed-line > i {
+  position: absolute;
+  top: 6px;
+  min-width: 2px;
+  height: 8px;
+  border-radius: var(--r-bar);
+}
+.is-apart .ed-line > i {
+  opacity: 0.7;
+}
+.ed-line > i.ed-end {
+  top: 2px;
+  width: 3px;
+  height: 16px;
+  margin-left: -1px;
+}
+i.ed-end.is-closed {
+  background: var(--pos);
+}
+i.ed-end.is-waiting {
+  background: var(--text);
+}
+i.ed-end.is-gone {
+  border: 2px solid var(--text-muted);
+  background: var(--surface);
+}
+.ed-line > i.ed-end:is(.is-waiting, .is-gone) {
+  top: 5px;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  border-radius: 50%;
+}
+.mt-legend i.ed-end.is-closed {
+  width: 3px;
+  height: 12px;
+  margin-bottom: -2px;
+}
+.mt-legend i.ed-end:is(.is-waiting, .is-gone) {
+  border-radius: 50%;
+}
+.ed-step {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1.1fr) minmax(0, 1fr) 88px 56px;
+  gap: var(--sp-12);
+  align-items: center;
+}
+.ey-cols.ed-step {
+  margin-top: 0;
+}
+.ed-step > :nth-child(n + 4),
+.ed-wait > :nth-child(n + 2),
+.ed-sums > :nth-child(n + 2),
+.ed-by > :nth-child(n + 2) {
+  text-align: right;
+}
+.ed-more {
+  padding: 12px 0;
+}
+.ed-wait {
+  display: grid;
+  grid-template-columns: 120px 152px 104px 104px minmax(0, 1fr) 88px;
+  gap: var(--sp-16);
+  align-items: center;
+}
+.ey-rows > .ed-wait {
+  padding: 6px 0;
+}
+.ed-sums {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 56px 88px 96px 112px 112px 96px;
+  gap: var(--sp-16);
+  align-items: center;
+}
+.ey-rows > :is(.ed-sums, .ed-by).is-total {
+  border-top-color: var(--border-strong);
+  font-weight: var(--fw-strong);
+}
+.ed-sum {
+  font-weight: var(--fw-strong);
+}
+.es-sub > .chip {
+  margin-left: 8px;
+}
+.ed-by {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 56px 56px 96px;
+  gap: var(--sp-12);
+  align-items: center;
+}
+.ey-cols.ed-by {
+  margin-top: 0;
+}
+.ed-long {
+  display: grid;
+  gap: var(--sp-16);
+  margin: 24px 0 0;
+  padding: 0;
+  font-size: var(--fs-12);
+  list-style: none;
+}
+.ed-long > li {
+  display: grid;
+  grid-template-columns: 128px minmax(0, 1fr) 40px;
+  gap: var(--sp-12);
+  align-items: center;
+}
+.ed-long b {
+  text-align: right;
+}
+@container sscard (max-width: 1000px) {
+  .ed-lane {
+    grid-template-columns: 96px 112px minmax(0, 1fr) 72px 64px;
+    gap: var(--sp-12);
+  }
+  .ed-first,
+  .ed-axis > .is-exits {
+    display: none;
+  }
+  .ed-wait {
+    grid-template-columns: 112px 144px minmax(0, 1fr) 88px;
+  }
+  :is(.ed-wait, .ed-sums) > .ed-c2 {
+    display: none;
+  }
+  .ed-sums {
+    grid-template-columns: minmax(0, 1fr) 48px 80px 96px 96px 88px;
+    gap: var(--sp-12);
+  }
+}
+@container sscard (max-width: 560px) {
+  .mt-figs.ed-figs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ed-cols > :not(.ed-axis) {
+    display: none;
+  }
+  .ed-lane.ed-cols {
+    display: block;
+  }
+  button.ed-lane {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: var(--sp-6) var(--sp-12);
+    padding: 10px 12px;
+  }
+  button.ed-lane > .ed-out {
+    display: none;
+  }
+  button.ed-lane > .ed-why {
+    text-align: right;
+  }
+  .ed-why .chip {
+    margin-left: auto;
+  }
+  button.ed-lane > .ed-held {
+    grid-row: 1;
+    grid-column: 3;
+    min-width: 48px;
+  }
+  button.ed-lane > .ed-line {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+  .ey-cols:is(.ed-step, .ed-wait) {
+    display: none;
+  }
+  .ey-rows > .ed-step {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: var(--sp-4) var(--sp-12);
+    padding: 10px 0;
+  }
+  .ey-rows > .ed-step > :nth-child(2) {
+    grid-row: 2;
+    grid-column: 1;
+  }
+  .ey-rows > .ed-step > :nth-child(3) {
+    grid-row: 2;
+    grid-column: 2 / -1;
+    text-align: right;
+  }
+  .ey-rows > .ed-step > :nth-child(5) {
+    min-width: 44px;
+  }
+  .ed-waits {
+    margin-top: 16px;
+  }
+  .ey-rows > .ed-wait {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--sp-6) var(--sp-12);
+    padding: 12px 0;
+  }
+  .ed-wait > .ed-c1 {
+    display: none;
+  }
+  .ed-wait > .ed-sum {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .ed-wait > .mt-zero {
+    grid-column: 1 / -1;
+  }
+  .ed-sums {
+    grid-template-columns: minmax(0, 1fr) 28px 56px 80px;
+    gap: var(--sp-8);
+  }
+  .ed-sums > .ed-c1 {
+    display: none;
+  }
+  .ed-by {
+    grid-template-columns: minmax(0, 1fr) 44px 48px 80px;
+    gap: var(--sp-8);
+  }
+}
