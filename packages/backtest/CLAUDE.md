@@ -335,7 +335,8 @@ rows replays on the Cboe daily open, so a MEIC run records each session's VIX so
 
 The vendor library is an **extra** (`pip install -e "packages/backtest[thetadata]"`), not a
 dependency: it pins its own pandas/polars/grpc, and nothing but a fetch needs it. It imports
-python-dotenv without declaring it, so the extra lists both.
+python-dotenv without declaring it, so the extra lists both. It also sets floors on certifi (the
+login's roots) and grpcio (the data calls' roots): older ones trust a compromised emSign root.
 
 ## Data is taken as recorded
 
