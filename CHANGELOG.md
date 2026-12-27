@@ -13,6 +13,11 @@ beyond the latest release.
 
 ### In detail
 
+- **The ThetaData client no longer trusts a compromised certificate authority.** Its login and data calls
+  each check the vendor against a list of roots bundled with a Python package, and older lists include an
+  emSign root whose intermediates have guessable keys. The backtest vendor extra now requires `certifi`
+  2026.11.20 and `grpcio` 1.86.1; run `pip install -e "packages/backtest[thetadata]"` again to get them.
+  The broker connection on tastytrade 13 uses the operating system's list and is not affected.
 - **A put you wheel is not told to roll or close for being tested, losing or near expiry.** A short put
   marked `wheel` that is through its strike is now held. It becomes a review when the stock is under the
   wheel breakeven, when a tested put has under 0.10 a share of time value, at 21 days to expiry, and in
