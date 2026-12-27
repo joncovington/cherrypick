@@ -34,6 +34,7 @@ PROFILES = {
         "_disabled_note": "not this",
     },
     "paused": {"_disabled_note": "switched off for now"},
+    "silent": {},
     "never": {},
     "live-one": {"_disabled_note": "live only"},
     "_comment": {},
@@ -58,6 +59,7 @@ LIVES = {
     "capped": ("2026-10-05", "2026-11-30"),
     "quit": ("2026-10-01", "2026-11-19"),
     "paused": ("2026-10-01", "2026-11-25"),
+    "silent": ("2026-10-01", "2026-11-27"),
     "advised:x": ("2026-10-01", "2026-10-20"),
 }
 
@@ -148,12 +150,13 @@ def test_control_is_first_and_the_rest_keep_the_registrys_order():
     assert [a["arm"] for a in _doc()["arms"]] == ["control", "zebra", "one", "capped", "lost"]
 
 
-def test_past_arms_lead_with_lives_then_the_newest_to_stop():
+def test_past_arms_lead_with_lives_then_the_those_that_say_why():
     past = _doc()["past"]
     assert [(p["arm"], p["state"]) for p in past] == [
         ("live-one", "live"),
         ("quit", "ended"),
         ("paused", "ended"),
+        ("silent", "ended"),
         ("advised:x", "gone"),
         ("never", "off"),
     ]
@@ -178,6 +181,13 @@ def test_lives_are_an_arms_first_and_last_session_under_either_column(tmp_path, 
         )
     c.close()
     assert guide._lives(db) == {"a": ("2026-11-01", "2026-11-03"), "b": ("2026-11-02", "2026-11-02")}
+
+
+def test_the_base_config_reads_a_note_in_utf8_whatever_the_machines_default(tmp_path, monkeypatch):
+    path = tmp_path / "meic.json"
+    path.write_bytes('{"_note": "10 \u2014 20"}'.encode())
+    monkeypatch.setenv("MEIC_CONFIG", str(path))
+    assert paper.load_base_config() == {"_note": "10 \u2014 20"}
 
 
 def test_no_ledger_is_no_sessions(tmp_path):

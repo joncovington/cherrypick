@@ -156,10 +156,10 @@ def document(
                 "why": str(entry.get("_retired_note") or entry.get("_disabled_note") or "") or None,
             }
         )
-    # What live trades first, then the newest to stop.
+    # What live trades first, then those that say why they stopped, each newest first.
     past.sort(key=lambda p: p["arm"])
     past.sort(key=lambda p: p["ended"] or p["last"] or "", reverse=True)
-    past.sort(key=lambda p: p["state"] != "live")
+    past.sort(key=lambda p: (p["state"] != "live", p["why"] is None))
     return {"session": session, "arms": arms, "past": past}
 
 
@@ -168,10 +168,9 @@ def _lives(path: Path) -> dict[str, tuple[str, str]]:
         return {}
     conn = _ledgers.connect_ro(path)
     try:
-        held = _core_db.column_set(conn, "ic_trades")
-        column = next((c for c in ("arm", "risk_profile") if c in held), None)
-        if column is None:
-            return {}
+        if not _core_db.column_set(conn, "ic_trades"):
+            return {}  # a ledger with no trades table yet
+        column = _core_db.arm_column(conn, "ic_trades")
         rows = conn.execute(
             f"SELECT {column}, MIN(trade_date), MAX(trade_date) FROM ic_trades"  # noqa: S608
             f" WHERE {column} IS NOT NULL GROUP BY {column}"

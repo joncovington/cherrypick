@@ -484,7 +484,7 @@ const PAST_HELP: CardHelpContent = {
         <p>A past study, or an arm taken out of the settings. Its condors are still in the record and no reason was kept with them.</p>
       </HelpSection>
       <HelpSection title="Live only">
-        <p>The arm live trades. It is off in paper, where the arm that follows live stands in for it.</p>
+        <p>The arm live trades. It is off in paper.</p>
       </HelpSection>
     </>
   ),
