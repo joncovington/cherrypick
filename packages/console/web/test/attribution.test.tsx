@@ -3,15 +3,7 @@ import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import fs from "node:fs";
 import path from "node:path";
-import type {
-  AttributionArm,
-  AttributionArmResult,
-  AttributionStep,
-  AttributionTrade,
-  AttributionTradeResult,
-  TradingMode,
-} from "@console/shared";
-import { AttributionBody, overBoundHref } from "../src/components/attribution/AttributionSection";
+import type { AttributionStep, AttributionTrade, AttributionTradeResult } from "@console/shared";
 import { TradeAttributionView } from "../src/components/attribution/TradeAttribution";
 import { Ladder } from "../src/components/attribution/Ladder";
 import {
@@ -28,9 +20,8 @@ import {
 
 /**
  * Greek attribution on the console. What these pin: every row adds up to the cent (a quarter hour is the
- * sum of its steps and the last row is the trade; the ladder's identities hold), a trade not priced yet is
- * counted and never drawn as $0.00, an unrecorded settlement reads n/r, a trade over the bound says that
- * spot and quote disagree and is listed with a way to open it, thin coverage is said in words and numbers,
+ * sum of its steps and the last row is the trade; the ladder's identities hold), an unrecorded settlement
+ * reads n/r, a trade over the bound says that spot and quote disagree, thin coverage is said in words and numbers,
  * and the page has no path to an order or to the nightly job that writes the store.
  */
 
@@ -309,134 +300,11 @@ describe("a trade's card", () => {
   });
 });
 
-const ARM: AttributionArm = {
-  window: { from: "2026-08-21", to: null },
-  clock: { clock: "trading", overnightFraction: 0.25, nonTradingDayFraction: 0.1 },
-  residualBound: { fraction: 0.1, floor: 25 },
-  coverageFloor: 0.9,
-  reasons: { at_intrinsic: "a leg's mid was at or under its intrinsic value" },
-  pricedAt: "2026-12-03T18:30:00-05:00",
-  totals: {
-    ...money,
-    theta: 225229.24,
-    vega: -37202.83,
-    trades: 1218,
-    notPricedYet: 41,
-    overBound: 2,
-    settlementNotRecorded: 0,
-    lowCoverage: 219,
-    unpricedLegSteps: 12,
-    sessions: 6,
-    firstSession: "2026-11-24",
-    lastSession: "2026-12-03",
-    notRead: { "no quote history": 1 },
-  },
-  overBound: [
-    {
-      positionId: "P1",
-      arm: "control",
-      session: "2026-12-03",
-      entryTime: "2026-12-03T14:47:00-05:00",
-      residual: 87.39,
-      marked: -80,
-      cause: { t0: "a", t1: "b", residual: 87.39, reason: "at_intrinsic" },
-    },
-    { positionId: "P2", arm: "control", session: "2026-12-02", entryTime: null, residual: -30, marked: 10, cause: null },
-  ],
-}; // fmt: skip
-
-const armResult = (over: Partial<AttributionArm["totals"]> = {}): AttributionArmResult => ({
-  ok: true,
-  read: true,
-  reason: null,
-  error: null,
-  data: { ...ARM, totals: { ...ARM.totals, ...over } },
-}); // fmt: skip
-
-const body = (result: AttributionArmResult | undefined, extra: { loading?: boolean; failed?: boolean; mode?: TradingMode } = {}) =>
-  html(
-    <AttributionBody
-      result={result}
-      loading={extra.loading ?? false}
-      failed={extra.failed ?? false}
-      arm="control"
-      era="advisor"
-      mode={extra.mode ?? "paper"}
-    />,
-  );
-
-describe("the arm's section", () => {
-  it("shows the ladder with a total and a per-trade column, the coverage and the clock", () => {
-    const out = body(armResult());
-    for (const s of [
-      "total",
-      "per trade",
-      "1,218",
-      "219 of 1,218 trades (18%) have quote coverage under 0.9",
-      "18% thin",
-      "2026-11-24 to 2026-12-03",
-      "6 sessions priced",
-      "0.25",
-      "0.1",
-      "model error plus rounding",
-      "12 leg steps not priced",
-    ]) {
-      expect(out).toContain(s);
-    }
-    expect(out).toContain("1 — no quote history");
-  });
-
-  it("counts a condor not priced yet and never draws it as zero", () => {
-    const out = body(armResult());
-    expect(out).toContain("41 condors not read yet");
-    const none = body({
-      ...armResult({ trades: 0, notPricedYet: 41, lowCoverage: 0, sessions: 0, firstSession: null, lastSession: null }),
-      data: {
-        ...ARM,
-        overBound: [],
-        totals: { ...ARM.totals, trades: 0, notPricedYet: 41, lowCoverage: 0, sessions: 0, firstSession: null, lastSession: null },
-      },
-    });
-    expect(none).toContain("nothing priced for control yet");
-    expect(none).toContain("41 condors not read yet");
-    expect(none).not.toContain("$0.00");
-    expect(none).not.toContain("marked path, at mid");
-  });
-
-  it("lists each trade over the bound with a link that opens it in the history", () => {
-    const out = body(armResult());
-    expect(out).toContain("trades over the residual bound · 2 of 1,218");
-    expect(out).toContain("$25.00");
-    expect(out).toContain("10%");
-    const href = overBoundHref("control", ARM.overBound[0]!, "paper");
-    expect(href).toBe("/meic/arm/control?from=2026-12-03&to=2026-12-03&trade=P1&mode=paper#meic-arm-history");
-    expect(out).toContain(href.replace(/&/g, "&amp;"));
-    expect(body({ ...armResult(), data: { ...ARM, overBound: [] } })).not.toContain("trades over the residual bound");
-  });
-
-  it("on Live, names the live ledger and opens a trade over the bound in live History", () => {
-    const live = body(armResult(), { mode: "live" });
-    expect(live).toMatch(/· live<\/p>/);
-    expect(live).not.toMatch(/· paper<\/p>/);
-    expect(body(armResult())).toMatch(/· paper<\/p>/);
-    const href = overBoundHref("dc-35", ARM.overBound[0]!, "live");
-    expect(href).toBe("/meic/arm/dc-35?from=2026-12-03&to=2026-12-03&trade=P1&mode=live#meic-arm-history");
-    expect(live).toContain(overBoundHref("control", ARM.overBound[0]!, "live").replace(/&/g, "&amp;"));
-  });
-
-  it("says a module is not read, and draws no figures", () => {
-    const other = body({ ok: true, read: false, reason: "not read for this module", error: null, data: null });
-    expect(other).toContain("not read for this module");
-    expect(other).not.toContain("marked path");
-    expect(body({ ok: false, read: false, reason: null, error: "boom", data: null })).toContain("could not be read — boom");
-    expect(body(undefined, { failed: true })).toContain("could not be read");
-  });
-});
-
 describe("the page holds no path to an order", () => {
   const SRC = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")), "..", "src");
   const files = [
-    "components/attribution/AttributionSection.tsx",
+    "pages/Meic/MeicArmPage.tsx",
+    "lib/meicArmPage.ts",
     "components/attribution/TradeAttribution.tsx",
     "components/attribution/Ladder.tsx",
     "components/attribution/TradeChart.tsx",

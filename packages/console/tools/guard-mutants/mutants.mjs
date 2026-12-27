@@ -111,12 +111,12 @@ export const MUTANTS = [
   },
   {
     id: "console-attribution-unpriced-drawn",
-    breaks: "an arm with no condor priced draws its ladder of zeros",
+    breaks: "an arm with no condor priced draws its money steps instead of saying so",
     workspace: "web",
-    tests: ["test/attribution.test.tsx"],
-    file: "src/components/attribution/AttributionSection.tsx",
-    find: "{t.trades > 0 && (\n            <>\n              <Ladder",
-    replace: "{true && (\n            <>\n              <Ladder",
+    tests: ["test/meicArmPage.test.tsx"],
+    file: "src/pages/Meic/MeicArmPage.tsx",
+    find: "if (read === 0)",
+    replace: "if (read < 0)",
   },
   {
     id: "console-attribution-ladder-unchecked",
