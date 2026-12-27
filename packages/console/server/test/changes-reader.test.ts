@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { readModuleChanges, setChangesCallers } from "../src/readers/changes.js";
 import { setBridgeCaller, type BridgeResult } from "../src/services/configBridge.js";
+import { loadsSettled } from "../src/services/asyncMemo.js";
 import { invalidateFeatures } from "../src/services/featuresBridge.js";
 
 /**
@@ -79,5 +80,24 @@ describe("the changes read", () => {
     const out = await readModuleChanges("meic", 4);
     expect(out.error).toBe("ValueError: boom");
     expect(out.rows).toEqual([]);
+  });
+
+  it("never keeps a failed read, and serves the last good one past its two minutes while it reads again", async () => {
+    let n = 0;
+    let failing = true;
+    setChangesCallers({
+      core: () => {
+        n += 1;
+        return failing ? { ok: false, error: "timed out", json: null } : { ok: true, error: null, json: { ...DOC, min_sessions: n } };
+      },
+    });
+    expect((await readModuleChanges("meic", 0)).error).toBe("timed out");
+    failing = false;
+    expect((await readModuleChanges("meic", 1)).min_sessions).toBe(2);
+    failing = true;
+    expect((await readModuleChanges("meic", 200_000)).min_sessions).toBe(2);
+    await loadsSettled();
+    expect((await readModuleChanges("meic", 200_001)).min_sessions).toBe(2);
+    expect(n).toBe(3 + 1);
   });
 });

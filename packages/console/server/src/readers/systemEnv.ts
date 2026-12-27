@@ -317,9 +317,9 @@ export function readSystemData(config: ConsoleConfig): SystemDataPayload {
 
 // --------------------------------------------------------------------------- environment
 
-function run(cmd: string, args: string[], timeoutMs = 10_000): Promise<string> {
+function run(cmd: string, args: string[], cwd = REPO_ROOT, timeoutMs = 10_000): Promise<string> {
   return new Promise((resolve, reject) => {
-    execFile(cmd, args, { cwd: REPO_ROOT, timeout: timeoutMs, windowsHide: true, maxBuffer: 4 * 1024 * 1024 }, (err, stdout) => {
+    execFile(cmd, args, { cwd, timeout: timeoutMs, windowsHide: true, maxBuffer: 4 * 1024 * 1024 }, (err, stdout) => {
       if (err) reject(err);
       else resolve(stdout.trim());
     });
@@ -396,6 +396,20 @@ async function newestSourceChange(paths: string[]): Promise<{ at: string; file: 
   return best === null ? null : { at: new Date(best.ms).toISOString(), file: best.file };
 }
 
+/** `read` for each package set, in order: every distinct set at once and read one time, since the jobs share a
+ *  handful, and a queue of git calls grew with the loops running. */
+export async function oncePerSet<T>(sets: readonly string[][], read: (packages: string[]) => Promise<T>): Promise<T[]> {
+  const reads = new Map<string, Promise<T>>();
+  return Promise.all(
+    sets.map((packages) => {
+      const key = packages.join("|");
+      const made = reads.get(key) ?? read(packages);
+      reads.set(key, made);
+      return made;
+    }),
+  );
+}
+
 /** Which running processes loaded code that has changed on disk since. */
 async function processAges(config: ConsoleConfig, consoleBuiltAt: string | null): Promise<SystemProcessAge[]> {
   const home = config.paths.cherrypick;
@@ -420,13 +434,12 @@ async function processAges(config: ConsoleConfig, consoleBuiltAt: string | null)
     specs.push({ name: id, startedAt: epoch(row["pid_started_at"]), packages: pkgs });
   }
 
-  // One walk per distinct package set: the jobs share a handful.
-  const changes = new Map<string, Promise<{ at: string; file: string } | null>>();
-  const out: SystemProcessAge[] = [];
-  for (const s of specs) {
-    const key = s.packages.join("|");
-    if (!changes.has(key)) changes.set(key, newestSourceChange(s.packages));
-    const [commit, change] = await Promise.all([lastCommitTouching(s.packages), changes.get(key)!]);
+  const code = await oncePerSet(
+    specs.map((s) => s.packages),
+    (packages) => Promise.all([lastCommitTouching(packages), newestSourceChange(packages)]),
+  );
+  return specs.map((s, i) => {
+    const [commit, change] = code[i]!;
     // The console runs its BUILD: the code it holds is as of the build, provided it started after
     // that build. Started before the build, it holds an older one.
     const loadedAt =
@@ -435,7 +448,7 @@ async function processAges(config: ConsoleConfig, consoleBuiltAt: string | null)
           ? consoleBuiltAt
           : null
         : s.startedAt;
-    out.push({
+    return {
       name: s.name,
       startedAt: s.startedAt,
       packages: s.packages,
@@ -444,44 +457,40 @@ async function processAges(config: ConsoleConfig, consoleBuiltAt: string | null)
       codeChangedAt: change?.at ?? null,
       codeChangedFile: change?.file ?? null,
       stale: change === null || s.startedAt === null ? null : loadedAt === null ? true : Date.parse(loadedAt) < Date.parse(change.at),
-    });
-  }
-  return out;
+    };
+  });
 }
 
-async function gitInfo(config: ConsoleConfig, consoleBuiltAt: string | null): Promise<{ git: Git; processes: SystemProcessAge[] }> {
-  if (gitCache !== null && Date.now() - gitCache.at < 60_000) return { git: gitCache.value, processes: gitCache.processes };
-  let git: Git;
+/** What the checkout at `root` holds: two git calls side by side, the branch, its upstream and the changed
+ *  files all from one `status`. */
+export async function readCheckout(root = REPO_ROOT): Promise<Git> {
   try {
-    const branch = await run("git", ["rev-parse", "--abbrev-ref", "HEAD"]);
-    const [head, headAt, ...subject] = (await run("git", ["log", "-1", "--format=%H%x09%cI%x09%s"])).split("\t");
-    const dirty = (await run("git", ["status", "--porcelain"])).split("\n").filter((l) => l.trim() !== "").length;
-    let upstream: string | null = null;
-    let ahead: number | null = null;
-    let behind: number | null = null;
-    try {
-      upstream = await run("git", ["rev-parse", "--abbrev-ref", "@{upstream}"]);
-      const [a, b] = (await run("git", ["rev-list", "--left-right", "--count", "HEAD...@{upstream}"])).split(/\s+/);
-      ahead = Number(a);
-      behind = Number(b);
-    } catch {
-      upstream = null;
-    }
-    git = {
-      branch,
+    const [status, log] = await Promise.all([
+      run("git", ["status", "--porcelain=v2", "--branch"], root),
+      run("git", ["log", "-1", "--format=%H%x09%cI%x09%s"], root),
+    ]);
+    const lines = status.split("\n").filter((l) => l.trim() !== "");
+    const header = (name: string): string | null =>
+      lines.find((l) => l.startsWith(`# branch.${name} `))?.slice(`# branch.${name} `.length) ?? null;
+    const [head, headAt, ...subject] = log.split("\t");
+    // Absent with no upstream, and with one whose branch is gone: neither has anything to count against.
+    const counts = /^\+(\d+) -(\d+)$/.exec(header("ab") ?? "");
+    const branch = header("head");
+    return {
+      branch: branch === "(detached)" ? "HEAD" : branch,
       head: head?.slice(0, 8) ?? null,
       headSubject: subject.join("\t") || null,
       headAt: headAt ?? null,
-      dirtyFiles: dirty,
-      upstream,
-      ahead,
-      behind,
+      dirtyFiles: lines.filter((l) => !l.startsWith("# ")).length,
+      upstream: counts === null ? null : header("upstream"),
+      ahead: counts === null ? null : Number(counts[1]),
+      behind: counts === null ? null : Number(counts[2]),
       // Ahead/behind is against the last fetch, never a live remote: this asks no network.
-      lastFetchAt: mtimeIso(path.join(REPO_ROOT, ".git", "FETCH_HEAD")),
+      lastFetchAt: mtimeIso(path.join(root, ".git", "FETCH_HEAD")),
       error: null,
     };
   } catch (err) {
-    git = {
+    return {
       branch: null,
       head: null,
       headSubject: null,
@@ -494,7 +503,12 @@ async function gitInfo(config: ConsoleConfig, consoleBuiltAt: string | null): Pr
       error: err instanceof Error ? (err.message.split("\n")[0] ?? "git failed") : "git failed",
     };
   }
-  const processes = git.error === null ? await processAges(config, consoleBuiltAt) : [];
+}
+
+async function gitInfo(config: ConsoleConfig, consoleBuiltAt: string | null): Promise<{ git: Git; processes: SystemProcessAge[] }> {
+  if (gitCache !== null && Date.now() - gitCache.at < 60_000) return { git: gitCache.value, processes: gitCache.processes };
+  const [git, ages] = await Promise.all([readCheckout(), processAges(config, consoleBuiltAt)]);
+  const processes = git.error === null ? ages : [];
   gitCache = { at: Date.now(), value: git, processes };
   return { git, processes };
 }

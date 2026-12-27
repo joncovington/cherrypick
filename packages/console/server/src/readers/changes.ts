@@ -1,5 +1,5 @@
 import type { ChangeRow, ChangesModule, ModuleChanges } from "@console/shared";
-import { AsyncMemo } from "../services/asyncMemo.js";
+import { AsyncMemo, keepGood } from "../services/asyncMemo.js";
 import { backtestResultsOn, getFeatures } from "../services/featuresBridge.js";
 import { spawnModuleCliAsync, type SpawnedJson } from "../services/moduleCli.js";
 
@@ -45,7 +45,7 @@ export async function readModuleChanges(module: ChangesModule, now: number = Dat
   const empty: ModuleChanges = { module, status: null, reason: null, min_sessions: null, counts: {}, rows: [], withheld: 0, error: null };
   const extra = module === "automations" ? await declares() : { items: [], withheld: 0 };
   const argv = ["--module", module, ...(extra.items.length ? ["--declares", JSON.stringify({ items: extra.items })] : [])];
-  const res = await memo.get(argv.join(" "), TTL_MS, now, () => core(argv));
+  const res = await keepGood(memo, argv.join(" "), TTL_MS, now, () => core(argv));
   if (!res.ok || res.json === null)
     return { ...empty, withheld: extra.withheld, error: res.ok ? "the changes read gave nothing" : res.error };
   const j = res.json;
