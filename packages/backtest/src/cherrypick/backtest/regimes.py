@@ -44,6 +44,15 @@ def regime_row(rows: list[dict], spot: float) -> dict | None:
     }
 
 
+def write_row(conn, symbol: str, day: str, ts: float, reading: dict) -> None:
+    conn.execute(
+        "INSERT INTO gex_regime_history (symbol, trade_date, ts, spot, net_gex, net_gex_vol, zero_gamma, "
+        "call_wall, put_wall, expiration) VALUES (?,?,?,?,?,?,?,?,?,?)",
+        (symbol, day, ts, reading["spot"], reading["net_gex"], None, reading["zero_gamma"],
+         reading["call_wall"], reading["put_wall"], day),
+    )  # fmt: skip
+
+
 def derive(conn, symbol: str, day: str) -> int:
     """(Re)write `day`'s regime rows from its stored profile and spot trail. Returns rows written."""
     sym = symbol.upper()
@@ -71,11 +80,6 @@ def derive(conn, symbol: str, day: str) -> int:
         reading = regime_row(rows, trail[i][1])
         if reading is None:
             continue
-        conn.execute(
-            "INSERT INTO gex_regime_history (symbol, trade_date, ts, spot, net_gex, net_gex_vol, zero_gamma, "
-            "call_wall, put_wall, expiration) VALUES (?,?,?,?,?,?,?,?,?,?)",
-            (sym, day, ts, reading["spot"], reading["net_gex"], None, reading["zero_gamma"],
-             reading["call_wall"], reading["put_wall"], day),
-        )  # fmt: skip
+        write_row(conn, sym, day, ts, reading)
         written += 1
     return written

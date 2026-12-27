@@ -578,17 +578,20 @@ def cmd_derive_regimes(args) -> int:
 
 def cmd_rebuild_gamma(args) -> int:
     """List the stored sessions whose gamma counts to the wrong close (`gammarebuild`) and what a rebuild
-    would change. A dry run: it opens every store read-only and writes only its own report."""
+    would change. A dry run that opens every store read-only, unless `--apply` rebuilds them or
+    `--restore` puts the old values back; either way the report is written."""
     from cherrypick.core.jsonio import write_json_atomic
 
     from . import gammarebuild
 
-    out = gammarebuild.report(
-        paths.vendor_dir(settings.load(args.config)),
-        workers=args.workers,
-        log=lambda m: print(m, file=sys.stderr),
-    )
-    target = paths.results_dir() / "gamma-rebuild" / "dry-run.json"
+    where = paths.vendor_dir(settings.load(args.config))
+    options = {"workers": args.workers, "log": lambda m: print(m, file=sys.stderr)}
+    if args.apply or args.restore:
+        out = gammarebuild.apply(where, restore=args.restore, **options)
+    else:
+        out = gammarebuild.report(where, **options)
+    name = "restored" if args.restore else "applied" if args.apply else "dry-run"
+    target = paths.results_dir() / "gamma-rebuild" / f"{name}.json"
     target.parent.mkdir(parents=True, exist_ok=True)
     write_json_atomic(target, out)
     _emit({"stores": out["stores"], "report": str(target)})
@@ -1042,9 +1045,12 @@ def main(argv: list[str] | None = None) -> int:
     dr.set_defaults(fn=cmd_derive_regimes)
     rg = sub.add_parser(
         "rebuild-gamma",
-        help="list stored sessions whose gamma counts to the wrong close (a dry run; no store is written)",
+        help="list stored sessions whose gamma counts to the wrong close; a dry run unless told to write",
     )
     rg.add_argument("--workers", type=int, default=6, help="sessions read at once, one process each")
+    how = rg.add_mutually_exclusive_group()
+    how.add_argument("--apply", action="store_true", help="rebuild them, keeping the old values in the store")
+    how.add_argument("--restore", action="store_true", help="put the old values back")
     rg.set_defaults(fn=cmd_rebuild_gamma)
     rn = sub.add_parser("run", help="replay a module's arms over the store's sessions (results stay local)")
     rn.add_argument("module", choices=("flies", "meic"))

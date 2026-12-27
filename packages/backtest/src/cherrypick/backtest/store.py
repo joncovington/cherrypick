@@ -81,6 +81,15 @@ VENDOR_DDL = (
     "CREATE TABLE IF NOT EXISTS vendor_unlisted_days ("
     "symbol TEXT NOT NULL, trade_date TEXT NOT NULL, root TEXT NOT NULL, fetched_at REAL NOT NULL, "
     "PRIMARY KEY (symbol, trade_date))",
+    # The gamma rebuild (`gammarebuild`): one row per session it rewrote, and the profile values it
+    # replaced, kept so a session can be put back. A re-fetch clears both with the session.
+    "CREATE TABLE IF NOT EXISTS gamma_rebuilds ("
+    "symbol TEXT NOT NULL, trade_date TEXT NOT NULL, rebuilt_at REAL NOT NULL, rows INTEGER NOT NULL, "
+    "PRIMARY KEY (symbol, trade_date))",
+    "CREATE TABLE IF NOT EXISTS gamma_before_rebuild ("
+    "symbol TEXT NOT NULL, trade_date TEXT NOT NULL, ts REAL NOT NULL, strike REAL NOT NULL, "
+    "call_gamma REAL, put_gamma REAL, call_iv REAL, put_iv REAL, "
+    "PRIMARY KEY (symbol, trade_date, ts, strike)) WITHOUT ROWID",
 )
 
 #: How `gex_quotes.side` encodes the right; the recorder's `QUOTE_SIDES`, read by core.quotehistory.
@@ -168,6 +177,8 @@ def clear_session(conn: sqlite3.Connection, symbol: str, day: str) -> None:
         "gex_profile_history",
         "gex_regime_history",
         "vendor_sessions",
+        "gamma_rebuilds",
+        "gamma_before_rebuild",
     ):
         conn.execute(f"DELETE FROM {table} WHERE symbol = ? AND trade_date = ?", (sym, day))
 
