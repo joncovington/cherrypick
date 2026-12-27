@@ -39,43 +39,16 @@ import {
   type Span,
   type Wait,
 } from "../../lib/meicAttempts";
+import { reasonWords } from "../../lib/meicReasons";
 import { Lead } from "../Live/PortfolioCards";
 import { meicArmHref } from "../../lib/meicArms";
 import { MeicAgreement } from "./MeicDivergenceCard";
 import { HeadCard, lineColours } from "./MeicArms";
 import { fmtPrice } from "./PayoffPlot";
-import { Foot, More, Pick, condors, dayLabel, plain, type MeicHeadProps } from "./SummarySlide";
+import { Foot, More, Pick, condors, dayLabel, type MeicHeadProps } from "./SummarySlide";
 
 /* --- words ------------------------------------------------------------------------ */
 
-/** What MEIC records when it refuses an entry (`paper.evaluate_entry`), said plainly. */
-const REASON: Record<string, string> = {
-  outside_entry_window: "outside its entry times",
-  late_entry_bias_wait: "waiting for its later start",
-  half_day_no_entries: "half day, no entries",
-  fomc_blackout: "Fed decision, no entries",
-  daily_target_reached: "at its entry limit for the day",
-  max_structures_per_day_reached: "at its entry limit for the day",
-  max_concurrent_ics_reached: "at its limit of open condors",
-  max_open_bp_reached: "at its buying power limit",
-  entry_cadence_wait: "too soon after its last entry",
-  entry_spacing_wait: "too soon after its last entry",
-  sign_rule_conflict: "a strike it needs is held the other way",
-  strike_overlap: "a strike it needs is already held",
-  short_pair_occupied: "the same short strikes already held",
-  credit_below_floor: "credit below the floor",
-  credit_below_fee_adjusted_floor: "credit below the floor after fees",
-  over_target_credit_below_floor: "credit too low past its daily target",
-  non_positive_credit: "no credit to collect",
-  call_delta_exceeds_ceiling: "call delta too high",
-  call_otm_below_floor: "call too close to the index",
-  put_otm_below_floor: "put too close to the index",
-  triple_witching_no_new_entries: "triple witching, no entries",
-  no_candidate_cleared_all_gates: "no candidate cleared every gate",
-  no_fill: "cleared every rule, did not fill",
-  dry_run: "dry run, no order sent",
-};
-export const reasonWords = (key: string) => REASON[key] ?? plain(key);
 const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export const LANE: Record<Answer, { cls: string; legend: string; short: string }> = {

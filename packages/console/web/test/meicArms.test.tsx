@@ -11,6 +11,7 @@ import {
   armRefusals,
   boardSum,
   labelAtTop,
+  mainReason,
   marketDaysTo,
   oneReason,
   payoffWindow,
@@ -38,7 +39,7 @@ const session = (arm: string, net: number | null, o: Partial<ArmSession> = {}): 
   ...o,
 });
 
-const rail = (arm: string, attempts: number, fills: number, refusals: Record<string, number>): ArmRailEntry => ({
+const rail = (arm: string, attempts: number, fills: number, refusals: Record<string, number>, details = refusals): ArmRailEntry => ({
   arm,
   attempts,
   fills,
@@ -47,6 +48,7 @@ const rail = (arm: string, attempts: number, fills: number, refusals: Record<str
   resolvedToday: null,
   doubleStoppedToday: null,
   refusals,
+  refusalDetails: details,
   lastRefusal: null,
   lastAttemptTs: null,
   lastFillTs: null,
@@ -206,15 +208,48 @@ describe("the refusals", () => {
     expect(all(rail("a", 5, 0, { window_blocked: 4, no_fill: 1 }))).toBeNull();
   });
 
+  it("count only the checks inside its entry times, and name the rule that refused most", () => {
+    const inside = { gate_blocked: 29, window_blocked: 308 };
+    const r = armRefusals(
+      rail("a", 337, 0, inside, { outside_entry_window: 308, credit_below_floor: 27, credit_below_fee_adjusted_floor: 2 }),
+    )!;
+    expect(r).toMatchObject({ checks: 29, outside: 308, refused: 29, parts: [{ key: "gate_blocked", n: 29 }] });
+    expect(r.top).toEqual({ key: "credit_below_floor", share: 27 / 29 });
+  });
+
+  it("count two recorded reasons with one wording as one", () => {
+    const r = armRefusals(
+      rail("a", 10, 0, { cadence_blocked: 6, gate_blocked: 4 }, { entry_cadence_wait: 3, credit_below_floor: 4, entry_spacing_wait: 3 }),
+    )!;
+    expect(r.top!.share).toBe(0.6);
+  });
+
+  it("say its hours where it was never checked inside them", () => {
+    const r = armRefusals(rail("a", 5, 0, { window_blocked: 5 }, { outside_entry_window: 5 }))!;
+    expect(r).toMatchObject({ checks: 0, parts: [], top: null });
+    expect(mainReason(r)).toBe("outside_entry_window");
+    expect(mainReason(armRefusals(rail("a", 5, 5, {}))!)).toBeNull();
+    const card = (...rails: ArmRailEntry[]) => text(html(<ChecksCard lines={armLines([], rails, LOADING, [], null)} />));
+    const early = (arm: string) => rail(arm, 5, 0, { window_blocked: 5 }, { outside_entry_window: 5 });
+    expect(card(early("a"), early("b"))).toContain("No arm was checked inside its entry times.");
+    expect(card(early("a"), rail("b", 5, 2, { gate_blocked: 3 }, { credit_below_floor: 3 }))).toContain("0 of 0 outside its entry times –");
+  });
+
+  it("say a half day is one", () => {
+    const half = (arm: string) => rail(arm, 288, 0, { window_blocked: 288 }, { half_day_no_entries: 288 });
+    const out = text(html(<ChecksCard lines={armLines([], [half("a"), half("b")], LOADING, [], null)} />));
+    expect(out).toContain("A half day: MEIC takes no entries on it. The loop still ran, 288 checks an arm.");
+  });
+
   it("read in words on the card, an outcome it does not know by its own name", () => {
     const out = text(
       html(<ChecksCard lines={armLines([], [rail("a", 40, 4, { sign_rule_blocked: 27, new_rule: 9 })], LOADING, [], null)} />),
     );
     expect(out).toContain("4 of 40");
-    expect(out).toContain("sign rule or strike held 75%");
+    expect(out).toContain("sign rule blocked 75%");
     expect(out).toContain("new rule");
     const same = [rail("a", 288, 0, { window_blocked: 288 }), rail("b", 288, 0, { window_blocked: 288 })];
-    expect(text(html(<ChecksCard lines={armLines([], same, LOADING, [], null)} />))).toContain("288 checks an arm, each");
+    expect(text(html(<ChecksCard lines={armLines([], same, LOADING, [], null)} />))).toContain("288 checks an arm, each refused");
   });
 });
 
@@ -248,6 +283,13 @@ describe("the arms' table", () => {
 
   it("keeps an arm that only checked entries, and says it entered nothing", () => {
     expect(text(table())).toMatch(/idle – no entry/);
+  });
+
+  it("says why under no entry, and nothing where no check is recorded", () => {
+    const quiet = armLines([], [rail("a", 9, 0, { gate_blocked: 9 }, { credit_below_floor: 9 })], perf, DAYS, null, ["b"]);
+    const out = table("", quiet);
+    expect(out).toContain('no entry</span><small title="credit below the floor">credit too low</small>');
+    expect(out.match(/no entry<\/span><\/td>/g)).toHaveLength(1);
   });
 
   it("draws control on no shared scale", () => {
