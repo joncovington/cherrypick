@@ -19,6 +19,8 @@ beyond the latest release.
   the two differ, so walls, net GEX and zero gamma there are right. **Measurement boundary, backtest,
   2026-12-28, by fetch time (`vendor_sessions.fetched_at`):** sessions fetched earlier keep the old values until
   they are rebuilt (#2271), so do not compare last-hour or half-day gamma across the two.
+- **The nightly full-set fetch uses all four of Standard's requests.** It ran two at a time. On a lower tier the
+  client still holds it to that tier's limit, and stock minutes stay at two.
 - **The ThetaData client no longer trusts a compromised certificate authority.** Its login and data calls
   each check the vendor against a list of roots bundled with a Python package, and older lists include an
   emSign root whose intermediates have guessable keys. The backtest vendor extra now requires `certifi`
