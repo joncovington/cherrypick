@@ -407,12 +407,12 @@ def test_the_vendors_index_close_stands_over_the_public_file():
     )
 
 
-def _floored_rows(day, minutes_left, vol=0.2, spot=6000.0):
+def _floored_rows(day, minutes_left, vol=0.2, spot=6000.0, close=(16, 0)):
     """One instant's chain priced at `vol` with the time really left, carrying the IV a solver that
-    never counts less than an hour reports for the same prices."""
-    ts = _ts(day, 16, 0) - minutes_left * 60
+    counts to 16:00, and never less than an hour, reports for the same prices."""
+    ts = _ts(day, *close) - minutes_left * 60
     years = minutes_left * 60 / chaindelta.YEAR_SECONDS
-    shown = vol * min(1.0, minutes_left / 60) ** 0.5
+    shown = vol * (minutes_left * 60 / max(_ts(day, 16, 0) - ts, 3600)) ** 0.5
     out = []
     for strike in (5990.0, 5995.0, 6000.0, 6005.0, 6010.0):
         for right in ("CALL", "PUT"):
@@ -431,6 +431,15 @@ def test_last_hour_gamma_uses_the_vol_the_price_implies_with_the_time_really_lef
     for side in ("call", "put"):
         assert profile[6000.0][f"{side}_gamma"] == pytest.approx(want, rel=0.02)
         assert profile[6000.0][f"{side}_iv"] == pytest.approx(20.0, abs=0.4)
+
+
+@pytest.mark.parametrize("minutes_left", (180, 60, 15))
+def test_an_early_closes_gamma_counts_to_its_own_close_all_session(minutes_left):
+    rows = _floored_rows(EARLY, minutes_left, close=(13, 0))
+    [(_, profile)] = fetch.build_session(rows, {}, day=EARLY, each_side=5)["profiles"]
+    want = greeks.bs_gamma(6000.0, 6000.0, 0.2, minutes_left * 60 / chaindelta.YEAR_SECONDS)
+    assert profile[6000.0]["call_gamma"] == pytest.approx(want, rel=0.02)
+    assert profile[6000.0]["put_iv"] == pytest.approx(20.0, abs=0.4)
 
 
 def test_before_the_last_hour_the_vendors_own_iv_stands():
