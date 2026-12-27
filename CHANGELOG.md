@@ -13,6 +13,8 @@ beyond the latest release.
 
 ### In detail
 
+- **The nightly full-set fetch uses all four of Standard's requests.** It ran two at a time. On a lower tier the
+  client still holds it to that tier's limit, and stock minutes stay at two.
 - **The ThetaData client no longer trusts a compromised certificate authority.** Its login and data calls
   each check the vendor against a list of roots bundled with a Python package, and older lists include an
   emSign root whose intermediates have guessable keys. The backtest vendor extra now requires `certifi`
