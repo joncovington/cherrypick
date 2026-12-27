@@ -7,7 +7,7 @@
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { EARNINGS_RULES, exitLimits } from "../src/readers/earningsToday.js";
+import { EARNINGS_RULES, exitLimits, sessionsBetween } from "../src/readers/earningsToday.js";
 
 const PACKAGES = path.resolve(__dirname, "..", "..", "..");
 const RULES = `
@@ -38,6 +38,17 @@ q = json.loads(sys.argv[1])
 print(json.dumps({"credit": [credit(g) for g in q["credit"]], "debit": [debit(g) for g in q["debit"]]}))
 `;
 
+// argv[1]: [entry day, day read] pairs; the module's own count.
+const SPANS = `
+import json, sys
+from datetime import datetime
+from zoneinfo import ZoneInfo
+from cherrypick.earnings import db_paper
+at = lambda d: datetime.fromisoformat(d + "T12:00").replace(tzinfo=ZoneInfo("America/New_York")).timestamp()
+pairs = json.loads(sys.argv[1])
+print(json.dumps({"spans": [db_paper.session_span(at(a), at(b)) for a, b in pairs]}))
+`;
+
 function python(program: string, ...args: string[]): Record<string, unknown> | undefined {
   const out = spawnSync("python", ["-c", program, ...args], {
     encoding: "utf-8",
@@ -53,6 +64,20 @@ const rules = python(RULES);
 describe.skipIf(rules === undefined)("the console's copy of earnings' rules", () => {
   it("holds the module's own values", () => {
     expect(rules).toEqual(EARNINGS_RULES);
+  });
+
+  it("counts the sessions held as the module does, weekends and holidays included", () => {
+    const pairs: Array<[string, string]> = [
+      ["2027-01-14", "2027-01-14"],
+      ["2027-01-14", "2027-01-15"],
+      ["2027-01-15", "2027-01-16"],
+      ["2027-01-15", "2027-01-18"],
+      ["2027-01-15", "2027-01-19"],
+      ["2027-01-15", "2027-01-20"],
+      ["2027-01-15", "2027-01-23"],
+    ];
+    const cal = { available: true, holidays: ["2027-01-18"], earlyCloses: [] };
+    expect(python(SPANS, JSON.stringify(pairs))).toEqual({ spans: pairs.map(([a, b]) => sessionsBetween(a, b, cal)) });
   });
 
   it("puts the stop and the target where the module closes, and not a dollar before", () => {

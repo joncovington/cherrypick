@@ -31,7 +31,8 @@
         "net": 58.91,
         "best": 154.68,
         "worst": -286.72,
-        "atRisk": 4860
+        "atRisk": 4860,
+        "costs": 120.09
       },
       "lastClose": null,
       "moves": [
@@ -40,28 +41,32 @@
           "entered": "2027-01-20",
           "expectedPct": 8.4,
           "movedPct": -11.9,
-          "net": -421.9
+          "net": -421.9,
+          "open": 0
         },
         {
           "symbol": "HALX",
           "entered": "2027-01-20",
           "expectedPct": 6.2,
           "movedPct": 2.1,
-          "net": 227.16
+          "net": 227.16,
+          "open": 1
         },
         {
           "symbol": "ZEPH",
           "entered": "2027-01-20",
           "expectedPct": null,
           "movedPct": 1.4,
-          "net": 80.09
+          "net": 80.09,
+          "open": 1
         },
         {
           "symbol": "TESK",
           "entered": "2027-01-20",
           "expectedPct": 5.1,
           "movedPct": -3.0,
-          "net": 56.98
+          "net": 56.98,
+          "open": 1
         }
       ],
       "arms": [
@@ -140,7 +145,8 @@
             "stop": -230.0,
             "target": 230.0,
             "maxLoss": 540,
-            "waiting": null
+            "waiting": null,
+            "entrySlippage": 6.84
           },
           {
             "orderId": "o0",
@@ -161,7 +167,8 @@
             "waiting": {
               "reason": "profit_target",
               "gate": "spread_too_wide"
-            }
+            },
+            "entrySlippage": 3.56
           },
           {
             "orderId": "o2",
@@ -179,7 +186,8 @@
             "stop": -75.0,
             "target": 75.0,
             "maxLoss": 350,
-            "waiting": null
+            "waiting": null,
+            "entrySlippage": 3.74
           },
           {
             "orderId": "o3",
@@ -197,7 +205,8 @@
             "stop": null,
             "target": 135,
             "maxLoss": 115,
-            "waiting": null
+            "waiting": null,
+            "entrySlippage": 3.84
           },
           {
             "orderId": "o4",
@@ -215,13 +224,13 @@
             "stop": -90.0,
             "target": 90.0,
             "maxLoss": 320,
-            "waiting": null
+            "waiting": null,
+            "entrySlippage": 3.57
           }
         ],
         "names": 4,
         "entry": 807,
         "closeNow": -541,
-        "entryCost": 33.07,
         "net": 232.93,
         "atRisk": 1693,
         "unmarked": 0,
@@ -231,7 +240,9 @@
           "trades": 5,
           "closeBy": "15:20"
         },
-        "loopAt": "2027-01-21T15:42:07.000Z"
+        "loopAt": "2027-01-21T15:42:07.000Z",
+        "entrySlippage": 21.55,
+        "entryFees": 11.52
       },
       "closed": {
         "rows": [
@@ -474,7 +485,8 @@
         ],
         "checkedAt": "2027-01-21T11:31:00.000Z",
         "checking": null,
-        "scan": null
+        "scan": null,
+        "scanning": false
       },
       "era": {
         "from": "2026-10-05",
@@ -621,7 +633,12 @@
             "trades": 9,
             "net": -53.15
           }
-        ]
+        ],
+        "perTrade": 7.45,
+        "trials": {
+          "arms": 6,
+          "net": -318.9
+        }
       }
     }
   }

@@ -253,7 +253,7 @@ function CostBar({ m }: { m: Today["money"] }) {
     return (
       <div className="mt-line-head">
         <span>{m.gross === 0 ? "Costs, on no gross" : "Costs added to the loss"}</span>
-        <b>{fmtUsdPlain(m.gross - m.net)}</b>
+        <b>{fmtUsdPlain(m.costs)}</b>
       </div>
     );
   const kept = Math.max(m.net, 0);
@@ -424,7 +424,9 @@ function MovesCard({ t, className }: { t: Today; className: string }) {
                 <MoveBar m={m} axis={axis} />
                 <span className="ey-n muted">{m.expectedPct === null ? "n/r" : `±${m.expectedPct.toFixed(1)}%`}</span>
                 <b className="ey-n">{m.movedPct === null ? NR : signedPct(m.movedPct)}</b>
-                <b className="ey-n">{m.net === null ? <span className="muted">open</span> : <Cash v={m.net} />}</b>
+                <b className="ey-n">
+                  {m.net === null ? <span className="muted">{m.open > 0 ? "open" : "another day"}</span> : <Cash v={m.net} />}
+                </b>
               </li>
             ))}
           </ul>
@@ -481,8 +483,8 @@ function ArmsCard({ arms, className }: { arms: EarningsArmDay[]; className: stri
                 <span className="ey-n" aria-label={`${a.closed} closed`}>
                   {fmtCount(a.closed)}
                 </span>
-                <span className="ey-n" aria-label={`${a.open} open`}>
-                  {fmtCount(a.open)}
+                <span className="ey-n" aria-label={a.open === null ? "open now is not part of this window" : `${a.open} open`}>
+                  {a.open === null ? <span className="muted">–</span> : fmtCount(a.open)}
                 </span>
                 {a.group === null ? (
                   <ZeroBar v={a.closed === 0 ? null : a.net} max={max} />
@@ -636,7 +638,8 @@ function HeldCard({ t, open, full }: { t: Today; open: EarningsHeld; full: boole
           rows={[
             { label: "Entries", value: <Cash v={open.entry} /> },
             { label: "Close now, at the middle price", value: <Cash v={open.closeNow} /> },
-            { label: "Entry fees and slippage", value: <Cost v={open.entryCost} /> },
+            { label: "Entry fees", value: <Cost v={open.entryFees} /> },
+            { label: "Entry slippage", value: <Cost v={open.entrySlippage} /> },
             { label: "Net at the last price", value: <Cash v={open.net} />, total: true },
           ]}
         />
@@ -886,11 +889,13 @@ function TonightCard({ t }: { t: Today }) {
   const checkedDay = n.checkedAt === null ? null : new Date(n.checkedAt).toLocaleDateString("en-CA", { timeZone: "America/New_York" });
   const late = t.tradingDay === true && checkedDay !== t.today;
   const max = Math.max(1, ...(n.scan?.reasons.map((r) => r.names) ?? []));
-  const later = t.halfDay
-    ? "a half day opens nothing either way"
-    : n.entryDay === t.today && t.clock?.scan != null
-      ? `screened again on live prices at ${clock12(t.clock.scan)}, so none is certain`
-      : "screened again on live prices that afternoon, so none is certain";
+  const later = n.scanning
+    ? "being screened again on live prices now"
+    : t.halfDay
+      ? "a half day opens nothing either way"
+      : n.entryDay === t.today && t.clock?.scan != null
+        ? `screened again on live prices at ${clock12(t.clock.scan)}, so none is certain`
+        : "screened again on live prices that afternoon, so none is certain";
   return (
     <Card
       title={n.entryDay === t.today ? "Reporting before the next open" : `Reporting around ${dayLabel(n.entryDay)}`}
@@ -898,7 +903,9 @@ function TonightCard({ t }: { t: Today }) {
       className="pf-cq fl-w6"
       help={TONIGHT_HELP}
       warnings={
-        n.checking !== null ? (
+        n.scanning ? (
+          <span className="chip">screening now</span>
+        ) : n.checking !== null ? (
           <span className="chip">
             checking, {n.checking.done} of {n.checking.total}
           </span>
@@ -991,12 +998,9 @@ const ERA_HELP = help("The era so far", [
 /** The weeks the chart draws. */
 const WEEKS = 26;
 
-function apartRows(apart: Today["era"]["apart"]): Row[] {
-  const trials = apart.filter((a) => a.group === "advised");
+function apartRows({ apart, trials }: Today["era"]): Row[] {
   const rest = apart.filter((a) => a.group !== "advised").map((a) => ({ label: armWords(a.arm), value: <Cash v={a.net} /> }));
-  if (trials.length === 0) return rest;
-  const cents = trials.reduce((s, a) => s + Math.round(a.net * 100), 0);
-  return [...rest, { label: plural(trials.length, "ended trial"), value: <Cash v={cents / 100} /> }];
+  return trials.arms === 0 ? rest : [...rest, { label: plural(trials.arms, "ended trial"), value: <Cash v={trials.net} /> }];
 }
 
 function Weeks({ weeks }: { weeks: Today["era"]["weeks"] }) {
@@ -1041,7 +1045,7 @@ function Weeks({ weeks }: { weeks: Today["era"]["weeks"] }) {
 function EraCard({ t }: { t: Today }) {
   const e = t.era;
   const traded = e.weeks.filter((w) => w.trades > 0);
-  const apart = apartRows(e.apart);
+  const apart = apartRows(e);
   return (
     <Card
       title="Net by week"
@@ -1072,7 +1076,7 @@ function EraCard({ t }: { t: Today }) {
             <Rows
               rows={[
                 { label: "Trades closed", value: fmtCount(e.trades) },
-                { label: "Net a trade", value: <Cash v={Math.round((e.net / e.trades) * 100) / 100} /> },
+                { label: "Net a trade", value: <Cash v={e.perTrade} /> },
                 { label: "Trades that made money", value: `${((e.wins / e.trades) * 100).toFixed(0)}%` },
                 { label: "Sessions with a close", value: fmtCount(e.sessions) },
               ]}
@@ -1110,6 +1114,12 @@ export function EarningsLoopPill() {
   const c = clock.clock;
   const minutes = (Date.now() - Date.parse(ranAt)) / 60_000;
   const last = `last tick ${stamp(ranAt, clock.today)} ET`;
+  if (clock.tradingDay === null)
+    return (
+      <span className="chip chip-warn" title={last}>
+        market calendar unread
+      </span>
+    );
   const inSession = c !== null && c.now >= "09:35" && c.now < c.close;
   if (!inSession)
     return (

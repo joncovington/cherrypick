@@ -31,7 +31,8 @@
         "net": 0,
         "best": null,
         "worst": null,
-        "atRisk": null
+        "atRisk": null,
+        "costs": 0
       },
       "lastClose": "2026-12-21",
       "moves": [],
@@ -41,13 +42,14 @@
         "names": 0,
         "entry": 0,
         "closeNow": 0,
-        "entryCost": 0,
         "net": 0,
         "atRisk": 0,
         "unmarked": 0,
         "oldestMark": null,
         "nextExpiry": null,
-        "loopAt": "2026-12-24T17:59:00.000Z"
+        "loopAt": "2026-12-24T17:59:00.000Z",
+        "entrySlippage": 0,
+        "entryFees": 0
       },
       "closed": {
         "rows": [],
@@ -67,7 +69,8 @@
         "names": [],
         "checkedAt": "2026-12-24T11:30:00.000Z",
         "checking": null,
-        "scan": null
+        "scan": null,
+        "scanning": false
       },
       "era": {
         "from": "2026-10-05",
@@ -176,7 +179,12 @@
             "trades": 9,
             "net": -53.15
           }
-        ]
+        ],
+        "perTrade": 3.47,
+        "trials": {
+          "arms": 6,
+          "net": -318.9
+        }
       }
     }
   }

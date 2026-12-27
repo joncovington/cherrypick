@@ -63,6 +63,16 @@ describe("a session with trades", () => {
     expect(out).toContain("3 of 4 passed the morning check screened again on live prices at 3:35 PM, so none is certain");
   });
 
+  it("says the screen is running rather than what it has reached", () => {
+    const out = text({ ...busy, tonight: { ...busy.tonight!, scanning: true } });
+    expect(out).toContain("screening now");
+    expect(out).toContain("being screened again on live prices now");
+  });
+
+  it("shows entering's fees and slippage on lines of their own", () => {
+    expect(out).toContain("Entry fees -$11.52 Entry slippage -$21.55");
+  });
+
   it("names the whole window in the total row when not every trade is listed", () => {
     const cut = { ...busy, closed: { ...busy.closed, rows: busy.closed.rows.slice(0, 2) } };
     expect(text(cut)).toContain("newest 2 shown");
@@ -84,6 +94,16 @@ describe("a quiet day", () => {
   it("says nothing of what is open or coming on a past day", () => {
     const past = text({ ...busy, current: false, open: null, clock: null, tonight: null });
     for (const gone of ["Held now", "Today's clock", "Reporting before", "Still open"]) expect(past).not.toContain(gone);
+  });
+
+  it("leaves the open count out of a past window, and does not call a trade open that closed on another day", () => {
+    const past = { ...busy, current: false, open: null, clock: null, tonight: null };
+    const arms = busy.arms.map((a) => ({ ...a, open: null }));
+    const moves = busy.moves.map((m) => ({ ...m, net: null, open: 0 }));
+    const out = text({ ...past, arms, moves });
+    expect(html({ ...past, arms })).toContain("open now is not part of this window");
+    expect(out).toContain("another day");
+    expect(out).not.toMatch(/% open /);
   });
 
   it("says the calendar could not be read rather than that the market is closed", () => {
@@ -143,8 +163,8 @@ describe("the words and sums behind it", () => {
   });
 
   it("has a cost share only of a gain, and spreads dates end to end", () => {
-    expect(costShare({ ...busy.money, gross: 100, net: -20 })).toBe(120);
-    expect(costShare({ ...busy.money, gross: -100, net: -120 })).toBeNull();
+    expect(costShare({ ...busy.money, gross: 100, costs: 120 })).toBe(120);
+    expect(costShare({ ...busy.money, gross: -100, costs: 20 })).toBeNull();
     expect(spread(16, 4)).toEqual([0, 5, 10, 15]);
     expect(spread(2, 4)).toEqual([0, 1]);
     expect(waitingWords({ reason: "new_rule", gate: "new_gate" })).toBe("new rule, new gate");

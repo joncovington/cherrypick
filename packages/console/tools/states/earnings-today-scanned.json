@@ -31,7 +31,8 @@
         "net": -421.9,
         "best": 120.34,
         "worst": -286.72,
-        "atRisk": null
+        "atRisk": null,
+        "costs": 58.9
       },
       "lastClose": null,
       "moves": [
@@ -40,7 +41,8 @@
           "entered": "2027-01-20",
           "expectedPct": 8.4,
           "movedPct": -11.9,
-          "net": -421.9
+          "net": -421.9,
+          "open": 0
         }
       ],
       "arms": [
@@ -91,7 +93,8 @@
             "stop": -230.0,
             "target": 230.0,
             "maxLoss": 540,
-            "waiting": null
+            "waiting": null,
+            "entrySlippage": 6.84
           },
           {
             "orderId": "o0",
@@ -112,7 +115,8 @@
             "waiting": {
               "reason": "missing_leg_quotes",
               "gate": "unusable_mark"
-            }
+            },
+            "entrySlippage": 3.56
           },
           {
             "orderId": "o2",
@@ -130,7 +134,8 @@
             "stop": -75.0,
             "target": 75.0,
             "maxLoss": 350,
-            "waiting": null
+            "waiting": null,
+            "entrySlippage": 3.74
           },
           {
             "orderId": "o3",
@@ -148,7 +153,8 @@
             "stop": null,
             "target": 135,
             "maxLoss": 115,
-            "waiting": null
+            "waiting": null,
+            "entrySlippage": 3.84
           },
           {
             "orderId": "o4",
@@ -166,13 +172,13 @@
             "stop": -90.0,
             "target": 90.0,
             "maxLoss": 320,
-            "waiting": null
+            "waiting": null,
+            "entrySlippage": 3.57
           }
         ],
         "names": 4,
         "entry": 807,
         "closeNow": null,
-        "entryCost": 33.07,
         "net": null,
         "atRisk": 1693,
         "unmarked": 1,
@@ -182,7 +188,9 @@
           "trades": 5,
           "closeBy": "15:20"
         },
-        "loopAt": "2027-01-21T15:42:07.000Z"
+        "loopAt": "2027-01-21T15:42:07.000Z",
+        "entrySlippage": 21.55,
+        "entryFees": 11.52
       },
       "closed": {
         "rows": [
@@ -332,7 +340,8 @@
               "names": 3
             }
           ]
-        }
+        },
+        "scanning": false
       },
       "era": {
         "from": "2026-10-05",
@@ -479,7 +488,12 @@
             "trades": 9,
             "net": -53.15
           }
-        ]
+        ],
+        "perTrade": 7.45,
+        "trials": {
+          "arms": 6,
+          "net": -318.9
+        }
       }
     }
   }

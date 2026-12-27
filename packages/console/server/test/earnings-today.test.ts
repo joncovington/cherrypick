@@ -149,6 +149,18 @@ beforeAll(() => {
   add({ id: "e1", symbol: "ZZE", credit: 1, pnl: 40, opened: ["2027-01-05", "20:40"], closed: ["2027-01-06", "14:41"], risk: null });
   db.prepare("UPDATE trades SET entry_slippage = NULL, exit_slippage = NULL WHERE order_id = 'e1'").run();
   add({ id: "old", symbol: "ZZO", credit: 1, pnl: 900, opened: ["2026-09-01", "19:40"], closed: ["2026-09-02", "13:41"] });
+  // Two reports read on Sep 9: ZZU has a price that morning; ZZH closed, and has its first price, a day later.
+  add({ id: "rg1", symbol: "ZZU", credit: 1, pnl: 10, opened: ["2026-09-08", "19:40"], closed: ["2026-09-09", "13:41"] });
+  add({
+    id: "rg2",
+    symbol: "ZZU",
+    strategy: "iron_fly",
+    credit: 1,
+    pnl: 10,
+    opened: ["2026-09-08", "19:40"],
+    closed: ["2026-09-10", "13:41"],
+  });
+  add({ id: "rh1", symbol: "ZZH", credit: 1, pnl: 10, opened: ["2026-09-08", "19:40"], closed: ["2026-09-10", "13:41"] });
   // Held: a condor priced and at its target, a two-lot butterfly, one with no price, and a set-apart copy.
   add({ id: "o1", symbol: "ZZC", credit: 1.32, opened: ["2027-01-15", "20:40"], entryCost: 6.12, risk: 368 });
   add({
@@ -170,6 +182,8 @@ beforeAll(() => {
   mark.run("a1", at("2027-01-20", "20:41"), "2027-01-20", 100.5, 2, 0);
   mark.run("a1", at("2027-01-21", "14:31"), "2027-01-21", 88, 2.6, -60);
   mark.run("a1", at("2027-01-21", "14:40"), "2027-01-21", 70, 2.6, -60);
+  mark.run("rg1", at("2026-09-09", "13:31"), "2026-09-09", 11, 0.5, 5);
+  mark.run("rh1", at("2026-09-10", "13:31"), "2026-09-10", 33, 0.5, 5);
   mark.run("b1", at("2027-01-21", "14:31"), "2027-01-21", 50.5, 0.5, 50);
   mark.run("e1", at("2027-01-06", "14:31"), "2027-01-06", 20.2, 0.6, 40);
   mark.run("o1", at("2027-01-21", "15:41"), "2027-01-21", 40, 0.61, 71);
@@ -180,6 +194,8 @@ beforeAll(() => {
   const review = db.prepare("INSERT INTO entry_reviews (scan_date, symbol, price, expected_move_pct) VALUES (?, ?, ?, ?)");
   review.run("2027-01-20", "ZZA", 100, 0.08);
   review.run("2027-01-20", "ZZB", 50, null);
+  review.run("2026-09-08", "ZZU", 10, 0.05);
+  review.run("2026-09-08", "ZZH", 30, 0.05);
   review.run("2027-01-05", "ZZE", 20, 0.05);
   const scan = db.prepare("INSERT INTO scan_log (scan_date, strategy, symbol, outcome, reason, stage) VALUES (?, ?, ?, ?, ?, ?)");
   scan.run("2027-01-20", "iron_condor", "ZZA", "opened", null, "execution");
@@ -188,6 +204,15 @@ beforeAll(() => {
   scan.run("2027-01-20", "iron_condor", "ZZR", "dropped", "not_tradable: thin; open interest low", "execution");
   scan.run("2027-01-20", "iron_condor", "ZZQ", "rejected", "not_tradable: thin", "screen");
   scan.run("2027-01-20", "iron_condor", "ZZP", "rejected", "no_listed_options", "screen");
+  // The log also holds closes, and a row for a scan that reached no name.
+  scan.run("2027-01-20", "iron_condor", "ZZX", "closed", "profit_target", "exit");
+  scan.run("2027-01-20", "", "-", "no_candidates", "calendar empty", "session");
+  // The next day's scan has begun its log and not finished; the day before that held only a close.
+  scan.run("2027-01-21", "_prefilter", "ZZQ", "skipped", "avg_volume_below_minimum", "prefilter");
+  scan.run("2027-01-19", "iron_condor", "ZZX", "closed", "profit_target", "exit");
+  const tick = db.prepare("INSERT INTO loop_iterations (ran_at, session_date, phase, status) VALUES (?, ?, 'entry', ?)");
+  tick.run(at("2027-01-20", "20:35"), "2027-01-20", "ok");
+  tick.run(at("2027-01-21", "20:35"), "2027-01-21", "error");
   db.close();
   fs.writeFileSync(
     path.join(dir, "symbol_watch.json"),
@@ -309,6 +334,25 @@ describe("expected move against the real one", () => {
     expect(read({ day: "2027-01-20" }).moves).toEqual([]);
     expect(read({ day: "2027-01-06" }).moves.map((m) => m.symbol)).toEqual(["ZZE"]);
   });
+
+  it("reads the next session's price or none, never a later day's", () => {
+    const m = read({ day: "2026-09-09", era: "ALL" }).moves;
+    expect(m.find((x) => x.symbol === "ZZU")!.movedPct).toBeCloseTo(10, 6);
+    expect(m.find((x) => x.symbol === "ZZH")).toMatchObject({ expectedPct: 5, movedPct: null });
+    expect(read({ day: "2026-09-10", era: "ALL" }).moves).toEqual([]);
+  });
+
+  it("does not call a trade open that closed on another day", () => {
+    const past = read({ day: "2026-09-09", era: "ALL" }).moves;
+    expect(past.find((x) => x.symbol === "ZZH")).toMatchObject({ net: null, open: 0 });
+    expect(past.find((x) => x.symbol === "ZZU")).toMatchObject({ open: 0 });
+    expect(past.find((x) => x.symbol === "ZZU")!.net).not.toBeNull();
+  });
+
+  it("leaves a name out until this morning's first price is saved", () => {
+    // The same Sep 9 as above, read on the day: ZZH has no price yet, so its report is still ahead.
+    expect(read({ era: "ALL" }, Date.parse("2026-09-09T14:00:00Z")).moves.map((m) => m.symbol)).toEqual(["ZZU"]);
+  });
 });
 
 describe("what is held", () => {
@@ -334,6 +378,13 @@ describe("what is held", () => {
     // The butterfly is held to its expiration, whatever the cap.
     expect(o.find((t) => t.orderId === "o2")).toMatchObject({ sessionsHeld: 1, sessionCap: null });
     expect(sessionsBetween("2027-01-15", "2027-01-19", CAL)).toBe(1);
+    // The night is spent once Friday is over: on the Saturday and the holiday it reads 1, not "entered today".
+    expect(["2027-01-15", "2027-01-16", "2027-01-18"].map((d) => sessionsBetween("2027-01-15", d, CAL))).toEqual([0, 1, 1]);
+  });
+
+  it("keeps entering's fees and its slippage apart", () => {
+    const o = read().open!;
+    expect([o.entryFees, o.entrySlippage]).toEqual([11.52, 6]);
   });
 
   it("puts each strategy's own stop and target on it", () => {
@@ -353,6 +404,15 @@ describe("what is held", () => {
   });
 });
 
+describe("the open count of each strategy", () => {
+  it("is given for a window that holds today, and not for a past one", () => {
+    expect(read().arms.find((x) => x.arm === "strat_test:iron_condor")!.open).toBe(1);
+    const past = read({ day: "2027-01-06" }).arms;
+    expect(past.length).toBeGreaterThan(0);
+    expect(past.every((x) => x.open === null)).toBe(true);
+  });
+});
+
 describe("what is coming", () => {
   it("lists the names reporting after today's close or before the next open", () => {
     const n = read().tonight!;
@@ -363,6 +423,16 @@ describe("what is coming", () => {
     ]);
     expect(n.names[0]!.expectedPct).toBeCloseTo(5, 6);
     expect(n.scan).toBeNull();
+  });
+
+  it("holds the scan's figures back until the loop has recorded it as finished", () => {
+    const n = read({}, Date.parse("2027-01-21T20:36:00Z")).tonight!;
+    expect([n.scan, n.scanning]).toEqual([null, true]);
+  });
+
+  it("does not take a close for a scan", () => {
+    const n = read({}, Date.parse("2027-01-19T15:00:00Z")).tonight!;
+    expect([n.scan, n.scanning]).toEqual([null, false]);
   });
 
   it("counts each name of the afternoon scan once, by the reason it met most", () => {
@@ -405,6 +475,8 @@ describe("the era", () => {
       ["2027-01-11", 0],
       ["2027-01-18", 3],
     ]);
+    expect(e.perTrade).toBeCloseTo(e.net / 4, 2);
+    expect(e.trials).toEqual({ arms: 1, net: e.apart[0]!.net });
     expect(e.weeks.reduce((s, w) => s + w.net, 0)).toBeCloseTo(e.net, 6);
     expect(e.apart.map((a) => [a.arm, a.group])).toEqual([
       ["advised:trial:iron_condor", "advised"],
@@ -414,6 +486,6 @@ describe("the era", () => {
   });
 
   it("widens to all history on request", () => {
-    expect(read({ era: "ALL" }).era).toMatchObject({ from: null, trades: 5 });
+    expect(read({ era: "ALL" }).era).toMatchObject({ from: null, trades: 8 });
   });
 });

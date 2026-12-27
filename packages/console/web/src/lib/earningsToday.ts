@@ -127,7 +127,7 @@ export function trackOf(t: EarningsHeldTrade): { floor: number; isStop: boolean;
 }
 
 /** What the costs took of a gross gain, in percent; null where the gross was not a gain. */
-export const costShare = (m: EarningsWindowMoney): number | null => (m.gross > 0 ? ((m.gross - m.net) / m.gross) * 100 : null);
+export const costShare = (m: EarningsWindowMoney): number | null => (m.gross > 0 ? (m.costs / m.gross) * 100 : null);
 
 /** Up to `n` places spread evenly over a list, the first and last among them. */
 export function spread(length: number, n: number): number[] {

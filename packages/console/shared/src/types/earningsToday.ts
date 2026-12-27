@@ -45,6 +45,8 @@ export interface EarningsWindowMoney {
   settlement: number | null;
   slippage: number | null;
   net: number;
+  /** Gross less net: every cost together. */
+  costs: number;
   best: number | null;
   worst: number | null;
   /** The summed most-it-can-lose; null where any trade did not record it. */
@@ -59,15 +61,18 @@ export interface EarningsMove {
   expectedPct: number | null;
   /** Percent from the price at entry to the first price of the next session; null where either is missing. */
   movedPct: number | null;
-  /** Net of the window's closes on it; null while none closed. */
+  /** Net of the window's closes on it; null where none closed in it. */
   net: number | null;
+  /** How many of its trades are still open. */
+  open: number;
 }
 
 export interface EarningsArmDay {
   arm: string;
   group: EarningsSetApartGroup | null;
   closed: number;
-  open: number;
+  /** Held now; null for a window that does not hold today, where it was not read. */
+  open: number | null;
   net: number;
 }
 
@@ -76,7 +81,7 @@ export interface EarningsHeldTrade {
   symbol: string;
   strategy: string;
   entered: string | null;
-  /** Trading sessions since the entry session: 0 on it, 1 the morning after. Null: calendar unread. */
+  /** Sessions held, as the module counts them: 0 on the entry day, 1 from the day after. Null: calendar unread. */
   sessionsHeld: number | null;
   /** The sessions a winner may be carried, for the strategies the cap binds. */
   sessionCap: number | null;
@@ -85,6 +90,8 @@ export interface EarningsHeldTrade {
   /** The cash of closing at the last usable price, signed. */
   closeNow: number | null;
   entryCost: number | null;
+  /** The part of `entryCost` that is slippage; null where never recorded. */
+  entrySlippage: number | null;
   /** entryCash + closeNow − entryCost: before what closing would cost. */
   net: number | null;
   markedAt: string | null;
@@ -102,7 +109,9 @@ export interface EarningsHeld {
   /** Sums over every held trade; null where any is missing. */
   entry: number | null;
   closeNow: number | null;
-  entryCost: number | null;
+  /** Entering's fees and its slippage. Where the split was never recorded, slippage is null and inside the fees. */
+  entryFees: number | null;
+  entrySlippage: number | null;
   net: number | null;
   atRisk: number | null;
   /** How many could not be priced, and the oldest price behind the sums. */
@@ -140,7 +149,9 @@ export interface EarningsTonight {
   }>;
   checkedAt: string | null;
   checking: { done: number; total: number } | null;
-  /** The afternoon scan, once it has written anything today. */
+  /** The afternoon scan is running: it has begun its log and not finished. */
+  scanning: boolean;
+  /** The afternoon scan, once finished. */
   scan: { names: number; entered: string[]; reasons: Array<{ reason: string; names: number }> } | null;
 }
 
@@ -149,11 +160,15 @@ export interface EarningsEra {
   from: string | null;
   net: number;
   trades: number;
+  /** The net over the trades; null where none closed. */
+  perTrade: number | null;
   wins: number;
   sessions: number;
   strategies: number;
   retired: number;
   /** Every week from the first close to the last, a week with none at 0; `week` is its Monday. */
   weeks: Array<{ week: string; net: number; trades: number }>;
+  /** The ended trials together, for the one line that names them; each is in `apart` too. */
+  trials: { arms: number; net: number };
   apart: Array<{ arm: string; group: EarningsSetApartGroup; trades: number; net: number }>;
 }
