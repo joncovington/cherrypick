@@ -4,6 +4,7 @@ import { isArmSettingModule, type TradingMode } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { readMeicForest, resolveMeicSession } from "../readers/meic.js";
 import { readMeicReport, readMeicReportRules, readMeicReportStudies, readMeicReportTrend } from "../readers/meicReport.js";
+import { readMeicChanges } from "../readers/meicChanges.js";
 import { readMeicCostRecord } from "../readers/meicCosts.js";
 import { readMeicRecord, readMeicRecordMarket } from "../readers/meicRecord.js";
 import { readMeicExits } from "../readers/meicExits.js";
@@ -444,6 +445,11 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
   app.get("/api/meic/report/rules", async (req) => readMeicReportRules(config, parseMode(req.query)));
   // MEIC's costs tab: what the condors picked collected and paid, beside the other ledger's.
   app.get("/api/meic/cost-record", async (req) => readMeicCostRecord(config, parseMode(req.query), parseMeicScope(req.query)));
+  // MEIC's changes tab: paper only, so it takes no `mode`. Every arm is listed, so `profile` narrows nothing.
+  app.get("/api/meic/changes", async (req) => {
+    const whole = (req.query as Record<string, unknown> | undefined)?.["count"] === "all";
+    return readMeicChanges(config, whole ? "all" : "since", parseMeicScope(req.query));
+  });
   // Earnings' trade-analysis report: paper only (the live path sends no order yet), so the route takes no
   // `mode`; one scope of `data/earnings/trade_report-paper.json` as written, picked by `arm`.
   app.get("/api/earnings/trade-report", async (req) => {
