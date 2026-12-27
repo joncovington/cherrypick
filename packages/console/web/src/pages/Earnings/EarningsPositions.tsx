@@ -180,7 +180,7 @@ export function NowCard({ x }: { x: Positions }) {
         />
       </div>
       <Foot>
-        <More to="/earnings/today">Today</More>
+        <More to="/earnings/summary">Today</More>
         <More to="/earnings/decisions">Decisions</More>
       </Foot>
     </Card>
@@ -259,7 +259,10 @@ export function ExpiryCard({ x }: { x: Positions }) {
 
 const LIST_HELP = help("Every open trade", [
   ["The ruler", "One price scale for each name, so its trades line up. The gold marks are strikes sold, the gray ones strikes bought."],
-  ["Nearest sold strike", "How far the price is from it, in percent of the price. Past it, the option sold is worth exercising."],
+  [
+    "Nearest sold strike",
+    "How far the price is from it, in percent of the price. Past it, the option sold is in the money. A butterfly is measured to its middle strike, where it makes the most.",
+  ],
   ["Expected move", "The move the options priced in at entry, either way from the price then."],
   ["Held", "A rule said close and the quotes were too wide. The loop waits up to the minutes shown in one session, then closes anyway."],
   [
@@ -418,15 +421,16 @@ function Opened({ t, x }: { t: EarningsPosition; x: Positions }) {
       : [
           {
             label: `Behind at ${whenWords(d.firstCheck.day, d.firstCheck.time, x.today)}`,
-            value: d.firstCheck.state === "done" ? "no, passed" : "closes",
+            value: { ahead: "closes", owed: "closes when it can", done: "no, passed" }[d.firstCheck.state],
           },
         ]),
     ...(e.sessions === null
       ? []
       : [{ label: "Session limit", value: e.sessions.day === null ? "after expiry" : shortDay(e.sessions.day) }]),
     ...(e.pin === null || d.sold.length === 0 ? [] : [{ label: "Price near a sold strike", value: <>from {when(e.pin)}</> }]),
-    { label: "Expiry close", value: when(e.expiry) },
-    { label: "Early assignment", value: d.assignment ? "every check" : "not checked" },
+    // One the session limit closes first has none.
+    ...(e.expiry === null && t.expiration !== null ? [] : [{ label: "Expiry close", value: when(e.expiry) }]),
+    { label: "Early assignment", value: d.assignment ? "after entry day" : "not checked" },
   ];
   return (
     <div className="ep-open">
@@ -440,7 +444,7 @@ function Opened({ t, x }: { t: EarningsPosition; x: Positions }) {
                 label: `${l.action === "sell" ? "Sold" : "Bought"} ${l.contracts} ${l.kind} ${l.strike}`,
                 value: cash(l.cash),
               })),
-              ...(d.rounding === null || d.rounding === 0 ? [] : [{ label: "Rounding", value: cash(d.rounding) }]),
+              ...(d.difference === null || d.difference === 0 ? [] : [{ label: "Off the leg middles", value: cash(d.difference) }]),
               { label: "Entry", value: cash(t.entryCash), total: true },
             ]}
           />
@@ -830,18 +834,26 @@ export function LastCard({ x }: { x: Positions }) {
   );
 }
 
-export function NextCard({ x }: { x: Positions }) {
+export function NextCard({ x, narrowed = false }: { x: Positions; narrowed?: boolean }) {
   const next = x.idle!.nextEntry;
   const ran = x.held.loopAt;
   const shut = x.tradingDay === true && x.halfDay && x.clock.now < x.clock.close;
   const steps: Array<[string, string, boolean]> = [
-    ...(ran === null ? [] : [[stamp(ran, x.today), "The loop last ran. It had nothing to price.", true] as [string, string, boolean]]),
+    ...(ran === null
+      ? []
+      : [
+          [stamp(ran, x.today), narrowed ? "The loop last ran." : "The loop last ran. It had nothing to price.", true] as [
+            string,
+            string,
+            boolean,
+          ],
+        ]),
     ...(shut ? [[clock12(x.clock.close), "The market closes early. No entries today.", false] as [string, string, boolean]] : []),
     ...(next === null
       ? []
       : ([
           [whenWords(next, x.clock.scan ?? "15:35", x.today), "Names are screened and entered.", false],
-          [whenWords(next, x.clock.lastEntry ?? "15:55", x.today), "Last entry.", false],
+          [whenWords(next, x.clock.lastEntry ?? "15:55", x.today), "No entry scan starts after this.", false],
         ] as Array<[string, string, boolean]>)),
   ];
   return (
@@ -907,7 +919,7 @@ export function EarningsPositions(p: EarningsPositionsProps) {
           </Section>
           <Section concept="hist" tag={null} question="What closed last, and what comes next?">
             <LastCard x={x} />
-            <NextCard x={x} />
+            <NextCard x={x} narrowed={narrowed} />
           </Section>
         </>
       )}

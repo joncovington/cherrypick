@@ -1070,7 +1070,7 @@
           "cash": -13
         }
       ],
-      "rounding": 0,
+      "difference": 0,
       "firstCheck": {
         "day": "2027-01-21",
         "time": "09:40",

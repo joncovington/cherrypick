@@ -1384,8 +1384,9 @@ same rule.
     the bars between stop and target are gross, as the rules read it.
   - "Most they can lose" adds each trade's own worst case. A set-apart copy is in no sum: it stands beside the original
     on the same name, strategy and entry session.
-  - "Held N of M min" is counted as `management.spread_patience_spent` counts it. The dated ends are the clock rules
-    only, and a trade the session limit closes first has no expiry line. `breakevenArmed` mirrors `exit_arm.trail_state`.
+  - "Held N of M min" is counted as `management.spread_patience_spent` counts it, and its end is dated only while the
+    loop will still be checking that day. The dated ends are the clock rules only: a trade the session limit closes
+    first, or on its expiration day, has no expiry line. The first morning's check is `owed` until a pass could act.
   - With nothing held: the last session's closes and the next session with entries.
   - Made-up states: `tools/states/earnings-positions-open.json`, `-idle.json`.
 - **Changes** (`pages/Earnings/EarningsChanges.tsx` over `GET /api/earnings/changes`; `readers/earningsChanges.ts` ->

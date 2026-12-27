@@ -105,10 +105,10 @@ describe("every open trade", () => {
     expect(s).toContain("best +$75.88 at 9:34 AM");
     expect(s).toContain("worst -$17.12 at 9:50 AM");
     expect(s).toContain("Session limit after expiry");
-    expect(s).not.toContain("Rounding");
+    expect(s).not.toContain("Off the leg middles");
     const c = client();
-    c.setQueryData(["earnings-position", "Z"], { ...detail, rounding: 0.5 });
-    expect(text(html(<ListCard x={open} opened="Z" onOpen={nothing} />, c))).toContain("Rounding +$0.50");
+    c.setQueryData(["earnings-position", "Z"], { ...detail, difference: 0.5 });
+    expect(text(html(<ListCard x={open} opened="Z" onOpen={nothing} />, c))).toContain("Off the leg middles +$0.50");
   });
 });
 
@@ -158,6 +158,27 @@ describe("with nothing open", () => {
     const s = text(html(<NextCard x={{ ...idle, idle: { ...idle.idle!, nextEntry: null } }} />));
     expect(s).toContain("the market calendar could not be read");
     expect(s).not.toContain("Names are screened");
+  });
+});
+
+describe("what would end an open trade", () => {
+  const opened = (d: Partial<EarningsPositionDetail>) => {
+    const c = client();
+    c.setQueryData(["earnings-position", "Z"], { ...detail, ...d });
+    return text(html(<ListCard x={open} opened="Z" onOpen={nothing} />, c));
+  };
+  it("owes the first morning's check until a pass could act on it", () => {
+    const at = (state: "ahead" | "owed" | "done") => opened({ firstCheck: { day: "2027-01-21", time: "09:40", state } });
+    expect(at("owed")).toContain("Behind at 9:40 AM closes when it can");
+    expect(at("done")).toContain("Behind at 9:40 AM no, passed");
+  });
+  it("has no expiry line where the session limit comes first", () => {
+    expect(opened({})).toContain("Expiry close");
+    expect(opened({ ends: { ...detail.ends, pin: null, expiry: null } })).not.toContain("Expiry close");
+  });
+  it("does not say the loop had nothing to price when a filter hid what it priced", () => {
+    expect(text(html(<NextCard x={idle} />))).toContain("nothing to price");
+    expect(text(html(<NextCard x={idle} narrowed />))).not.toContain("nothing to price");
   });
 });
 

@@ -226,6 +226,27 @@ describe("the calendar", () => {
     expect(read({}, off).calendar.find((e) => e.kind === "sessions")!.day).toBe("2027-01-25");
   });
 
+  it("leaves out expiry where the session limit falls on the same day", () => {
+    hold({ id: "S", symbol: "SAME", day: "2027-01-19" });
+    mark("S", D, "15:42", 5);
+    expect(read().calendar.map((e) => [e.day, e.kind])).toEqual([["2027-01-22", "sessions"]]);
+    expect(read().byExpiry[0]!.capped).toBe(true);
+  });
+
+  it("dates the end of a wait only while the loop will still be checking", () => {
+    book();
+    const waits = (now: string) => read({}, CAL, Date.parse(now)).calendar.filter((e) => e.kind === "patience").length;
+    expect([waits(`${D}T15:42:00Z`), waits("2027-01-22T14:45:00Z")]).toEqual([1, 0]);
+    pass("H", D, "20:15", "profit_target", "spread_too_wide");
+    expect(waits(`${D}T20:16:00Z`)).toBe(0);
+  });
+
+  it("reads the times that are set", () => {
+    book();
+    settings({ management: { exec_window_start: "09:50" }, entry_window_end: "15:50" });
+    expect(read().clock).toMatchObject({ exits: "09:50", lastEntry: "15:50" });
+  });
+
   it("gives no session limit it cannot count", () => {
     book();
     expect(read({}, { ...CAL, available: false }).calendar.some((e) => e.kind === "sessions")).toBe(false);
@@ -278,13 +299,18 @@ describe("a trade opened up", () => {
     ]);
   });
 
-  it("adds its legs up to the entry, with what rounding left", () => {
+  it("adds its legs up to the entry, with what the order was off them", () => {
     book();
     expect(detail("Z").legs.map((l) => l.cash)).toEqual([-15, 82, 78, -13]);
     expect(detail("H").legs.map((l) => l.cash)).toEqual([-400, 380, -95]);
-    expect(detail("Z").rounding).toBe(0);
+    expect(detail("Z").difference).toBe(0);
     db.exec("UPDATE trades SET entry_credit = 1.325 WHERE order_id = 'Z'");
-    expect(detail("Z").rounding).toBe(0.5);
+    expect(detail("Z").difference).toBe(0.5);
+    // Three of them: the legs and the entry are both the whole position's.
+    hold({ id: "T", symbol: "TRIO", legs: CONDOR.map(([s, , k, kind, m]) => [s, 3, k, kind, m] as Leg) });
+    db.exec("UPDATE trades SET quantity = 3 WHERE order_id = 'T'");
+    expect(detail("T").legs.map((l) => l.cash)).toEqual([-45, 246, 234, -39]);
+    expect(detail("T").difference).toBe(0);
   });
 
   it("says when each rule would close it, and leaves out one it does not have", () => {
@@ -295,11 +321,16 @@ describe("a trade opened up", () => {
       pin: { day: "2027-01-22", time: "15:00", dollars: 1 },
       expiry: { day: "2027-01-22", time: "15:20" },
     });
-    expect(z.firstCheck).toEqual({ day: D, time: "09:40", state: "done" });
+    // Every pass since 9:40 was held back, so the check is still to be made.
+    expect(z.firstCheck).toEqual({ day: D, time: "09:40", state: "owed" });
+    pass("Z", D, "14:39", "working");
+    expect(detail("Z").firstCheck!.state).toBe("owed");
+    pass("Z", D, "14:40", "working");
+    expect(detail("Z").firstCheck!.state).toBe("done");
     expect(detail("Z", CAL, Date.parse(`${D}T14:35:00Z`)).firstCheck!.state).toBe("ahead");
     const h = detail("H");
     expect([h.ends.sessions, h.firstCheck, h.stop]).toEqual([null, null, null]);
-    expect(detail("B").ends.sessions).toEqual({ cap: 3, day: "2027-01-22" });
+    expect(detail("B").ends).toEqual({ sessions: { cap: 3, day: "2027-01-22" }, pin: null, expiry: null });
     settings({ management: { assignment_guard: false } });
     expect([z.assignment, detail("Z").assignment]).toEqual([true, false]);
   });

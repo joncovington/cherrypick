@@ -31,6 +31,7 @@ import {
   hasTable,
   isSession,
   nextSession,
+  obj,
   parsed,
   policyOf,
   poolOf,
@@ -62,21 +63,26 @@ function saysOf(e: Raw | null, waited: EarningsLoopSays["waited"]): EarningsLoop
   return { ...base, state: "holding" };
 }
 
-/** Minutes from the first time wide quotes held a trade in the session of its last pass to that pass
- *  (`management.spread_patience_spent`). */
+/** Minutes wide quotes have held an exit by `now`, from the first time in one session's events (stamps in
+ *  seconds; `management.spread_patience_spent`); null where they never did. */
+export function patienceMinutes(events: ReadonlyArray<{ at: number; gate: string | null }>, now: number): number | null {
+  const held = events.filter((e) => e.gate === "spread_too_wide").map((e) => e.at);
+  return held.length === 0 ? null : Math.floor((now - Math.min(...held)) / 60);
+}
+
+/** The wait so far, counted in the session of the trade's last pass and to that pass. */
 function waitReader(db: DatabaseHandle, settings: Json): (p: EarningsOpenPosition) => EarningsLoopSays["waited"] {
   if (!hasTable(db, "management_events")) return () => null;
-  const q = db.prepare<[string, string], Json>(
-    `SELECT MIN(occurred_at) AS first, (SELECT MAX(occurred_at) FROM management_events WHERE order_id = e.order_id) AS last
-       FROM management_events e WHERE order_id = ? AND session_date = ? AND gate = 'spread_too_wide'`,
+  const q = db.prepare<[string, string], { at: number; gate: string | null }>(
+    "SELECT occurred_at AS at, gate FROM management_events WHERE order_id = ? AND session_date = ?",
   );
   return (p) => {
     const day = sessionDate(p.lastEvent?.occurredAt ?? null);
-    const got = day === null ? undefined : q.get(p.orderId, day);
-    const [first, last] = [num(got?.["first"]), num(got?.["last"])];
-    if (first === null || last === null) return null;
+    const events = day === null ? [] : q.all(p.orderId, day);
+    const waited = patienceMinutes(events, Math.max(...events.map((e) => e.at)));
+    if (waited === null) return null;
     const of = num(policyOf(p.strategy, settings, "spread_gate_patience_minutes")) ?? EARNINGS_RULES.spreadPatience;
-    return { minutes: Math.floor((last - first) / 60), of };
+    return { minutes: waited, of };
   };
 }
 
@@ -115,15 +121,23 @@ const exitsAt = (strategy: string, settings: Json): string => {
   const v = policyOf(strategy, settings, "exec_window_start");
   return isClock(v) ? v : EARNINGS_RULES.exits;
 };
+const setTime = (v: unknown, fallback: string): string => (isClock(v) ? v : fallback);
 const closeAt = (day: string, cal: Calendar) => (cal.earlyCloses.includes(day) ? "13:00" : "16:00");
 
 type Dated = Pick<EarningsPosition, "strategy" | "entered" | "sessionCap" | "expiration">;
 
-/** The closes only the clock makes, each at its own time; the holding limit is left out where the trade
- *  expires first. */
-function endsOf(t: Dated, settings: Json, cal: Calendar): EarningsPositionDetail["ends"] {
+/** Whether the holding limit closes a trade before its expiration day's own rules can: that day counts, since
+ *  the limit acts when exits start. */
+const cappedFirst = (t: Dated, cal: Calendar): boolean => {
   const day = capDay(t, cal);
-  const x = t.expiration;
+  return day !== null && t.expiration !== null && day <= t.expiration;
+};
+
+/** The closes only the clock makes, each at its own time. A trade that expires before its holding limit has no
+ *  day for the limit; one the limit closes first has no expiry and no pin window. */
+export function endsOf(t: Dated, settings: Json, cal: Calendar): EarningsPositionDetail["ends"] {
+  const day = capDay(t, cal);
+  const x = cappedFirst(t, cal) ? null : t.expiration;
   const dollars = num(policyOf(t.strategy, settings, "pin_guard_dollars")) ?? EARNINGS_RULES.pinDollars;
   const window = num(policyOf(t.strategy, settings, "pin_guard_window_minutes")) ?? EARNINGS_RULES.pinWindow;
   return {
@@ -138,7 +152,10 @@ function calendarOf(
   lastPass: ReadonlyMap<string, string | null>,
   settings: Json,
   cal: Calendar,
+  now: { today: string; time: string },
 ): EarningsDatedEnd[] {
+  // The wait starts over each session, and nothing is checked after management ends.
+  const lastCheck = clockOf(minutes(closeAt(now.today, cal)) - EARNINGS_RULES.managementTail);
   const out = new Map<string, EarningsDatedEnd>();
   const add = (t: EarningsPosition, kind: EarningsDatedEnd["kind"], day: string, time: string) => {
     const key = `${day}|${time}|${kind}`;
@@ -152,12 +169,10 @@ function calendarOf(
     const pass = lastPass.get(t.orderId) ?? null;
     if (w !== null && pass !== null) {
       const at = etParts(Date.parse(pass) + Math.max(0, w.of - w.minutes) * 60_000);
-      add(t, "patience", at.date, at.time);
+      if (at.date === now.today && at.time >= now.time && at.time < lastCheck) add(t, "patience", at.date, at.time);
     }
     const capped = e.sessions?.day ?? null;
     if (capped !== null) add(t, "sessions", capped, exitsAt(t.strategy, settings));
-    // A trade the holding limit closes before its expiration day never reaches the last two.
-    if (capped !== null && e.expiry !== null && capped < e.expiry.day) continue;
     if (e.pin !== null && t.legs.some((l) => l.action === "sell")) add(t, "pin", e.pin.day, e.pin.time);
     if (e.expiry !== null) add(t, "expiry", e.expiry.day, e.expiry.time);
   }
@@ -281,7 +296,7 @@ export function readEarningsPositions(
 
   const { trades } = read;
   const lastPass = new Map(mine.map((p) => [p.orderId, p.lastEvent?.occurredAt ?? null]));
-  const calendar = calendarOf(trades, lastPass, settings, cal);
+  const calendar = calendarOf(trades, lastPass, settings, cal, { today, time });
   const held = heldOf(trades, settings, cal, live.loop?.ranAt ?? null);
   const dated = calendar.find((e) => e.kind !== "patience" && e.kind !== "pin");
   const byRisk = (a: EarningsRiskRow, b: EarningsRiskRow) => (b.atRisk ?? 0) - (a.atRisk ?? 0) || a.key.localeCompare(b.key);
@@ -306,11 +321,7 @@ export function readEarningsPositions(
     byExpiry: riskRows(trades, (t) => t.expiration ?? "")
       .map((r) => {
         const own = trades.filter((t) => (t.expiration ?? "") === r.key);
-        const before = (t: EarningsPosition) => {
-          const day = capDay(t, cal);
-          return day !== null && t.expiration !== null && day < t.expiration;
-        };
-        return { ...r, capped: own.every(before) };
+        return { ...r, capped: own.every((t) => cappedFirst(t, cal)) };
       })
       .sort((a, b) => a.key.localeCompare(b.key)),
     // A report with an exit waiting comes first, then the most at risk.
@@ -331,10 +342,10 @@ export function readEarningsPositions(
           ),
     clock: {
       now: time,
-      exits: EARNINGS_RULES.exits,
+      exits: setTime(obj(settings["management"])["exec_window_start"], EARNINGS_RULES.exits),
       expiryClose: expiryCloseOn(today, settings, cal),
       scan: halfDay ? null : scan,
-      lastEntry: halfDay ? null : EARNINGS_RULES.lastEntry,
+      lastEntry: halfDay ? null : setTime(settings["entry_window_end"], EARNINGS_RULES.lastEntry),
       close: closeAt(today, cal),
     },
   };
@@ -399,7 +410,7 @@ export function readEarningsPosition(
     const sorted = [...marks].sort((a, b) => a.gross - b.gross);
     const legs = legsReader(db)(orderId).map(({ mid, ...l }) => ({
       ...l,
-      cash: mid === null ? null : r2((l.action === "sell" ? 1 : -1) * l.contracts * mid * 100 * (p.quantity ?? 1)),
+      cash: mid === null ? null : r2((l.action === "sell" ? 1 : -1) * l.contracts * mid * 100),
     }));
     const paid = legs.length === 0 ? null : whole(legs, (l) => l.cash);
     const sessions: EarningsPositionDetail["sessions"] = [];
@@ -424,16 +435,43 @@ export function readEarningsPosition(
         ).values(),
       ],
       legs,
-      rounding: paid === null || t.entryCash === null ? null : r2(t.entryCash - paid),
+      difference: paid === null || t.entryCash === null ? null : r2(t.entryCash - paid),
       firstCheck:
         first === null || !closesFirstMorning(p.strategy, settings)
           ? null
-          : { day: first, time: from, state: today > first || (today === first && time >= from) ? "done" : "ahead" },
+          : {
+              day: first,
+              time: from,
+              state:
+                today < first || (today === first && time < from)
+                  ? "ahead"
+                  : today === first && firstCheckOwed(db, orderId, today, from)
+                    ? "owed"
+                    : "done",
+            },
       ends: endsOf(t, settings, cal),
       assignment: policyOf(p.strategy, settings, "assignment_guard") !== false,
       log: readLog(db, orderId, waitLimit(p.strategy, settings)),
     };
   });
+}
+
+// Events that decided nothing (`management._NOT_A_CHECK`).
+const NOT_A_CHECK = ["unpriceable", "unknown_strategy", "entry_session"];
+/** Whether a trade is still owed its first check of the day: no pass since exits started could act
+ *  (`management.first_check_pending`). */
+export const checkOwed = (events: ReadonlyArray<{ time: string; gate: string | null; reason: string | null }>, from: string): boolean =>
+  !events.some((e) => e.time >= from && e.gate === null && !NOT_A_CHECK.includes(e.reason ?? ""));
+
+function firstCheckOwed(db: DatabaseHandle, orderId: string, day: string, from: string): boolean {
+  if (!hasTable(db, "management_events")) return true;
+  const rows = db
+    .prepare<[string, string], Json>("SELECT occurred_at, gate, reason FROM management_events WHERE order_id = ? AND session_date = ?")
+    .all(orderId, day);
+  return checkOwed(
+    rows.map((e) => ({ time: etParts(num(e["occurred_at"])! * 1000).time, gate: str(e["gate"]), reason: str(e["reason"]) })),
+    from,
+  );
 }
 
 const waitLimit = (strategy: string, settings: Json) =>

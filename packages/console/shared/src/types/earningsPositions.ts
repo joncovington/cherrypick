@@ -120,10 +120,12 @@ export interface EarningsPositionDetail {
   /** The net at entry: what entering cost. */
   start: number | null;
   sold: Array<{ kind: "call" | "put"; strike: number }>;
-  /** Each leg's cash at its middle price; with `rounding` they add up to the entry. */
+  /** Each leg's cash at its middle price. `difference` is what the entry was off them: the order is priced on one
+   *  read of the quotes and the legs saved from the next, then rounded. Together they add up to the entry. */
   legs: Array<EarningsLegAt & { cash: number | null }>;
-  rounding: number | null;
-  firstCheck: { day: string; time: string; state: "ahead" | "done" } | null;
+  difference: number | null;
+  /** `owed`: its time has come, and no pass since could act on it. */
+  firstCheck: { day: string; time: string; state: "ahead" | "owed" | "done" } | null;
   ends: {
     sessions: { cap: number; day: string | null } | null;
     pin: { day: string; time: string; dollars: number } | null;

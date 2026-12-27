@@ -2,7 +2,7 @@
   "route": "/earnings/positions",
   "note": "Earnings' positions tab with nothing open, on a half day. Made up.",
   "widths": [1440, 768, 390],
-  "expect": ["Nothing is open", "half day, no entries", "Last entry"],
+  "expect": ["Nothing is open", "half day, no entries", "No entry scan starts after this"],
   "api": {
     "/api/earnings/positions": {
       "today": "2026-12-24",
