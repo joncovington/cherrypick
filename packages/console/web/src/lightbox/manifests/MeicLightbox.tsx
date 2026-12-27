@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { MeicArmPage, meicArmHref } from "../../pages/Meic/MeicArmPage";
+import { MeicArmPage } from "../../pages/Meic/MeicArmPage";
+import { meicArmHref } from "../../lib/meicArms";
 import { useQuery } from "@tanstack/react-query";
 import { meicSetApartGroup, type TradingMode } from "@console/shared";
 import { useMeic, getJson } from "../../lib/api";
@@ -165,7 +166,8 @@ export function MeicLightbox({ slide }: { slide: string }) {
   // arm and symbol (else the one with most trades), and there is no all option to widen it.
   const liveDefaults = mode === "live" ? liveScopeDefaults(scope.data) : null;
   const symbol = symbolSel ?? liveDefaults?.symbol ?? null;
-  const profile = profileSel ?? liveDefaults?.arm ?? null;
+  // An arm's page reads that arm, whatever the other tabs are on.
+  const profile = armPage ?? profileSel ?? liveDefaults?.arm ?? null;
 
   const loop = useQuery<LoopStatus>({
     queryKey: ["meic-loop", mode, symbol],
@@ -233,7 +235,12 @@ export function MeicLightbox({ slide }: { slide: string }) {
           module="meic"
           label="arm"
           value={armPage ?? (board ? null : profile)}
-          options={scope.data?.arms}
+          // An arm that has not traded yet is not in the ledger, and its page still names it.
+          options={
+            armPage !== null && scope.data !== undefined && !scope.data.arms.includes(armPage)
+              ? [...scope.data.arms, armPage]
+              : scope.data?.arms
+          }
           allLabel={mode === "live" ? null : board ? "open an arm" : "all arms"}
           // On the board and an arm's page the picker opens an arm's page; elsewhere it narrows the tab.
           onChange={(v) => (armPage !== null || board ? navigate(meicHref(v === null ? "/meic/arms" : meicArmHref(v))) : setProfile(v))}
@@ -272,6 +279,12 @@ export function MeicLightbox({ slide }: { slide: string }) {
     },
   };
 
+  // The page's session is every tab's, so the one opened reads this day, of the same ledger.
+  const openDay = (date: string, tab: string) => {
+    setDay(date);
+    navigate(`/meic/${tab}?mode=${mode}`);
+  };
+
   const slides: Array<SlideDef & { id: MeicSlideId }> = [
     {
       // Trade summary — the one-read slide (readers/meic.ts, "The summary slide's one read").
@@ -285,18 +298,19 @@ export function MeicLightbox({ slide }: { slide: string }) {
     {
       id: "arms",
       label: MEIC_LABEL.arms,
-      ownControls: armPage === null,
+      ownControls: true,
       render: () =>
         armPage !== null ? (
           <MeicArmPage
+            key={`${mode}|${armPage}`}
+            {...head}
             name={armPage}
-            mode={mode}
-            era={era}
-            resolvedEra={resolvedEra}
+            scope={scopeArgs}
+            usualEra={era === null || era === defaultEra}
             ready={eraKnown}
-            symbol={symbol}
-            day={day}
-            reasons={reasons}
+            onArm={setProfile}
+            onSymbol={setSymbol}
+            onOpen={openDay}
           />
         ) : (
           <MeicArmsTab
@@ -403,11 +417,7 @@ export function MeicLightbox({ slide }: { slide: string }) {
           scope={scopeArgs}
           ready={eraKnown}
           apart={profile === null && (scope.data?.arms ?? []).some((arm) => meicSetApartGroup(arm) !== null)}
-          onOpen={(date, tab) => {
-            // The page's session is every tab's, so the one opened reads this day, of the same ledger.
-            setDay(date);
-            navigate(`/meic/${tab}?mode=${mode}`);
-          }}
+          onOpen={openDay}
         />
       ),
     },

@@ -26,14 +26,14 @@ import { NLV_HELP, NlvChart, useDeep } from "./MeicDeepCards";
 import { ENDING_CLASS, type MeicScope } from "./MeicTables";
 import { Cash, Cost, Foot, IntegrityChip, More, Pick, ZeroBar, columnShort, condors, dayLabel, type MeicHeadProps } from "./SummarySlide";
 
-type OpenDay = (date: string, tab: "summary" | "history") => void;
+export type OpenDay = (date: string, tab: "summary" | "history") => void;
 
 const NR = <span className="muted">n/r</span>;
 
 /** "Dec 21": a day where its weekday is not the point. */
 const shortDay = (iso: string) => dayLabel(iso).replace(/^\w+, /, "");
 
-function useSessions(mode: TradingMode, scope: MeicScope, ready: boolean) {
+export function useSessions(mode: TradingMode, scope: MeicScope, ready: boolean) {
   const params = new URLSearchParams({ mode });
   if (scope.symbol !== null) params.set("symbol", scope.symbol);
   if (scope.profile !== null) params.set("profile", scope.profile);
@@ -281,7 +281,7 @@ export function PeriodCard({
 
 /* --- the calendar ---------------------------------------------------------- */
 
-const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"];
+export const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"];
 /** Half a year of weeks, the newest: older sessions are in the table. */
 const MAX_WEEKS = 26;
 /** From this many weeks the columns close up, and need the widest card to stand side by side. */
@@ -322,7 +322,7 @@ export function cellShort(v: number): string {
 const tone = (v: number) => (v > 0 ? "pnl-pos" : v < 0 ? "pnl-neg" : "muted");
 
 /** The two forms a figure has: its cell's width shows one. */
-function Two({ v }: { v: number }) {
+export function Two({ v }: { v: number }) {
   return (
     <>
       <span className="ss-lg">{columnShort(v, 1)}</span>
@@ -331,13 +331,13 @@ function Two({ v }: { v: number }) {
   );
 }
 
-const addDays = (iso: string, n: number) => {
+export const addDays = (iso: string, n: number) => {
   const d = new Date(`${iso}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
 };
 
-function DayCell({
+export function DayCell({
   date,
   d,
   max,

@@ -241,6 +241,22 @@ describe("reading through the callers", () => {
     expect(calls).toBe(2);
   });
 
+  it("asks core for one symbol, and never answers one symbol with another's list", async () => {
+    const asked: Array<string | null> = [];
+    setAttributionCallers((_db, _schema, _from, _to, symbol) => {
+      asked.push(symbol);
+      return Promise.resolve({ ...LIST, arms: { control: totals({ trades: symbol === null ? 9 : 4 }) } });
+    });
+    const win = { from: null, to: null };
+    const read = async (symbol?: string) =>
+      (await readAttributionArm("/db/p.db", "meic_ic", "control", symbol === undefined ? win : { ...win, symbol }, 1_000)).data?.totals
+        .trades;
+    expect([await read(), await read("XSP"), await read("SPX"), await read("XSP")]).toEqual([9, 4, 4, 4]);
+    expect(asked).toEqual([null, "XSP", "SPX"]);
+    expect(argvList("/db/p.db", "meic_ic", null, null, "XSP").slice(-1)).toEqual(["--symbol=XSP"]);
+    expect(argvList("/db/p.db", "meic_ic", null, null).join(" ")).not.toContain("--symbol");
+  });
+
   it("passes a module core does not read through as an answer, and a failure as an error", async () => {
     setAttributionCallers(() => Promise.resolve({ ok: true, schema: "weeklyput", read: false, reason: "not read for this module" }));
     const none = await readAttributionArm("/db/w.db", "weeklyput", "x", { from: null, to: null });
@@ -338,15 +354,17 @@ describe("GET /api/attribution", () => {
 
   it("reads MEIC's paper ledger over the header's era as dates", async () => {
     let asked: unknown[] = [];
-    setAttributionCallers((db, schema, from, to) => {
-      asked = [path.basename(db), schema, from, to];
+    setAttributionCallers((db, schema, from, to, symbol) => {
+      asked = [path.basename(db), schema, from, to, symbol];
       return Promise.resolve(LIST);
     });
     const res = await app.inject({ method: "GET", url: "/api/attribution?module=meic&arm=control&era=advisor" });
     const body = res.json();
     expect(body.read).toBe(true);
     expect(body.data.totals.notPricedYet).toBe(41);
-    expect(asked).toEqual(["paper_trades.db", "meic_ic", "2026-08-21", null]);
+    expect(asked).toEqual(["paper_trades.db", "meic_ic", "2026-08-21", null, null]);
+    await app.inject({ method: "GET", url: "/api/attribution?module=meic&arm=control&era=advisor&symbol=XSP" });
+    expect(asked.at(-1)).toBe("XSP");
   });
 
   it("reads MEIC's live ledger, a close under the arm that took it and not under the account tag", async () => {

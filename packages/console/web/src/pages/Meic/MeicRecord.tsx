@@ -40,7 +40,7 @@ import {
 } from "../../lib/meicRecord";
 import { dimWords } from "../../lib/meicRegime";
 import { Lead } from "../Live/PortfolioCards";
-import { meicArmHref } from "./MeicArmPage";
+import { meicArmHref } from "../../lib/meicArms";
 import { lineColours } from "./MeicArms";
 import type { MeicScope } from "./MeicTables";
 import { Cash, Foot, IntegrityChip, More, Pick, columnShort, condors, dayLabel, type MeicHeadProps } from "./SummarySlide";

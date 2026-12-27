@@ -17,8 +17,8 @@ import {
   sessionNet,
   type ArmPerf,
   type ArmSession,
+  meicArmHref,
 } from "../src/lib/meicArms";
-import { meicArmHref } from "../src/pages/Meic/MeicArmPage";
 import { ArmsTable, BookCard, ChecksCard, boardOrder, lineColours, noEntryWords, perfStatus } from "../src/pages/Meic/MeicArms";
 import type { ForestArm, MeicForest } from "../src/pages/Meic/MeicForestCard";
 import { More } from "../src/pages/Meic/SummarySlide";

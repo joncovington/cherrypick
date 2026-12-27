@@ -181,10 +181,11 @@ export function normalizeTrade(json: Record<string, unknown>): AttributionTrade 
 
 /** The `list` verb's arguments: the stored attribution of one ledger over a window, every arm's
  *  totals and no rows (the page draws totals and the over-bound list). Exported for its tests. */
-export function argvList(dbPath: string, schema: string, from: string | null, to: string | null): string[] {
+export function argvList(dbPath: string, schema: string, from: string | null, to: string | null, symbol: string | null = null): string[] {
   const argv = ["-m", "cherrypick.core.attribution", "list", "--db", dbPath, "--schema", schema, "--limit", "0"];
   if (from !== null) argv.push("--start", from);
   if (to !== null) argv.push("--end", to);
+  if (symbol !== null) argv.push(`--symbol=${symbol}`);
   return argv;
 }
 
@@ -200,7 +201,13 @@ function notRead(json: Record<string, unknown>): string | null {
   return json["read"] === false ? (str(json["reason"]) ?? "not read for this module") : null;
 }
 
-type ArmCaller = (dbPath: string, schema: string, from: string | null, to: string | null) => Promise<Record<string, unknown> | string>;
+type ArmCaller = (
+  dbPath: string,
+  schema: string,
+  from: string | null,
+  to: string | null,
+  symbol: string | null,
+) => Promise<Record<string, unknown> | string>;
 type TradeCaller = (dbPath: string, schema: string, positionId: string, steps: boolean) => Promise<Record<string, unknown> | string>;
 
 /** The parsed JSON of a refused-or-failed spawn is a string (the error); otherwise `{ok: true, ...}`. */
@@ -214,7 +221,7 @@ async function spawnJson(argv: string[]): Promise<Record<string, unknown> | stri
   return res.json;
 }
 
-const defaultArm: ArmCaller = (dbPath, schema, from, to) => spawnJson(argvList(dbPath, schema, from, to));
+const defaultArm: ArmCaller = (dbPath, schema, from, to, symbol) => spawnJson(argvList(dbPath, schema, from, to, symbol));
 const defaultTrade: TradeCaller = (dbPath, schema, positionId, steps) => spawnJson(argvRead(dbPath, schema, positionId, steps));
 let armCaller = defaultArm;
 let tradeCaller = defaultTrade;
@@ -235,14 +242,15 @@ export async function readAttributionArm(
   dbPath: string,
   schema: string,
   arm: string,
-  window: { from: string | null; to: string | null },
+  /** The dates read, and one symbol or every one. */
+  { symbol = null, ...window }: { from: string | null; to: string | null; symbol?: string | null },
   now = Date.now(),
 ): Promise<AttributionArmResult> {
   // A failed spawn throws inside the memo so it is not kept for the TTL; the next request asks again.
   let json: Record<string, unknown>;
   try {
-    json = await lists.get(`${dbPath}|${schema}|${window.from ?? ""}|${window.to ?? ""}`, LIST_TTL_MS, now, async () => {
-      const res = await armCaller(dbPath, schema, window.from, window.to);
+    json = await lists.get(`${dbPath}|${schema}|${window.from ?? ""}|${window.to ?? ""}|${symbol ?? ""}`, LIST_TTL_MS, now, async () => {
+      const res = await armCaller(dbPath, schema, window.from, window.to, symbol);
       if (typeof res === "string") throw new Error(res);
       return res;
     });
