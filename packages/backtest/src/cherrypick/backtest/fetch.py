@@ -13,7 +13,10 @@ How each recorder field is rebuilt from the vendor (the declared rules):
   separate (and, on this account, end-of-day only).
 - **Profile** (`gex_profile_history`), every `PROFILE_SECONDS` from the open: open interest from the
   vendor's daily OI, gamma computed from the vendor's IV (`greeks.bs_gamma`; gamma is not in the
-  Standard tier), and IV in percent, the recorder's unit (the vendor reports a fraction). Volume is
+  Standard tier), and IV in percent, the recorder's unit (the vendor reports a fraction). The
+  vendor's IV counts to 16:00 on every day and never less than an hour. Where that is not the time
+  really left (the last hour, and all of an early close) its IV is too low for a gamma computed on
+  the true time, so it is solved here from the row's own mid (`profile_ivs`). Volume is
   not fetched and stays NULL.
 - **Regime rows** (`gex_regime_history`): derived from the stored profile by the recorder's own core
   functions (`regimes.py`), so flies' `wall-clear` gate reads walls on a vendor session too.
@@ -37,6 +40,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, datetime, timedelta
 
 from cherrypick.core import calendar as _cal
+from cherrypick.core import chaindelta
 from cherrypick.core import progress as core_progress
 from cherrypick.core.clock import ET
 from cherrypick.core.streamcache import usable_quote
@@ -50,6 +54,10 @@ JOB = "backtest-fetch-sessions"
 
 #: The recorder's profile cadence (~5 minutes).
 PROFILE_SECONDS = 300
+#: The least time to expiry the vendor's greeks count (its documented floor), and the close they count
+#: to, an early close included.
+VENDOR_IV_FLOOR_SECONDS = 3600.0
+VENDOR_IV_CLOSE = (16, 0)
 OPEN = (9, 30)
 
 
@@ -107,6 +115,21 @@ def _at(day: str, hh: int, mm: int) -> float:
     return datetime.fromisoformat(day).replace(hour=hh, minute=mm, tzinfo=ET).timestamp()
 
 
+def profile_ivs(group: list[dict], *, day: str, ts: float, close_ts: float) -> list[float | None]:
+    """Each row's IV for the profile at one instant, in row order: the row's own while the vendor's
+    clock agrees with the time really left, else solved from the chain's mids (`core.chaindelta`). A
+    tier without greeks already fills its rows that way, so its sessions read the same either way.
+
+    None where no vol prices the mid, and never the vendor's IV rescaled in its place: on those
+    strikes its gamma disagrees with the opposite option's, which should equal it. None for the
+    whole chain in its last minute, where the model means nothing."""
+    left = max(0.0, close_ts - ts)
+    if left == max(_at(day, *VENDOR_IV_CLOSE) - ts, VENDOR_IV_FLOOR_SECONDS):
+        return [r["iv"] for r in group]
+    years = left / chaindelta.YEAR_SECONDS
+    return [iv for _delta, iv in chaindelta.computed_greeks(group, years=years)]
+
+
 def build_session(rows: list[dict], oi: dict, *, day: str, each_side: int) -> dict:
     """The recorder-shaped content of one session from the vendor's rows. Pure."""
     hh, mm = (int(x) for x in _cal.session_close_hhmm(date.fromisoformat(day)).split(":"))
@@ -142,9 +165,9 @@ def build_session(rows: list[dict], oi: dict, *, day: str, each_side: int) -> di
         if (ts - open_ts) % PROFILE_SECONDS == 0:
             t_years = greeks.year_fraction(close_ts - ts)
             per_strike: dict[float, dict] = {}
-            for r in group:
+            for r, iv in zip(group, profile_ivs(group, day=day, ts=ts, close_ts=close_ts), strict=True):
                 side = "call" if r["right"] == "CALL" else "put"
-                iv = r["iv"] if r["iv"] and r["iv"] > 0 else None
+                iv = iv if iv and iv > 0 else None
                 row = per_strike.setdefault(r["strike"], {})
                 # The recorder stores IV in percent to two places (core.gex.compute_gex_profile);
                 # the vendor reports a fraction. Gamma is computed from the fraction.
