@@ -152,7 +152,7 @@ export function pooledArmClauses(arm: string): Array<[clause: string, param: str
  * not, reads alone exactly as `scopeSql` reads it. A read that is one block per arm (the forest,
  * the by-arm card, costs) keeps `scopeSql`.
  */
-function pooledScopeSql(db: DatabaseHandle, scope: MeicScopeFilter): { and: string; params: string[] } {
+export function pooledScopeSql(db: DatabaseHandle, scope: MeicScopeFilter): { and: string; params: string[] } {
   const sc = scopeSql(db, scope);
   const arm = scope.profile === null ? icArmOrNull(db) : null;
   if (arm === null) return sc;
@@ -228,7 +228,7 @@ const MEIC_SESSION_SOURCES: ReadonlyArray<readonly [table: string, column: strin
  * the era (readers/flies.ts' UNRESOLVABLE_DAY, same reasoning). */
 const UNRESOLVABLE_DAY = "unresolved";
 
-function latestMeicSessionIn(db: DatabaseHandle, era: string | null = null): string | null {
+export function latestMeicSessionIn(db: DatabaseHandle, era: string | null = null): string | null {
   // Only what this ledger has: a live book, an older paper book and a fixture differ in which
   // journal tables exist, and naming a missing one throws.
   const usable = MEIC_SESSION_SOURCES.filter(([t, c]) => hasTable(db, t) && hasColumn(db, t, c));
@@ -273,7 +273,7 @@ function meicDbPath(config: ConsoleConfig, mode: TradingMode): string {
  * of the event loop on every poll in the served console (2026-11-02), all of them on an unchanged
  * ledger. The date is in the key as well, so nothing anchored to "today" can outlive its day.
  */
-function etToday(now: Date = new Date()): string {
+export function etToday(now: Date = new Date()): string {
   return now.toLocaleDateString("en-CA", { timeZone: "America/New_York" });
 }
 
@@ -347,7 +347,7 @@ function round2(v: number): number {
 }
 
 /** An `ic_trades` column, or NULL on a ledger that predates it (see flies' `costColumn`). */
-function meicCol(db: DatabaseHandle, name: string): string {
+export function meicCol(db: DatabaseHandle, name: string): string {
   return hasColumn(db, "ic_trades", name) ? name : "NULL";
 }
 
@@ -1924,7 +1924,12 @@ const FOREST_SPOT_MAX_AGE_S = 15 * 60;
  *  marker froze at the day's final entry while the 30-second refetch redrew the same number. Today's
  *  session now reads the shared stream cache (the loops' own source, age-gated); a past session
  *  shows its settlement print; the last entry is the fallback. */
-function forestSpot(config: ConsoleConfig, tradeDate: string, symbol: string | null, rows: Array<Record<string, unknown>>): number | null {
+export function forestSpot(
+  config: ConsoleConfig,
+  tradeDate: string,
+  symbol: string | null,
+  rows: Array<Record<string, unknown>>,
+): number | null {
   const nowEt = new Date(new Date().toLocaleString("en-US", { timeZone: "America/New_York" }));
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
   const cached = (maxAgeS: number): number | undefined => {
@@ -2417,29 +2422,41 @@ function toNum(v: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/** A row still holding a leg: `partial` alone does not say so, since a condor whose sides stopped at
+ *  different times keeps it until the close. */
+export function heldSql(db: DatabaseHandle): string {
+  const stop = (side: string) => `${meicCol(db, `${side}_stop_cost`)} IS NOT NULL`;
+  return `status IN ('open', 'partial', 'partial_entry') AND NOT (${stop("put")} AND ${stop("call")})`;
+}
+
 /** A condor the summary's window holds, as the mark needs it. */
 interface HeldCondor {
   id: number;
   tradeDate: string;
   entryCash: number | null;
   feesToDate: number | null;
-  bothSidesHeld: boolean;
+  /** Its entry filled whole. */
+  whole: boolean;
+  /** What the closed net already holds of it: a stopped side's result, less the condor's fees to date. */
+  booked: number;
   legs: MarkLegs | null;
 }
 
 /**
  * The summary's held condors marked now, as the Live page marks MEIC's (`meicMark.meicOpenMark`): only
  * while the window reaches today's session, and outside the summary's memo, since the mark moves with
- * the stream cache, not the ledger. A row from a past session, a side already closed or a leg without a
- * fresh quote leaves its condor unmarked, and one unmarked condor makes the sum n/r.
+ * the stream cache, not the ledger. A row from a past session or a leg without a fresh quote leaves its
+ * condor unmarked, and one unmarked condor makes the sum n/r. A condor with one side stopped is marked
+ * whole, and `booked` is the part of it the closed net has too.
  */
 function withOpenMark(config: ConsoleConfig, slice: MeicSummarySlice, held: HeldCondor[], now: Date): MeicSummarySlice {
   const today = etToday(now);
   const reachesToday = (slice.window.to ?? today) >= today;
   if (held.length === 0 || !reachesToday) return slice;
-  const markable = held.filter((h) => h.tradeDate === today && h.bothSidesHeld && h.legs !== null);
+  const markable = held.filter((h) => h.tradeDate === today && h.whole && h.legs !== null);
   const marks = markCondors(config, new Map(markable.map((h) => [h.id, h.legs!])), now.getTime());
-  const openMark = sumMarks(held.map((h) => ({ mark: marks.get(h.id) ?? null, entryCash: h.entryCash, feesToDate: h.feesToDate })));
+  const sum = sumMarks(held.map((h) => ({ mark: marks.get(h.id) ?? null, entryCash: h.entryCash, feesToDate: h.feesToDate })));
+  const openMark = { ...sum, booked: Math.round(held.reduce((t, h) => t + h.booked, 0) * 100) / 100 };
   return { ...slice, hero: { ...slice.hero, openMark } };
 }
 
@@ -2550,7 +2567,8 @@ export function readMeicSummary(
       const daysWon = daysUnknown ? null : days.filter((r) => Number(r["net"] ?? 0) > 0).length;
       const daysLost = daysUnknown ? null : days.filter((r) => Number(r["net"] ?? 0) < 0).length;
       // Held, as the live loop counts it: a `partial_entry` condor holds legs too (it is never marked).
-      const heldWhere = `status IN ('open', 'partial', 'partial_entry')${sc.and}${winAnd}`;
+      // With both sides stopped, at different times, a condor stays `partial` until the close with nothing on.
+      const heldWhere = `${heldSql(db)}${sc.and}${winAnd}`;
       const open =
         db
           .prepare<string[], Record<string, unknown>>(
@@ -2563,7 +2581,7 @@ export function readMeicSummary(
       const legCol = (name: string) => `${meicCol(db, name)} AS ${name}`;
       const held: HeldCondor[] = db
         .prepare<string[], Record<string, unknown>>(
-          `SELECT id, trade_date, status, net_credit, put_credit, call_credit, quantity, fees, put_stop_cost, call_stop_cost,
+          `SELECT id, trade_date, status, net_credit, put_credit, call_credit, quantity, pnl, fees, put_stop_cost, call_stop_cost,
                 ${legCol("dollar_multiplier")}, ${legCol("put_symbol")}, ${legCol("long_put_symbol")},
                 ${legCol("call_symbol")}, ${legCol("long_call_symbol")}
            FROM ic_trades WHERE ${heldWhere}`,
@@ -2577,7 +2595,8 @@ export function readMeicSummary(
             tradeDate: str(r["trade_date"]) ?? "",
             entryCash: meicEntryCash(num(r["net_credit"]), num(r["put_credit"]), num(r["call_credit"]), mult, qty),
             feesToDate: num(r["fees"]),
-            bothSidesHeld: str(r["status"]) !== "partial_entry" && num(r["put_stop_cost"]) === null && num(r["call_stop_cost"]) === null,
+            whole: str(r["status"]) !== "partial_entry",
+            booked: num(r["pnl"]) === null ? 0 : num(r["pnl"])! - (num(r["fees"]) ?? 0),
             legs: markLegsOf(r),
           };
         });

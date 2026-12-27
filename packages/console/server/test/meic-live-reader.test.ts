@@ -283,7 +283,7 @@ describe("readMeicLive", () => {
     expect(p.held.unresolved).toHaveLength(1);
   });
 
-  it("marks a held condor from fresh two-sided quotes, and nothing part-marked, stale or with a side closed", () => {
+  it("marks a held condor from fresh two-sided quotes, and a stopped side at what it paid; nothing stale or one-sided", () => {
     const { cfg, root, meic } = home();
     const legs = (exp: string) => ({
       put_symbol: `XSP   ${exp}P00660000`,
@@ -294,7 +294,7 @@ describe("readMeicLive", () => {
     ledger(meic, [
       // Both sides held, every leg quoted: marked.
       { ...IC, ...legs("261015"), id: 1, trade_date: "2026-10-15", status: "open", net_credit: 0.29, quantity: 2 },
-      // Put side already stopped: never marked, whatever the cache holds.
+      // Put side already stopped: what the stop paid, and the call side at its mids.
       { ...IC, ...legs("261015"), id: 2, trade_date: "2026-10-15", status: "partial", net_credit: 0.29, put_stop_cost: 0.3 },
       // One leg's quote is older than two minutes: no mark.
       {
@@ -339,7 +339,12 @@ describe("readMeicLive", () => {
       exitCash: -48,
     });
     expect(byId(1).entryCash! + byId(1).mark!.exitCash).toBe(10);
-    expect(byId(2).mark).toBeNull();
+    // 0.09 to close the calls, and 0.30 already paid.
+    expect(byId(2).mark).toMatchObject({
+      mids: { shortPut: null, longPut: null, shortCall: 0.11, longCall: 0.02 },
+      closeCost: 0.09,
+      exitCash: -39,
+    });
     expect(byId(3).mark).toBeNull();
     expect(byId(4).mark).toBeNull();
   });

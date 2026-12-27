@@ -88,11 +88,41 @@ describe("the today tab's open mark", () => {
   it("is n/r while one held condor cannot be marked, and counts it", () => {
     const { db, config } = home();
     condor(db, 1);
-    condor(db, 2, { status: "partial", put_stop_cost: 0.9 }); // a side already closed
+    condor(db, 2, { status: "partial", put_stop_cost: 0.9, call_symbol: ".SPXW261015C6750" }); // the side still held has no quote
     condor(db, 3, { long_call_symbol: ".SPXW261015C6720" }); // a leg the cache has no quote for
     condor(db, 4, { fees: null }); // no fees recorded
     const s = readMeicSummary(config, "paper", ALL, "day", DAY, NOON);
     expect(s.hero.openMark).toMatchObject({ value: null, unmarked: 3 });
+    db.close();
+  });
+
+  it("marks a condor with one side stopped at what the stop paid and the held side's mids, and says what the net has of it", () => {
+    const { db, config } = home();
+    condor(db, 1);
+    // The put side paid 0.90 against its 0.50 credit: -$40 gross, booked with the $5 of fees to date. Its legs need no quote.
+    condor(db, 2, {
+      status: "partial",
+      put_stop_cost: 0.9,
+      pnl: -40,
+      fees: 5,
+      put_symbol: ".SPXW261015P6000",
+      long_put_symbol: ".SPXW261015P5990",
+    });
+    const s = readMeicSummary(config, "paper", ALL, "day", DAY, NOON);
+    // +$42, and +$100 credit − $90 paid − $25 for the call side − $5 fees = −$20.
+    expect(s.hero.openMark).toMatchObject({ value: 22, unmarked: 0, booked: -45 });
+    // The closed net has that same −$45, so the two add to it once: −45 + 22 − (−45) = 22.
+    expect(s.hero.net).toBe(-45);
+    db.close();
+  });
+
+  it("no longer counts a condor whose sides stopped at different times as held", () => {
+    const { db, config } = home();
+    condor(db, 1);
+    condor(db, 2, { status: "partial", put_stop_cost: 0.9, call_stop_cost: 0.8, pnl: -70, fees: 7 });
+    const s = readMeicSummary(config, "paper", ALL, "day", DAY, NOON);
+    expect(s.hero.openTrades).toBe(1);
+    expect(s.hero.openMark).toMatchObject({ value: 42, unmarked: 0, booked: 0 });
     db.close();
   });
 
@@ -154,11 +184,13 @@ describe("the today tab's open mark", () => {
     const { db, config } = home("meic_trades.db");
     condor(db, 1, { arm: "live" });
     condor(db, 2, { arm: "live" });
+    condor(db, 3, { arm: "live", status: "partial", call_stop_cost: 1.1, pnl: -60, fees: 5 });
     db.close();
     const s = readMeicSummary(config, "live", ALL, "day", DAY, NOON);
     const live = readMeicLive(config, NOON);
     expect(live.open.every((r) => r.mark !== null)).toBe(true);
     expect(s.hero.openMark?.value).toBe(meicOpenMark(live.open).value);
-    expect(s.hero.openMark?.value).toBe(84);
+    // Two at +$42, and +$100 − $110 paid − $30 for the put side − $5 = −$45.
+    expect(s.hero.openMark?.value).toBe(39);
   });
 });

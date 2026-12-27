@@ -1696,9 +1696,11 @@ export interface MeicSummarySlice {
     /** The held condors marked at the stream cache's mid, as the Live page marks MEIC's (`meicOpenMark`):
      *  entry credit plus the close at the mark, less fees to date, before closing costs. Null where the
      *  window does not reach today's session or nothing is held. `value` is n/r while any held condor
-     *  could not be marked (a side already closed, a leg without a fresh quote, a past session's row
-     *  left open, no fees recorded); `unmarked` says how many. Optional for an older server. */
-    openMark?: { value: number | null; at: string | null; unmarked: number; basis: string } | null;
+     *  could not be marked (a partly filled entry, a leg without a fresh quote, a past session's row
+     *  left open, no fees recorded); `unmarked` says how many. A condor with one side stopped is marked
+     *  whole, and its stopped side is in `net` too: `booked` is that part, taken off once when the two are
+     *  added. Optional for an older server. */
+    openMark?: { value: number | null; at: string | null; unmarked: number; basis: string; booked?: number } | null;
     /** Capital at risk over open rows: the module's own formula, mirrored (readMeicOpenExposure). */
     openRisk: number;
     /** Settled trades that never recorded their fees; while above zero `net` is null. */

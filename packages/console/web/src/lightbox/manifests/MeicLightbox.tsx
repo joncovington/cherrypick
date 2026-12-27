@@ -26,7 +26,8 @@ import { MeicPerformanceTab } from "../../pages/Meic/MeicPerformanceTab";
 import { stepDay } from "../../lib/stepDay";
 import { MeicSummary, useMeicHref, type MeicHeadProps } from "../../pages/Meic/SummarySlide";
 import { MeicClosedTrades } from "../../pages/Meic/MeicClosedTrades";
-import { MeicPositionsTable, type MeicScope } from "../../pages/Meic/MeicTables";
+import { MeicPositionsTab } from "../../pages/Meic/MeicPositions";
+import type { MeicScope } from "../../pages/Meic/MeicTables";
 import { PerformanceSlide } from "../../components/performance/PerformanceSlide";
 import { RegimeCutsTab } from "../../components/RegimeCutsTab";
 import { MeicTradeReportTab } from "../../pages/Meic/MeicTradeReport";
@@ -142,8 +143,8 @@ export function MeicLightbox({ slide }: { slide: string }) {
   // The arms board shows every arm of the paper ledger, so its arm picker opens an arm's page. Live is
   // read an arm at a time, there as everywhere.
   const board = slide === "arms" && armPage === null && mode === "paper";
-  // The forest and the attempts list every paper arm themselves, which is where their arm is picked.
-  const listed = (slide === "forest" || slide === "attempts") && mode === "paper";
+  // The forest, the attempts and the positions list every paper arm themselves, which is where their arm is picked.
+  const listed = (slide === "forest" || slide === "attempts" || slide === "positions") && mode === "paper";
 
   const scope = useQuery<MeicScopeData>({
     queryKey: ["meic-scope", mode, era],
@@ -403,7 +404,20 @@ export function MeicLightbox({ slide }: { slide: string }) {
     { id: "report", label: MEIC_LABEL.report, render: () => <MeicTradeReportTab mode={mode} arm={profile} symbol={symbol} /> },
     { id: "costs", label: MEIC_LABEL.costs, render: () => <ModuleCosts module="meic" mode={mode} era={era} arm={profile} /> },
     { id: "changes", label: MEIC_LABEL.changes, render: () => <ChangesSlide module="meic" /> },
-    { id: "positions", label: MEIC_LABEL.positions, render: () => <MeicPositionsTable mode={mode} scope={scopeArgs} /> },
+    {
+      id: "positions",
+      label: MEIC_LABEL.positions,
+      ownControls: true,
+      render: () => (
+        <MeicPositionsTab
+          key={mode}
+          {...head}
+          scope={listed ? { ...scopeArgs, profile: null } : scopeArgs}
+          arm={listed ? profile : null}
+          ready={eraKnown}
+        />
+      ),
+    },
     {
       id: "history",
       label: MEIC_LABEL.history,

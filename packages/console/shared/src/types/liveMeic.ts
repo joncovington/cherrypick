@@ -49,16 +49,17 @@ export interface LiveMeicBrokerHealth {
   lastError: string | null;
 }
 
-/** A held condor marked from the stream cache: each leg's mid, and what buying it back would cost. */
+/** A held condor marked from the stream cache: each leg's mid, and what buying back what it still holds would
+ *  cost. A side already stopped has no mids and counts at what its stop paid. */
 export interface LiveMeicMark {
   /** The oldest quote among the marks read, ISO: the mark is no newer than this. */
   at: string;
-  /** Each leg's mid per share. */
-  mids: { shortPut: number; longPut: number; shortCall: number; longCall: number };
-  /** Buying the condor back now, per share: the short mids less the long mids. */
+  /** Each leg's mid per share; null on a side already stopped. */
+  mids: { shortPut: number | null; longPut: number | null; shortCall: number | null; longCall: number | null };
+  /** Buying back what is still held now, per share: the short mids less the long mids. */
   closeCost: number;
-  /** That close as whole-position signed cash (a debit, so negative): entry cash plus this is the gross
-   *  the condor would keep if closed at the mark. */
+  /** That close, and what a stopped side paid, as whole-position signed cash (a debit, so negative): entry
+   *  cash plus this is the gross the condor would keep if closed at the mark. */
   exitCash: number;
 }
 
@@ -89,8 +90,8 @@ export interface LiveMeicOpenRow {
   fillConfirmedAt: string | null;
   /** Dated before today's session: a 0DTE IC nothing finished (the loop's `overdue_settlement`). */
   overdue: boolean;
-  /** Null unless the entry filled, both sides are held, and all four legs have a two-sided quote in
-   *  the stream cache under two minutes old. A part-marked condor is no mark. */
+  /** Null unless the entry filled and every leg still held has a two-sided quote in the stream cache under
+   *  two minutes old. A part-marked condor is no mark. */
   mark: LiveMeicMark | null;
   /** The row's fees so far (`ic_trades.fees`: the entry's, plus any stop's), whole-position dollars;
    *  null while unrecorded, and on a working entry, which has paid none. */

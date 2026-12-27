@@ -1,7 +1,8 @@
 import path from "node:path";
 import type { TradingMode } from "@console/shared";
-import { meicRiskConfigPath, type ConsoleConfig } from "../config.js";
-import { withReadOnlyDb, num, readJson, str, icArm } from "./db.js";
+import type { ConsoleConfig } from "../config.js";
+import { withReadOnlyDb, num, str, icArm } from "./db.js";
+import { armSetting, readMeicArmConfig } from "./meicArmConfig.js";
 import { NO_ATTEMPTS_SCOPE, type AttemptsScope } from "./attempts.js";
 
 /**
@@ -46,22 +47,10 @@ export interface OccupancyPayload {
 export type StrikeRule = "sign" | "shorts" | "all" | "none";
 
 const RULES: readonly string[] = ["sign", "shorts", "all", "none"];
-const obj = (v: unknown): Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
-
-/**
- * Which rule an arm's config sets, resolved as `paper._merged_params` does: its own key, else the arm it
- * shadows (`shadow_of`, or live's for `follows_live`), else the top level, else MEIC's default. The live
- * loop trades `live.arm`, whatever the ledger calls it.
- */
+/** Which rule an arm's config sets (`armSetting`), else MEIC's default. An unknown word is read by MEIC as its
+ *  strictest rule, its `else` branch. */
 export function strikeRule(arm: string, mode: TradingMode, base: unknown, registry: unknown): StrikeRule {
-  const top = obj(base);
-  const profiles = obj(obj(registry)["profiles"]);
-  const liveArm = str(obj(top["live"])["arm"])?.trim() ?? "";
-  const own = obj(profiles[mode === "live" ? liveArm : arm]);
-  const shadowed = str(own["shadow_of"]) ?? (own["follows_live"] === true ? liveArm : null);
-  const asked = own["overlap_scope"] ?? (shadowed === null ? undefined : obj(profiles[shadowed])["overlap_scope"]) ?? top["overlap_scope"];
-  // An unknown word is read by MEIC as its strictest rule, its `else` branch.
+  const asked = armSetting("overlap_scope", arm, mode, { base, registry });
   return typeof asked === "string" && RULES.includes(asked) ? (asked as StrikeRule) : "all";
 }
 
@@ -166,8 +155,7 @@ export function readOccupancy(
           if (cw !== null) legs.push({ arm, right: "C", strike: c + cw, sign: 1, count: 1 });
         }
       }
-      const base = readJson(path.join(config.paths.cherrypick, "config", "meic.json"));
-      const registry = config.paths.meicRiskConfig ? readJson(meicRiskConfigPath(config)) : null;
+      const { base, registry } = readMeicArmConfig(config);
       const rules = Object.fromEntries([...new Set(legs.map((l) => l.arm))].map((arm) => [arm, strikeRule(arm, mode, base, registry)]));
       return { mode, module, tradeDate, legs: merge(legs), rules };
     });
