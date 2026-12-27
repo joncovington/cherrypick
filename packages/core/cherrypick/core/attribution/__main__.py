@@ -3,7 +3,7 @@
 Commands:
     price --db PATH [--db PATH ...] [--budget-seconds N] [--store PATH] [--history-db PATH]
     list --db PATH --schema SCHEMA [--start YYYY-MM-DD] [--end YYYY-MM-DD] [--era ERA] [--arm ARM]
-         [--limit N] [--store PATH]
+         [--symbol SYMBOL] [--limit N] [--store PATH]
     read --db PATH --schema SCHEMA --position-id ID [--steps] [--store PATH] [--history-db PATH]
 
 `price` is the nightly job (`attribution-meic`): each ledger's closed condors the store has no current
@@ -15,7 +15,8 @@ left, so a first backfill of tens of thousands runs in chunks. {"ok": ..., "ledg
 
 `list` is the stored attribution over a window (`store.listing`): per-arm and overall totals summed in
 core, the rows, the trades it could not read under their reason, those not priced yet, and every trade
-whose residual is past the bound with its cause. A schema other than MEIC's is ok with `read: false`
+whose residual is past the bound with its cause. `--symbol` reads that symbol's trades alone, totals
+included. A schema other than MEIC's is ok with `read: false`
 and the reason: that is an answer, not a failure.
 
 `read` is one condor: its stored row (priced live where the store has none yet, `stored` says which),
@@ -56,6 +57,8 @@ def cmd_list(args) -> dict:
         return answer
     try:
         with ledgers.open_window(args.db, args.schema, args.start, args.end, args.era) as (conn, records):
+            if args.symbol is not None:
+                records = [r for r in records if r.get("symbol") == args.symbol]
             out = store.listing(conn, records, db=args.db, store=args.store, arm=args.arm, limit=args.limit)
     except (ledgers.WindowRefused, sqlite3.Error) as refused:
         return {"ok": False, "error": str(refused)}
@@ -145,6 +148,7 @@ def main(argv: list[str] | None = None) -> int:
     ls.add_argument("--end")
     ls.add_argument("--era")
     ls.add_argument("--arm", help="rows of this arm only; the totals still cover every arm")
+    ls.add_argument("--symbol", help="trades of this symbol only, in the totals too")
     ls.add_argument(
         "--limit", type=int, default=store.ROWS_LIMIT, help="rows to return, newest session first"
     )

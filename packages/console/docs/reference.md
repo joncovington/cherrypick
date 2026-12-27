@@ -68,30 +68,28 @@ Detail moved out of CLAUDE.md's Data rules. The rules there outrank it.
   one is counted), passed through as the metrics group's `modelled`.
 - **A module's `changes` tab reads `core.changes`** (`/api/changes/:module`, `readers/changes.ts`,
   the shared `components/changes/ChangesSlide.tsx`): every change under test with core's reading;
-  MEIC's tab is its own (`/api/meic/changes`), and its arm pages still read this one;
+  MEIC's tab and its arm pages read their own (`/api/meic/changes`);
   for automations the backtest's declared items go to core as `--declares`, a licensed one left out
   while `backtestResultsOn` is false.
 - **A MEIC arm's page** (`/meic/arm/<name>`, framed as the arms tab, `pages/Meic/MeicArmPage.tsx`)
-  composes MEIC's own tabs with the arm fixed (its record from the performance, changes and backtest
-  reads in `pages/Meic/MeicArmRecord.tsx`, attempts, costs, regime cuts, analysis, history), so it
-  reads nothing of its own. The header's arm picker moves
+  reads what MEIC's tabs read, with the arm, symbol and era picked, and nothing of its own; the rest
+  of the arm is links that open a tab with it picked. The header's arm picker moves
   between arms' pages there. Calendars, contango, ladder and earnings (under its performance tab) use the shared
   `components/armpage/ModuleArmPage.tsx` (`/<module>/arm/<name>`): changes slice, the performance
   slide narrowed to the arm with `reference` the arm its changes row is read against (none for a
   control), and analysis. Calendars', contango's and ladder's performance tabs pass
   `armCards={false}`; earnings keeps its cards, each linking to its page (`armLink`). A module may put one section of its own first (`lead`): earnings' is the strategy verdict for the arm (`pages/Earnings/EarningsArmEdge.tsx`, the module's `strategy_report --json` through `verdictBridge`, in the verdict's scope, stated). Earnings' performance tab opens on every arm's verdict in one chart (`EarningsPerformance`, `EarningsEdgeSection`), each arm opening these pages, above the slide's arm list; it has no strategies tab, and the old id reaches performance. A MEIC arm's
   page also reads it against its backtest (`/api/arm/reading`, `readers/armReading.ts`,
-  `components/armpage/ArmBacktest.tsx`): the backtest package's `read arm-reading`, passed
+  its `BacktestCard`): the backtest package's `read arm-reading`, passed
   through, its figures withheld while `backtestResultsOn` is false (the matching run still named).
   A MEIC arm's page and an automation's page show the sessions ahead (`/api/ahead/:module?arm=`,
-  `readers/ahead.ts`, `components/armpage/SessionsAhead.tsx`): the module's own `cli ahead`
-  (`core.ahead`), passed through; the page words and computes nothing. Both show today's
-  conditions with the one card (`TodayConditionsCard`): MEIC's from its regime cuts, an
-  automation's from `/api/automations/automation/conditions` (`readers/automationConditions.ts`,
+  `readers/ahead.ts`): the module's own `cli ahead`
+  (`core.ahead`), passed through; the page words and computes nothing. An automation's page shows
+  today's conditions (`TodayConditionsCard`) from `/api/automations/automation/conditions` (`readers/automationConditions.ts`,
   the automations package's `cli conditions`, put in the regime cuts' shape by
   `shapeRegimeCuts`; `pages/Automations/AutomationConditions.tsx` words each underlying's label).
   The document's `modeled` counts pass through as `modelled`, the card's flag (`TodayConditionsCard`'s
-  `flag`); MEIC's card passes none.
+  `flag`).
 - **The shared costs tab** (`components/costs/SharedCosts.tsx`; earnings and ladder) renders
   `core.metrics.money` from the performance read, per arm and the module's own line: it sums
   nothing. Its cost drag column shows only where core gives a premium (earnings). Ladder and

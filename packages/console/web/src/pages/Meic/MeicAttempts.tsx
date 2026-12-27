@@ -40,7 +40,7 @@ import {
   type Wait,
 } from "../../lib/meicAttempts";
 import { Lead } from "../Live/PortfolioCards";
-import { meicArmHref } from "./MeicArmPage";
+import { meicArmHref } from "../../lib/meicArms";
 import { MeicAgreement } from "./MeicDivergenceCard";
 import { HeadCard, lineColours } from "./MeicArms";
 import { fmtPrice } from "./PayoffPlot";
@@ -78,7 +78,7 @@ const REASON: Record<string, string> = {
 export const reasonWords = (key: string) => REASON[key] ?? plain(key);
 const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-const LANE: Record<Answer, { cls: string; legend: string; short: string }> = {
+export const LANE: Record<Answer, { cls: string; legend: string; short: string }> = {
   filled: { cls: "at-in", legend: "entered", short: "entered" },
   cadence: { cls: "abd-r-cadence_blocked", legend: "too soon after its last entry", short: "too soon" },
   strike: { cls: "abd-r-sign_rule_blocked", legend: "a strike already held", short: "strike" },

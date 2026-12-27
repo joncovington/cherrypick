@@ -122,7 +122,7 @@ export function countedArms<A extends Pick<MeicRecordArm, "group" | "retired">>(
 
 /** Each rule change on the first session it applied to, those of one session together. */
 export function changesOn(
-  path: readonly PathPoint[],
+  path: ReadonlyArray<Pick<PathPoint, "date">>,
   changes: MeicRecord["own"]["changes"],
 ): Array<{ i: number; date: string; words: string; all: string }> {
   const out = new Map<number, { i: number; date: string; words: string[] }>();

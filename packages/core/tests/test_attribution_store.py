@@ -40,7 +40,7 @@ def _price(tmp_path, db, history, **kw):
 
 
 def _list(tmp_path, db, **kw):
-    ns = dict(schema="meic_ic", start=None, end=None, era=None, arm=None, limit=store.ROWS_LIMIT)
+    ns = dict(schema="meic_ic", start=None, end=None, era=None, arm=None, symbol=None, limit=store.ROWS_LIMIT)
     return cli.cmd_list(argparse.Namespace(db=db, store=str(tmp_path / "store.db"), **{**ns, **kw}))
 
 
@@ -314,6 +314,17 @@ def test_list_limits_rows_and_filters_an_arm_but_the_totals_cover_every_arm(tmp_
     assert len(one["rows"]) == 1 and one["rows_total"] == 2 and one["total"]["trades"] == 2
     wide = _list(tmp_path, db, arm="wide")
     assert [r["arm"] for r in wide["rows"]] == ["wide"] and wide["total"]["trades"] == 2
+
+
+def test_list_of_one_symbol_leaves_the_others_out_of_the_totals(tmp_path):
+    db, history = _files(tmp_path)
+    _price(tmp_path, db, history)
+    whole = _list(tmp_path, db)
+    _edit(db, "UPDATE ic_trades SET symbol = 'XSP' WHERE arm = 'wide'")
+    spx = _list(tmp_path, db, symbol="SPX")
+    assert "wide" not in spx["arms"] and "wide" in whole["arms"]
+    assert spx["total"]["trades"] == whole["total"]["trades"] - 1
+    assert _list(tmp_path, db, symbol="QQQ")["total"]["trades"] == 0
 
 
 def test_a_live_close_is_priced_and_listed_under_the_arm_that_took_it(tmp_path):

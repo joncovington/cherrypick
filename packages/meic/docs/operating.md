@@ -114,7 +114,7 @@ eras reachable through a visible scope control.
 The MEIC page has a rail of tabs: **today**, **arms**, **forest**, **attempts**, **positions**,
 **history**, **sessions**, **exits**, **regime cuts**, **performance**, **costs**, **changes** and
 **help** (see the [README](../README.md#the-read-surface) for what each holds).
-Each arm's analysis is on its own page, `/meic/arm/<name>`.
+Each arm has its own page, `/meic/arm/<name>`.
 
 The console reads `meic_trades.db` and `paper_trades.db` from the data home
 (`~/.cherrypick/data/meic/` by default), read-only. In paper scope the Performance view can be

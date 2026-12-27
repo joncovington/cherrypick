@@ -94,20 +94,30 @@ export function registerPerformanceRoutes(app: FastifyInstance, config: ConsoleC
     return readPnlExcursion(config, module, position, mode);
   });
 
-  // One arm's Greek P&L attribution over the header's era: MEIC's arm page.
-  app.get<{ Querystring: { module?: string; arm?: string; era?: string; mode?: string } }>("/api/attribution", async (req, reply) => {
-    const { module, arm } = req.query;
-    if (module === undefined || !isPerformanceModule(module)) {
-      reply.code(404);
-      return { ok: false, error: `unknown module ${JSON.stringify(module)}` };
-    }
-    if (!arm) {
-      reply.code(400);
-      return { ok: false, error: "arm is required" };
-    }
-    const mode = req.query.mode === "live" ? "live" : "paper";
-    return readArmAttribution(config, module, arm, req.query.era ? req.query.era : null, mode);
-  });
+  // One arm's Greek P&L attribution over the header's era and symbol: MEIC's arm page.
+  app.get<{ Querystring: { module?: string; arm?: string; era?: string; symbol?: string; mode?: string } }>(
+    "/api/attribution",
+    async (req, reply) => {
+      const { module, arm } = req.query;
+      if (module === undefined || !isPerformanceModule(module)) {
+        reply.code(404);
+        return { ok: false, error: `unknown module ${JSON.stringify(module)}` };
+      }
+      if (!arm) {
+        reply.code(400);
+        return { ok: false, error: "arm is required" };
+      }
+      const mode = req.query.mode === "live" ? "live" : "paper";
+      return readArmAttribution(
+        config,
+        module,
+        arm,
+        req.query.era ? req.query.era : null,
+        mode,
+        req.query.symbol ? req.query.symbol : null,
+      );
+    },
+  );
 
   // One closed position's attribution with its steps: a trade card, opened on a click.
   app.get<{ Querystring: { module?: string; position?: string; mode?: string } }>("/api/attribution/trade", async (req, reply) => {

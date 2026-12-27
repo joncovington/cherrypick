@@ -159,7 +159,7 @@ export function MadeCard({ t }: { t: MeicTradeTotals }) {
   );
 }
 
-const ENDING_NAME: Record<MeicEnding, string> = {
+export const ENDING_NAME: Record<MeicEnding, string> = {
   expired: "Expired worthless",
   stopped: "Stopped",
   settled: "Settled in the money",

@@ -872,8 +872,7 @@ picked, the tab says to pick one, except where it lists the arms (pmcc): each ro
   priced yet. On an arm's page the card still reads the whole tab: that arm's positions are drawn in
   colour, with their hover, over every other arm's in one faint layer (one path, not an element per
   position), and the median tiles say they are all arms'.
-- **Worst open loss against net:** this card sits under the MAE/MFE card, on the tab as well as the
-  arm page. Each position's MAE is plotted against its net from the same ledger. The two are joined in
+- **Worst open loss against net:** this card sits under the MAE/MFE card. Each position's MAE is plotted against its net from the same ledger. The two are joined in
   core (`core.metrics mae-net`, which reads the positions on stdin) on the position id, with core's
   MAE quarters. A position with no trade of that id is counted and said, never given a net.
 
@@ -1156,8 +1155,7 @@ session with no settlement print starts at the figure before fees instead: an ol
 closed everything early, whose recorded price is the one it closed at. The condors are listed on
 the chart's own prices, the ones alike on one line, a line of one opening its trade in `history`. **Where each book
 pays** gives every arm's range, its room (the distance from the index to the nearest price where the book stops
-paying), and its best and worst at expiry, all before fees. An arm's own page keeps the forest card
-(`MeicForestCard.tsx`).
+paying), and its best and worst at expiry, all before fees.
 
 **MEIC's `exits` tab** (`pages/Meic/MeicExitsTab.tsx`, its arithmetic in `lib/meicExits.ts`) reads one range
 of the ledger, the whole era unless the address names another (`?range=`), from one read
@@ -1242,26 +1240,36 @@ The stop figure is approximate: it reads the mid, and MEIC adds slippage or work
 to its two sides, its money by side and how it got in. A row of the buying power card narrows the list to its
 arm. A live page keeps the header's arm picker and reads its one arm.
 
-**A MEIC arm's page** (`pages/Meic/MeicArmPage.tsx`) leads with the arm's record
-(`pages/Meic/MeicArmRecord.tsx`), read from the same keys as the performance, changes and backtest
-reads. A line says what the record covers: from where the suite's evidence window opens to the arm's
-last close (its retirement, for a retired arm), its sessions with a close, every symbol and the
-mode. The performance read takes neither the header's era nor its symbol, so the line names neither.
-Under it, one line per changes row of the arm's: the gap per condor (per session where the row is
-read so) with its interval, the sessions, the reading and the sessions to a decision, linking to the
-changes tab; the control says it is the control. The record then puts the strip (where core names one) in a card of its own
-beside the calendar, which shows the last six weeks until asked for every week; the reading's tiles
-folded into one statistics line over the per-trade histogram (open, the tiles themselves); and the
-cumulative chart, where changes within three sessions of each other share one numbered marker,
-listed under the chart with their dates (`groupBreaks`). The markers ride the line with the most
-sessions, since a line that starts late would place them by its own count of points. A source with
-nothing yet for the arm folds into one "waiting on data" line instead of a card: the backtest when no
-stored run has tried its settings, the excursions when none of its condors is priced, the worst open
-loss when no marked position carries its tag. A matched or withheld run, a failed read, or a card
-with something to show keeps its card. Shape follows (rolling, regime, tail, then the drawdown as a
-card of its own), then breakdowns, Greeks, today, the sessions ahead, costs, regime cuts, analysis and
-history. The sections read under the header's era (breakdowns, Greeks, today, history) wait until
-that era resolves, so none is read first for no era.
+**A MEIC arm's page** (`pages/Meic/MeicArmPage.tsx`, its arithmetic in `lib/meicArmPage.ts`) answers how one arm is
+doing and links to the tabs for the rest. It has no read of its own: each card reads what a tab reads, with this arm,
+the symbol and the era picked, and every scoped read waits until the era is known. A link picks the arm before it opens
+its tab.
+
+- **Its record** steps from gross to fees to the net, with the net a condor, the share that made money, the deepest fall
+  and the worst session. The chart is its net so far beside the arm its settings name (`_against`, else control, as on
+  `changes`), from its own first session. `pairOf` leaves the other line out, with a chip saying why, when that arm
+  sold over five times as many condors, has fees missing, or closed nothing in the span.
+- **Is it working?** The changes read's own row: the question, the gap a condor with its 95% range, the sessions to a
+  decision and the settings that differ. Under the sessions a reading needs there is no gap. Beside it, a calendar of
+  the net by session: eight weeks at most, ending a week after its last trade. A day opens that session.
+- **Against its backtest** (`/api/arm/reading`) says where the paper record stands on the stored run's paths. The verdict
+  is the read's own `state`. It reads every symbol from the last change to how MEIC is measured, so with a symbol or
+  another era picked a chip says it does not follow. A withheld run shows no figure. An arm that stopped has the card
+  only when a run still matches.
+- **What made and lost the money** (`/api/attribution`, `moneySteps`) runs from theta, vega, delta, gamma, vanna and
+  charm and the residual, under plain names with the Greek ones in the card's help, through fills, fees and settlement
+  to the net. When every condor of the record is priced, the ledger's own gross and fees are used and the last step is
+  the record's net to the cent. Otherwise the row is named for the ones read, and a chip says how many. Slippage is inside
+  fills. Settlement recorded for none reads n/r.
+- **The last session** is always the newest one, whatever day is picked, and for a stopped arm the last it closed a
+  condor in. **The next ten sessions** (`/api/ahead/meic`) goes by a gate's label, never its words (`aheadOf`). A stopped
+  arm has no such card, nor has an arm only live trades.
+- **Everything else about it** gives one figure for each of exits, regime cuts, report, costs, attempts and closed
+  trades. Attempts counts every session it was checked in, and regime cuts read last night's file, whatever era is picked.
+
+An arm that has not begun shows its question and settings, its backtest and the days ahead. One with no closed condor in
+the pick says so; in live it offers the paper record. A live page has no comparison, backtest or regime line.
+Made-up states: `tools/states/meic-arm-*.json`.
 
 **Automations' `today` tab** (`pages/Automations/AutomationsDay.tsx` over `GET /api/automations/day?date=`
 → `readers/automationsDay.ts` → `python -m cherrypick.automations.cli day`) is one session as it
@@ -2177,7 +2185,7 @@ arm list and the card of arms alone ignore the arm.
 - **Sessions with an entry** counts a session once, as entered on any fill, else under its last refusal. The attempts
   carry no era, so an era runs from its first condor to the next era's first.
 
-An arm's own page keeps the shared `ModuleCosts` card (`/api/meic/costs`). Made-up state: `tools/states/meic-costs-paper.json`.
+Made-up state: `tools/states/meic-costs-paper.json`.
 
 **MEIC changes tab** — `pages/Meic/MeicChanges.tsx`, its words and scales in `lib/meicChanges.ts`, over
 `GET /api/meic/changes?count=since|all` (`readers/meicChanges.ts` → `python -m cherrypick.meic.cli changes`). It asks
@@ -2188,7 +2196,7 @@ the era and the count reach every card, and every arm trading now is listed whet
 - **MEIC picks the pairing and the start, core reads it.** An arm is read against the one its registry entry names
   (`_against`), else control, and counted from the last rule change that touched either (`cherrypick.meic.changes`).
   The gap, its 95% range and the reading are `core.compare`'s and `core.changes`'. The console renames the fields only.
-- **It can differ from other surfaces.** An arm's own page, Compare and the scorecard read
+- **It can differ from other surfaces.** An arm's own page reads this same row. Compare and the scorecard read
   `core.changes`: always against control, from the latest change to the whole book or to the arm itself. The performance tab's range is 90%.
 - **Settings** are the two arms' as they resolve now, in `armwords`' words. From three up the count is a warning, since
   the gap cannot say which one made it.
@@ -2253,23 +2261,16 @@ the bridge passes `--module`, never the file). Bridged, never mirrored.
   release day and month, one column set. A row under core's `min_sessions` is `thin`: dimmed, chip,
   and no tone, since a colour would read as a finding it cannot carry. A release day the calendar
   cannot vouch for is "unknown", never "none".
-- "Greeks" (MEIC arm page only, after Breakdowns, jump link "Greeks") is core's Greek P&L
-  attribution (`core.attribution`, `data/attribution/store.db`), bridged by
+- Greek P&L attribution (`core.attribution`, `data/attribution/store.db`) is bridged by
   `services/attributionBridge.ts` through `list` and `read` only (it never passes `price` or a store
   path, so it cannot write the store; a test and a guard mutant hold that), from the ledger the
   header's mode names: the paper ledger, or MEIC's live one, where a close reads under the arm that
-  took it (`live_arm`) and the window line ends `· live`. A live close with no arm recorded reads
-  under core's `live`, so it is in no recorded arm's figures, and its trade card says the arm is not
-  recorded. Routes: `/api/attribution` (arm and era window, 120 s memo) and `/api/attribution/trade`
-  (one condor; steps load on click, only an attributed read is cached, 40 kept). The section holds
-  the arm's ladder (delta, gamma, theta, vega, rho, residual, then gross, fees, settlement, net)
-  with a per-trade column, the theta and vega tile, the declared overnight and weekend fractions of
-  the trading-time clock, the over-bound list (each entry opens its trade in History through
-  `?trade=`, keeping the header's mode), the trades core could not read counted under their reasons,
-  unpriced leg steps counted, and coverage against core's 0.9 floor. A trade not priced yet is
-  counted and never drawn as zero. Fees and settlement are signed cash; an unrecorded settlement
-  reads "n/r", never 0; slippage is inside gross and shown only as a measure. A ladder that does not
-  add up to the net in whole cents says so instead of drawing.
+  took it (`live_arm`). A live close with no arm recorded reads under core's `live`, so it is in no
+  recorded arm's figures, and its trade card says the arm is not recorded. Routes: `/api/attribution`
+  (arm, era window and symbol, 120 s memo), which a MEIC arm's page reads, and `/api/attribution/trade`
+  (one condor; steps load on click, only an attributed read is cached, 40 kept). A trade not priced yet
+  is counted and never drawn as zero. Fees and settlement are signed cash; an unrecorded settlement
+  reads "n/r", never 0; slippage is inside gross.
 - A MEIC History row's "Full attribution" opens a trade card (`components/attribution/TradeAttribution.tsx`),
   and so does a MEIC trade in the Compare calendar drill: factor lines from entry to exit, no-quote stretches
   shaded, the stop marked, a quarter-hour table, and "all N steps". Other modules say "not read for

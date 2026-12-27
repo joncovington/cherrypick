@@ -31,7 +31,7 @@ import {
 } from "../../lib/meicChanges";
 import { tickWord } from "../../lib/meicRecord";
 import { Lead } from "../Live/PortfolioCards";
-import { meicArmHref } from "./MeicArmPage";
+import { meicArmHref } from "../../lib/meicArms";
 import { lineColours } from "./MeicArms";
 import { AxisWords, Facts, Whose, armName, count, shortDay, why } from "./MeicRecord";
 import type { MeicScope } from "./MeicTables";
@@ -50,9 +50,9 @@ function Key({ arm, colours }: { arm: string; colours: Colours }) {
   return <i className="fo-key" style={{ background: colourIn(colours, arm) }} />;
 }
 
-const toneChip = (tone: Tone) => `chip ${tone === "" ? "" : `chip-${tone}`}`;
+export const toneChip = (tone: Tone) => `chip ${tone === "" ? "" : `chip-${tone}`}`;
 
-function GapBar({ c, axis, needed }: { c: MeicChange; axis: number; needed: number }) {
+export function GapBar({ c, axis, needed }: { c: MeicChange; axis: number; needed: number }) {
   if (c.sessions < needed || c.range === null || c.gap === null)
     return <span className="cg-few">{c.sessions > 0 && <span className="chip">under {needed} sessions</span>}</span>;
   const [lo, hi] = c.range;
@@ -95,7 +95,7 @@ function Scale({ axis }: { axis: number }) {
 }
 
 /** Condors of either side that no net was recorded for. */
-function Unscored({ n }: { n: number }) {
+export function Unscored({ n }: { n: number }) {
   return n === 0 ? null : (
     <WarnChip label={`${fmtCount(n)} with no net`} title="Left out of the gap">
       <p>{condors(n)} counted here closed with no net recorded. The gap is taken without them.</p>
@@ -852,14 +852,9 @@ export function changesRead(on: MeicChangeScope, scope: Pick<MeicScope, "symbol"
   return `/api/meic/changes?${params.toString()}`;
 }
 
-export function MeicChangesTab(p: MeicHeadProps & { scope: MeicScope; onArm: (arm: string | null) => void; ready: boolean }) {
-  const [on, setOn] = useState<MeicChangeScope>("since");
-  const [open, setOpen] = useState(false);
-  // The page only holds an arm its ledger has: one that has not started is held here.
-  const [waiting, setWaiting] = useState<string | null>(null);
-  const top = useRef<HTMLDivElement>(null);
-  const url = changesRead(on, p.scope);
-  const q = useQuery<MeicChanges>({
+export function useMeicChanges(on: MeicChangeScope, scope: Pick<MeicScope, "symbol" | "era">, ready: boolean) {
+  const url = changesRead(on, scope);
+  return useQuery<MeicChanges>({
     queryKey: ["meic-changes", url],
     queryFn: async () => {
       const x = await getJson<MeicChanges>(url);
@@ -867,8 +862,17 @@ export function MeicChangesTab(p: MeicHeadProps & { scope: MeicScope; onArm: (ar
       return x;
     },
     refetchInterval: 300_000,
-    enabled: p.ready,
+    enabled: ready,
   });
+}
+
+export function MeicChangesTab(p: MeicHeadProps & { scope: MeicScope; onArm: (arm: string | null) => void; ready: boolean }) {
+  const [on, setOn] = useState<MeicChangeScope>("since");
+  const [open, setOpen] = useState(false);
+  // The page only holds an arm its ledger has: one that has not started is held here.
+  const [waiting, setWaiting] = useState<string | null>(null);
+  const top = useRef<HTMLDivElement>(null);
+  const q = useMeicChanges(on, p.scope, p.ready);
   const x = q.data;
   return (
     <div className="pf-layout pf-plain pa-layout mt-layout" ref={top}>

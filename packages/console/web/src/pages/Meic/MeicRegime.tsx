@@ -25,7 +25,7 @@ import { useMarketHolidays, useRegimeCuts } from "../../lib/api";
 import { etClock } from "../../lib/etTime";
 import { fmtUsd } from "../../components/summary/kit";
 import { fmtCount } from "../../lib/format";
-import { meicArmHref } from "./MeicArmPage";
+import { meicArmHref } from "../../lib/meicArms";
 import {
   armCuts,
   armNeeds,

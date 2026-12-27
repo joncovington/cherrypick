@@ -268,3 +268,6 @@ export function labelAtTop(prices: number[], lines: number[][], w: PayoffWindow,
   const edge = (w.top - w.bottom) * LABEL.tall;
   return under.some((v) => v < w.bottom + edge) && !under.some((v) => v > w.top - edge);
 }
+
+/** One arm's page. */
+export const meicArmHref = (name: string): string => `/meic/arm/${encodeURIComponent(name)}`;

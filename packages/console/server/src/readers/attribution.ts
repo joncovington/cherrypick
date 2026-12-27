@@ -12,20 +12,21 @@ import { MODULE_SCHEMA, moduleLedgerPath } from "./performance.js";
  * recorded reads under `live`, the account tag.
  */
 
-/** One arm's attribution over the header's era: its totals and its over-bound trades. */
+/** One arm's attribution over the header's era and symbol: its totals and its over-bound trades. */
 export async function readArmAttribution(
   config: ConsoleConfig,
   module: PerformanceModuleId,
   arm: string,
   era: string | null,
   mode: TradingMode,
+  symbol: string | null = null,
 ): Promise<AttributionArmResult> {
   const dbPath = moduleLedgerPath(config, module, mode);
   if (dbPath === null) return { ok: false, read: false, reason: null, error: `${module} keeps no ${mode} ledger`, data: null };
   // Only MEIC's ledger has eras by date; another module's window is the whole ledger, which core
   // answers with "not read for this module" in any case.
   const window = module === "meic" ? eraWindow(era) : { from: null, to: null };
-  return readAttributionArm(dbPath, MODULE_SCHEMA[module], arm, window);
+  return readAttributionArm(dbPath, MODULE_SCHEMA[module], arm, { ...window, symbol });
 }
 
 /** One position's attribution, with its steps, from the ledger the calendar's or history's trade

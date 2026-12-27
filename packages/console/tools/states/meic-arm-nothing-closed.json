@@ -1,0 +1,631 @@
+{
+  "route": "/meic/arm/arm-a?mode=paper",
+  "note": "A MEIC arm's page on an invented arm that trades but has closed nothing in the symbol and era picked.",
+  "widths": [1440, 768, 390],
+  "expect": ["No closed condor here", "It has not been checked here"],
+  "api": {
+    "/api/meic/scope": {
+      "liveArm": null,
+      "liveSymbol": null,
+      "armStats": [],
+      "symbolStats": [],
+      "eras": [{ "era": "advisor", "trades": 120 }],
+      "currentEra": "advisor",
+      "symbols": ["SPX"],
+      "arms": ["arm-a", "arm-b", "control"]
+    },
+    "/api/meic/regime-cuts": { "status": "missing", "path": "", "error": null },
+    "/api/ahead/meic": {
+      "module": "meic",
+      "arm": "arm-a",
+      "era_start": "2026-11-02",
+      "start": "2026-12-12",
+      "min_sessions": 10,
+      "sessions": [
+        {
+          "session": "2026-12-14",
+          "weekday": "Monday",
+          "close": "16:00",
+          "early_close": false,
+          "closed_before": [],
+          "gates": [],
+          "unknown": []
+        },
+        {
+          "session": "2026-12-15",
+          "weekday": "Tuesday",
+          "close": "16:00",
+          "early_close": false,
+          "closed_before": [],
+          "gates": [],
+          "unknown": []
+        },
+        {
+          "session": "2026-12-16",
+          "weekday": "Wednesday",
+          "close": "16:00",
+          "early_close": false,
+          "closed_before": [],
+          "gates": [
+            {
+              "label": "FOMC",
+              "name": "Fed decision",
+              "effect": "Open positions close at 13:00.",
+              "depends_on": "an invented setting"
+            }
+          ],
+          "unknown": []
+        },
+        {
+          "session": "2026-12-17",
+          "weekday": "Thursday",
+          "close": "16:00",
+          "early_close": false,
+          "closed_before": [],
+          "gates": [],
+          "unknown": []
+        },
+        {
+          "session": "2026-12-18",
+          "weekday": "Friday",
+          "close": "16:00",
+          "early_close": false,
+          "closed_before": [],
+          "gates": [
+            {
+              "label": "TripleWitching",
+              "name": "Triple witching",
+              "effect": "Open positions close at 14:00.",
+              "depends_on": null
+            }
+          ],
+          "unknown": []
+        },
+        {
+          "session": "2026-12-21",
+          "weekday": "Monday",
+          "close": "16:00",
+          "early_close": false,
+          "closed_before": [],
+          "gates": [],
+          "unknown": []
+        },
+        {
+          "session": "2026-12-22",
+          "weekday": "Tuesday",
+          "close": "16:00",
+          "early_close": false,
+          "closed_before": [],
+          "gates": [],
+          "unknown": []
+        },
+        {
+          "session": "2026-12-23",
+          "weekday": "Wednesday",
+          "close": "16:00",
+          "early_close": false,
+          "closed_before": [],
+          "gates": [],
+          "unknown": []
+        },
+        {
+          "session": "2026-12-24",
+          "weekday": "Thursday",
+          "close": "13:00",
+          "early_close": true,
+          "closed_before": [],
+          "gates": [],
+          "unknown": []
+        },
+        {
+          "session": "2026-12-28",
+          "weekday": "Monday",
+          "close": "16:00",
+          "early_close": false,
+          "closed_before": [],
+          "gates": [],
+          "unknown": []
+        }
+      ],
+      "value_gates": [],
+      "records": [],
+      "error": null
+    },
+    "/api/meic/report": {
+      "mode": "paper",
+      "arms": [],
+      "pooled": 0,
+      "needed": 50,
+      "splits": [],
+      "own": {
+        "condors": 56,
+        "sessions": 28,
+        "net": 1720.0,
+        "perCondor": 30.714285714285715,
+        "range": [-8.0, 38.0],
+        "sign": "unclear",
+        "first": "2026-11-02",
+        "last": "2026-12-11",
+        "changes": [],
+        "sorted": {
+          "won": 46,
+          "lost": 10,
+          "topThree": 0.3,
+          "capped": 0,
+          "worst": { "condors": 5, "share": 0.46, "net": -700.0 },
+          "curve": [],
+          "largest": []
+        }
+      }
+    },
+    "/api/meic/record": {
+      "mode": "paper",
+      "arms": [
+        {
+          "condors": 56,
+          "sessions": 28,
+          "net": 1720.0,
+          "perCondor": 30.714285714285715,
+          "range": [-8.0, 38.0],
+          "sign": "unclear",
+          "arm": "arm-b",
+          "group": null,
+          "retired": false,
+          "vsControl": null
+        },
+        {
+          "condors": 56,
+          "sessions": 28,
+          "net": 1720.0,
+          "perCondor": 30.714285714285715,
+          "range": [-8.0, 38.0],
+          "sign": "unclear",
+          "arm": "control",
+          "group": "control",
+          "retired": false,
+          "vsControl": null
+        }
+      ],
+      "pool": {
+        "condors": 56,
+        "sessions": 28,
+        "net": 1720.0,
+        "perCondor": 30.714285714285715,
+        "range": [-8.0, 38.0],
+        "sign": "unclear"
+      },
+      "since": "2026-11-02",
+      "own": {
+        "condors": 0,
+        "sessions": 0,
+        "net": 0,
+        "perCondor": null,
+        "range": null,
+        "sign": "few",
+        "gross": 0,
+        "fees": 0,
+        "oneLot": false,
+        "days": [],
+        "outcomes": null,
+        "ratios": {
+          "sharpe": 1.1,
+          "sortino": 1.6,
+          "calmar": 2.0,
+          "recovery": 1.4,
+          "sessions": 28,
+          "thin": true
+        },
+        "byEntry": [],
+        "changes": [],
+        "unread": []
+      }
+    },
+    "/api/meic/guide": {
+      "error": null,
+      "arms": [
+        {
+          "arm": "control",
+          "against": null,
+          "asked": null,
+          "says": "an invented arm",
+          "asks": null,
+          "how": null,
+          "first": "2026-11-02",
+          "starts": null,
+          "started": true,
+          "symbols": ["SPX"],
+          "cells": {
+            "when": ["14:00", "14:30"],
+            "a_day": "2",
+            "delta": "by VIX",
+            "wings": "10",
+            "stop": "none",
+            "buying_power": "no limit"
+          },
+          "differs": [],
+          "also": 0,
+          "settings": [],
+          "note": null
+        },
+        {
+          "arm": "arm-b",
+          "against": "control",
+          "asked": null,
+          "says": "an invented arm",
+          "asks": null,
+          "how": null,
+          "first": "2026-11-02",
+          "starts": null,
+          "started": true,
+          "symbols": ["SPX"],
+          "cells": {
+            "when": ["14:00", "14:30"],
+            "a_day": "2",
+            "delta": "by VIX",
+            "wings": "10",
+            "stop": "none",
+            "buying_power": "no limit"
+          },
+          "differs": ["a_day"],
+          "also": 1,
+          "settings": [
+            { "label": "Condors a day, target", "against": "1", "own": "2" },
+            {
+              "label": "Entry window, end",
+              "against": "2:15 PM",
+              "own": "2:30 PM"
+            }
+          ],
+          "note": null
+        },
+        {
+          "arm": "arm-a",
+          "against": "arm-b",
+          "asked": null,
+          "says": "an invented arm",
+          "asks": "Are two invented condors better than one?",
+          "how": "It sells up to two between 2:00 and 2:30.",
+          "first": "2026-11-02",
+          "starts": null,
+          "started": true,
+          "symbols": ["SPX"],
+          "cells": {
+            "when": ["14:00", "14:30"],
+            "a_day": "2",
+            "delta": "by VIX",
+            "wings": "10",
+            "stop": "none",
+            "buying_power": "no limit"
+          },
+          "differs": ["a_day"],
+          "also": 1,
+          "settings": [
+            { "label": "Condors a day, target", "against": "1", "own": "2" },
+            {
+              "label": "Entry window, end",
+              "against": "2:15 PM",
+              "own": "2:30 PM"
+            }
+          ],
+          "note": null
+        }
+      ],
+      "past": []
+    },
+    "/api/meic/changes": {
+      "error": null,
+      "scope": "since",
+      "needed": 10,
+      "first": "2026-11-02",
+      "last": "2026-12-11",
+      "changes": [],
+      "past": [],
+      "unscored": { "changes": 0, "past": 0 },
+      "rules": []
+    },
+    "/api/meic/sessions": { "mode": "paper", "sessions": [] },
+    "/api/arm/reading": {
+      "module": "meic",
+      "arm": "arm-a",
+      "unit": "session",
+      "matches": [
+        {
+          "run": "made-up-run",
+          "run_arm": "two",
+          "window": "invented",
+          "first": "2020-01-02",
+          "last": "9999-12-31",
+          "sessions": 1200
+        }
+      ],
+      "chosen": {
+        "run": "made-up-run",
+        "run_arm": "two",
+        "window": "invented",
+        "first": "2020-01-02",
+        "last": "9999-12-31",
+        "sessions": 1200
+      },
+      "paper_from": "2026-11-02",
+      "withheld": false,
+      "error": null,
+      "reading": {
+        "state": "too_few",
+        "licensed": false,
+        "reference": {
+          "run": "made-up-run",
+          "automation": "two",
+          "first": "2020-01-02",
+          "last": "2026-10-30",
+          "trades": 1200,
+          "sessions": 1200,
+          "mean": 14.0,
+          "sd": 130.0,
+          "band": [
+            { "k": 1, "p10": -160.0, "p50": 14.0, "p90": 224.0 },
+            {
+              "k": 2,
+              "p10": -226.27416997969522,
+              "p50": 28.0,
+              "p90": 324.98484809834997
+            },
+            {
+              "k": 3,
+              "p10": -277.12812921102034,
+              "p50": 42.0,
+              "p90": 405.7306695894642
+            },
+            { "k": 4, "p10": -320.0, "p50": 56.0, "p90": 476.0 },
+            {
+              "k": 5,
+              "p10": -357.77087639996637,
+              "p50": 70.0,
+              "p90": 539.5742752749559
+            },
+            {
+              "k": 6,
+              "p10": -391.9183588453085,
+              "p50": 84.0,
+              "p90": 598.3928459844674
+            },
+            {
+              "k": 7,
+              "p10": -423.3202097703345,
+              "p50": 98.0,
+              "p90": 653.607775323564
+            },
+            {
+              "k": 8,
+              "p10": -452.54833995939043,
+              "p50": 112.0,
+              "p90": 705.9696961966999
+            },
+            { "k": 9, "p10": -480.0, "p50": 126.0, "p90": 756.0 },
+            {
+              "k": 10,
+              "p10": -505.96442562694074,
+              "p50": 140.0,
+              "p90": 804.0783086353597
+            },
+            {
+              "k": 11,
+              "p10": -530.6599664568639,
+              "p50": 154.0,
+              "p90": 850.491205974634
+            },
+            {
+              "k": 12,
+              "p10": -554.2562584220407,
+              "p50": 168.0,
+              "p90": 895.4613391789284
+            },
+            {
+              "k": 13,
+              "p10": -576.8882040742383,
+              "p50": 182.0,
+              "p90": 939.1657678474377
+            },
+            {
+              "k": 14,
+              "p10": -598.6651818838307,
+              "p50": 196.0,
+              "p90": 981.7480512225277
+            },
+            {
+              "k": 15,
+              "p10": -619.6773353931867,
+              "p50": 210.0,
+              "p90": 1023.3265027035576
+            },
+            { "k": 16, "p10": -640.0, "p50": 224.0, "p90": 1064.0 },
+            {
+              "k": 17,
+              "p10": -659.6969000988257,
+              "p50": 238.0,
+              "p90": 1103.8521813797088
+            },
+            {
+              "k": 18,
+              "p10": -678.8225099390855,
+              "p50": 252.0,
+              "p90": 1142.9545442950498
+            },
+            {
+              "k": 19,
+              "p10": -697.4238309665078,
+              "p50": 266.0,
+              "p90": 1181.3687781435415
+            },
+            {
+              "k": 20,
+              "p10": -715.5417527999327,
+              "p50": 280.0,
+              "p90": 1219.1485505499118
+            },
+            {
+              "k": 21,
+              "p10": -733.2121111929343,
+              "p50": 294.0,
+              "p90": 1256.3408959407263
+            },
+            {
+              "k": 22,
+              "p10": -750.4665215717488,
+              "p50": 308.0,
+              "p90": 1292.9873095629202
+            },
+            {
+              "k": 23,
+              "p10": -767.3330437300351,
+              "p50": 322.0,
+              "p90": 1329.124619895671
+            },
+            {
+              "k": 24,
+              "p10": -783.836717690617,
+              "p50": 336.0,
+              "p90": 1364.7856919689348
+            },
+            { "k": 25, "p10": -800.0, "p50": 350.0, "p90": 1400.0 },
+            {
+              "k": 26,
+              "p10": -815.8431221748456,
+              "p50": 364.0,
+              "p90": 1434.7940978544848
+            },
+            {
+              "k": 27,
+              "p10": -831.3843876330611,
+              "p50": 378.0,
+              "p90": 1469.1920087683927
+            },
+            {
+              "k": 28,
+              "p10": -846.640419540669,
+              "p50": 392.0,
+              "p90": 1503.215550647128
+            },
+            {
+              "k": 29,
+              "p10": -861.6263691415206,
+              "p50": 406.0,
+              "p90": 1536.8846094982457
+            },
+            {
+              "k": 30,
+              "p10": -876.3560920082658,
+              "p50": 420.0,
+              "p90": 1570.2173707608488
+            },
+            {
+              "k": 31,
+              "p10": -890.8422980528035,
+              "p50": 434.0,
+              "p90": 1603.2305161943045
+            },
+            {
+              "k": 32,
+              "p10": -905.0966799187809,
+              "p50": 448.0,
+              "p90": 1635.9393923933999
+            },
+            {
+              "k": 33,
+              "p10": -919.1300234460846,
+              "p50": 462.0,
+              "p90": 1668.358155772986
+            },
+            {
+              "k": 34,
+              "p10": -932.9523031752481,
+              "p50": 476.0,
+              "p90": 1700.4998979175132
+            },
+            {
+              "k": 35,
+              "p10": -946.5727652959386,
+              "p50": 490.0,
+              "p90": 1732.3767544509194
+            },
+            { "k": 36, "p10": -960.0, "p50": 504.0, "p90": 1764.0 },
+            {
+              "k": 37,
+              "p10": -973.2420048477151,
+              "p50": 518.0,
+              "p90": 1795.3801313626261
+            },
+            {
+              "k": 38,
+              "p10": -986.3062404750361,
+              "p50": 532.0,
+              "p90": 1826.526940623485
+            },
+            {
+              "k": 39,
+              "p10": -999.1996797437437,
+              "p50": 546.0,
+              "p90": 1857.4495796636636
+            },
+            {
+              "k": 40,
+              "p10": -1011.9288512538815,
+              "p50": 560.0,
+              "p90": 1888.1566172707194
+            }
+          ],
+          "insufficient": false,
+          "reasons": {},
+          "missed": {},
+          "exits": {}
+        },
+        "paper": {
+          "trades": 0,
+          "rows": [],
+          "counts": { "below": 0, "inside": 0, "above": 0 },
+          "net": 0,
+          "mean": null,
+          "band_at": null,
+          "running_place": null,
+          "entry": { "entered": 0, "missed": 0, "rate": null },
+          "exits": [],
+          "ahead": []
+        },
+        "sample": { "needed": null, "basis": null, "have": 0 }
+      }
+    },
+    "/api/attribution": {
+      "ok": true,
+      "read": false,
+      "reason": "nothing yet",
+      "error": null,
+      "data": null
+    },
+    "/api/meic/attempts": {
+      "mode": "paper",
+      "module": "meic",
+      "tradeDate": "2026-12-11",
+      "breaks": [],
+      "arms": [],
+      "timeline": [],
+      "blockedByStrike": {}
+    },
+    "/api/meic/open": {
+      "mode": "paper",
+      "tradeDate": "2026-12-11",
+      "today": false,
+      "condors": [],
+      "total": {
+        "entry": null,
+        "close": null,
+        "fees": null,
+        "net": null,
+        "unmarked": 0,
+        "at": null
+      },
+      "spans": [],
+      "arms": [{ "arm": "arm-a", "symbol": "SPX", "limit": null }],
+      "spots": {},
+      "apart": 0
+    }
+  }
+}

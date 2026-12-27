@@ -35,7 +35,7 @@ import {
   type StripDay,
 } from "../../lib/meicArms";
 import { Lead } from "../Live/PortfolioCards";
-import { meicArmHref } from "./MeicArmPage";
+import { meicArmHref } from "../../lib/meicArms";
 import { PayoffPlot, fmtPrice } from "./PayoffPlot";
 import { useMeicForest, type ForestArm, type MeicForest } from "./MeicForestCard";
 import type { MeicScope } from "./MeicTables";

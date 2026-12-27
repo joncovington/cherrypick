@@ -1281,11 +1281,20 @@ export function usePnlExcursion(module: string, position: string, mode: TradingM
 
 /** One arm's Greek P&L attribution over the header's era (`GET /api/attribution`). The nightly job
  *  moves it, so it is read again every few minutes, not every poll. */
-export function useArmAttribution(module: string, arm: string, era: string | null, mode: TradingMode) {
+export function useArmAttribution(
+  module: string,
+  arm: string,
+  era: string | null,
+  mode: TradingMode,
+  symbol: string | null = null,
+  ready = true,
+) {
   const q = new URLSearchParams({ module, arm, mode });
   if (era !== null) q.set("era", era);
+  if (symbol !== null) q.set("symbol", symbol);
   return useQuery<AttributionArmResult>({
-    queryKey: ["attribution", module, arm, era, mode],
+    queryKey: ["attribution", module, arm, era, mode, symbol],
+    enabled: ready,
     queryFn: () => getJson<AttributionArmResult>(`/api/attribution?${q.toString()}`),
     staleTime: 120_000,
     refetchInterval: 300_000,

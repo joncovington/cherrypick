@@ -24498,3 +24498,256 @@ button.sc-c:hover { border-color: var(--accent); }
     grid-column: 1 / -1;
   }
 }
+
+/* One MEIC arm's page: the record tab's charts and facts, a calendar with a week a line, the steps that
+   moved its money, and the lines that open the other tabs. */
+.rc-area polyline.is-dashed {
+  stroke-width: 1.5;
+  stroke-dasharray: 4 4;
+}
+.rc-area.ap-area polygon {
+  fill: color-mix(in srgb, var(--mt-settled) 20%, transparent);
+}
+.mt-legend i.ap-band {
+  background: color-mix(in srgb, var(--mt-settled) 40%, transparent);
+}
+.mt-legend i.ap-mid {
+  width: 16px;
+  height: 0;
+  border-top: 2px dashed var(--mt-settled);
+  border-radius: 0;
+}
+.ap-gap {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 20px 0 4px;
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+}
+.ap-gap > b {
+  font-family: var(--num-face);
+  font-size: var(--fs-20);
+  font-weight: var(--fw-strong);
+}
+.ap-gap .muted {
+  font-family: var(--text-face);
+  font-size: var(--fs-14);
+  font-weight: 400;
+}
+.ap-set {
+  margin-top: 24px;
+}
+.rc-two > .ap-set {
+  margin-top: 0;
+}
+.ap-set > .pf-more {
+  margin-top: 8px;
+}
+.ap-asks {
+  margin: 24px 0 20px;
+}
+.ap-cal {
+  display: grid;
+  grid-template-columns: 52px repeat(5, minmax(0, 1fr)) 52px;
+  grid-auto-rows: 44px;
+  gap: var(--sp-4);
+  margin: 12px 0 20px;
+}
+.ap-cal > .ss-ax {
+  white-space: nowrap;
+}
+.ap-cal > .ss-day {
+  align-items: flex-start;
+}
+.ap-cal > :nth-child(-n + 7) {
+  align-self: end;
+  padding-bottom: 4px;
+}
+.ap-cal > .ap-week {
+  padding-right: 0;
+  padding-left: 0;
+  text-align: right;
+}
+.ap-cal > .ss-ax.is-net {
+  padding-top: 0;
+}
+.ap-steps,
+.ap-next,
+.ap-rest {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ap-step {
+  display: grid;
+  grid-template-columns: minmax(0, 264px) minmax(0, 1fr) 112px 88px;
+  gap: var(--sp-20);
+  align-items: center;
+  font-size: var(--fs-12);
+}
+.ap-step > :nth-child(n + 3) {
+  text-align: right;
+}
+.ap-steps > .ap-step {
+  min-height: 52px;
+  border-top: 1px solid var(--border);
+}
+.ap-steps > .ap-step.is-total {
+  border-top-color: var(--border-strong);
+  font-weight: var(--fw-strong);
+}
+.ap-step b {
+  display: block;
+  font-size: var(--fs-13);
+  font-weight: 500;
+}
+.ap-step small {
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+}
+.ap-steps .mc-zero {
+  top: -18px;
+  bottom: -18px;
+}
+.mc-track > .ap-net,
+.mt-legend i.ap-net {
+  background: var(--text);
+}
+.ap-checks {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 20px;
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+}
+.ap-checks > b {
+  color: var(--text);
+  font-family: var(--num-face);
+  font-weight: 400;
+}
+.mt-stack.ap-stack {
+  height: 12px;
+  margin: 8px 0 12px;
+}
+.ap-next > li {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) auto;
+  gap: var(--sp-12);
+  align-items: center;
+  min-height: 36px;
+  padding: 6px 0;
+  font-size: var(--fs-12);
+}
+.ap-next > li + li {
+  border-top: 1px solid var(--border);
+}
+.ap-next > li > :first-child {
+  color: var(--text-muted);
+  font-family: var(--num-face);
+}
+.ap-next > li > :nth-child(2) > .chip {
+  margin-right: 8px;
+}
+.ap-rest {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: var(--sp-24);
+}
+.ap-rest > li:nth-child(n + 3) {
+  border-top: 1px solid var(--border);
+}
+.ap-rest a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 8px;
+  gap: var(--sp-16);
+  align-items: center;
+  min-height: 60px;
+  color: var(--text);
+  font-size: var(--fs-13);
+  text-decoration: none;
+}
+.ap-rest a > span:nth-child(2) {
+  text-align: right;
+}
+.ap-rest b {
+  display: block;
+  font-weight: 500;
+}
+.ap-rest a > span:first-child > b {
+  color: var(--accent-text);
+}
+.ap-rest a:hover > span:first-child > b {
+  text-decoration: underline;
+}
+.ap-rest a > span:nth-child(2) > b {
+  font-family: var(--num-face);
+}
+.ap-rest small {
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+}
+.ap-rest i {
+  color: var(--text-dim);
+  font-style: normal;
+}
+@container sscard (max-width: 900px) {
+  .ap-step {
+    grid-template-columns: minmax(0, 220px) minmax(0, 1fr) 104px;
+    gap: var(--sp-16);
+  }
+  .ap-step > .ap-per {
+    display: none;
+  }
+}
+@container sscard (max-width: 560px) {
+  .ap-steps > .ap-step {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--sp-6) var(--sp-12);
+    padding: 12px 0;
+  }
+  .ap-step.cg-head {
+    display: none;
+  }
+  .ap-steps .mc-track {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    height: 10px;
+  }
+  .ap-steps .mc-zero {
+    top: -2px;
+    bottom: -2px;
+  }
+  .ap-rest {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ap-rest > li:nth-child(2) {
+    border-top: 1px solid var(--border);
+  }
+  .ap-rest a {
+    grid-template-columns: minmax(50%, 1fr) auto 8px;
+  }
+  .ap-x > :not(.is-first, .is-last) {
+    display: none;
+  }
+}
+@container sscard (max-width: 400px) {
+  .ap-cal {
+    grid-template-columns: 38px repeat(5, minmax(0, 1fr)) 38px;
+    gap: var(--sp-2);
+  }
+  .ap-cal > .ss-ax {
+    font-size: var(--fs-11);
+  }
+  .ap-cal > .ss-day {
+    padding: 0 2px;
+  }
+  .ap-next > li {
+    grid-template-columns: 84px minmax(0, 1fr);
+    row-gap: var(--sp-4);
+  }
+  .ap-next > li > :nth-child(3) {
+    grid-column: 2;
+    justify-self: start;
+  }
+}

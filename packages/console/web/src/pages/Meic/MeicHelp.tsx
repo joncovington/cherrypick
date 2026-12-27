@@ -19,7 +19,7 @@ import { fmtCount } from "../../lib/format";
 import { MANY_SETTINGS } from "../../lib/meicChanges";
 import { CONDOR, WORDS, across, clockWord, hourOf, openedArm, pressArm, stateWord, tabsByGroup } from "../../lib/meicGuide";
 import { Lead } from "../Live/PortfolioCards";
-import { meicArmHref } from "./MeicArmPage";
+import { meicArmHref } from "../../lib/meicArms";
 import { lineColours } from "./MeicArms";
 import { Facts, Whose, armName, shortDay, why } from "./MeicRecord";
 import { Foot, More, useMeicHref } from "./SummarySlide";
@@ -597,9 +597,8 @@ export function HelpBody({
   );
 }
 
-export function MeicHelpTab({ arm, onArm }: { arm: string | null; onArm: (arm: string) => void }) {
-  const [held, setHeld] = useState<string | null>(null);
-  const q = useQuery<MeicGuide>({
+export function useMeicGuide(enabled = true) {
+  return useQuery<MeicGuide>({
     queryKey: ["meic-guide"],
     queryFn: async () => {
       const x = await getJson<MeicGuide>("/api/meic/guide");
@@ -608,7 +607,13 @@ export function MeicHelpTab({ arm, onArm }: { arm: string | null; onArm: (arm: s
     },
     // Settings and dates: they move when someone edits an arm, not on a timer.
     staleTime: 60_000,
+    enabled,
   });
+}
+
+export function MeicHelpTab({ arm, onArm }: { arm: string | null; onArm: (arm: string) => void }) {
+  const [held, setHeld] = useState<string | null>(null);
+  const q = useMeicGuide();
   return (
     <div className="pf-layout pf-plain pa-layout mt-layout">
       <HelpBody
