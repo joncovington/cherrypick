@@ -1175,6 +1175,23 @@ had the last word. **Strikes held** draws the legs of each arm's open condors on
 symbol, with the strike rule the arm's config sets now (`overlap_scope`, resolved by `strikeRule` in
 `readers/occupancy.ts`). MEIC does not record which strike refused an entry, so none is marked.
 
+**MEIC's `positions` tab** (`pages/Meic/MeicPositions.tsx`, its figures in `lib/meicPositions.ts`, over
+`GET /api/meic/open` → `readers/meicOpen.ts`) reads what one session holds now. A condor leaves it when it
+ends; from there it is in `history`. Control and past advisor arms are left out of everything here, and a chip
+says so. **If everything closed now** adds the open condors up: entry, buying back at the mid, fees to date,
+net. The mark is the one the today tab and Live use (`readers/meicMark.ts`), so the three agree. Fees are those
+charged so far; closing would add its own. **Buying power, by arm** has a lane for each arm from 9:30 to 4:00 ET:
+the share of its limit in use, the limit a dashed line at the top, and a plain line while an arm with no limit
+holds something. A condor counts its wing less its credit until it leaves the book, one side stopped or not, as
+MEIC counts it. The limit is `max_open_bp_dollars` as MEIC merges it (`readers/meicArmConfig.ts`), for an arm and a
+symbol together, from the config now even on a past session. After the close the lanes stay and read the most
+that was open at once. **Every open condor** lists them nearest a short strike first, on one line of prices: its
+short put to its short call with the index between, the nearest short of a side still held, how far that
+condor's costlier side is to the cost that stops it (`none` for an arm that holds to settlement), and its money.
+The stop figure is approximate: it reads the mid, and MEIC adds slippage or works a resting order. A row opens
+to its two sides, its money by side and how it got in. A row of the buying power card narrows the list to its
+arm. A live page keeps the header's arm picker and reads its one arm.
+
 **A MEIC arm's page** (`pages/Meic/MeicArmPage.tsx`) leads with the arm's record
 (`pages/Meic/MeicArmRecord.tsx`), read from the same keys as the performance, changes and backtest
 reads. A line says what the record covers: from where the suite's evidence window opens to the arm's
@@ -1360,8 +1377,10 @@ While the window reaches today (all time does) and something is held, `partial_e
 counts it, the reader marks it as Live marks MEIC's book (`meicOpenMark`: entry credit plus the close at
 the stream cache's mids, less fees to date), outside its memo so the mark moves with the quotes: the card
 adds the mark and the marked net (closed plus open, before closing costs), and a chip gives the mark's
-time. A held condor it cannot mark (a side already closed or not yet filled, a leg without a fresh quote,
-a past session's row, no fees) makes both n/r, and a chip says how many. Held in a past window, it is
+time. A condor with one side stopped is marked whole: what the stop paid, and the mids of the side still held.
+Its stopped side is in the closed net too, so the marked net takes that part off once (`openMark.booked`). A held
+condor it cannot mark (an entry filled in part, a held leg without a fresh quote, a past session's row, no fees)
+makes both n/r, and a chip says how many. Held in a past window, it is
 counted with its open risk and not marked.
 
 "Which arms and hours made it?" puts by arm beside by entry time. By arm lists every arm even when one is

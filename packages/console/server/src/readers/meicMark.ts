@@ -12,43 +12,65 @@ import { occToStreamer, readFresh } from "./manageLive.js";
 export const MARK_MAX_AGE_S = 120;
 
 /** An open condor's legs as the cache keys them (short put, long put, short call, long call), and the
- *  dollars one point of the condor is worth. */
+ *  dollars one point of the condor is worth. `stopped` is what each side's stop paid, a share, or null
+ *  while the side is held. */
 export interface MarkLegs {
   symbols: [string, string, string, string];
   scale: number;
+  stopped: { put: number | null; call: number | null };
 }
 
 export type CondorMark = NonNullable<LiveMeicOpenRow["mark"]>;
 
 /** A ledger row's legs (`put_symbol`, `long_put_symbol`, `call_symbol`, `long_call_symbol`), or null
- *  when any is missing. */
+ *  when any is missing. The row carries `put_stop_cost` and `call_stop_cost`. */
 export function markLegsOf(r: Record<string, unknown>): MarkLegs | null {
   const symbols = ["put_symbol", "long_put_symbol", "call_symbol", "long_call_symbol"].map((k) => occToStreamer(str(r[k]) ?? ""));
   if (!symbols.every((s) => s !== "")) return null;
-  return { symbols: symbols as MarkLegs["symbols"], scale: (num(r["dollar_multiplier"]) ?? 100) * (num(r["quantity"]) ?? 1) };
+  return {
+    symbols: symbols as MarkLegs["symbols"],
+    scale: (num(r["dollar_multiplier"]) ?? 100) * (num(r["quantity"]) ?? 1),
+    stopped: { put: num(r["put_stop_cost"]), call: num(r["call_stop_cost"]) },
+  };
 }
 
-/** Each condor in `legs` whose four legs all have a fresh mid (`MARK_MAX_AGE_S`), marked by its id: the
- *  cost to buy it back at the mids and that cost as whole-position cash. A condor missing a mid is absent. */
+/** The symbols of the legs still on: a stopped side's quotes are nobody's concern. */
+const heldSymbols = ({ symbols, stopped }: MarkLegs): string[] => [
+  ...(stopped.put === null ? symbols.slice(0, 2) : []),
+  ...(stopped.call === null ? symbols.slice(2) : []),
+];
+
+/**
+ * Each condor in `legs` whose held legs all have a fresh mid (`MARK_MAX_AGE_S`), marked by its id: the cost to
+ * buy back what is held at the mids, and with what a stopped side already paid, as whole-position cash. A
+ * condor missing a mid is absent, and so is one with nothing left on.
+ */
 export function markCondors(config: ConsoleConfig, legs: Map<number, MarkLegs>, now: number): Map<number, CondorMark> {
   const out = new Map<number, CondorMark>();
   if (legs.size === 0) return out;
-  const fresh = readFresh(config, [...new Set([...legs.values()].flatMap((l) => l.symbols))], now, MARK_MAX_AGE_S);
+  const fresh = readFresh(config, [...new Set([...legs.values()].flatMap(heldSymbols))], now, MARK_MAX_AGE_S);
   if (fresh.oldest === null) return out;
   const at = new Date(fresh.oldest).toISOString();
-  for (const [id, { symbols, scale }] of legs) {
-    const [shortPut, longPut, shortCall, longCall] = symbols.map((s) => fresh.mids.get(s) ?? null);
-    if (shortPut == null || longPut == null || shortCall == null || longCall == null) continue;
-    const closeCost = Math.round((shortPut + shortCall - longPut - longCall) * 10_000) / 10_000;
-    const exitCash = Math.round(-closeCost * scale * 100) / 100;
+  for (const [id, l] of legs) {
+    const held = heldSymbols(l);
+    if (held.length === 0 || held.some((s) => !fresh.mids.has(s))) continue;
+    const [shortPut, longPut, shortCall, longCall] = l.symbols.map((s) => (held.includes(s) ? fresh.mids.get(s)! : null)) as [
+      number | null,
+      number | null,
+      number | null,
+      number | null,
+    ];
+    const closeCost = Math.round(((shortPut ?? 0) + (shortCall ?? 0) - (longPut ?? 0) - (longCall ?? 0)) * 10_000) / 10_000;
+    const paid = (l.stopped.put ?? 0) + (l.stopped.call ?? 0);
+    const exitCash = Math.round(-(closeCost + paid) * l.scale * 100) / 100;
     out.set(id, { at, mids: { shortPut, longPut, shortCall, longCall }, closeCost, exitCash });
   }
   return out;
 }
 
 export const MEIC_MARK_BASIS =
-  "unrealised net if bought back now at the stream cache's mid: each held condor's entry credit less its cost to close and its fees to date; " +
-  "n/r when any held condor is unmarked (a side already closed, or a leg without a fresh two-sided quote) or has no fees recorded";
+  "unrealised net if bought back now at the stream cache's mid: each held condor's entry credit less its cost to close, what a stopped side paid and its fees to date; " +
+  "n/r when any held condor is unmarked (a leg without a fresh two-sided quote) or has no fees recorded";
 
 export interface HeldMarks {
   value: number | null;
@@ -77,11 +99,11 @@ export function sumMarks(held: ReadonlyArray<{ mark: CondorMark | null; entryCas
   return { value, at, basis: MEIC_MARK_BASIS, unmarked };
 }
 
-/** MEIC's loop mark (2026-11-07): the open condors' marks summed (`sumMarks`). Entries still working
- *  hold nothing and are left out. */
+/** MEIC's loop mark (2026-11-07): the open condors' marks summed (`sumMarks`). An entry still working, or a
+ *  condor with both sides stopped, holds nothing and is left out. */
 export function meicOpenMark(
-  open: ReadonlyArray<Pick<LiveMeicOpenRow, "working" | "mark" | "entryCash" | "feesToDate">>,
+  open: ReadonlyArray<Pick<LiveMeicOpenRow, "working" | "putHeld" | "callHeld" | "mark" | "entryCash" | "feesToDate">>,
 ): LiveTodayLoop["mark"] {
-  const { value, at, basis } = sumMarks(open.filter((r) => !r.working));
+  const { value, at, basis } = sumMarks(open.filter((r) => !r.working && (r.putHeld || r.callHeld)));
   return { value, at, basis };
 }

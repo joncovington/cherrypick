@@ -16,7 +16,7 @@
  * The one figure not off the ledger is an open condor's mark (2026-11-07): its four leg symbols, as the
  * ledger records them, read from the stream cache the streamer fills for MEIC's own live request, with
  * Live > positions' two-minute rule (`meicMark.markCondors`). Nothing is marked from a stale or
- * one-sided quote, and a condor with a side already closed is not marked at all.
+ * one-sided quote; a side already stopped counts at what its stop paid.
  *
  * Mirrors, not derivations: the open set is `live_loop.overdue_settlement`'s status list
  * (`pending`, `open`, `partial`, `partial_entry`), a side with a recorded close cost is closed,
@@ -370,9 +370,11 @@ export function totalsOf(rows: MeicTradeRow[]): LiveMeicTotals {
   };
 }
 
-/** Each held, filled condor whose four legs all have a fresh mid, marked; every other row unchanged. */
+/** Each filled condor whose held legs all have a fresh mid, marked; every other row unchanged. */
 export function markOpen(config: ConsoleConfig, open: LiveMeicOpenRow[], legs: Map<number, MarkLegs>, now: number): LiveMeicOpenRow[] {
-  const markable = open.filter((r) => !r.working && !r.overdue && r.putHeld && r.callHeld && legs.has(r.id));
+  const markable = open.filter(
+    (r) => !r.working && !r.overdue && r.status !== "partial_entry" && (r.putHeld || r.callHeld) && legs.has(r.id),
+  );
   if (markable.length === 0) return open;
   const marks = markCondors(config, new Map(markable.map((r) => [r.id, legs.get(r.id)!])), now);
   return open.map((r) => {

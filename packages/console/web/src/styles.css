@@ -15465,6 +15465,306 @@ li.at-held-row {
   }
 }
 
+/* MEIC > positions: what is held now, the room each arm has under its limit, and each condor on one line of
+   prices. The lanes are the attempts tab's; the list is the closed trades' table, with its own narrow layouts. */
+.po-figs {
+  margin-top: 24px;
+}
+.at-row.po-row {
+  grid-template-columns: 152px 72px minmax(0, 1fr) 96px 72px 88px;
+}
+.at-rows .po-row.is-still {
+  cursor: default;
+}
+.at-rows .po-row.is-still:hover {
+  background: none;
+}
+.po-row > .po-used {
+  color: var(--text);
+}
+.po-cap,
+.po-left {
+  color: var(--text-muted);
+  font-family: var(--num-face);
+  white-space: nowrap;
+}
+.po-lane {
+  border-bottom: 1px solid var(--border-strong);
+}
+.po-lane svg {
+  display: block;
+  width: 100%;
+  height: 24px;
+  margin-top: 3px;
+}
+.po-lane polygon {
+  opacity: 0.28;
+}
+.po-lane polyline {
+  fill: none;
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+.at-lane > .po-limit {
+  top: 3px;
+  right: 0;
+  left: 0;
+  height: 0;
+}
+.po-limit {
+  border-top: 1px dashed var(--text-muted);
+}
+.at-lane > .po-holding {
+  top: auto;
+  bottom: 0;
+  min-width: 3px;
+  height: 3px;
+}
+.mt-legend i.po-fill {
+  background: var(--chart-neutral);
+}
+.mt-legend i.po-limit {
+  width: 14px;
+  height: 0;
+  border-radius: 0;
+  vertical-align: middle;
+}
+.mt-legend i.po-holding {
+  width: 12px;
+  height: 3px;
+  background: var(--chart-neutral);
+  vertical-align: middle;
+}
+.po-go {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  margin-top: 8px;
+  padding: 0 12px;
+  border-radius: var(--r-m);
+  background: var(--surface-hover);
+  color: var(--text);
+  font-size: var(--fs-12);
+  text-decoration: none;
+}
+.po-track {
+  position: relative;
+  display: block;
+  height: 28px;
+}
+.po-track > i {
+  position: absolute;
+}
+.po-track > .po-between {
+  top: 12px;
+}
+.po-between {
+  height: 4px;
+  border-radius: var(--r-bar);
+  background: color-mix(in srgb, var(--accent-text) 50%, var(--surface));
+}
+.po-track > .po-short {
+  top: 8px;
+  margin-left: -1px;
+}
+.po-short {
+  width: 2px;
+  height: 12px;
+  background: var(--accent-text);
+}
+.po-short.is-off {
+  width: 3px;
+  background: var(--neg);
+}
+.po-track > .po-spot {
+  top: -8px;
+  bottom: -8px;
+  border-left: 1px dashed var(--text-muted);
+}
+.mt-legend i.po-between {
+  width: 14px;
+  height: 4px;
+  background: color-mix(in srgb, var(--accent-text) 50%, var(--surface));
+  vertical-align: middle;
+}
+.mt-legend i.po-short {
+  width: 3px;
+  height: 10px;
+  border-radius: 0;
+  background: var(--neg);
+}
+.po-card .card-footer {
+  flex-wrap: wrap;
+  border-top: 0;
+}
+.mt-legend.po-legend {
+  margin: 0 auto 0 0;
+}
+.po-card .data-table {
+  width: 100%;
+}
+.ct-card.po-card .history-scroll > .data-table > tbody > tr:not(.trade-detail) > td {
+  padding-block: 7px;
+}
+.po-card td.po-time {
+  color: var(--text-muted);
+}
+.po-card td.po-arm {
+  font-family: var(--text-face);
+  white-space: nowrap;
+}
+.po-arm > .fo-key {
+  display: inline-block;
+  margin-right: 8px;
+}
+.po-card td.po-condor {
+  white-space: nowrap;
+}
+.po-condor small {
+  display: block;
+  color: var(--text-muted);
+  font-family: var(--text-face);
+  font-size: var(--fs-11);
+  line-height: 14px;
+}
+.po-arm-in {
+  display: none;
+}
+.po-card .po-line {
+  width: 34%;
+  min-width: 160px;
+}
+.po-card td.po-near {
+  white-space: nowrap;
+}
+.po-card td.po-net {
+  font-weight: var(--fw-strong);
+}
+.po-past,
+.po-left.po-past {
+  color: var(--neg);
+}
+.po-drill .ct-sums {
+  margin-top: 0;
+}
+.po-sides {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-12);
+}
+.data-table .po-sides :is(th, td) {
+  padding: 8px 0 8px 8px;
+  border: 0;
+  background: none;
+  font-size: var(--fs-12);
+  font-weight: 400;
+  letter-spacing: 0;
+  text-align: right;
+  text-transform: none;
+}
+.data-table .po-sides thead :is(th, td) {
+  padding-top: 0;
+  color: var(--text-muted);
+}
+.data-table .po-sides tbody th {
+  padding-left: 0;
+  color: var(--text-muted);
+  text-align: left;
+}
+.data-table .po-sides tbody td {
+  font-family: var(--num-face);
+}
+.po-sides tbody tr {
+  border-top: 1px solid var(--border);
+}
+@container sscard (max-width: 900px) {
+  .at-row.po-row {
+    grid-template-columns: 148px 48px minmax(0, 1fr) 80px 72px;
+  }
+  .at-row.po-row > .po-left,
+  .at-head.po-row > :last-child {
+    display: none;
+  }
+  .at-head.po-row > :nth-child(3) {
+    visibility: hidden;
+  }
+  .po-row .at-lane > em:nth-child(even) {
+    display: none;
+  }
+}
+@container sscard (max-width: 560px) {
+  .at-rows .at-row.po-row {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  .at-axis.po-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .po-row > .po-cap {
+    display: none;
+  }
+}
+/* Narrower than its columns: the arm goes under the strikes, and the money but the net into the opened row. */
+@container ctcard (max-width: 1040px) {
+  .po-card .po-arm,
+  .po-card .po-part {
+    display: none;
+  }
+  .po-arm-in {
+    display: inline;
+  }
+}
+@container ctcard (max-width: 940px) {
+  .po-card .history-scroll > .data-table > * > tr:has(> .po-net) {
+    display: grid;
+    grid-template-columns: calc(48px + var(--ct-pad)) 176px minmax(0, 1fr) 112px 80px calc(88px + var(--ct-pad));
+    align-items: center;
+    border-bottom: 1px solid var(--border);
+  }
+  .po-card .po-line {
+    width: auto;
+    min-width: 0;
+  }
+  .po-card th.po-line {
+    visibility: hidden;
+  }
+}
+@container ctcard (max-width: 600px) {
+  .po-card .history-scroll > .data-table > thead {
+    display: none;
+  }
+  .po-card .history-scroll > .data-table > tbody > tr:has(> .po-net) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 10px var(--ct-pad);
+  }
+  .ct-card.po-card .history-scroll > .data-table > tbody > tr:has(> .po-net) > td {
+    padding: 2px 0;
+  }
+  .po-card td:is(.po-time, .po-stop) {
+    display: none;
+  }
+  .po-card td.po-condor {
+    grid-row: 1 / 3;
+    grid-column: 1;
+    white-space: normal;
+  }
+  .po-card td.po-net {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .po-card td.po-near {
+    grid-row: 2;
+    grid-column: 2;
+    text-align: right;
+  }
+  .po-card td.po-line {
+    grid-row: 3;
+    grid-column: 1 / -1;
+  }
+  .po-track > .po-spot {
+    top: 0;
+    bottom: 0;
+  }
+}
 /* help-tables (2026-11-07): a table inside a card's ? scrolls in its own box instead of widening the
    help body's grid column, which clipped every paragraph beside it; help tables sit a size smaller. */
 .help-body {

@@ -283,6 +283,14 @@ describe("net and costs", () => {
     expect(card("Net and costs")).toContain("marked 13:05");
     expect(figure("Open, marked")).toBe("-$310.50");
     expect(figure("Marked net")).toBe("+$1,091.38");
+    // A stopped side is in the net and in the mark: counted once.
+    answer(
+      slice({
+        hero: { ...slice().hero, openTrades: 2, openRisk: 820, openMark: { ...mark, booked: -45 } },
+        window: { from: today, to: today, label: "day" },
+      }),
+    );
+    expect(figure("Marked net")).toBe("+$1,136.38");
   });
 
   it("reads n/r with a held condor it could not mark, and shows the risk of one it does not mark", () => {

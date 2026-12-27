@@ -3,6 +3,7 @@ import type { FastifyInstance } from "fastify";
 import { isArmSettingModule, type TradingMode } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { readMeicForest, resolveMeicSession } from "../readers/meic.js";
+import { readMeicOpen } from "../readers/meicOpen.js";
 import { readEntryAttempts } from "../readers/attempts.js";
 import { readDecisions } from "../readers/decisions.js";
 import { isBookModule, readBookGuide, readFliesArmGuide, readMeicProfileGuide } from "../readers/experimentGuide.js";
@@ -226,6 +227,9 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
       typeof fsym === "string" && fsym !== "" ? fsym : null,
     );
   });
+  app.get("/api/meic/open", async (req) =>
+    readMeicOpen(config, parseMode(req.query), parseFliesFilter(req.query).date, parseMeicScope(req.query)),
+  );
   // Both take meic's resolved session when no date is asked for, not their own one-table
   // MAX(trade_date): on a no-trade day the attempts table and the trade log name different days
   // (see resolveMeicSession).

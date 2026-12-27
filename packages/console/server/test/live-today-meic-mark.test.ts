@@ -54,6 +54,10 @@ describe("MEIC's mark on Live > today", () => {
 
   it("is n/r when any held condor is unmarked, and nothing when nothing is held", () => {
     expect(meicOpenMark([row({ mark: mark(-70, "2030-01-02T17:44:30.000Z") }), row({ id: 2, putHeld: false })])!.value).toBeNull();
+    // With both sides stopped it holds nothing, so it is no missing mark.
+    expect(
+      meicOpenMark([row({ mark: mark(-70, "2030-01-02T17:44:30.000Z") }), row({ id: 2, putHeld: false, callHeld: false })])!.value,
+    ).toBe(106);
     expect(meicOpenMark([row({ working: true, entryCash: null })])).toMatchObject({ value: null, at: null });
     expect(meicOpenMark([])).toMatchObject({ value: null, at: null });
   });

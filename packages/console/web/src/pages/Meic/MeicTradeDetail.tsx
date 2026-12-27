@@ -19,7 +19,7 @@ import { CardWait } from "../../components/CardWait";
 /** `HH:MM` of an ISO stamp the ledger wrote in New York time. */
 const hm = (t: string | null | undefined): string => (t == null || t.length < 16 ? "—" : t.slice(11, 16));
 
-function Part({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
+export function Part({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
   return (
     <section className="ct-part">
       <h3>
@@ -31,7 +31,7 @@ function Part({ title, aside, children }: { title: string; aside?: ReactNode; ch
   );
 }
 
-function Rows({ rows }: { rows: Array<{ label: ReactNode; value: ReactNode; narrow?: boolean } | null> }) {
+export function Rows({ rows }: { rows: Array<{ label: ReactNode; value: ReactNode; narrow?: boolean } | null> }) {
   return (
     <dl className="lt-sums ct-sums">
       {rows.map((r, i) =>

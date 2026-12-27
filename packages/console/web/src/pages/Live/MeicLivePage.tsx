@@ -119,8 +119,8 @@ export function openModel(r: LiveMeicOpenRow, ics: readonly string[] = []): Trad
   const q = r.quantity ?? 1;
   const mk = r.mark;
   // The order chain prints a marked leg at its mid, as it prints a fill.
-  const at = (mid: number | undefined) => (mid === undefined ? "" : ` @ ${mid.toFixed(2)}`);
-  const leg = (buy: boolean, strike: number | null, right: "P" | "C", mid?: number) => ({
+  const at = (mid: number | null | undefined) => (mid == null ? "" : ` @ ${mid.toFixed(2)}`);
+  const leg = (buy: boolean, strike: number | null, right: "P" | "C", mid?: number | null) => ({
     buy,
     text: `${q} ${strike ?? "?"}${right}${at(mid)}`,
     quote: null,
@@ -172,9 +172,9 @@ const OPEN_HELP: CardHelpContent = {
       </HelpSection>
       <HelpSection title="The mark">
         <p>
-          A condor holding both sides is marked from the stream cache: each leg at its mid, from a two-sided quote under two minutes old.
-          The bar is the share of the entry credit it would keep if bought back at that mark. With a side closed, a working entry, or any
-          leg without a fresh quote, there is no mark and no bar; the live loop keeps no marks of its own.
+          A condor is marked from the stream cache: each leg it still holds at its mid, from a two-sided quote under two minutes old. A side
+          already stopped counts at what its stop paid. The bar is the share of the entry credit it would keep if bought back at that mark.
+          A working entry, or any held leg without a fresh quote, has no mark and no bar; the live loop keeps no marks of its own.
         </p>
       </HelpSection>
       <GuideLink to="/help/live#meic-and-flies" />

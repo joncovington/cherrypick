@@ -518,7 +518,7 @@ const NET_HELP: CardHelpContent = {
 
 const pct = (v: number | null) => (v === null ? "n/r" : `${v.toFixed(1)}%`);
 
-function Fig({ label, title, children }: { label: string; title?: string; children: ReactNode }) {
+export function Fig({ label, title, children }: { label: string; title?: string; children: ReactNode }) {
   return (
     <div title={title}>
       <dt>{label}</dt>
@@ -540,12 +540,15 @@ function OpenChips({ s }: { s: MeicSummarySlice }) {
         <p>
           {missed
             ? "These condors' session is over and nothing settled them in the ledger. Their result is in none of the figures here."
-            : "These condors settle at today's close. Until then their result is not in the closed net."}
+            : "These condors settle at today's close. Until then the closed net has only what a stopped side of one came to."}
         </p>
       </WarnChip>
       {mark !== null && mark.value !== null && (
         <WarnChip tone="plain" label={`marked ${etClock(mark.at)}`} title="The open mark">
-          <p>The oldest quote behind it is from {etClock(mark.at)} ET. It is before closing costs.</p>
+          <p>
+            The oldest quote behind it is from {etClock(mark.at)} ET. It is before closing costs, and a condor with one side stopped is
+            marked whole.
+          </p>
         </WarnChip>
       )}
       {mark !== null && mark.value === null && (
@@ -570,7 +573,9 @@ function NetCard({ s, waiting }: { s: MeicSummarySlice; waiting: string | null }
   const mean = h.shape?.mean ?? null;
   const ci = h.shape?.ci95 ?? null;
   const mark = h.openMark ?? null;
-  const markedNet = mark === null || mark.value === null || h.net === null ? null : Math.round((h.net + mark.value) * 100) / 100;
+  // A stopped side is in the closed net and in the mark of the condor it came off: counted once.
+  const markedNet =
+    mark === null || mark.value === null || h.net === null ? null : Math.round((h.net + mark.value - (mark.booked ?? 0)) * 100) / 100;
   const days = h.sessions > 1 && h.daysWon !== null ? `; ${h.daysWon} of ${h.sessions} sessions up` : "";
   const rows: Array<{ label: string; value: ReactNode; total?: boolean; title?: string } | null> = [
     ...(e === undefined
