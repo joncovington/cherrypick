@@ -73,7 +73,7 @@ export function setApartWords(lines: NonNullable<MeicSummarySlice["setApart"]>):
 }
 
 /** The window is one session: its by-wing, by-delta and by-weekday splits say nothing yet. */
-export function oneDay(s: Pick<MeicSummarySlice, "window">): boolean {
+export function oneDay(s: { window: { from: string | null; to: string | null } }): boolean {
   return s.window.from !== null && s.window.from === s.window.to;
 }
 
@@ -402,7 +402,15 @@ function SessionPick({
 }
 
 /** The chip that opens the measurement-integrity strip in the head card's body. */
-export function IntegrityChip({ p, open, onToggle }: { p: MeicHeadProps; open: boolean; onToggle: () => void }) {
+export function IntegrityChip({
+  p,
+  open,
+  onToggle,
+}: {
+  p: { integrity?: ReactNode; integrityAttention?: boolean };
+  open: boolean;
+  onToggle: () => void;
+}) {
   if (p.integrity === undefined) return null;
   return (
     <button

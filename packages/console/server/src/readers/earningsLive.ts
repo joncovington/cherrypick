@@ -12,7 +12,7 @@
 import path from "node:path";
 import type { TradingMode } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
-import { withReadOnlyDb, num, str } from "./db.js";
+import { armColumnOf, withReadOnlyDb, num, str } from "./db.js";
 import { isoStamp } from "../services/report.js";
 import { perShare, tradeCol } from "./earnings.js";
 
@@ -36,6 +36,8 @@ export interface EarningsOpenPosition {
   orderId: string;
   symbol: string;
   strategy: string;
+  /** The arm that holds it; null on a row that names none. */
+  arm: string | null;
   expiration: string | null;
   /** Per share, signed (credit +, debit −): the ledger's `entry_credit`, a position total, over the
    *  quantity (`readers/earnings.ts` `perShare`). */
@@ -115,7 +117,7 @@ export function readEarningsLive(config: ConsoleConfig, mode: TradingMode = "pap
 
     const rows = db
       .prepare<[], Record<string, unknown>>(
-        `SELECT order_id, symbol, strategy, expiration, entry_credit, quantity, capital_at_risk,
+        `SELECT order_id, symbol, strategy, ${armColumnOf(db, "trades")} AS arm, expiration, entry_credit, quantity, capital_at_risk,
                 opened_at, ${tradeCol(db, "status")} AS status, ${tradeCol(db, "close_attempts")} AS close_attempts,
                 ${tradeCol(db, "max_unrealized_pnl")} AS max_unrealized_pnl,
                 ${tradeCol(db, "min_unrealized_pnl")} AS min_unrealized_pnl
@@ -154,6 +156,7 @@ export function readEarningsLive(config: ConsoleConfig, mode: TradingMode = "pap
         orderId,
         symbol: str(r["symbol"]) ?? "",
         strategy: str(r["strategy"]) ?? "",
+        arm: str(r["arm"]),
         expiration: str(r["expiration"]),
         entryCredit: perShare(credit, quantity),
         entryCash: credit !== null ? round2(credit * 100) : null,

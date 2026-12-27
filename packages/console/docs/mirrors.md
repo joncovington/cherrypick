@@ -16,6 +16,10 @@ a mirror with a test against the module itself. These are the current ones.
   allow-list (`pnl IS NOT NULL`), never a deny-list of statuses, or open rows leak fees with no gross.
 - `server/test/meic-report.test.ts` — `readers/meicReport.ts`'s `VIX_BANDS` and `MIN_CONDORS` vs
   `core.volindex.MEIC_BANDS` and `core.tradereport.MIN_TRADES`, read from core's source in this checkout.
+- `server/test/earnings-rules-mirror.test.ts` — `readers/earningsToday.ts`'s `EARNINGS_RULES` (the
+  day's clock and the held-session limit), `exitLimits` (where a strategy's own rule closes a trade)
+  and `sessionsBetween` (sessions held, weekends and holidays included) vs the earnings module's own
+  constants, exit functions and `db_paper.session_span`, run on the same inputs.
 - `server/test/flies-mirror.test.ts` — `analytics/fliesPayoff.ts` is a port of `fly.py`'s payoff
   core, pinned against `fly.py`'s own fixtures (run unconditionally) and against
   `fly.position_pnl`/`position_floor`/`book_floor` over the ledger to the cent. The floor is computed

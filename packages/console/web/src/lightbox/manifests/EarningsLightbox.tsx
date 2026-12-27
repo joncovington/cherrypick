@@ -16,15 +16,14 @@ import { fmtCash, fmtIvr, fmtPrice } from "../../lib/format";
 import { EarningsHistory } from "../../pages/Earnings/EarningsHistory";
 import { useUrlDateRange } from "../../components/table/DateRange";
 import { EarningsLiveCard, EarningsManagementLog } from "../../pages/Earnings/EarningsLive";
-import { EarningsSession, type EarningsAnalytics } from "../../pages/Earnings/EarningsSession";
-import { EarningsDayCloses } from "../../pages/Earnings/EarningsDayCloses";
+import type { EarningsAnalytics } from "../../pages/Earnings/EarningsSession";
+import { EarningsLoopPill, EarningsToday } from "../../pages/Earnings/EarningsToday";
 import { EDGE_LABEL, EarningsPerformance } from "../../pages/Earnings/EarningsVerdict";
 import { ScreenRejections } from "../../pages/Earnings/ScreenRejections";
 import { EarningsTradeReport } from "../../pages/Earnings/EarningsTradeReport";
 import { ModuleFrame } from "../ModuleFrame";
 import { EARNINGS_SLIDES, type EarningsSlideId } from "../navGroups";
 import type { SlideDef } from "../types";
-import { ModuleSummary } from "../../components/summary/ModuleSummary";
 
 interface UpcomingRow {
   symbol: string;
@@ -119,17 +118,19 @@ export function EarningsLightbox({ slide }: { slide: string }) {
   const upcoming = useUpcoming();
   const analytics = useEarningsAnalytics(mode, era);
   const a = analytics.data;
+  const attention = (data?.integrity.measurementBreaks.length ?? 0) > 0 || (data?.integrity.schemaDrift.length ?? 0) > 0;
 
   const slides: Array<SlideDef & { id: EarningsSlideId }> = [
     {
       id: "summary",
       label: EARNINGS_LABEL.summary,
+      ownControls: true,
       render: () => (
-        <ModuleSummary
-          module="earnings"
-          mode={mode}
-          today={<EarningsSession analytics={a} loading={analytics.isLoading} />}
-          windowDetail={(window, label) => <EarningsDayCloses mode={mode} window={window} label={label} />}
+        <EarningsToday
+          era={era}
+          pickers={<EraScope era={era} onChange={setEra} />}
+          integrity={<IntegrityStrip data={data} updatedAt={dataUpdatedAt} />}
+          integrityAttention={attention}
         />
       ),
     },
@@ -301,7 +302,8 @@ export function EarningsLightbox({ slide }: { slide: string }) {
       session={null}
       headerControls={<EraScope era={era} onChange={setEra} />}
       integrity={<IntegrityStrip data={data} updatedAt={dataUpdatedAt} />}
-      integrityAttention={(data?.integrity.measurementBreaks.length ?? 0) > 0 || (data?.integrity.schemaDrift.length ?? 0) > 0}
+      integrityAttention={attention}
+      loopPill={slide === "summary" ? <EarningsLoopPill /> : undefined}
     />
   );
 }

@@ -1,0 +1,645 @@
+{
+  "route": "/earnings/summary",
+  "note": "Earnings' today tab on made-up trades: closes, held trades with a waiting exit, and names to come.",
+  "widths": [1440, 768, 390],
+  "expect": ["1 of 3", "target reached, quotes too wide", "Closed today"],
+  "api": {
+    "/api/earnings/today": {
+      "today": "2027-01-21",
+      "tradingDay": true,
+      "halfDay": false,
+      "nextSession": "2027-01-22",
+      "window": {
+        "from": "2027-01-21",
+        "to": "2027-01-21",
+        "label": "day"
+      },
+      "day": "2027-01-21",
+      "prev": "2027-01-20",
+      "next": null,
+      "sessions": ["2027-01-21", "2027-01-20", "2027-01-19"],
+      "current": true,
+      "money": {
+        "trades": 8,
+        "wins": 6,
+        "entry": 1591,
+        "exit": -1412,
+        "gross": 179,
+        "fees": 35.84,
+        "settlement": 0,
+        "slippage": 84.25,
+        "net": 58.91,
+        "best": 154.68,
+        "worst": -286.72,
+        "atRisk": 4860,
+        "costs": 120.09
+      },
+      "lastClose": null,
+      "moves": [
+        {
+          "symbol": "NORV",
+          "entered": "2027-01-20",
+          "expectedPct": 8.4,
+          "movedPct": -11.9,
+          "net": -421.9,
+          "open": 0
+        },
+        {
+          "symbol": "HALX",
+          "entered": "2027-01-20",
+          "expectedPct": 6.2,
+          "movedPct": 2.1,
+          "net": 227.16,
+          "open": 1
+        },
+        {
+          "symbol": "ZEPH",
+          "entered": "2027-01-20",
+          "expectedPct": null,
+          "movedPct": 1.4,
+          "net": 80.09,
+          "open": 1
+        },
+        {
+          "symbol": "TESK",
+          "entered": "2027-01-20",
+          "expectedPct": 5.1,
+          "movedPct": -3.0,
+          "net": 56.98,
+          "open": 1
+        }
+      ],
+      "arms": [
+        {
+          "arm": "strat_test:directional_credit_spread",
+          "group": null,
+          "closed": 2,
+          "open": 1,
+          "net": 200.43
+        },
+        {
+          "arm": "strat_test:expected_move_butterfly",
+          "group": null,
+          "closed": 1,
+          "open": 1,
+          "net": 116.58
+        },
+        {
+          "arm": "strat_test:iron_fly",
+          "group": null,
+          "closed": 2,
+          "open": 1,
+          "net": -100.84
+        },
+        {
+          "arm": "strat_test:iron_condor",
+          "group": null,
+          "closed": 3,
+          "open": 2,
+          "net": -157.26
+        },
+        {
+          "arm": "filtered:iron_condor",
+          "group": "filtered",
+          "closed": 2,
+          "open": 1,
+          "net": 96.14
+        },
+        {
+          "arm": "filtered:iron_fly",
+          "group": "filtered",
+          "closed": 1,
+          "open": 1,
+          "net": 41.2
+        },
+        {
+          "arm": "exit:protect-breakeven:iron_condor",
+          "group": "exit",
+          "closed": 3,
+          "open": 2,
+          "net": -187.6
+        },
+        {
+          "arm": "exit:hold-3:expected_move_butterfly",
+          "group": "exit",
+          "closed": 0,
+          "open": 2,
+          "net": 0
+        }
+      ],
+      "open": {
+        "trades": [
+          {
+            "orderId": "o1",
+            "symbol": "TESK",
+            "strategy": "iron_fly",
+            "entered": "2027-01-20",
+            "sessionsHeld": 1,
+            "sessionCap": 3,
+            "expiration": "2027-01-22",
+            "entryCash": 460,
+            "closeNow": -322,
+            "entryCost": 9.4,
+            "net": 128.6,
+            "markedAt": "2027-01-21T15:42:00.000Z",
+            "stop": -230.0,
+            "target": 230.0,
+            "maxLoss": 540,
+            "waiting": null,
+            "entrySlippage": 6.84
+          },
+          {
+            "orderId": "o0",
+            "symbol": "ZEPH",
+            "strategy": "iron_condor",
+            "entered": "2027-01-20",
+            "sessionsHeld": 1,
+            "sessionCap": 3,
+            "expiration": "2027-01-22",
+            "entryCash": 132,
+            "closeNow": -61,
+            "entryCost": 6.12,
+            "net": 64.88,
+            "markedAt": "2027-01-21T15:42:00.000Z",
+            "stop": -66.0,
+            "target": 66.0,
+            "maxLoss": 368,
+            "waiting": {
+              "reason": "profit_target",
+              "gate": "spread_too_wide"
+            },
+            "entrySlippage": 3.56
+          },
+          {
+            "orderId": "o2",
+            "symbol": "BRYN",
+            "strategy": "iron_condor",
+            "entered": "2027-01-19",
+            "sessionsHeld": 2,
+            "sessionCap": 3,
+            "expiration": "2027-01-22",
+            "entryCash": 150,
+            "closeNow": -96,
+            "entryCost": 6.3,
+            "net": 47.7,
+            "markedAt": "2027-01-21T15:42:00.000Z",
+            "stop": -75.0,
+            "target": 75.0,
+            "maxLoss": 350,
+            "waiting": null,
+            "entrySlippage": 3.74
+          },
+          {
+            "orderId": "o3",
+            "symbol": "HALX",
+            "strategy": "expected_move_butterfly",
+            "entered": "2027-01-20",
+            "sessionsHeld": 1,
+            "sessionCap": null,
+            "expiration": "2027-01-22",
+            "entryCash": -115,
+            "closeNow": 148,
+            "entryCost": 6.4,
+            "net": 26.6,
+            "markedAt": "2027-01-21T15:42:00.000Z",
+            "stop": null,
+            "target": 135,
+            "maxLoss": 115,
+            "waiting": null,
+            "entrySlippage": 3.84
+          },
+          {
+            "orderId": "o4",
+            "symbol": "BRYN",
+            "strategy": "directional_credit_spread",
+            "entered": "2027-01-19",
+            "sessionsHeld": 2,
+            "sessionCap": 3,
+            "expiration": "2027-01-22",
+            "entryCash": 180,
+            "closeNow": -210,
+            "entryCost": 4.85,
+            "net": -34.85,
+            "markedAt": "2027-01-21T15:42:00.000Z",
+            "stop": -90.0,
+            "target": 90.0,
+            "maxLoss": 320,
+            "waiting": null,
+            "entrySlippage": 3.57
+          }
+        ],
+        "names": 4,
+        "entry": 807,
+        "closeNow": -541,
+        "net": 232.93,
+        "atRisk": 1693,
+        "unmarked": 0,
+        "oldestMark": "2027-01-21T15:42:00.000Z",
+        "nextExpiry": {
+          "date": "2027-01-22",
+          "trades": 5,
+          "closeBy": "15:20"
+        },
+        "loopAt": "2027-01-21T15:42:07.000Z",
+        "entrySlippage": 21.55,
+        "entryFees": 11.52
+      },
+      "closed": {
+        "rows": [
+          {
+            "mode": "paper",
+            "orderId": "c0",
+            "symbol": "HALX",
+            "strategy": "iron_fly",
+            "expiration": "2027-01-22",
+            "entryCredit": 4.1,
+            "quantity": 1,
+            "entryCash": 410,
+            "exitCash": -236,
+            "exitKind": "closed",
+            "exitReason": "profit_target",
+            "gross": 174,
+            "fees": 5.12,
+            "settlementFees": 0,
+            "slippage": 14.2,
+            "net": 154.68,
+            "openedAt": "2027-01-20T20:40:00.000Z",
+            "closedAt": "2027-01-21T14:40:00.000Z",
+            "arm": "strat_test:iron_fly",
+            "flag": null
+          },
+          {
+            "mode": "paper",
+            "orderId": "c1",
+            "symbol": "HALX",
+            "strategy": "iron_condor",
+            "expiration": "2027-01-22",
+            "entryCredit": 1.42,
+            "quantity": 1,
+            "entryCash": 142,
+            "exitCash": -58,
+            "exitKind": "closed",
+            "exitReason": "profit_target",
+            "gross": 84,
+            "fees": 5.12,
+            "settlementFees": 0,
+            "slippage": 6.4,
+            "net": 72.48,
+            "openedAt": "2027-01-20T20:40:00.000Z",
+            "closedAt": "2027-01-21T14:40:00.000Z",
+            "arm": "strat_test:iron_condor",
+            "flag": null
+          },
+          {
+            "mode": "paper",
+            "orderId": "c2",
+            "symbol": "NORV",
+            "strategy": "iron_fly",
+            "expiration": "2027-01-22",
+            "entryCredit": 5.2,
+            "quantity": 1,
+            "entryCash": 520,
+            "exitCash": -748,
+            "exitKind": "closed",
+            "exitReason": "stop_loss",
+            "gross": -228,
+            "fees": 5.12,
+            "settlementFees": 0,
+            "slippage": 22.4,
+            "net": -255.52,
+            "openedAt": "2027-01-20T20:40:00.000Z",
+            "closedAt": "2027-01-21T14:40:00.000Z",
+            "arm": "strat_test:iron_fly",
+            "flag": null
+          },
+          {
+            "mode": "paper",
+            "orderId": "c3",
+            "symbol": "NORV",
+            "strategy": "iron_condor",
+            "expiration": "2027-01-22",
+            "entryCredit": 1.68,
+            "quantity": 1,
+            "entryCash": 168,
+            "exitCash": -431,
+            "exitKind": "closed",
+            "exitReason": "stop_loss",
+            "gross": -263,
+            "fees": 5.12,
+            "settlementFees": 0,
+            "slippage": 18.6,
+            "net": -286.72,
+            "openedAt": "2027-01-20T20:40:00.000Z",
+            "closedAt": "2027-01-21T14:41:00.000Z",
+            "arm": "strat_test:iron_condor",
+            "flag": null
+          },
+          {
+            "mode": "paper",
+            "orderId": "c4",
+            "symbol": "NORV",
+            "strategy": "directional_credit_spread",
+            "expiration": "2027-01-22",
+            "entryCredit": 1.9,
+            "quantity": 1,
+            "entryCash": 190,
+            "exitCash": -62,
+            "exitKind": "closed",
+            "exitReason": "profit_target",
+            "gross": 128,
+            "fees": 2.56,
+            "settlementFees": 0,
+            "slippage": 5.1,
+            "net": 120.34,
+            "openedAt": "2027-01-20T20:40:00.000Z",
+            "closedAt": "2027-01-21T14:40:00.000Z",
+            "arm": "strat_test:directional_credit_spread",
+            "flag": null
+          },
+          {
+            "mode": "paper",
+            "orderId": "c5",
+            "symbol": "TESK",
+            "strategy": "iron_condor",
+            "expiration": "2027-01-22",
+            "entryCredit": 1.21,
+            "quantity": 1,
+            "entryCash": 121,
+            "exitCash": -54,
+            "exitKind": "closed",
+            "exitReason": "profit_target",
+            "gross": 67,
+            "fees": 5.12,
+            "settlementFees": 0,
+            "slippage": 4.9,
+            "net": 56.98,
+            "openedAt": "2027-01-20T20:40:00.000Z",
+            "closedAt": "2027-01-21T14:52:00.000Z",
+            "arm": "strat_test:iron_condor",
+            "flag": null
+          },
+          {
+            "mode": "paper",
+            "orderId": "c6",
+            "symbol": "ZEPH",
+            "strategy": "directional_credit_spread",
+            "expiration": "2027-01-22",
+            "entryCredit": 1.55,
+            "quantity": 1,
+            "entryCash": 155,
+            "exitCash": -68,
+            "exitKind": "closed",
+            "exitReason": "profit_target",
+            "gross": 87,
+            "fees": 2.56,
+            "settlementFees": 0,
+            "slippage": 4.35,
+            "net": 80.09,
+            "openedAt": "2027-01-20T20:40:00.000Z",
+            "closedAt": "2027-01-21T14:46:00.000Z",
+            "arm": "strat_test:directional_credit_spread",
+            "flag": null
+          },
+          {
+            "mode": "paper",
+            "orderId": "c7",
+            "symbol": "BRYN",
+            "strategy": "expected_move_butterfly",
+            "expiration": "2027-01-22",
+            "entryCredit": -1.15,
+            "quantity": 1,
+            "entryCash": -115,
+            "exitCash": 245,
+            "exitKind": "closed",
+            "exitReason": "profit_target",
+            "gross": 130,
+            "fees": 5.12,
+            "settlementFees": 0,
+            "slippage": 8.3,
+            "net": 116.58,
+            "openedAt": "2027-01-20T20:40:00.000Z",
+            "closedAt": "2027-01-21T15:12:00.000Z",
+            "arm": "strat_test:expected_move_butterfly",
+            "flag": null
+          }
+        ],
+        "total": 8,
+        "reasons": [
+          {
+            "reason": "profit_target",
+            "trades": 6
+          },
+          {
+            "reason": "stop_loss",
+            "trades": 2
+          }
+        ]
+      },
+      "clock": {
+        "now": "10:42",
+        "exits": "09:40",
+        "expiryClose": "15:20",
+        "scan": "15:35",
+        "lastEntry": "15:55",
+        "close": "16:00"
+      },
+      "tonight": {
+        "entryDay": "2027-01-21",
+        "names": [
+          {
+            "symbol": "ARDO",
+            "when": "after",
+            "date": "2027-01-21",
+            "expectedPct": 5.8,
+            "ivRv": 1.31,
+            "tier": "recommended",
+            "reasons": []
+          },
+          {
+            "symbol": "MORV",
+            "when": "before",
+            "date": "2027-01-22",
+            "expectedPct": 9.6,
+            "ivRv": 1.28,
+            "tier": "recommended",
+            "reasons": []
+          },
+          {
+            "symbol": "QUIL",
+            "when": "after",
+            "date": "2027-01-21",
+            "expectedPct": 7.3,
+            "ivRv": 1.42,
+            "tier": "recommended",
+            "reasons": []
+          },
+          {
+            "symbol": "VANT",
+            "when": "before",
+            "date": "2027-01-22",
+            "expectedPct": 4.4,
+            "ivRv": 1.09,
+            "tier": "near_miss",
+            "reasons": ["IV to usual move 1.09, under 1.25"]
+          }
+        ],
+        "checkedAt": "2027-01-21T11:31:00.000Z",
+        "checking": null,
+        "scan": null,
+        "scanning": false
+      },
+      "era": {
+        "from": "2026-10-05",
+        "net": 1385,
+        "trades": 186,
+        "wins": 113,
+        "sessions": 41,
+        "strategies": 7,
+        "retired": 3,
+        "weeks": [
+          {
+            "week": "2026-10-05",
+            "net": -820,
+            "trades": 11
+          },
+          {
+            "week": "2026-10-12",
+            "net": 140,
+            "trades": 11
+          },
+          {
+            "week": "2026-10-19",
+            "net": 610,
+            "trades": 11
+          },
+          {
+            "week": "2026-10-26",
+            "net": 95,
+            "trades": 11
+          },
+          {
+            "week": "2026-11-02",
+            "net": -440,
+            "trades": 11
+          },
+          {
+            "week": "2026-11-09",
+            "net": 310,
+            "trades": 11
+          },
+          {
+            "week": "2026-11-16",
+            "net": -120,
+            "trades": 11
+          },
+          {
+            "week": "2026-11-23",
+            "net": 505,
+            "trades": 11
+          },
+          {
+            "week": "2026-11-30",
+            "net": 260,
+            "trades": 11
+          },
+          {
+            "week": "2026-12-07",
+            "net": -690,
+            "trades": 11
+          },
+          {
+            "week": "2026-12-14",
+            "net": 380,
+            "trades": 11
+          },
+          {
+            "week": "2026-12-21",
+            "net": 415,
+            "trades": 11
+          },
+          {
+            "week": "2026-12-28",
+            "net": 75,
+            "trades": 11
+          },
+          {
+            "week": "2027-01-04",
+            "net": -210,
+            "trades": 11
+          },
+          {
+            "week": "2027-01-11",
+            "net": 540,
+            "trades": 11
+          },
+          {
+            "week": "2027-01-18",
+            "net": 335,
+            "trades": 11
+          }
+        ],
+        "apart": [
+          {
+            "arm": "filtered:iron_condor",
+            "group": "filtered",
+            "trades": 14,
+            "net": 212.4
+          },
+          {
+            "arm": "exit:protect-breakeven:iron_condor",
+            "group": "exit",
+            "trades": 11,
+            "net": -94.75
+          },
+          {
+            "arm": "exit:hold-3:expected_move_butterfly",
+            "group": "exit",
+            "trades": 6,
+            "net": 61.3
+          },
+          {
+            "arm": "advised:trial-0:iron_fly",
+            "group": "advised",
+            "trades": 9,
+            "net": -53.15
+          },
+          {
+            "arm": "advised:trial-1:iron_fly",
+            "group": "advised",
+            "trades": 9,
+            "net": -53.15
+          },
+          {
+            "arm": "advised:trial-2:iron_fly",
+            "group": "advised",
+            "trades": 9,
+            "net": -53.15
+          },
+          {
+            "arm": "advised:trial-3:iron_fly",
+            "group": "advised",
+            "trades": 9,
+            "net": -53.15
+          },
+          {
+            "arm": "advised:trial-4:iron_fly",
+            "group": "advised",
+            "trades": 9,
+            "net": -53.15
+          },
+          {
+            "arm": "advised:trial-5:iron_fly",
+            "group": "advised",
+            "trades": 9,
+            "net": -53.15
+          }
+        ],
+        "perTrade": 7.45,
+        "trials": {
+          "arms": 6,
+          "net": -318.9
+        }
+      }
+    }
+  }
+}
