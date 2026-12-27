@@ -25801,3 +25801,241 @@ button.sc-c:hover { border-color: var(--accent); }
     content: " trades";
   }
 }
+
+/* Earnings report (pages/Earnings/EarningsTradeReport.tsx): one arm's trades. The arm list, the two columns and the list
+   rows are MEIC's report's (`.mr-`), the chart's frame its performance tab's (`.rc-`). */
+.rc-area rect.er-lost,
+.er-mark.er-lost {
+  fill: var(--mt-neg);
+  background: var(--mt-neg);
+}
+.rc-area rect.er-won,
+.er-mark.er-won {
+  fill: var(--mt-pos);
+  background: var(--mt-pos);
+}
+.rc-area polyline.er-line {
+  stroke: var(--accent);
+}
+.mt-legend i.er-key {
+  height: 2px;
+  border-radius: 0;
+  background: var(--accent);
+}
+.er-figs {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 20px;
+}
+.er-mark {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+}
+.er-mark > b {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--text);
+  font-family: var(--num-face);
+  font-size: var(--fs-11);
+  font-style: normal;
+  font-weight: 400;
+}
+.er-marks {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0 var(--sp-24);
+  margin: 16px 0;
+  padding: 0;
+  list-style: none;
+}
+.er-marks > li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-8);
+  padding: 9px 0;
+  border-top: 1px solid var(--border);
+  font-family: var(--num-face);
+  font-size: var(--fs-12);
+}
+.er-marks > li > :last-child {
+  margin-left: auto;
+}
+.er-marks span,
+.er-marks small {
+  color: var(--text-muted);
+}
+.er-loss,
+.er-group,
+.er-lead {
+  display: grid;
+  align-items: center;
+  font-size: var(--fs-12);
+}
+.er-loss {
+  grid-template-columns: 104px minmax(0, 1.1fr) repeat(6, minmax(0, 1fr)) 56px 88px;
+  gap: var(--sp-12);
+}
+.er-loss.mr-head {
+  align-items: end;
+}
+.mr-list > .er-loss,
+.mr-list > .er-lead {
+  min-height: 52px;
+  padding: 6px 0;
+}
+.er-loss > :nth-last-child(-n + 2),
+.er-group > .rc-n,
+.er-group.mr-head > :is(:nth-child(2), :nth-child(3), :nth-child(n + 5)),
+.er-lead > :nth-child(n + 3) {
+  text-align: right;
+}
+.mr-list .er-read > small {
+  display: none;
+}
+.er-group {
+  grid-template-columns: minmax(0, 176px) 64px 56px minmax(0, 1fr) 48px 88px 96px;
+  gap: var(--sp-16);
+}
+.mr-list > .er-group {
+  min-height: 44px;
+}
+.mr-list > .er-group > :first-child {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+}
+.mr-list > .er-group.is-thin,
+.mr-list > .er-group.is-thin :is(b, span):not(.chip) {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+.mr-list > .er-group.is-total {
+  border-top-color: var(--border-strong);
+}
+.er-thin .mt-zero > i {
+  background: var(--chart-neutral);
+}
+.mr-list > .er-group > :is(.er-ses, .er-n, .er-won-pct, .er-net),
+.mr-list > .er-lead > :is(.er-why, .er-n, .er-won-pct) {
+  color: var(--text-muted);
+}
+.er-axis > .rc-axis {
+  grid-column: 4;
+}
+.er-lead {
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 64px 56px 96px 136px;
+  gap: var(--sp-16);
+}
+.er-few {
+  padding: 8px 0 16px;
+  font-size: var(--fs-13);
+}
+.er-few > p {
+  margin: 4px 0 12px;
+  color: var(--text-muted);
+}
+.er-few > .cg-bar {
+  display: block;
+  max-width: 320px;
+}
+@container sscard (max-width: 900px) {
+  .er-loss.mr-head {
+    display: none;
+  }
+  .mr-list > .er-loss {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--sp-8) var(--sp-16);
+    padding: 12px 0;
+  }
+  .er-loss > :last-child {
+    grid-row: 1;
+    grid-column: 3;
+  }
+  .er-loss > .er-times {
+    display: none;
+  }
+  .mr-list .er-read > small {
+    display: block;
+  }
+  .er-marks {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .er-group {
+    grid-template-columns: minmax(0, 156px) 48px minmax(0, 1fr) 48px 84px 88px;
+    gap: var(--sp-12);
+  }
+  .er-group > .er-ses {
+    display: none;
+  }
+  .er-axis > .rc-axis {
+    grid-column: 3;
+  }
+  .er-lead {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 48px 84px 128px;
+    gap: var(--sp-12);
+  }
+  .er-lead > .er-won-pct {
+    display: none;
+  }
+}
+@container sscard (max-width: 560px) {
+  .er-marks {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mr-list > .er-loss {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .er-loss > :last-child {
+    grid-column: 2;
+  }
+  .er-loss > :nth-child(2) {
+    grid-column: 1 / -1;
+  }
+  .er-group.mr-head,
+  .er-lead.mr-head,
+  .er-group > :is(.er-won-pct, .er-net) {
+    display: none;
+  }
+  .er-group {
+    grid-template-columns: minmax(0, 1fr) 32px 84px;
+    gap: var(--sp-6) var(--sp-12);
+  }
+  .mr-list > .er-group {
+    padding: 10px 0;
+  }
+  .er-group > :nth-child(4) {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+  .er-axis > .rc-axis {
+    grid-column: 1 / -1;
+  }
+  .er-group.is-none > .er-net {
+    display: block;
+    grid-row: 1;
+    grid-column: 3;
+  }
+  .er-lead {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--sp-4) var(--sp-12);
+  }
+  .er-lead > .er-n {
+    display: none;
+  }
+  .er-lead > .er-why {
+    grid-row: 2;
+  }
+  .er-lead > b {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .er-lead > .er-stand {
+    grid-row: 2;
+    grid-column: 2;
+  }
+}

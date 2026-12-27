@@ -20,6 +20,8 @@ a mirror with a test against the module itself. These are the current ones.
   day's clock and the held-session limit), `exitLimits` (where a strategy's own rule closes a trade)
   and `sessionsBetween` (sessions held, weekends and holidays included) vs the earnings module's own
   constants, exit functions and `db_paper.session_span`, run on the same inputs.
+- `server/test/earnings-report-mirror.test.ts` — `readers/earningsReport.ts`'s `SPLIT_NAMES` and `NEEDS` vs
+  `cherrypick.earnings.trade_report`'s bands, `core.tradereport.MIN_TRADES` and `core.slices.MIN_N`.
 - `server/test/flies-mirror.test.ts` — `analytics/fliesPayoff.ts` is a port of `fly.py`'s payoff
   core, pinned against `fly.py`'s own fixtures (run unconditionally) and against
   `fly.position_pnl`/`position_floor`/`book_floor` over the ledger to the cent. The floor is computed

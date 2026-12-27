@@ -80,7 +80,6 @@ import path from "node:path";
 import { readBwb, readBwbHistory, readBwbMeta } from "../readers/bwb.js";
 import { readCalendars, readCalendarsWeek, readCalendarsWeeks } from "../readers/calendars.js";
 import { readRegimeCuts } from "../readers/regimeCuts.js";
-import { EARNINGS_REPORT, readTradeReport } from "../readers/tradeReport.js";
 import { isAgentSession, readFliesAgent, readFliesAgentPack } from "../readers/fliesAgent.js";
 import { readOpeningRange } from "../readers/openingRange.js";
 import { readCalendarsPolicies } from "../services/calendarsBridge.js";
@@ -88,6 +87,7 @@ import { readEarnings, readEarningsCloses, readSymbolWatch, readEarningsAnalytic
 import { readVerdict } from "../services/verdictBridge.js";
 import { readEarningsLive } from "../readers/earningsLive.js";
 import { readEarningsChanges } from "../readers/earningsChanges.js";
+import { readEarningsReport } from "../readers/earningsReport.js";
 import { readEarningsClosed, readEarningsTrade } from "../readers/earningsClosed.js";
 import { readEarningsToday } from "../readers/earningsToday.js";
 import { readMarketHolidays } from "../services/marketHolidaysBridge.js";
@@ -468,11 +468,11 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
   // Earnings' changes tab: paper only, and over each arm's whole count, so it takes no scope.
   app.get("/api/earnings/changes", async () => readEarningsChanges(config));
   // Earnings' trade-analysis report: paper only (the live path sends no order yet), so the route takes no
-  // `mode`; one scope of `data/earnings/trade_report-paper.json` as written, picked by `arm`.
+  // `mode`; one arm of `data/earnings/trade_report-paper.json`, picked by `arm`.
   app.get("/api/earnings/trade-report", async (req) => {
     const q = (req.query as Record<string, unknown> | undefined) ?? {};
     const arm = typeof q["arm"] === "string" && /^[A-Za-z0-9:._-]{1,80}$/.test(q["arm"]) ? q["arm"] : null;
-    return readTradeReport(config, "paper", arm, null, EARNINGS_REPORT);
+    return readEarningsReport(config, arm);
   });
   // PMCC. No `mode` on any of these: the module has no live loop and no live store, so a mode
   // parameter could only ever name a book that does not exist.

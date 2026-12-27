@@ -226,7 +226,14 @@ export function EarningsLightbox({ slide }: { slide: string }) {
       label: EARNINGS_LABEL.costs,
       render: () => <SharedCosts module="earnings" armLink={(arm) => armHref("earnings", arm)} />,
     },
-    { id: "report", label: EARNINGS_LABEL.report, render: () => <EarningsTradeReport /> },
+    {
+      id: "report",
+      label: EARNINGS_LABEL.report,
+      ownControls: true,
+      render: () => (
+        <EarningsTradeReport integrity={<IntegrityStrip data={data} updatedAt={dataUpdatedAt} />} integrityAttention={attention} />
+      ),
+    },
     { id: "changes", label: EARNINGS_LABEL.changes, ownControls: true, render: () => <EarningsChanges /> },
     { id: "guide", label: EARNINGS_LABEL.guide, render: () => <EarningsHelp /> },
     {
