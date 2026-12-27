@@ -1381,7 +1381,7 @@ same rule.
   - The pairs, the ranges and the verdicts are the module's. The console adds the changed pairs it does not list, the
     originals' net on them, and the strategy's exits from the settings.
   - A difference is over closed pairs, a trade a filter left out counting at $0. Pairs still open and trades with no
-    copy are counted and priced into nothing. Before the needed reports a range is gray and neither test says yes or no.
+    copy are counted and left out of it. A filter's net on each $100 at risk is over every closed trade on each side. Before the needed reports a range is gray and neither test says yes or no.
   - Ended trials (`advised:` arms) have no paired read, so each shows its own net over the whole record.
   - Made-up states: `tools/states/earnings-changes-judged.json`, `-early.json`.
 - **Performance** (`pages/Earnings/EarningsVerdict.tsx`, `EarningsArmCards.tsx`): the strategy verdict

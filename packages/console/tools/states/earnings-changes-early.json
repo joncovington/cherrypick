@@ -137,7 +137,8 @@
             "targetPct": 50,
             "stopPct": 50,
             "widthPct": null,
-            "sessions": 3
+            "sessions": 3,
+            "firstMorning": true
           }
         },
         {
@@ -236,7 +237,8 @@
             "targetPct": 50,
             "stopPct": 50,
             "widthPct": null,
-            "sessions": 3
+            "sessions": 3,
+            "firstMorning": true
           }
         },
         {
@@ -386,7 +388,8 @@
             "targetPct": 50,
             "stopPct": 50,
             "widthPct": null,
-            "sessions": 3
+            "sessions": 3,
+            "firstMorning": true
           }
         },
         {
@@ -482,7 +485,8 @@
             "targetPct": null,
             "stopPct": null,
             "widthPct": 50,
-            "sessions": null
+            "sessions": null,
+            "firstMorning": false
           }
         }
       ],

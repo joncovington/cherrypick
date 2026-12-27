@@ -53,7 +53,7 @@ const EVERY_HELP = help("What is under test", [
   ],
   [
     "Passed",
-    "Two tests, both read once the needed reports are in: the trades it changed did better, and so did net on each $100 at risk. Neither asks the range to clear zero, so a change can pass while its range still holds zero. A pass proposes the change and makes none.",
+    "Two tests, both read from the needed reports on, and again as each later one closes: the trades it changed did better, and so did net on each $100 at risk. Neither asks the range to clear zero, so a change can pass while its range still holds zero. A pass proposes the change and makes none.",
   ],
 ]);
 
@@ -187,15 +187,15 @@ export function EveryCard({ x, picked, onPick }: { x: Changes; picked: string | 
 const ONE_HELP = help("One change", [
   [
     "Two parts",
-    "The trades its rule changed, and the rest. On the rest both did the same thing, so what is left there is fills a moment apart, not the rule.",
+    "The trades its rule changed, and the rest. On the rest that rule did not act. The two can still close at other moments, or for other reasons, so what is left there is timing, not the rule.",
   ],
   [
     "Net on each $100 at risk",
-    "What each side netted against the most its trades could lose. It keeps a copy that only trades less from looking better.",
+    "What each side netted against the most its trades could lose. It keeps a copy that only trades less from looking better. For a filter it is read over every closed trade on each side, so a trade with no copy counts here though it is in no pair.",
   ],
   [
     "The rules",
-    "The strategy's exits are read from the settings as they are now. The one the copy adds is fixed in code while it is under test.",
+    "The strategy's exits are read from the settings as they are now. The breakeven rule turns on at half the profit target set, and a hold rule and the filters are fixed in code.",
   ],
 ]);
 
@@ -342,7 +342,7 @@ export function OneCard({ c, needed }: { c: EarningsChange; needed: number }) {
 const PAIRS_HELP = help("Which trades made the difference", [
   ["A pair", "The strategy's own trade and the copy's, on the same name and night. Each side is net after every cost, with why it closed."],
   ["Left out", "A filter's copy never entered, so it has $0 and the difference is what the original made or lost, turned round."],
-  ["The rows add up", "The listed pairs, the rest it changed, and the ones that went the same way make the total above."],
+  ["The rows add up", "The listed pairs, the rest it changed, and the ones its rule did not act on make the total above."],
 ]);
 
 function PairRow({ p, max }: { p: EarningsPair; max: number }) {

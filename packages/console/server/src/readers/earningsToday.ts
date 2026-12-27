@@ -20,11 +20,10 @@ import {
 } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { isoStamp, sessionDate } from "../services/report.js";
-import { hasColumn, num, str, withReadOnlyDb, type DatabaseHandle } from "./db.js";
+import { hasColumn, str, withReadOnlyDb, type DatabaseHandle } from "./db.js";
 import { inRange } from "./dateRange.js";
 import { eraSince, isSettledClose, readSymbolWatch, readTrades } from "./earnings.js";
 import {
-  CREDIT,
   EARNINGS_RULES,
   NO_EXTRAS,
   etParts,

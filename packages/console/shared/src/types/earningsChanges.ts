@@ -53,8 +53,9 @@ export interface EarningsChange {
   reports: number;
   status: "pending" | "pass" | "fail";
   pairs: EarningsPair[];
-  /** The strategy's own exits as set now; null where the settings do not say. */
-  rules: { targetPct: number | null; stopPct: number | null; widthPct: number | null; sessions: number | null };
+  /** The strategy's own exits as set now; null where the settings do not say. `firstMorning`: a loser closes the first
+   *  morning after entry. */
+  rules: { targetPct: number | null; stopPct: number | null; widthPct: number | null; sessions: number | null; firstMorning: boolean };
 }
 
 export interface EarningsTrial {

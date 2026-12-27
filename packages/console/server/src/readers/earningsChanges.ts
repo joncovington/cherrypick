@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import path from "node:path";
 import {
   EARNINGS_PAIRS_SHOWN,
@@ -15,7 +16,17 @@ import { AsyncMemo, keepGood } from "../services/asyncMemo.js";
 import { spawnModuleCliAsync, type SpawnedJson } from "../services/moduleCli.js";
 import { num } from "./db.js";
 import { isSettledClose, readTrades } from "./earnings.js";
-import { CREDIT, EARNINGS_RULES, r2, readSettings, sessionCap, strategySettings, sum, type Json } from "./earningsCommon.js";
+import {
+  CREDIT,
+  EARNINGS_RULES,
+  closesFirstMorning,
+  r2,
+  readSettings,
+  sessionCap,
+  strategySettings,
+  sum,
+  type Json,
+} from "./earningsCommon.js";
 import { sessionDate } from "../services/report.js";
 
 /**
@@ -77,6 +88,7 @@ function rulesOf(strategy: string, settings: Json): EarningsChange["rules"] {
     stopPct: credit && multiple !== null ? share(multiple - 1) : null,
     widthPct: credit ? null : share(num(own["take_profit_width_frac"])),
     sessions: sessionCap(strategy, settings),
+    firstMorning: closesFirstMorning(strategy, settings),
   };
 }
 
@@ -138,6 +150,7 @@ function readTrials(dbPath: string): EarningsTrial[] {
 
 export async function readEarningsChanges(config: ConsoleConfig, now: number = Date.now()): Promise<EarningsChanges> {
   const dbPath = path.join(config.paths.earningsDir, "paper_trades.db");
+  if (!fs.existsSync(dbPath)) return { error: "no paper ledger yet", needed: 0, changes: [], trials: [] };
   const res = await keepGood(memo, dbPath, TTL_MS, now, () => caller(["--db", dbPath]));
   const j = res.json ?? {};
   const failed = !res.ok || j["ok"] !== true || !Array.isArray(j["changes"]);
