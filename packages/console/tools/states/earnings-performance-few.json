@@ -1,0 +1,700 @@
+{
+ "route": "/earnings/performance",
+ "note": "Earnings' performance tab two sessions into an era. Made up.",
+ "widths": [
+  1440,
+  768,
+  390
+ ],
+ "expect": [
+  "0 of 4",
+  "too early",
+  "under 30 reports",
+  "under 30 trades"
+ ],
+ "api": {
+  "/api/earnings/record": {
+   "since": "2027-01-19",
+   "error": null,
+   "shares": [
+    {
+     "arm": "strat_test:iron_condor",
+     "strategy": "iron_condor",
+     "reports": 4,
+     "atRisk": 1820,
+     "net": 170.88,
+     "share": 9.39,
+     "range": [
+      6.48,
+      12.59
+     ]
+    },
+    {
+     "arm": "strat_test:iron_fly",
+     "strategy": "iron_fly",
+     "reports": 3,
+     "atRisk": 2088,
+     "net": -773.95,
+     "share": -37.07,
+     "range": [
+      -71.08,
+      -2.52
+     ]
+    },
+    {
+     "arm": "strat_test:directional_credit_spread",
+     "strategy": "directional_credit_spread",
+     "reports": 4,
+     "atRisk": 1393,
+     "net": -59.48,
+     "share": -4.27,
+     "range": [
+      -24.98,
+      14.75
+     ]
+    },
+    {
+     "arm": "strat_test:expected_move_butterfly",
+     "strategy": "expected_move_butterfly",
+     "reports": 4,
+     "atRisk": 527,
+     "net": -451.37,
+     "share": -85.65,
+     "range": [
+      -109.99,
+      -64.05
+     ]
+    }
+   ],
+   "flagged": {
+    "trades": 0,
+    "counted": false,
+    "rules": [
+     "entry_tick_close",
+     "stranded_expiry"
+    ]
+   },
+   "arms": [
+    {
+     "arm": "strat_test:iron_condor",
+     "strategy": "iron_condor",
+     "group": null,
+     "retired": false,
+     "retiredOn": null,
+     "money": {
+      "trades": 4,
+      "wins": 4,
+      "entry": 520,
+      "exit": -270,
+      "gross": 250,
+      "fees": 20.48,
+      "settlement": 0,
+      "slippage": 58.64,
+      "net": 170.88,
+      "costs": 79.12,
+      "best": 56,
+      "worst": 20.99,
+      "atRisk": null
+     },
+     "perTrade": 42.72,
+     "days": [
+      {
+       "date": "2027-01-20",
+       "net": 65.94,
+       "soFar": 65.94,
+       "below": 0
+      },
+      {
+       "date": "2027-01-21",
+       "net": 104.94,
+       "soFar": 170.88,
+       "below": 0
+      }
+     ],
+     "furthest": 0,
+     "belowNow": 0,
+     "worstDay": {
+      "date": "2027-01-20",
+      "net": 65.94
+     },
+     "byReport": {
+      "rows": [
+       {
+        "symbol": "HALX",
+        "entered": "2027-01-19",
+        "net": 44.95
+       },
+       {
+        "symbol": "ZEPH",
+        "entered": "2027-01-19",
+        "net": 20.99
+       },
+       {
+        "symbol": "MERC",
+        "entered": "2027-01-20",
+        "net": 48.94
+       },
+       {
+        "symbol": "QUIL",
+        "entered": "2027-01-20",
+        "net": 56
+       }
+      ],
+      "won": 4,
+      "net": 170.88,
+      "middle": 46.95,
+      "best": {
+       "symbol": "QUIL",
+       "entered": "2027-01-20",
+       "net": 56
+      },
+      "worst": [
+       {
+        "symbol": "ZEPH",
+        "entered": "2027-01-19",
+        "net": 20.99
+       },
+       {
+        "symbol": "HALX",
+        "entered": "2027-01-19",
+        "net": 44.95
+       },
+       {
+        "symbol": "MERC",
+        "entered": "2027-01-20",
+        "net": 48.94
+       }
+      ],
+      "without": 56
+     },
+     "flagged": 0
+    },
+    {
+     "arm": "strat_test:iron_fly",
+     "strategy": "iron_fly",
+     "group": null,
+     "retired": false,
+     "retiredOn": null,
+     "money": {
+      "trades": 3,
+      "wins": 1,
+      "entry": 390,
+      "exit": -1127,
+      "gross": -737,
+      "fees": 15.36,
+      "settlement": 0,
+      "slippage": 21.59,
+      "net": -773.95,
+      "costs": 36.95,
+      "best": 141.09,
+      "worst": -580.57,
+      "atRisk": null
+     },
+     "perTrade": -257.98,
+     "days": [
+      {
+       "date": "2027-01-20",
+       "net": -334.47,
+       "soFar": -334.47,
+       "below": -334.47
+      },
+      {
+       "date": "2027-01-21",
+       "net": -439.48,
+       "soFar": -773.95,
+       "below": -773.95
+      }
+     ],
+     "furthest": -773.95,
+     "belowNow": -773.95,
+     "worstDay": {
+      "date": "2027-01-21",
+      "net": -439.48
+     },
+     "byReport": {
+      "rows": [
+       {
+        "symbol": "HALX",
+        "entered": "2027-01-19",
+        "net": -334.47
+       },
+       {
+        "symbol": "MERC",
+        "entered": "2027-01-20",
+        "net": 141.09
+       },
+       {
+        "symbol": "QUIL",
+        "entered": "2027-01-20",
+        "net": -580.57
+       }
+      ],
+      "won": 1,
+      "net": -773.95,
+      "middle": -334.47,
+      "best": {
+       "symbol": "MERC",
+       "entered": "2027-01-20",
+       "net": 141.09
+      },
+      "worst": [
+       {
+        "symbol": "QUIL",
+        "entered": "2027-01-20",
+        "net": -580.57
+       },
+       {
+        "symbol": "HALX",
+        "entered": "2027-01-19",
+        "net": -334.47
+       },
+       {
+        "symbol": "MERC",
+        "entered": "2027-01-20",
+        "net": 141.09
+       }
+      ],
+      "without": 0
+     },
+     "flagged": 0
+    },
+    {
+     "arm": "strat_test:directional_credit_spread",
+     "strategy": "directional_credit_spread",
+     "group": null,
+     "retired": false,
+     "retiredOn": null,
+     "money": {
+      "trades": 4,
+      "wins": 3,
+      "entry": 520,
+      "exit": -543,
+      "gross": -23,
+      "fees": 10.24,
+      "settlement": 0,
+      "slippage": 26.24,
+      "net": -59.48,
+      "costs": 36.48,
+      "best": 58.29,
+      "worst": -199.19,
+      "atRisk": null
+     },
+     "perTrade": -14.87,
+     "days": [
+      {
+       "date": "2027-01-20",
+       "net": 105.18,
+       "soFar": 105.18,
+       "below": 0
+      },
+      {
+       "date": "2027-01-21",
+       "net": -164.66,
+       "soFar": -59.48,
+       "below": -164.66
+      }
+     ],
+     "furthest": -164.66,
+     "belowNow": -164.66,
+     "worstDay": {
+      "date": "2027-01-21",
+      "net": -164.66
+     },
+     "byReport": {
+      "rows": [
+       {
+        "symbol": "NORV",
+        "entered": "2027-01-19",
+        "net": 58.29
+       },
+       {
+        "symbol": "ZEPH",
+        "entered": "2027-01-19",
+        "net": 46.89
+       },
+       {
+        "symbol": "MERC",
+        "entered": "2027-01-20",
+        "net": -199.19
+       },
+       {
+        "symbol": "QUIL",
+        "entered": "2027-01-20",
+        "net": 34.53
+       }
+      ],
+      "won": 3,
+      "net": -59.48,
+      "middle": 40.71,
+      "best": {
+       "symbol": "NORV",
+       "entered": "2027-01-19",
+       "net": 58.29
+      },
+      "worst": [
+       {
+        "symbol": "MERC",
+        "entered": "2027-01-20",
+        "net": -199.19
+       },
+       {
+        "symbol": "QUIL",
+        "entered": "2027-01-20",
+        "net": 34.53
+       },
+       {
+        "symbol": "ZEPH",
+        "entered": "2027-01-19",
+        "net": 46.89
+       }
+      ],
+      "without": 58.29
+     },
+     "flagged": 0
+    },
+    {
+     "arm": "strat_test:expected_move_butterfly",
+     "strategy": "expected_move_butterfly",
+     "group": null,
+     "retired": false,
+     "retiredOn": null,
+     "money": {
+      "trades": 4,
+      "wins": 0,
+      "entry": 520,
+      "exit": -906,
+      "gross": -386,
+      "fees": 20.48,
+      "settlement": 0,
+      "slippage": 44.89,
+      "net": -451.37,
+      "costs": 65.37,
+      "best": -87.83,
+      "worst": -125.29,
+      "atRisk": null
+     },
+     "perTrade": -112.84,
+     "days": [
+      {
+       "date": "2027-01-20",
+       "net": -240.25,
+       "soFar": -240.25,
+       "below": -240.25
+      },
+      {
+       "date": "2027-01-21",
+       "net": -211.12,
+       "soFar": -451.37,
+       "below": -451.37
+      }
+     ],
+     "furthest": -451.37,
+     "belowNow": -451.37,
+     "worstDay": {
+      "date": "2027-01-20",
+      "net": -240.25
+     },
+     "byReport": {
+      "rows": [
+       {
+        "symbol": "HALX",
+        "entered": "2027-01-19",
+        "net": -114.96
+       },
+       {
+        "symbol": "ZEPH",
+        "entered": "2027-01-19",
+        "net": -125.29
+       },
+       {
+        "symbol": "MERC",
+        "entered": "2027-01-20",
+        "net": -87.83
+       },
+       {
+        "symbol": "QUIL",
+        "entered": "2027-01-20",
+        "net": -123.29
+       }
+      ],
+      "won": 0,
+      "net": -451.37,
+      "middle": -119.12,
+      "best": {
+       "symbol": "MERC",
+       "entered": "2027-01-20",
+       "net": -87.83
+      },
+      "worst": [
+       {
+        "symbol": "ZEPH",
+        "entered": "2027-01-19",
+        "net": -125.29
+       },
+       {
+        "symbol": "QUIL",
+        "entered": "2027-01-20",
+        "net": -123.29
+       },
+       {
+        "symbol": "HALX",
+        "entered": "2027-01-19",
+        "net": -114.96
+       }
+      ],
+      "without": -87.83
+     },
+     "flagged": 0
+    },
+    {
+     "arm": "filtered:iron_fly",
+     "strategy": "iron_fly",
+     "group": "filtered",
+     "retired": false,
+     "retiredOn": null,
+     "money": {
+      "trades": 1,
+      "wins": 0,
+      "entry": 130,
+      "exit": -532,
+      "gross": -402,
+      "fees": 5.12,
+      "settlement": 0,
+      "slippage": 5.97,
+      "net": -413.09,
+      "costs": 11.09,
+      "best": -413.09,
+      "worst": -413.09,
+      "atRisk": null
+     },
+     "perTrade": -413.09,
+     "days": [
+      {
+       "date": "2027-01-20",
+       "net": -413.09,
+       "soFar": -413.09,
+       "below": -413.09
+      }
+     ],
+     "furthest": -413.09,
+     "belowNow": -413.09,
+     "worstDay": {
+      "date": "2027-01-20",
+      "net": -413.09
+     },
+     "byReport": {
+      "rows": [
+       {
+        "symbol": "ZEPH",
+        "entered": "2027-01-19",
+        "net": -413.09
+       }
+      ],
+      "won": 0,
+      "net": -413.09,
+      "middle": -413.09,
+      "best": {
+       "symbol": "ZEPH",
+       "entered": "2027-01-19",
+       "net": -413.09
+      },
+      "worst": [
+       {
+        "symbol": "ZEPH",
+        "entered": "2027-01-19",
+        "net": -413.09
+       }
+      ],
+      "without": 0
+     },
+     "flagged": 0
+    },
+    {
+     "arm": "exit:protect-breakeven:iron_condor",
+     "strategy": "iron_condor",
+     "group": "exit",
+     "retired": false,
+     "retiredOn": null,
+     "money": {
+      "trades": 4,
+      "wins": 3,
+      "entry": 520,
+      "exit": -478,
+      "gross": 42,
+      "fees": 20.48,
+      "settlement": 0,
+      "slippage": 52.26,
+      "net": -30.74,
+      "costs": 72.74,
+      "best": 57.73,
+      "worst": -165.47,
+      "atRisk": null
+     },
+     "perTrade": -7.68,
+     "days": [
+      {
+       "date": "2027-01-20",
+       "net": 87.24,
+       "soFar": 87.24,
+       "below": 0
+      },
+      {
+       "date": "2027-01-21",
+       "net": -117.98,
+       "soFar": -30.74,
+       "below": -117.98
+      }
+     ],
+     "furthest": -117.98,
+     "belowNow": -117.98,
+     "worstDay": {
+      "date": "2027-01-21",
+      "net": -117.98
+     },
+     "byReport": {
+      "rows": [
+       {
+        "symbol": "HALX",
+        "entered": "2027-01-19",
+        "net": 57.73
+       },
+       {
+        "symbol": "NORV",
+        "entered": "2027-01-19",
+        "net": 29.51
+       },
+       {
+        "symbol": "MERC",
+        "entered": "2027-01-20",
+        "net": -165.47
+       },
+       {
+        "symbol": "QUIL",
+        "entered": "2027-01-20",
+        "net": 47.49
+       }
+      ],
+      "won": 3,
+      "net": -30.74,
+      "middle": 38.5,
+      "best": {
+       "symbol": "HALX",
+       "entered": "2027-01-19",
+       "net": 57.73
+      },
+      "worst": [
+       {
+        "symbol": "MERC",
+        "entered": "2027-01-20",
+        "net": -165.47
+       },
+       {
+        "symbol": "NORV",
+        "entered": "2027-01-19",
+        "net": 29.51
+       },
+       {
+        "symbol": "QUIL",
+        "entered": "2027-01-20",
+        "net": 47.49
+       }
+      ],
+      "without": 57.73
+     },
+     "flagged": 0
+    },
+    {
+     "arm": "exit:hold-3:expected_move_butterfly",
+     "strategy": "expected_move_butterfly",
+     "group": "exit",
+     "retired": false,
+     "retiredOn": null,
+     "money": {
+      "trades": 2,
+      "wins": 2,
+      "entry": 260,
+      "exit": -141,
+      "gross": 119,
+      "fees": 10.24,
+      "settlement": 0,
+      "slippage": 27.23,
+      "net": 81.53,
+      "costs": 37.47,
+      "best": 55.88,
+      "worst": 25.65,
+      "atRisk": null
+     },
+     "perTrade": 40.77,
+     "days": [
+      {
+       "date": "2027-01-20",
+       "net": 25.65,
+       "soFar": 25.65,
+       "below": 0
+      },
+      {
+       "date": "2027-01-21",
+       "net": 55.88,
+       "soFar": 81.53,
+       "below": 0
+      }
+     ],
+     "furthest": 0,
+     "belowNow": 0,
+     "worstDay": {
+      "date": "2027-01-20",
+      "net": 25.65
+     },
+     "byReport": {
+      "rows": [
+       {
+        "symbol": "NORV",
+        "entered": "2027-01-19",
+        "net": 25.65
+       },
+       {
+        "symbol": "MERC",
+        "entered": "2027-01-20",
+        "net": 55.88
+       }
+      ],
+      "won": 2,
+      "net": 81.53,
+      "middle": 40.77,
+      "best": {
+       "symbol": "MERC",
+       "entered": "2027-01-20",
+       "net": 55.88
+      },
+      "worst": [
+       {
+        "symbol": "NORV",
+        "entered": "2027-01-19",
+        "net": 25.65
+       },
+       {
+        "symbol": "MERC",
+        "entered": "2027-01-20",
+        "net": 55.88
+       }
+      ],
+      "without": 0
+     },
+     "flagged": 0
+    }
+   ],
+   "all": {
+    "strategies": 4,
+    "trades": 15,
+    "net": -1113.92
+   },
+   "changes": [
+    {
+     "date": "2026-11-16",
+     "key": "review_2026_11",
+     "note": "made up"
+    }
+   ]
+  }
+ }
+}

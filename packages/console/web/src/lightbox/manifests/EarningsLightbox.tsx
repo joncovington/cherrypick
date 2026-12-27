@@ -12,7 +12,8 @@ import { usePage } from "../../components/ScopeBar";
 import { EarningsHistory } from "../../pages/Earnings/EarningsHistory";
 import { EarningsManagementLog } from "../../pages/Earnings/EarningsLive";
 import { EarningsLoopPill, EarningsToday } from "../../pages/Earnings/EarningsToday";
-import { EDGE_LABEL, EarningsPerformance } from "../../pages/Earnings/EarningsVerdict";
+import { EDGE_LABEL } from "../../pages/Earnings/EarningsVerdict";
+import { EarningsRecord } from "../../pages/Earnings/EarningsRecord";
 import { EarningsScreening } from "../../pages/Earnings/EarningsScreening";
 import { EarningsPositions } from "../../pages/Earnings/EarningsPositions";
 import { EarningsTradeReport } from "../../pages/Earnings/EarningsTradeReport";
@@ -89,6 +90,8 @@ export function EarningsLightbox({ slide }: { slide: string }) {
     {
       id: "performance",
       label: EARNINGS_LABEL.performance,
+      // An arm's own page keeps the header's pickers.
+      ownControls: armPage === null,
       render: () =>
         armPage !== null ? (
           <ModuleArmPage
@@ -98,9 +101,12 @@ export function EarningsLightbox({ slide }: { slide: string }) {
             lead={{ label: EDGE_LABEL, node: <EarningsArmEdge name={armPage} era={era} /> }}
           />
         ) : (
-          // The edge chart reads the paper ledger whatever the header's toggle says: the strat_test arms
-          // and their twins are paper books by construction, and so is the slide (earnings has no live book).
-          <EarningsPerformance era={era} />
+          <EarningsRecord
+            era={era}
+            pickers={<EraScope era={era} onChange={setEra} />}
+            integrity={<IntegrityStrip data={data} updatedAt={dataUpdatedAt} />}
+            integrityAttention={attention}
+          />
         ),
     },
     {

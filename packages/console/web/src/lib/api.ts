@@ -89,6 +89,7 @@ import type {
   EarningsPositions,
   EarningsScreenCounts,
   EarningsScreening,
+  EarningsRecord,
   EarningsReport,
   EarningsClosed,
   EarningsToday,
@@ -1548,6 +1549,18 @@ export function useOpeningRange(session: string | null = null) {
 
 /** Earnings' trade-analysis report, paper only (`GET /api/earnings/trade-report?arm=`). Polled slowly:
  *  the file is rewritten once a day. */
+export function useEarningsRecord(q: { era: string | null; flagged: boolean }) {
+  const params = new URLSearchParams();
+  if (q.era !== null) params.set("era", q.era);
+  if (q.flagged) params.set("flagged", "1");
+  return useQuery<EarningsRecord>({
+    queryKey: ["earnings-record", params.toString()],
+    queryFn: () => getJson<EarningsRecord>(`/api/earnings/record?${params.toString()}`),
+    refetchInterval: 120_000,
+    placeholderData: (prev) => prev,
+  });
+}
+
 export function useEarningsTradeReport(arm: string | null) {
   const qs = arm === null ? "" : `?arm=${encodeURIComponent(arm)}`;
   return useQuery<EarningsReport>({
