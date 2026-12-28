@@ -187,6 +187,18 @@ D` by subprocess and caches the verdict in `state/recording_coverage.json`. Each
 is a `members` entry, so a session's gaps notify once. The recorder's heartbeat cannot see this: the spot trail and quotes can stop while the process and
 its GEX series run on, and the quote history lost cannot be fetched again.
 
+**Broker status** (`orchestrator/brokerstatus.py`, job `broker-status`). A dead login, a dropped network
+and a broker outage look alike from here, so when one is suspected this job asks that broker's public
+status page. `broker_status.brokers` lists the brokers; core holds the known pages and the one reader
+(`core.broker.statuspage`). Suspected means a live ledger's `live_broker_health.json` is failing with an
+error under 30 minutes old (its `broker` says whose, tastytrade when unset), or, for tastytrade, the
+watchdog's state holds a streamer alert (`streamer`, `streamer.reconnects`, or a named login's).
+Otherwise it makes no request. It notifies when a page reports a problem, when it changes and when it
+clears, and leaves `state/broker_status.json`. The watchdog's tick stays off the network:
+`_add_broker_status` adds that file's reading, if under 30 minutes old, to its streamer and
+`live_broker` alerts. A page that cannot be read changes nothing and is never "all clear". Nothing
+restarts, holds, arms or trades on it.
+
 **Store freshness** (`_check_store_freshness`, #1769). At most once an hour the watchdog runs the
 backtest's `read freshness` by subprocess and caches the verdict in `state/store_freshness.json`; each
 store a new study reads that is more than a session behind is a `members` entry (the store alone).
