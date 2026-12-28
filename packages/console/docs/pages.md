@@ -1457,9 +1457,20 @@ same rule.
     ranges, and the set-apart tests are the changes tab's. None is written in the page.
   - The payoff drawing (`components/CondorPayoff.tsx`) is shared with MEIC's help tab.
   - Made-up states: `tools/states/earnings-help.json`, `earnings-help-unread.json`.
-- **An arm's page** draws the shared arm page with its calendar marking the sessions that held a
-  position at the close. Its entry readings too thin to split into thirds are one waiting line, not a
-  row each.
+- **An arm's page** (`/earnings/arm/<name>`, `pages/Earnings/EarningsArmPage.tsx`, `GET /api/earnings/arm/:name`,
+  `readers/earningsArm.ts`): how the arm is doing, whether that could be luck, and what no tab shows. Everything
+  else about it is a link, to a tab with it picked where the tab can be. An arm's name on the other earnings tabs opens it.
+  - The record, share and flagged trades are the performance tab's own read, and what it holds is the positions tab's.
+  - Flagged trades are left out of the share, the worst reports and the entry readings until the chip is pressed
+    (`?flagged=1`). The record, the calendar and the trades' swings count them, and say so.
+  - The best and worst of a closed trade are what the loop stored, less what the trade cost to open: the scale an open
+    trade's are on. A trade closed with neither saved is counted as not priced and drawn nowhere.
+  - The entry readings are the module's own thirds, marked a clue and not a test. Near options against later ones is
+    turned round, since the module's number falls as the near ones get dearer. One too thin to split is named on a line.
+  - A set-apart arm's page is the comparison with the arm it copies instead, from the changes tab's read, with no verdict
+    before 70 reports. With no pair closed it says so, and shows the rule under test.
+  - An ended trial and a retired strategy speak in the past, and their calendars stop at their last close.
+  - Made-up states: `tools/states/earnings-arm.json`, `earnings-arm-copy.json`, `earnings-arm-new.json`.
 
 **MEIC's history tab** (`pages/Meic/MeicClosedTrades.tsx`) is the closed trades of one session or a date
 range, in the plain look. Like today it sets `ownControls`: its head card, "Which trades are these?",

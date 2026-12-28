@@ -12,8 +12,8 @@ import { STANDING_NOTE, standingLabel, useArmStandings } from "../performance/Ar
  * against control (its changes row), what it did (the performance slide narrowed to the arm: its card,
  * its running net beside control's, its exit reasons and breaks) and its analysis. Each section is the
  * module's own tab with the arm fixed, so the page reads nothing of its own. A module may put one
- * section of its own first (`lead`): earnings' strategy verdict for the arm. MEIC has its own page
- * (`pages/Meic/MeicArmPage.tsx`) with its attempts, costs, regime cuts and history besides.
+ * section of its own first (`lead`). MEIC and earnings have pages of their own
+ * (`pages/Meic/MeicArmPage.tsx`, `pages/Earnings/EarningsArmPage.tsx`).
  */
 
 export type ArmPageModule = PerformanceModuleId & ChangesModule;

@@ -89,6 +89,7 @@ import { readEarningsLive } from "../readers/earningsLive.js";
 import { readEarningsChanges } from "../readers/earningsChanges.js";
 import { readEarningsReport } from "../readers/earningsReport.js";
 import { readEarningsRecord } from "../readers/earningsRecord.js";
+import { readEarningsArm } from "../readers/earningsArm.js";
 import { readEarningsCosts } from "../readers/earningsCosts.js";
 import { readEarningsGuide } from "../readers/earningsGuide.js";
 import { readEarningsClosed, readEarningsTrade } from "../readers/earningsClosed.js";
@@ -800,6 +801,16 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
       flagged: ((req.query ?? {}) as Record<string, unknown>)["flagged"] === "1",
     }),
   );
+  // One arm's own page. A name of a shape no arm has is no arm.
+  app.get<{ Params: { name: string } }>("/api/earnings/arm/:name", async (req, reply) => {
+    if (!/^[A-Za-z0-9:._-]{1,80}$/.test(req.params.name)) return reply.code(404).send({ error: "no such arm" });
+    return readEarningsArm(
+      config,
+      req.params.name,
+      { era: parseEarningsEra(req.query), flagged: ((req.query ?? {}) as Record<string, unknown>)["flagged"] === "1" },
+      await readMarketHolidays(),
+    );
+  });
   // The costs tab: what fees, settlement fees and slippage took from the closed paper trades.
   app.get("/api/earnings/costs", async (req) => readEarningsCosts(config, parseEarningsEra(req.query)));
   // The help tab: the rules as the settings file has them now, so it takes no era.

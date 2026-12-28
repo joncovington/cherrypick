@@ -200,4 +200,14 @@ describe("the page", () => {
     expect(out).toContain('<option value="GONE" selected="">GONE</option>');
     expect(text(out)).toContain("Clear filters");
   });
+
+  it("opens in the order a link names, and newest first for one it does not know", () => {
+    const at = (sort: string) => {
+      const client = new QueryClient();
+      client.setQueryData(["earnings-closed", `sort=${sort}&offset=0`], busy);
+      return (asked: string) => html(<EarningsHistory era={null} />, client, `/earnings/history?sort=${asked}`);
+    };
+    expect(at("worst")("worst")).toContain('<option value="worst" selected="">');
+    expect(at("newest")("nonsense")).toContain('<option value="newest" selected="">');
+  });
 });

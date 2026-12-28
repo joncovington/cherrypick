@@ -37,6 +37,8 @@ export interface EarningsChange {
   same: EarningsPairs;
   /** Over every closed pair; null while there is none. */
   difference: number | null;
+  /** Each side's net over the same pairs; null while there is none. */
+  nets: { original: number; copy: number } | null;
   /** The difference's 90% range, resampled by report. */
   interval: [number, number] | null;
   /** What the originals netted on the changed pairs. */
