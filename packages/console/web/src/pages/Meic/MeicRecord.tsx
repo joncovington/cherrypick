@@ -470,7 +470,7 @@ const PATH_HELP: CardHelpContent = {
   ),
 };
 
-function PathChart({ path, changes, colour }: { path: PathPoint[]; changes: MeicRecord["own"]["changes"]; colour: string }) {
+export function PathChart({ path, changes, colour }: { path: PathPoint[]; changes: MeicRecord["own"]["changes"]; colour: string }) {
   const [over, setOver] = useState<number | null>(null);
   const facts = pathFacts(path)!;
   const at = Math.min(over ?? facts.at, path.length - 1);
