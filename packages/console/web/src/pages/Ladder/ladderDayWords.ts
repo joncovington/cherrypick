@@ -525,7 +525,7 @@ export function liveStory(day: LadderLiveDay, standingSince: string | null = nul
     return i.limit !== null && low?.low_ask != null && low.low_ask <= i.limit;
   });
   const parts: string[] = [];
-  if (standing !== null) parts.push(`Armed by the standing arm given ${standing}${day.dry_run ? " in dry-run" : ""}.`);
+  if (standing !== null) parts.push(`Armed by the standing arm given ${standing}${day.dry_run ? "; the loop is in dry-run" : ""}.`);
   else if (a.armed_at === null) parts.push("Not armed this session.");
   else
     parts.push(
@@ -540,9 +540,12 @@ export function liveStory(day: LadderLiveDay, standingSince: string | null = nul
     );
     if (day.dry_run) parts.push("No orders sent, no fills.");
   } else if (day.orders.length > 0) {
-    parts.push(`${plural(day.orders.length, "order")}, none filled.`);
+    // Fills are lots: a sell that ended part filled moved shares and leaves its lot open.
+    const some = day.orders.some((o) => Number(o.filled_shares ?? 0) > 0);
+    parts.push(`${plural(day.orders.length, "order")}, ${some ? "some shares filled but no lot bought or sold in full" : "none filled"}.`);
   } else if (a.armed_at !== null || standing !== null) {
-    parts.push("It planned no order.");
+    // A refused placement saves no order, so a live day says only what is on record.
+    parts.push(day.dry_run ? "It planned no buy." : "No order on record.");
   }
   const pos = day.checks?.positions;
   const mismatch = Object.values(pos?.funds ?? {}).filter((f) => f.status !== "match");
