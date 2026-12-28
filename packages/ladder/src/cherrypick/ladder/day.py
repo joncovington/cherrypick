@@ -805,6 +805,8 @@ def _armed(events: list[dict]) -> dict:
         "armed_at": _hm(arms[0].get("at")) if arms else None,
         "armed_by": arms[0].get("actor") if arms else None,
         "disarmed_at": _hm(disarms[-1].get("at")) if disarms else None,
+        # A standing arm is disarmed on whatever day a person ends it, which can be long after this session.
+        "disarmed_on": disarms[-1]["at"][:10] if disarms and disarms[-1].get("at") else None,
         "disarmed_by": disarms[-1].get("actor") if disarms else None,
         "disarm_reason": disarms[-1].get("reason") if disarms else None,
     }

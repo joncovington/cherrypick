@@ -139,7 +139,7 @@ const arm = (name: string, over: Partial<LadderDayArm> = {}): LadderDayArm => ({
   book: book(),
   once_done: false,
   steps: STEPS,
-  limits: { lots: 2, dollars: 600 },
+  limits: { lots: 5, dollars: 900 },
   ...over,
 });
 
@@ -173,7 +173,7 @@ const live = (over: Partial<LadderLiveDay> = {}): LadderLiveDay => ({
   funds: ["SEMX"],
   dry_run: false,
   hours: { start: "08:15", end: "20:00" },
-  armed: { armed_at: "07:50", armed_by: "x", disarmed_at: null, disarmed_by: null, disarm_reason: null },
+  armed: { armed_at: "07:50", armed_by: "x", disarmed_at: null, disarmed_on: null, disarmed_by: null, disarm_reason: null },
   intents: [],
   blocked: [],
   alerts: [],
@@ -183,7 +183,7 @@ const live = (over: Partial<LadderLiveDay> = {}): LadderLiveDay => ({
   open_lots: [older, lot()],
   book: book(),
   steps: STEPS,
-  limits: { lots: 2, dollars: 600 },
+  limits: { lots: 5, dollars: 900 },
   next_session: null,
   fund_days: { SEMX: fund() },
   paper_lows: {},
@@ -333,9 +333,9 @@ describe("paper's session", () => {
 describe("the open lots", () => {
   it("adds up, with the count and the money held against today's limits", () => {
     const out = paperText(paper());
-    expect(out).toContain("2 of 2 lots, $454.20 of $600 held. Bid at 2:40 PM, before fees.");
+    expect(out).toContain("2 of 5 lots, $454.20 of $900 held. Bid at 2:40 PM, before fees.");
     expect(out).toContain(
-      "Net of the 7 lots sold +$61.38 Open lots at the bid -$2.40 Fees on the open lots, estimated -$0.06 Total, sold and open +$58.92",
+      "Net of all 7 lots sold +$61.38 Open lots at the bid -$2.40 Fees on the open lots, estimated -$0.06 Total, sold and open +$58.92",
     );
     expect(out).toContain("at its cap");
   });
@@ -359,13 +359,14 @@ describe("the open lots", () => {
     expect(page.atCap({ A: step(null), B: step("dollar_ceiling") })).toBe(false);
     expect(page.atCap({ A: step("half_day_no_entries") })).toBe(false);
     expect(page.atCap({ A: [] })).toBe(false);
+    expect(page.atCap({ A: step("name_cap_full"), B: [] })).toBe(false);
   });
 
   it("still speaks of now when the newest session is not today, as over a weekend", () => {
     vi.setSystemTime(new Date("2026-12-05T12:00:00-05:00"));
     const none = paper({ arms: [arm("live-shadow", { twin: true, open_lots: [], book: empty })] });
     expect(paperText(none)).toContain("What is open, and what is it worth?");
-    expect(paperText(none)).toContain("No lot is open There is room for 2 lots.");
+    expect(paperText(none)).toContain("No lot is open There is room for 5 lots.");
   });
 
   it("reads n/r where a lot has no bid, never zero", () => {
@@ -376,6 +377,12 @@ describe("the open lots", () => {
     expect(out).toContain("Total, sold and open n/r");
     expect(out).toContain("1 lot n/r");
     expect(out).not.toContain("$0.00 open lots");
+  });
+
+  it("says Today only for a lot bought in today's session", () => {
+    expect(text(html(<parts.LotRows lots={[lot()]} day="2026-12-01" />))).toContain("Today, 10:12 AM");
+    vi.setSystemTime(new Date("2026-12-02T12:00:00-05:00"));
+    expect(text(html(<parts.LotRows lots={[lot()]} day="2026-12-01" />))).toContain("Dec 1, 10:12 AM");
   });
 
   it("marks the lot nearest its sell price as the next sale, and a lot held past 18 days as old", () => {
@@ -571,7 +578,7 @@ describe("live's session", () => {
     });
     expect(page.fillWords(live({ fills: [two] }))).toBe("Sold 13 SEMX in 2 lots at 38.69, 4:29 PM.");
     expect(page.fillWords(live({ fills: [] }))).toBe("Nothing bought or sold.");
-    expect(page.fillWords(live({ fills: [], dry_run: true }))).toContain("sends no order");
+    expect(page.fillWords(live({ fills: [], dry_run: true, book: empty }))).toContain("sends no order");
   });
 
   it("reads the open lots' move as n/r with no bid, and none open with nothing held", () => {
@@ -579,6 +586,67 @@ describe("live's session", () => {
     expect(at({})).toContain("Open lots moved today -$11.40");
     expect(at({ marked_change: null })).toContain("Open lots moved today n/r");
     expect(at({ open_at_close: 0, marked_change: 0 })).toContain("Open lots moved today none open");
+  });
+
+  it("reads a practice run from the session's own record, not from what live does now", () => {
+    const intent = { kind: "place", side: "buy", symbol: "SEMX", shares: 6, limit: 37.2, client_id: "c1", from: "10:12", validated: true };
+    const intents = [intent] as unknown as LadderLiveDay["intents"];
+    const none = { orders: [], fills: [], book: empty, open_lots: [] };
+    expect(page.wasPractice(live({ ...none, intents, dry_run: false }))).toBe(true);
+    expect(page.wasPractice(live({ ...none, dry_run: true }))).toBe(true);
+    const old = { all: ["2026-12-01", "2026-12-02"], prev: null, next: "2026-12-02", latest: "2026-12-02" };
+    expect(page.wasPractice(live({ ...none, dry_run: true, sessions: old }))).toBe(false);
+    // Lots still held, or a real fill, are live's own whatever the setting says now.
+    expect(page.wasPractice(live({ dry_run: true, fills: [] }))).toBe(false);
+    expect(page.twinWords(live({ dry_run: true })).head).toBe("Same lots");
+  });
+
+  it("says when and by whom today's arm was ended, and that an unread arm is not known", () => {
+    const off = status({ armedToday: false, standing: false, unmetGates: ["arm.record"] });
+    const ended = { ...live().armed, disarmed_at: "11:05", disarmed_on: "2026-12-01", disarmed_by: "watchdog", disarm_reason: "gate_off" };
+    const out = liveText(live({ armed: ended }), off);
+    expect(out).toContain("disarmed by watchdog (gate off) at 11:05 AM");
+    expect(liveText(live(), off)).not.toContain("disarmed by");
+    const sessions = { all: [], prev: null, next: null, latest: "2026-12-01" };
+    const past = live({ date: "2026-11-30", sessions, armed: { ...live().armed, armed_at: null } });
+    expect(liveText(past, status({ ok: false, error: "down" }))).toContain("arm not known");
+    expect(liveText(past, status({ standing: false }))).toContain("not armed");
+  });
+
+  it("never says the loop has not run when its record could not be read", () => {
+    const out = liveText(live(), status(), payload({ ledger: "failed", lastIteration: null }));
+    expect(out).toContain("Loop last ran not read");
+  });
+
+  it("does not call a half day a failed check", () => {
+    const s = status({ unmetGates: ["session.half_day"], newBuysAllowed: false });
+    s.gates = s.gates.map((g) => (g.name === "session.half_day" ? { ...g, reason: "a half day", blocks: "new_buys" } : g));
+    expect(page.readyWords(s, false)).toMatchObject({
+      head: "Armed",
+      tone: "wait",
+      sub: "No new buys: a half day. Open lots can still sell.",
+    });
+  });
+
+  it("warns that the paper loop is quiet only while it should be running", () => {
+    const hours = { start: "08:15", end: "20:00" };
+    const at = (t: string) => new Date(`${t}-05:00`).getTime();
+    expect(page.loopQuiet(4000, hours, at("2026-12-01T11:00:00"))).toBe(true);
+    expect(page.loopQuiet(null, hours, at("2026-12-01T11:00:00"))).toBe(true);
+    expect(page.loopQuiet(40, hours, at("2026-12-01T11:00:00"))).toBe(false);
+    expect(page.loopQuiet(40_000, hours, at("2026-12-01T08:17:00"))).toBe(false);
+    expect(page.loopQuiet(4000, hours, at("2026-12-01T21:00:00"))).toBe(false);
+    expect(page.loopQuiet(4000, hours, at("2026-12-05T11:00:00"))).toBe(false);
+  });
+
+  it("keeps an arm's own reason, and never puts this session's steps under the next one's heading", () => {
+    vi.setSystemTime(new Date("2026-12-01T21:00:00-05:00"));
+    const next = { date: "2026-12-02", half_day: false, steps: {} };
+    const off = paper({ arms: [arm("chain", { enabled: false, steps: {} })], next_session: next as unknown as LadderDay["next_session"] });
+    expect(paperText(off)).toContain("This arm is switched off, so it buys nothing.");
+    const out = liveText(live({ next_session: next as unknown as LadderLiveDay["next_session"] }));
+    expect(out).toContain("No buy step yet: that close has not posted.");
+    expect(out).not.toContain("Next buy 34.59");
   });
 
   it("is an honest empty state where live never ran, and an error where its read failed", () => {
@@ -597,7 +665,7 @@ describe("live's session", () => {
     });
     expect(twin({ same: { lots: true, prices: false } }).sub).toContain("Some prices differ.");
     expect(twin({ same: { lots: false, prices: false } }).head).toBe("Not the same lots");
-    expect(twin({ same: { lots: false, prices: false } }, { dry_run: true }).head).toBe("Practice run");
+    expect(twin({ same: { lots: false, prices: false } }, { dry_run: true, fills: [], book: empty }).head).toBe("Practice run");
     expect(liveText(live())).toContain("never added together");
   });
 });

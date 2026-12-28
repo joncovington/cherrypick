@@ -13,6 +13,9 @@ beyond the latest release.
 
 ### In detail
 
+- **The ladder's today tab is redrawn.** It opens on what the session did and whether live is ready, then each
+  open lot between what it paid and its sell price, the price with the next two buys, and whether paper did the same as live. Sold net, the open lots and their fees now add up to one total,
+  the same figure `ladder equity` gives.
 - **The suite says whether an outage is the broker's.** When the streamer is alerting or a live loop cannot
   reach the broker, a new job, `broker-status`, reads that broker's public status page and tells you once when
   it reports a problem, again when it changes and once when it clears. The watchdog's own alerts quote it.

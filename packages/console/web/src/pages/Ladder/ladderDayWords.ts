@@ -247,7 +247,7 @@ export function liveRows(day: LadderLiveDay): LiveRow[] {
       end: "",
     });
   }
-  if (a.disarmed_at !== null) {
+  if (a.disarmed_at !== null && a.disarmed_on === day.date) {
     const normal = isSelfDisarm(a.disarm_reason);
     rows.push({
       time: a.disarmed_at,
@@ -311,7 +311,13 @@ export function armedWords(day: LadderLiveDay, standingSince: string | null = nu
   const until =
     a.disarmed_at === null
       ? "still armed"
-      : `${isSelfDisarm(a.disarm_reason) ? "it disarmed itself" : "disarmed"} at ${clock12(a.disarmed_at)}`;
-  const early = a.armed_at < start ? `, before the loop's hours start at ${clock12(start)}` : "";
-  return `Armed at ${clock12(a.armed_at)}${early}; ${until}.`;
+      : `${isSelfDisarm(a.disarm_reason) ? "it disarmed itself" : `disarmed${a.disarmed_by ? ` by ${a.disarmed_by}` : ""}${a.disarm_reason ? ` (${a.disarm_reason.replace(/_/g, " ")})` : ""}`} ${a.disarmed_on === null || a.disarmed_on === day.date ? "" : `on ${longDate(a.disarmed_on)} `}at ${clock12(a.disarmed_at)}`;
+  const end = day.hours?.end ?? "20:00";
+  const outside =
+    a.armed_at < start
+      ? `, before the loop's hours start at ${clock12(start)}`
+      : a.armed_at >= end
+        ? `, after the loop's hours end at ${clock12(end)}`
+        : "";
+  return `Armed at ${clock12(a.armed_at)}${outside}; ${until}.`;
 }

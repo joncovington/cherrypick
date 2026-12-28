@@ -1,5 +1,4 @@
-/** The ladder's words shared by its tabs. An arm's config name shows on its own page and in the arms
- *  list's hover; everywhere else it goes by what it does. */
+/** The ladder's words shared by its tabs. An arm goes by what it does; its config name is on its own page. */
 
 const ARMS: Record<string, string> = {
   "live-shadow": "Live's paper twin",

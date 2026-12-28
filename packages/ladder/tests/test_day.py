@@ -416,6 +416,7 @@ def test_the_live_day_reads_its_arm_its_intents_and_paper_beside_it(live, ledger
         "armed_at": "02:11",
         "armed_by": "live-ladder-start",
         "disarmed_at": "20:00",
+        "disarmed_on": TUE,
         "disarmed_by": "ladder-tick",
         "disarm_reason": "past_disarm_at",
     }

@@ -162,6 +162,7 @@ const liveDay = (over: Partial<LadderLiveDay> = {}): LadderLiveDay => ({
     armed_at: "02:11",
     armed_by: "live-ladder-start",
     disarmed_at: "20:00",
+    disarmed_on: "2026-12-01",
     disarmed_by: "ladder-tick",
     disarm_reason: "past_disarm_at",
   },
@@ -305,6 +306,14 @@ describe("the ladder today strip (#1741)", () => {
       />,
     );
     expectRinged(cal, "2026-12-04");
+  });
+
+  it("dates a standing arm's end when it came days after the session", () => {
+    const late = { ...liveDay().armed, armed_at: "21:57", disarmed_at: "14:59", disarmed_on: "2026-12-08", disarm_reason: null };
+    expect(words.armedWords(liveDay({ armed: late }))).toBe(
+      "Armed at 9:57 PM, after the loop's hours end at 8:00 PM; disarmed by ladder-tick on Tue, Dec 8 at 2:59 PM.",
+    );
+    expect(words.liveRows(liveDay({ armed: late })).some((r) => r.kind === "DISARMED")).toBe(false);
   });
 
   it("explains an arm written before the loop's window, and says nothing extra for one inside it", () => {

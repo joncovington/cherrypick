@@ -254,6 +254,8 @@ export interface LadderLiveDay {
     armed_at: string | null;
     armed_by: string | null;
     disarmed_at: string | null;
+    /** The day it was disarmed: a standing arm can end long after the session it was given on. */
+    disarmed_on: string | null;
     disarmed_by: string | null;
     disarm_reason: string | null;
   };

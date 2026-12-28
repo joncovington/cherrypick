@@ -28124,6 +28124,9 @@ span.ec-name {
 .ly-gates i.is-ok {
   background: var(--mt-pos);
 }
+.ly-gates i.is-stop {
+  background: var(--warn);
+}
 .ly-gates i.is-bad {
   background: var(--mt-neg);
 }

@@ -97,7 +97,7 @@ export function LadderTodayHead({ mode, onMode, arm }: { mode: TradingMode; onMo
       <ModeToggle mode={mode} onChange={onMode} underlined />
       <div className="mf-controls ly-head">
         {mode === "live" ? <LiveStepper date={date} /> : <PaperStepper date={date} arm={arm} />}
-        {mode === "live" ? <LiveHeadChips /> : <span className="chip">paper</span>}
+        {mode === "live" ? <LiveHeadChips /> : <PaperHeadChips />}
         <WarnChip label="history test failed" title="Not a tested edge">
           <p>The rule was judged on years of past prices and failed. No lot has a stop. Nothing here says it has an edge.</p>
         </WarnChip>
@@ -131,6 +131,31 @@ function LiveStepper({ date }: { date: string | null }) {
   );
 }
 
+/** Whether the paper loop should be running and is not: a weekday, inside its hours, no tick for five minutes. */
+export function loopQuiet(ageSeconds: number | null, hours: { start: string; end: string }, now: number = Date.now()): boolean {
+  const weekday = new Date(`${etToday(new Date(now))}T12:00:00Z`).getUTCDay() % 6 !== 0;
+  const t = etTimeOfDay(now).slice(0, 5);
+  // The first five minutes have no tick to miss yet.
+  const from = etTimeOfDay(now - 300_000).slice(0, 5);
+  return weekday && from >= hours.start && t < hours.end && (ageSeconds === null || ageSeconds >= 300);
+}
+
+function PaperHeadChips() {
+  const tick = useLadder().data;
+  const hours = useLadderDay(useDayParam()).data?.data?.hours;
+  const age = tick?.lastIteration?.ageSeconds ?? null;
+  return (
+    <>
+      <span className="chip">paper</span>
+      {tick !== undefined && hours !== undefined && loopQuiet(age, hours) && (
+        <WarnChip label="loop not running" title="The paper loop">
+          <p>It last ran {age === null ? "never" : agoWords(age)}. It buys and sells nothing until it runs again.</p>
+        </WarnChip>
+      )}
+    </>
+  );
+}
+
 function LiveHeadChips() {
   return <LiveChips status={useLadderLiveStatus().data} />;
 }
@@ -144,7 +169,7 @@ const LOTS_HELP = help("What is open, and what it is worth", [
   ],
   [
     "Total, sold and open",
-    "The net of every lot sold so far, plus the open lots at the bid, less the fees on them: the buying fee already paid and an estimate of what selling would cost. The rows add up to the cent.",
+    "The net of every lot sold so far, plus the open lots at the bid, less the fees on them: what buying and selling them costs by the fee schedule. The rows add up to the cent.",
   ],
   ["n/r", "The fund had no bid recorded that session, so its lot has no worth and neither has the total. It is never counted as zero."],
   ["To its sale", "How far the bid must rise to reach the lot's sell price."],
@@ -152,7 +177,7 @@ const LOTS_HELP = help("What is open, and what it is worth", [
 
 function bookRows(b: LadderDayBook): Row[] {
   return [
-    { label: b.sold === 0 ? "No lot sold yet" : `Net of the ${plural(b.sold, "lot")} sold`, value: <Cash v={b.sold_net} /> },
+    { label: b.sold === 0 ? "No lot sold yet" : `Net of all ${plural(b.sold, "lot")} sold`, value: <Cash v={b.sold_net} /> },
     { label: "Open lots at the bid", value: <Cash v={b.mark} /> },
     { label: "Fees on the open lots, estimated", value: <Cash v={b.open_fees} /> },
     { label: "Total, sold and open", value: <Cash v={b.total} />, total: true },
@@ -161,8 +186,8 @@ function bookRows(b: LadderDayBook): Row[] {
 
 /** Whether no fund can take another lot until one sells. */
 export function atCap(steps: Record<string, LadderDayStep[]>): boolean {
-  const first = Object.values(steps).flatMap((s) => s.slice(0, 1));
-  return first.length > 0 && first.every((s) => s.waits !== null && /_cap_full$|^dollar_ceiling$/.test(s.waits));
+  const first = Object.values(steps).map((s) => s[0]?.waits ?? "");
+  return first.length > 0 && first.every((w) => /_cap_full$|^dollar_ceiling$/.test(w));
 }
 
 function LotsCard({
@@ -325,7 +350,7 @@ function PriceCard({
     >
       <div className="ly-funds">
         {funds.map(([symbol, fund]) => {
-          const listed = next?.steps[symbol] ?? steps[symbol] ?? [];
+          const listed = (next === null ? steps : next.steps)[symbol] ?? [];
           const shown = latest ? listed : listed.map((s) => ({ ...s, waits: null }));
           return (
             <PriceChart
@@ -341,7 +366,7 @@ function PriceCard({
                 steps={shown}
                 bid={fund.last_bid}
                 head={next === null ? "Next buys" : `Next buys, ${dayLabel(next.date)}${next.half_day ? ", a half day" : ""}`}
-                none={noStep(next, next === null ? why : null)}
+                none={noStep(next, why)}
               />
             </PriceChart>
           );
@@ -384,7 +409,7 @@ const ARMS_HELP = help("What each arm did", [
   ["No buy", "A chip names the fund and what kept the arm from buying a step the price reached."],
 ]);
 
-/** Lots that filled together: "8 SOXL at 36.05", "14 SOXL in 2 lots at 37.14". */
+/** Lots that filled together: "6 SEMX at 37.20", "12 SEMX in 2 lots at 37.20". */
 function lotWords(symbol: string, price: number, shares: readonly number[]): string {
   const n = shares.reduce((a, b) => a + b, 0);
   return `${n} ${symbol}${shares.length > 1 ? ` in ${shares.length} lots` : ""} at ${p2(price)}`;
@@ -553,7 +578,7 @@ export function LadderPaperToday({
               why={
                 !a.enabled
                   ? "This arm is switched off, so it buys nothing."
-                  : a.once_done
+                  : a.once_done && ahead === null
                     ? "It has bought its one lot for the session."
                     : null
               }
@@ -576,6 +601,13 @@ const SESSION_HELP = help("What the session did", [
   ],
 ]);
 
+/** Whether the session was a practice run. The config says only what live does now, so an older session goes
+ *  by its own record: it wrote down orders it would have sent, and sent none. */
+export function wasPractice(day: LadderLiveDay): boolean {
+  if (day.orders.length > 0 || day.fills.length > 0 || day.book.open > 0) return false;
+  return day.intents.length > 0 || (day.dry_run && isLatest(day));
+}
+
 /** The session's lots in a sentence: "Bought 6 SEMX at 37.20, 10:12 AM." */
 export function fillWords(day: LadderLiveDay): string {
   const say = (side: "buy" | "sell", verb: string): string | null => {
@@ -593,7 +625,7 @@ export function fillWords(day: LadderLiveDay): string {
   };
   const said = [say("buy", "Bought"), say("sell", "Sold")].filter((s) => s !== null);
   if (said.length > 0) return said.join(" ");
-  return day.dry_run ? "A practice run sends no order, so it buys and sells nothing." : "Nothing bought or sold.";
+  return wasPractice(day) ? "A practice run sends no order, so it buys and sells nothing." : "Nothing bought or sold.";
 }
 
 const stateWords = (o: LadderLiveDay["orders"][number]): string => {
@@ -606,26 +638,36 @@ const stateWords = (o: LadderLiveDay["orders"][number]): string => {
 /** The session's orders, or in a practice run the ones it would have sent. */
 function OrdersDialog({ day, onClose }: { day: LadderLiveDay; onClose: () => void }) {
   const id = useId();
-  const rows = day.dry_run
-    ? day.intents.map((i) => ({
-        key: `${i.client_id}${i.kind}`,
-        time: i.from,
-        what: `${i.kind === "place" ? "" : "Cancel "}${i.side === "buy" ? "Buy" : "Sell"} ${i.shares ?? "?"} ${i.symbol}${i.limit === null ? "" : ` at ${p2(i.limit)}`}`,
-        end: i.validated === null ? "not checked" : i.validated ? "broker would accept" : "broker would refuse",
-      }))
-    : day.orders.map((o) => ({
-        key: o.client_id,
-        time: o.placed_at === null ? null : o.placed_at.slice(0, 10) === day.date ? o.placed_at.slice(11, 16) : o.placed_at.slice(0, 10),
-        what: `${o.side === "buy" ? "Buy" : "Sell"} ${o.shares} ${o.symbol} at ${p2(o.limit_price)}`,
-        end: stateWords(o),
-      }));
+  const would = day.intents.map((i) => ({
+    key: `${i.client_id}${i.kind}`,
+    time: i.from,
+    what: `${i.kind === "place" ? "" : "Cancel "}${i.side === "buy" ? "Buy" : "Sell"} ${i.shares ?? "?"} ${i.symbol}${i.limit === null ? "" : ` at ${p2(i.limit)}`}`,
+    end: i.validated === null ? "not checked" : i.validated ? "broker would accept" : "broker would refuse",
+  }));
+  const sent = day.orders.map((o) => ({
+    key: o.client_id,
+    time: o.placed_at === null ? null : o.placed_at.slice(0, 10) === day.date ? o.placed_at.slice(11, 16) : o.placed_at.slice(0, 10),
+    what: `${o.side === "buy" ? "Buy" : "Sell"} ${o.shares} ${o.symbol} at ${p2(o.limit_price)}`,
+    end: stateWords(o),
+  }));
+  const list = (rows: typeof sent) => (
+    <ul className="ey-rows ly-orders">
+      {rows.map((r) => (
+        <li key={r.key}>
+          <span className="ey-n muted">{r.time === null ? "n/r" : r.time.length === 5 ? clock12(r.time) : shortDay(r.time)}</span>
+          <span className="ey-n">{r.what}</span>
+          <span>{r.end}</span>
+        </li>
+      ))}
+    </ul>
+  );
   return (
     <ModalShell wrap="help-wrap" scrim="help-scrim" className="help-box" labelledBy={id} onClose={onClose}>
       <div className="help-head">
         <div>
           <div className="help-kick">Ladder · live</div>
           <h3 id={id} className="help-title">
-            {day.dry_run ? "Orders it would have sent" : "Orders"}, {dayLabel(day.date)}
+            {sent.length === 0 && would.length > 0 ? "Orders it would have sent" : "Orders"}, {dayLabel(day.date)}
           </h3>
         </div>
         <button type="button" className="help-x" aria-label="Close" onClick={onClose}>
@@ -633,19 +675,10 @@ function OrdersDialog({ day, onClose }: { day: LadderLiveDay; onClose: () => voi
         </button>
       </div>
       <div className="help-body">
-        {rows.length === 0 ? (
-          <p>None on record for this session.</p>
-        ) : (
-          <ul className="ey-rows ly-orders">
-            {rows.map((r) => (
-              <li key={r.key}>
-                <span className="ey-n muted">{r.time === null ? "n/r" : r.time.length === 5 ? clock12(r.time) : shortDay(r.time)}</span>
-                <span className="ey-n">{r.what}</span>
-                <span>{r.end}</span>
-              </li>
-            ))}
-          </ul>
-        )}
+        {sent.length + would.length === 0 && <p>None on record for this session.</p>}
+        {sent.length > 0 && list(sent)}
+        {sent.length > 0 && would.length > 0 && <h4>Orders it would have sent, in a practice run</h4>}
+        {would.length > 0 && list(would)}
       </div>
       <div className="help-foot">Esc closes</div>
     </ModalShell>
@@ -657,7 +690,12 @@ function SessionCard({ day, status }: { day: LadderLiveDay; status: LadderLiveSt
   const n = day.net;
   const past = day.date !== etToday();
   const w = past ? "" : " today";
-  const armed = day.armed.armed_at !== null || (standingSince(status) !== null && day.date >= standingSince(status)!);
+  const since = standingSince(status);
+  const armed = day.armed.armed_at !== null || (since !== null && day.date >= since);
+  // A standing arm shows only in the status: with that unread, a session with no arm of its own is unknown.
+  const known = armed || status?.ok === true;
+  // Today's arm is the next card's, but only this session's record says when and how it was ended.
+  const endedToday = !past && day.armed.disarmed_at !== null && status?.armedToday !== true;
   return (
     <Card
       title="This session"
@@ -677,9 +715,15 @@ function SessionCard({ day, status }: { day: LadderLiveDay; status: LadderLiveSt
               ))}
             </WarnChip>
           )}
-          {past && (
-            <WarnChip tone="plain" label={armed ? "armed" : "not armed"} title="That session's arm">
-              <p>{armedWords(day, standingSince(status))}</p>
+          {(past || endedToday) && (
+            <WarnChip
+              tone="plain"
+              label={endedToday ? "disarmed" : !known ? "arm not known" : armed ? "armed" : "not armed"}
+              title={past ? "That session's arm" : "This session's arm"}
+            >
+              <p>
+                {known || endedToday ? armedWords(day, since) : "Live's status could not be read, so a standing arm cannot be ruled out."}
+              </p>
             </WarnChip>
           )}
         </>
@@ -747,16 +791,20 @@ export interface ReadyWords {
 export function readyWords(status: LadderLiveStatus, ended: boolean): ReadyWords {
   if (!status.ok) return { head: "Not known", unit: "", sub: status.error ?? "The status could not be read.", tone: "bad" };
   const tones = status.gates.map((g) => gateState(g, status, ended));
-  const bad = tones.filter((t) => t === "bad").length;
+  // A half day or a halt stops new buys only: open lots can still sell, so it is not a failed check.
+  const buysOnly = status.gates.filter((g, i) => tones[i] === "bad" && g.blocks === "new_buys");
+  const bad = tones.filter((t) => t === "bad").length - buysOnly.length;
   const n = status.gates.length;
   const armed = status.armedToday === true;
   const rest = tones.includes("rest");
   const checks =
     bad > 0
       ? `${bad} of ${n} checks ${bad === 1 ? "does" : "do"} not pass.`
-      : tones.every((t) => t === "ok")
-        ? `All ${n} checks pass.`
-        : "Every other check passes.";
+      : buysOnly.length > 0
+        ? `No new buys: ${buysOnly.map((g) => g.reason).join(", ")}. Open lots can still sell.`
+        : tones.every((t) => t === "ok")
+          ? `All ${n} checks pass.`
+          : "Every other check passes.";
   if (status.armedToday === null) return { head: "Not known", unit: "whether it is armed", sub: checks, tone: "bad" };
   if (!armed) {
     const sub =
@@ -780,8 +828,11 @@ export function readyWords(status: LadderLiveStatus, ended: boolean): ReadyWords
   return {
     head: "Armed",
     unit: status.standing === true ? "until you switch it off" : "for today",
-    sub: rest && bad === 0 ? "This session's buys are over. It buys again next session." : [checks, orders].filter(Boolean).join(" "),
-    tone: bad > 0 ? "bad" : rest ? "wait" : "ok",
+    sub:
+      rest && bad === 0
+        ? `This session's buys are over. ${status.mode === "live" ? "It buys" : "The practice run starts"} again next session.`
+        : [checks, orders].filter(Boolean).join(" "),
+    tone: bad > 0 ? "bad" : rest || buysOnly.length > 0 ? "wait" : "ok",
   };
 }
 
@@ -802,10 +853,10 @@ function sharesCell(status: LadderLiveStatus): ReactNode {
   if (c === null) return <span className="muted">not checked yet</span>;
   if (c.positionsReadable === false) return <span className="ly-warn">not read</span>;
   if (c.funds.length === 0) return <span className="muted">none to check</span>;
-  const sum = (k: "broker" | "ledger") => (c.funds.some((f) => f[k] === null) ? null : c.funds.reduce((n, f) => n + f[k]!, 0));
-  const [broker, ledger] = [sum("broker"), sum("ledger")];
+  // Each fund on its own: shares of different funds do not add.
+  const pair = (f: (typeof c.funds)[number]) => `${f.broker ?? "n/r"} / ${f.ledger ?? "n/r"}`;
+  const words = c.funds.length === 1 ? pair(c.funds[0]!) : c.funds.map((f) => `${f.fund} ${pair(f)}`).join(", ");
   const same = c.funds.every((f) => f.status === "match");
-  const words = `${broker ?? "n/r"} / ${ledger ?? "n/r"}`;
   return same ? words : <span className="ly-warn">{words}</span>;
 }
 
@@ -879,8 +930,18 @@ function ReadyCard({
                 { label: "Shares at the broker / in the ledger", value: sharesCell(status) },
                 {
                   label: "Loop last ran",
-                  value: live === undefined ? "…" : tick === null ? <span className="muted">never</span> : agoWords(tick.ageSeconds),
+                  value:
+                    live === undefined ? (
+                      "…"
+                    ) : tick !== null ? (
+                      agoWords(tick.ageSeconds)
+                    ) : live.ledger === "failed" ? (
+                      <span className="ly-warn">not read</span>
+                    ) : (
+                      <span className="muted">never</span>
+                    ),
                 },
+                ...(day === null ? [] : [{ label: "Follows the paper arm", value: armWords(day.arm) }]),
                 {
                   label: "Orders sent but not confirmed",
                   value: waiting === 0 ? "none" : <span className="ly-warn">{waiting}</span>,
@@ -910,7 +971,7 @@ function ReadyCard({
                 const t = gateState(g, status, ended);
                 return (
                   <li key={g.name} title={g.name}>
-                    <i className={`is-${t}`} />
+                    <i className={`is-${t === "bad" && g.blocks === "new_buys" ? "stop" : t}`} />
                     <span>{gateWords(g.name)}</span>
                     <small>
                       {t === "rest"
@@ -948,7 +1009,7 @@ const TWIN_HELP = help("Live beside its paper twin", [
 export function twinWords(day: LadderLiveDay): { head: string; sub: string } {
   const t = day.paper_twin;
   const [b, s, o] = [day.net.bought, day.net.sold, day.net.open_at_close];
-  if (day.dry_run) return { head: "Practice run", sub: "Live sends no order, so only paper buys and sells." };
+  if (wasPractice(day)) return { head: "Practice run", sub: "Live sends no order, so only paper buys and sells." };
   if (!t.same.lots)
     return { head: "Not the same lots", sub: "They bought, sold or hold different lots. The rows show where the counts differ." };
   if (b + s + o === 0) return { head: "Same", sub: "Neither bought or sold a lot, and neither holds one." };
@@ -970,7 +1031,7 @@ function TwinCard({ day }: { day: LadderLiveDay }) {
     ["Lots sold", day.net.sold, t.sold],
     ["Net of lots sold", <Cash v={day.net.net_pnl} />, <Cash v={t.net_pnl} />],
     ["Open lots", day.book.open, t.book.open],
-    ["Open lots at the bid", <Cash v={day.book.mark} />, <Cash v={t.book.mark} />],
+    ["Open lots at the bid, before fees", <Cash v={day.book.mark} />, <Cash v={t.book.mark} />],
   ];
   return (
     <Card
@@ -1009,7 +1070,7 @@ function TwinCard({ day }: { day: LadderLiveDay }) {
       </div>
       <Foot>
         <More to="/ladder/performance">Performance</More>
-        <Link className="pf-more" to={`/ladder/summary${date === null ? "" : `?day=${date}`}`}>
+        <Link className="pf-more" to={`/ladder/summary?mode=paper${date === null ? "" : `&day=${date}`}`}>
           Paper, {day.date === etToday() ? "today" : shortDay(day.date)} <span aria-hidden="true">›</span>
         </Link>
       </Foot>

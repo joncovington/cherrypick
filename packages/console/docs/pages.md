@@ -1702,21 +1702,24 @@ answer, with the masked account beside it. "history test failed" always shows. A
   with the session's buys over; a failed read is "Not known", never ready or not ready. Whatever stops buys
   is a chip on the card. Arming stays on the Live page: nothing here arms or disarms.
 - **What is open, and what is it worth?** The lots held at the session's close at its last recorded bid,
-  before fees; then sold net + open lots at the bid + the open lots' fees (the buying fee paid and an
-  estimate of selling) = the total, which is `ladder equity`'s marked figure for that session. Each fund's
+  before fees; then sold net + open lots at the bid + the open lots' fees (buying and selling, by the fee
+  schedule) = the total, which is `ladder equity`'s marked figure for that session. Each fund's
   lots share one price scale: paid, bid and sell price. The count and dollars read against the limits only
   on the latest session, since the config holds today's limits. A lot with no bid makes the open lots, their
   fees and the total n/r.
 - **Where is the price, and where would it buy next?** Each fund's session by five minutes with the close
   before, its fills, the lots' sell prices (one too far above the session is named over the chart, not
   drawn) and the stretches with no quotes. Under it the next two buys, each with what keeps it from buying
-  (a full limit "waits for a sale") or, on live, whether it rests at the broker. Once the session is over
+  (a full limit "waits for a sale"; only on the latest session, since the config holds today's limits) or, on
+  live, whether it rests at the broker. Once the session is over
   and its close has posted they are the next session's. Live records no prices, so both ledgers read the
   paper loop's.
 - **Did paper do the same?** (live) Live beside its paper twin, and whether they bought, sold and hold the
   same lots, by the module's `paper_twin.same`. Never added together.
 
-Every figure, step and verdict is the module's. Pinned by `server/test/ladder-day-bridge.test.ts` (the last
+Every dollar, step and count is the module's; the page works out only the distances in percent, which lot sells
+next and whether every fund's first step waits on a full limit. A practice run is read from the session's own
+record, never from what the config says now. Pinned by `server/test/ladder-day-bridge.test.ts` (the last
 tests run the module's own `cli day`), `web/test/ladderToday.test.tsx` and `web/test/ladderDay.test.tsx`.
 
 **The ladder's `history` tab** lists sold lots one row per lot (`LadderLotsBody` over `readLadderHistory`'s
@@ -1758,7 +1761,8 @@ path's readout and nothing else: `pages/Ladder/LadderLive.tsx` and `LadderLiveHi
 frame gained is the selector, which changes what is shown and nothing else, and arming stays on the Live
 page. The frame's badge (on every tab but today, which has its own header) is `LIVE` only when
 the module's status says `live.dry_run` is exactly false, `DRY-RUN` otherwise and `MODE ?` when the status
-cannot be read, whatever the selector says; paper wears `PAPER`. The loop pill follows the selector (the
+cannot be read, whatever the selector says; paper wears `PAPER`. The loop pill (on every tab but today, where
+paper says only when its loop should be running and is not) follows the selector (the
 live loop's own last tick under Live). Seven tabs have a live read, and a card with no data is left out
 rather than drawn empty:
 
