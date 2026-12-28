@@ -83,8 +83,7 @@ import { readRegimeCuts } from "../readers/regimeCuts.js";
 import { isAgentSession, readFliesAgent, readFliesAgentPack } from "../readers/fliesAgent.js";
 import { readOpeningRange } from "../readers/openingRange.js";
 import { readCalendarsPolicies } from "../services/calendarsBridge.js";
-import { readEarnings, readEarningsAnalytics } from "../readers/earnings.js";
-import { readVerdict } from "../services/verdictBridge.js";
+import { readEarnings } from "../readers/earnings.js";
 import { readEarningsLive } from "../readers/earningsLive.js";
 import { readEarningsChanges } from "../readers/earningsChanges.js";
 import { readEarningsReport } from "../readers/earningsReport.js";
@@ -785,14 +784,6 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
   app.get("/api/earnings/screening", async (req) => {
     const q = (req.query ?? {}) as Record<string, unknown>;
     return readEarningsScreening(config, { day: isoDay(q["day"]), era: parseEarningsEra(req.query) }, await readMarketHolidays());
-  });
-  app.get("/api/earnings/analytics", async (req) => readEarningsAnalytics(config, parseMode(req.query), parseEarningsEra(req.query)));
-  // The strategy verdict, from the module's own derivation (verdictBridge.ts). Era-default like
-  // every other earnings surface; `flagged=1` keeps the rows the verdict's rule list excludes.
-  app.get("/api/earnings/verdict", async (req) => {
-    const q = (req.query ?? {}) as Record<string, unknown>;
-    const since = q["era"] === "ALL" ? null : suiteEra(config.paths.orchestratorConfig).from;
-    return readVerdict(since, q["flagged"] === "1");
   });
   // The performance tab: the verdict's shares beside each arm's own record; `flagged=1` counts the flagged trades.
   app.get("/api/earnings/record", async (req) =>

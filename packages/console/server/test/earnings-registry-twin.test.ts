@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import Database from "better-sqlite3";
 import type { ConsoleConfig } from "../src/config.js";
-import { readEarningsAnalytics } from "../src/readers/earnings.js";
+import { readEarningsDetail } from "../src/readers/earnings.js";
 
 /**
  * The set-apart clause is the reader's own guard, not the registry's: the registry (`earnings.json`
@@ -39,10 +39,9 @@ beforeAll(() => {
 });
 
 describe("a registry that holds an advised arm", () => {
-  it("still leaves the twin out of the pooled figures, and counts it on its own line", () => {
-    const a = readEarningsAnalytics(config, "paper", "ALL");
-    expect(a.kpis.closedTrades).toBe(1);
-    expect(a.kpis.totalNet).toBe(98);
-    expect(a.setApart).toEqual({ arms: 1, trades: 1, net: -302 });
+  it("still leaves the twin out of the pooled figures", () => {
+    const d = readEarningsDetail(config, "paper", "ALL");
+    expect(d.perStrategy.map((s) => [s.strategy, s.trades, s.net])).toEqual([["iron_fly", 1, 98]]);
+    expect(d.equity.at(-1)?.cumulative).toBe(98);
   });
 });

@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import Database from "better-sqlite3";
 import type { ConsoleConfig } from "../src/config.js";
-import { readEarnings, readEarningsAnalytics, earningsExitKind } from "../src/readers/earnings.js";
+import { readEarnings, earningsExitKind } from "../src/readers/earnings.js";
 
 // readEarnings marks flagged rows from the module's verdict subprocess; never spawn it here.
 setVerdictCaller(() => ({ ok: false, verdict: null, error: "stubbed" }));
@@ -108,16 +108,6 @@ describe("earnings' history rows", () => {
     expect(t.trades).toBe(3);
     expect(t.gross).toBe(-60);
     expect(t.gross - t.fees - t.settlementFees - t.slippage).toBeCloseTo(t.net, 2);
-  });
-});
-
-describe("earnings' open positions", () => {
-  it("carry entry cash for every contract, counted once, and a per-share price", async () => {
-    const open = readEarningsAnalytics(config, "paper", "ALL").openPositions.find((p) => p.symbol === "S");
-    expect(open?.quantity).toBe(3);
-    expect(open?.price).toBe(0.9);
-    expect(open?.credit).toBe(270);
-    expect(open?.netOfCost).toBe(267.9);
   });
 });
 

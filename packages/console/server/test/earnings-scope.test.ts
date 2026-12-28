@@ -4,15 +4,15 @@ import os from "node:os";
 import path from "node:path";
 import Database from "better-sqlite3";
 import type { ConsoleConfig } from "../src/config.js";
-import { isSettledClose, readEarningsAnalytics, readTrades } from "../src/readers/earnings.js";
+import { isSettledClose, readTrades } from "../src/readers/earnings.js";
 import { readEarningsSummary } from "../src/readers/summary/earnings.js";
 import { setVerdictCaller } from "../src/services/verdictBridge.js";
 
 setVerdictCaller(() => ({ ok: false, verdict: null, error: "stubbed" }));
 
 /**
- * A close counts only with a gross and a net, from the era's start on, in the ledger asked for; the held
- * count and the arms' count follow the registry, as the figures do.
+ * A close counts only with a gross and a net, from the era's start on, in the ledger asked for; the
+ * arms' count follows the registry, as the figures do.
  */
 const SCHEMA = fs.readFileSync(path.join(__dirname, "fixtures", "earnings-ledger-schema.sql"), "utf-8");
 const at = (day: string, hourUtc = 18) => Date.parse(`${day}T${String(hourUtc).padStart(2, "0")}:00:00Z`) / 1000;
@@ -79,18 +79,6 @@ describe("which closes count", () => {
 });
 
 describe("earnings' registry books", () => {
-  it("counts held positions only in the books the registry holds", () => {
-    const a = readEarningsAnalytics(config, "paper", "ALL");
-    expect(a.openPositions).toHaveLength(2);
-    expect(a.kpis.held).toBe(1);
-  });
-
-  it("carries the registry's arm count, not the arms that happened to close", () => {
-    const a = readEarningsAnalytics(config, "paper", "ALL");
-    expect(a.kpis.strategiesActive).toBe(1);
-    expect(a.kpis.arms).toBe(3);
-  });
-
   it("says the registry's arm count in the summary note", async () => {
     const s = await readEarningsSummary(config, { mode: "paper", range: "day", day: DAY });
     expect(s.notes.some((n) => n.startsWith("The arms are the 3 strategy books"))).toBe(true);

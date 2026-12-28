@@ -20574,15 +20574,6 @@ span.b-start {
   font-weight: var(--fw-strong);
   color: var(--text);
 }
-.pf-row > .card.ar-waiting {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-4);
-  background: transparent;
-  border-style: dashed;
-  font-size: var(--fs-13);
-}
-
 /* The drawdown under the cumulative chart: its four figures, then the fall below the running high. */
 .uw {
   margin-top: 0.9rem;
