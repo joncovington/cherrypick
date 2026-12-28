@@ -455,8 +455,8 @@ The full text behind the condensed rules in CLAUDE.md. The rules there are the s
   designated account. No flag, or `--login main`, is the main login as before.
 - **A paper pair's tick** (`paper_pair.tick`, job `meic-live.alpaca.paper`) runs, in order: each other
   stage whose ledger holds anything, entries blocked; then the stage in force. Each pass first settles
-  past sessions at their own official close, asking Alpaca how an old pending entry ended. `on` opens
-  nothing before `start_date` (`before_start_date`) or while `trial` holds anything (`trial_not_flat`).
+  past sessions at their own official close, asking Alpaca how an old pending entry ended. A stage
+  opens nothing while another holds anything (`trial_not_flat`), nor `on` before `start_date`.
   - **Cancels are confirmed.** `AlpacaBroker.cancel` answers ok only once the order is over and unfilled;
     Alpaca's own answer means only that the request was taken.
   - **Fees** (`paper_pair.record_fees`) come from `core.alpaca.fees`, with the suite config's

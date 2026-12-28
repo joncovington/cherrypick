@@ -26,6 +26,7 @@ from test_live_scaffold import DAY, KILL, LC, LP, SC, SP, _config, _entry_snapsh
 from cherrypick.meic import live_account, live_loop, paper, paper_pair, paths, stream_request
 
 PAIR = "alpaca.paper"
+OFFICIAL_CLOSE = live_loop.official_close
 ET = ZoneInfo("America/New_York")
 WINDOW = {"entry_window_start": "12:00", "entry_window_end": "13:00"}
 ENTRY = {
@@ -43,6 +44,7 @@ class Pair:
     def __init__(self, home, monkeypatch):
         self.home, self.patch, self.api = home, monkeypatch, AlpacaHarness(monkeypatch)
         self.entry, self.top = dict(ENTRY), {"enable_live_trading": False}
+        self.margin = {"enabled": False, "symbol": "XSP"}
         self.snap, self.close = _entry_snapshot(), (None, "none")
         self.at("12:30")
 
@@ -53,7 +55,7 @@ class Pair:
         self.snap = {**self.snap, "date": day, "now_et": clock}
 
     def write(self):
-        cfg = {**_config(), **self.top, "live_accounts": {PAIR: self.entry}}
+        cfg = {**_config(), **self.top, "live_accounts": {PAIR: self.entry, "margin": self.margin}}
         (self.home / "config").mkdir(exist_ok=True)
         (self.home / "config" / "meic.json").write_text(json.dumps(cfg), encoding="utf-8")
 
@@ -128,6 +130,10 @@ def test_only_a_paper_pair_runs_unarmed(pair, capsys, monkeypatch):
     monkeypatch.setattr(live_loop, "make_broker", lambda *a: reached.append(a))
     pair.top = {"enable_live_trading": True}
     assert pair.run("--once", "--live", login=None) == 0 and reached == []
+    # A further tastytrade login the same: its entry is as complete, and it still waits for its arm.
+    pair.margin = {**ENTRY, "dry_run": False}
+    del pair.margin["stage"]
+    assert pair.run("--once", "--live", login="margin") == 0 and reached == []
 
 
 def _halt(p):
@@ -342,6 +348,33 @@ def test_market_data_is_tastytrades(pair):
     from cherrypick.meic import session
 
     assert broker._market_data._get_session is session.get_session
+
+
+def test_the_settlement_print_is_asked_of_main_s_login(pair, monkeypatch):
+    from cherrypick.core import settlement
+
+    from cherrypick.meic import session
+
+    asked = []
+
+    async def posted(sess, symbol):
+        asked.append((sess, symbol))
+        return 590.0, "official"
+
+    pair.open_condor()
+    monkeypatch.setattr(live_loop, "official_close", OFFICIAL_CLOSE)
+    monkeypatch.setattr(session, "get_session", lambda: "main's session")
+    monkeypatch.setattr(settlement, "official_index_close", posted)
+    monkeypatch.setattr(settlement, "is_official_source", lambda source: source == "official")
+    pair.tick("16:05")
+    assert asked == [("main's session", "XSP")] and pair.rows()[0]["status"] == "expired"
+
+
+def test_a_stage_moved_back_waits_for_the_later_one(pair):
+    pair.entry["start_date"] = DAY
+    pair.open_condor("on")
+    pair.tick("12:35", stage="trial")
+    assert "on_not_flat" in pair.ticks("trial")[-1]["reason"] and len(pair.api.submitted) == 1
 
 
 def test_a_session_left_open_is_settled_by_the_pair_s_own_job(pair, monkeypatch):

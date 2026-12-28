@@ -1792,7 +1792,7 @@ def _confirm_fills(
         entry_oid = trade.get("put_spread_entry_order_id")
         if trade.get("status") == "pending" and entry_oid:
             status = broker.status(entry_oid)
-            if status.get("partial"):
+            if _live_account.on_paper() and status.get("partial"):
                 _paper_pair.note_partial(trade, "entry", status, log)
                 continue
             state, price = _execution.fill_state(status, fallback_price=trade.get("net_credit"))
@@ -1859,7 +1859,7 @@ def _confirm_fills(
                 stashed = {}
             modeled = (stashed.get("decision") or {}).get(f"{side}_exit_price")
             status = broker.status(oid)
-            if status.get("partial"):
+            if _live_account.on_paper() and status.get("partial"):
                 _paper_pair.note_partial(trade, f"{side} close", status, log)
                 continue
             state, price = _execution.fill_state(status, fallback_price=modeled)

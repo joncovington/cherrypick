@@ -111,12 +111,11 @@ def other_stages_held() -> list[str]:
 
 
 def stage_blockers(config: dict, today: str) -> list[str]:
-    """Why the `on` stage opens nothing yet."""
+    """Why the stage in force opens nothing yet: another stage's trade is still in the one account, where
+    a second would net against it, or `on` has not reached its first date."""
     live = config.get("live") or {}
-    if live.get("stage") != "on":
-        return []
-    out = ["trial_not_flat"] if "trial" in other_stages_held() else []
-    if today < str(live.get("start_date") or ""):
+    out = [f"{stage}_not_flat" for stage in other_stages_held()]
+    if live.get("stage") == "on" and today < str(live.get("start_date") or ""):
         out.append(f"before_start_date ({live['start_date']})")
     return out
 
