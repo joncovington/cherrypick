@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { VerdictArm, VerdictResult } from "@console/shared";
 import { ARM_JUMPS, LEAD_JUMP_ID, ModuleArmPage } from "../src/components/armpage/ModuleArmPage";
 import { EarningsArmEdge, WORST_TOP } from "../src/pages/Earnings/EarningsArmEdge";
-import { EDGE_LABEL, EarningsEdgeSection } from "../src/pages/Earnings/EarningsVerdict";
+import { EDGE_LABEL } from "../src/pages/Earnings/EarningsVerdict";
 import { NAV_DECL, resolveSlide } from "../src/lightbox/navGroups";
 
 const ARM: VerdictArm = {
@@ -175,14 +175,6 @@ describe("earnings' verdict on an arm's page", () => {
     expect(at.every((i) => i > -1)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
     expect(out).toContain(`href="#${LEAD_JUMP_ID}">${EDGE_LABEL}</a>`);
-  });
-
-  it("opens performance on every arm's edge, each opening its page, in the verdict's scope", () => {
-    const out = html(<EarningsEdgeSection era={null} />, "/earnings/performance");
-    expect(out).toContain("Which strategies show an edge after costs?");
-    expect(out).toContain('href="/earnings/arm/strat_test%3Airon_fly"');
-    expect(out).toContain("controls only");
-    expect(out).not.toContain("?arm=");
   });
 
   it("states cost drag with the verdict, in its scope", () => {

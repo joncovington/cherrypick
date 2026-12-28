@@ -4,17 +4,14 @@ import os from "node:os";
 import path from "node:path";
 import Database from "better-sqlite3";
 import type { ConsoleConfig } from "../src/config.js";
-import { NO_RANGE } from "../src/readers/dateRange.js";
-import { readEarningsAnalytics, readEarningsCloses } from "../src/readers/earnings.js";
+import { readEarningsAnalytics } from "../src/readers/earnings.js";
 import { readEarningsSummary } from "../src/readers/summary/earnings.js";
 import { setVerdictCaller } from "../src/services/verdictBridge.js";
 
 setVerdictCaller(() => ({ ok: false, verdict: null, error: "stubbed" }));
 
 /**
- * The closes list (#1744) counts what the summary's tiles count: the suite era bounds it by the entry,
- * a close with no gross or net is not a close, the ledger follows the trading mode, and the card's
- * time is the ET clock. The held count and the arms' count follow the registry, as the figures do.
+ * The held count and the arms' count follow the registry, as the figures do.
  */
 const SCHEMA = fs.readFileSync(path.join(__dirname, "fixtures", "earnings-ledger-schema.sql"), "utf-8");
 const at = (day: string, hourUtc = 18) => Date.parse(`${day}T${String(hourUtc).padStart(2, "0")}:00:00Z`) / 1000;
@@ -61,26 +58,6 @@ beforeAll(() => {
       meicConfig: path.join(configDir, "meic.json"),
     },
   } as unknown as ConsoleConfig;
-});
-
-describe("earnings closes: the tiles' scope", () => {
-  it("bounds the closes by the suite era, as the summary does", () => {
-    const out = readEarningsCloses(config, NO_RANGE, 25);
-    expect(out.rows.map((r) => r.orderId)).toEqual(["p-in"]);
-    expect(out.total).toBe(1);
-  });
-
-  it("leaves out a close with no gross or net", () => {
-    const ids = readEarningsCloses(config, { from: DAY, to: DAY }, 25).rows.map((r) => r.orderId);
-    expect(ids).not.toContain("p-nonet");
-    expect(ids).not.toContain("p-nogross");
-  });
-
-  it("reads the ledger of the mode asked for", () => {
-    expect(readEarningsCloses(config, NO_RANGE, 25, "live").rows.map((r) => r.orderId)).toEqual(["l-in"]);
-    expect(readEarningsCloses(config, NO_RANGE, 25, "live").rows[0]?.mode).toBe("live");
-    expect(readEarningsCloses(config, NO_RANGE, 25).rows[0]?.mode).toBe("paper");
-  });
 });
 
 describe("earnings strip: the registry's books", () => {

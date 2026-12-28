@@ -9,15 +9,7 @@ import {
   earningsSetApartGroup,
   notEarningsSetApartClause,
 } from "@console/shared";
-import type {
-  EarningsCloses,
-  EarningsMiss,
-  EarningsPayload,
-  EarningsTradeRow,
-  EarningsTradeTotals,
-  EntryReviewRow,
-  TradingMode,
-} from "@console/shared";
+import type { EarningsMiss, EarningsPayload, EarningsTradeRow, EarningsTradeTotals, EntryReviewRow, TradingMode } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { registryArms } from "./armStatus.js";
 import { suiteEra, withReadOnlyDb, num, str, armColumnOf, hasColumn, type DatabaseHandle } from "./db.js";
@@ -750,21 +742,6 @@ export async function readEarnings(
     reviews: pageArray(reviews, page.reviews),
     integrity,
   };
-}
-
-/**
- * The strategy arms' paper closes in a date range, newest first, for the summary's window (#1744):
- * the first `limit`, and how many there are. A twin's close is set apart here, once, so the page
- * lists what it gets. Bounded by the close, as the history is: a result belongs to the day it was
- * realised.
- */
-export function readEarningsCloses(config: ConsoleConfig, range: DateRange, limit: number, mode: TradingMode = "paper"): EarningsCloses {
-  const file = mode === "live" ? "earnings_trades.db" : "paper_trades.db";
-  // The summary's scope: the suite era (`readEarnings` with no era), and the rows it tiles.
-  const closed = readTrades(path.join(config.paths.earningsDir, file), mode, eraSince(config, null))
-    .filter((t) => isSettledClose(t) && inRange(t.closedAt, range) && earningsSetApartGroup(t.arm ?? "") === null)
-    .sort((a, b) => (b.closedAt ?? "").localeCompare(a.closedAt ?? ""));
-  return { rows: closed.slice(0, limit), total: closed.length };
 }
 
 const EARNINGS_KNOWN_COLUMNS: Record<string, string[]> = {
