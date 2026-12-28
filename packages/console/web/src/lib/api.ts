@@ -91,6 +91,7 @@ import type {
   EarningsScreening,
   EarningsDecisions,
   EarningsDecisionDetail,
+  EarningsRecord,
   EarningsReport,
   EarningsClosed,
   EarningsToday,
@@ -1566,6 +1567,19 @@ export function useOpeningRange(session: string | null = null) {
     queryKey: ["opening-range", session],
     queryFn: () => getJson<OpeningRangePayload>(`/api/flies/opening-range${qs}`),
     refetchInterval: 60_000,
+    placeholderData: (prev) => prev,
+  });
+}
+
+/** Earnings' performance tab: each strategy's verdict beside its own record; `flagged` counts the flagged trades. */
+export function useEarningsRecord(q: { era: string | null; flagged: boolean }) {
+  const params = new URLSearchParams();
+  if (q.era !== null) params.set("era", q.era);
+  if (q.flagged) params.set("flagged", "1");
+  return useQuery<EarningsRecord>({
+    queryKey: ["earnings-record", params.toString()],
+    queryFn: () => getJson<EarningsRecord>(`/api/earnings/record?${params.toString()}`),
+    refetchInterval: 120_000,
     placeholderData: (prev) => prev,
   });
 }

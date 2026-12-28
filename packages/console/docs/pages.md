@@ -1426,15 +1426,19 @@ same rule.
     copy are counted and left out of it. A filter's net on each $100 at risk is over every closed trade on each side. Before the needed reports a range is gray and neither test says yes or no.
   - Ended trials (`advised:` arms) have no paired read, so each shows its own net over the whole record.
   - Made-up states: `tools/states/earnings-changes-judged.json`, `-early.json`.
-- **Performance** (`pages/Earnings/EarningsVerdict.tsx`, `EarningsArmCards.tsx`): the strategy verdict
-  first, every strategy's net ÷ capital at risk with its event-clustered interval in one chart
-  (`EarningsEdgeSection`), in the verdict's scope (paper ledger, controls only, flagged rows left out
-  unless included; the flagged-rows chip shows only while some row is flagged). Then one card per strategy arm (name and standing, net and trades, its running net
-  as a sparkline (`Spark`, one scale across the grid) stopped before a session with no recorded net, per trade, won, and its deepest fall
-  closed by session), the twins' cards under "set apart", and one waiting line for what is on each
-  arm's own page or waits on the earnings mark. Each card and each strategy in the chart opens the arm's
-  page; `/earnings/analysis` and `/earnings/strategies` (the old verdict board) reach performance, its
-  `?arm=` the arm's page.
+- **Performance** (`pages/Earnings/EarningsRecord.tsx`, `GET /api/earnings/record`, `readers/earningsRecord.ts`):
+  is any strategy clearly making money after costs, how each got there, and whether that rests on a few reports.
+  - The first card is the module's own verdict (`strategy_report --json`): net over the money at risk, with its 90%
+    range. A range takes color, and is counted, only when all of it is on one side of zero. A chip counts those drawn from
+    under 30 reports, and a strategy whose every trade is flagged is listed as not in the verdict.
+  - The list keeps one fixed order: trading, retired, the total of both, then the set-apart arms, in no total.
+    Ended trials stay folded, with no figure until opened. The one picked (`?on=`) drives the line and both report cards.
+  - Flagged trades are left out of the verdict and the report cards and counted in the list and its line. The chip
+    counts them everywhere (`?flagged=1`), and shows only while some trade is flagged.
+  - The line is closed trades only, with a dashed line at each change to how trades are made or closed.
+  - When the verdict cannot be read the ledger's cards still draw, and the report cards say why they cannot.
+  - `/earnings/analysis` and `/earnings/strategies` reach it, and an old `?arm=` the arm's page.
+  - Made-up states: `tools/states/earnings-performance-busy.json`, `-few.json`.
 - **An arm's page** draws the shared arm page with its calendar marking the sessions that held a
   position at the close. Its entry readings too thin to split into thirds are one waiting line, not a
   row each.
