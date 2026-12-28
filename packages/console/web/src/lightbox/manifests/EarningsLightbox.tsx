@@ -1,15 +1,15 @@
 import { EarningsChanges } from "../../pages/Earnings/EarningsChanges";
-import { ModuleArmPage, armHref } from "../../components/armpage/ModuleArmPage";
+import { ModuleArmPage } from "../../components/armpage/ModuleArmPage";
 import { EarningsArmEdge } from "../../pages/Earnings/EarningsArmEdge";
 import { useParams } from "react-router-dom";
 import { EarningsHelp } from "../../pages/Earnings/EarningsHelp";
-import { SharedCosts } from "../../components/costs/SharedCosts";
 import { useState } from "react";
 import { useEarnings } from "../../lib/api";
 import { IntegrityStrip } from "../../pages/Earnings/IntegrityStrip";
 import { PaperLiveBadge } from "../../components/shell/PaperLiveBadge";
 import { usePage } from "../../components/ScopeBar";
 import { EarningsHistory } from "../../pages/Earnings/EarningsHistory";
+import { EarningsCosts } from "../../pages/Earnings/EarningsCosts";
 import { EarningsDecisions } from "../../pages/Earnings/EarningsDecisions";
 import { EarningsLoopPill, EarningsToday } from "../../pages/Earnings/EarningsToday";
 import { EDGE_LABEL } from "../../pages/Earnings/EarningsVerdict";
@@ -116,7 +116,15 @@ export function EarningsLightbox({ slide }: { slide: string }) {
     {
       id: "costs",
       label: EARNINGS_LABEL.costs,
-      render: () => <SharedCosts module="earnings" armLink={(arm) => armHref("earnings", arm)} />,
+      ownControls: true,
+      render: () => (
+        <EarningsCosts
+          era={era}
+          pickers={<EraScope era={era} onChange={setEra} />}
+          integrity={<IntegrityStrip data={data} updatedAt={dataUpdatedAt} />}
+          integrityAttention={attention}
+        />
+      ),
     },
     {
       id: "report",
@@ -162,7 +170,9 @@ export function EarningsLightbox({ slide }: { slide: string }) {
       headerControls={<EraScope era={era} onChange={setEra} />}
       integrity={<IntegrityStrip data={data} updatedAt={dataUpdatedAt} />}
       integrityAttention={attention}
-      loopPill={["summary", "history", "changes", "positions", "screening", "decisions"].includes(slide) ? <EarningsLoopPill /> : undefined}
+      loopPill={
+        ["summary", "history", "changes", "positions", "screening", "decisions", "costs"].includes(slide) ? <EarningsLoopPill /> : undefined
+      }
     />
   );
 }

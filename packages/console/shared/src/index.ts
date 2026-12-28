@@ -90,3 +90,4 @@ export * from "./types/signalStudies.js";
 export * from "./types/sources.js";
 export * from "./types/research.js";
 export * from "./types/earningsRecord.js";
+export * from "./types/earningsCosts.js";

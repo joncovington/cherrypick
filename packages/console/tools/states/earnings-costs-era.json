@@ -1,0 +1,2878 @@
+{
+ "route": "/earnings/costs",
+ "note": "Earnings' costs tab over one era. Made up.",
+ "widths": [
+  1440,
+  768,
+  390
+ ],
+ "expect": [
+  "75.1%",
+  "3 of 7",
+  "costs took the gain",
+  "$13.98 in",
+  "6 ended trials"
+ ],
+ "api": {
+  "/api/earnings/costs": {
+   "since": "2026-10-05",
+   "midFrom": "2026-10-26",
+   "scopes": [
+    {
+     "strategy": null,
+     "sum": {
+      "trades": 186,
+      "premium": 40305,
+      "entry": 21025,
+      "exit": -15471.68,
+      "gross": 5553.32,
+      "fees": 824.32,
+      "settlement": 15,
+      "slippage": 3329,
+      "notSplit": 0,
+      "notSplitTrades": 0,
+      "cost": 4168.32,
+      "net": 1385,
+      "costEach": 22.41,
+      "premiumEach": 216.69,
+      "ofPremium": 10.341942687011537
+     },
+     "shares": {
+      "fees": 14.8,
+      "settlement": 0.3,
+      "slippage": 60,
+      "notSplit": 0,
+      "all": 75.1
+     },
+     "twice": -1944,
+     "ways": {
+      "fees": {
+       "in": 734.16,
+       "out": 90.16,
+       "both": 824.32
+      },
+      "settlement": {
+       "in": 0,
+       "out": 15,
+       "both": 15
+      },
+      "later": {
+       "in": 1408.61,
+       "out": 1474.16,
+       "both": 2882.77,
+       "trades": 141,
+       "inEach": 13.98,
+       "outEach": 11.05
+      },
+      "older": {
+       "in": 446.23,
+       "out": 0,
+       "both": 446.23,
+       "trades": 45
+      },
+      "notSplit": {
+       "in": 0,
+       "out": 0,
+       "both": 0
+      },
+      "all": {
+       "in": 2589,
+       "out": 1579.32,
+       "both": 4168.32
+      }
+     },
+     "premiums": [
+      {
+       "from": 0,
+       "to": 100,
+       "sum": {
+        "trades": 20,
+        "premium": 1520,
+        "entry": -1080,
+        "exit": 1756,
+        "gross": 676,
+        "fees": 102.4,
+        "settlement": 0,
+        "slippage": 499.28,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 601.68,
+        "net": 74.32,
+        "costEach": 30.08,
+        "premiumEach": 76,
+        "ofPremium": 39.584210526315786
+       }
+      },
+      {
+       "from": 100,
+       "to": 200,
+       "sum": {
+        "trades": 95,
+        "premium": 13670,
+        "entry": 7000,
+        "exit": -3640.79,
+        "gross": 3359.21,
+        "fees": 404.48,
+        "settlement": 15,
+        "slippage": 1529.61,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 1949.09,
+        "net": 1410.12,
+        "costEach": 20.52,
+        "premiumEach": 143.89,
+        "ofPremium": 14.258156547183612
+       }
+      },
+      {
+       "from": 200,
+       "to": 400,
+       "sum": {
+        "trades": 43,
+        "premium": 11250,
+        "entry": 4710,
+        "exit": -4183.12,
+        "gross": 526.88,
+        "fees": 174.08,
+        "settlement": 0,
+        "slippage": 638.65,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 812.73,
+        "net": -285.85,
+        "costEach": 18.9,
+        "premiumEach": 261.63,
+        "ofPremium": 7.224266666666666
+       }
+      },
+      {
+       "from": 400,
+       "to": null,
+       "sum": {
+        "trades": 28,
+        "premium": 13865,
+        "entry": 10395,
+        "exit": -9403.77,
+        "gross": 991.23,
+        "fees": 143.36,
+        "settlement": 0,
+        "slippage": 661.46,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 804.82,
+        "net": 186.41,
+        "costEach": 28.74,
+        "premiumEach": 495.18,
+        "ofPremium": 5.804688063469167
+       }
+      }
+     ],
+     "exits": [
+      {
+       "reason": "profit_target",
+       "sum": {
+        "trades": 90,
+        "premium": 19560,
+        "entry": 11970,
+        "exit": -3464.06,
+        "gross": 8505.94,
+        "fees": 409.6,
+        "settlement": 0,
+        "slippage": 1696.85,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 2106.45,
+        "net": 6399.49,
+        "costEach": 23.4,
+        "premiumEach": 217.33,
+        "ofPremium": 10.769171779141104
+       }
+      },
+      {
+       "reason": "stop_loss",
+       "sum": {
+        "trades": 51,
+        "premium": 11625,
+        "entry": 3025,
+        "exit": -6460.78,
+        "gross": -3435.78,
+        "fees": 222.72,
+        "settlement": 0,
+        "slippage": 932.02,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 1154.74,
+        "net": -4590.52,
+        "costEach": 22.64,
+        "premiumEach": 227.94,
+        "ofPremium": 9.933247311827957
+       }
+      },
+      {
+       "reason": "expiry_close",
+       "sum": {
+        "trades": 24,
+        "premium": 5580,
+        "entry": 4270,
+        "exit": -4268.66,
+        "gross": 1.34,
+        "fees": 99.84,
+        "settlement": 0,
+        "slippage": 328.98,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 428.82,
+        "net": -427.48,
+        "costEach": 17.87,
+        "premiumEach": 232.5,
+        "ofPremium": 7.684946236559139
+       }
+      },
+      {
+       "reason": "max_hold",
+       "sum": {
+        "trades": 18,
+        "premium": 3105,
+        "entry": 1325,
+        "exit": -1068.18,
+        "gross": 256.82,
+        "fees": 76.8,
+        "settlement": 0,
+        "slippage": 325.27,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 402.07,
+        "net": -145.25,
+        "costEach": 22.34,
+        "premiumEach": 172.5,
+        "ofPremium": 12.949114331723028
+       }
+      },
+      {
+       "reason": "expired",
+       "sum": {
+        "trades": 3,
+        "premium": 435,
+        "entry": 435,
+        "exit": -210,
+        "gross": 225,
+        "fees": 15.36,
+        "settlement": 15,
+        "slippage": 45.88,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 76.24,
+        "net": 148.76,
+        "costEach": 25.41,
+        "premiumEach": 145,
+        "ofPremium": 17.526436781609195
+       }
+      }
+     ],
+     "weeks": [
+      {
+       "from": "2026-10-05",
+       "trades": 13,
+       "cost": 15.95,
+       "fees": 4.73,
+       "settlement": 0,
+       "slippage": 11.22,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-10-12",
+       "trades": 15,
+       "cost": 14.65,
+       "fees": 4.1,
+       "settlement": 0,
+       "slippage": 10.56,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-10-19",
+       "trades": 17,
+       "cost": 12.42,
+       "fees": 4.07,
+       "settlement": 0,
+       "slippage": 8.36,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-10-26",
+       "trades": 10,
+       "cost": 26.69,
+       "fees": 4.86,
+       "settlement": 0.5,
+       "slippage": 21.33,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-11-02",
+       "trades": 6,
+       "cost": 25.62,
+       "fees": 4.27,
+       "settlement": 0,
+       "slippage": 21.35,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-11-09",
+       "trades": 14,
+       "cost": 28.51,
+       "fees": 4.75,
+       "settlement": 0.71,
+       "slippage": 23.05,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-11-16",
+       "trades": 18,
+       "cost": 22.66,
+       "fees": 4.27,
+       "settlement": 0,
+       "slippage": 18.4,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-11-23",
+       "trades": 19,
+       "cost": 24.24,
+       "fees": 4.45,
+       "settlement": 0,
+       "slippage": 19.79,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-11-30",
+       "trades": 14,
+       "cost": 21.76,
+       "fees": 4.21,
+       "settlement": 0,
+       "slippage": 17.56,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-12-07",
+       "trades": 8,
+       "cost": 26.4,
+       "fees": 4.48,
+       "settlement": 0,
+       "slippage": 21.92,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-12-14",
+       "trades": 7,
+       "cost": 22.75,
+       "fees": 4.39,
+       "settlement": 0,
+       "slippage": 18.37,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-12-21",
+       "trades": 9,
+       "cost": 29.09,
+       "fees": 4.84,
+       "settlement": 0,
+       "slippage": 24.26,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-12-28",
+       "trades": 10,
+       "cost": 28.53,
+       "fees": 4.61,
+       "settlement": 0,
+       "slippage": 23.92,
+       "notSplit": 0
+      },
+      {
+       "from": "2027-01-04",
+       "trades": 6,
+       "cost": 27.26,
+       "fees": 4.27,
+       "settlement": 0,
+       "slippage": 23,
+       "notSplit": 0
+      },
+      {
+       "from": "2027-01-11",
+       "trades": 12,
+       "cost": 23.34,
+       "fees": 4.48,
+       "settlement": 0,
+       "slippage": 18.86,
+       "notSplit": 0
+      },
+      {
+       "from": "2027-01-18",
+       "trades": 8,
+       "cost": 21.98,
+       "fees": 4.48,
+       "settlement": 0,
+       "slippage": 17.5,
+       "notSplit": 0
+      }
+     ],
+     "months": [
+      {
+       "month": "2026-10",
+       "sum": {
+        "trades": 55,
+        "premium": 12085,
+        "entry": 5,
+        "exit": 925.13,
+        "gross": 930.13,
+        "fees": 240.64,
+        "settlement": 5,
+        "slippage": 659.49,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 905.13,
+        "net": 25,
+        "costEach": 16.46,
+        "premiumEach": 219.73,
+        "ofPremium": 7.4896979726934205
+       }
+      },
+      {
+       "month": "2026-11",
+       "sum": {
+        "trades": 61,
+        "premium": 13695,
+        "entry": 10295,
+        "exit": -8538.61,
+        "gross": 1756.39,
+        "fees": 273.92,
+        "settlement": 10,
+        "slippage": 1254.74,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 1538.66,
+        "net": 217.73,
+        "costEach": 25.22,
+        "premiumEach": 224.51,
+        "ofPremium": 11.235195326761591
+       }
+      },
+      {
+       "month": "2026-12",
+       "sum": {
+        "trades": 44,
+        "premium": 9060,
+        "entry": 6700,
+        "exit": -5117.74,
+        "gross": 1582.26,
+        "fees": 194.56,
+        "settlement": 0,
+        "slippage": 910.43,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 1104.99,
+        "net": 477.27,
+        "costEach": 25.11,
+        "premiumEach": 205.91,
+        "ofPremium": 12.196357615894039
+       }
+      },
+      {
+       "month": "2027-01",
+       "sum": {
+        "trades": 26,
+        "premium": 5465,
+        "entry": 4025,
+        "exit": -2740.46,
+        "gross": 1284.54,
+        "fees": 115.2,
+        "settlement": 0,
+        "slippage": 504.34,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 619.54,
+        "net": 665,
+        "costEach": 23.83,
+        "premiumEach": 210.19,
+        "ofPremium": 11.336505032021957
+       }
+      }
+     ],
+     "before": {
+      "trades": 45,
+      "costEach": 14.18
+     },
+     "since": {
+      "trades": 141,
+      "costEach": 25.04
+     }
+    },
+    {
+     "strategy": "iron_condor",
+     "sum": {
+      "trades": 49,
+      "premium": 7890,
+      "entry": 7890,
+      "exit": -5453.92,
+      "gross": 2436.08,
+      "fees": 250.88,
+      "settlement": 15,
+      "slippage": 718.78,
+      "notSplit": 0,
+      "notSplitTrades": 0,
+      "cost": 984.66,
+      "net": 1451.42,
+      "costEach": 20.1,
+      "premiumEach": 161.02,
+      "ofPremium": 12.479847908745247
+     },
+     "shares": {
+      "fees": 10.3,
+      "settlement": 0.6,
+      "slippage": 29.5,
+      "notSplit": 0,
+      "all": 40.4
+     },
+     "twice": 732.64,
+     "ways": {
+      "fees": {
+       "in": 223.44,
+       "out": 27.44,
+       "both": 250.88
+      },
+      "settlement": {
+       "in": 0,
+       "out": 15,
+       "both": 15
+      },
+      "later": {
+       "in": 314.95,
+       "out": 316.2,
+       "both": 631.15,
+       "trades": 39,
+       "inEach": 12.64,
+       "outEach": 9.05
+      },
+      "older": {
+       "in": 87.63,
+       "out": 0,
+       "both": 87.63,
+       "trades": 10
+      },
+      "notSplit": {
+       "in": 0,
+       "out": 0,
+       "both": 0
+      },
+      "all": {
+       "in": 626.02,
+       "out": 358.64,
+       "both": 984.66
+      }
+     },
+     "premiums": [
+      {
+       "from": 100,
+       "to": 200,
+       "sum": {
+        "trades": 38,
+        "premium": 5545,
+        "entry": 5545,
+        "exit": -3241.11,
+        "gross": 2303.89,
+        "fees": 194.56,
+        "settlement": 15,
+        "slippage": 565.27,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 774.83,
+        "net": 1529.06,
+        "costEach": 20.39,
+        "premiumEach": 145.92,
+        "ofPremium": 13.973489630297568
+       }
+      },
+      {
+       "from": 200,
+       "to": 400,
+       "sum": {
+        "trades": 11,
+        "premium": 2345,
+        "entry": 2345,
+        "exit": -2212.81,
+        "gross": 132.19,
+        "fees": 56.32,
+        "settlement": 0,
+        "slippage": 153.51,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 209.83,
+        "net": -77.64,
+        "costEach": 19.08,
+        "premiumEach": 213.18,
+        "ofPremium": 8.947974413646056
+       }
+      }
+     ],
+     "exits": [
+      {
+       "reason": "profit_target",
+       "sum": {
+        "trades": 26,
+        "premium": 4165,
+        "entry": 4165,
+        "exit": -1244.57,
+        "gross": 2920.43,
+        "fees": 133.12,
+        "settlement": 0,
+        "slippage": 394.42,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 527.54,
+        "net": 2392.89,
+        "costEach": 20.29,
+        "premiumEach": 160.19,
+        "ofPremium": 12.666026410564225
+       }
+      },
+      {
+       "reason": "stop_loss",
+       "sum": {
+        "trades": 9,
+        "premium": 1525,
+        "entry": 1525,
+        "exit": -2369,
+        "gross": -844,
+        "fees": 46.08,
+        "settlement": 0,
+        "slippage": 140.73,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 186.81,
+        "net": -1030.81,
+        "costEach": 20.76,
+        "premiumEach": 169.44,
+        "ofPremium": 12.24983606557377
+       }
+      },
+      {
+       "reason": "expiry_close",
+       "sum": {
+        "trades": 6,
+        "premium": 955,
+        "entry": 955,
+        "exit": -993.35,
+        "gross": -38.35,
+        "fees": 30.72,
+        "settlement": 0,
+        "slippage": 63.5,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 94.22,
+        "net": -132.57,
+        "costEach": 15.7,
+        "premiumEach": 159.17,
+        "ofPremium": 9.865968586387435
+       }
+      },
+      {
+       "reason": "max_hold",
+       "sum": {
+        "trades": 5,
+        "premium": 810,
+        "entry": 810,
+        "exit": -637,
+        "gross": 173,
+        "fees": 25.6,
+        "settlement": 0,
+        "slippage": 74.25,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 99.85,
+        "net": 73.15,
+        "costEach": 19.97,
+        "premiumEach": 162,
+        "ofPremium": 12.32716049382716
+       }
+      },
+      {
+       "reason": "expired",
+       "sum": {
+        "trades": 3,
+        "premium": 435,
+        "entry": 435,
+        "exit": -210,
+        "gross": 225,
+        "fees": 15.36,
+        "settlement": 15,
+        "slippage": 45.88,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 76.24,
+        "net": 148.76,
+        "costEach": 25.41,
+        "premiumEach": 145,
+        "ofPremium": 17.526436781609195
+       }
+      }
+     ],
+     "weeks": [
+      {
+       "from": "2026-10-05",
+       "trades": 2,
+       "cost": 14.32,
+       "fees": 5.12,
+       "settlement": 0,
+       "slippage": 9.2,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-10-12",
+       "trades": 1,
+       "cost": 14.5,
+       "fees": 5.12,
+       "settlement": 0,
+       "slippage": 9.38,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-10-19",
+       "trades": 7,
+       "cost": 13.67,
+       "fees": 5.12,
+       "settlement": 0,
+       "slippage": 8.55,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-10-26",
+       "trades": 3,
+       "cost": 22.99,
+       "fees": 5.12,
+       "settlement": 1.67,
+       "slippage": 16.21,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-11-02",
+       "trades": 1,
+       "cost": 20.79,
+       "fees": 5.12,
+       "settlement": 0,
+       "slippage": 15.67,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-11-09",
+       "trades": 3,
+       "cost": 22.13,
+       "fees": 5.12,
+       "settlement": 3.33,
+       "slippage": 13.67,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-11-16",
+       "trades": 5,
+       "cost": 22.46,
+       "fees": 5.12,
+       "settlement": 0,
+       "slippage": 17.34,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-11-23",
+       "trades": 5,
+       "cost": 19.94,
+       "fees": 5.12,
+       "settlement": 0,
+       "slippage": 14.82,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-11-30",
+       "trades": 6,
+       "cost": 22.05,
+       "fees": 5.12,
+       "settlement": 0,
+       "slippage": 16.93,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-12-07",
+       "trades": 2,
+       "cost": 22.96,
+       "fees": 5.12,
+       "settlement": 0,
+       "slippage": 17.84,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-12-14",
+       "trades": 2,
+       "cost": 18.99,
+       "fees": 5.12,
+       "settlement": 0,
+       "slippage": 13.87,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-12-21",
+       "trades": 2,
+       "cost": 23.2,
+       "fees": 5.12,
+       "settlement": 0,
+       "slippage": 18.08,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-12-28",
+       "trades": 2,
+       "cost": 21.06,
+       "fees": 5.12,
+       "settlement": 0,
+       "slippage": 15.94,
+       "notSplit": 0
+      },
+      {
+       "from": "2027-01-04",
+       "trades": 0,
+       "cost": 0,
+       "fees": 0,
+       "settlement": 0,
+       "slippage": 0,
+       "notSplit": 0
+      },
+      {
+       "from": "2027-01-11",
+       "trades": 4,
+       "cost": 21.57,
+       "fees": 5.12,
+       "settlement": 0,
+       "slippage": 16.45,
+       "notSplit": 0
+      },
+      {
+       "from": "2027-01-18",
+       "trades": 4,
+       "cost": 21.68,
+       "fees": 5.12,
+       "settlement": 0,
+       "slippage": 16.56,
+       "notSplit": 0
+      }
+     ],
+     "months": [
+      {
+       "month": "2026-10",
+       "sum": {
+        "trades": 13,
+        "premium": 2070,
+        "entry": 2070,
+        "exit": -1139.77,
+        "gross": 930.23,
+        "fees": 66.56,
+        "settlement": 5,
+        "slippage": 136.25,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 207.81,
+        "net": 722.42,
+        "costEach": 15.99,
+        "premiumEach": 159.23,
+        "ofPremium": 10.039130434782608
+       }
+      },
+      {
+       "month": "2026-11",
+       "sum": {
+        "trades": 16,
+        "premium": 2430,
+        "entry": 2430,
+        "exit": -2100.26,
+        "gross": 329.74,
+        "fees": 81.92,
+        "settlement": 10,
+        "slippage": 258.41,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 350.33,
+        "net": -20.59,
+        "costEach": 21.9,
+        "premiumEach": 151.88,
+        "ofPremium": 14.416872427983538
+       }
+      },
+      {
+       "month": "2026-12",
+       "sum": {
+        "trades": 12,
+        "premium": 1965,
+        "entry": 1965,
+        "exit": -1404.75,
+        "gross": 560.25,
+        "fees": 61.44,
+        "settlement": 0,
+        "slippage": 192.09,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 253.53,
+        "net": 306.72,
+        "costEach": 21.13,
+        "premiumEach": 163.75,
+        "ofPremium": 12.902290076335879
+       }
+      },
+      {
+       "month": "2027-01",
+       "sum": {
+        "trades": 8,
+        "premium": 1425,
+        "entry": 1425,
+        "exit": -809.14,
+        "gross": 615.86,
+        "fees": 40.96,
+        "settlement": 0,
+        "slippage": 132.03,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 172.99,
+        "net": 442.87,
+        "costEach": 21.62,
+        "premiumEach": 178.13,
+        "ofPremium": 12.139649122807018
+       }
+      }
+     ],
+     "before": {
+      "trades": 10,
+      "costEach": 13.88
+     },
+     "since": {
+      "trades": 39,
+      "costEach": 21.69
+     }
+    },
+    {
+     "strategy": "directional_credit_spread",
+     "sum": {
+      "trades": 42,
+      "premium": 6935,
+      "entry": 6935,
+      "exit": -5737.68,
+      "gross": 1197.32,
+      "fees": 107.52,
+      "settlement": 0,
+      "slippage": 426.25,
+      "notSplit": 0,
+      "notSplitTrades": 0,
+      "cost": 533.77,
+      "net": 663.55,
+      "costEach": 12.71,
+      "premiumEach": 165.12,
+      "ofPremium": 7.696755587599134
+     },
+     "shares": {
+      "fees": 9,
+      "settlement": 0,
+      "slippage": 35.6,
+      "notSplit": 0,
+      "all": 44.6
+     },
+     "twice": 237.3,
+     "ways": {
+      "fees": {
+       "in": 95.76,
+       "out": 11.76,
+       "both": 107.52
+      },
+      "settlement": {
+       "in": 0,
+       "out": 0,
+       "both": 0
+      },
+      "later": {
+       "in": 197.65,
+       "out": 193.46,
+       "both": 391.11,
+       "trades": 35,
+       "inEach": 7.93,
+       "outEach": 5.81
+      },
+      "older": {
+       "in": 35.14,
+       "out": 0,
+       "both": 35.14,
+       "trades": 7
+      },
+      "notSplit": {
+       "in": 0,
+       "out": 0,
+       "both": 0
+      },
+      "all": {
+       "in": 328.55,
+       "out": 205.22,
+       "both": 533.77
+      }
+     },
+     "premiums": [
+      {
+       "from": 100,
+       "to": 200,
+       "sum": {
+        "trades": 32,
+        "premium": 4790,
+        "entry": 4790,
+        "exit": -3842.68,
+        "gross": 947.32,
+        "fees": 81.92,
+        "settlement": 0,
+        "slippage": 314.19,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 396.11,
+        "net": 551.21,
+        "costEach": 12.38,
+        "premiumEach": 149.69,
+        "ofPremium": 8.269519832985386
+       }
+      },
+      {
+       "from": 200,
+       "to": 400,
+       "sum": {
+        "trades": 10,
+        "premium": 2145,
+        "entry": 2145,
+        "exit": -1895,
+        "gross": 250,
+        "fees": 25.6,
+        "settlement": 0,
+        "slippage": 112.06,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 137.66,
+        "net": 112.34,
+        "costEach": 13.77,
+        "premiumEach": 214.5,
+        "ofPremium": 6.417715617715618
+       }
+      }
+     ],
+     "exits": [
+      {
+       "reason": "profit_target",
+       "sum": {
+        "trades": 20,
+        "premium": 3195,
+        "entry": 3195,
+        "exit": -1517.19,
+        "gross": 1677.81,
+        "fees": 51.2,
+        "settlement": 0,
+        "slippage": 205.7,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 256.9,
+        "net": 1420.91,
+        "costEach": 12.85,
+        "premiumEach": 159.75,
+        "ofPremium": 8.040688575899843
+       }
+      },
+      {
+       "reason": "expiry_close",
+       "sum": {
+        "trades": 9,
+        "premium": 1400,
+        "entry": 1400,
+        "exit": -1421.31,
+        "gross": -21.31,
+        "fees": 23.04,
+        "settlement": 0,
+        "slippage": 81.22,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 104.26,
+        "net": -125.57,
+        "costEach": 11.58,
+        "premiumEach": 155.56,
+        "ofPremium": 7.4471428571428575
+       }
+      },
+      {
+       "reason": "stop_loss",
+       "sum": {
+        "trades": 8,
+        "premium": 1470,
+        "entry": 1470,
+        "exit": -1874,
+        "gross": -404,
+        "fees": 20.48,
+        "settlement": 0,
+        "slippage": 85.71,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 106.19,
+        "net": -510.19,
+        "costEach": 13.27,
+        "premiumEach": 183.75,
+        "ofPremium": 7.223809523809524
+       }
+      },
+      {
+       "reason": "max_hold",
+       "sum": {
+        "trades": 5,
+        "premium": 870,
+        "entry": 870,
+        "exit": -925.18,
+        "gross": -55.18,
+        "fees": 12.8,
+        "settlement": 0,
+        "slippage": 53.62,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 66.42,
+        "net": -121.6,
+        "costEach": 13.28,
+        "premiumEach": 174,
+        "ofPremium": 7.634482758620689
+       }
+      }
+     ],
+     "weeks": [
+      {
+       "from": "2026-10-19",
+       "trades": 7,
+       "cost": 7.58,
+       "fees": 2.56,
+       "settlement": 0,
+       "slippage": 5.02,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-10-26",
+       "trades": 1,
+       "cost": 14.95,
+       "fees": 2.56,
+       "settlement": 0,
+       "slippage": 12.39,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-11-02",
+       "trades": 2,
+       "cost": 13.29,
+       "fees": 2.56,
+       "settlement": 0,
+       "slippage": 10.73,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-11-09",
+       "trades": 2,
+       "cost": 14.4,
+       "fees": 2.56,
+       "settlement": 0,
+       "slippage": 11.84,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-11-16",
+       "trades": 6,
+       "cost": 14.99,
+       "fees": 2.56,
+       "settlement": 0,
+       "slippage": 12.43,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-11-23",
+       "trades": 5,
+       "cost": 13.2,
+       "fees": 2.56,
+       "settlement": 0,
+       "slippage": 10.64,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-11-30",
+       "trades": 5,
+       "cost": 13.71,
+       "fees": 2.56,
+       "settlement": 0,
+       "slippage": 11.15,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-12-07",
+       "trades": 2,
+       "cost": 16.42,
+       "fees": 2.56,
+       "settlement": 0,
+       "slippage": 13.86,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-12-14",
+       "trades": 2,
+       "cost": 11.95,
+       "fees": 2.56,
+       "settlement": 0,
+       "slippage": 9.39,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-12-21",
+       "trades": 1,
+       "cost": 13.43,
+       "fees": 2.56,
+       "settlement": 0,
+       "slippage": 10.87,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-12-28",
+       "trades": 2,
+       "cost": 13.43,
+       "fees": 2.56,
+       "settlement": 0,
+       "slippage": 10.87,
+       "notSplit": 0
+      },
+      {
+       "from": "2027-01-04",
+       "trades": 2,
+       "cost": 13.49,
+       "fees": 2.56,
+       "settlement": 0,
+       "slippage": 10.93,
+       "notSplit": 0
+      },
+      {
+       "from": "2027-01-11",
+       "trades": 3,
+       "cost": 12.35,
+       "fees": 2.56,
+       "settlement": 0,
+       "slippage": 9.79,
+       "notSplit": 0
+      },
+      {
+       "from": "2027-01-18",
+       "trades": 2,
+       "cost": 12.45,
+       "fees": 2.56,
+       "settlement": 0,
+       "slippage": 9.89,
+       "notSplit": 0
+      }
+     ],
+     "months": [
+      {
+       "month": "2026-10",
+       "sum": {
+        "trades": 8,
+        "premium": 1275,
+        "entry": 1275,
+        "exit": -1119,
+        "gross": 156,
+        "fees": 20.48,
+        "settlement": 0,
+        "slippage": 47.53,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 68.01,
+        "net": 87.99,
+        "costEach": 8.5,
+        "premiumEach": 159.38,
+        "ofPremium": 5.334117647058824
+       }
+      },
+      {
+       "month": "2026-11",
+       "sum": {
+        "trades": 15,
+        "premium": 2535,
+        "entry": 2535,
+        "exit": -1716.04,
+        "gross": 818.96,
+        "fees": 38.4,
+        "settlement": 0,
+        "slippage": 172.88,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 211.28,
+        "net": 607.68,
+        "costEach": 14.09,
+        "premiumEach": 169,
+        "ofPremium": 8.334516765285995
+       }
+      },
+      {
+       "month": "2026-12",
+       "sum": {
+        "trades": 12,
+        "premium": 2030,
+        "entry": 2030,
+        "exit": -1943.21,
+        "gross": 86.79,
+        "fees": 30.72,
+        "settlement": 0,
+        "slippage": 134.84,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 165.56,
+        "net": -78.77,
+        "costEach": 13.8,
+        "premiumEach": 169.17,
+        "ofPremium": 8.155665024630542
+       }
+      },
+      {
+       "month": "2027-01",
+       "sum": {
+        "trades": 7,
+        "premium": 1095,
+        "entry": 1095,
+        "exit": -959.43,
+        "gross": 135.57,
+        "fees": 17.92,
+        "settlement": 0,
+        "slippage": 71,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 88.92,
+        "net": 46.65,
+        "costEach": 12.7,
+        "premiumEach": 156.43,
+        "ofPremium": 8.120547945205479
+       }
+      }
+     ],
+     "before": {
+      "trades": 7,
+      "costEach": 7.58
+     },
+     "since": {
+      "trades": 35,
+      "costEach": 13.73
+     }
+    },
+    {
+     "strategy": "expected_move_butterfly",
+     "sum": {
+      "trades": 42,
+      "premium": 4635,
+      "entry": -4635,
+      "exit": 5449,
+      "gross": 814,
+      "fees": 215.04,
+      "settlement": 0,
+      "slippage": 1122.15,
+      "notSplit": 0,
+      "notSplitTrades": 0,
+      "cost": 1337.19,
+      "net": -523.19,
+      "costEach": 31.84,
+      "premiumEach": 110.36,
+      "ofPremium": 28.849838187702264
+     },
+     "shares": {
+      "fees": 26.4,
+      "settlement": 0,
+      "slippage": 137.9,
+      "notSplit": 0,
+      "all": 164.3
+     },
+     "twice": -1645.34,
+     "ways": {
+      "fees": {
+       "in": 191.52,
+       "out": 23.52,
+       "both": 215.04
+      },
+      "settlement": {
+       "in": 0,
+       "out": 0,
+       "both": 0
+      },
+      "later": {
+       "in": 523.92,
+       "out": 548.85,
+       "both": 1072.77,
+       "trades": 38,
+       "inEach": 18.35,
+       "outEach": 15
+      },
+      "older": {
+       "in": 49.38,
+       "out": 0,
+       "both": 49.38,
+       "trades": 4
+      },
+      "notSplit": {
+       "in": 0,
+       "out": 0,
+       "both": 0
+      },
+      "all": {
+       "in": 764.82,
+       "out": 572.37,
+       "both": 1337.19
+      }
+     },
+     "premiums": [
+      {
+       "from": 0,
+       "to": 100,
+       "sum": {
+        "trades": 17,
+        "premium": 1300,
+        "entry": -1300,
+        "exit": 2006,
+        "gross": 706,
+        "fees": 87.04,
+        "settlement": 0,
+        "slippage": 472,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 559.04,
+        "net": 146.96,
+        "costEach": 32.88,
+        "premiumEach": 76.47,
+        "ofPremium": 43.00307692307692
+       }
+      },
+      {
+       "from": 100,
+       "to": 200,
+       "sum": {
+        "trades": 25,
+        "premium": 3335,
+        "entry": -3335,
+        "exit": 3443,
+        "gross": 108,
+        "fees": 128,
+        "settlement": 0,
+        "slippage": 650.15,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 778.15,
+        "net": -670.15,
+        "costEach": 31.13,
+        "premiumEach": 133.4,
+        "ofPremium": 23.332833583208394
+       }
+      }
+     ],
+     "exits": [
+      {
+       "reason": "profit_target",
+       "sum": {
+        "trades": 22,
+        "premium": 2365,
+        "entry": -2365,
+        "exit": 3392,
+        "gross": 1027,
+        "fees": 112.64,
+        "settlement": 0,
+        "slippage": 583.63,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 696.27,
+        "net": 330.73,
+        "costEach": 31.65,
+        "premiumEach": 107.5,
+        "ofPremium": 29.44059196617336
+       }
+      },
+      {
+       "reason": "stop_loss",
+       "sum": {
+        "trades": 12,
+        "premium": 1425,
+        "entry": -1425,
+        "exit": 1083,
+        "gross": -342,
+        "fees": 61.44,
+        "settlement": 0,
+        "slippage": 341.99,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 403.43,
+        "net": -745.43,
+        "costEach": 33.62,
+        "premiumEach": 118.75,
+        "ofPremium": 28.31087719298246
+       }
+      },
+      {
+       "reason": "max_hold",
+       "sum": {
+        "trades": 6,
+        "premium": 665,
+        "entry": -665,
+        "exit": 745,
+        "gross": 80,
+        "fees": 30.72,
+        "settlement": 0,
+        "slippage": 160.5,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 191.22,
+        "net": -111.22,
+        "costEach": 31.87,
+        "premiumEach": 110.83,
+        "ofPremium": 28.754887218045113
+       }
+      },
+      {
+       "reason": "expiry_close",
+       "sum": {
+        "trades": 2,
+        "premium": 180,
+        "entry": -180,
+        "exit": 229,
+        "gross": 49,
+        "fees": 10.24,
+        "settlement": 0,
+        "slippage": 36.03,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 46.27,
+        "net": 2.73,
+        "costEach": 23.14,
+        "premiumEach": 90,
+        "ofPremium": 25.70555555555556
+       }
+      }
+     ],
+     "weeks": [
+      {
+       "from": "2026-10-05",
+       "trades": 2,
+       "cost": 16.77,
+       "fees": 5.12,
+       "settlement": 0,
+       "slippage": 11.65,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-10-12",
+       "trades": 2,
+       "cost": 18.16,
+       "fees": 5.12,
+       "settlement": 0,
+       "slippage": 13.04,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-10-19",
+       "trades": 0,
+       "cost": 0,
+       "fees": 0,
+       "settlement": 0,
+       "slippage": 0,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-10-26",
+       "trades": 5,
+       "cost": 30.39,
+       "fees": 5.12,
+       "settlement": 0,
+       "slippage": 25.27,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-11-02",
+       "trades": 1,
+       "cost": 39.76,
+       "fees": 5.12,
+       "settlement": 0,
+       "slippage": 34.64,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-11-09",
+       "trades": 5,
+       "cost": 34.04,
+       "fees": 5.12,
+       "settlement": 0,
+       "slippage": 28.92,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-11-16",
+       "trades": 1,
+       "cost": 27.31,
+       "fees": 5.12,
+       "settlement": 0,
+       "slippage": 22.19,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-11-23",
+       "trades": 7,
+       "cost": 33.95,
+       "fees": 5.12,
+       "settlement": 0,
+       "slippage": 28.83,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-11-30",
+       "trades": 1,
+       "cost": 38.96,
+       "fees": 5.12,
+       "settlement": 0,
+       "slippage": 33.84,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-12-07",
+       "trades": 1,
+       "cost": 30.63,
+       "fees": 5.12,
+       "settlement": 0,
+       "slippage": 25.51,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-12-14",
+       "trades": 1,
+       "cost": 32.12,
+       "fees": 5.12,
+       "settlement": 0,
+       "slippage": 27,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-12-21",
+       "trades": 5,
+       "cost": 33.44,
+       "fees": 5.12,
+       "settlement": 0,
+       "slippage": 28.32,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-12-28",
+       "trades": 5,
+       "cost": 35.92,
+       "fees": 5.12,
+       "settlement": 0,
+       "slippage": 30.8,
+       "notSplit": 0
+      },
+      {
+       "from": "2027-01-04",
+       "trades": 1,
+       "cost": 36.3,
+       "fees": 5.12,
+       "settlement": 0,
+       "slippage": 31.18,
+       "notSplit": 0
+      },
+      {
+       "from": "2027-01-11",
+       "trades": 3,
+       "cost": 30.48,
+       "fees": 5.12,
+       "settlement": 0,
+       "slippage": 25.36,
+       "notSplit": 0
+      },
+      {
+       "from": "2027-01-18",
+       "trades": 2,
+       "cost": 32.13,
+       "fees": 5.12,
+       "settlement": 0,
+       "slippage": 27.01,
+       "notSplit": 0
+      }
+     ],
+     "months": [
+      {
+       "month": "2026-10",
+       "sum": {
+        "trades": 9,
+        "premium": 1035,
+        "entry": -1035,
+        "exit": 1242,
+        "gross": 207,
+        "fees": 46.08,
+        "settlement": 0,
+        "slippage": 175.74,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 221.82,
+        "net": -14.82,
+        "costEach": 24.65,
+        "premiumEach": 115,
+        "ofPremium": 21.431884057971015
+       }
+      },
+      {
+       "month": "2026-11",
+       "sum": {
+        "trades": 15,
+        "premium": 1700,
+        "entry": -1700,
+        "exit": 1819,
+        "gross": 119,
+        "fees": 76.8,
+        "settlement": 0,
+        "slippage": 437.03,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 513.83,
+        "net": -394.83,
+        "costEach": 34.26,
+        "premiumEach": 113.33,
+        "ofPremium": 30.22529411764706
+       }
+      },
+      {
+       "month": "2026-12",
+       "sum": {
+        "trades": 12,
+        "premium": 1180,
+        "entry": -1180,
+        "exit": 1552,
+        "gross": 372,
+        "fees": 61.44,
+        "settlement": 0,
+        "slippage": 348.12,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 409.56,
+        "net": -37.56,
+        "costEach": 34.13,
+        "premiumEach": 98.33,
+        "ofPremium": 34.708474576271186
+       }
+      },
+      {
+       "month": "2027-01",
+       "sum": {
+        "trades": 6,
+        "premium": 720,
+        "entry": -720,
+        "exit": 836,
+        "gross": 116,
+        "fees": 30.72,
+        "settlement": 0,
+        "slippage": 161.26,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 191.98,
+        "net": -75.98,
+        "costEach": 32,
+        "premiumEach": 120,
+        "ofPremium": 26.663888888888888
+       }
+      }
+     ],
+     "before": {
+      "trades": 4,
+      "costEach": 17.47
+     },
+     "since": {
+      "trades": 38,
+      "costEach": 33.35
+     }
+    },
+    {
+     "strategy": "iron_fly",
+     "sum": {
+      "trades": 34,
+      "premium": 15620,
+      "entry": 15620,
+      "exit": -13934.08,
+      "gross": 1685.92,
+      "fees": 174.08,
+      "settlement": 0,
+      "slippage": 863.45,
+      "notSplit": 0,
+      "notSplitTrades": 0,
+      "cost": 1037.53,
+      "net": 648.39,
+      "costEach": 30.52,
+      "premiumEach": 459.41,
+      "ofPremium": 6.642317541613315
+     },
+     "shares": {
+      "fees": 10.3,
+      "settlement": 0,
+      "slippage": 51.2,
+      "notSplit": 0,
+      "all": 61.5
+     },
+     "twice": -215.06,
+     "ways": {
+      "fees": {
+       "in": 155.04,
+       "out": 19.04,
+       "both": 174.08
+      },
+      "settlement": {
+       "in": 0,
+       "out": 0,
+       "both": 0
+      },
+      "later": {
+       "in": 372.09,
+       "out": 415.65,
+       "both": 787.74,
+       "trades": 29,
+       "inEach": 17.39,
+       "outEach": 14.89
+      },
+      "older": {
+       "in": 75.71,
+       "out": 0,
+       "both": 75.71,
+       "trades": 5
+      },
+      "notSplit": {
+       "in": 0,
+       "out": 0,
+       "both": 0
+      },
+      "all": {
+       "in": 602.84,
+       "out": 434.69,
+       "both": 1037.53
+      }
+     },
+     "premiums": [
+      {
+       "from": 200,
+       "to": 400,
+       "sum": {
+        "trades": 10,
+        "premium": 3490,
+        "entry": 3490,
+        "exit": -2791.31,
+        "gross": 698.69,
+        "fees": 51.2,
+        "settlement": 0,
+        "slippage": 246.1,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 297.3,
+        "net": 401.39,
+        "costEach": 29.73,
+        "premiumEach": 349,
+        "ofPremium": 8.51862464183381
+       }
+      },
+      {
+       "from": 400,
+       "to": null,
+       "sum": {
+        "trades": 24,
+        "premium": 12130,
+        "entry": 12130,
+        "exit": -11142.77,
+        "gross": 987.23,
+        "fees": 122.88,
+        "settlement": 0,
+        "slippage": 617.35,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 740.23,
+        "net": 247,
+        "costEach": 30.84,
+        "premiumEach": 505.42,
+        "ofPremium": 6.10247320692498
+       }
+      }
+     ],
+     "exits": [
+      {
+       "reason": "profit_target",
+       "sum": {
+        "trades": 18,
+        "premium": 8405,
+        "entry": 8405,
+        "exit": -5805.3,
+        "gross": 2599.7,
+        "fees": 92.16,
+        "settlement": 0,
+        "slippage": 461.18,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 553.34,
+        "net": 2046.36,
+        "costEach": 30.74,
+        "premiumEach": 466.94,
+        "ofPremium": 6.583462224866151
+       }
+      },
+      {
+       "reason": "stop_loss",
+       "sum": {
+        "trades": 10,
+        "premium": 4160,
+        "entry": 4160,
+        "exit": -5251.78,
+        "gross": -1091.78,
+        "fees": 51.2,
+        "settlement": 0,
+        "slippage": 250.04,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 301.24,
+        "net": -1393.02,
+        "costEach": 30.12,
+        "premiumEach": 416,
+        "ofPremium": 7.241346153846154
+       }
+      },
+      {
+       "reason": "expiry_close",
+       "sum": {
+        "trades": 5,
+        "premium": 2520,
+        "entry": 2520,
+        "exit": -2517,
+        "gross": 3,
+        "fees": 25.6,
+        "settlement": 0,
+        "slippage": 125.9,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 151.5,
+        "net": -148.5,
+        "costEach": 30.3,
+        "premiumEach": 504,
+        "ofPremium": 6.011904761904762
+       }
+      },
+      {
+       "reason": "max_hold",
+       "sum": {
+        "trades": 1,
+        "premium": 535,
+        "entry": 535,
+        "exit": -360,
+        "gross": 175,
+        "fees": 5.12,
+        "settlement": 0,
+        "slippage": 26.33,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 31.45,
+        "net": 143.55,
+        "costEach": 31.45,
+        "premiumEach": 535,
+        "ofPremium": 5.878504672897196
+       }
+      }
+     ],
+     "weeks": [
+      {
+       "from": "2026-10-05",
+       "trades": 2,
+       "cost": 19.45,
+       "fees": 5.12,
+       "settlement": 0,
+       "slippage": 14.33,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-10-12",
+       "trades": 0,
+       "cost": 0,
+       "fees": 0,
+       "settlement": 0,
+       "slippage": 0,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-10-19",
+       "trades": 3,
+       "cost": 20.8,
+       "fees": 5.12,
+       "settlement": 0,
+       "slippage": 15.68,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-10-26",
+       "trades": 1,
+       "cost": 31.01,
+       "fees": 5.12,
+       "settlement": 0,
+       "slippage": 25.89,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-11-02",
+       "trades": 2,
+       "cost": 33.28,
+       "fees": 5.12,
+       "settlement": 0,
+       "slippage": 28.16,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-11-09",
+       "trades": 4,
+       "cost": 33.46,
+       "fees": 5.12,
+       "settlement": 0,
+       "slippage": 28.34,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-11-16",
+       "trades": 6,
+       "cost": 29.74,
+       "fees": 5.12,
+       "settlement": 0,
+       "slippage": 24.62,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-11-23",
+       "trades": 2,
+       "cost": 28.61,
+       "fees": 5.12,
+       "settlement": 0,
+       "slippage": 23.49,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-11-30",
+       "trades": 2,
+       "cost": 32.46,
+       "fees": 5.12,
+       "settlement": 0,
+       "slippage": 27.34,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-12-07",
+       "trades": 3,
+       "cost": 33.95,
+       "fees": 5.12,
+       "settlement": 0,
+       "slippage": 28.83,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-12-14",
+       "trades": 2,
+       "cost": 32.64,
+       "fees": 5.12,
+       "settlement": 0,
+       "slippage": 27.52,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-12-21",
+       "trades": 1,
+       "cost": 34.78,
+       "fees": 5.12,
+       "settlement": 0,
+       "slippage": 29.66,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-12-28",
+       "trades": 1,
+       "cost": 36.69,
+       "fees": 5.12,
+       "settlement": 0,
+       "slippage": 31.57,
+       "notSplit": 0
+      },
+      {
+       "from": "2027-01-04",
+       "trades": 3,
+       "cost": 33.43,
+       "fees": 5.12,
+       "settlement": 0,
+       "slippage": 28.31,
+       "notSplit": 0
+      },
+      {
+       "from": "2027-01-11",
+       "trades": 2,
+       "cost": 32.68,
+       "fees": 5.12,
+       "settlement": 0,
+       "slippage": 27.56,
+       "notSplit": 0
+      }
+     ],
+     "months": [
+      {
+       "month": "2026-10",
+       "sum": {
+        "trades": 6,
+        "premium": 2480,
+        "entry": 2480,
+        "exit": -2263.1,
+        "gross": 216.9,
+        "fees": 30.72,
+        "settlement": 0,
+        "slippage": 101.6,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 132.32,
+        "net": 84.58,
+        "costEach": 22.05,
+        "premiumEach": 413.33,
+        "ofPremium": 5.3354838709677415
+       }
+      },
+      {
+       "month": "2026-11",
+       "sum": {
+        "trades": 15,
+        "premium": 7030,
+        "entry": 7030,
+        "exit": -6541.31,
+        "gross": 488.69,
+        "fees": 76.8,
+        "settlement": 0,
+        "slippage": 386.42,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 463.22,
+        "net": 25.47,
+        "costEach": 30.88,
+        "premiumEach": 468.67,
+        "ofPremium": 6.58918918918919
+       }
+      },
+      {
+       "month": "2026-12",
+       "sum": {
+        "trades": 8,
+        "premium": 3885,
+        "entry": 3885,
+        "exit": -3321.78,
+        "gross": 563.22,
+        "fees": 40.96,
+        "settlement": 0,
+        "slippage": 235.38,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 276.34,
+        "net": 286.88,
+        "costEach": 34.54,
+        "premiumEach": 485.63,
+        "ofPremium": 7.112998712998713
+       }
+      },
+      {
+       "month": "2027-01",
+       "sum": {
+        "trades": 5,
+        "premium": 2225,
+        "entry": 2225,
+        "exit": -1807.89,
+        "gross": 417.11,
+        "fees": 25.6,
+        "settlement": 0,
+        "slippage": 140.05,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 165.65,
+        "net": 251.46,
+        "costEach": 33.13,
+        "premiumEach": 445,
+        "ofPremium": 7.44494382022472
+       }
+      }
+     ],
+     "before": {
+      "trades": 5,
+      "costEach": 20.26
+     },
+     "since": {
+      "trades": 29,
+      "costEach": 32.28
+     }
+    },
+    {
+     "strategy": "atm_calendar",
+     "sum": {
+      "trades": 8,
+      "premium": 2070,
+      "entry": -2070,
+      "exit": 1562,
+      "gross": -508,
+      "fees": 20.48,
+      "settlement": 0,
+      "slippage": 69.32,
+      "notSplit": 0,
+      "notSplitTrades": 0,
+      "cost": 89.8,
+      "net": -597.8,
+      "costEach": 11.23,
+      "premiumEach": 258.75,
+      "ofPremium": 4.338164251207729
+     },
+     "shares": null,
+     "twice": -667.12,
+     "ways": {
+      "fees": {
+       "in": 18.24,
+       "out": 2.24,
+       "both": 20.48
+      },
+      "settlement": {
+       "in": 0,
+       "out": 0,
+       "both": 0
+      },
+      "later": {
+       "in": 0,
+       "out": 0,
+       "both": 0,
+       "trades": 0,
+       "inEach": 0,
+       "outEach": 0
+      },
+      "older": {
+       "in": 69.32,
+       "out": 0,
+       "both": 69.32,
+       "trades": 8
+      },
+      "notSplit": {
+       "in": 0,
+       "out": 0,
+       "both": 0
+      },
+      "all": {
+       "in": 87.56,
+       "out": 2.24,
+       "both": 89.8
+      }
+     },
+     "premiums": [
+      {
+       "from": 200,
+       "to": 400,
+       "sum": {
+        "trades": 8,
+        "premium": 2070,
+        "entry": -2070,
+        "exit": 1562,
+        "gross": -508,
+        "fees": 20.48,
+        "settlement": 0,
+        "slippage": 69.32,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 89.8,
+        "net": -597.8,
+        "costEach": 11.23,
+        "premiumEach": 258.75,
+        "ofPremium": 4.338164251207729
+       }
+      }
+     ],
+     "exits": [
+      {
+       "reason": "stop_loss",
+       "sum": {
+        "trades": 7,
+        "premium": 1845,
+        "entry": -1845,
+        "exit": 1453,
+        "gross": -392,
+        "fees": 17.92,
+        "settlement": 0,
+        "slippage": 58.75,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 76.67,
+        "net": -468.67,
+        "costEach": 10.95,
+        "premiumEach": 263.57,
+        "ofPremium": 4.155555555555555
+       }
+      },
+      {
+       "reason": "max_hold",
+       "sum": {
+        "trades": 1,
+        "premium": 225,
+        "entry": -225,
+        "exit": 109,
+        "gross": -116,
+        "fees": 2.56,
+        "settlement": 0,
+        "slippage": 10.57,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 13.13,
+        "net": -129.13,
+        "costEach": 13.13,
+        "premiumEach": 225,
+        "ofPremium": 5.835555555555556
+       }
+      }
+     ],
+     "weeks": [
+      {
+       "from": "2026-10-05",
+       "trades": 2,
+       "cost": 11.68,
+       "fees": 2.56,
+       "settlement": 0,
+       "slippage": 9.12,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-10-12",
+       "trades": 6,
+       "cost": 11.07,
+       "fees": 2.56,
+       "settlement": 0,
+       "slippage": 8.51,
+       "notSplit": 0
+      }
+     ],
+     "months": [
+      {
+       "month": "2026-10",
+       "sum": {
+        "trades": 8,
+        "premium": 2070,
+        "entry": -2070,
+        "exit": 1562,
+        "gross": -508,
+        "fees": 20.48,
+        "settlement": 0,
+        "slippage": 69.32,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 89.8,
+        "net": -597.8,
+        "costEach": 11.23,
+        "premiumEach": 258.75,
+        "ofPremium": 4.338164251207729
+       }
+      }
+     ],
+     "before": {
+      "trades": 8,
+      "costEach": 11.23
+     },
+     "since": null
+    },
+    {
+     "strategy": "double_calendar",
+     "sum": {
+      "trades": 8,
+      "premium": 2935,
+      "entry": -2935,
+      "exit": 2893,
+      "gross": -42,
+      "fees": 40.96,
+      "settlement": 0,
+      "slippage": 101.77,
+      "notSplit": 0,
+      "notSplitTrades": 0,
+      "cost": 142.73,
+      "net": -184.73,
+      "costEach": 17.84,
+      "premiumEach": 366.88,
+      "ofPremium": 4.8630323679727425
+     },
+     "shares": null,
+     "twice": -286.5,
+     "ways": {
+      "fees": {
+       "in": 36.48,
+       "out": 4.48,
+       "both": 40.96
+      },
+      "settlement": {
+       "in": 0,
+       "out": 0,
+       "both": 0
+      },
+      "later": {
+       "in": 0,
+       "out": 0,
+       "both": 0,
+       "trades": 0,
+       "inEach": 0,
+       "outEach": 0
+      },
+      "older": {
+       "in": 101.77,
+       "out": 0,
+       "both": 101.77,
+       "trades": 8
+      },
+      "notSplit": {
+       "in": 0,
+       "out": 0,
+       "both": 0
+      },
+      "all": {
+       "in": 138.25,
+       "out": 4.48,
+       "both": 142.73
+      }
+     },
+     "premiums": [
+      {
+       "from": 200,
+       "to": 400,
+       "sum": {
+        "trades": 4,
+        "premium": 1200,
+        "entry": -1200,
+        "exit": 1154,
+        "gross": -46,
+        "fees": 20.48,
+        "settlement": 0,
+        "slippage": 57.66,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 78.14,
+        "net": -124.14,
+        "costEach": 19.54,
+        "premiumEach": 300,
+        "ofPremium": 6.511666666666667
+       }
+      },
+      {
+       "from": 400,
+       "to": null,
+       "sum": {
+        "trades": 4,
+        "premium": 1735,
+        "entry": -1735,
+        "exit": 1739,
+        "gross": 4,
+        "fees": 20.48,
+        "settlement": 0,
+        "slippage": 44.11,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 64.59,
+        "net": -60.59,
+        "costEach": 16.15,
+        "premiumEach": 433.75,
+        "ofPremium": 3.7227665706051876
+       }
+      }
+     ],
+     "exits": [
+      {
+       "reason": "profit_target",
+       "sum": {
+        "trades": 4,
+        "premium": 1430,
+        "entry": -1430,
+        "exit": 1711,
+        "gross": 281,
+        "fees": 20.48,
+        "settlement": 0,
+        "slippage": 51.92,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 72.4,
+        "net": 208.6,
+        "costEach": 18.1,
+        "premiumEach": 357.5,
+        "ofPremium": 5.062937062937063
+       }
+      },
+      {
+       "reason": "stop_loss",
+       "sum": {
+        "trades": 3,
+        "premium": 1030,
+        "entry": -1030,
+        "exit": 687,
+        "gross": -343,
+        "fees": 15.36,
+        "settlement": 0,
+        "slippage": 39.02,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 54.38,
+        "net": -397.38,
+        "costEach": 18.13,
+        "premiumEach": 343.33,
+        "ofPremium": 5.279611650485437
+       }
+      },
+      {
+       "reason": "expiry_close",
+       "sum": {
+        "trades": 1,
+        "premium": 475,
+        "entry": -475,
+        "exit": 495,
+        "gross": 20,
+        "fees": 5.12,
+        "settlement": 0,
+        "slippage": 10.83,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 15.95,
+        "net": 4.05,
+        "costEach": 15.95,
+        "premiumEach": 475,
+        "ofPremium": 3.357894736842105
+       }
+      }
+     ],
+     "weeks": [
+      {
+       "from": "2026-10-05",
+       "trades": 2,
+       "cost": 20.11,
+       "fees": 5.12,
+       "settlement": 0,
+       "slippage": 14.99,
+       "notSplit": 0
+      },
+      {
+       "from": "2026-10-12",
+       "trades": 6,
+       "cost": 17.09,
+       "fees": 5.12,
+       "settlement": 0,
+       "slippage": 11.97,
+       "notSplit": 0
+      }
+     ],
+     "months": [
+      {
+       "month": "2026-10",
+       "sum": {
+        "trades": 8,
+        "premium": 2935,
+        "entry": -2935,
+        "exit": 2893,
+        "gross": -42,
+        "fees": 40.96,
+        "settlement": 0,
+        "slippage": 101.77,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 142.73,
+        "net": -184.73,
+        "costEach": 17.84,
+        "premiumEach": 366.88,
+        "ofPremium": 4.8630323679727425
+       }
+      }
+     ],
+     "before": {
+      "trades": 8,
+      "costEach": 17.84
+     },
+     "since": null
+    },
+    {
+     "strategy": "broken_wing_butterfly",
+     "sum": {
+      "trades": 3,
+      "premium": 220,
+      "entry": 220,
+      "exit": -250,
+      "gross": -30,
+      "fees": 15.36,
+      "settlement": 0,
+      "slippage": 27.28,
+      "notSplit": 0,
+      "notSplitTrades": 0,
+      "cost": 42.64,
+      "net": -72.64,
+      "costEach": 14.21,
+      "premiumEach": 73.33,
+      "ofPremium": 19.381818181818183
+     },
+     "shares": null,
+     "twice": -99.92,
+     "ways": {
+      "fees": {
+       "in": 13.68,
+       "out": 1.68,
+       "both": 15.36
+      },
+      "settlement": {
+       "in": 0,
+       "out": 0,
+       "both": 0
+      },
+      "later": {
+       "in": 0,
+       "out": 0,
+       "both": 0,
+       "trades": 0,
+       "inEach": 0,
+       "outEach": 0
+      },
+      "older": {
+       "in": 27.28,
+       "out": 0,
+       "both": 27.28,
+       "trades": 3
+      },
+      "notSplit": {
+       "in": 0,
+       "out": 0,
+       "both": 0
+      },
+      "all": {
+       "in": 40.96,
+       "out": 1.68,
+       "both": 42.64
+      }
+     },
+     "premiums": [
+      {
+       "from": 0,
+       "to": 100,
+       "sum": {
+        "trades": 3,
+        "premium": 220,
+        "entry": 220,
+        "exit": -250,
+        "gross": -30,
+        "fees": 15.36,
+        "settlement": 0,
+        "slippage": 27.28,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 42.64,
+        "net": -72.64,
+        "costEach": 14.21,
+        "premiumEach": 73.33,
+        "ofPremium": 19.381818181818183
+       }
+      }
+     ],
+     "exits": [
+      {
+       "reason": "stop_loss",
+       "sum": {
+        "trades": 2,
+        "premium": 170,
+        "entry": 170,
+        "exit": -189,
+        "gross": -19,
+        "fees": 10.24,
+        "settlement": 0,
+        "slippage": 15.78,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 26.02,
+        "net": -45.02,
+        "costEach": 13.01,
+        "premiumEach": 85,
+        "ofPremium": 15.305882352941177
+       }
+      },
+      {
+       "reason": "expiry_close",
+       "sum": {
+        "trades": 1,
+        "premium": 50,
+        "entry": 50,
+        "exit": -61,
+        "gross": -11,
+        "fees": 5.12,
+        "settlement": 0,
+        "slippage": 11.5,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 16.62,
+        "net": -27.62,
+        "costEach": 16.62,
+        "premiumEach": 50,
+        "ofPremium": 33.24
+       }
+      }
+     ],
+     "weeks": [
+      {
+       "from": "2026-10-05",
+       "trades": 3,
+       "cost": 14.21,
+       "fees": 5.12,
+       "settlement": 0,
+       "slippage": 9.09,
+       "notSplit": 0
+      }
+     ],
+     "months": [
+      {
+       "month": "2026-10",
+       "sum": {
+        "trades": 3,
+        "premium": 220,
+        "entry": 220,
+        "exit": -250,
+        "gross": -30,
+        "fees": 15.36,
+        "settlement": 0,
+        "slippage": 27.28,
+        "notSplit": 0,
+        "notSplitTrades": 0,
+        "cost": 42.64,
+        "net": -72.64,
+        "costEach": 14.21,
+        "premiumEach": 73.33,
+        "ofPremium": 19.381818181818183
+       }
+      }
+     ],
+     "before": {
+      "trades": 3,
+      "costEach": 14.21
+     },
+     "since": null
+    }
+   ],
+   "states": [
+    {
+     "strategy": "iron_condor",
+     "retired": false,
+     "state": "ahead"
+    },
+    {
+     "strategy": "directional_credit_spread",
+     "retired": false,
+     "state": "ahead"
+    },
+    {
+     "strategy": "expected_move_butterfly",
+     "retired": false,
+     "state": "took"
+    },
+    {
+     "strategy": "iron_fly",
+     "retired": false,
+     "state": "ahead"
+    },
+    {
+     "strategy": "atm_calendar",
+     "retired": true,
+     "state": "lost"
+    },
+    {
+     "strategy": "double_calendar",
+     "retired": true,
+     "state": "lost"
+    },
+    {
+     "strategy": "broken_wing_butterfly",
+     "retired": true,
+     "state": "lost"
+    }
+   ],
+   "apart": [
+    {
+     "key": "filtered",
+     "arm": null,
+     "arms": 2,
+     "sum": {
+      "trades": 24,
+      "premium": 6890,
+      "entry": 6890,
+      "exit": -4320.67,
+      "gross": 2569.33,
+      "fees": 122.88,
+      "settlement": 0,
+      "slippage": 523.4,
+      "notSplit": 0,
+      "notSplitTrades": 0,
+      "cost": 646.28,
+      "net": 1923.05,
+      "costEach": 26.93,
+      "premiumEach": 287.08,
+      "ofPremium": 9.379970972423802
+     }
+    },
+    {
+     "key": "exit",
+     "arm": "exit:protect-breakeven:iron_condor",
+     "arms": 1,
+     "sum": {
+      "trades": 11,
+      "premium": 1715,
+      "entry": 1715,
+      "exit": -299.03,
+      "gross": 1415.97,
+      "fees": 56.32,
+      "settlement": 0,
+      "slippage": 196.51,
+      "notSplit": 0,
+      "notSplitTrades": 0,
+      "cost": 252.83,
+      "net": 1163.14,
+      "costEach": 22.98,
+      "premiumEach": 155.91,
+      "ofPremium": 14.742274052478136
+     }
+    },
+    {
+     "key": "exit",
+     "arm": "exit:hold-3:expected_move_butterfly",
+     "arms": 1,
+     "sum": {
+      "trades": 7,
+      "premium": 710,
+      "entry": -710,
+      "exit": 891,
+      "gross": 181,
+      "fees": 35.84,
+      "settlement": 0,
+      "slippage": 192.72,
+      "notSplit": 0,
+      "notSplitTrades": 0,
+      "cost": 228.56,
+      "net": -47.56,
+      "costEach": 32.65,
+      "premiumEach": 101.43,
+      "ofPremium": 32.19154929577465
+     }
+    },
+    {
+     "key": "advised",
+     "arm": null,
+     "arms": 6,
+     "sum": {
+      "trades": 54,
+      "premium": 8545,
+      "entry": 8545,
+      "exit": -4150.02,
+      "gross": 4394.98,
+      "fees": 276.48,
+      "settlement": 10,
+      "slippage": 746.9,
+      "notSplit": 0,
+      "notSplitTrades": 0,
+      "cost": 1033.38,
+      "net": 3361.6,
+      "costEach": 19.14,
+      "premiumEach": 158.24,
+      "ofPremium": 12.09338794616735
+     }
+    }
+   ]
+  }
+ }
+}
