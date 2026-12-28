@@ -344,6 +344,7 @@ export function DayCell({
   today,
   open,
   condorsOn,
+  words = "condors",
   onOpen,
 }: {
   date: string;
@@ -352,8 +353,11 @@ export function DayCell({
   today: string;
   /** The market is open now, so today has not finished. */
   open: boolean;
-  condorsOn: number | undefined;
-  onOpen: OpenDay;
+  condorsOn?: number | undefined;
+  /** What the hover says after the net: the condors it closed, or nothing more. */
+  words?: "condors" | "net";
+  /** Null where a session has no page to open. */
+  onOpen: OpenDay | null;
 }) {
   const num = <small>{Number(date.slice(8))}</small>;
   if (d === undefined) return <span className="ss-day is-blank">{num}</span>;
@@ -374,7 +378,10 @@ export function DayCell({
   if (d.unrecorded === true) shown = { text: "n/r", said: "a condor's fees are not recorded, so no net" };
   else if (nothing && now && open) shown = { text: "open", said: "open, nothing closed yet" };
   else if (d.net !== undefined && d.quiet !== true)
-    shown = { text: <Two v={d.net} />, said: `${d.net < 0 ? "-" : "+"}$${Math.abs(d.net).toFixed(2)}, ${condors(condorsOn ?? 0)}` };
+    shown = {
+      text: <Two v={d.net} />,
+      said: `${d.net < 0 ? "-" : "+"}$${Math.abs(d.net).toFixed(2)}${words === "net" ? "" : `, ${condors(condorsOn ?? 0)}`}`,
+    };
   else if (d.quiet === true) shown = { text: "$0", said: "ran, closed nothing" };
   else if (d.partial !== undefined) shown = { text: "—", said: "nothing closed" };
   else if (d.early_close === true)
@@ -414,7 +421,7 @@ export function DayCell({
     </>
   );
   // A session the loop ran, or one with a close, has a page to open.
-  return d.net !== undefined || d.partial !== undefined || d.unrecorded === true || now ? (
+  return onOpen !== null && (d.net !== undefined || d.partial !== undefined || d.unrecorded === true || now) ? (
     <button
       type="button"
       className={cls}

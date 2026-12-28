@@ -23,7 +23,7 @@ import { eraSince, isSettledClose, readTrades } from "./earnings.js";
 import { EARNINGS_RULES, NO_EXTRAS, poolOf, r2, sum, windowMoney } from "./earningsCommon.js";
 import { readMeasurementBreaks } from "./integrity.js";
 
-type Closed = EarningsTradeRow & { closedAt: string; gross: number; net: number };
+export type Closed = EarningsTradeRow & { closedAt: string; gross: number; net: number };
 
 /** The order the strategies are always listed in, so a place in the list says nothing about a result. */
 const ORDER = [
@@ -85,6 +85,17 @@ export function byReportOf(rows: readonly Closed[]): EarningsByReport | null {
   };
 }
 
+/** Every closed paper trade of the era: the strategies' own and the set-apart arms'. */
+export function closedTrades(config: ConsoleConfig, since: string | null): Closed[] {
+  const { pooled, isApart } = poolOf(config);
+  return readTrades(path.join(config.paths.earningsDir, "paper_trades.db"), "paper", since).filter(
+    (t): t is Closed => isSettledClose(t) && (pooled(t.arm) || isApart(t.arm)),
+  );
+}
+
+/** A row from before arms were named is its strategy's own. */
+export const armOf = (t: EarningsTradeRow) => (t.arm === null || t.arm === "" ? `strat_test:${t.strategy}` : t.arm);
+
 export async function readEarningsRecord(config: ConsoleConfig, q: { era: string | null; flagged: boolean }): Promise<EarningsRecord> {
   const dbPath = path.join(config.paths.earningsDir, "paper_trades.db");
   const since = eraSince(config, q.era);
@@ -94,10 +105,8 @@ export async function readEarningsRecord(config: ConsoleConfig, q: { era: string
   const flags = v === null ? null : new Set(v.flagged.map((f) => f.order_id));
   const isFlagged = (t: EarningsTradeRow) => flags?.has(t.orderId) ?? false;
 
-  const closed = readTrades(dbPath, "paper", since).filter((t): t is Closed => isSettledClose(t) && (pooled(t.arm) || isApart(t.arm)));
+  const closed = closedTrades(config, since);
   const own = closed.filter((t) => pooled(t.arm));
-  // A row from before arms were named is its strategy's own.
-  const armOf = (t: EarningsTradeRow) => (t.arm === null || t.arm === "" ? `strat_test:${t.strategy}` : t.arm);
   const byArm = new Map<string, Closed[]>();
   for (const t of closed) byArm.set(armOf(t), [...(byArm.get(armOf(t)) ?? []), t]);
 

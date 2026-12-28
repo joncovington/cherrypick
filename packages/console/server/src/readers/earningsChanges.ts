@@ -78,7 +78,7 @@ interface Printed {
 const sideOf = (s: PrintedSide): EarningsPairSide => ({ orderId: s.order_id, net: s.net, reason: s.exit_reason, closedOn: s.closed });
 
 /** A strategy's exits from the settings file; the one it does not give is null, not a guess. */
-function rulesOf(strategy: string, settings: Json): EarningsChange["rules"] {
+export function rulesOf(strategy: string, settings: Json): EarningsChange["rules"] {
   const own = strategySettings(strategy, settings);
   const share = (v: number | null) => (v === null ? null : Math.round(v * 1000) / 10);
   const credit = CREDIT.has(strategy);
@@ -102,6 +102,7 @@ function changeOf(c: Printed, settings: Json): EarningsChange {
     difference: p.difference,
   }));
   const changed = pairs.filter((p) => p.changed);
+  const original = sum(pairs, (p) => p.original.net);
   const rest = changed.slice(EARNINGS_PAIRS_SHOWN);
   return {
     arm: c.arm,
@@ -112,6 +113,8 @@ function changeOf(c: Printed, settings: Json): EarningsChange {
     changed: c.changed,
     same: c.same,
     difference: c.difference,
+    // The copy's from the difference, so the three rows add up to the cent.
+    nets: c.difference === null ? null : { original, copy: r2(original + c.difference) },
     interval: c.interval,
     originals: changed.length === 0 ? null : sum(changed, (p) => p.original.net),
     rest: { pairs: rest.length, difference: sum(rest, (p) => p.difference) },

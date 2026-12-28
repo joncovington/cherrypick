@@ -85,6 +85,11 @@ describe("the changes under test", () => {
     const c = (await readEarningsChanges(config, NOW)).changes[0]!;
     expect(c.originals).toBe(-80.4);
     expect(c.rest).toEqual({ pairs: 2, difference: 20.1 });
+    expect(c.nets!.original).toBeCloseTo(
+      c.pairs.reduce((n, p) => n + p.original.net, 0),
+      6,
+    );
+    expect(Math.round((c.nets!.original + c.difference!) * 100)).toBe(Math.round(c.nets!.copy * 100));
     const shown = c.pairs.filter((p) => p.changed).slice(0, 6);
     expect(shown.reduce((n, p) => n + p.difference, 0) + c.rest.difference + c.same.difference).toBeCloseTo(c.difference!, 6);
   });

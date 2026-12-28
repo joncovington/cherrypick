@@ -793,7 +793,9 @@ export function ReportsCard({
 export function EarningsHistory(p: EarningsHistoryProps) {
   const f = useFilters();
   const { from, to } = useUrlDateRange();
-  const [sort, setSort] = useState<EarningsReportSort>("newest");
+  // A link may name the order to open in ("?sort=worst").
+  const asked = useSearchParams()[0].get("sort");
+  const [sort, setSort] = useState<EarningsReportSort>(EARNINGS_REPORT_SORTS.find((s) => s === asked) ?? "newest");
   const [offset, setOffset] = useState(0);
   // The trade a link asked for is scrolled to once its page is in.
   const wanted = useRef<string | null>(f.trade);

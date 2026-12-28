@@ -281,7 +281,10 @@ export function readEarningsPositions(
           symbol: p.symbol,
           strategy: p.strategy,
           loop: saysOf(p.lastEvent, waitFor(p)),
+          entered: t.entered,
           sessionsHeld: t.sessionsHeld,
+          sessionCap: t.sessionCap,
+          markedAt: t.markedAt,
           armed:
             /^exit:protect-breakeven:/.test(p.arm!) && t.entered !== null
               ? breakevenArmed(marks(p.orderId), t.entered, t.target, exitsAt(p.strategy, settings))

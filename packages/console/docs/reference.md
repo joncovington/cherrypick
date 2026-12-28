@@ -74,11 +74,11 @@ Detail moved out of CLAUDE.md's Data rules. The rules there outrank it.
 - **A MEIC arm's page** (`/meic/arm/<name>`, framed as the arms tab, `pages/Meic/MeicArmPage.tsx`)
   reads what MEIC's tabs read, with the arm, symbol and era picked, and nothing of its own; the rest
   of the arm is links that open a tab with it picked. The header's arm picker moves
-  between arms' pages there. Calendars, contango, ladder and earnings (under its performance tab) use the shared
+  between arms' pages there. Calendars, contango and ladder use the shared
   `components/armpage/ModuleArmPage.tsx` (`/<module>/arm/<name>`): changes slice, the performance
   slide narrowed to the arm with `reference` the arm its changes row is read against (none for a
   control), and analysis. Calendars', contango's and ladder's performance tabs pass
-  `armCards={false}`. A module may put one section of its own first (`lead`): earnings' is the strategy verdict for the arm (`pages/Earnings/EarningsArmEdge.tsx`, the module's `strategy_report --json` through `verdictBridge`, in the verdict's scope, stated). Earnings' performance tab opens on every strategy's verdict on one scale (`EarningsRecord.tsx`), each opening these pages, above its own list; it has no strategies tab, and the old id reaches performance. A MEIC arm's
+  `armCards={false}`. Earnings' arm page is its own (`pages/Earnings/EarningsArmPage.tsx`), under its performance tab: `ModuleFrame`'s `leaf` puts the arm's name after the tab's in the title, and the tab's name links back. Its share and range are the module's `strategy_report --json` through `verdictBridge`. A MEIC arm's
   page also reads it against its backtest (`/api/arm/reading`, `readers/armReading.ts`,
   its `BacktestCard`): the backtest package's `read arm-reading`, passed
   through, its figures withheld while `backtestResultsOn` is false (the matching run still named).

@@ -1,0 +1,5012 @@
+{
+  "route": "/earnings/arm/strat_test%3Airon_condor",
+  "note": "An earnings strategy's own page. Made up.",
+  "widths": [1440, 768, 390],
+  "expect": [
+    "Edge or luck?",
+    "3 flagged left out",
+    "losing trades had been up first",
+    "2 of 96 not priced"
+  ],
+  "api": {
+    "/api/earnings/arm/strat_test%3Airon_condor": {
+      "arm": "strat_test:iron_condor",
+      "strategy": "iron_condor",
+      "group": null,
+      "known": true,
+      "retired": false,
+      "since": "2026-10-05",
+      "error": null,
+      "record": {
+        "arm": "strat_test:iron_condor",
+        "strategy": "iron_condor",
+        "group": null,
+        "retired": false,
+        "retiredOn": null,
+        "money": {
+          "trades": 96,
+          "wins": 80,
+          "entry": 12480,
+          "exit": -9771,
+          "gross": 2709,
+          "fees": 491.52,
+          "settlement": 5,
+          "slippage": 1107.95,
+          "net": 1104.53,
+          "costs": 1604.47,
+          "best": 79.63,
+          "worst": -251.24,
+          "atRisk": null
+        },
+        "perTrade": 11.51,
+        "days": [
+          {
+            "date": "2026-10-06",
+            "net": 54.65,
+            "soFar": 54.65,
+            "below": 0
+          },
+          {
+            "date": "2026-10-07",
+            "net": 40.8,
+            "soFar": 95.45,
+            "below": 0
+          },
+          {
+            "date": "2026-10-08",
+            "net": 41.26,
+            "soFar": 136.71,
+            "below": 0
+          },
+          {
+            "date": "2026-10-09",
+            "net": -30.24,
+            "soFar": 106.47,
+            "below": -30.24
+          },
+          {
+            "date": "2026-10-12",
+            "net": 45.27,
+            "soFar": 151.74,
+            "below": 0
+          },
+          {
+            "date": "2026-10-13",
+            "net": 74.76,
+            "soFar": 226.5,
+            "below": 0
+          },
+          {
+            "date": "2026-10-16",
+            "net": 83.47,
+            "soFar": 309.97,
+            "below": 0
+          },
+          {
+            "date": "2026-10-19",
+            "net": -103.14,
+            "soFar": 206.83,
+            "below": -103.14
+          },
+          {
+            "date": "2026-10-21",
+            "net": 72.49,
+            "soFar": 279.32,
+            "below": -30.65
+          },
+          {
+            "date": "2026-10-22",
+            "net": 28.98,
+            "soFar": 308.3,
+            "below": -1.67
+          },
+          {
+            "date": "2026-10-23",
+            "net": -218.14,
+            "soFar": 90.16,
+            "below": -219.81
+          },
+          {
+            "date": "2026-10-26",
+            "net": -103.02,
+            "soFar": -12.86,
+            "below": -322.83
+          },
+          {
+            "date": "2026-10-27",
+            "net": -24.86,
+            "soFar": -37.72,
+            "below": -347.69
+          },
+          {
+            "date": "2026-10-28",
+            "net": 107.25,
+            "soFar": 69.53,
+            "below": -240.44
+          },
+          {
+            "date": "2026-10-29",
+            "net": 103.75,
+            "soFar": 173.28,
+            "below": -136.69
+          },
+          {
+            "date": "2026-10-30",
+            "net": 47.13,
+            "soFar": 220.41,
+            "below": -89.56
+          },
+          {
+            "date": "2026-11-02",
+            "net": -145.99,
+            "soFar": 74.42,
+            "below": -235.55
+          },
+          {
+            "date": "2026-11-03",
+            "net": 22.05,
+            "soFar": 96.47,
+            "below": -213.5
+          },
+          {
+            "date": "2026-11-04",
+            "net": 38.8,
+            "soFar": 135.27,
+            "below": -174.7
+          },
+          {
+            "date": "2026-11-05",
+            "net": 37.43,
+            "soFar": 172.7,
+            "below": -137.27
+          },
+          {
+            "date": "2026-11-06",
+            "net": -53.55,
+            "soFar": 119.15,
+            "below": -190.82
+          },
+          {
+            "date": "2026-11-09",
+            "net": 49.23,
+            "soFar": 168.38,
+            "below": -141.59
+          },
+          {
+            "date": "2026-11-10",
+            "net": 111.28,
+            "soFar": 279.66,
+            "below": -30.31
+          },
+          {
+            "date": "2026-11-11",
+            "net": 52.22,
+            "soFar": 331.88,
+            "below": 0
+          },
+          {
+            "date": "2026-11-12",
+            "net": -251.24,
+            "soFar": 80.64,
+            "below": -251.24
+          },
+          {
+            "date": "2026-11-13",
+            "net": 20.45,
+            "soFar": 101.09,
+            "below": -230.79
+          },
+          {
+            "date": "2026-11-16",
+            "net": -93.81,
+            "soFar": 7.28,
+            "below": -324.6
+          },
+          {
+            "date": "2026-11-17",
+            "net": 37.93,
+            "soFar": 45.21,
+            "below": -286.67
+          },
+          {
+            "date": "2026-11-18",
+            "net": 43.47,
+            "soFar": 88.68,
+            "below": -243.2
+          },
+          {
+            "date": "2026-11-19",
+            "net": 30.65,
+            "soFar": 119.33,
+            "below": -212.55
+          },
+          {
+            "date": "2026-11-23",
+            "net": 116.44,
+            "soFar": 235.77,
+            "below": -96.11
+          },
+          {
+            "date": "2026-11-24",
+            "net": 13.33,
+            "soFar": 249.1,
+            "below": -82.78
+          },
+          {
+            "date": "2026-11-25",
+            "net": 43.41,
+            "soFar": 292.51,
+            "below": -39.37
+          },
+          {
+            "date": "2026-11-27",
+            "net": 50.36,
+            "soFar": 342.87,
+            "below": 0
+          },
+          {
+            "date": "2026-11-30",
+            "net": -92.4,
+            "soFar": 250.47,
+            "below": -92.4
+          },
+          {
+            "date": "2026-12-01",
+            "net": 40.57,
+            "soFar": 291.04,
+            "below": -51.83
+          },
+          {
+            "date": "2026-12-02",
+            "net": -159.69,
+            "soFar": 131.35,
+            "below": -211.52
+          },
+          {
+            "date": "2026-12-03",
+            "net": -179.61,
+            "soFar": -48.26,
+            "below": -391.13
+          },
+          {
+            "date": "2026-12-07",
+            "net": 63.65,
+            "soFar": 15.39,
+            "below": -327.48
+          },
+          {
+            "date": "2026-12-08",
+            "net": 82.29,
+            "soFar": 97.68,
+            "below": -245.19
+          },
+          {
+            "date": "2026-12-09",
+            "net": 41.08,
+            "soFar": 138.76,
+            "below": -204.11
+          },
+          {
+            "date": "2026-12-11",
+            "net": 44.65,
+            "soFar": 183.41,
+            "below": -159.46
+          },
+          {
+            "date": "2026-12-14",
+            "net": -81.38,
+            "soFar": 102.03,
+            "below": -240.84
+          },
+          {
+            "date": "2026-12-15",
+            "net": 68.92,
+            "soFar": 170.95,
+            "below": -171.92
+          },
+          {
+            "date": "2026-12-16",
+            "net": 56.52,
+            "soFar": 227.47,
+            "below": -115.4
+          },
+          {
+            "date": "2026-12-21",
+            "net": 82.68,
+            "soFar": 310.15,
+            "below": -32.72
+          },
+          {
+            "date": "2026-12-22",
+            "net": 43.23,
+            "soFar": 353.38,
+            "below": 0
+          },
+          {
+            "date": "2026-12-23",
+            "net": -73.09,
+            "soFar": 280.29,
+            "below": -73.09
+          },
+          {
+            "date": "2026-12-28",
+            "net": 33.55,
+            "soFar": 313.84,
+            "below": -39.54
+          },
+          {
+            "date": "2026-12-29",
+            "net": 16.87,
+            "soFar": 330.71,
+            "below": -22.67
+          },
+          {
+            "date": "2026-12-30",
+            "net": 61.74,
+            "soFar": 392.45,
+            "below": 0
+          },
+          {
+            "date": "2026-12-31",
+            "net": 67.05,
+            "soFar": 459.5,
+            "below": 0
+          },
+          {
+            "date": "2027-01-05",
+            "net": 174.27,
+            "soFar": 633.77,
+            "below": 0
+          },
+          {
+            "date": "2027-01-07",
+            "net": -33.89,
+            "soFar": 599.88,
+            "below": -33.89
+          },
+          {
+            "date": "2027-01-08",
+            "net": 92.18,
+            "soFar": 692.06,
+            "below": 0
+          },
+          {
+            "date": "2027-01-11",
+            "net": 120.17,
+            "soFar": 812.23,
+            "below": 0
+          },
+          {
+            "date": "2027-01-12",
+            "net": -83.03,
+            "soFar": 729.2,
+            "below": -83.03
+          },
+          {
+            "date": "2027-01-13",
+            "net": 59.76,
+            "soFar": 788.96,
+            "below": -23.27
+          },
+          {
+            "date": "2027-01-14",
+            "net": 46.77,
+            "soFar": 835.73,
+            "below": 0
+          },
+          {
+            "date": "2027-01-15",
+            "net": 79.14,
+            "soFar": 914.87,
+            "below": 0
+          },
+          {
+            "date": "2027-01-19",
+            "net": 18.78,
+            "soFar": 933.65,
+            "below": 0
+          },
+          {
+            "date": "2027-01-20",
+            "net": 65.94,
+            "soFar": 999.59,
+            "below": 0
+          },
+          {
+            "date": "2027-01-21",
+            "net": 104.94,
+            "soFar": 1104.53,
+            "below": 0
+          }
+        ],
+        "furthest": -391.13,
+        "belowNow": 0,
+        "worstDay": {
+          "date": "2026-11-12",
+          "net": -251.24
+        },
+        "byReport": {
+          "rows": [
+            {
+              "symbol": "NORV",
+              "entered": "2026-10-05",
+              "net": 54.65
+            },
+            {
+              "symbol": "TESK",
+              "entered": "2026-10-06",
+              "net": 40.8
+            },
+            {
+              "symbol": "HALX",
+              "entered": "2026-10-07",
+              "net": 41.26
+            },
+            {
+              "symbol": "ZEPH",
+              "entered": "2026-10-09",
+              "net": 45.27
+            },
+            {
+              "symbol": "BRYN",
+              "entered": "2026-10-12",
+              "net": 45.3
+            },
+            {
+              "symbol": "TESK",
+              "entered": "2026-10-12",
+              "net": 29.46
+            },
+            {
+              "symbol": "TESK",
+              "entered": "2026-10-15",
+              "net": 17.02
+            },
+            {
+              "symbol": "ZEPH",
+              "entered": "2026-10-15",
+              "net": 66.45
+            },
+            {
+              "symbol": "BRYN",
+              "entered": "2026-10-16",
+              "net": 47.88
+            },
+            {
+              "symbol": "QUIL",
+              "entered": "2026-10-16",
+              "net": -151.02
+            },
+            {
+              "symbol": "NORV",
+              "entered": "2026-10-20",
+              "net": 35.16
+            },
+            {
+              "symbol": "ZEPH",
+              "entered": "2026-10-20",
+              "net": 37.33
+            },
+            {
+              "symbol": "BRYN",
+              "entered": "2026-10-21",
+              "net": 28.98
+            },
+            {
+              "symbol": "VANT",
+              "entered": "2026-10-22",
+              "net": -218.14
+            },
+            {
+              "symbol": "BRYN",
+              "entered": "2026-10-23",
+              "net": -136.24
+            },
+            {
+              "symbol": "HALX",
+              "entered": "2026-10-23",
+              "net": 33.22
+            },
+            {
+              "symbol": "VANT",
+              "entered": "2026-10-26",
+              "net": 42.43
+            },
+            {
+              "symbol": "ZEPH",
+              "entered": "2026-10-26",
+              "net": -67.29
+            },
+            {
+              "symbol": "ARDO",
+              "entered": "2026-10-27",
+              "net": 50.12
+            },
+            {
+              "symbol": "ZEPH",
+              "entered": "2026-10-27",
+              "net": 57.13
+            },
+            {
+              "symbol": "TESK",
+              "entered": "2026-10-28",
+              "net": 72.92
+            },
+            {
+              "symbol": "ZEPH",
+              "entered": "2026-10-28",
+              "net": 30.83
+            },
+            {
+              "symbol": "NORV",
+              "entered": "2026-10-29",
+              "net": 47.13
+            },
+            {
+              "symbol": "MERC",
+              "entered": "2026-10-30",
+              "net": -145.99
+            },
+            {
+              "symbol": "VANT",
+              "entered": "2026-11-02",
+              "net": 22.05
+            },
+            {
+              "symbol": "ZEPH",
+              "entered": "2026-11-03",
+              "net": 38.8
+            },
+            {
+              "symbol": "ARDO",
+              "entered": "2026-11-04",
+              "net": 37.43
+            },
+            {
+              "symbol": "BRYN",
+              "entered": "2026-11-05",
+              "net": -110.43
+            },
+            {
+              "symbol": "MERC",
+              "entered": "2026-11-05",
+              "net": 56.88
+            },
+            {
+              "symbol": "ARDO",
+              "entered": "2026-11-06",
+              "net": 49.23
+            },
+            {
+              "symbol": "VANT",
+              "entered": "2026-11-09",
+              "net": 51.62
+            },
+            {
+              "symbol": "ZEPH",
+              "entered": "2026-11-09",
+              "net": 59.66
+            },
+            {
+              "symbol": "NORV",
+              "entered": "2026-11-10",
+              "net": 52.22
+            },
+            {
+              "symbol": "ZEPH",
+              "entered": "2026-11-11",
+              "net": -251.24
+            },
+            {
+              "symbol": "QUIL",
+              "entered": "2026-11-12",
+              "net": 20.45
+            },
+            {
+              "symbol": "BRYN",
+              "entered": "2026-11-13",
+              "net": -144.6
+            },
+            {
+              "symbol": "MERC",
+              "entered": "2026-11-13",
+              "net": 50.79
+            },
+            {
+              "symbol": "HALX",
+              "entered": "2026-11-16",
+              "net": 37.93
+            },
+            {
+              "symbol": "BRYN",
+              "entered": "2026-11-17",
+              "net": 16.01
+            },
+            {
+              "symbol": "NORV",
+              "entered": "2026-11-17",
+              "net": 27.46
+            },
+            {
+              "symbol": "QUIL",
+              "entered": "2026-11-18",
+              "net": 30.65
+            },
+            {
+              "symbol": "BRYN",
+              "entered": "2026-11-20",
+              "net": 58.53
+            },
+            {
+              "symbol": "MERC",
+              "entered": "2026-11-20",
+              "net": 57.91
+            },
+            {
+              "symbol": "BRYN",
+              "entered": "2026-11-23",
+              "net": 13.33
+            },
+            {
+              "symbol": "ARDO",
+              "entered": "2026-11-24",
+              "net": 18.38
+            },
+            {
+              "symbol": "BRYN",
+              "entered": "2026-11-24",
+              "net": 25.03
+            },
+            {
+              "symbol": "HALX",
+              "entered": "2026-11-25",
+              "net": 50.36
+            },
+            {
+              "symbol": "HALX",
+              "entered": "2026-11-27",
+              "net": 34.89
+            },
+            {
+              "symbol": "MERC",
+              "entered": "2026-11-27",
+              "net": -127.29
+            },
+            {
+              "symbol": "QUIL",
+              "entered": "2026-11-30",
+              "net": 40.57
+            },
+            {
+              "symbol": "NORV",
+              "entered": "2026-12-01",
+              "net": -159.69
+            },
+            {
+              "symbol": "ARDO",
+              "entered": "2026-12-02",
+              "net": -222.83
+            },
+            {
+              "symbol": "ZEPH",
+              "entered": "2026-12-02",
+              "net": 43.22
+            },
+            {
+              "symbol": "HALX",
+              "entered": "2026-12-04",
+              "net": 63.65
+            },
+            {
+              "symbol": "HALX",
+              "entered": "2026-12-07",
+              "net": 39.79
+            },
+            {
+              "symbol": "TESK",
+              "entered": "2026-12-07",
+              "net": 42.5
+            },
+            {
+              "symbol": "ZEPH",
+              "entered": "2026-12-08",
+              "net": 41.08
+            },
+            {
+              "symbol": "ZEPH",
+              "entered": "2026-12-10",
+              "net": 44.65
+            },
+            {
+              "symbol": "MERC",
+              "entered": "2026-12-11",
+              "net": -213.66
+            },
+            {
+              "symbol": "VANT",
+              "entered": "2026-12-11",
+              "net": 79.63
+            },
+            {
+              "symbol": "ZEPH",
+              "entered": "2026-12-11",
+              "net": 52.65
+            },
+            {
+              "symbol": "HALX",
+              "entered": "2026-12-14",
+              "net": 25.12
+            },
+            {
+              "symbol": "NORV",
+              "entered": "2026-12-14",
+              "net": 43.8
+            },
+            {
+              "symbol": "QUIL",
+              "entered": "2026-12-15",
+              "net": 56.52
+            },
+            {
+              "symbol": "BRYN",
+              "entered": "2026-12-18",
+              "net": 48.92
+            },
+            {
+              "symbol": "ZEPH",
+              "entered": "2026-12-18",
+              "net": 33.76
+            },
+            {
+              "symbol": "ZEPH",
+              "entered": "2026-12-21",
+              "net": 43.23
+            },
+            {
+              "symbol": "QUIL",
+              "entered": "2026-12-22",
+              "net": -136.36
+            },
+            {
+              "symbol": "TESK",
+              "entered": "2026-12-22",
+              "net": 63.27
+            },
+            {
+              "symbol": "QUIL",
+              "entered": "2026-12-23",
+              "net": 33.55
+            },
+            {
+              "symbol": "ARDO",
+              "entered": "2026-12-28",
+              "net": 16.87
+            },
+            {
+              "symbol": "MERC",
+              "entered": "2026-12-29",
+              "net": 61.74
+            },
+            {
+              "symbol": "NORV",
+              "entered": "2026-12-30",
+              "net": 67.05
+            },
+            {
+              "symbol": "ARDO",
+              "entered": "2027-01-04",
+              "net": 54.52
+            },
+            {
+              "symbol": "BRYN",
+              "entered": "2027-01-04",
+              "net": 51.3
+            },
+            {
+              "symbol": "QUIL",
+              "entered": "2027-01-04",
+              "net": 68.45
+            },
+            {
+              "symbol": "MERC",
+              "entered": "2027-01-06",
+              "net": 49.9
+            },
+            {
+              "symbol": "NORV",
+              "entered": "2027-01-06",
+              "net": -83.79
+            },
+            {
+              "symbol": "HALX",
+              "entered": "2027-01-07",
+              "net": 54.83
+            },
+            {
+              "symbol": "ZEPH",
+              "entered": "2027-01-07",
+              "net": 37.35
+            },
+            {
+              "symbol": "BRYN",
+              "entered": "2027-01-08",
+              "net": 26.62
+            },
+            {
+              "symbol": "QUIL",
+              "entered": "2027-01-08",
+              "net": 55.06
+            },
+            {
+              "symbol": "TESK",
+              "entered": "2027-01-08",
+              "net": 38.49
+            },
+            {
+              "symbol": "TESK",
+              "entered": "2027-01-11",
+              "net": -83.03
+            },
+            {
+              "symbol": "ZEPH",
+              "entered": "2027-01-12",
+              "net": 59.76
+            },
+            {
+              "symbol": "ZEPH",
+              "entered": "2027-01-13",
+              "net": 46.77
+            },
+            {
+              "symbol": "BRYN",
+              "entered": "2027-01-14",
+              "net": 19.75
+            },
+            {
+              "symbol": "HALX",
+              "entered": "2027-01-14",
+              "net": 59.39
+            },
+            {
+              "symbol": "ARDO",
+              "entered": "2027-01-15",
+              "net": 18.78
+            },
+            {
+              "symbol": "HALX",
+              "entered": "2027-01-19",
+              "net": 44.95
+            },
+            {
+              "symbol": "ZEPH",
+              "entered": "2027-01-19",
+              "net": 20.99
+            },
+            {
+              "symbol": "MERC",
+              "entered": "2027-01-20",
+              "net": 48.94
+            },
+            {
+              "symbol": "QUIL",
+              "entered": "2027-01-20",
+              "net": 56
+            }
+          ],
+          "won": 78,
+          "net": 1134.77,
+          "middle": 40.8,
+          "best": {
+            "symbol": "VANT",
+            "entered": "2026-12-11",
+            "net": 79.63
+          },
+          "worst": [
+            {
+              "symbol": "ZEPH",
+              "entered": "2026-11-11",
+              "net": -251.24
+            },
+            {
+              "symbol": "ARDO",
+              "entered": "2026-12-02",
+              "net": -222.83
+            },
+            {
+              "symbol": "VANT",
+              "entered": "2026-10-22",
+              "net": -218.14
+            }
+          ],
+          "without": 1826.98
+        },
+        "flagged": 3
+      },
+      "share": {
+        "arm": "strat_test:iron_condor",
+        "strategy": "iron_condor",
+        "reports": 93,
+        "atRisk": 41747,
+        "net": 1134.77,
+        "share": 2.72,
+        "range": [-0.27, 5.5]
+      },
+      "flagged": {
+        "counted": false,
+        "rules": ["entry_tick_close", "stranded_expiry"]
+      },
+      "changes": [
+        {
+          "date": "2026-11-16",
+          "key": "review_2026_11",
+          "note": "made up"
+        }
+      ],
+      "original": null,
+      "worst": {
+        "trades": [
+          {
+            "orderId": "c33",
+            "symbol": "ZEPH",
+            "entered": "2026-11-11",
+            "reason": "stop_loss",
+            "net": -251.24,
+            "best": 38.36,
+            "worst": -296.21
+          },
+          {
+            "orderId": "c51",
+            "symbol": "ARDO",
+            "entered": "2026-12-02",
+            "reason": "pin_risk",
+            "net": -222.83,
+            "best": 70.74,
+            "worst": -236.45
+          },
+          {
+            "orderId": "c13",
+            "symbol": "VANT",
+            "entered": "2026-10-22",
+            "reason": "stop_loss",
+            "net": -218.14,
+            "best": -2.46,
+            "worst": -234.13
+          },
+          {
+            "orderId": "c58",
+            "symbol": "MERC",
+            "entered": "2026-12-11",
+            "reason": "stop_loss",
+            "net": -213.66,
+            "best": 21.69,
+            "worst": -245.97
+          },
+          {
+            "orderId": "c50",
+            "symbol": "NORV",
+            "entered": "2026-12-01",
+            "reason": "pin_risk",
+            "net": -159.69,
+            "best": -4.92,
+            "worst": -187.45
+          },
+          {
+            "orderId": "c9",
+            "symbol": "QUIL",
+            "entered": "2026-10-16",
+            "reason": "stop_loss",
+            "net": -151.02,
+            "best": -3.27,
+            "worst": -194.61
+          },
+          {
+            "orderId": "c23",
+            "symbol": "MERC",
+            "entered": "2026-10-30",
+            "reason": "stop_loss",
+            "net": -145.99,
+            "best": 32.3,
+            "worst": -152.66
+          }
+        ],
+        "lost": 15
+      },
+      "swings": {
+        "trades": [
+          {
+            "orderId": "c0",
+            "symbol": "NORV",
+            "entered": "2026-10-05",
+            "reason": "profit_target",
+            "net": 54.65,
+            "best": null,
+            "worst": null
+          },
+          {
+            "orderId": "c1",
+            "symbol": "TESK",
+            "entered": "2026-10-06",
+            "reason": "profit_target",
+            "net": 40.8,
+            "best": null,
+            "worst": null
+          },
+          {
+            "orderId": "c2",
+            "symbol": "HALX",
+            "entered": "2026-10-07",
+            "reason": "profit_target",
+            "net": 41.26,
+            "best": 68.62,
+            "worst": -45.44
+          },
+          {
+            "orderId": "c3",
+            "symbol": "ZEPH",
+            "entered": "2026-10-09",
+            "reason": "profit_target",
+            "net": 45.27,
+            "best": 80.53,
+            "worst": -4
+          },
+          {
+            "orderId": "c4",
+            "symbol": "BRYN",
+            "entered": "2026-10-12",
+            "reason": "profit_target",
+            "net": 45.3,
+            "best": 49.77,
+            "worst": -13.97
+          },
+          {
+            "orderId": "c5",
+            "symbol": "TESK",
+            "entered": "2026-10-12",
+            "reason": "profit_target",
+            "net": 29.46,
+            "best": 39.21,
+            "worst": -36.65
+          },
+          {
+            "orderId": "c6",
+            "symbol": "TESK",
+            "entered": "2026-10-15",
+            "reason": "profit_target",
+            "net": 17.02,
+            "best": 37.03,
+            "worst": -4
+          },
+          {
+            "orderId": "c7",
+            "symbol": "ZEPH",
+            "entered": "2026-10-15",
+            "reason": "profit_target",
+            "net": 66.45,
+            "best": 77.99,
+            "worst": -4
+          },
+          {
+            "orderId": "c8",
+            "symbol": "BRYN",
+            "entered": "2026-10-16",
+            "reason": "profit_target",
+            "net": 47.88,
+            "best": 62.29,
+            "worst": -84.71
+          },
+          {
+            "orderId": "c9",
+            "symbol": "QUIL",
+            "entered": "2026-10-16",
+            "reason": "stop_loss",
+            "net": -151.02,
+            "best": -3.27,
+            "worst": -194.61
+          },
+          {
+            "orderId": "c10",
+            "symbol": "NORV",
+            "entered": "2026-10-20",
+            "reason": "profit_target",
+            "net": 35.16,
+            "best": 73.96,
+            "worst": -45.11
+          },
+          {
+            "orderId": "c11",
+            "symbol": "ZEPH",
+            "entered": "2026-10-20",
+            "reason": "profit_target",
+            "net": 37.33,
+            "best": 56.27,
+            "worst": -47.05
+          },
+          {
+            "orderId": "c12",
+            "symbol": "BRYN",
+            "entered": "2026-10-21",
+            "reason": "profit_target",
+            "net": 28.98,
+            "best": 43.83,
+            "worst": -20.41
+          },
+          {
+            "orderId": "c13",
+            "symbol": "VANT",
+            "entered": "2026-10-22",
+            "reason": "stop_loss",
+            "net": -218.14,
+            "best": -2.46,
+            "worst": -234.13
+          },
+          {
+            "orderId": "c14",
+            "symbol": "BRYN",
+            "entered": "2026-10-23",
+            "reason": "stop_loss",
+            "net": -136.24,
+            "best": 29.16,
+            "worst": -157.89
+          },
+          {
+            "orderId": "c15",
+            "symbol": "HALX",
+            "entered": "2026-10-23",
+            "reason": "profit_target",
+            "net": 33.22,
+            "best": 39.27,
+            "worst": -22.74
+          },
+          {
+            "orderId": "c16",
+            "symbol": "VANT",
+            "entered": "2026-10-26",
+            "reason": "profit_target",
+            "net": 42.43,
+            "best": 59.31,
+            "worst": -22.6
+          },
+          {
+            "orderId": "c17",
+            "symbol": "ZEPH",
+            "entered": "2026-10-26",
+            "reason": "stop_loss",
+            "net": -67.29,
+            "best": 46.76,
+            "worst": -67.7
+          },
+          {
+            "orderId": "c18",
+            "symbol": "ARDO",
+            "entered": "2026-10-27",
+            "reason": "profit_target",
+            "net": 50.12,
+            "best": 79.6,
+            "worst": -4
+          },
+          {
+            "orderId": "c19",
+            "symbol": "ZEPH",
+            "entered": "2026-10-27",
+            "reason": "profit_target",
+            "net": 57.13,
+            "best": 88.34,
+            "worst": -46.76
+          },
+          {
+            "orderId": "c20",
+            "symbol": "TESK",
+            "entered": "2026-10-28",
+            "reason": "profit_target",
+            "net": 72.92,
+            "best": 95.37,
+            "worst": -45.06
+          },
+          {
+            "orderId": "c21",
+            "symbol": "ZEPH",
+            "entered": "2026-10-28",
+            "reason": "profit_target",
+            "net": 30.83,
+            "best": 38.72,
+            "worst": -38.43
+          },
+          {
+            "orderId": "c22",
+            "symbol": "NORV",
+            "entered": "2026-10-29",
+            "reason": "profit_target",
+            "net": 47.13,
+            "best": 52.45,
+            "worst": -47.51
+          },
+          {
+            "orderId": "c23",
+            "symbol": "MERC",
+            "entered": "2026-10-30",
+            "reason": "stop_loss",
+            "net": -145.99,
+            "best": 32.3,
+            "worst": -152.66
+          },
+          {
+            "orderId": "c24",
+            "symbol": "VANT",
+            "entered": "2026-11-02",
+            "reason": "profit_target",
+            "net": 22.05,
+            "best": 59.32,
+            "worst": -29.08
+          },
+          {
+            "orderId": "c25",
+            "symbol": "ZEPH",
+            "entered": "2026-11-03",
+            "reason": "profit_target",
+            "net": 38.8,
+            "best": 53.82,
+            "worst": -95.22
+          },
+          {
+            "orderId": "c26",
+            "symbol": "ARDO",
+            "entered": "2026-11-04",
+            "reason": "profit_target",
+            "net": 37.43,
+            "best": 66.24,
+            "worst": -4
+          },
+          {
+            "orderId": "c27",
+            "symbol": "BRYN",
+            "entered": "2026-11-05",
+            "reason": "stop_loss",
+            "net": -110.43,
+            "best": 48.24,
+            "worst": -151.99
+          },
+          {
+            "orderId": "c28",
+            "symbol": "MERC",
+            "entered": "2026-11-05",
+            "reason": "profit_target",
+            "net": 56.88,
+            "best": 69.42,
+            "worst": -31.32
+          },
+          {
+            "orderId": "c29",
+            "symbol": "ARDO",
+            "entered": "2026-11-06",
+            "reason": "profit_target",
+            "net": 49.23,
+            "best": 76.66,
+            "worst": -137.49
+          },
+          {
+            "orderId": "c30",
+            "symbol": "VANT",
+            "entered": "2026-11-09",
+            "reason": "profit_target",
+            "net": 51.62,
+            "best": 56.8,
+            "worst": -4
+          },
+          {
+            "orderId": "c31",
+            "symbol": "ZEPH",
+            "entered": "2026-11-09",
+            "reason": "profit_target",
+            "net": 59.66,
+            "best": 98.99,
+            "worst": -29.95
+          },
+          {
+            "orderId": "c32",
+            "symbol": "NORV",
+            "entered": "2026-11-10",
+            "reason": "profit_target",
+            "net": 52.22,
+            "best": 60.06,
+            "worst": -23.99
+          },
+          {
+            "orderId": "c33",
+            "symbol": "ZEPH",
+            "entered": "2026-11-11",
+            "reason": "stop_loss",
+            "net": -251.24,
+            "best": 38.36,
+            "worst": -296.21
+          },
+          {
+            "orderId": "c34",
+            "symbol": "QUIL",
+            "entered": "2026-11-12",
+            "reason": "profit_target",
+            "net": 20.45,
+            "best": 59.59,
+            "worst": -78.58
+          },
+          {
+            "orderId": "c35",
+            "symbol": "BRYN",
+            "entered": "2026-11-13",
+            "reason": "stop_loss",
+            "net": -144.6,
+            "best": 26.36,
+            "worst": -165.75
+          },
+          {
+            "orderId": "c36",
+            "symbol": "MERC",
+            "entered": "2026-11-13",
+            "reason": "profit_target",
+            "net": 50.79,
+            "best": 58.84,
+            "worst": -4
+          },
+          {
+            "orderId": "c37",
+            "symbol": "HALX",
+            "entered": "2026-11-16",
+            "reason": "profit_target",
+            "net": 37.93,
+            "best": 64.5,
+            "worst": -4
+          },
+          {
+            "orderId": "c38",
+            "symbol": "BRYN",
+            "entered": "2026-11-17",
+            "reason": "profit_target",
+            "net": 16.01,
+            "best": 37.72,
+            "worst": -85.77
+          },
+          {
+            "orderId": "c39",
+            "symbol": "NORV",
+            "entered": "2026-11-17",
+            "reason": "profit_target",
+            "net": 27.46,
+            "best": 44.47,
+            "worst": -112.99
+          },
+          {
+            "orderId": "c40",
+            "symbol": "QUIL",
+            "entered": "2026-11-18",
+            "reason": "profit_target",
+            "net": 30.65,
+            "best": 55.8,
+            "worst": -56.68
+          },
+          {
+            "orderId": "c41",
+            "symbol": "BRYN",
+            "entered": "2026-11-20",
+            "reason": "profit_target",
+            "net": 58.53,
+            "best": 87.89,
+            "worst": -78.28
+          },
+          {
+            "orderId": "c42",
+            "symbol": "MERC",
+            "entered": "2026-11-20",
+            "reason": "profit_target",
+            "net": 57.91,
+            "best": 87.69,
+            "worst": -4
+          },
+          {
+            "orderId": "c43",
+            "symbol": "BRYN",
+            "entered": "2026-11-23",
+            "reason": "profit_target",
+            "net": 13.33,
+            "best": 38.23,
+            "worst": -4.53
+          },
+          {
+            "orderId": "c44",
+            "symbol": "ARDO",
+            "entered": "2026-11-24",
+            "reason": "profit_target",
+            "net": 18.38,
+            "best": 34.11,
+            "worst": -54.66
+          },
+          {
+            "orderId": "c45",
+            "symbol": "BRYN",
+            "entered": "2026-11-24",
+            "reason": "profit_target",
+            "net": 25.03,
+            "best": 52.34,
+            "worst": -61.75
+          },
+          {
+            "orderId": "c46",
+            "symbol": "HALX",
+            "entered": "2026-11-25",
+            "reason": "profit_target",
+            "net": 50.36,
+            "best": 66.8,
+            "worst": -4
+          },
+          {
+            "orderId": "c47",
+            "symbol": "HALX",
+            "entered": "2026-11-27",
+            "reason": "profit_target",
+            "net": 34.89,
+            "best": 70.21,
+            "worst": -35.66
+          },
+          {
+            "orderId": "c48",
+            "symbol": "MERC",
+            "entered": "2026-11-27",
+            "reason": "stop_loss",
+            "net": -127.29,
+            "best": 43.47,
+            "worst": -134.77
+          },
+          {
+            "orderId": "c49",
+            "symbol": "QUIL",
+            "entered": "2026-11-30",
+            "reason": "profit_target",
+            "net": 40.57,
+            "best": 78.32,
+            "worst": -102.97
+          },
+          {
+            "orderId": "c50",
+            "symbol": "NORV",
+            "entered": "2026-12-01",
+            "reason": "pin_risk",
+            "net": -159.69,
+            "best": -4.92,
+            "worst": -187.45
+          },
+          {
+            "orderId": "c51",
+            "symbol": "ARDO",
+            "entered": "2026-12-02",
+            "reason": "pin_risk",
+            "net": -222.83,
+            "best": 70.74,
+            "worst": -236.45
+          },
+          {
+            "orderId": "c52",
+            "symbol": "ZEPH",
+            "entered": "2026-12-02",
+            "reason": "profit_target",
+            "net": 43.22,
+            "best": 75.11,
+            "worst": -4
+          },
+          {
+            "orderId": "c53",
+            "symbol": "HALX",
+            "entered": "2026-12-04",
+            "reason": "profit_target",
+            "net": 63.65,
+            "best": 74.69,
+            "worst": -4
+          },
+          {
+            "orderId": "c54",
+            "symbol": "HALX",
+            "entered": "2026-12-07",
+            "reason": "profit_target",
+            "net": 39.79,
+            "best": 51.68,
+            "worst": -4
+          },
+          {
+            "orderId": "c55",
+            "symbol": "TESK",
+            "entered": "2026-12-07",
+            "reason": "profit_target",
+            "net": 42.5,
+            "best": 82.01,
+            "worst": -4
+          },
+          {
+            "orderId": "c56",
+            "symbol": "ZEPH",
+            "entered": "2026-12-08",
+            "reason": "profit_target",
+            "net": 41.08,
+            "best": 49.07,
+            "worst": -77.92
+          },
+          {
+            "orderId": "c57",
+            "symbol": "ZEPH",
+            "entered": "2026-12-10",
+            "reason": "profit_target",
+            "net": 44.65,
+            "best": 49.93,
+            "worst": -65.64
+          },
+          {
+            "orderId": "c58",
+            "symbol": "MERC",
+            "entered": "2026-12-11",
+            "reason": "stop_loss",
+            "net": -213.66,
+            "best": 21.69,
+            "worst": -245.97
+          },
+          {
+            "orderId": "c59",
+            "symbol": "VANT",
+            "entered": "2026-12-11",
+            "reason": "profit_target",
+            "net": 79.63,
+            "best": 83.65,
+            "worst": -22.65
+          },
+          {
+            "orderId": "c60",
+            "symbol": "ZEPH",
+            "entered": "2026-12-11",
+            "reason": "profit_target",
+            "net": 52.65,
+            "best": 87.84,
+            "worst": -4
+          },
+          {
+            "orderId": "c61",
+            "symbol": "HALX",
+            "entered": "2026-12-14",
+            "reason": "profit_target",
+            "net": 25.12,
+            "best": 48.92,
+            "worst": -55.43
+          },
+          {
+            "orderId": "c62",
+            "symbol": "NORV",
+            "entered": "2026-12-14",
+            "reason": "profit_target",
+            "net": 43.8,
+            "best": 60.02,
+            "worst": -4
+          },
+          {
+            "orderId": "c63",
+            "symbol": "QUIL",
+            "entered": "2026-12-15",
+            "reason": "profit_target",
+            "net": 56.52,
+            "best": 75.61,
+            "worst": -41.4
+          },
+          {
+            "orderId": "c64",
+            "symbol": "BRYN",
+            "entered": "2026-12-18",
+            "reason": "profit_target",
+            "net": 48.92,
+            "best": 69.75,
+            "worst": -11.21
+          },
+          {
+            "orderId": "c65",
+            "symbol": "ZEPH",
+            "entered": "2026-12-18",
+            "reason": "profit_target",
+            "net": 33.76,
+            "best": 72.22,
+            "worst": -48.53
+          },
+          {
+            "orderId": "c66",
+            "symbol": "ZEPH",
+            "entered": "2026-12-21",
+            "reason": "profit_target",
+            "net": 43.23,
+            "best": 76.79,
+            "worst": -34.44
+          },
+          {
+            "orderId": "c67",
+            "symbol": "QUIL",
+            "entered": "2026-12-22",
+            "reason": "pin_risk",
+            "net": -136.36,
+            "best": -6.31,
+            "worst": -142.69
+          },
+          {
+            "orderId": "c68",
+            "symbol": "TESK",
+            "entered": "2026-12-22",
+            "reason": "profit_target",
+            "net": 63.27,
+            "best": 80.8,
+            "worst": -23.86
+          },
+          {
+            "orderId": "c69",
+            "symbol": "QUIL",
+            "entered": "2026-12-23",
+            "reason": "profit_target",
+            "net": 33.55,
+            "best": 54.81,
+            "worst": -4
+          },
+          {
+            "orderId": "c70",
+            "symbol": "ARDO",
+            "entered": "2026-12-28",
+            "reason": "profit_target",
+            "net": 16.87,
+            "best": 42.32,
+            "worst": -15.95
+          },
+          {
+            "orderId": "c71",
+            "symbol": "MERC",
+            "entered": "2026-12-29",
+            "reason": "profit_target",
+            "net": 61.74,
+            "best": 74.78,
+            "worst": -4.9
+          },
+          {
+            "orderId": "c72",
+            "symbol": "NORV",
+            "entered": "2026-12-30",
+            "reason": "profit_target",
+            "net": 67.05,
+            "best": 88.75,
+            "worst": -4
+          },
+          {
+            "orderId": "c73",
+            "symbol": "ARDO",
+            "entered": "2027-01-04",
+            "reason": "profit_target",
+            "net": 54.52,
+            "best": 82.28,
+            "worst": -4
+          },
+          {
+            "orderId": "c74",
+            "symbol": "BRYN",
+            "entered": "2027-01-04",
+            "reason": "profit_target",
+            "net": 51.3,
+            "best": 83.44,
+            "worst": -21.58
+          },
+          {
+            "orderId": "c75",
+            "symbol": "QUIL",
+            "entered": "2027-01-04",
+            "reason": "profit_target",
+            "net": 68.45,
+            "best": 92.62,
+            "worst": -4
+          },
+          {
+            "orderId": "c76",
+            "symbol": "MERC",
+            "entered": "2027-01-06",
+            "reason": "profit_target",
+            "net": 49.9,
+            "best": 62.74,
+            "worst": -16.31
+          },
+          {
+            "orderId": "c77",
+            "symbol": "NORV",
+            "entered": "2027-01-06",
+            "reason": "pin_risk",
+            "net": -83.79,
+            "best": 48.74,
+            "worst": -105.15
+          },
+          {
+            "orderId": "c78",
+            "symbol": "HALX",
+            "entered": "2027-01-07",
+            "reason": "profit_target",
+            "net": 54.83,
+            "best": 90.53,
+            "worst": -4
+          },
+          {
+            "orderId": "c79",
+            "symbol": "ZEPH",
+            "entered": "2027-01-07",
+            "reason": "profit_target",
+            "net": 37.35,
+            "best": 52.17,
+            "worst": -28.54
+          },
+          {
+            "orderId": "c80",
+            "symbol": "BRYN",
+            "entered": "2027-01-08",
+            "reason": "profit_target",
+            "net": 26.62,
+            "best": 56.95,
+            "worst": -61.97
+          },
+          {
+            "orderId": "c81",
+            "symbol": "QUIL",
+            "entered": "2027-01-08",
+            "reason": "profit_target",
+            "net": 55.06,
+            "best": 85.88,
+            "worst": -31.18
+          },
+          {
+            "orderId": "c82",
+            "symbol": "TESK",
+            "entered": "2027-01-08",
+            "reason": "profit_target",
+            "net": 38.49,
+            "best": 62.41,
+            "worst": -32.91
+          },
+          {
+            "orderId": "c83",
+            "symbol": "TESK",
+            "entered": "2027-01-11",
+            "reason": "pead_loser",
+            "net": -83.03,
+            "best": 8.98,
+            "worst": -118.06
+          },
+          {
+            "orderId": "c84",
+            "symbol": "ZEPH",
+            "entered": "2027-01-12",
+            "reason": "profit_target",
+            "net": 59.76,
+            "best": 85.18,
+            "worst": -134.39
+          },
+          {
+            "orderId": "c85",
+            "symbol": "ZEPH",
+            "entered": "2027-01-13",
+            "reason": "profit_target",
+            "net": 46.77,
+            "best": 68.12,
+            "worst": -45.94
+          },
+          {
+            "orderId": "c86",
+            "symbol": "BRYN",
+            "entered": "2027-01-14",
+            "reason": "profit_target",
+            "net": 19.75,
+            "best": 48.31,
+            "worst": -37.1
+          },
+          {
+            "orderId": "c87",
+            "symbol": "HALX",
+            "entered": "2027-01-14",
+            "reason": "profit_target",
+            "net": 59.39,
+            "best": 93.27,
+            "worst": -120.35
+          },
+          {
+            "orderId": "c88",
+            "symbol": "ARDO",
+            "entered": "2027-01-15",
+            "reason": "profit_target",
+            "net": 18.78,
+            "best": 50.82,
+            "worst": -30.78
+          },
+          {
+            "orderId": "c89",
+            "symbol": "HALX",
+            "entered": "2027-01-19",
+            "reason": "profit_target",
+            "net": 44.95,
+            "best": 81.73,
+            "worst": -77.41
+          },
+          {
+            "orderId": "c90",
+            "symbol": "ZEPH",
+            "entered": "2027-01-19",
+            "reason": "profit_target",
+            "net": 20.99,
+            "best": 56.98,
+            "worst": -48.75
+          },
+          {
+            "orderId": "c91",
+            "symbol": "MERC",
+            "entered": "2027-01-20",
+            "reason": "profit_target",
+            "net": 48.94,
+            "best": 74.03,
+            "worst": -4
+          },
+          {
+            "orderId": "c92",
+            "symbol": "QUIL",
+            "entered": "2027-01-20",
+            "reason": "profit_target",
+            "net": 56,
+            "best": 69.62,
+            "worst": -4
+          },
+          {
+            "orderId": "f0",
+            "symbol": "QUIL",
+            "entered": "2026-10-08",
+            "reason": "profit_target",
+            "net": 20.5,
+            "best": 36.49,
+            "worst": -23.75
+          },
+          {
+            "orderId": "f1",
+            "symbol": "VANT",
+            "entered": "2026-10-15",
+            "reason": "stop_loss",
+            "net": -61.2,
+            "best": -2.34,
+            "worst": -99.09
+          },
+          {
+            "orderId": "f2",
+            "symbol": "ARDO",
+            "entered": "2026-10-22",
+            "reason": "profit_target",
+            "net": 10.46,
+            "best": 36.58,
+            "worst": -4
+          }
+        ],
+        "unpriced": 2,
+        "lost": 16,
+        "lostUpFirst": 11,
+        "won": 78,
+        "wonMiddleFall": -28.81
+      },
+      "stops": 11,
+      "readings": [
+        {
+          "key": "expected_move_pct",
+          "trades": 93,
+          "thirds": [
+            {
+              "lo": 0.031,
+              "hi": 0.052,
+              "trades": 31,
+              "net": 417.47,
+              "share": 3.0
+            },
+            {
+              "lo": 0.053,
+              "hi": 0.071,
+              "trades": 31,
+              "net": 542.71,
+              "share": 3.9
+            },
+            {
+              "lo": 0.072,
+              "hi": 0.13,
+              "trades": 31,
+              "net": 174.59,
+              "share": 1.25
+            }
+          ]
+        },
+        {
+          "key": "implied_vs_avg_actual",
+          "trades": 93,
+          "thirds": [
+            {
+              "lo": 0.62,
+              "hi": 0.91,
+              "trades": 31,
+              "net": -487.05,
+              "share": -3.5
+            },
+            {
+              "lo": 0.92,
+              "hi": 1.08,
+              "trades": 31,
+              "net": 417.47,
+              "share": 3.0
+            },
+            {
+              "lo": 1.09,
+              "hi": 1.7,
+              "trades": 31,
+              "net": 1204.35,
+              "share": 8.65
+            }
+          ]
+        },
+        {
+          "key": "iv_rv_ratio",
+          "trades": 93,
+          "thirds": [
+            {
+              "lo": 0.9,
+              "hi": 1.21,
+              "trades": 31,
+              "net": -264.4,
+              "share": -1.9
+            },
+            {
+              "lo": 1.22,
+              "hi": 1.48,
+              "trades": 31,
+              "net": 431.39,
+              "share": 3.1
+            },
+            {
+              "lo": 1.5,
+              "hi": 2.3,
+              "trades": 31,
+              "net": 967.78,
+              "share": 6.95
+            }
+          ]
+        },
+        {
+          "key": "term_structure",
+          "trades": 93,
+          "thirds": [
+            {
+              "lo": -0.42,
+              "hi": -0.11,
+              "trades": 31,
+              "net": -723.61,
+              "share": -5.2
+            },
+            {
+              "lo": -0.83,
+              "hi": -0.43,
+              "trades": 31,
+              "net": 779.28,
+              "share": 5.6
+            },
+            {
+              "lo": -1.9,
+              "hi": -0.84,
+              "trades": 31,
+              "net": 1079.1,
+              "share": 7.75
+            }
+          ]
+        },
+        {
+          "key": "winrate",
+          "trades": 4,
+          "thirds": []
+        }
+      ],
+      "held": {
+        "trades": [
+          {
+            "orderId": "Z",
+            "symbol": "ZEPH",
+            "entered": "2027-01-20",
+            "sessionsHeld": 1,
+            "sessionCap": 3,
+            "loop": {
+              "reason": "profit_target",
+              "gate": "spread_too_wide",
+              "waited": {
+                "minutes": 12,
+                "of": 30
+              },
+              "state": "held"
+            },
+            "net": 64.88
+          },
+          {
+            "orderId": "BC",
+            "symbol": "BRYN",
+            "entered": "2027-01-19",
+            "sessionsHeld": 2,
+            "sessionCap": 3,
+            "loop": {
+              "reason": "working",
+              "gate": null,
+              "waited": null,
+              "state": "holding"
+            },
+            "net": 47.7
+          }
+        ],
+        "net": 112.58,
+        "oldestMark": "2027-01-21T15:42:00.000Z"
+      },
+      "rules": {
+        "targetPct": 50,
+        "stopPct": 50,
+        "widthPct": null,
+        "sessions": 3,
+        "firstMorning": true
+      },
+      "arms": [
+        "strat_test:iron_condor",
+        "strat_test:iron_fly",
+        "strat_test:directional_credit_spread",
+        "strat_test:expected_move_butterfly",
+        "strat_test:atm_calendar",
+        "strat_test:double_calendar",
+        "strat_test:broken_wing_butterfly",
+        "filtered:iron_condor",
+        "filtered:iron_fly",
+        "exit:protect-breakeven:iron_condor",
+        "exit:hold-3:expected_move_butterfly",
+        "advised:trial-1:iron_condor",
+        "advised:trial-2:iron_condor",
+        "advised:trial-3:iron_condor",
+        "advised:trial-4:iron_condor",
+        "advised:trial-5:iron_condor",
+        "advised:trial-6:iron_condor"
+      ]
+    },
+    "/api/earnings/changes": {
+      "error": null,
+      "needed": 70,
+      "changes": [
+        {
+          "arm": "filtered:iron_condor",
+          "kind": "filter",
+          "rule": "filter",
+          "strategy": "iron_condor",
+          "start": "2026-12-21",
+          "changed": {
+            "pairs": 0,
+            "difference": 0
+          },
+          "same": {
+            "pairs": 5,
+            "difference": -2
+          },
+          "difference": -2,
+          "interval": [-6, 0],
+          "originals": null,
+          "rest": {
+            "pairs": 0,
+            "difference": 0
+          },
+          "noCopy": 2,
+          "openPairs": 0,
+          "perHundred": {
+            "original": -12.07,
+            "copy": -18.41
+          },
+          "tests": {
+            "effect": null,
+            "return": false
+          },
+          "reports": 6,
+          "status": "pending",
+          "pairs": [
+            {
+              "symbol": "MORV",
+              "session": "2026-12-25",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-004-iron_condor",
+                "net": -272.5,
+                "reason": "stop_loss",
+                "closedOn": "2026-12-26"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-004-iron_condor",
+                "net": -274.5,
+                "reason": "stop_loss",
+                "closedOn": "2026-12-26"
+              },
+              "difference": -2
+            },
+            {
+              "symbol": "HALX",
+              "session": "2026-12-24",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-003-iron_condor",
+                "net": 88.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-25"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-003-iron_condor",
+                "net": 88.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-25"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "CALDR",
+              "session": "2026-12-23",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-002-iron_condor",
+                "net": 79.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-24"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-002-iron_condor",
+                "net": 79.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-24"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "BRYN",
+              "session": "2026-12-22",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-001-iron_condor",
+                "net": 50.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-23"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-001-iron_condor",
+                "net": 50.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-23"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "ARDO",
+              "session": "2026-12-21",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-000-iron_condor",
+                "net": -243.5,
+                "reason": "stop_loss",
+                "closedOn": "2026-12-22"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-000-iron_condor",
+                "net": -243.5,
+                "reason": "stop_loss",
+                "closedOn": "2026-12-22"
+              },
+              "difference": 0
+            }
+          ],
+          "rules": {
+            "targetPct": 50,
+            "stopPct": 50,
+            "widthPct": null,
+            "sessions": 3,
+            "firstMorning": true
+          },
+          "nets": {
+            "original": -297.5,
+            "copy": -299.5
+          }
+        },
+        {
+          "arm": "filtered:iron_fly",
+          "kind": "filter",
+          "rule": "filter",
+          "strategy": "iron_fly",
+          "start": "2026-12-21",
+          "changed": {
+            "pairs": 3,
+            "difference": 76.5
+          },
+          "same": {
+            "pairs": 1,
+            "difference": 0
+          },
+          "difference": 76.5,
+          "interval": [-298.5, 459.35],
+          "originals": -76.5,
+          "rest": {
+            "pairs": 0,
+            "difference": 0
+          },
+          "noCopy": 2,
+          "openPairs": 0,
+          "perHundred": {
+            "original": 4.15,
+            "copy": 16.79
+          },
+          "tests": {
+            "effect": true,
+            "return": true
+          },
+          "reports": 5,
+          "status": "pending",
+          "pairs": [
+            {
+              "symbol": "MORV",
+              "session": "2026-12-25",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-004-iron_fly",
+                "net": 50.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-26"
+              },
+              "copy": null,
+              "difference": -50.5
+            },
+            {
+              "symbol": "HALX",
+              "session": "2026-12-24",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-003-iron_fly",
+                "net": 99.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-25"
+              },
+              "copy": null,
+              "difference": -99.5
+            },
+            {
+              "symbol": "CALDR",
+              "session": "2026-12-23",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-002-iron_fly",
+                "net": 66.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-24"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-002-iron_fly",
+                "net": 66.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-24"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "BRYN",
+              "session": "2026-12-22",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-001-iron_fly",
+                "net": -226.5,
+                "reason": "stop_loss",
+                "closedOn": "2026-12-23"
+              },
+              "copy": null,
+              "difference": 226.5
+            }
+          ],
+          "rules": {
+            "targetPct": 50,
+            "stopPct": 50,
+            "widthPct": null,
+            "sessions": 3,
+            "firstMorning": true
+          },
+          "nets": {
+            "original": -10.0,
+            "copy": 66.5
+          }
+        },
+        {
+          "arm": "exit:protect-breakeven:iron_condor",
+          "kind": "exit",
+          "rule": "protect-breakeven",
+          "strategy": "iron_condor",
+          "start": "2026-12-21",
+          "changed": {
+            "pairs": 2,
+            "difference": -208
+          },
+          "same": {
+            "pairs": 4,
+            "difference": -3
+          },
+          "difference": -211,
+          "interval": [-424, -5],
+          "originals": 168,
+          "rest": {
+            "pairs": 0,
+            "difference": 0
+          },
+          "noCopy": 0,
+          "openPairs": 1,
+          "perHundred": {
+            "original": -12.07,
+            "copy": -22.37
+          },
+          "tests": {
+            "effect": false,
+            "return": false
+          },
+          "reports": 6,
+          "status": "pending",
+          "pairs": [
+            {
+              "symbol": "NORV",
+              "session": "2026-12-28",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-005-iron_condor",
+                "net": 50.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-29"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-005-iron_condor",
+                "net": 49.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-29"
+              },
+              "difference": -1
+            },
+            {
+              "symbol": "MORV",
+              "session": "2026-12-25",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-004-iron_condor",
+                "net": -272.5,
+                "reason": "stop_loss",
+                "closedOn": "2026-12-26"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-004-iron_condor",
+                "net": -273.5,
+                "reason": "stop_loss",
+                "closedOn": "2026-12-26"
+              },
+              "difference": -1
+            },
+            {
+              "symbol": "HALX",
+              "session": "2026-12-24",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-003-iron_condor",
+                "net": 88.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-25"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-003-iron_condor",
+                "net": -19.5,
+                "reason": "protect_breakeven",
+                "closedOn": "2026-12-25"
+              },
+              "difference": -108
+            },
+            {
+              "symbol": "CALDR",
+              "session": "2026-12-23",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-002-iron_condor",
+                "net": 79.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-24"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-002-iron_condor",
+                "net": -20.5,
+                "reason": "protect_breakeven",
+                "closedOn": "2026-12-24"
+              },
+              "difference": -100
+            },
+            {
+              "symbol": "BRYN",
+              "session": "2026-12-22",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-001-iron_condor",
+                "net": 50.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-23"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-001-iron_condor",
+                "net": 50.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-23"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "ARDO",
+              "session": "2026-12-21",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-000-iron_condor",
+                "net": -243.5,
+                "reason": "stop_loss",
+                "closedOn": "2026-12-22"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-000-iron_condor",
+                "net": -244.5,
+                "reason": "stop_loss",
+                "closedOn": "2026-12-22"
+              },
+              "difference": -1
+            }
+          ],
+          "rules": {
+            "targetPct": 50,
+            "stopPct": 50,
+            "widthPct": null,
+            "sessions": 3,
+            "firstMorning": true
+          },
+          "nets": {
+            "original": -247.0,
+            "copy": -458.0
+          }
+        },
+        {
+          "arm": "exit:hold-3:expected_move_butterfly",
+          "kind": "exit",
+          "rule": "hold-3",
+          "strategy": "expected_move_butterfly",
+          "start": "2026-12-21",
+          "changed": {
+            "pairs": 3,
+            "difference": -201
+          },
+          "same": {
+            "pairs": 0,
+            "difference": 0
+          },
+          "difference": -201,
+          "interval": [-326, -76],
+          "originals": 274.5,
+          "rest": {
+            "pairs": 0,
+            "difference": 0
+          },
+          "noCopy": 0,
+          "openPairs": 1,
+          "perHundred": {
+            "original": 29.26,
+            "copy": 7.84
+          },
+          "tests": {
+            "effect": false,
+            "return": false
+          },
+          "reports": 3,
+          "status": "pending",
+          "pairs": [
+            {
+              "symbol": "NORV",
+              "session": "2026-12-28",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-005-expected_move_butterfly",
+                "net": 105.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-01"
+              },
+              "copy": {
+                "orderId": "exit-hold-3-PAIR-005-expected_move_butterfly",
+                "net": -34.5,
+                "reason": "hold_3",
+                "closedOn": "2026-12-31"
+              },
+              "difference": -140
+            },
+            {
+              "symbol": "HALX",
+              "session": "2026-12-24",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-003-expected_move_butterfly",
+                "net": 63.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-28"
+              },
+              "copy": {
+                "orderId": "exit-hold-3-PAIR-003-expected_move_butterfly",
+                "net": 17.5,
+                "reason": "hold_3",
+                "closedOn": "2026-12-27"
+              },
+              "difference": -46
+            },
+            {
+              "symbol": "CALDR",
+              "session": "2026-12-23",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-002-expected_move_butterfly",
+                "net": 105.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-27"
+              },
+              "copy": {
+                "orderId": "exit-hold-3-PAIR-002-expected_move_butterfly",
+                "net": 90.5,
+                "reason": "hold_3",
+                "closedOn": "2026-12-26"
+              },
+              "difference": -15
+            }
+          ],
+          "rules": {
+            "targetPct": null,
+            "stopPct": null,
+            "widthPct": 50,
+            "sessions": null,
+            "firstMorning": false
+          },
+          "nets": {
+            "original": 274.5,
+            "copy": 73.5
+          }
+        }
+      ],
+      "trials": [
+        {
+          "arm": "advised:early-target:directional_credit_spread",
+          "strategy": "directional_credit_spread",
+          "retired": false,
+          "first": "2026-09-15",
+          "last": "2026-10-30",
+          "trades": 14,
+          "net": 331.07
+        },
+        {
+          "arm": "advised:early-target:iron_fly",
+          "strategy": "iron_fly",
+          "retired": false,
+          "first": "2026-09-15",
+          "last": "2026-10-28",
+          "trades": 5,
+          "net": 576.13
+        },
+        {
+          "arm": "advised:tight-stop:iron_condor",
+          "strategy": "iron_condor",
+          "retired": false,
+          "first": "2026-09-17",
+          "last": "2026-10-28",
+          "trades": 8,
+          "net": -9.29
+        },
+        {
+          "arm": "advised:tight-stop:iron_fly",
+          "strategy": "iron_fly",
+          "retired": false,
+          "first": "2026-09-25",
+          "last": "2026-10-26",
+          "trades": 4,
+          "net": 324.92
+        },
+        {
+          "arm": "advised:early-target:iron_condor",
+          "strategy": "iron_condor",
+          "retired": false,
+          "first": "2026-09-17",
+          "last": "2026-10-22",
+          "trades": 9,
+          "net": 387.99
+        },
+        {
+          "arm": "advised:tight-stop:directional_credit_spread",
+          "strategy": "directional_credit_spread",
+          "retired": false,
+          "first": "2026-09-15",
+          "last": "2026-10-08",
+          "trades": 5,
+          "net": -0.91
+        }
+      ]
+    },
+    "/api/earnings/screening": {
+      "today": "2027-01-21",
+      "scan": {
+        "done": 118,
+        "total": 118,
+        "reach": 10,
+        "state": "done",
+        "at": "2027-01-21T11:41:00.000Z"
+      },
+      "entryAt": "15:35",
+      "notAtEntry": ["iv_rv_ratio", "winrate"],
+      "counts": {
+        "passes": 19,
+        "near": 25,
+        "clears": 6,
+        "fails": 58,
+        "unchecked": 10
+      },
+      "days": [
+        {
+          "day": "2027-01-21",
+          "names": 23,
+          "counts": {
+            "passes": 3,
+            "near": 3,
+            "clears": 1,
+            "fails": 14,
+            "unchecked": 2
+          }
+        },
+        {
+          "day": "2027-01-22",
+          "names": 17,
+          "counts": {
+            "passes": 2,
+            "near": 4,
+            "clears": 1,
+            "fails": 9,
+            "unchecked": 1
+          }
+        },
+        {
+          "day": "2027-01-25",
+          "names": 9,
+          "counts": {
+            "passes": 1,
+            "near": 2,
+            "clears": 0,
+            "fails": 5,
+            "unchecked": 1
+          }
+        },
+        {
+          "day": "2027-01-26",
+          "names": 17,
+          "counts": {
+            "passes": 3,
+            "near": 4,
+            "clears": 2,
+            "fails": 7,
+            "unchecked": 1
+          }
+        },
+        {
+          "day": "2027-01-27",
+          "names": 19,
+          "counts": {
+            "passes": 4,
+            "near": 4,
+            "clears": 1,
+            "fails": 8,
+            "unchecked": 2
+          }
+        },
+        {
+          "day": "2027-01-28",
+          "names": 13,
+          "counts": {
+            "passes": 2,
+            "near": 3,
+            "clears": 1,
+            "fails": 6,
+            "unchecked": 1
+          }
+        },
+        {
+          "day": "2027-01-29",
+          "names": 5,
+          "counts": {
+            "passes": 1,
+            "near": 1,
+            "clears": 0,
+            "fails": 3,
+            "unchecked": 0
+          }
+        },
+        {
+          "day": "2027-02-01",
+          "names": 5,
+          "counts": {
+            "passes": 1,
+            "near": 1,
+            "clears": 0,
+            "fails": 2,
+            "unchecked": 1
+          }
+        },
+        {
+          "day": "2027-02-02",
+          "names": 5,
+          "counts": {
+            "passes": 1,
+            "near": 2,
+            "clears": 0,
+            "fails": 2,
+            "unchecked": 0
+          }
+        },
+        {
+          "day": "2027-02-03",
+          "names": 5,
+          "counts": {
+            "passes": 1,
+            "near": 1,
+            "clears": 0,
+            "fails": 2,
+            "unchecked": 1
+          }
+        },
+        {
+          "day": "2027-02-04",
+          "names": 0,
+          "counts": {
+            "passes": 0,
+            "near": 0,
+            "clears": 0,
+            "fails": 0,
+            "unchecked": 0
+          }
+        }
+      ],
+      "names": [
+        {
+          "symbol": "ARDO",
+          "date": "2027-01-21",
+          "when": "after",
+          "expectedPct": 9.5,
+          "ivRv": 1.37,
+          "insidePct": 50,
+          "state": "passes",
+          "misses": [],
+          "note": null
+        },
+        {
+          "symbol": "PABA",
+          "date": "2027-01-21",
+          "when": "after",
+          "expectedPct": 7.8,
+          "ivRv": 1.48,
+          "insidePct": 75,
+          "state": "passes",
+          "misses": [],
+          "note": null
+        },
+        {
+          "symbol": "QUIL",
+          "date": "2027-01-21",
+          "when": "after",
+          "expectedPct": 5.800000000000001,
+          "ivRv": 1.39,
+          "insidePct": 67,
+          "state": "passes",
+          "misses": [],
+          "note": null
+        },
+        {
+          "symbol": "PABE",
+          "date": "2027-01-21",
+          "when": "after",
+          "expectedPct": 5.8999999999999995,
+          "ivRv": 1.09,
+          "insidePct": 75,
+          "state": "near",
+          "misses": [
+            {
+              "criterion": "iv_rv_ratio",
+              "kind": "near",
+              "measured": 1.09,
+              "needs": 1.25
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PABO",
+          "date": "2027-01-21",
+          "when": "after",
+          "expectedPct": 7.5,
+          "ivRv": 1.39,
+          "insidePct": 46,
+          "state": "near",
+          "misses": [
+            {
+              "criterion": "winrate",
+              "kind": "near",
+              "measured": 0.46,
+              "needs": 0.5
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PADA",
+          "date": "2027-01-21",
+          "when": "after",
+          "expectedPct": 8,
+          "ivRv": 1.09,
+          "insidePct": 57.99999999999999,
+          "state": "near",
+          "misses": [
+            {
+              "criterion": "iv_rv_ratio",
+              "kind": "near",
+              "measured": 1.09,
+              "needs": 1.25
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PADE",
+          "date": "2027-01-21",
+          "when": "after",
+          "expectedPct": 9.3,
+          "ivRv": 0.91,
+          "insidePct": 50,
+          "state": "clears",
+          "misses": [
+            {
+              "criterion": "iv_rv_ratio",
+              "kind": "may_clear",
+              "measured": 0.91,
+              "needs": 1.25
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PADO",
+          "date": "2027-01-21",
+          "when": "after",
+          "expectedPct": 8.200000000000001,
+          "ivRv": 1.28,
+          "insidePct": 50,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            },
+            {
+              "criterion": "price",
+              "kind": "fail",
+              "measured": 4.5,
+              "needs": 10
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PAGA",
+          "date": "2027-01-21",
+          "when": "after",
+          "expectedPct": 6.2,
+          "ivRv": 1.27,
+          "insidePct": 67,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PAGE",
+          "date": "2027-01-21",
+          "when": "after",
+          "expectedPct": 7.1,
+          "ivRv": 1.43,
+          "insidePct": 75,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PAGO",
+          "date": "2027-01-21",
+          "when": "after",
+          "expectedPct": 8.4,
+          "ivRv": 1.48,
+          "insidePct": 75,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            },
+            {
+              "criterion": "price",
+              "kind": "fail",
+              "measured": 4.5,
+              "needs": 10
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PAKA",
+          "date": "2027-01-21",
+          "when": "after",
+          "expectedPct": 8.5,
+          "ivRv": 1.4,
+          "insidePct": 57.99999999999999,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PAKE",
+          "date": "2027-01-21",
+          "when": "after",
+          "expectedPct": 9.3,
+          "ivRv": 1.28,
+          "insidePct": 57.99999999999999,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PAKO",
+          "date": "2027-01-21",
+          "when": "after",
+          "expectedPct": 7.199999999999999,
+          "ivRv": 1.32,
+          "insidePct": 75,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            },
+            {
+              "criterion": "price",
+              "kind": "fail",
+              "measured": 4.5,
+              "needs": 10
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PALA",
+          "date": "2027-01-21",
+          "when": "after",
+          "expectedPct": 8.799999999999999,
+          "ivRv": 1.47,
+          "insidePct": 75,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PALE",
+          "date": "2027-01-21",
+          "when": "after",
+          "expectedPct": 7.3,
+          "ivRv": 1.35,
+          "insidePct": 67,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PALO",
+          "date": "2027-01-21",
+          "when": "after",
+          "expectedPct": 7.3999999999999995,
+          "ivRv": 1.36,
+          "insidePct": 57.99999999999999,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            },
+            {
+              "criterion": "price",
+              "kind": "fail",
+              "measured": 4.5,
+              "needs": 10
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PANA",
+          "date": "2027-01-21",
+          "when": "after",
+          "expectedPct": 9.5,
+          "ivRv": 1.42,
+          "insidePct": 50,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PANE",
+          "date": "2027-01-21",
+          "when": "after",
+          "expectedPct": 9.2,
+          "ivRv": 1.5,
+          "insidePct": 57.99999999999999,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PANO",
+          "date": "2027-01-21",
+          "when": "after",
+          "expectedPct": 8.3,
+          "ivRv": 1.34,
+          "insidePct": 50,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            },
+            {
+              "criterion": "price",
+              "kind": "fail",
+              "measured": 4.5,
+              "needs": 10
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PEBA",
+          "date": "2027-01-21",
+          "when": "after",
+          "expectedPct": 8.4,
+          "ivRv": 1.31,
+          "insidePct": 67,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PEBE",
+          "date": "2027-01-21",
+          "when": "after",
+          "expectedPct": null,
+          "ivRv": null,
+          "insidePct": 50,
+          "state": "unchecked",
+          "misses": [],
+          "note": "no option chain"
+        },
+        {
+          "symbol": "PEBO",
+          "date": "2027-01-21",
+          "when": "after",
+          "expectedPct": null,
+          "ivRv": null,
+          "insidePct": 50,
+          "state": "unchecked",
+          "misses": [],
+          "note": "no option chain"
+        },
+        {
+          "symbol": "MERX",
+          "date": "2027-01-22",
+          "when": "after",
+          "expectedPct": 9.4,
+          "ivRv": 1.26,
+          "insidePct": 75,
+          "state": "passes",
+          "misses": [],
+          "note": null
+        },
+        {
+          "symbol": "PEDA",
+          "date": "2027-01-22",
+          "when": "before",
+          "expectedPct": 8.7,
+          "ivRv": 1.47,
+          "insidePct": 50,
+          "state": "passes",
+          "misses": [],
+          "note": null
+        },
+        {
+          "symbol": "PEDE",
+          "date": "2027-01-22",
+          "when": "before",
+          "expectedPct": 8.5,
+          "ivRv": 1.34,
+          "insidePct": 46,
+          "state": "near",
+          "misses": [
+            {
+              "criterion": "winrate",
+              "kind": "near",
+              "measured": 0.46,
+              "needs": 0.5
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PEDO",
+          "date": "2027-01-22",
+          "when": "after",
+          "expectedPct": 7.3,
+          "ivRv": 1.09,
+          "insidePct": 67,
+          "state": "near",
+          "misses": [
+            {
+              "criterion": "iv_rv_ratio",
+              "kind": "near",
+              "measured": 1.09,
+              "needs": 1.25
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PEGA",
+          "date": "2027-01-22",
+          "when": "after",
+          "expectedPct": 4.5,
+          "ivRv": 1.29,
+          "insidePct": 46,
+          "state": "near",
+          "misses": [
+            {
+              "criterion": "winrate",
+              "kind": "near",
+              "measured": 0.46,
+              "needs": 0.5
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "VANT",
+          "date": "2027-01-22",
+          "when": "after",
+          "expectedPct": 7.8,
+          "ivRv": 1.09,
+          "insidePct": 75,
+          "state": "near",
+          "misses": [
+            {
+              "criterion": "iv_rv_ratio",
+              "kind": "near",
+              "measured": 1.09,
+              "needs": 1.25
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PEGE",
+          "date": "2027-01-22",
+          "when": "after",
+          "expectedPct": 9.700000000000001,
+          "ivRv": 0.91,
+          "insidePct": 67,
+          "state": "clears",
+          "misses": [
+            {
+              "criterion": "iv_rv_ratio",
+              "kind": "may_clear",
+              "measured": 0.91,
+              "needs": 1.25
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PEGO",
+          "date": "2027-01-22",
+          "when": "after",
+          "expectedPct": 7.9,
+          "ivRv": 1.3,
+          "insidePct": 50,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            },
+            {
+              "criterion": "price",
+              "kind": "fail",
+              "measured": 4.5,
+              "needs": 10
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PEKA",
+          "date": "2027-01-22",
+          "when": "before",
+          "expectedPct": 9.9,
+          "ivRv": 1.34,
+          "insidePct": 67,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PEKE",
+          "date": "2027-01-22",
+          "when": "after",
+          "expectedPct": 9.8,
+          "ivRv": 1.48,
+          "insidePct": 75,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PEKO",
+          "date": "2027-01-22",
+          "when": "after",
+          "expectedPct": 6.6000000000000005,
+          "ivRv": 1.47,
+          "insidePct": 75,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            },
+            {
+              "criterion": "price",
+              "kind": "fail",
+              "measured": 4.5,
+              "needs": 10
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PELA",
+          "date": "2027-01-22",
+          "when": "before",
+          "expectedPct": 8,
+          "ivRv": 1.4,
+          "insidePct": 50,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PELE",
+          "date": "2027-01-22",
+          "when": "after",
+          "expectedPct": 7.9,
+          "ivRv": 1.49,
+          "insidePct": 67,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PELO",
+          "date": "2027-01-22",
+          "when": "after",
+          "expectedPct": 6.9,
+          "ivRv": 1.43,
+          "insidePct": 57.99999999999999,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            },
+            {
+              "criterion": "price",
+              "kind": "fail",
+              "measured": 4.5,
+              "needs": 10
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PENA",
+          "date": "2027-01-22",
+          "when": "before",
+          "expectedPct": 9.700000000000001,
+          "ivRv": 1.36,
+          "insidePct": 67,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PENE",
+          "date": "2027-01-22",
+          "when": "after",
+          "expectedPct": 7.3999999999999995,
+          "ivRv": 1.39,
+          "insidePct": 50,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PENO",
+          "date": "2027-01-22",
+          "when": "after",
+          "expectedPct": null,
+          "ivRv": null,
+          "insidePct": 50,
+          "state": "unchecked",
+          "misses": [],
+          "note": "no option chain"
+        },
+        {
+          "symbol": "PIBA",
+          "date": "2027-01-25",
+          "when": "after",
+          "expectedPct": 4.6,
+          "ivRv": 1.41,
+          "insidePct": 57.99999999999999,
+          "state": "passes",
+          "misses": [],
+          "note": null
+        },
+        {
+          "symbol": "PIBE",
+          "date": "2027-01-25",
+          "when": "after",
+          "expectedPct": 4.8,
+          "ivRv": 1.09,
+          "insidePct": 75,
+          "state": "near",
+          "misses": [
+            {
+              "criterion": "iv_rv_ratio",
+              "kind": "near",
+              "measured": 1.09,
+              "needs": 1.25
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PIBO",
+          "date": "2027-01-25",
+          "when": "before",
+          "expectedPct": 6.4,
+          "ivRv": 1.48,
+          "insidePct": 46,
+          "state": "near",
+          "misses": [
+            {
+              "criterion": "winrate",
+              "kind": "near",
+              "measured": 0.46,
+              "needs": 0.5
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PIDA",
+          "date": "2027-01-25",
+          "when": "after",
+          "expectedPct": 8.6,
+          "ivRv": 1.27,
+          "insidePct": 50,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            },
+            {
+              "criterion": "price",
+              "kind": "fail",
+              "measured": 4.5,
+              "needs": 10
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PIDE",
+          "date": "2027-01-25",
+          "when": "before",
+          "expectedPct": 9.8,
+          "ivRv": 1.27,
+          "insidePct": 67,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PIDO",
+          "date": "2027-01-25",
+          "when": "after",
+          "expectedPct": 5.8999999999999995,
+          "ivRv": 1.37,
+          "insidePct": 67,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PIGA",
+          "date": "2027-01-25",
+          "when": "after",
+          "expectedPct": 5.5,
+          "ivRv": 1.3,
+          "insidePct": 67,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            },
+            {
+              "criterion": "price",
+              "kind": "fail",
+              "measured": 4.5,
+              "needs": 10
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PIGE",
+          "date": "2027-01-25",
+          "when": "before",
+          "expectedPct": 9.1,
+          "ivRv": 1.32,
+          "insidePct": 75,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PIGO",
+          "date": "2027-01-25",
+          "when": "after",
+          "expectedPct": null,
+          "ivRv": null,
+          "insidePct": 50,
+          "state": "unchecked",
+          "misses": [],
+          "note": "no option chain"
+        },
+        {
+          "symbol": "PIKA",
+          "date": "2027-01-26",
+          "when": "after",
+          "expectedPct": 6.2,
+          "ivRv": 1.31,
+          "insidePct": 67,
+          "state": "passes",
+          "misses": [],
+          "note": null
+        },
+        {
+          "symbol": "PIKE",
+          "date": "2027-01-26",
+          "when": "before",
+          "expectedPct": 5.800000000000001,
+          "ivRv": 1.3,
+          "insidePct": 75,
+          "state": "passes",
+          "misses": [],
+          "note": null
+        },
+        {
+          "symbol": "PIKO",
+          "date": "2027-01-26",
+          "when": "after",
+          "expectedPct": 8.1,
+          "ivRv": 1.28,
+          "insidePct": 67,
+          "state": "passes",
+          "misses": [],
+          "note": null
+        },
+        {
+          "symbol": "KELQ",
+          "date": "2027-01-26",
+          "when": "after",
+          "expectedPct": 9.700000000000001,
+          "ivRv": 1.42,
+          "insidePct": 46,
+          "state": "near",
+          "misses": [
+            {
+              "criterion": "winrate",
+              "kind": "near",
+              "measured": 0.46,
+              "needs": 0.5
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PILA",
+          "date": "2027-01-26",
+          "when": "before",
+          "expectedPct": 6.9,
+          "ivRv": 1.47,
+          "insidePct": 46,
+          "state": "near",
+          "misses": [
+            {
+              "criterion": "winrate",
+              "kind": "near",
+              "measured": 0.46,
+              "needs": 0.5
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PILE",
+          "date": "2027-01-26",
+          "when": "after",
+          "expectedPct": 4.9,
+          "ivRv": 1.09,
+          "insidePct": 57.99999999999999,
+          "state": "near",
+          "misses": [
+            {
+              "criterion": "iv_rv_ratio",
+              "kind": "near",
+              "measured": 1.09,
+              "needs": 1.25
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PILO",
+          "date": "2027-01-26",
+          "when": "after",
+          "expectedPct": 9.4,
+          "ivRv": 1.37,
+          "insidePct": 46,
+          "state": "near",
+          "misses": [
+            {
+              "criterion": "winrate",
+              "kind": "near",
+              "measured": 0.46,
+              "needs": 0.5
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PINA",
+          "date": "2027-01-26",
+          "when": "after",
+          "expectedPct": 8.799999999999999,
+          "ivRv": 0.91,
+          "insidePct": 57.99999999999999,
+          "state": "clears",
+          "misses": [
+            {
+              "criterion": "iv_rv_ratio",
+              "kind": "may_clear",
+              "measured": 0.91,
+              "needs": 1.25
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PINE",
+          "date": "2027-01-26",
+          "when": "before",
+          "expectedPct": 6.2,
+          "ivRv": 0.91,
+          "insidePct": 57.99999999999999,
+          "state": "clears",
+          "misses": [
+            {
+              "criterion": "iv_rv_ratio",
+              "kind": "may_clear",
+              "measured": 0.91,
+              "needs": 1.25
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PINO",
+          "date": "2027-01-26",
+          "when": "before",
+          "expectedPct": 8.9,
+          "ivRv": 1.34,
+          "insidePct": 57.99999999999999,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "POBA",
+          "date": "2027-01-26",
+          "when": "after",
+          "expectedPct": 6.800000000000001,
+          "ivRv": 1.38,
+          "insidePct": 67,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "POBE",
+          "date": "2027-01-26",
+          "when": "after",
+          "expectedPct": 7.1,
+          "ivRv": 1.41,
+          "insidePct": 67,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            },
+            {
+              "criterion": "price",
+              "kind": "fail",
+              "measured": 4.5,
+              "needs": 10
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "POBO",
+          "date": "2027-01-26",
+          "when": "before",
+          "expectedPct": 6.800000000000001,
+          "ivRv": 1.36,
+          "insidePct": 75,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PODA",
+          "date": "2027-01-26",
+          "when": "after",
+          "expectedPct": 5.4,
+          "ivRv": 1.26,
+          "insidePct": 75,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PODE",
+          "date": "2027-01-26",
+          "when": "after",
+          "expectedPct": 7.6,
+          "ivRv": 1.5,
+          "insidePct": 57.99999999999999,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            },
+            {
+              "criterion": "price",
+              "kind": "fail",
+              "measured": 4.5,
+              "needs": 10
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "SOVQ",
+          "date": "2027-01-26",
+          "when": "after",
+          "expectedPct": 9.3,
+          "ivRv": 1.34,
+          "insidePct": 50,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            },
+            {
+              "criterion": "price",
+              "kind": "fail",
+              "measured": 4.5,
+              "needs": 10
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PODO",
+          "date": "2027-01-26",
+          "when": "after",
+          "expectedPct": null,
+          "ivRv": null,
+          "insidePct": 50,
+          "state": "unchecked",
+          "misses": [],
+          "note": "no option chain"
+        },
+        {
+          "symbol": "POGA",
+          "date": "2027-01-27",
+          "when": "after",
+          "expectedPct": 7.5,
+          "ivRv": 1.47,
+          "insidePct": 50,
+          "state": "passes",
+          "misses": [],
+          "note": null
+        },
+        {
+          "symbol": "POGE",
+          "date": "2027-01-27",
+          "when": "before",
+          "expectedPct": 9.2,
+          "ivRv": 1.49,
+          "insidePct": 50,
+          "state": "passes",
+          "misses": [],
+          "note": null
+        },
+        {
+          "symbol": "POGO",
+          "date": "2027-01-27",
+          "when": "after",
+          "expectedPct": 9,
+          "ivRv": 1.27,
+          "insidePct": 57.99999999999999,
+          "state": "passes",
+          "misses": [],
+          "note": null
+        },
+        {
+          "symbol": "POKA",
+          "date": "2027-01-27",
+          "when": "after",
+          "expectedPct": 9.4,
+          "ivRv": 1.48,
+          "insidePct": 50,
+          "state": "passes",
+          "misses": [],
+          "note": null
+        },
+        {
+          "symbol": "POKE",
+          "date": "2027-01-27",
+          "when": "after",
+          "expectedPct": 4.6,
+          "ivRv": 1.09,
+          "insidePct": 57.99999999999999,
+          "state": "near",
+          "misses": [
+            {
+              "criterion": "iv_rv_ratio",
+              "kind": "near",
+              "measured": 1.09,
+              "needs": 1.25
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "POKO",
+          "date": "2027-01-27",
+          "when": "before",
+          "expectedPct": 7.3,
+          "ivRv": 1.32,
+          "insidePct": 46,
+          "state": "near",
+          "misses": [
+            {
+              "criterion": "winrate",
+              "kind": "near",
+              "measured": 0.46,
+              "needs": 0.5
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "POLA",
+          "date": "2027-01-27",
+          "when": "after",
+          "expectedPct": 7.3999999999999995,
+          "ivRv": 1.09,
+          "insidePct": 50,
+          "state": "near",
+          "misses": [
+            {
+              "criterion": "iv_rv_ratio",
+              "kind": "near",
+              "measured": 1.09,
+              "needs": 1.25
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "POLE",
+          "date": "2027-01-27",
+          "when": "after",
+          "expectedPct": 6.4,
+          "ivRv": 1.32,
+          "insidePct": 46,
+          "state": "near",
+          "misses": [
+            {
+              "criterion": "winrate",
+              "kind": "near",
+              "measured": 0.46,
+              "needs": 0.5
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "POLO",
+          "date": "2027-01-27",
+          "when": "after",
+          "expectedPct": 9,
+          "ivRv": 0.91,
+          "insidePct": 57.99999999999999,
+          "state": "clears",
+          "misses": [
+            {
+              "criterion": "iv_rv_ratio",
+              "kind": "may_clear",
+              "measured": 0.91,
+              "needs": 1.25
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PONA",
+          "date": "2027-01-27",
+          "when": "after",
+          "expectedPct": 5.6000000000000005,
+          "ivRv": 1.39,
+          "insidePct": 50,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            },
+            {
+              "criterion": "price",
+              "kind": "fail",
+              "measured": 4.5,
+              "needs": 10
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PONE",
+          "date": "2027-01-27",
+          "when": "before",
+          "expectedPct": 5.4,
+          "ivRv": 1.45,
+          "insidePct": 57.99999999999999,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PONO",
+          "date": "2027-01-27",
+          "when": "after",
+          "expectedPct": 9,
+          "ivRv": 1.26,
+          "insidePct": 75,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PUBA",
+          "date": "2027-01-27",
+          "when": "after",
+          "expectedPct": 4.8,
+          "ivRv": 1.33,
+          "insidePct": 67,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            },
+            {
+              "criterion": "price",
+              "kind": "fail",
+              "measured": 4.5,
+              "needs": 10
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PUBE",
+          "date": "2027-01-27",
+          "when": "before",
+          "expectedPct": 7.9,
+          "ivRv": 1.38,
+          "insidePct": 50,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PUBO",
+          "date": "2027-01-27",
+          "when": "after",
+          "expectedPct": 7.1,
+          "ivRv": 1.45,
+          "insidePct": 50,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PUDA",
+          "date": "2027-01-27",
+          "when": "after",
+          "expectedPct": 9.2,
+          "ivRv": 1.45,
+          "insidePct": 50,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            },
+            {
+              "criterion": "price",
+              "kind": "fail",
+              "measured": 4.5,
+              "needs": 10
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PUDE",
+          "date": "2027-01-27",
+          "when": "before",
+          "expectedPct": 5.2,
+          "ivRv": 1.28,
+          "insidePct": 50,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "FENQ",
+          "date": "2027-01-27",
+          "when": "after",
+          "expectedPct": null,
+          "ivRv": null,
+          "insidePct": 50,
+          "state": "unchecked",
+          "misses": [],
+          "note": "no option chain"
+        },
+        {
+          "symbol": "PUDO",
+          "date": "2027-01-27",
+          "when": "before",
+          "expectedPct": null,
+          "ivRv": null,
+          "insidePct": 50,
+          "state": "unchecked",
+          "misses": [],
+          "note": "no option chain"
+        },
+        {
+          "symbol": "PUGA",
+          "date": "2027-01-28",
+          "when": "after",
+          "expectedPct": 6.6000000000000005,
+          "ivRv": 1.35,
+          "insidePct": 67,
+          "state": "passes",
+          "misses": [],
+          "note": null
+        },
+        {
+          "symbol": "PUGE",
+          "date": "2027-01-28",
+          "when": "before",
+          "expectedPct": 6.5,
+          "ivRv": 1.31,
+          "insidePct": 67,
+          "state": "passes",
+          "misses": [],
+          "note": null
+        },
+        {
+          "symbol": "PUGO",
+          "date": "2027-01-28",
+          "when": "after",
+          "expectedPct": 6.9,
+          "ivRv": 1.09,
+          "insidePct": 50,
+          "state": "near",
+          "misses": [
+            {
+              "criterion": "iv_rv_ratio",
+              "kind": "near",
+              "measured": 1.09,
+              "needs": 1.25
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PUKA",
+          "date": "2027-01-28",
+          "when": "before",
+          "expectedPct": 8.4,
+          "ivRv": 1.35,
+          "insidePct": 46,
+          "state": "near",
+          "misses": [
+            {
+              "criterion": "winrate",
+              "kind": "near",
+              "measured": 0.46,
+              "needs": 0.5
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PUKE",
+          "date": "2027-01-28",
+          "when": "after",
+          "expectedPct": 7.6,
+          "ivRv": 1.09,
+          "insidePct": 75,
+          "state": "near",
+          "misses": [
+            {
+              "criterion": "iv_rv_ratio",
+              "kind": "near",
+              "measured": 1.09,
+              "needs": 1.25
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PUKO",
+          "date": "2027-01-28",
+          "when": "after",
+          "expectedPct": 7.8,
+          "ivRv": 0.91,
+          "insidePct": 75,
+          "state": "clears",
+          "misses": [
+            {
+              "criterion": "iv_rv_ratio",
+              "kind": "may_clear",
+              "measured": 0.91,
+              "needs": 1.25
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PULA",
+          "date": "2027-01-28",
+          "when": "after",
+          "expectedPct": 8,
+          "ivRv": 1.27,
+          "insidePct": 75,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            },
+            {
+              "criterion": "price",
+              "kind": "fail",
+              "measured": 4.5,
+              "needs": 10
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PULE",
+          "date": "2027-01-28",
+          "when": "before",
+          "expectedPct": 4.8,
+          "ivRv": 1.41,
+          "insidePct": 67,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PULO",
+          "date": "2027-01-28",
+          "when": "after",
+          "expectedPct": 6.800000000000001,
+          "ivRv": 1.43,
+          "insidePct": 75,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PUNA",
+          "date": "2027-01-28",
+          "when": "after",
+          "expectedPct": 4.6,
+          "ivRv": 1.31,
+          "insidePct": 67,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            },
+            {
+              "criterion": "price",
+              "kind": "fail",
+              "measured": 4.5,
+              "needs": 10
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PUNE",
+          "date": "2027-01-28",
+          "when": "before",
+          "expectedPct": 8.3,
+          "ivRv": 1.28,
+          "insidePct": 75,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "PUNO",
+          "date": "2027-01-28",
+          "when": "after",
+          "expectedPct": 5.7,
+          "ivRv": 1.29,
+          "insidePct": 50,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "RABA",
+          "date": "2027-01-28",
+          "when": "after",
+          "expectedPct": null,
+          "ivRv": null,
+          "insidePct": 50,
+          "state": "unchecked",
+          "misses": [],
+          "note": "no option chain"
+        },
+        {
+          "symbol": "RABE",
+          "date": "2027-01-29",
+          "when": "after",
+          "expectedPct": 5.2,
+          "ivRv": 1.43,
+          "insidePct": 75,
+          "state": "passes",
+          "misses": [],
+          "note": null
+        },
+        {
+          "symbol": "RABO",
+          "date": "2027-01-29",
+          "when": "after",
+          "expectedPct": 8.200000000000001,
+          "ivRv": 1.09,
+          "insidePct": 50,
+          "state": "near",
+          "misses": [
+            {
+              "criterion": "iv_rv_ratio",
+              "kind": "near",
+              "measured": 1.09,
+              "needs": 1.25
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "RADA",
+          "date": "2027-01-29",
+          "when": "after",
+          "expectedPct": 9,
+          "ivRv": 1.43,
+          "insidePct": 75,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            },
+            {
+              "criterion": "price",
+              "kind": "fail",
+              "measured": 4.5,
+              "needs": 10
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "RADE",
+          "date": "2027-01-29",
+          "when": "before",
+          "expectedPct": 5.3,
+          "ivRv": 1.45,
+          "insidePct": 50,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "RADO",
+          "date": "2027-01-29",
+          "when": "after",
+          "expectedPct": 7.3999999999999995,
+          "ivRv": 1.4,
+          "insidePct": 75,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "RAGA",
+          "date": "2027-02-01",
+          "when": "after",
+          "expectedPct": 5.5,
+          "ivRv": 1.27,
+          "insidePct": 50,
+          "state": "passes",
+          "misses": [],
+          "note": null
+        },
+        {
+          "symbol": "RAGE",
+          "date": "2027-02-01",
+          "when": "after",
+          "expectedPct": 4.6,
+          "ivRv": 1.09,
+          "insidePct": 75,
+          "state": "near",
+          "misses": [
+            {
+              "criterion": "iv_rv_ratio",
+              "kind": "near",
+              "measured": 1.09,
+              "needs": 1.25
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "RAGO",
+          "date": "2027-02-01",
+          "when": "after",
+          "expectedPct": 9.1,
+          "ivRv": 1.49,
+          "insidePct": 67,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            },
+            {
+              "criterion": "price",
+              "kind": "fail",
+              "measured": 4.5,
+              "needs": 10
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "RAKA",
+          "date": "2027-02-01",
+          "when": "before",
+          "expectedPct": 8.9,
+          "ivRv": 1.27,
+          "insidePct": 57.99999999999999,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "RAKE",
+          "date": "2027-02-01",
+          "when": "after",
+          "expectedPct": null,
+          "ivRv": null,
+          "insidePct": 50,
+          "state": "unchecked",
+          "misses": [],
+          "note": "no option chain"
+        },
+        {
+          "symbol": "RAKO",
+          "date": "2027-02-02",
+          "when": "after",
+          "expectedPct": 7.5,
+          "ivRv": 1.47,
+          "insidePct": 57.99999999999999,
+          "state": "passes",
+          "misses": [],
+          "note": null
+        },
+        {
+          "symbol": "RALA",
+          "date": "2027-02-02",
+          "when": "after",
+          "expectedPct": 9.1,
+          "ivRv": 1.09,
+          "insidePct": 57.99999999999999,
+          "state": "near",
+          "misses": [
+            {
+              "criterion": "iv_rv_ratio",
+              "kind": "near",
+              "measured": 1.09,
+              "needs": 1.25
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "RALE",
+          "date": "2027-02-02",
+          "when": "before",
+          "expectedPct": 8.1,
+          "ivRv": 1.37,
+          "insidePct": 46,
+          "state": "near",
+          "misses": [
+            {
+              "criterion": "winrate",
+              "kind": "near",
+              "measured": 0.46,
+              "needs": 0.5
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "RALO",
+          "date": "2027-02-02",
+          "when": "after",
+          "expectedPct": 5.8999999999999995,
+          "ivRv": 1.4,
+          "insidePct": 67,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            },
+            {
+              "criterion": "price",
+              "kind": "fail",
+              "measured": 4.5,
+              "needs": 10
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "RANA",
+          "date": "2027-02-02",
+          "when": "before",
+          "expectedPct": 7.6,
+          "ivRv": 1.49,
+          "insidePct": 75,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "RANE",
+          "date": "2027-02-03",
+          "when": "after",
+          "expectedPct": 7.3,
+          "ivRv": 1.49,
+          "insidePct": 75,
+          "state": "passes",
+          "misses": [],
+          "note": null
+        },
+        {
+          "symbol": "RANO",
+          "date": "2027-02-03",
+          "when": "after",
+          "expectedPct": 9.1,
+          "ivRv": 1.09,
+          "insidePct": 75,
+          "state": "near",
+          "misses": [
+            {
+              "criterion": "iv_rv_ratio",
+              "kind": "near",
+              "measured": 1.09,
+              "needs": 1.25
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "REBA",
+          "date": "2027-02-03",
+          "when": "after",
+          "expectedPct": 8.3,
+          "ivRv": 1.44,
+          "insidePct": 75,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            },
+            {
+              "criterion": "price",
+              "kind": "fail",
+              "measured": 4.5,
+              "needs": 10
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "REBE",
+          "date": "2027-02-03",
+          "when": "before",
+          "expectedPct": 5.4,
+          "ivRv": 1.36,
+          "insidePct": 57.99999999999999,
+          "state": "fails",
+          "misses": [
+            {
+              "criterion": "avg_volume",
+              "kind": "fail",
+              "measured": 620000,
+              "needs": 1500000
+            }
+          ],
+          "note": null
+        },
+        {
+          "symbol": "REBO",
+          "date": "2027-02-03",
+          "when": "after",
+          "expectedPct": null,
+          "ivRv": null,
+          "insidePct": 50,
+          "state": "unchecked",
+          "misses": [],
+          "note": "no option chain"
+        }
+      ],
+      "review": {
+        "day": "2027-01-20",
+        "prev": "2027-01-19",
+        "next": null,
+        "lastWithNames": null,
+        "empty": null,
+        "names": 23,
+        "opened": [
+          {
+            "symbol": "BRYN",
+            "date": "2027-01-21",
+            "when": "before",
+            "assumed": false,
+            "expectedPct": 4.7,
+            "ivRv": 1.27,
+            "insidePct": 50,
+            "opened": ["expected_move_butterfly"],
+            "others": "bid_ask_spread_too_wide"
+          },
+          {
+            "symbol": "HALX",
+            "date": "2027-01-20",
+            "when": "after",
+            "assumed": false,
+            "expectedPct": 6.2,
+            "ivRv": 1.38,
+            "insidePct": 67,
+            "opened": ["iron_fly", "iron_condor", "expected_move_butterfly"],
+            "others": "bid_ask_spread_too_wide"
+          },
+          {
+            "symbol": "NORV",
+            "date": "2027-01-20",
+            "when": "after",
+            "assumed": false,
+            "expectedPct": 8.4,
+            "ivRv": 1.51,
+            "insidePct": 57.99999999999999,
+            "opened": ["iron_fly", "iron_condor", "directional_credit_spread"],
+            "others": "bid_ask_spread_too_wide"
+          },
+          {
+            "symbol": "TESK",
+            "date": "2027-01-21",
+            "when": "before",
+            "assumed": true,
+            "expectedPct": 5.1,
+            "ivRv": 1.29,
+            "insidePct": 75,
+            "opened": ["iron_fly", "iron_condor"],
+            "others": "bid_ask_spread_too_wide"
+          },
+          {
+            "symbol": "ZEPH",
+            "date": "2027-01-20",
+            "when": "after",
+            "assumed": false,
+            "expectedPct": null,
+            "ivRv": 1.34,
+            "insidePct": 57.99999999999999,
+            "opened": ["iron_condor", "directional_credit_spread"],
+            "others": "bid_ask_spread_too_wide"
+          }
+        ],
+        "groups": [
+          {
+            "kind": "first",
+            "reason": "avg_volume_below_minimum",
+            "names": [
+              {
+                "symbol": "ALDO",
+                "date": "2027-01-20",
+                "when": "after"
+              },
+              {
+                "symbol": "BREV",
+                "date": "2027-01-20",
+                "when": "after"
+              },
+              {
+                "symbol": "CADE",
+                "date": "2027-01-20",
+                "when": "after"
+              },
+              {
+                "symbol": "DORN",
+                "date": "2027-01-20",
+                "when": "after"
+              },
+              {
+                "symbol": "ELMO",
+                "date": "2027-01-20",
+                "when": "after"
+              },
+              {
+                "symbol": "FARO",
+                "date": "2027-01-20",
+                "when": "after"
+              },
+              {
+                "symbol": "GILT",
+                "date": "2027-01-20",
+                "when": "after"
+              },
+              {
+                "symbol": "HOVE",
+                "date": "2027-01-20",
+                "when": "after"
+              },
+              {
+                "symbol": "IRIS",
+                "date": "2027-01-20",
+                "when": "after"
+              },
+              {
+                "symbol": "JUTE",
+                "date": "2027-01-20",
+                "when": "after"
+              },
+              {
+                "symbol": "KNOX",
+                "date": "2027-01-20",
+                "when": "after"
+              }
+            ]
+          },
+          {
+            "kind": "first",
+            "reason": "no_listed_options",
+            "names": [
+              {
+                "symbol": "LARK",
+                "date": "2027-01-20",
+                "when": "after"
+              },
+              {
+                "symbol": "MOSS",
+                "date": "2027-01-20",
+                "when": "after"
+              },
+              {
+                "symbol": "NILE",
+                "date": "2027-01-20",
+                "when": "after"
+              }
+            ]
+          },
+          {
+            "kind": "screen",
+            "reason": "bid_ask_spread_too_wide",
+            "names": [
+              {
+                "symbol": "OPAL",
+                "date": "2027-01-20",
+                "when": "after"
+              },
+              {
+                "symbol": "PIKE",
+                "date": "2027-01-20",
+                "when": "after"
+              }
+            ]
+          },
+          {
+            "kind": "passed",
+            "reason": "not_tradable",
+            "names": [
+              {
+                "symbol": "SAGE",
+                "date": "2027-01-20",
+                "when": "after"
+              }
+            ]
+          },
+          {
+            "kind": "screen",
+            "reason": "price_below_minimum",
+            "names": [
+              {
+                "symbol": "RUNE",
+                "date": "2027-01-20",
+                "when": "after"
+              }
+            ]
+          }
+        ],
+        "assumed": 1
+      }
+    }
+  }
+}

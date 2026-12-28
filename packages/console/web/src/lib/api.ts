@@ -83,6 +83,7 @@ import type {
   MeicPayload,
   MeicSummarySlice,
   FliesPayload,
+  EarningsArm,
   EarningsChanges,
   EarningsPositionDetail,
   EarningsPositions,
@@ -1590,6 +1591,20 @@ export function useEarningsRecord(q: { era: string | null; flagged: boolean }) {
     queryFn: () => getJson<EarningsRecord>(`/api/earnings/record?${params.toString()}`),
     refetchInterval: 120_000,
     placeholderData: (prev) => prev,
+  });
+}
+
+/** One earnings arm's own page. Polled as often as the positions tab: it carries what the arm holds now. */
+export function useEarningsArm(name: string, q: { era: string | null; flagged: boolean }) {
+  const params = new URLSearchParams();
+  if (q.era !== null) params.set("era", q.era);
+  if (q.flagged) params.set("flagged", "1");
+  return useQuery<EarningsArm>({
+    queryKey: ["earnings-arm", name, params.toString()],
+    queryFn: () => getJson<EarningsArm>(`/api/earnings/arm/${encodeURIComponent(name)}?${params.toString()}`),
+    refetchInterval: 30_000,
+    // Another era or the flagged switch keeps the page up; another arm does not.
+    placeholderData: (prev, was) => (was?.queryKey[1] === name ? prev : undefined),
   });
 }
 

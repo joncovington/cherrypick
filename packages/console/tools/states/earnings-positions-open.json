@@ -791,7 +791,10 @@
           "original": {
             "net": 67.2,
             "closedAt": "2027-01-21T15:12:00.000Z"
-          }
+          },
+          "entered": "2027-01-19",
+          "sessionCap": null,
+          "markedAt": "2027-01-21T15:42:00.000Z"
         },
         {
           "orderId": "hH",
@@ -810,7 +813,10 @@
           "original": {
             "net": 26.6,
             "closedAt": null
-          }
+          },
+          "entered": "2027-01-20",
+          "sessionCap": null,
+          "markedAt": "2027-01-21T15:42:00.000Z"
         },
         {
           "orderId": "xB",
@@ -829,7 +835,10 @@
           "original": {
             "net": 47.7,
             "closedAt": null
-          }
+          },
+          "entered": "2027-01-19",
+          "sessionCap": 3,
+          "markedAt": "2027-01-21T15:42:00.000Z"
         },
         {
           "orderId": "xZ",
@@ -851,7 +860,10 @@
           "original": {
             "net": 64.88,
             "closedAt": null
-          }
+          },
+          "entered": "2027-01-20",
+          "sessionCap": 3,
+          "markedAt": "2027-01-21T15:42:00.000Z"
         },
         {
           "orderId": "fZ",
@@ -873,7 +885,10 @@
           "original": {
             "net": 64.88,
             "closedAt": null
-          }
+          },
+          "entered": "2027-01-20",
+          "sessionCap": 3,
+          "markedAt": "2027-01-21T15:42:00.000Z"
         },
         {
           "orderId": "fT",
@@ -892,7 +907,10 @@
           "original": {
             "net": 128.6,
             "closedAt": null
-          }
+          },
+          "entered": "2027-01-20",
+          "sessionCap": 3,
+          "markedAt": "2027-01-21T15:42:00.000Z"
         }
       ],
       "idle": null,

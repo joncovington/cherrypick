@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { MODULE_LABEL, type ModuleId } from "./moduleOrder";
 import { navSlideIds, resolveSlide, viewSlides } from "./navGroups";
 import { useViewMode } from "../lib/viewMode";
@@ -28,6 +28,7 @@ import { useLiveLoopsInUse } from "../lib/useLiveToday";
 export function FrameChrome({
   module,
   slideLabel,
+  leaf,
   badge,
   loopPill,
   session,
@@ -36,6 +37,8 @@ export function FrameChrome({
 }: {
   module: ModuleId;
   slideLabel: string;
+  /** A page under the tab: its name, and the tab's own address. */
+  leaf?: { name: string; back: string };
   badge?: ReactNode;
   loopPill?: ReactNode;
   session?: string | null;
@@ -50,7 +53,17 @@ export function FrameChrome({
       <span className="mf-crumb">
         <strong>{MODULE_LABEL[module]}</strong>
         <span className="mf-crumb-sep">{" / "}</span>
-        <span className="mf-crumb-slide">{slideLabel}</span>
+        {leaf === undefined ? (
+          <span className="mf-crumb-slide">{slideLabel}</span>
+        ) : (
+          <>
+            <Link className="mf-crumb-up" to={leaf.back}>
+              {slideLabel}
+            </Link>
+            <span className="mf-crumb-sep">{" / "}</span>
+            <span className="mf-crumb-slide">{leaf.name}</span>
+          </>
+        )}
       </span>
       <ExperimentalChip id={module} />
       {badge}
@@ -68,6 +81,7 @@ export function ModuleFrame({
   module,
   slide,
   slides: allSlides,
+  leaf,
   badge,
   loopPill,
   session,
@@ -79,6 +93,7 @@ export function ModuleFrame({
   module: ModuleId;
   slide: string;
   slides: SlideDef[];
+  leaf?: { name: string; back: string };
   badge?: ReactNode;
   loopPill?: ReactNode;
   session?: string | null;
@@ -139,6 +154,7 @@ export function ModuleFrame({
       <FrameChrome
         module={module}
         slideLabel={active?.label ?? activeId}
+        leaf={leaf}
         badge={badge}
         loopPill={own ? undefined : loopPill}
         session={own ? null : session}

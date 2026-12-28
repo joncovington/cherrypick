@@ -1282,6 +1282,10 @@
             "widthPct": null,
             "sessions": 3,
             "firstMorning": true
+          },
+          "nets": {
+            "original": -3159.5,
+            "copy": -2308.0
           }
         },
         {
@@ -2144,6 +2148,10 @@
             "widthPct": null,
             "sessions": 3,
             "firstMorning": true
+          },
+          "nets": {
+            "original": -744.0,
+            "copy": -184.5
           }
         },
         {
@@ -3501,6 +3509,10 @@
             "widthPct": null,
             "sessions": 3,
             "firstMorning": true
+          },
+          "nets": {
+            "original": -3056.5,
+            "copy": -2182.5
           }
         },
         {
@@ -4174,6 +4186,10 @@
             "widthPct": 50,
             "sessions": null,
             "firstMorning": false
+          },
+          "nets": {
+            "original": -531.5,
+            "copy": -695.5
           }
         }
       ],

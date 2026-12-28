@@ -94,7 +94,10 @@ export interface EarningsCopy {
   symbol: string;
   strategy: string;
   loop: EarningsLoopSays;
+  entered: string | null;
   sessionsHeld: number | null;
+  sessionCap: number | null;
+  markedAt: string | null;
   /** The breakeven rule has been switched on by a good enough price; null for any other copy, or where unknown. */
   armed: boolean | null;
   net: number | null;

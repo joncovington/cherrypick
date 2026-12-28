@@ -1,6 +1,6 @@
 import { EarningsChanges } from "../../pages/Earnings/EarningsChanges";
-import { ModuleArmPage } from "../../components/armpage/ModuleArmPage";
-import { EarningsArmEdge } from "../../pages/Earnings/EarningsArmEdge";
+import { EarningsArmPage } from "../../pages/Earnings/EarningsArmPage";
+import { armWords } from "../../lib/earningsToday";
 import { useParams } from "react-router-dom";
 import { EarningsHelp } from "../../pages/Earnings/EarningsHelp";
 import { useState } from "react";
@@ -12,7 +12,6 @@ import { EarningsHistory } from "../../pages/Earnings/EarningsHistory";
 import { EarningsCosts } from "../../pages/Earnings/EarningsCosts";
 import { EarningsDecisions } from "../../pages/Earnings/EarningsDecisions";
 import { EarningsLoopPill, EarningsToday } from "../../pages/Earnings/EarningsToday";
-import { EDGE_LABEL } from "../../pages/Earnings/EarningsVerdict";
 import { EarningsRecord } from "../../pages/Earnings/EarningsRecord";
 import { EarningsScreening } from "../../pages/Earnings/EarningsScreening";
 import { EarningsPositions } from "../../pages/Earnings/EarningsPositions";
@@ -94,15 +93,16 @@ export function EarningsLightbox({ slide }: { slide: string }) {
     {
       id: "performance",
       label: EARNINGS_LABEL.performance,
-      // An arm's own page keeps the header's pickers.
-      ownControls: armPage === null,
+      ownControls: true,
       render: () =>
         armPage !== null ? (
-          <ModuleArmPage
-            module="earnings"
+          <EarningsArmPage
+            key={armPage}
             name={armPage}
-            back={{ to: "/earnings/performance", label: "performance" }}
-            lead={{ label: EDGE_LABEL, node: <EarningsArmEdge name={armPage} era={era} /> }}
+            era={era}
+            pickers={<EraScope era={era} onChange={setEra} />}
+            integrity={<IntegrityStrip data={data} updatedAt={dataUpdatedAt} />}
+            integrityAttention={attention}
           />
         ) : (
           <EarningsRecord
@@ -164,6 +164,7 @@ export function EarningsLightbox({ slide }: { slide: string }) {
       module="earnings"
       slide={slide}
       slides={slides}
+      leaf={armPage === null ? undefined : { name: armWords(armPage), back: "/earnings/performance" }}
       // The page shows the paper record: the live path sends no order yet, so there is no mode toggle.
       badge={<PaperLiveBadge mode="paper" />}
       session={null}
@@ -171,7 +172,9 @@ export function EarningsLightbox({ slide }: { slide: string }) {
       integrity={<IntegrityStrip data={data} updatedAt={dataUpdatedAt} />}
       integrityAttention={attention}
       loopPill={
-        ["summary", "history", "changes", "positions", "screening", "decisions", "costs"].includes(slide) ? <EarningsLoopPill /> : undefined
+        armPage !== null || ["summary", "history", "changes", "positions", "screening", "decisions", "costs"].includes(slide) ? (
+          <EarningsLoopPill />
+        ) : undefined
       }
     />
   );

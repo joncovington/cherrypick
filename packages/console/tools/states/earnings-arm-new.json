@@ -1,0 +1,129 @@
+{
+  "route": "/earnings/arm/exit%3Aprotect-breakeven%3Airon_condor",
+  "note": "A set-apart arm that has closed nothing. Made up.",
+  "widths": [1440, 390],
+  "expect": ["closed yet", "0 of 70", "Nothing held"],
+  "api": {
+    "/api/earnings/arm/exit%3Aprotect-breakeven%3Airon_condor": {
+      "arm": "exit:protect-breakeven:iron_condor",
+      "strategy": "iron_condor",
+      "group": "exit",
+      "known": false,
+      "retired": false,
+      "since": "2026-10-05",
+      "error": null,
+      "record": null,
+      "share": null,
+      "flagged": {
+        "counted": false,
+        "rules": ["entry_tick_close", "stranded_expiry"]
+      },
+      "changes": [
+        {
+          "date": "2026-11-16",
+          "key": "review_2026_11",
+          "note": "made up"
+        }
+      ],
+      "original": {
+        "trades": 96,
+        "net": 1104.53
+      },
+      "worst": {
+        "trades": [],
+        "lost": 0
+      },
+      "swings": {
+        "trades": [],
+        "unpriced": 0,
+        "lost": 0,
+        "lostUpFirst": 0,
+        "won": 0,
+        "wonMiddleFall": null
+      },
+      "stops": 0,
+      "readings": [],
+      "held": {
+        "trades": [],
+        "net": null,
+        "oldestMark": null
+      },
+      "rules": {
+        "targetPct": 50,
+        "stopPct": 50,
+        "widthPct": null,
+        "sessions": 3,
+        "firstMorning": true
+      },
+      "arms": [
+        "strat_test:iron_condor",
+        "strat_test:iron_fly",
+        "strat_test:directional_credit_spread",
+        "strat_test:expected_move_butterfly",
+        "strat_test:atm_calendar",
+        "strat_test:double_calendar",
+        "strat_test:broken_wing_butterfly",
+        "filtered:iron_condor",
+        "filtered:iron_fly",
+        "exit:protect-breakeven:iron_condor",
+        "exit:hold-3:expected_move_butterfly",
+        "advised:trial-1:iron_condor",
+        "advised:trial-2:iron_condor",
+        "advised:trial-3:iron_condor",
+        "advised:trial-4:iron_condor",
+        "advised:trial-5:iron_condor",
+        "advised:trial-6:iron_condor"
+      ]
+    },
+    "/api/earnings/changes": {
+      "error": null,
+      "needed": 70,
+      "changes": [
+        {
+          "arm": "exit:protect-breakeven:iron_condor",
+          "kind": "exit",
+          "rule": "protect-breakeven",
+          "strategy": "iron_condor",
+          "start": "2026-12-21",
+          "changed": {
+            "pairs": 0,
+            "difference": 0
+          },
+          "same": {
+            "pairs": 0,
+            "difference": 0
+          },
+          "difference": null,
+          "interval": null,
+          "originals": null,
+          "rest": {
+            "pairs": 0,
+            "difference": 0
+          },
+          "noCopy": 0,
+          "openPairs": 0,
+          "perHundred": {
+            "original": null,
+            "copy": null
+          },
+          "tests": {
+            "effect": null,
+            "return": null
+          },
+          "reports": 0,
+          "status": "pending",
+          "pairs": [],
+          "rules": {
+            "targetPct": 50,
+            "stopPct": 50,
+            "widthPct": null,
+            "sessions": 3,
+            "firstMorning": true
+          },
+          "nets": null
+        }
+      ],
+      "trials": []
+    }
+  }
+}
