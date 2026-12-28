@@ -121,6 +121,17 @@ describe("an arm's page", () => {
     expect(copy.held).toMatchObject({ net: null, oldestMark: null });
   });
 
+  it("says when a copy it holds was last priced", async () => {
+    sql(
+      `INSERT INTO position_marks (order_id, marked_at, session_date, spot, exit_debit, unrealized_pnl, source, usable)
+       SELECT 'o4', marked_at, session_date, spot, exit_debit, unrealized_pnl, source, usable FROM position_marks WHERE order_id = 'o1'`,
+    );
+    const { held } = await read("exit:protect-breakeven:iron_condor");
+    expect(held.oldestMark).toBe("2027-01-21T15:41:00.000Z");
+    expect(held.net).toBe(held.trades[0]!.net);
+    expect(held.net).not.toBeNull();
+  });
+
   it("leaves another set-apart arm's copy out of what this one holds", async () => {
     sql("UPDATE trades SET arm = 'exit:hold-3:iron_condor' WHERE order_id = 'o1'");
     expect((await read("exit:protect-breakeven:iron_condor")).held.trades.map((t) => t.orderId)).toEqual(["o4"]);
@@ -147,6 +158,8 @@ describe("an arm's page", () => {
     expect(await read("strat_test:expected_move_butterfly")).toMatchObject({ known: true, record: null, share: null, original: null });
     expect((await read("strat_test:atm_nothing")).known).toBe(false);
     expect((await read("filtered:iron_fly")).known).toBe(false);
+    // The strategy holds a trade, but this is not how its arm is written.
+    expect((await read("iron_condor")).known).toBe(false);
   });
 
   it("says why the verdict could not be read, and still gives the record", async () => {

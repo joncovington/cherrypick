@@ -17,7 +17,134 @@
       "retired": false,
       "since": "2026-10-05",
       "error": null,
-      "record": null,
+      "record": {
+        "arm": "exit:protect-breakeven:iron_condor",
+        "strategy": "iron_condor",
+        "group": "exit",
+        "retired": false,
+        "retiredOn": null,
+        "money": {
+          "trades": 6,
+          "wins": 2,
+          "entry": 780,
+          "exit": -1138.04,
+          "gross": -358.04,
+          "fees": 30.72,
+          "settlement": 0,
+          "slippage": 69.24,
+          "net": -458.0,
+          "costs": 99.96,
+          "best": 50.5,
+          "worst": -273.5,
+          "atRisk": null
+        },
+        "perTrade": -76.33,
+        "days": [
+          {
+            "date": "2026-12-22",
+            "net": -244.5,
+            "soFar": -244.5,
+            "below": -244.5
+          },
+          {
+            "date": "2026-12-23",
+            "net": 50.5,
+            "soFar": -194.0,
+            "below": -194.0
+          },
+          {
+            "date": "2026-12-24",
+            "net": -20.5,
+            "soFar": -214.5,
+            "below": -214.5
+          },
+          {
+            "date": "2026-12-25",
+            "net": -19.5,
+            "soFar": -234.0,
+            "below": -234.0
+          },
+          {
+            "date": "2026-12-26",
+            "net": -273.5,
+            "soFar": -507.5,
+            "below": -507.5
+          },
+          {
+            "date": "2026-12-29",
+            "net": 49.5,
+            "soFar": -458.0,
+            "below": -458.0
+          }
+        ],
+        "furthest": -507.5,
+        "belowNow": -458.0,
+        "worstDay": {
+          "date": "2026-12-26",
+          "net": -273.5
+        },
+        "byReport": {
+          "rows": [
+            {
+              "symbol": "ARDO",
+              "entered": "2026-12-21",
+              "net": -244.5
+            },
+            {
+              "symbol": "BRYN",
+              "entered": "2026-12-22",
+              "net": 50.5
+            },
+            {
+              "symbol": "CALDR",
+              "entered": "2026-12-23",
+              "net": -20.5
+            },
+            {
+              "symbol": "HALX",
+              "entered": "2026-12-24",
+              "net": -19.5
+            },
+            {
+              "symbol": "MORV",
+              "entered": "2026-12-25",
+              "net": -273.5
+            },
+            {
+              "symbol": "NORV",
+              "entered": "2026-12-28",
+              "net": 49.5
+            }
+          ],
+          "won": 2,
+          "net": -458.0,
+          "middle": -20,
+          "best": {
+            "symbol": "BRYN",
+            "entered": "2026-12-22",
+            "net": 50.5
+          },
+          "worst": [
+            {
+              "symbol": "MORV",
+              "entered": "2026-12-25",
+              "net": -273.5
+            },
+            {
+              "symbol": "ARDO",
+              "entered": "2026-12-21",
+              "net": -244.5
+            },
+            {
+              "symbol": "CALDR",
+              "entered": "2026-12-23",
+              "net": -20.5
+            }
+          ],
+          "without": 80.5
+        },
+        "flagged": 0
+      },
       "share": null,
       "flagged": {
         "counted": false,
@@ -35,18 +162,110 @@
         "net": 1104.53
       },
       "worst": {
-        "trades": [],
-        "lost": 0
+        "trades": [
+          {
+            "orderId": "exit-protect-breakeven-PAIR-004-iron_condor",
+            "symbol": "MORV",
+            "entered": "2026-12-25",
+            "reason": "stop_loss",
+            "net": -273.5,
+            "best": 12.5,
+            "worst": -267.5
+          },
+          {
+            "orderId": "exit-protect-breakeven-PAIR-000-iron_condor",
+            "symbol": "ARDO",
+            "entered": "2026-12-21",
+            "reason": "stop_loss",
+            "net": -244.5,
+            "best": -3.5,
+            "worst": -238.5
+          },
+          {
+            "orderId": "exit-protect-breakeven-PAIR-002-iron_condor",
+            "symbol": "CALDR",
+            "entered": "2026-12-23",
+            "reason": "protect_breakeven",
+            "net": -20.5,
+            "best": 61.5,
+            "worst": -14.5
+          },
+          {
+            "orderId": "exit-protect-breakeven-PAIR-003-iron_condor",
+            "symbol": "HALX",
+            "entered": "2026-12-24",
+            "reason": "protect_breakeven",
+            "net": -19.5,
+            "best": 70.5,
+            "worst": -13.5
+          }
+        ],
+        "lost": 4
       },
       "swings": {
-        "trades": [],
+        "trades": [
+          {
+            "orderId": "exit-protect-breakeven-PAIR-000-iron_condor",
+            "symbol": "ARDO",
+            "entered": "2026-12-21",
+            "reason": "stop_loss",
+            "net": -244.5,
+            "best": -3.5,
+            "worst": -238.5
+          },
+          {
+            "orderId": "exit-protect-breakeven-PAIR-001-iron_condor",
+            "symbol": "BRYN",
+            "entered": "2026-12-22",
+            "reason": "profit_target",
+            "net": 50.5,
+            "best": 58.5,
+            "worst": -8.5
+          },
+          {
+            "orderId": "exit-protect-breakeven-PAIR-002-iron_condor",
+            "symbol": "CALDR",
+            "entered": "2026-12-23",
+            "reason": "protect_breakeven",
+            "net": -20.5,
+            "best": 61.5,
+            "worst": -14.5
+          },
+          {
+            "orderId": "exit-protect-breakeven-PAIR-003-iron_condor",
+            "symbol": "HALX",
+            "entered": "2026-12-24",
+            "reason": "protect_breakeven",
+            "net": -19.5,
+            "best": 70.5,
+            "worst": -13.5
+          },
+          {
+            "orderId": "exit-protect-breakeven-PAIR-004-iron_condor",
+            "symbol": "MORV",
+            "entered": "2026-12-25",
+            "reason": "stop_loss",
+            "net": -273.5,
+            "best": 12.5,
+            "worst": -267.5
+          },
+          {
+            "orderId": "exit-protect-breakeven-PAIR-005-iron_condor",
+            "symbol": "NORV",
+            "entered": "2026-12-28",
+            "reason": "profit_target",
+            "net": 49.5,
+            "best": 57.5,
+            "worst": -21.5
+          }
+        ],
         "unpriced": 0,
-        "lost": 0,
-        "lostUpFirst": 0,
-        "won": 0,
-        "wonMiddleFall": null
+        "lost": 4,
+        "lostUpFirst": 3,
+        "won": 2,
+        "wonMiddleFall": -15.0
       },
-      "stops": 0,
+      "stops": 2,
       "readings": [],
       "held": {
         "trades": [

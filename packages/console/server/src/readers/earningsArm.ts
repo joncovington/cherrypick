@@ -148,7 +148,9 @@ export async function readEarningsArm(
     arm,
     strategy,
     group,
-    known: record !== null || held.length > 0 || (group === null && poolOf(config).pooled(arm)),
+    known:
+      record !== null ||
+      (group === null ? arm === `strat_test:${strategy}` && (held.length > 0 || poolOf(config).pooled(arm)) : held.length > 0),
     retired: record?.retired ?? (group === null && (EARNINGS_RULES.retired as readonly string[]).includes(strategy)),
     since,
     error: x.error,

@@ -108,6 +108,21 @@ describe("which cards an arm gets", () => {
   });
 });
 
+describe("a set-apart arm with closed trades", () => {
+  it("is never drawn as a strategy while its comparison is out", () => {
+    expect(COPY.record).not.toBeNull();
+    expect(questions(body(COPY, { tests: undefined }))).toEqual([]);
+    for (const s of [
+      body(COPY, { tests: undefined, testsFailed: true }),
+      body(COPY, { tests: { ...tests, changes: [], error: "not installed" } }),
+    ]) {
+      expect(questions(s)).toEqual(["Is the change helping?", "What does it hold?", "Where is the rest?"]);
+      expect(text(s)).toContain("Its test could not be read");
+      expect(text(s)).not.toContain("0 running");
+    }
+  });
+});
+
 describe("the record and the share", () => {
   it("shows the money as rows that add up", () => {
     const s = text(html(<RecordCard x={CON} />));
@@ -141,7 +156,7 @@ describe("the record and the share", () => {
 
   it("lists the worst with the best each reached: never up, or never recorded", () => {
     const s = text(html(<WorstCard x={CON} />));
-    expect(s).toContain(`All ${CON.worst.lost} losing trades`);
+    expect(s).toContain(`worst 7 of ${CON.worst.lost} that lost`);
     expect(s).toContain("never up");
     const t = CON.worst.trades[0]!;
     const of = (best: number | null) => text(html(<WorstCard x={{ ...CON, worst: { trades: [{ ...t, best }], lost: 1 } }} />));
@@ -150,7 +165,10 @@ describe("the record and the share", () => {
     expect(of(0)).toContain("never up");
     expect(of(12.4)).toContain("+$12");
     expect(html(<WorstCard x={CON} />)).toContain("sort=worst");
-    expect(text(html(<WorstCard x={{ ...CON, worst: { trades: [], lost: 0 } }} />))).toContain("No losing trade");
+    expect(text(html(<WorstCard x={{ ...CON, worst: { trades: [], lost: 0 } }} />))).toContain("Every losing trade is flagged");
+    const won = { ...CON, worst: { trades: [], lost: 0 }, swings: { ...CON.swings, trades: [] } };
+    expect(text(html(<WorstCard x={won} />))).toContain("No losing trade");
+    expect(text(html(<WorstCard x={{ ...CON, error: "not installed" }} />))).toContain("flags not read");
   });
 });
 
@@ -317,6 +335,12 @@ describe("the rest", () => {
       "/earnings/arm/strat_test%3Airon_condor",
       "/earnings/changes",
     ]);
+  });
+
+  it("counts every losing trade, flagged too, as the swings do", () => {
+    const lost = CON.swings.trades.filter((t) => t.net < 0).length;
+    expect(lost).toBeGreaterThan(CON.worst.lost);
+    expect(restRows(CON, tests, undefined).find((r) => r[1] === "Report")![3]).toBe(String(lost));
   });
 
   it("reads the target from the settings, and nothing where they give none", () => {

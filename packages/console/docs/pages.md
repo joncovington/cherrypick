@@ -1459,7 +1459,7 @@ same rule.
   - Made-up states: `tools/states/earnings-help.json`, `earnings-help-unread.json`.
 - **An arm's page** (`/earnings/arm/<name>`, `pages/Earnings/EarningsArmPage.tsx`, `GET /api/earnings/arm/:name`,
   `readers/earningsArm.ts`): how the arm is doing, whether that could be luck, and what no tab shows. Everything
-  else about it is a link that opens a tab with it picked. An arm's name on the other earnings tabs opens it.
+  else about it is a link, to a tab with it picked where the tab can be. An arm's name on the other earnings tabs opens it.
   - The record, share and flagged trades are the performance tab's own read, and what it holds is the positions tab's.
   - Flagged trades are left out of the share, the worst reports and the entry readings until the chip is pressed
     (`?flagged=1`). The record, the calendar and the trades' swings count them, and say so.

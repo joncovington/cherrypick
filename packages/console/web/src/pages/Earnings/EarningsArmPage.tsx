@@ -335,6 +335,7 @@ const Best = ({ t }: { t: EarningsSwing }) =>
 
 export function WorstCard({ x }: { x: EarningsArm }) {
   const { trades, lost } = x.worst;
+  const hidden = trades.length === 0 && x.swings.trades.some((t) => t.net < 0);
   return (
     <Card
       title="Its worst reports"
@@ -343,15 +344,20 @@ export function WorstCard({ x }: { x: EarningsArm }) {
       help={WORST_HELP}
       warnings={
         <>
+          {lost > trades.length && <span className="chip">{`worst ${trades.length} of ${fmtCount(lost)} that lost`}</span>}
           <Name x={x} />
-          <FlaggedAsked x={x} />
+          {x.error === null ? <FlaggedAsked x={x} /> : <span className="chip chip-warn">flags not read</span>}
         </>
       }
     >
       {trades.length === 0 ? (
         <div className="po-none">
-          <b>No losing trade</b>
-          <p>A trade that loses money is listed here, the largest loss first.</p>
+          <b>{hidden ? "Every losing trade is flagged and left out" : "No losing trade"}</b>
+          <p>
+            {hidden
+              ? "Press the flagged chip beside this card to count them."
+              : "A trade that loses money is listed here, the largest loss first."}
+          </p>
         </div>
       ) : (
         <>
@@ -382,7 +388,7 @@ export function WorstCard({ x }: { x: EarningsArm }) {
         </>
       )}
       <Foot>
-        <More to={history(x, "&sort=worst")}>{lost > trades.length ? `All ${fmtCount(lost)} losing trades` : "Closed trades"}</More>
+        <More to={history(x, "&sort=worst")}>Every closed trade, worst first</More>
       </Foot>
     </Card>
   );
@@ -971,7 +977,9 @@ const REST_HELP = help("Everything else about it", [
 type RestRow = [to: string, name: string, asks: string, figure: ReactNode, words: string];
 
 export function restRows(x: EarningsArm, tests: EarningsChanges | undefined, scan: EarningsScreening | undefined): RestRow[] {
-  const running = tests?.changes.length;
+  // A read that failed counts nothing, which is not none.
+  const running = tests === undefined || tests.error !== null ? undefined : tests.changes.length;
+  const lost = x.swings.trades.filter((t) => t.net < 0).length;
   const trades = x.record?.money.trades ?? 0;
   const stops: RestRow = ["/earnings/decisions", "Decisions", "Why did each one close?", fmtCount(x.stops), count(x.stops, "stop")];
   if (x.group !== null) {
@@ -1022,8 +1030,8 @@ export function restRows(x: EarningsArm, tests: EarningsChanges | undefined, sca
       `/earnings/report?arm=${encodeURIComponent(x.arm)}`,
       "Report",
       "What is behind the losses?",
-      fmtCount(x.worst.lost),
-      `losing ${count(x.worst.lost, "trade")}`,
+      fmtCount(lost),
+      `losing ${count(lost, "trade")}`,
     ],
     ...(x.retired
       ? []
@@ -1112,9 +1120,22 @@ export function ArmBody({
         {rest}
       </>
     );
-  // A set-apart arm that has closed nothing is known from Changes alone.
-  if (x.group !== null && x.record === null && tests === undefined && !testsFailed) return <CardWait shape="page" />;
-  const unread = x.group !== null && (testsFailed || (tests !== undefined && tests.error !== null));
+  // A set-apart arm is read against the arm it copies, and an ended trial is known from Changes: neither is
+  // drawn as a strategy while that read is out.
+  if (x.group !== null && tests === undefined && !testsFailed) return <CardWait shape="page" />;
+  const unread = x.group !== null && x.group !== "advised" && (testsFailed || (tests !== undefined && tests.error !== null));
+  if (unread && x.known)
+    return (
+      <>
+        <Section concept="edge" tag={null} question="Is the change helping?">
+          <Nothing title="Its test could not be read">{tests?.error ?? "The page tries again every minute."}</Nothing>
+        </Section>
+        <Section concept="stand" tag={null} question="What does it hold?">
+          <HeldCard x={x} today={today} />
+        </Section>
+        {rest}
+      </>
+    );
   const trialElsewhere = tests?.trials.some((t) => t.arm === x.arm) === true;
   if (!x.known && !trialElsewhere)
     return (
