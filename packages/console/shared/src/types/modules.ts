@@ -340,7 +340,7 @@ export interface EarningsIntegrity extends ModuleIntegrity {
 
 export interface EarningsPayload {
   /** The CLOSED trades across both books, newest first -- the history table. Open positions are
-   *  the positions page's (`/api/earnings/analytics`, `/api/earnings/live`). */
+   *  the positions page's (`/api/earnings/positions`). */
   trades: Paged<EarningsTradeRow>;
   totals: EarningsTradeTotals;
   /** The strategies with a close in the era and date range, for the history's strategy filter. */

@@ -124,8 +124,8 @@ function earningsTradeCash(
   };
 }
 
-/** A closed trade whose money is whole: closed, with a gross and a net. The one rule the summary's
- *  tiles and the closes list both count by. */
+/** A closed trade whose money is whole: closed, with a gross and a net. The one rule every
+ *  earnings tab counts by. */
 export function isSettledClose(t: EarningsTradeRow): t is EarningsTradeRow & { closedAt: string; gross: number; net: number } {
   return t.closedAt !== null && t.gross !== null && t.net !== null;
 }

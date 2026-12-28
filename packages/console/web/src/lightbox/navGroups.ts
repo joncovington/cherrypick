@@ -154,18 +154,13 @@ export const BWB_SLIDES = [
 export type BwbSlideId = (typeof BWB_SLIDES)[number]["id"];
 
 /**
- * earnings' tabs, on the frame since 2026-09-25. The old `now` (live marks and the management log)
- * and `overview` (KPIs, the strategy comparison, open positions) are split by what they are:
- * `session` is the book in tiles and shapes, `positions` the open trades (live marks, then the
- * entry side), `decisions` the management log, and `screening` the entry reviews that sat under
- * the trade log. `history` is the closed
- * trades in the suite's standard layout; the old `trades` id reaches it.
+ * earnings' tabs. `summary` is the day, `positions` the open trades, `decisions` why each exit was or was
+ * not taken, `screening` the names the scan let in or refused, and `history` the closed trades; the old
+ * `trades` id reaches it.
  *
  * `performance` opens on the strategy verdict (the module's `strategy_report --json`: net ÷ capital
- * at risk with an event-clustered interval, every strategy in one chart), then the suite's shared
- * slide over the same ledger (core.metrics), as on every module, so it agrees with every other
- * module's; the verdict is the chart's. The slide's arms are a list, each row opening the arm's page,
- * which opens on that arm's verdict and holds its reading and its analysis (core.analysis). Earnings
+ * at risk with an event-clustered interval, every strategy on one scale), then each arm's running net and
+ * its reports. An arm's name opens the arm's page. Earnings
  * has no analysis or strategies tab: those ids and `detail` reach performance, and a `?arm=` on
  * them the arm's page. `screening` absorbed `upcoming` and the
  * rejection funnel that sat on the strategies page: the forward scan, the screen's verdicts and

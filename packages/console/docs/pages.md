@@ -1325,15 +1325,13 @@ each module decides what its simple view lists.
 strategy arms' (`strat_test:<strategy>`), named on each tile ("7 arms"). The advised twins
 (`advised:<experiment>:<strategy>`, `isAdvisedArm` in `shared/src/setApart.ts`, the rule MEIC's
 advisor arms share, and its SQL twin `notAdvisedClause`) are set apart, as MEIC's are (#1738): never
-added in, shown on a line of their own on today and on cards of their own on performance. The readers
-split them once and hand the pages each side apart: the analytics' figures and held count
-(`kpis.held`) are the strategy arms', the closes come without the twins, and the performance reader
-marks a twin's group `setApart`. The filtered arm (`filtered:<strategy>`, #2110: the season review's two
+added in, shown on a line of their own on today and on rows of their own on performance. The readers
+split them once and hand the pages each side apart. The filtered arm (`filtered:<strategy>`, #2110: the season review's two
 entry filters on the iron condor and iron fly) is set apart the same way, as its own group
 (`isFilteredArm`), and so is the exit arm (`exit:<exit>:<strategy>`, `isExitArm`: a strategy's entries
 again with one exit added, protect-breakeven on the condor and hold-3 on the expected move butterfly). `notEarningsSetApartClause` leaves out all three groups;
-each has a line of its own on today and cards of its own on performance, the exit arm's card chipped
-"exit arm" and naming its exit and strategy. Review sets each group apart from earnings' return by the
+each has a line of its own on today and a row of its own on performance, chipped "set apart" and naming
+what it changes. Review sets each group apart from earnings' return by the
 same rule.
 
 - **Today** (`pages/Earnings/EarningsToday.tsx` over `GET /api/earnings/today?range=&day=&era=`, one read for the

@@ -52,7 +52,7 @@ export type EarningsSetApartGroup = "advised" | "filtered" | "exit";
  * The group an earnings arm is set apart in, or null for one of the 7 strategy arms
  * (`strat_test:<strategy>`) a pooled figure adds up. With no arm picked, every pooled earnings
  * figure is the strategy arms' alone; the advised twins, the filtered arm and the exit arm are each shown on a
- * line and cards of their own, never added in (owner's calls, 2026-12-06 and #2110, as #1738 for
+ * line of their own, never added in (owner's calls, 2026-12-06 and #2110, as #1738 for
  * MEIC). The server applies it once, in the earnings readers (`notEarningsSetApartClause`); a test
  * pins that the two agree.
  */
