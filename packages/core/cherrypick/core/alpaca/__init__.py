@@ -10,6 +10,7 @@ Alpaca serves no index-option quotes to this account, so prices and the settleme
 from __future__ import annotations
 
 import asyncio
+import uuid
 from collections.abc import Callable
 from typing import Any
 
@@ -88,17 +89,25 @@ class AlpacaBroker(execution.Broker):
         refused = self._designation_refusal()
         if refused is not None:
             return refused
+        ext = str(spec.get("external_identifier") or f"cp-{uuid.uuid4().hex}")
+        spec = {**spec, "external_identifier": ext}
         try:
             order = orders.payload(spec)
         except (ValueError, KeyError) as exc:
-            return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+            return {"ok": False, "error": f"{type(exc).__name__}: {exc}", "external_identifier": ext}
         if not live:
-            return {"ok": True, "dry_run": True, "validated": False, "response": {"request": order}}
+            return {
+                "ok": True,
+                "dry_run": True,
+                "validated": False,
+                "external_identifier": ext,
+                "response": {"request": order},
+            }
         if not self._unresolved:  # with a submit still unresolved, the shared refusal says so
             try:
                 self._ensure()
             except Exception as exc:  # noqa: BLE001 -- see docstring
-                return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+                return {"ok": False, "error": f"{type(exc).__name__}: {exc}", "external_identifier": ext}
         return super().place(spec, live)
 
     def replace(self, order_id: str, spec: dict, live: bool) -> dict:  # noqa: ARG002

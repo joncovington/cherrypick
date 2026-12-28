@@ -541,7 +541,7 @@ def test_an_uncertain_place_holds_the_rest():
 
 # --------------------------------------------------------------------------- the fence
 READER = "cherrypick.core.execution.order_id_of"  # a pure reader of a place result: the one allowed import
-FORBIDDEN = ("broker", "execution", "tastytrade", "session", "auth")
+FORBIDDEN = ("broker", "execution", "tastytrade", "alpaca", "session", "auth")
 
 
 def violations(source: str) -> list[str]:
@@ -572,6 +572,7 @@ def test_the_order_fence_catches_a_trading_import():
     for line in (
         "from cherrypick.core.execution import Broker",
         "from cherrypick.core.broker import place_order",
+        "from cherrypick.core import alpaca",
         "from cherrypick.core import execution",
         "import tastytrade",
         "from cherrypick.core.auth import get_session",

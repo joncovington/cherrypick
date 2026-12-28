@@ -5,8 +5,10 @@ from __future__ import annotations
 import io
 import json
 import logging
+import re
 import urllib.request
 from email.message import Message
+from pathlib import Path
 from urllib.response import addinfourl
 
 import pytest
@@ -163,3 +165,18 @@ def test_the_key_must_match_the_designation(venue, mem_keyring, monkeypatch, cap
 def test_no_key_says_how_to_set_one(mem_keyring):
     with pytest.raises(client.RequestRefused, match="key set"):
         client.open_client()
+
+
+def test_no_module_uses_the_package():
+    """Who may reach Alpaca, by source: nobody yet. A module that starts to is added here on purpose."""
+    root = Path(client.__file__).resolve().parents[5]
+    uses = re.compile(r"core\.alpaca|core import .*\balpaca\b|paper-api\.alpaca")
+    sources = [f for d in ("packages", "scripts") for f in (root / d).rglob("*.py")]
+    users = sorted(
+        f.relative_to(root).as_posix()
+        for f in sources
+        if not {"tests", "alpaca", "node_modules", ".venv", "build"} & set(f.relative_to(root).parts)
+        and f.name != "guard_mutants_plugin.py"
+        and uses.search(f.read_text(encoding="utf-8", errors="replace"))
+    )
+    assert len(sources) > 500 and users == []

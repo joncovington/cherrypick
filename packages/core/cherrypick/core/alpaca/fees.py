@@ -1,8 +1,8 @@
 """What Alpaca charges, from its published fee schedule. The paper account charges nothing, so a paper
 trade's fee is this, and `core.fees` (tastytrade's) has no part in it.
 
-`SCHEDULE` is that document as revised on `REVISED`. When Alpaca revises it, change the table, or set
-only the changed rates in the suite config's `broker.alpaca_fees` (the same keys) until you do."""
+`SCHEDULE` is that document (`SOURCE`) as revised on `REVISED`. `schedule` lays a caller's changed
+rates over it, for the time between Alpaca revising it and this table following."""
 
 from __future__ import annotations
 

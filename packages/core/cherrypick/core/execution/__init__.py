@@ -156,7 +156,7 @@ class Broker:
     _shared_loop: asyncio.AbstractEventLoop | None = None
 
     #: The broker functions this adapter drives (`core.broker`'s names and row shapes). Another broker
-    #: supplies its own (`core.alpaca.seam`) and keeps the hold, the recovery and the health record.
+    #: supplies its own (`alpaca/seam.py`) and keeps the hold, the recovery and the health record.
     _seam: Any = _broker
 
     def __init__(
