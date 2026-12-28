@@ -90,6 +90,7 @@ import { readEarningsChanges } from "../readers/earningsChanges.js";
 import { readEarningsReport } from "../readers/earningsReport.js";
 import { readEarningsRecord } from "../readers/earningsRecord.js";
 import { readEarningsCosts } from "../readers/earningsCosts.js";
+import { readEarningsGuide } from "../readers/earningsGuide.js";
 import { readEarningsClosed, readEarningsTrade } from "../readers/earningsClosed.js";
 import { readEarningsScreening } from "../readers/earningsScreening.js";
 import { readEarningsDecision, readEarningsDecisions } from "../readers/earningsDecisions.js";
@@ -812,6 +813,8 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
   );
   // The costs tab: what fees, settlement fees and slippage took from the closed paper trades.
   app.get("/api/earnings/costs", async (req) => readEarningsCosts(config, parseEarningsEra(req.query)));
+  // The help tab: the rules as the settings file has them now, so it takes no era.
+  app.get("/api/earnings/guide", async () => readEarningsGuide(config));
   // Open positions as the managed loop sees them: latest mark, and whether the loop is alive.
   app.get("/api/earnings/live", async (req) => readEarningsLive(config, parseMode(req.query)));
   app.get("/api/gex", async (req) => readGex(config, parsePage(req.query)));

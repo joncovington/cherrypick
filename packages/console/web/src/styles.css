@@ -27689,3 +27689,299 @@ span.ec-name {
     gap: var(--sp-6);
   }
 }
+
+/* Earnings help (pages/Earnings/EarningsHelp.tsx): the question, one made-up trade, every rule in its order. The payoff,
+   steps, tabs and words are MEIC's (`.hg-`). */
+.eg-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.eg-list > li {
+  border-top: 1px solid var(--border);
+}
+.eg-list > .is-total {
+  border-top-color: var(--border-strong);
+}
+.eg-head {
+  padding-bottom: 8px;
+  color: var(--text-muted);
+}
+.is-idle {
+  color: var(--text-dim);
+}
+.eg-found {
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.eg-found > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-16);
+  min-height: 36px;
+  border-top: 1px solid var(--border);
+  font-size: var(--fs-12);
+}
+.eg-found .chip {
+  flex: none;
+}
+.eg-found a {
+  color: var(--text);
+  text-decoration: none;
+}
+.eg-found a:hover {
+  color: var(--accent-text);
+  text-decoration: underline;
+}
+.ey-layout .hg-how + .mt-sums {
+  margin-top: 16px;
+}
+.eg-two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-24);
+}
+.eg-money {
+  margin-top: 16px;
+}
+.eg-two .hg-steps {
+  max-width: 440px;
+}
+.mt-figs.eg-figs {
+  grid-template-columns: repeat(4, minmax(0, auto));
+  margin-top: 16px;
+}
+.hg-plot > i.is-now {
+  border-left: 2px solid var(--accent-text);
+}
+.mt-legend i.eg-now {
+  width: 2px;
+  height: 12px;
+  border-radius: 0;
+  background: var(--accent-text);
+}
+.eg-leg,
+.eg-kind,
+.eg-time,
+.eg-end {
+  display: grid;
+  align-items: center;
+  gap: var(--sp-16);
+  font-size: var(--fs-12);
+}
+.eg-leg {
+  grid-template-columns: minmax(0, 1fr) 56px 88px 88px;
+}
+.eg-kind {
+  grid-template-columns: 64px 112px minmax(0, 1fr) 140px 128px;
+}
+.eg-time {
+  grid-template-columns: minmax(0, 1fr) 120px 72px;
+}
+.eg-end {
+  grid-template-columns: 20px minmax(0, 1fr) 160px 140px;
+}
+.eg-leg > :nth-child(n + 2),
+.eg-kind > :nth-child(n + 4),
+.eg-time > :nth-child(n + 2),
+.eg-end > :nth-child(n + 3) {
+  text-align: right;
+}
+.eg-list > .eg-leg {
+  min-height: 36px;
+}
+.eg-list > .eg-time {
+  min-height: 44px;
+  padding: 4px 0;
+}
+.eg-list > .eg-kind {
+  padding: 14px 0;
+}
+.eg-list > .eg-end {
+  padding: 10px 0;
+}
+.eg-leg b,
+.eg-what > b {
+  font-weight: var(--fw-strong);
+}
+.eg-kind > svg {
+  width: 64px;
+  height: 32px;
+}
+.eg-kind line {
+  stroke: var(--border-strong);
+}
+.eg-kind polyline {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 1.5;
+}
+.eg-kind > a {
+  color: var(--accent-text);
+  font-weight: var(--fw-strong);
+  text-decoration: none;
+}
+.eg-kind > a:hover {
+  text-decoration: underline;
+}
+.eg-what {
+  line-height: 18px;
+}
+.eg-what > b {
+  display: block;
+}
+.eg-what > small,
+.eg-state > small {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-muted);
+  font-size: var(--fs-11);
+  line-height: 16px;
+}
+.eg-what > small.eg-why {
+  color: var(--text);
+}
+.eg-end > i {
+  width: 20px;
+  height: 20px;
+  border-radius: var(--r-pill);
+  background: var(--surface-hover);
+  font-family: var(--num-face);
+  font-size: var(--fs-11);
+  font-style: normal;
+  line-height: 20px;
+  text-align: center;
+}
+.eg-end > i.is-also {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+.eg-aside > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-16);
+  padding: 12px 0;
+  font-size: var(--fs-12);
+}
+.eg-aside > li:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.eg-state {
+  text-align: right;
+}
+.hg-tabs.eg-tabs {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.eg-words {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(4, auto);
+  grid-auto-flow: column;
+  gap: 0 var(--sp-24);
+}
+.hg-words.eg-words > div:nth-child(5) {
+  border-top: 0;
+}
+@media (max-width: 1099px) {
+  .hg-tabs.eg-tabs {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .eg-kind {
+    grid-template-columns: 64px 92px minmax(0, 1fr) 108px 108px;
+    gap: var(--sp-12);
+  }
+  .eg-end {
+    grid-template-columns: 20px minmax(0, 1fr) 112px 104px;
+    gap: var(--sp-12);
+  }
+  .eg-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 599px) {
+  .mt-figs.eg-figs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .eg-two .hg-legs > span:nth-child(2),
+  .eg-two .hg-legs > span:nth-child(3) {
+    padding: 0;
+    text-align: center;
+    transform: translateX(-50%);
+  }
+  .eg-two .hg-legs > span:last-child {
+    transform: none;
+  }
+  .eg-kind.eg-head,
+  .eg-end.eg-head {
+    display: none;
+  }
+  .eg-leg {
+    grid-template-columns: minmax(0, 1fr) 40px 68px 68px;
+    gap: var(--sp-8);
+  }
+  .eg-time {
+    grid-template-columns: minmax(0, 1fr) 96px 60px;
+    gap: var(--sp-8);
+  }
+  .eg-list > .eg-kind {
+    grid-template-columns: 64px minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--sp-8) var(--sp-12);
+  }
+  .eg-kind > a {
+    grid-column: 2 / -1;
+  }
+  .eg-kind > .eg-what {
+    grid-column: 1 / -1;
+  }
+  .eg-kind > [data-l="Takes profit at"] {
+    grid-column: 1 / 3;
+  }
+  .eg-list > .eg-end {
+    grid-template-columns: 20px minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+    gap: var(--sp-8) var(--sp-12);
+  }
+  .eg-end > .eg-what {
+    grid-column: 2 / -1;
+  }
+  .eg-end > [data-l="Condor, fly, spread"] {
+    grid-column: 2;
+  }
+  .eg-list .eg-v {
+    text-align: left;
+  }
+  .eg-v::before {
+    display: block;
+    color: var(--text-dim);
+    content: attr(data-l);
+    font-size: var(--fs-11);
+    line-height: 16px;
+  }
+  .eg-aside > li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--sp-6);
+  }
+  .eg-state {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-8);
+    text-align: left;
+  }
+  .eg-state > small {
+    margin: 0;
+  }
+  .hg-tabs.eg-tabs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .eg-words {
+    display: block;
+  }
+  .hg-words.eg-words > div:nth-child(5) {
+    border-top: 1px solid var(--border);
+  }
+}

@@ -1449,6 +1449,16 @@ same rule.
     twice the slippage then reads n/r.
   - Weeks and months go by the session a trade was entered. Set-apart arms are rows of their own, in no total.
   - Made-up states: `tools/states/earnings-costs-era.json`, `-all.json`.
+- **Help** (`pages/Earnings/EarningsHelp.tsx`, `GET /api/earnings/guide`, `readers/earningsGuide.ts`): what the module
+  tests, what was found, one made-up trade start to finish, and every rule it runs by.
+  - Targets, stops, clock times and the screen's limits come from the running settings, with the module's default where
+    the file leaves one out. A setting with neither reads n/r, as every setting does when the file cannot be read.
+  - The screen card lists only the tests `symbol_screen` switches on. A chip says when a strategy has a closing rule or
+    time of its own, which the cards do not show.
+  - Each study's verdict is the local register's (`/api/backtest/studies`), paper's own record is the performance tab's
+    ranges, and the set-apart tests are the changes tab's. None is written in the page.
+  - The payoff drawing (`components/CondorPayoff.tsx`) is shared with MEIC's help tab.
+  - Made-up states: `tools/states/earnings-help.json`, `earnings-help-unread.json`.
 - **An arm's page** draws the shared arm page with its calendar marking the sessions that held a
   position at the close. Its entry readings too thin to split into thirds are one waiting line, not a
   row each.

@@ -64,10 +64,12 @@ at 17:00 ET), and the interactive agent session (`/meic-start`), which the orche
 
 ## Earnings — defined-risk earnings plays
 
-**What it trades.** Six **defined-risk** strategies (max loss known at entry): `iron_fly`,
-`double_calendar`, `iron_condor`, `atm_calendar`, `directional_credit_spread`, `broken_wing_butterfly`. Naked/undefined-risk strategies were deliberately removed — an unmonitored overnight naked
-short can blow out arbitrarily. Positions open once before the close and close once after the next open,
-unmonitored overnight.
+**What it trades.** Four **defined-risk** strategies (max loss known at entry): `iron_condor`, `iron_fly`,
+`directional_credit_spread` and `expected_move_butterfly`. `atm_calendar`, `double_calendar` and
+`broken_wing_butterfly` are retired and open nothing. Naked/undefined-risk strategies were deliberately
+removed — an unmonitored overnight naked short can blow out arbitrarily. Positions open once before the
+close. From the next session the loop marks each one every minute and closes it by rule; the ones that take
+a credit are held at most three sessions, and nothing is held through expiry.
 
 **How it selects.** A strategy-agnostic scanner computes term structure, expected move, IV/RV ratio, and
 a historical win-rate backtest live from tastytrade chains + DoltHub datasets (via a locally-running

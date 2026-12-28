@@ -11,9 +11,9 @@ import { CardWait } from "../../components/CardWait";
 import { HelpSection, type CardHelpContent } from "../../components/CardHelp";
 import { Card } from "../../components/DataTable";
 import type { GuidePath } from "../../components/GuideLink";
+import { CondorPayoff } from "../../components/CondorPayoff";
 import { Section } from "../../components/Section";
 import { WarnChip } from "../../components/WarnChip";
-import { fmtUsd } from "../../components/summary/kit";
 import { getJson } from "../../lib/api";
 import { fmtCount } from "../../lib/format";
 import { MANY_SETTINGS } from "../../lib/meicChanges";
@@ -69,63 +69,6 @@ const STEPS: ReadonlyArray<[step: string, does: string]> = [
   ["Settle", "What is left is settled in cash at the close, or closed early on a few set days. The net is what remains after fees."],
 ];
 
-function Payoff() {
-  const { best, worst, low, high, even, corners, legs, soldAt } = CONDOR;
-  const [top, bottom] = [best + 240, worst - 160];
-  const x = (p: number) => ((p - low) / (high - low)) * 100;
-  const y = (v: number) => ((top - v) / (top - bottom)) * 100;
-  const at = (points: ReadonlyArray<readonly [number, number]>) =>
-    points.map(([p, v]) => `${x(p).toFixed(2)},${y(v).toFixed(2)}`).join(" ");
-  const said = `what one condor is worth at the close: it keeps ${fmtUsd(best)} between the strikes sold, and loses at most ${fmtUsd(Math.abs(worst))}`;
-  return (
-    <div>
-      <div className="hg-pay" role="img" aria-label={said}>
-        <div className="hg-y" aria-hidden="true">
-          {[best, 0, worst].map((v) => (
-            <span key={v} style={{ top: `${y(v)}%` }}>
-              {v === 0 ? "$0" : `${v > 0 ? "+" : "-"}$${String(Math.abs(v))}`}
-            </span>
-          ))}
-        </div>
-        <div className="hg-plot">
-          <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-            {[best, 0, worst].map((v) => (
-              <line key={v} className={v === 0 ? "is-zero" : undefined} x1="0" x2="100" y1={y(v)} y2={y(v)} />
-            ))}
-            <polygon className="is-keep" points={at([[even[0], 0], ...corners.slice(2, 4), [even[1], 0]])} />
-            <polygon className="is-lose" points={at([[low, 0], ...corners.slice(0, 2), [even[0], 0]])} />
-            <polygon className="is-lose" points={at([[even[1], 0], ...corners.slice(4), [high, 0]])} />
-            <polyline points={at(corners)} />
-          </svg>
-          <i style={{ left: `${x(soldAt)}%` }} />
-        </div>
-        <div className="hg-legs" aria-hidden="true">
-          {legs.map(([p, word], i) => (
-            <span key={p} className={i % 2 === 0 ? "is-left" : undefined} style={{ left: `${x(p)}%` }}>
-              <b>{fmtCount(p)}</b>
-              <small>{word}</small>
-            </span>
-          ))}
-        </div>
-      </div>
-      <ul className="mt-legend">
-        <li>
-          <i className="is-worthless" />
-          keeps money
-        </li>
-        <li>
-          <i className="is-stopped" />
-          loses money
-        </li>
-        <li>
-          <i className="rc-dash" />
-          the index when it was sold
-        </li>
-      </ul>
-    </div>
-  );
-}
-
 export function CondorCard() {
   return (
     <Card
@@ -155,7 +98,11 @@ export function CondorCard() {
             ))}
           </ol>
         </div>
-        <Payoff />
+        <CondorPayoff
+          c={CONDOR}
+          strike={fmtCount}
+          marks={[{ at: CONDOR.soldAt, cls: "", key: "rc-dash", word: "the index when it was sold" }]}
+        />
       </div>
       <Foot>
         <Guide to="/help/strategy-pages#meic-meic">Read the MEIC guide</Guide>

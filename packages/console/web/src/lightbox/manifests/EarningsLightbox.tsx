@@ -135,7 +135,7 @@ export function EarningsLightbox({ slide }: { slide: string }) {
       ),
     },
     { id: "changes", label: EARNINGS_LABEL.changes, ownControls: true, render: () => <EarningsChanges /> },
-    { id: "guide", label: EARNINGS_LABEL.guide, render: () => <EarningsHelp /> },
+    { id: "guide", label: EARNINGS_LABEL.guide, ownControls: true, render: () => <EarningsHelp /> },
     {
       id: "positions",
       label: EARNINGS_LABEL.positions,

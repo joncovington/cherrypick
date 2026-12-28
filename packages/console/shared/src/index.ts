@@ -91,3 +91,4 @@ export * from "./types/sources.js";
 export * from "./types/research.js";
 export * from "./types/earningsRecord.js";
 export * from "./types/earningsCosts.js";
+export * from "./types/earningsGuide.js";

@@ -1,0 +1,6961 @@
+{
+  "route": "/earnings/guide",
+  "note": "Earnings' help tab on made-up settings, studies and record. The verdicts are invented.",
+  "widths": [
+    1440,
+    768,
+    390
+  ],
+  "expect": [
+    "1 of 7 passed",
+    "provisional",
+    "+$72.48",
+    "rehearsal only",
+    "each its own",
+    "not scored",
+    "a quarter of the credit",
+    "a strategy has its own",
+    "1,500,000 a day"
+  ],
+  "api": {
+    "/api/earnings/guide": {
+      "read": true,
+      "live": true,
+      "contracts": 1,
+      "strategies": [
+        {
+          "strategy": "iron_condor",
+          "targetPct": 50,
+          "stopPct": 50,
+          "widthPct": null,
+          "overnight": true
+        },
+        {
+          "strategy": "iron_fly",
+          "targetPct": 40,
+          "stopPct": 50,
+          "widthPct": null,
+          "overnight": true
+        },
+        {
+          "strategy": "directional_credit_spread",
+          "targetPct": 50,
+          "stopPct": 50,
+          "widthPct": null,
+          "overnight": true
+        },
+        {
+          "strategy": "expected_move_butterfly",
+          "targetPct": null,
+          "stopPct": null,
+          "widthPct": 50,
+          "overnight": false
+        }
+      ],
+      "retired": [
+        {
+          "strategy": "atm_calendar",
+          "from": "2026-10-15"
+        },
+        {
+          "strategy": "double_calendar",
+          "from": "2026-10-15"
+        },
+        {
+          "strategy": "broken_wing_butterfly",
+          "from": "2026-10-26"
+        }
+      ],
+      "clock": {
+        "firstPass": "06:30",
+        "prices": "09:30",
+        "exits": "09:40",
+        "normal": {
+          "expiryClose": "15:20",
+          "enter": {
+            "from": "15:35",
+            "to": "15:55"
+          },
+          "lastCheck": "15:40",
+          "close": "16:00"
+        },
+        "half": {
+          "expiryClose": "12:20",
+          "enter": null,
+          "lastCheck": "12:40",
+          "close": "13:00"
+        }
+      },
+      "ends": {
+        "sessions": 3,
+        "firstMorning": true,
+        "patience": 30,
+        "pinDollars": 1,
+        "pinMinutes": 60
+      },
+      "screen": {
+        "minPrice": 10,
+        "minMovePct": 4,
+        "flyMinDollars": 0.9,
+        "maxDays": 9,
+        "riskPct": 5,
+        "more": [
+          {
+            "test": "avg_volume",
+            "min": 1500000
+          },
+          {
+            "test": "market_cap",
+            "min": 2000000000
+          },
+          {
+            "test": "combined_option_volume",
+            "min": null
+          }
+        ]
+      },
+      "ownRules": true
+    },
+    "/api/backtest/studies": {
+      "ok": true,
+      "data": {
+        "rows": [
+          {
+            "id": 31,
+            "study": "item31",
+            "title": "A made-up title for study 31",
+            "status": "failed",
+            "legacy": false,
+            "pointer": null,
+            "outcome": null,
+            "provisional": false,
+            "measure": null,
+            "expected": null,
+            "sample": null,
+            "rule": null,
+            "mechanism": null,
+            "rivals": [],
+            "scripts": [],
+            "tests": [],
+            "group": "finished",
+            "supersededBy": null,
+            "supersedes": [],
+            "judgedOn": "replay",
+            "waitingLine": null,
+            "results": [],
+            "queueActive": false,
+            "tasks": [],
+            "lastActivity": null
+          },
+          {
+            "id": 67,
+            "study": "item67",
+            "title": "A made-up title for study 67",
+            "status": "passed",
+            "legacy": false,
+            "pointer": null,
+            "outcome": null,
+            "provisional": false,
+            "measure": null,
+            "expected": null,
+            "sample": null,
+            "rule": null,
+            "mechanism": null,
+            "rivals": [],
+            "scripts": [],
+            "tests": [],
+            "group": "finished",
+            "supersededBy": null,
+            "supersedes": [],
+            "judgedOn": "replay",
+            "waitingLine": null,
+            "results": [],
+            "queueActive": false,
+            "tasks": [],
+            "lastActivity": null
+          },
+          {
+            "id": 131,
+            "study": "item131",
+            "title": "A made-up title for study 131",
+            "status": "failed",
+            "legacy": false,
+            "pointer": null,
+            "outcome": null,
+            "provisional": false,
+            "measure": null,
+            "expected": null,
+            "sample": null,
+            "rule": null,
+            "mechanism": null,
+            "rivals": [],
+            "scripts": [],
+            "tests": [],
+            "group": "finished",
+            "supersededBy": null,
+            "supersedes": [],
+            "judgedOn": "replay",
+            "waitingLine": null,
+            "results": [],
+            "queueActive": false,
+            "tasks": [],
+            "lastActivity": null
+          },
+          {
+            "id": 132,
+            "study": "item132",
+            "title": "A made-up title for study 132",
+            "status": "provisional",
+            "legacy": false,
+            "pointer": null,
+            "outcome": null,
+            "provisional": true,
+            "measure": null,
+            "expected": null,
+            "sample": null,
+            "rule": null,
+            "mechanism": null,
+            "rivals": [],
+            "scripts": [],
+            "tests": [],
+            "group": "finished",
+            "supersededBy": null,
+            "supersedes": [],
+            "judgedOn": "replay",
+            "waitingLine": null,
+            "results": [],
+            "queueActive": false,
+            "tasks": [],
+            "lastActivity": null
+          },
+          {
+            "id": 133,
+            "study": "item133",
+            "title": "A made-up title for study 133",
+            "status": "no_verdict",
+            "legacy": false,
+            "pointer": null,
+            "outcome": null,
+            "provisional": false,
+            "measure": null,
+            "expected": null,
+            "sample": null,
+            "rule": null,
+            "mechanism": null,
+            "rivals": [],
+            "scripts": [],
+            "tests": [],
+            "group": "finished",
+            "supersededBy": null,
+            "supersedes": [],
+            "judgedOn": "replay",
+            "waitingLine": null,
+            "results": [],
+            "queueActive": false,
+            "tasks": [],
+            "lastActivity": null
+          }
+        ],
+        "unregistered": []
+      },
+      "error": null
+    },
+    "/api/earnings/record": {
+      "since": "2026-10-05",
+      "error": null,
+      "shares": [
+        {
+          "arm": "strat_test:iron_condor",
+          "strategy": "iron_condor",
+          "reports": 93,
+          "atRisk": 41747,
+          "net": 1134.77,
+          "share": 2.72,
+          "range": [
+            -0.27,
+            5.5
+          ]
+        },
+        {
+          "arm": "strat_test:iron_fly",
+          "strategy": "iron_fly",
+          "reports": 100,
+          "atRisk": 72687,
+          "net": -2064.98,
+          "share": -2.84,
+          "range": [
+            -8.51,
+            2.44
+          ]
+        },
+        {
+          "arm": "strat_test:directional_credit_spread",
+          "strategy": "directional_credit_spread",
+          "reports": 74,
+          "atRisk": 27529,
+          "net": 224.22,
+          "share": 0.81,
+          "range": [
+            -3.9,
+            5.08
+          ]
+        },
+        {
+          "arm": "strat_test:expected_move_butterfly",
+          "strategy": "expected_move_butterfly",
+          "reports": 47,
+          "atRisk": 6319,
+          "net": 529.65,
+          "share": 8.38,
+          "range": [
+            -16.79,
+            35.11
+          ]
+        },
+        {
+          "arm": "strat_test:atm_calendar",
+          "strategy": "atm_calendar",
+          "reports": 34,
+          "atRisk": 8287,
+          "net": -2013.25,
+          "share": -24.29,
+          "range": [
+            -36.42,
+            -11.93
+          ]
+        },
+        {
+          "arm": "strat_test:double_calendar",
+          "strategy": "double_calendar",
+          "reports": 13,
+          "atRisk": 3571,
+          "net": 163.69,
+          "share": 4.58,
+          "range": [
+            -14.37,
+            23.82
+          ]
+        },
+        {
+          "arm": "strat_test:broken_wing_butterfly",
+          "strategy": "broken_wing_butterfly",
+          "reports": 31,
+          "atRisk": 13629,
+          "net": -665.73,
+          "share": -4.88,
+          "range": [
+            -10.82,
+            0.88
+          ]
+        }
+      ],
+      "flagged": {
+        "trades": 4,
+        "apart": 0,
+        "counted": false,
+        "rules": [
+          "entry_tick_close",
+          "stranded_expiry"
+        ]
+      },
+      "arms": [
+        {
+          "arm": "strat_test:iron_condor",
+          "strategy": "iron_condor",
+          "group": null,
+          "retired": false,
+          "retiredOn": null,
+          "money": {
+            "trades": 96,
+            "wins": 80,
+            "entry": 12480,
+            "exit": -9771,
+            "gross": 2709,
+            "fees": 491.52,
+            "settlement": 5,
+            "slippage": 1107.95,
+            "net": 1104.53,
+            "costs": 1604.47,
+            "best": 79.63,
+            "worst": -251.24,
+            "atRisk": null
+          },
+          "perTrade": 11.51,
+          "days": [
+            {
+              "date": "2026-10-06",
+              "net": 54.65,
+              "soFar": 54.65,
+              "below": 0
+            },
+            {
+              "date": "2026-10-07",
+              "net": 40.8,
+              "soFar": 95.45,
+              "below": 0
+            },
+            {
+              "date": "2026-10-08",
+              "net": 41.26,
+              "soFar": 136.71,
+              "below": 0
+            },
+            {
+              "date": "2026-10-09",
+              "net": -30.24,
+              "soFar": 106.47,
+              "below": -30.24
+            },
+            {
+              "date": "2026-10-12",
+              "net": 45.27,
+              "soFar": 151.74,
+              "below": 0
+            },
+            {
+              "date": "2026-10-13",
+              "net": 74.76,
+              "soFar": 226.5,
+              "below": 0
+            },
+            {
+              "date": "2026-10-16",
+              "net": 83.47,
+              "soFar": 309.97,
+              "below": 0
+            },
+            {
+              "date": "2026-10-19",
+              "net": -103.14,
+              "soFar": 206.83,
+              "below": -103.14
+            },
+            {
+              "date": "2026-10-21",
+              "net": 72.49,
+              "soFar": 279.32,
+              "below": -30.65
+            },
+            {
+              "date": "2026-10-22",
+              "net": 28.98,
+              "soFar": 308.3,
+              "below": -1.67
+            },
+            {
+              "date": "2026-10-23",
+              "net": -218.14,
+              "soFar": 90.16,
+              "below": -219.81
+            },
+            {
+              "date": "2026-10-26",
+              "net": -103.02,
+              "soFar": -12.86,
+              "below": -322.83
+            },
+            {
+              "date": "2026-10-27",
+              "net": -24.86,
+              "soFar": -37.72,
+              "below": -347.69
+            },
+            {
+              "date": "2026-10-28",
+              "net": 107.25,
+              "soFar": 69.53,
+              "below": -240.44
+            },
+            {
+              "date": "2026-10-29",
+              "net": 103.75,
+              "soFar": 173.28,
+              "below": -136.69
+            },
+            {
+              "date": "2026-10-30",
+              "net": 47.13,
+              "soFar": 220.41,
+              "below": -89.56
+            },
+            {
+              "date": "2026-11-02",
+              "net": -145.99,
+              "soFar": 74.42,
+              "below": -235.55
+            },
+            {
+              "date": "2026-11-03",
+              "net": 22.05,
+              "soFar": 96.47,
+              "below": -213.5
+            },
+            {
+              "date": "2026-11-04",
+              "net": 38.8,
+              "soFar": 135.27,
+              "below": -174.7
+            },
+            {
+              "date": "2026-11-05",
+              "net": 37.43,
+              "soFar": 172.7,
+              "below": -137.27
+            },
+            {
+              "date": "2026-11-06",
+              "net": -53.55,
+              "soFar": 119.15,
+              "below": -190.82
+            },
+            {
+              "date": "2026-11-09",
+              "net": 49.23,
+              "soFar": 168.38,
+              "below": -141.59
+            },
+            {
+              "date": "2026-11-10",
+              "net": 111.28,
+              "soFar": 279.66,
+              "below": -30.31
+            },
+            {
+              "date": "2026-11-11",
+              "net": 52.22,
+              "soFar": 331.88,
+              "below": 0
+            },
+            {
+              "date": "2026-11-12",
+              "net": -251.24,
+              "soFar": 80.64,
+              "below": -251.24
+            },
+            {
+              "date": "2026-11-13",
+              "net": 20.45,
+              "soFar": 101.09,
+              "below": -230.79
+            },
+            {
+              "date": "2026-11-16",
+              "net": -93.81,
+              "soFar": 7.28,
+              "below": -324.6
+            },
+            {
+              "date": "2026-11-17",
+              "net": 37.93,
+              "soFar": 45.21,
+              "below": -286.67
+            },
+            {
+              "date": "2026-11-18",
+              "net": 43.47,
+              "soFar": 88.68,
+              "below": -243.2
+            },
+            {
+              "date": "2026-11-19",
+              "net": 30.65,
+              "soFar": 119.33,
+              "below": -212.55
+            },
+            {
+              "date": "2026-11-23",
+              "net": 116.44,
+              "soFar": 235.77,
+              "below": -96.11
+            },
+            {
+              "date": "2026-11-24",
+              "net": 13.33,
+              "soFar": 249.1,
+              "below": -82.78
+            },
+            {
+              "date": "2026-11-25",
+              "net": 43.41,
+              "soFar": 292.51,
+              "below": -39.37
+            },
+            {
+              "date": "2026-11-27",
+              "net": 50.36,
+              "soFar": 342.87,
+              "below": 0
+            },
+            {
+              "date": "2026-11-30",
+              "net": -92.4,
+              "soFar": 250.47,
+              "below": -92.4
+            },
+            {
+              "date": "2026-12-01",
+              "net": 40.57,
+              "soFar": 291.04,
+              "below": -51.83
+            },
+            {
+              "date": "2026-12-02",
+              "net": -159.69,
+              "soFar": 131.35,
+              "below": -211.52
+            },
+            {
+              "date": "2026-12-03",
+              "net": -179.61,
+              "soFar": -48.26,
+              "below": -391.13
+            },
+            {
+              "date": "2026-12-07",
+              "net": 63.65,
+              "soFar": 15.39,
+              "below": -327.48
+            },
+            {
+              "date": "2026-12-08",
+              "net": 82.29,
+              "soFar": 97.68,
+              "below": -245.19
+            },
+            {
+              "date": "2026-12-09",
+              "net": 41.08,
+              "soFar": 138.76,
+              "below": -204.11
+            },
+            {
+              "date": "2026-12-11",
+              "net": 44.65,
+              "soFar": 183.41,
+              "below": -159.46
+            },
+            {
+              "date": "2026-12-14",
+              "net": -81.38,
+              "soFar": 102.03,
+              "below": -240.84
+            },
+            {
+              "date": "2026-12-15",
+              "net": 68.92,
+              "soFar": 170.95,
+              "below": -171.92
+            },
+            {
+              "date": "2026-12-16",
+              "net": 56.52,
+              "soFar": 227.47,
+              "below": -115.4
+            },
+            {
+              "date": "2026-12-21",
+              "net": 82.68,
+              "soFar": 310.15,
+              "below": -32.72
+            },
+            {
+              "date": "2026-12-22",
+              "net": 43.23,
+              "soFar": 353.38,
+              "below": 0
+            },
+            {
+              "date": "2026-12-23",
+              "net": -73.09,
+              "soFar": 280.29,
+              "below": -73.09
+            },
+            {
+              "date": "2026-12-28",
+              "net": 33.55,
+              "soFar": 313.84,
+              "below": -39.54
+            },
+            {
+              "date": "2026-12-29",
+              "net": 16.87,
+              "soFar": 330.71,
+              "below": -22.67
+            },
+            {
+              "date": "2026-12-30",
+              "net": 61.74,
+              "soFar": 392.45,
+              "below": 0
+            },
+            {
+              "date": "2026-12-31",
+              "net": 67.05,
+              "soFar": 459.5,
+              "below": 0
+            },
+            {
+              "date": "2027-01-05",
+              "net": 174.27,
+              "soFar": 633.77,
+              "below": 0
+            },
+            {
+              "date": "2027-01-07",
+              "net": -33.89,
+              "soFar": 599.88,
+              "below": -33.89
+            },
+            {
+              "date": "2027-01-08",
+              "net": 92.18,
+              "soFar": 692.06,
+              "below": 0
+            },
+            {
+              "date": "2027-01-11",
+              "net": 120.17,
+              "soFar": 812.23,
+              "below": 0
+            },
+            {
+              "date": "2027-01-12",
+              "net": -83.03,
+              "soFar": 729.2,
+              "below": -83.03
+            },
+            {
+              "date": "2027-01-13",
+              "net": 59.76,
+              "soFar": 788.96,
+              "below": -23.27
+            },
+            {
+              "date": "2027-01-14",
+              "net": 46.77,
+              "soFar": 835.73,
+              "below": 0
+            },
+            {
+              "date": "2027-01-15",
+              "net": 79.14,
+              "soFar": 914.87,
+              "below": 0
+            },
+            {
+              "date": "2027-01-19",
+              "net": 18.78,
+              "soFar": 933.65,
+              "below": 0
+            },
+            {
+              "date": "2027-01-20",
+              "net": 65.94,
+              "soFar": 999.59,
+              "below": 0
+            },
+            {
+              "date": "2027-01-21",
+              "net": 104.94,
+              "soFar": 1104.53,
+              "below": 0
+            }
+          ],
+          "furthest": -391.13,
+          "belowNow": 0,
+          "worstDay": {
+            "date": "2026-11-12",
+            "net": -251.24
+          },
+          "byReport": {
+            "rows": [
+              {
+                "symbol": "NORV",
+                "entered": "2026-10-05",
+                "net": 54.65
+              },
+              {
+                "symbol": "TESK",
+                "entered": "2026-10-06",
+                "net": 40.8
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-10-07",
+                "net": 41.26
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-10-09",
+                "net": 45.27
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-10-12",
+                "net": 45.3
+              },
+              {
+                "symbol": "TESK",
+                "entered": "2026-10-12",
+                "net": 29.46
+              },
+              {
+                "symbol": "TESK",
+                "entered": "2026-10-15",
+                "net": 17.02
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-10-15",
+                "net": 66.45
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-10-16",
+                "net": 47.88
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2026-10-16",
+                "net": -151.02
+              },
+              {
+                "symbol": "NORV",
+                "entered": "2026-10-20",
+                "net": 35.16
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-10-20",
+                "net": 37.33
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-10-21",
+                "net": 28.98
+              },
+              {
+                "symbol": "VANT",
+                "entered": "2026-10-22",
+                "net": -218.14
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-10-23",
+                "net": -136.24
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-10-23",
+                "net": 33.22
+              },
+              {
+                "symbol": "VANT",
+                "entered": "2026-10-26",
+                "net": 42.43
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-10-26",
+                "net": -67.29
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2026-10-27",
+                "net": 50.12
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-10-27",
+                "net": 57.13
+              },
+              {
+                "symbol": "TESK",
+                "entered": "2026-10-28",
+                "net": 72.92
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-10-28",
+                "net": 30.83
+              },
+              {
+                "symbol": "NORV",
+                "entered": "2026-10-29",
+                "net": 47.13
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2026-10-30",
+                "net": -145.99
+              },
+              {
+                "symbol": "VANT",
+                "entered": "2026-11-02",
+                "net": 22.05
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-11-03",
+                "net": 38.8
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2026-11-04",
+                "net": 37.43
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-11-05",
+                "net": -110.43
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2026-11-05",
+                "net": 56.88
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2026-11-06",
+                "net": 49.23
+              },
+              {
+                "symbol": "VANT",
+                "entered": "2026-11-09",
+                "net": 51.62
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-11-09",
+                "net": 59.66
+              },
+              {
+                "symbol": "NORV",
+                "entered": "2026-11-10",
+                "net": 52.22
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-11-11",
+                "net": -251.24
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2026-11-12",
+                "net": 20.45
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-11-13",
+                "net": -144.6
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2026-11-13",
+                "net": 50.79
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-11-16",
+                "net": 37.93
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-11-17",
+                "net": 16.01
+              },
+              {
+                "symbol": "NORV",
+                "entered": "2026-11-17",
+                "net": 27.46
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2026-11-18",
+                "net": 30.65
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-11-20",
+                "net": 58.53
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2026-11-20",
+                "net": 57.91
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-11-23",
+                "net": 13.33
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2026-11-24",
+                "net": 18.38
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-11-24",
+                "net": 25.03
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-11-25",
+                "net": 50.36
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-11-27",
+                "net": 34.89
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2026-11-27",
+                "net": -127.29
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2026-11-30",
+                "net": 40.57
+              },
+              {
+                "symbol": "NORV",
+                "entered": "2026-12-01",
+                "net": -159.69
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2026-12-02",
+                "net": -222.83
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-12-02",
+                "net": 43.22
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-12-04",
+                "net": 63.65
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-12-07",
+                "net": 39.79
+              },
+              {
+                "symbol": "TESK",
+                "entered": "2026-12-07",
+                "net": 42.5
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-12-08",
+                "net": 41.08
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-12-10",
+                "net": 44.65
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2026-12-11",
+                "net": -213.66
+              },
+              {
+                "symbol": "VANT",
+                "entered": "2026-12-11",
+                "net": 79.63
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-12-11",
+                "net": 52.65
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-12-14",
+                "net": 25.12
+              },
+              {
+                "symbol": "NORV",
+                "entered": "2026-12-14",
+                "net": 43.8
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2026-12-15",
+                "net": 56.52
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-12-18",
+                "net": 48.92
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-12-18",
+                "net": 33.76
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-12-21",
+                "net": 43.23
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2026-12-22",
+                "net": -136.36
+              },
+              {
+                "symbol": "TESK",
+                "entered": "2026-12-22",
+                "net": 63.27
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2026-12-23",
+                "net": 33.55
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2026-12-28",
+                "net": 16.87
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2026-12-29",
+                "net": 61.74
+              },
+              {
+                "symbol": "NORV",
+                "entered": "2026-12-30",
+                "net": 67.05
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2027-01-04",
+                "net": 54.52
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2027-01-04",
+                "net": 51.3
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2027-01-04",
+                "net": 68.45
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2027-01-06",
+                "net": 49.9
+              },
+              {
+                "symbol": "NORV",
+                "entered": "2027-01-06",
+                "net": -83.79
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2027-01-07",
+                "net": 54.83
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2027-01-07",
+                "net": 37.35
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2027-01-08",
+                "net": 26.62
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2027-01-08",
+                "net": 55.06
+              },
+              {
+                "symbol": "TESK",
+                "entered": "2027-01-08",
+                "net": 38.49
+              },
+              {
+                "symbol": "TESK",
+                "entered": "2027-01-11",
+                "net": -83.03
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2027-01-12",
+                "net": 59.76
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2027-01-13",
+                "net": 46.77
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2027-01-14",
+                "net": 19.75
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2027-01-14",
+                "net": 59.39
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2027-01-15",
+                "net": 18.78
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2027-01-19",
+                "net": 44.95
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2027-01-19",
+                "net": 20.99
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2027-01-20",
+                "net": 48.94
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2027-01-20",
+                "net": 56
+              }
+            ],
+            "won": 78,
+            "net": 1134.77,
+            "middle": 40.8,
+            "best": {
+              "symbol": "VANT",
+              "entered": "2026-12-11",
+              "net": 79.63
+            },
+            "worst": [
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-11-11",
+                "net": -251.24
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2026-12-02",
+                "net": -222.83
+              },
+              {
+                "symbol": "VANT",
+                "entered": "2026-10-22",
+                "net": -218.14
+              }
+            ],
+            "without": 1826.98
+          },
+          "flagged": 3
+        },
+        {
+          "arm": "strat_test:iron_fly",
+          "strategy": "iron_fly",
+          "group": null,
+          "retired": false,
+          "retiredOn": null,
+          "money": {
+            "trades": 101,
+            "wins": 68,
+            "entry": 13130,
+            "exit": -13480,
+            "gross": -350,
+            "fees": 517.12,
+            "settlement": 10,
+            "slippage": 1078.35,
+            "net": -1955.47,
+            "costs": 1605.47,
+            "best": 223.76,
+            "worst": -600.84,
+            "atRisk": null
+          },
+          "perTrade": -19.36,
+          "days": [
+            {
+              "date": "2026-10-06",
+              "net": 170.63,
+              "soFar": 170.63,
+              "below": 0
+            },
+            {
+              "date": "2026-10-07",
+              "net": -4.07,
+              "soFar": 166.56,
+              "below": -4.07
+            },
+            {
+              "date": "2026-10-09",
+              "net": -679.05,
+              "soFar": -512.49,
+              "below": -683.12
+            },
+            {
+              "date": "2026-10-12",
+              "net": 194.92,
+              "soFar": -317.57,
+              "below": -488.2
+            },
+            {
+              "date": "2026-10-13",
+              "net": 263.59,
+              "soFar": -53.98,
+              "below": -224.61
+            },
+            {
+              "date": "2026-10-14",
+              "net": 112.5,
+              "soFar": 58.52,
+              "below": -112.11
+            },
+            {
+              "date": "2026-10-15",
+              "net": 213.24,
+              "soFar": 271.76,
+              "below": 0
+            },
+            {
+              "date": "2026-10-16",
+              "net": 113.84,
+              "soFar": 385.6,
+              "below": 0
+            },
+            {
+              "date": "2026-10-19",
+              "net": -188.6,
+              "soFar": 197,
+              "below": -188.6
+            },
+            {
+              "date": "2026-10-21",
+              "net": 267.16,
+              "soFar": 464.16,
+              "below": 0
+            },
+            {
+              "date": "2026-10-22",
+              "net": 161.63,
+              "soFar": 625.79,
+              "below": 0
+            },
+            {
+              "date": "2026-10-23",
+              "net": -250.06,
+              "soFar": 375.73,
+              "below": -250.06
+            },
+            {
+              "date": "2026-10-26",
+              "net": 170.53,
+              "soFar": 546.26,
+              "below": -79.53
+            },
+            {
+              "date": "2026-10-27",
+              "net": 149.42,
+              "soFar": 695.68,
+              "below": 0
+            },
+            {
+              "date": "2026-10-28",
+              "net": -429.2,
+              "soFar": 266.48,
+              "below": -429.2
+            },
+            {
+              "date": "2026-10-29",
+              "net": 589.59,
+              "soFar": 856.07,
+              "below": 0
+            },
+            {
+              "date": "2026-10-30",
+              "net": -485.08,
+              "soFar": 370.99,
+              "below": -485.08
+            },
+            {
+              "date": "2026-11-02",
+              "net": 165.68,
+              "soFar": 536.67,
+              "below": -319.4
+            },
+            {
+              "date": "2026-11-03",
+              "net": -231.18,
+              "soFar": 305.49,
+              "below": -550.58
+            },
+            {
+              "date": "2026-11-04",
+              "net": 321.17,
+              "soFar": 626.66,
+              "below": -229.41
+            },
+            {
+              "date": "2026-11-05",
+              "net": -269.13,
+              "soFar": 357.53,
+              "below": -498.54
+            },
+            {
+              "date": "2026-11-06",
+              "net": 148.48,
+              "soFar": 506.01,
+              "below": -350.06
+            },
+            {
+              "date": "2026-11-09",
+              "net": -44.22,
+              "soFar": 461.79,
+              "below": -394.28
+            },
+            {
+              "date": "2026-11-10",
+              "net": 173.85,
+              "soFar": 635.64,
+              "below": -220.43
+            },
+            {
+              "date": "2026-11-11",
+              "net": -79.9,
+              "soFar": 555.74,
+              "below": -300.33
+            },
+            {
+              "date": "2026-11-12",
+              "net": 103.64,
+              "soFar": 659.38,
+              "below": -196.69
+            },
+            {
+              "date": "2026-11-16",
+              "net": 210.47,
+              "soFar": 869.85,
+              "below": 0
+            },
+            {
+              "date": "2026-11-17",
+              "net": 179.29,
+              "soFar": 1049.14,
+              "below": 0
+            },
+            {
+              "date": "2026-11-18",
+              "net": -113.83,
+              "soFar": 935.31,
+              "below": -113.83
+            },
+            {
+              "date": "2026-11-19",
+              "net": 87.14,
+              "soFar": 1022.45,
+              "below": -26.69
+            },
+            {
+              "date": "2026-11-23",
+              "net": 261.76,
+              "soFar": 1284.21,
+              "below": 0
+            },
+            {
+              "date": "2026-11-24",
+              "net": -144.36,
+              "soFar": 1139.85,
+              "below": -144.36
+            },
+            {
+              "date": "2026-11-27",
+              "net": 148.3,
+              "soFar": 1288.15,
+              "below": 0
+            },
+            {
+              "date": "2026-11-30",
+              "net": -84.98,
+              "soFar": 1203.17,
+              "below": -84.98
+            },
+            {
+              "date": "2026-12-01",
+              "net": -236.32,
+              "soFar": 966.85,
+              "below": -321.3
+            },
+            {
+              "date": "2026-12-03",
+              "net": 126.91,
+              "soFar": 1093.76,
+              "below": -194.39
+            },
+            {
+              "date": "2026-12-07",
+              "net": -418.76,
+              "soFar": 675,
+              "below": -613.15
+            },
+            {
+              "date": "2026-12-08",
+              "net": 269.5,
+              "soFar": 944.5,
+              "below": -343.65
+            },
+            {
+              "date": "2026-12-09",
+              "net": -483.32,
+              "soFar": 461.18,
+              "below": -826.97
+            },
+            {
+              "date": "2026-12-10",
+              "net": -318.61,
+              "soFar": 142.57,
+              "below": -1145.58
+            },
+            {
+              "date": "2026-12-11",
+              "net": -144.69,
+              "soFar": -2.12,
+              "below": -1290.27
+            },
+            {
+              "date": "2026-12-14",
+              "net": 77.75,
+              "soFar": 75.63,
+              "below": -1212.52
+            },
+            {
+              "date": "2026-12-15",
+              "net": 281.62,
+              "soFar": 357.25,
+              "below": -930.9
+            },
+            {
+              "date": "2026-12-16",
+              "net": -423.71,
+              "soFar": -66.46,
+              "below": -1354.61
+            },
+            {
+              "date": "2026-12-17",
+              "net": -21.57,
+              "soFar": -88.03,
+              "below": -1376.18
+            },
+            {
+              "date": "2026-12-18",
+              "net": 91.31,
+              "soFar": 3.28,
+              "below": -1284.87
+            },
+            {
+              "date": "2026-12-22",
+              "net": -489.71,
+              "soFar": -486.43,
+              "below": -1774.58
+            },
+            {
+              "date": "2026-12-23",
+              "net": -316.58,
+              "soFar": -803.01,
+              "below": -2091.16
+            },
+            {
+              "date": "2026-12-28",
+              "net": 112.71,
+              "soFar": -690.3,
+              "below": -1978.45
+            },
+            {
+              "date": "2026-12-29",
+              "net": 139.22,
+              "soFar": -551.08,
+              "below": -1839.23
+            },
+            {
+              "date": "2026-12-31",
+              "net": 100.47,
+              "soFar": -450.61,
+              "below": -1738.76
+            },
+            {
+              "date": "2027-01-04",
+              "net": -78.25,
+              "soFar": -528.86,
+              "below": -1817.01
+            },
+            {
+              "date": "2027-01-05",
+              "net": -687.21,
+              "soFar": -1216.07,
+              "below": -2504.22
+            },
+            {
+              "date": "2027-01-06",
+              "net": -167.68,
+              "soFar": -1383.75,
+              "below": -2671.9
+            },
+            {
+              "date": "2027-01-07",
+              "net": 400.26,
+              "soFar": -983.49,
+              "below": -2271.64
+            },
+            {
+              "date": "2027-01-08",
+              "net": 91.19,
+              "soFar": -892.3,
+              "below": -2180.45
+            },
+            {
+              "date": "2027-01-11",
+              "net": 198.54,
+              "soFar": -693.76,
+              "below": -1981.91
+            },
+            {
+              "date": "2027-01-13",
+              "net": 380.81,
+              "soFar": -312.95,
+              "below": -1601.1
+            },
+            {
+              "date": "2027-01-14",
+              "net": -514.73,
+              "soFar": -827.68,
+              "below": -2115.83
+            },
+            {
+              "date": "2027-01-15",
+              "net": -469.3,
+              "soFar": -1296.98,
+              "below": -2585.13
+            },
+            {
+              "date": "2027-01-19",
+              "net": 115.46,
+              "soFar": -1181.52,
+              "below": -2469.67
+            },
+            {
+              "date": "2027-01-20",
+              "net": -334.47,
+              "soFar": -1515.99,
+              "below": -2804.14
+            },
+            {
+              "date": "2027-01-21",
+              "net": -439.48,
+              "soFar": -1955.47,
+              "below": -3243.62
+            }
+          ],
+          "furthest": -3243.62,
+          "belowNow": -3243.62,
+          "worstDay": {
+            "date": "2027-01-05",
+            "net": -687.21
+          },
+          "byReport": {
+            "rows": [
+              {
+                "symbol": "BRYN",
+                "entered": "2026-10-05",
+                "net": 170.63
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-10-06",
+                "net": -277.31
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2026-10-06",
+                "net": 163.73
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2026-10-08",
+                "net": -381.47
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-10-08",
+                "net": 154.49
+              },
+              {
+                "symbol": "VANT",
+                "entered": "2026-10-08",
+                "net": -452.07
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-10-09",
+                "net": 194.92
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-10-12",
+                "net": 179.57
+              },
+              {
+                "symbol": "TESK",
+                "entered": "2026-10-12",
+                "net": 84.02
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-10-13",
+                "net": 112.5
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-10-14",
+                "net": 107.79
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-10-14",
+                "net": 105.45
+              },
+              {
+                "symbol": "TESK",
+                "entered": "2026-10-15",
+                "net": 113.84
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-10-16",
+                "net": -188.6
+              },
+              {
+                "symbol": "VANT",
+                "entered": "2026-10-20",
+                "net": 107.02
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-10-20",
+                "net": 160.14
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-10-21",
+                "net": 161.63
+              },
+              {
+                "symbol": "VANT",
+                "entered": "2026-10-22",
+                "net": -250.06
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-10-23",
+                "net": 170.53
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-10-26",
+                "net": 149.42
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2026-10-27",
+                "net": -429.2
+              },
+              {
+                "symbol": "TESK",
+                "entered": "2026-10-28",
+                "net": 177.79
+              },
+              {
+                "symbol": "VANT",
+                "entered": "2026-10-28",
+                "net": 200.23
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-10-28",
+                "net": 211.57
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-10-29",
+                "net": -485.08
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2026-10-30",
+                "net": 165.68
+              },
+              {
+                "symbol": "VANT",
+                "entered": "2026-11-02",
+                "net": -231.18
+              },
+              {
+                "symbol": "TESK",
+                "entered": "2026-11-03",
+                "net": 117.02
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-11-03",
+                "net": 204.15
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2026-11-04",
+                "net": -269.13
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-11-05",
+                "net": 148.48
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2026-11-06",
+                "net": -180.73
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2026-11-06",
+                "net": 136.51
+              },
+              {
+                "symbol": "VANT",
+                "entered": "2026-11-09",
+                "net": 87.54
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-11-09",
+                "net": 86.31
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-11-10",
+                "net": 149.31
+              },
+              {
+                "symbol": "NORV",
+                "entered": "2026-11-10",
+                "net": -229.21
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-11-11",
+                "net": 103.64
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-11-13",
+                "net": 106
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2026-11-13",
+                "net": 104.47
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-11-16",
+                "net": 179.29
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-11-17",
+                "net": -326.25
+              },
+              {
+                "symbol": "NORV",
+                "entered": "2026-11-17",
+                "net": 212.42
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-11-18",
+                "net": 87.14
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-11-20",
+                "net": 164.44
+              },
+              {
+                "symbol": "NORV",
+                "entered": "2026-11-20",
+                "net": 97.32
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-11-23",
+                "net": -319.2
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2026-11-23",
+                "net": 174.84
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2026-11-25",
+                "net": 148.3
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-11-27",
+                "net": -173.18
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2026-11-27",
+                "net": 88.2
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2026-11-30",
+                "net": -383.54
+              },
+              {
+                "symbol": "VANT",
+                "entered": "2026-11-30",
+                "net": 147.22
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-12-02",
+                "net": 126.91
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-12-04",
+                "net": -418.76
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-12-07",
+                "net": 168.98
+              },
+              {
+                "symbol": "TESK",
+                "entered": "2026-12-07",
+                "net": 100.52
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-12-08",
+                "net": -483.32
+              },
+              {
+                "symbol": "VANT",
+                "entered": "2026-12-09",
+                "net": -318.61
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2026-12-10",
+                "net": -311.75
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-12-10",
+                "net": 167.06
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2026-12-11",
+                "net": 122.4
+              },
+              {
+                "symbol": "VANT",
+                "entered": "2026-12-11",
+                "net": -168.31
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-12-11",
+                "net": 123.66
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-12-14",
+                "net": 180.82
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2026-12-14",
+                "net": 100.8
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2026-12-15",
+                "net": -543.18
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-12-15",
+                "net": 119.47
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2026-12-16",
+                "net": 107.49
+              },
+              {
+                "symbol": "NORV",
+                "entered": "2026-12-16",
+                "net": 223.76
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-12-16",
+                "net": -352.82
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-12-17",
+                "net": 91.31
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2026-12-21",
+                "net": -600.84
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-12-21",
+                "net": 111.13
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2026-12-22",
+                "net": 197.4
+              },
+              {
+                "symbol": "TESK",
+                "entered": "2026-12-22",
+                "net": -513.98
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2026-12-23",
+                "net": 112.71
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2026-12-28",
+                "net": 139.22
+              },
+              {
+                "symbol": "VANT",
+                "entered": "2026-12-30",
+                "net": 100.47
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-12-31",
+                "net": -281.11
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2026-12-31",
+                "net": 202.86
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2027-01-04",
+                "net": -224.04
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2027-01-04",
+                "net": -463.17
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2027-01-05",
+                "net": -167.68
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2027-01-06",
+                "net": 108.01
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2027-01-06",
+                "net": 195.64
+              },
+              {
+                "symbol": "NORV",
+                "entered": "2027-01-06",
+                "net": 96.61
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2027-01-07",
+                "net": 91.19
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2027-01-08",
+                "net": 117.49
+              },
+              {
+                "symbol": "TESK",
+                "entered": "2027-01-08",
+                "net": 81.05
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2027-01-12",
+                "net": 109.26
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2027-01-12",
+                "net": 133.04
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2027-01-12",
+                "net": 138.51
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2027-01-13",
+                "net": -514.73
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2027-01-14",
+                "net": -145.61
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2027-01-14",
+                "net": -323.69
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2027-01-15",
+                "net": 115.46
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2027-01-19",
+                "net": -334.47
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2027-01-20",
+                "net": 141.09
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2027-01-20",
+                "net": -580.57
+              }
+            ],
+            "won": 67,
+            "net": -2064.98,
+            "middle": 106.51,
+            "best": {
+              "symbol": "NORV",
+              "entered": "2026-12-16",
+              "net": 223.76
+            },
+            "worst": [
+              {
+                "symbol": "ARDO",
+                "entered": "2026-12-21",
+                "net": -600.84
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2027-01-20",
+                "net": -580.57
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2026-12-15",
+                "net": -543.18
+              }
+            ],
+            "without": -340.39
+          },
+          "flagged": 1
+        },
+        {
+          "arm": "strat_test:directional_credit_spread",
+          "strategy": "directional_credit_spread",
+          "group": null,
+          "retired": false,
+          "retiredOn": null,
+          "money": {
+            "trades": 74,
+            "wins": 59,
+            "entry": 9620,
+            "exit": -8412,
+            "gross": 1208,
+            "fees": 189.44,
+            "settlement": 0,
+            "slippage": 794.34,
+            "net": 224.22,
+            "costs": 983.78,
+            "best": 79.44,
+            "worst": -234.18,
+            "atRisk": null
+          },
+          "perTrade": 3.03,
+          "days": [
+            {
+              "date": "2026-10-06",
+              "net": -144.64,
+              "soFar": -144.64,
+              "below": -144.64
+            },
+            {
+              "date": "2026-10-09",
+              "net": 70,
+              "soFar": -74.64,
+              "below": -74.64
+            },
+            {
+              "date": "2026-10-12",
+              "net": -194.94,
+              "soFar": -269.58,
+              "below": -269.58
+            },
+            {
+              "date": "2026-10-13",
+              "net": 44.9,
+              "soFar": -224.68,
+              "below": -224.68
+            },
+            {
+              "date": "2026-10-20",
+              "net": 38.48,
+              "soFar": -186.2,
+              "below": -186.2
+            },
+            {
+              "date": "2026-10-21",
+              "net": -146.08,
+              "soFar": -332.28,
+              "below": -332.28
+            },
+            {
+              "date": "2026-10-22",
+              "net": 63.68,
+              "soFar": -268.6,
+              "below": -268.6
+            },
+            {
+              "date": "2026-10-28",
+              "net": 126.12,
+              "soFar": -142.48,
+              "below": -142.48
+            },
+            {
+              "date": "2026-10-29",
+              "net": 124.9,
+              "soFar": -17.58,
+              "below": -17.58
+            },
+            {
+              "date": "2026-10-30",
+              "net": -125.26,
+              "soFar": -142.84,
+              "below": -142.84
+            },
+            {
+              "date": "2026-11-03",
+              "net": 52.87,
+              "soFar": -89.97,
+              "below": -89.97
+            },
+            {
+              "date": "2026-11-04",
+              "net": -115.39,
+              "soFar": -205.36,
+              "below": -205.36
+            },
+            {
+              "date": "2026-11-05",
+              "net": 32.16,
+              "soFar": -173.2,
+              "below": -173.2
+            },
+            {
+              "date": "2026-11-06",
+              "net": 134.64,
+              "soFar": -38.56,
+              "below": -38.56
+            },
+            {
+              "date": "2026-11-09",
+              "net": 22.72,
+              "soFar": -15.84,
+              "below": -15.84
+            },
+            {
+              "date": "2026-11-10",
+              "net": 53.89,
+              "soFar": 38.05,
+              "below": 0
+            },
+            {
+              "date": "2026-11-12",
+              "net": 21.75,
+              "soFar": 59.8,
+              "below": 0
+            },
+            {
+              "date": "2026-11-16",
+              "net": 63.89,
+              "soFar": 123.69,
+              "below": 0
+            },
+            {
+              "date": "2026-11-18",
+              "net": 23.61,
+              "soFar": 147.3,
+              "below": 0
+            },
+            {
+              "date": "2026-11-19",
+              "net": 79.44,
+              "soFar": 226.74,
+              "below": 0
+            },
+            {
+              "date": "2026-11-23",
+              "net": 43.94,
+              "soFar": 270.68,
+              "below": 0
+            },
+            {
+              "date": "2026-11-24",
+              "net": 44.07,
+              "soFar": 314.75,
+              "below": 0
+            },
+            {
+              "date": "2026-11-25",
+              "net": 61.44,
+              "soFar": 376.19,
+              "below": 0
+            },
+            {
+              "date": "2026-11-27",
+              "net": 54.41,
+              "soFar": 430.6,
+              "below": 0
+            },
+            {
+              "date": "2026-11-30",
+              "net": -164.04,
+              "soFar": 266.56,
+              "below": -164.04
+            },
+            {
+              "date": "2026-12-01",
+              "net": 25.31,
+              "soFar": 291.87,
+              "below": -138.73
+            },
+            {
+              "date": "2026-12-02",
+              "net": 101.09,
+              "soFar": 392.96,
+              "below": -37.64
+            },
+            {
+              "date": "2026-12-03",
+              "net": -234.18,
+              "soFar": 158.78,
+              "below": -271.82
+            },
+            {
+              "date": "2026-12-04",
+              "net": 62.26,
+              "soFar": 221.04,
+              "below": -209.56
+            },
+            {
+              "date": "2026-12-07",
+              "net": 43.21,
+              "soFar": 264.25,
+              "below": -166.35
+            },
+            {
+              "date": "2026-12-08",
+              "net": 46.64,
+              "soFar": 310.89,
+              "below": -119.71
+            },
+            {
+              "date": "2026-12-09",
+              "net": 58.38,
+              "soFar": 369.27,
+              "below": -61.33
+            },
+            {
+              "date": "2026-12-11",
+              "net": -147.09,
+              "soFar": 222.18,
+              "below": -208.42
+            },
+            {
+              "date": "2026-12-14",
+              "net": 57.35,
+              "soFar": 279.53,
+              "below": -151.07
+            },
+            {
+              "date": "2026-12-15",
+              "net": -136.23,
+              "soFar": 143.3,
+              "below": -287.3
+            },
+            {
+              "date": "2026-12-17",
+              "net": -40.51,
+              "soFar": 102.79,
+              "below": -327.81
+            },
+            {
+              "date": "2026-12-21",
+              "net": -24.87,
+              "soFar": 77.92,
+              "below": -352.68
+            },
+            {
+              "date": "2026-12-22",
+              "net": 68.38,
+              "soFar": 146.3,
+              "below": -284.3
+            },
+            {
+              "date": "2026-12-23",
+              "net": 18.87,
+              "soFar": 165.17,
+              "below": -265.43
+            },
+            {
+              "date": "2026-12-28",
+              "net": -158.04,
+              "soFar": 7.13,
+              "below": -423.47
+            },
+            {
+              "date": "2026-12-29",
+              "net": 51.04,
+              "soFar": 58.17,
+              "below": -372.43
+            },
+            {
+              "date": "2026-12-31",
+              "net": 121.53,
+              "soFar": 179.7,
+              "below": -250.9
+            },
+            {
+              "date": "2027-01-05",
+              "net": 92.55,
+              "soFar": 272.25,
+              "below": -158.35
+            },
+            {
+              "date": "2027-01-06",
+              "net": 10.89,
+              "soFar": 283.14,
+              "below": -147.46
+            },
+            {
+              "date": "2027-01-08",
+              "net": 56.13,
+              "soFar": 339.27,
+              "below": -91.33
+            },
+            {
+              "date": "2027-01-12",
+              "net": 33.53,
+              "soFar": 372.8,
+              "below": -57.8
+            },
+            {
+              "date": "2027-01-13",
+              "net": -34.12,
+              "soFar": 338.68,
+              "below": -91.92
+            },
+            {
+              "date": "2027-01-14",
+              "net": -145.52,
+              "soFar": 193.16,
+              "below": -237.44
+            },
+            {
+              "date": "2027-01-15",
+              "net": 53.18,
+              "soFar": 246.34,
+              "below": -184.26
+            },
+            {
+              "date": "2027-01-19",
+              "net": 37.36,
+              "soFar": 283.7,
+              "below": -146.9
+            },
+            {
+              "date": "2027-01-20",
+              "net": 105.18,
+              "soFar": 388.88,
+              "below": -41.72
+            },
+            {
+              "date": "2027-01-21",
+              "net": -164.66,
+              "soFar": 224.22,
+              "below": -206.38
+            }
+          ],
+          "furthest": -423.47,
+          "belowNow": -206.38,
+          "worstDay": {
+            "date": "2026-12-03",
+            "net": -234.18
+          },
+          "byReport": {
+            "rows": [
+              {
+                "symbol": "BRYN",
+                "entered": "2026-10-05",
+                "net": -144.64
+              },
+              {
+                "symbol": "VANT",
+                "entered": "2026-10-08",
+                "net": 70
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-10-09",
+                "net": -194.94
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-10-12",
+                "net": 44.9
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2026-10-19",
+                "net": 38.48
+              },
+              {
+                "symbol": "NORV",
+                "entered": "2026-10-20",
+                "net": 45.27
+              },
+              {
+                "symbol": "VANT",
+                "entered": "2026-10-20",
+                "net": -226.84
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-10-20",
+                "net": 35.49
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-10-21",
+                "net": 33.35
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2026-10-21",
+                "net": 30.33
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2026-10-27",
+                "net": 77.65
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-10-27",
+                "net": 48.47
+              },
+              {
+                "symbol": "TESK",
+                "entered": "2026-10-28",
+                "net": 32.68
+              },
+              {
+                "symbol": "VANT",
+                "entered": "2026-10-28",
+                "net": 48.32
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-10-28",
+                "net": 43.9
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-10-29",
+                "net": 79.12
+              },
+              {
+                "symbol": "NORV",
+                "entered": "2026-10-29",
+                "net": -204.38
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2026-11-02",
+                "net": 52.87
+              },
+              {
+                "symbol": "TESK",
+                "entered": "2026-11-03",
+                "net": -137.58
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-11-03",
+                "net": 22.19
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2026-11-04",
+                "net": 32.16
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-11-05",
+                "net": 75.11
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2026-11-05",
+                "net": 59.53
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2026-11-06",
+                "net": 22.72
+              },
+              {
+                "symbol": "VANT",
+                "entered": "2026-11-09",
+                "net": 53.89
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-11-11",
+                "net": 21.75
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-11-13",
+                "net": 63.89
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-11-17",
+                "net": 23.61
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2026-11-18",
+                "net": 79.44
+              },
+              {
+                "symbol": "NORV",
+                "entered": "2026-11-20",
+                "net": 43.94
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2026-11-23",
+                "net": 44.07
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-11-24",
+                "net": 61.44
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-11-25",
+                "net": 54.41
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-11-27",
+                "net": 13.49
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2026-11-27",
+                "net": -177.53
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2026-11-30",
+                "net": 25.31
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2026-12-01",
+                "net": 33.41
+              },
+              {
+                "symbol": "NORV",
+                "entered": "2026-12-01",
+                "net": 67.68
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-12-02",
+                "net": -234.18
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-12-03",
+                "net": 62.26
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-12-04",
+                "net": 43.21
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-12-07",
+                "net": 29.38
+              },
+              {
+                "symbol": "TESK",
+                "entered": "2026-12-07",
+                "net": 17.26
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2026-12-08",
+                "net": 58.38
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-12-10",
+                "net": -147.09
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2026-12-11",
+                "net": 57.35
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2026-12-14",
+                "net": -177.55
+              },
+              {
+                "symbol": "NORV",
+                "entered": "2026-12-14",
+                "net": 41.32
+              },
+              {
+                "symbol": "NORV",
+                "entered": "2026-12-16",
+                "net": 46.26
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-12-16",
+                "net": -86.77
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-12-18",
+                "net": -93.02
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-12-18",
+                "net": 68.15
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2026-12-21",
+                "net": 24.03
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-12-21",
+                "net": 44.35
+              },
+              {
+                "symbol": "TESK",
+                "entered": "2026-12-22",
+                "net": 18.87
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2026-12-23",
+                "net": -158.04
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2026-12-28",
+                "net": 51.04
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2026-12-30",
+                "net": 39.57
+              },
+              {
+                "symbol": "NORV",
+                "entered": "2026-12-30",
+                "net": 32.26
+              },
+              {
+                "symbol": "VANT",
+                "entered": "2026-12-30",
+                "net": 49.7
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2027-01-04",
+                "net": 55.95
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2027-01-04",
+                "net": 36.6
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2027-01-05",
+                "net": 10.89
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2027-01-07",
+                "net": 56.13
+              },
+              {
+                "symbol": "TESK",
+                "entered": "2027-01-11",
+                "net": 33.53
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2027-01-12",
+                "net": -77.37
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2027-01-12",
+                "net": 43.25
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2027-01-13",
+                "net": -145.52
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2027-01-14",
+                "net": 53.18
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2027-01-15",
+                "net": 37.36
+              },
+              {
+                "symbol": "NORV",
+                "entered": "2027-01-19",
+                "net": 58.29
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2027-01-19",
+                "net": 46.89
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2027-01-20",
+                "net": -199.19
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2027-01-20",
+                "net": 34.53
+              }
+            ],
+            "won": 59,
+            "net": 224.22,
+            "middle": 37.92,
+            "best": {
+              "symbol": "QUIL",
+              "entered": "2026-11-18",
+              "net": 79.44
+            },
+            "worst": [
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-12-02",
+                "net": -234.18
+              },
+              {
+                "symbol": "VANT",
+                "entered": "2026-10-20",
+                "net": -226.84
+              },
+              {
+                "symbol": "NORV",
+                "entered": "2026-10-29",
+                "net": -204.38
+              }
+            ],
+            "without": 889.62
+          },
+          "flagged": 0
+        },
+        {
+          "arm": "strat_test:expected_move_butterfly",
+          "strategy": "expected_move_butterfly",
+          "group": null,
+          "retired": false,
+          "retiredOn": null,
+          "money": {
+            "trades": 47,
+            "wins": 20,
+            "entry": 6110,
+            "exit": -4786,
+            "gross": 1324,
+            "fees": 240.64,
+            "settlement": 0,
+            "slippage": 553.71,
+            "net": 529.65,
+            "costs": 794.35,
+            "best": 279.81,
+            "worst": -155.77,
+            "atRisk": null
+          },
+          "perTrade": 11.27,
+          "days": [
+            {
+              "date": "2026-11-03",
+              "net": -123.48,
+              "soFar": -123.48,
+              "below": -123.48
+            },
+            {
+              "date": "2026-11-06",
+              "net": 87.59,
+              "soFar": -35.89,
+              "below": -35.89
+            },
+            {
+              "date": "2026-11-09",
+              "net": -94.64,
+              "soFar": -130.53,
+              "below": -130.53
+            },
+            {
+              "date": "2026-11-10",
+              "net": -12.92,
+              "soFar": -143.45,
+              "below": -143.45
+            },
+            {
+              "date": "2026-11-11",
+              "net": 154.97,
+              "soFar": 11.52,
+              "below": 0
+            },
+            {
+              "date": "2026-11-13",
+              "net": 162.89,
+              "soFar": 174.41,
+              "below": 0
+            },
+            {
+              "date": "2026-11-16",
+              "net": 228.62,
+              "soFar": 403.03,
+              "below": 0
+            },
+            {
+              "date": "2026-11-17",
+              "net": 187.12,
+              "soFar": 590.15,
+              "below": 0
+            },
+            {
+              "date": "2026-11-20",
+              "net": -69.64,
+              "soFar": 520.51,
+              "below": -69.64
+            },
+            {
+              "date": "2026-11-23",
+              "net": -136.71,
+              "soFar": 383.8,
+              "below": -206.35
+            },
+            {
+              "date": "2026-11-25",
+              "net": 43.15,
+              "soFar": 426.95,
+              "below": -163.2
+            },
+            {
+              "date": "2026-11-27",
+              "net": -137.69,
+              "soFar": 289.26,
+              "below": -300.89
+            },
+            {
+              "date": "2026-11-30",
+              "net": -51.07,
+              "soFar": 238.19,
+              "below": -351.96
+            },
+            {
+              "date": "2026-12-01",
+              "net": 258.1,
+              "soFar": 496.29,
+              "below": -93.86
+            },
+            {
+              "date": "2026-12-02",
+              "net": -138.31,
+              "soFar": 357.98,
+              "below": -232.17
+            },
+            {
+              "date": "2026-12-07",
+              "net": 279.81,
+              "soFar": 637.79,
+              "below": 0
+            },
+            {
+              "date": "2026-12-08",
+              "net": 163.77,
+              "soFar": 801.56,
+              "below": 0
+            },
+            {
+              "date": "2026-12-09",
+              "net": 52.69,
+              "soFar": 854.25,
+              "below": 0
+            },
+            {
+              "date": "2026-12-10",
+              "net": 214.63,
+              "soFar": 1068.88,
+              "below": 0
+            },
+            {
+              "date": "2026-12-14",
+              "net": -161.6,
+              "soFar": 907.28,
+              "below": -161.6
+            },
+            {
+              "date": "2026-12-15",
+              "net": 270,
+              "soFar": 1177.28,
+              "below": 0
+            },
+            {
+              "date": "2026-12-16",
+              "net": -155.77,
+              "soFar": 1021.51,
+              "below": -155.77
+            },
+            {
+              "date": "2026-12-18",
+              "net": -63.4,
+              "soFar": 958.11,
+              "below": -219.17
+            },
+            {
+              "date": "2026-12-22",
+              "net": -155.5,
+              "soFar": 802.61,
+              "below": -374.67
+            },
+            {
+              "date": "2026-12-29",
+              "net": -75.84,
+              "soFar": 726.77,
+              "below": -450.51
+            },
+            {
+              "date": "2026-12-30",
+              "net": -138.19,
+              "soFar": 588.58,
+              "below": -588.7
+            },
+            {
+              "date": "2026-12-31",
+              "net": 269.79,
+              "soFar": 858.37,
+              "below": -318.91
+            },
+            {
+              "date": "2027-01-05",
+              "net": 311.84,
+              "soFar": 1170.21,
+              "below": -7.07
+            },
+            {
+              "date": "2027-01-06",
+              "net": -98.15,
+              "soFar": 1072.06,
+              "below": -105.22
+            },
+            {
+              "date": "2027-01-07",
+              "net": 83.68,
+              "soFar": 1155.74,
+              "below": -21.54
+            },
+            {
+              "date": "2027-01-08",
+              "net": -75.8,
+              "soFar": 1079.94,
+              "below": -97.34
+            },
+            {
+              "date": "2027-01-11",
+              "net": -121.24,
+              "soFar": 958.7,
+              "below": -218.58
+            },
+            {
+              "date": "2027-01-13",
+              "net": 118.22,
+              "soFar": 1076.92,
+              "below": -100.36
+            },
+            {
+              "date": "2027-01-14",
+              "net": -95.9,
+              "soFar": 981.02,
+              "below": -196.26
+            },
+            {
+              "date": "2027-01-20",
+              "net": -240.25,
+              "soFar": 740.77,
+              "below": -436.51
+            },
+            {
+              "date": "2027-01-21",
+              "net": -211.12,
+              "soFar": 529.65,
+              "below": -647.63
+            }
+          ],
+          "furthest": -647.63,
+          "belowNow": -647.63,
+          "worstDay": {
+            "date": "2027-01-20",
+            "net": -240.25
+          },
+          "byReport": {
+            "rows": [
+              {
+                "symbol": "MERC",
+                "entered": "2026-11-02",
+                "net": -123.48
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2026-11-05",
+                "net": 87.59
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2026-11-06",
+                "net": -94.64
+              },
+              {
+                "symbol": "VANT",
+                "entered": "2026-11-09",
+                "net": 87.95
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-11-09",
+                "net": -100.87
+              },
+              {
+                "symbol": "NORV",
+                "entered": "2026-11-10",
+                "net": 154.97
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2026-11-12",
+                "net": 162.89
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-11-13",
+                "net": 228.62
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-11-16",
+                "net": 187.12
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2026-11-19",
+                "net": -69.64
+              },
+              {
+                "symbol": "NORV",
+                "entered": "2026-11-20",
+                "net": -136.71
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2026-11-24",
+                "net": 145.32
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-11-24",
+                "net": -102.17
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-11-25",
+                "net": -137.69
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-11-27",
+                "net": -105.13
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2026-11-27",
+                "net": 54.06
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2026-11-30",
+                "net": 258.1
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2026-12-01",
+                "net": -60.2
+              },
+              {
+                "symbol": "NORV",
+                "entered": "2026-12-01",
+                "net": -78.11
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-12-04",
+                "net": 279.81
+              },
+              {
+                "symbol": "TESK",
+                "entered": "2026-12-07",
+                "net": 163.77
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2026-12-08",
+                "net": 156.71
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-12-08",
+                "net": -104.02
+              },
+              {
+                "symbol": "VANT",
+                "entered": "2026-12-09",
+                "net": 214.63
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2026-12-11",
+                "net": -81.98
+              },
+              {
+                "symbol": "VANT",
+                "entered": "2026-12-11",
+                "net": -79.62
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-12-14",
+                "net": 270
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-12-15",
+                "net": -155.77
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-12-17",
+                "net": -63.4
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2026-12-21",
+                "net": -155.5
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2026-12-28",
+                "net": -75.84
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2026-12-29",
+                "net": -138.19
+              },
+              {
+                "symbol": "VANT",
+                "entered": "2026-12-30",
+                "net": 269.79
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2027-01-04",
+                "net": 203.74
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2027-01-04",
+                "net": 108.1
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2027-01-05",
+                "net": -98.15
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2027-01-06",
+                "net": 83.68
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2027-01-07",
+                "net": -75.8
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2027-01-08",
+                "net": -121.24
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2027-01-12",
+                "net": 112.76
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2027-01-12",
+                "net": 159.37
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2027-01-12",
+                "net": -153.91
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2027-01-13",
+                "net": -95.9
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2027-01-19",
+                "net": -114.96
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2027-01-19",
+                "net": -125.29
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2027-01-20",
+                "net": -87.83
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2027-01-20",
+                "net": -123.29
+              }
+            ],
+            "won": 20,
+            "net": 529.65,
+            "middle": -75.8,
+            "best": {
+              "symbol": "HALX",
+              "entered": "2026-12-04",
+              "net": 279.81
+            },
+            "worst": [
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-12-15",
+                "net": -155.77
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2026-12-21",
+                "net": -155.5
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2027-01-12",
+                "net": -153.91
+              }
+            ],
+            "without": 994.83
+          },
+          "flagged": 0
+        },
+        {
+          "arm": "strat_test:atm_calendar",
+          "strategy": "atm_calendar",
+          "group": null,
+          "retired": true,
+          "retiredOn": "2026-10-15",
+          "money": {
+            "trades": 34,
+            "wins": 11,
+            "entry": 4420,
+            "exit": -5927,
+            "gross": -1507,
+            "fees": 174.08,
+            "settlement": 0,
+            "slippage": 332.17,
+            "net": -2013.25,
+            "costs": 506.25,
+            "best": 153.84,
+            "worst": -202.18,
+            "atRisk": null
+          },
+          "perTrade": -59.21,
+          "days": [
+            {
+              "date": "2026-10-06",
+              "net": 64.35,
+              "soFar": 64.35,
+              "below": 0
+            },
+            {
+              "date": "2026-10-07",
+              "net": -142.89,
+              "soFar": -78.54,
+              "below": -142.89
+            },
+            {
+              "date": "2026-10-08",
+              "net": -154.59,
+              "soFar": -233.13,
+              "below": -297.48
+            },
+            {
+              "date": "2026-10-09",
+              "net": -90.43,
+              "soFar": -323.56,
+              "below": -387.91
+            },
+            {
+              "date": "2026-10-12",
+              "net": -165.46,
+              "soFar": -489.02,
+              "below": -553.37
+            },
+            {
+              "date": "2026-10-13",
+              "net": -111.36,
+              "soFar": -600.38,
+              "below": -664.73
+            },
+            {
+              "date": "2026-10-14",
+              "net": -82.58,
+              "soFar": -682.96,
+              "below": -747.31
+            },
+            {
+              "date": "2026-10-15",
+              "net": 42.87,
+              "soFar": -640.09,
+              "below": -704.44
+            },
+            {
+              "date": "2026-10-16",
+              "net": -280.87,
+              "soFar": -920.96,
+              "below": -985.31
+            },
+            {
+              "date": "2026-10-19",
+              "net": -52.29,
+              "soFar": -973.25,
+              "below": -1037.6
+            },
+            {
+              "date": "2026-10-20",
+              "net": -193.78,
+              "soFar": -1167.03,
+              "below": -1231.38
+            },
+            {
+              "date": "2026-10-21",
+              "net": 245.28,
+              "soFar": -921.75,
+              "below": -986.1
+            },
+            {
+              "date": "2026-10-22",
+              "net": -257.73,
+              "soFar": -1179.48,
+              "below": -1243.83
+            },
+            {
+              "date": "2026-10-23",
+              "net": -66.99,
+              "soFar": -1246.47,
+              "below": -1310.82
+            },
+            {
+              "date": "2026-10-26",
+              "net": -48.4,
+              "soFar": -1294.87,
+              "below": -1359.22
+            },
+            {
+              "date": "2026-10-27",
+              "net": -257.42,
+              "soFar": -1552.29,
+              "below": -1616.64
+            },
+            {
+              "date": "2026-10-28",
+              "net": -306.96,
+              "soFar": -1859.25,
+              "below": -1923.6
+            },
+            {
+              "date": "2026-10-29",
+              "net": -307.22,
+              "soFar": -2166.47,
+              "below": -2230.82
+            },
+            {
+              "date": "2026-10-30",
+              "net": 153.22,
+              "soFar": -2013.25,
+              "below": -2077.6
+            }
+          ],
+          "furthest": -2230.82,
+          "belowNow": -2077.6,
+          "worstDay": {
+            "date": "2026-10-29",
+            "net": -307.22
+          },
+          "byReport": {
+            "rows": [
+              {
+                "symbol": "BRYN",
+                "entered": "2026-10-05",
+                "net": 50.17
+              },
+              {
+                "symbol": "NORV",
+                "entered": "2026-10-05",
+                "net": 14.18
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2026-10-06",
+                "net": -92.73
+              },
+              {
+                "symbol": "TESK",
+                "entered": "2026-10-06",
+                "net": -50.16
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-10-07",
+                "net": -154.59
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2026-10-08",
+                "net": 143.92
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-10-08",
+                "net": -142.9
+              },
+              {
+                "symbol": "VANT",
+                "entered": "2026-10-08",
+                "net": -91.45
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-10-09",
+                "net": -165.46
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-10-12",
+                "net": -171.95
+              },
+              {
+                "symbol": "TESK",
+                "entered": "2026-10-12",
+                "net": 60.59
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-10-13",
+                "net": -82.58
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-10-14",
+                "net": 42.87
+              },
+              {
+                "symbol": "TESK",
+                "entered": "2026-10-15",
+                "net": -182.05
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-10-15",
+                "net": -98.82
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-10-16",
+                "net": -52.29
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2026-10-19",
+                "net": -193.78
+              },
+              {
+                "symbol": "VANT",
+                "entered": "2026-10-20",
+                "net": 91.44
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-10-20",
+                "net": 153.84
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-10-21",
+                "net": -179.03
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2026-10-21",
+                "net": -78.7
+              },
+              {
+                "symbol": "VANT",
+                "entered": "2026-10-22",
+                "net": -66.99
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-10-23",
+                "net": -162.72
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-10-23",
+                "net": 114.32
+              },
+              {
+                "symbol": "VANT",
+                "entered": "2026-10-26",
+                "net": -98.3
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-10-26",
+                "net": -159.12
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2026-10-27",
+                "net": -202.18
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-10-27",
+                "net": -132.63
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-10-27",
+                "net": 27.85
+              },
+              {
+                "symbol": "TESK",
+                "entered": "2026-10-28",
+                "net": -142.47
+              },
+              {
+                "symbol": "VANT",
+                "entered": "2026-10-28",
+                "net": -97.64
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-10-28",
+                "net": -67.11
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-10-29",
+                "net": 61.1
+              },
+              {
+                "symbol": "NORV",
+                "entered": "2026-10-29",
+                "net": 92.12
+              }
+            ],
+            "won": 11,
+            "net": -2013.25,
+            "middle": -87.01,
+            "best": {
+              "symbol": "ZEPH",
+              "entered": "2026-10-20",
+              "net": 153.84
+            },
+            "worst": [
+              {
+                "symbol": "ARDO",
+                "entered": "2026-10-27",
+                "net": -202.18
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2026-10-19",
+                "net": -193.78
+              },
+              {
+                "symbol": "TESK",
+                "entered": "2026-10-15",
+                "net": -182.05
+              }
+            ],
+            "without": -1435.24
+          },
+          "flagged": 0
+        },
+        {
+          "arm": "strat_test:double_calendar",
+          "strategy": "double_calendar",
+          "group": null,
+          "retired": true,
+          "retiredOn": "2026-10-15",
+          "money": {
+            "trades": 13,
+            "wins": 8,
+            "entry": 1690,
+            "exit": -1303,
+            "gross": 387,
+            "fees": 66.56,
+            "settlement": 0,
+            "slippage": 156.75,
+            "net": 163.69,
+            "costs": 223.31,
+            "best": 163.5,
+            "worst": -194.06,
+            "atRisk": null
+          },
+          "perTrade": 12.59,
+          "days": [
+            {
+              "date": "2026-10-07",
+              "net": 52.28,
+              "soFar": 52.28,
+              "below": 0
+            },
+            {
+              "date": "2026-10-12",
+              "net": 78.66,
+              "soFar": 130.94,
+              "below": 0
+            },
+            {
+              "date": "2026-10-13",
+              "net": -93.34,
+              "soFar": 37.6,
+              "below": -93.34
+            },
+            {
+              "date": "2026-10-15",
+              "net": 163.5,
+              "soFar": 201.1,
+              "below": 0
+            },
+            {
+              "date": "2026-10-16",
+              "net": 76.52,
+              "soFar": 277.62,
+              "below": 0
+            },
+            {
+              "date": "2026-10-19",
+              "net": 80.65,
+              "soFar": 358.27,
+              "below": 0
+            },
+            {
+              "date": "2026-10-21",
+              "net": -238.92,
+              "soFar": 119.35,
+              "below": -238.92
+            },
+            {
+              "date": "2026-10-22",
+              "net": 143.99,
+              "soFar": 263.34,
+              "below": -94.93
+            },
+            {
+              "date": "2026-10-26",
+              "net": -194.06,
+              "soFar": 69.28,
+              "below": -288.99
+            },
+            {
+              "date": "2026-10-27",
+              "net": 186.99,
+              "soFar": 256.27,
+              "below": -102
+            },
+            {
+              "date": "2026-10-30",
+              "net": -92.58,
+              "soFar": 163.69,
+              "below": -194.58
+            }
+          ],
+          "furthest": -288.99,
+          "belowNow": -194.58,
+          "worstDay": {
+            "date": "2026-10-21",
+            "net": -238.92
+          },
+          "byReport": {
+            "rows": [
+              {
+                "symbol": "HALX",
+                "entered": "2026-10-06",
+                "net": 52.28
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-10-09",
+                "net": 78.66
+              },
+              {
+                "symbol": "TESK",
+                "entered": "2026-10-12",
+                "net": -93.34
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-10-14",
+                "net": 163.5
+              },
+              {
+                "symbol": "TESK",
+                "entered": "2026-10-15",
+                "net": 76.52
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-10-16",
+                "net": 80.65
+              },
+              {
+                "symbol": "NORV",
+                "entered": "2026-10-20",
+                "net": -137.31
+              },
+              {
+                "symbol": "VANT",
+                "entered": "2026-10-20",
+                "net": -101.61
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-10-21",
+                "net": 143.99
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-10-23",
+                "net": -194.06
+              },
+              {
+                "symbol": "VANT",
+                "entered": "2026-10-26",
+                "net": 76.73
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-10-26",
+                "net": 110.26
+              },
+              {
+                "symbol": "NORV",
+                "entered": "2026-10-29",
+                "net": -92.58
+              }
+            ],
+            "won": 8,
+            "net": 163.69,
+            "middle": 76.52,
+            "best": {
+              "symbol": "HALX",
+              "entered": "2026-10-14",
+              "net": 163.5
+            },
+            "worst": [
+              {
+                "symbol": "BRYN",
+                "entered": "2026-10-23",
+                "net": -194.06
+              },
+              {
+                "symbol": "NORV",
+                "entered": "2026-10-20",
+                "net": -137.31
+              },
+              {
+                "symbol": "VANT",
+                "entered": "2026-10-20",
+                "net": -101.61
+              }
+            ],
+            "without": 596.67
+          },
+          "flagged": 0
+        },
+        {
+          "arm": "strat_test:broken_wing_butterfly",
+          "strategy": "broken_wing_butterfly",
+          "group": null,
+          "retired": true,
+          "retiredOn": "2026-10-26",
+          "money": {
+            "trades": 31,
+            "wins": 21,
+            "entry": 4030,
+            "exit": -4207,
+            "gross": -177,
+            "fees": 158.72,
+            "settlement": 5,
+            "slippage": 325.01,
+            "net": -665.73,
+            "costs": 488.73,
+            "best": 73.46,
+            "worst": -238.23,
+            "atRisk": null
+          },
+          "perTrade": -21.48,
+          "days": [
+            {
+              "date": "2026-10-07",
+              "net": 42.81,
+              "soFar": 42.81,
+              "below": 0
+            },
+            {
+              "date": "2026-10-08",
+              "net": -198.89,
+              "soFar": -156.08,
+              "below": -198.89
+            },
+            {
+              "date": "2026-10-09",
+              "net": -363.55,
+              "soFar": -519.63,
+              "below": -562.44
+            },
+            {
+              "date": "2026-10-12",
+              "net": -138.26,
+              "soFar": -657.89,
+              "below": -700.7
+            },
+            {
+              "date": "2026-10-13",
+              "net": 31.58,
+              "soFar": -626.31,
+              "below": -669.12
+            },
+            {
+              "date": "2026-10-15",
+              "net": -125.26,
+              "soFar": -751.57,
+              "below": -794.38
+            },
+            {
+              "date": "2026-10-16",
+              "net": 29.51,
+              "soFar": -722.06,
+              "below": -764.87
+            },
+            {
+              "date": "2026-10-19",
+              "net": -66.55,
+              "soFar": -788.61,
+              "below": -831.42
+            },
+            {
+              "date": "2026-10-20",
+              "net": -156.3,
+              "soFar": -944.91,
+              "below": -987.72
+            },
+            {
+              "date": "2026-10-21",
+              "net": 39.9,
+              "soFar": -905.01,
+              "below": -947.82
+            },
+            {
+              "date": "2026-10-22",
+              "net": 43.95,
+              "soFar": -861.06,
+              "below": -903.87
+            },
+            {
+              "date": "2026-10-26",
+              "net": 26.19,
+              "soFar": -834.87,
+              "below": -877.68
+            },
+            {
+              "date": "2026-10-27",
+              "net": 18.74,
+              "soFar": -816.13,
+              "below": -858.94
+            },
+            {
+              "date": "2026-10-28",
+              "net": 155.86,
+              "soFar": -660.27,
+              "below": -703.08
+            },
+            {
+              "date": "2026-10-29",
+              "net": -31.85,
+              "soFar": -692.12,
+              "below": -734.93
+            },
+            {
+              "date": "2026-10-30",
+              "net": -134.14,
+              "soFar": -826.26,
+              "below": -869.07
+            },
+            {
+              "date": "2026-11-03",
+              "net": 43.56,
+              "soFar": -782.7,
+              "below": -825.51
+            },
+            {
+              "date": "2026-11-04",
+              "net": 31.95,
+              "soFar": -750.75,
+              "below": -793.56
+            },
+            {
+              "date": "2026-11-06",
+              "net": 108.75,
+              "soFar": -642,
+              "below": -684.81
+            },
+            {
+              "date": "2026-11-09",
+              "net": 99.64,
+              "soFar": -542.36,
+              "below": -585.17
+            },
+            {
+              "date": "2026-11-10",
+              "net": -123.37,
+              "soFar": -665.73,
+              "below": -708.54
+            }
+          ],
+          "furthest": -987.72,
+          "belowNow": -708.54,
+          "worstDay": {
+            "date": "2026-10-09",
+            "net": -363.55
+          },
+          "byReport": {
+            "rows": [
+              {
+                "symbol": "MERC",
+                "entered": "2026-10-06",
+                "net": 42.81
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-10-07",
+                "net": -198.89
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-10-08",
+                "net": -125.32
+              },
+              {
+                "symbol": "VANT",
+                "entered": "2026-10-08",
+                "net": -238.23
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-10-09",
+                "net": -138.26
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-10-12",
+                "net": 31.58
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-10-14",
+                "net": -165.36
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-10-14",
+                "net": 40.1
+              },
+              {
+                "symbol": "TESK",
+                "entered": "2026-10-15",
+                "net": 29.51
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-10-16",
+                "net": -66.55
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2026-10-19",
+                "net": -156.3
+              },
+              {
+                "symbol": "NORV",
+                "entered": "2026-10-20",
+                "net": 16.03
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-10-20",
+                "net": 23.87
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-10-21",
+                "net": 20.56
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2026-10-21",
+                "net": 23.39
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-10-23",
+                "net": 26.19
+              },
+              {
+                "symbol": "VANT",
+                "entered": "2026-10-26",
+                "net": 18.74
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2026-10-27",
+                "net": 51.59
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-10-27",
+                "net": 73.46
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-10-27",
+                "net": 30.81
+              },
+              {
+                "symbol": "TESK",
+                "entered": "2026-10-28",
+                "net": 23.13
+              },
+              {
+                "symbol": "VANT",
+                "entered": "2026-10-28",
+                "net": -88.74
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-10-28",
+                "net": 33.76
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-10-29",
+                "net": -134.14
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2026-11-02",
+                "net": 43.56
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-11-03",
+                "net": 31.95
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-11-05",
+                "net": 60.96
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2026-11-05",
+                "net": 47.79
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2026-11-06",
+                "net": 56.1
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2026-11-06",
+                "net": 43.54
+              },
+              {
+                "symbol": "VANT",
+                "entered": "2026-11-09",
+                "net": -123.37
+              }
+            ],
+            "won": 21,
+            "net": -665.73,
+            "middle": 23.87,
+            "best": {
+              "symbol": "BRYN",
+              "entered": "2026-10-27",
+              "net": 73.46
+            },
+            "worst": [
+              {
+                "symbol": "VANT",
+                "entered": "2026-10-08",
+                "net": -238.23
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-10-07",
+                "net": -198.89
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-10-14",
+                "net": -165.36
+              }
+            ],
+            "without": -63.25
+          },
+          "flagged": 0
+        },
+        {
+          "arm": "filtered:iron_condor",
+          "strategy": "iron_condor",
+          "group": "filtered",
+          "retired": false,
+          "retiredOn": null,
+          "money": {
+            "trades": 14,
+            "wins": 12,
+            "entry": 1820,
+            "exit": -1441,
+            "gross": 379,
+            "fees": 71.68,
+            "settlement": 0,
+            "slippage": 154.47,
+            "net": 152.85,
+            "costs": 226.15,
+            "best": 66.97,
+            "worst": -192.33,
+            "atRisk": null
+          },
+          "perTrade": 10.92,
+          "days": [
+            {
+              "date": "2026-12-16",
+              "net": 66.97,
+              "soFar": 66.97,
+              "below": 0
+            },
+            {
+              "date": "2026-12-22",
+              "net": 47.38,
+              "soFar": 114.35,
+              "below": 0
+            },
+            {
+              "date": "2026-12-31",
+              "net": 62.25,
+              "soFar": 176.6,
+              "below": 0
+            },
+            {
+              "date": "2027-01-04",
+              "net": 64.58,
+              "soFar": 241.18,
+              "below": 0
+            },
+            {
+              "date": "2027-01-05",
+              "net": -106.52,
+              "soFar": 134.66,
+              "below": -106.52
+            },
+            {
+              "date": "2027-01-06",
+              "net": 51.06,
+              "soFar": 185.72,
+              "below": -55.46
+            },
+            {
+              "date": "2027-01-07",
+              "net": -168.25,
+              "soFar": 17.47,
+              "below": -223.71
+            },
+            {
+              "date": "2027-01-08",
+              "net": 38.75,
+              "soFar": 56.22,
+              "below": -184.96
+            },
+            {
+              "date": "2027-01-14",
+              "net": 50.34,
+              "soFar": 106.56,
+              "below": -134.62
+            },
+            {
+              "date": "2027-01-15",
+              "net": 46.29,
+              "soFar": 152.85,
+              "below": -88.33
+            }
+          ],
+          "furthest": -223.71,
+          "belowNow": -88.33,
+          "worstDay": {
+            "date": "2027-01-07",
+            "net": -168.25
+          },
+          "byReport": {
+            "rows": [
+              {
+                "symbol": "QUIL",
+                "entered": "2026-12-15",
+                "net": 66.97
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2026-12-21",
+                "net": 47.38
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2026-12-30",
+                "net": 34.67
+              },
+              {
+                "symbol": "NORV",
+                "entered": "2026-12-30",
+                "net": 27.58
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-12-31",
+                "net": 34.36
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2026-12-31",
+                "net": 30.22
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2027-01-04",
+                "net": -106.52
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2027-01-05",
+                "net": 24.88
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2027-01-05",
+                "net": 26.18
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2027-01-06",
+                "net": -192.33
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2027-01-06",
+                "net": 24.08
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2027-01-07",
+                "net": 38.75
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2027-01-13",
+                "net": 50.34
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2027-01-14",
+                "net": 46.29
+              }
+            ],
+            "won": 12,
+            "net": 152.85,
+            "middle": 32.29,
+            "best": {
+              "symbol": "QUIL",
+              "entered": "2026-12-15",
+              "net": 66.97
+            },
+            "worst": [
+              {
+                "symbol": "ARDO",
+                "entered": "2027-01-06",
+                "net": -192.33
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2027-01-04",
+                "net": -106.52
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2027-01-06",
+                "net": 24.08
+              }
+            ],
+            "without": 427.62
+          },
+          "flagged": 0
+        },
+        {
+          "arm": "filtered:iron_fly",
+          "strategy": "iron_fly",
+          "group": "filtered",
+          "retired": false,
+          "retiredOn": null,
+          "money": {
+            "trades": 9,
+            "wins": 6,
+            "entry": 1170,
+            "exit": -1453,
+            "gross": -283,
+            "fees": 46.08,
+            "settlement": 0,
+            "slippage": 100.49,
+            "net": -429.57,
+            "costs": 146.57,
+            "best": 241.83,
+            "worst": -475.28,
+            "atRisk": null
+          },
+          "perTrade": -47.73,
+          "days": [
+            {
+              "date": "2026-12-17",
+              "net": -327.28,
+              "soFar": -327.28,
+              "below": -327.28
+            },
+            {
+              "date": "2026-12-30",
+              "net": 241.83,
+              "soFar": -85.45,
+              "below": -85.45
+            },
+            {
+              "date": "2027-01-04",
+              "net": 186.04,
+              "soFar": 100.59,
+              "below": 0
+            },
+            {
+              "date": "2027-01-05",
+              "net": 105.09,
+              "soFar": 205.68,
+              "below": 0
+            },
+            {
+              "date": "2027-01-07",
+              "net": -475.28,
+              "soFar": -269.6,
+              "below": -475.28
+            },
+            {
+              "date": "2027-01-13",
+              "net": 149.62,
+              "soFar": -119.98,
+              "below": -325.66
+            },
+            {
+              "date": "2027-01-15",
+              "net": 103.5,
+              "soFar": -16.48,
+              "below": -222.16
+            },
+            {
+              "date": "2027-01-20",
+              "net": -413.09,
+              "soFar": -429.57,
+              "below": -635.25
+            }
+          ],
+          "furthest": -635.25,
+          "belowNow": -635.25,
+          "worstDay": {
+            "date": "2027-01-07",
+            "net": -475.28
+          },
+          "byReport": {
+            "rows": [
+              {
+                "symbol": "MERC",
+                "entered": "2026-12-16",
+                "net": 117.23
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-12-16",
+                "net": -444.51
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2026-12-29",
+                "net": 241.83
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-12-31",
+                "net": 186.04
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2027-01-04",
+                "net": 105.09
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2027-01-06",
+                "net": -475.28
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2027-01-12",
+                "net": 149.62
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2027-01-14",
+                "net": 103.5
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2027-01-19",
+                "net": -413.09
+              }
+            ],
+            "won": 6,
+            "net": -429.57,
+            "middle": 105.09,
+            "best": {
+              "symbol": "MERC",
+              "entered": "2026-12-29",
+              "net": 241.83
+            },
+            "worst": [
+              {
+                "symbol": "ARDO",
+                "entered": "2027-01-06",
+                "net": -475.28
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-12-16",
+                "net": -444.51
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2027-01-19",
+                "net": -413.09
+              }
+            ],
+            "without": 903.31
+          },
+          "flagged": 0
+        },
+        {
+          "arm": "exit:protect-breakeven:iron_condor",
+          "strategy": "iron_condor",
+          "group": "exit",
+          "retired": false,
+          "retiredOn": null,
+          "money": {
+            "trades": 17,
+            "wins": 13,
+            "entry": 2210,
+            "exit": -1904,
+            "gross": 306,
+            "fees": 87.04,
+            "settlement": 0,
+            "slippage": 179.67,
+            "net": 39.29,
+            "costs": 266.71,
+            "best": 74.24,
+            "worst": -165.47,
+            "atRisk": null
+          },
+          "perTrade": 2.31,
+          "days": [
+            {
+              "date": "2026-12-29",
+              "net": 47.96,
+              "soFar": 47.96,
+              "below": 0
+            },
+            {
+              "date": "2026-12-31",
+              "net": 33.49,
+              "soFar": 81.45,
+              "below": 0
+            },
+            {
+              "date": "2027-01-05",
+              "net": 86.34,
+              "soFar": 167.79,
+              "below": 0
+            },
+            {
+              "date": "2027-01-07",
+              "net": -160.58,
+              "soFar": 7.21,
+              "below": -160.58
+            },
+            {
+              "date": "2027-01-08",
+              "net": 79.39,
+              "soFar": 86.6,
+              "below": -81.19
+            },
+            {
+              "date": "2027-01-11",
+              "net": -104.2,
+              "soFar": -17.6,
+              "below": -185.39
+            },
+            {
+              "date": "2027-01-13",
+              "net": 66.07,
+              "soFar": 48.47,
+              "below": -119.32
+            },
+            {
+              "date": "2027-01-15",
+              "net": 129.87,
+              "soFar": 178.34,
+              "below": 0
+            },
+            {
+              "date": "2027-01-19",
+              "net": -108.31,
+              "soFar": 70.03,
+              "below": -108.31
+            },
+            {
+              "date": "2027-01-20",
+              "net": 87.24,
+              "soFar": 157.27,
+              "below": -21.07
+            },
+            {
+              "date": "2027-01-21",
+              "net": -117.98,
+              "soFar": 39.29,
+              "below": -139.05
+            }
+          ],
+          "furthest": -185.39,
+          "belowNow": -139.05,
+          "worstDay": {
+            "date": "2027-01-07",
+            "net": -160.58
+          },
+          "byReport": {
+            "rows": [
+              {
+                "symbol": "ARDO",
+                "entered": "2026-12-28",
+                "net": 47.96
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2026-12-30",
+                "net": 33.49
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2027-01-04",
+                "net": 59.83
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2027-01-04",
+                "net": 26.51
+              },
+              {
+                "symbol": "NORV",
+                "entered": "2027-01-06",
+                "net": -160.58
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2027-01-07",
+                "net": 57.84
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2027-01-07",
+                "net": 21.55
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2027-01-08",
+                "net": -104.2
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2027-01-12",
+                "net": 24.6
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2027-01-12",
+                "net": 41.47
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2027-01-14",
+                "net": 74.24
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2027-01-14",
+                "net": 55.63
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2027-01-15",
+                "net": -108.31
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2027-01-19",
+                "net": 57.73
+              },
+              {
+                "symbol": "NORV",
+                "entered": "2027-01-19",
+                "net": 29.51
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2027-01-20",
+                "net": -165.47
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2027-01-20",
+                "net": 47.49
+              }
+            ],
+            "won": 13,
+            "net": 39.29,
+            "middle": 33.49,
+            "best": {
+              "symbol": "BRYN",
+              "entered": "2027-01-14",
+              "net": 74.24
+            },
+            "worst": [
+              {
+                "symbol": "MERC",
+                "entered": "2027-01-20",
+                "net": -165.47
+              },
+              {
+                "symbol": "NORV",
+                "entered": "2027-01-06",
+                "net": -160.58
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2027-01-15",
+                "net": -108.31
+              }
+            ],
+            "without": 473.65
+          },
+          "flagged": 0
+        },
+        {
+          "arm": "exit:hold-3:expected_move_butterfly",
+          "strategy": "expected_move_butterfly",
+          "group": "exit",
+          "retired": false,
+          "retiredOn": null,
+          "money": {
+            "trades": 8,
+            "wins": 4,
+            "entry": 1040,
+            "exit": -1019,
+            "gross": 21,
+            "fees": 40.96,
+            "settlement": 0,
+            "slippage": 88.05,
+            "net": -108.01,
+            "costs": 129.01,
+            "best": 129.18,
+            "worst": -129.47,
+            "atRisk": null
+          },
+          "perTrade": -13.5,
+          "days": [
+            {
+              "date": "2027-01-05",
+              "net": 72.2,
+              "soFar": 72.2,
+              "below": 0
+            },
+            {
+              "date": "2027-01-11",
+              "net": -118.27,
+              "soFar": -46.07,
+              "below": -118.27
+            },
+            {
+              "date": "2027-01-13",
+              "net": 80.66,
+              "soFar": 34.59,
+              "below": -37.61
+            },
+            {
+              "date": "2027-01-14",
+              "net": -94.66,
+              "soFar": -60.07,
+              "below": -132.27
+            },
+            {
+              "date": "2027-01-15",
+              "net": -129.47,
+              "soFar": -189.54,
+              "below": -261.74
+            },
+            {
+              "date": "2027-01-20",
+              "net": 25.65,
+              "soFar": -163.89,
+              "below": -236.09
+            },
+            {
+              "date": "2027-01-21",
+              "net": 55.88,
+              "soFar": -108.01,
+              "below": -180.21
+            }
+          ],
+          "furthest": -261.74,
+          "belowNow": -180.21,
+          "worstDay": {
+            "date": "2027-01-15",
+            "net": -129.47
+          },
+          "byReport": {
+            "rows": [
+              {
+                "symbol": "ARDO",
+                "entered": "2027-01-04",
+                "net": 129.18
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2027-01-04",
+                "net": -56.98
+              },
+              {
+                "symbol": "TESK",
+                "entered": "2027-01-08",
+                "net": -118.27
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2027-01-12",
+                "net": 80.66
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2027-01-13",
+                "net": -94.66
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2027-01-14",
+                "net": -129.47
+              },
+              {
+                "symbol": "NORV",
+                "entered": "2027-01-19",
+                "net": 25.65
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2027-01-20",
+                "net": 55.88
+              }
+            ],
+            "won": 4,
+            "net": -108.01,
+            "middle": -15.66,
+            "best": {
+              "symbol": "ARDO",
+              "entered": "2027-01-04",
+              "net": 129.18
+            },
+            "worst": [
+              {
+                "symbol": "BRYN",
+                "entered": "2027-01-14",
+                "net": -129.47
+              },
+              {
+                "symbol": "TESK",
+                "entered": "2027-01-08",
+                "net": -118.27
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2027-01-13",
+                "net": -94.66
+              }
+            ],
+            "without": 234.39
+          },
+          "flagged": 0
+        },
+        {
+          "arm": "advised:trial-1:iron_condor",
+          "strategy": "iron_condor",
+          "group": "advised",
+          "retired": false,
+          "retiredOn": null,
+          "money": {
+            "trades": 8,
+            "wins": 6,
+            "entry": 1040,
+            "exit": -1013,
+            "gross": 27,
+            "fees": 40.96,
+            "settlement": 0,
+            "slippage": 104.93,
+            "net": -118.89,
+            "costs": 145.89,
+            "best": 73.6,
+            "worst": -229.07,
+            "atRisk": null
+          },
+          "perTrade": -14.86,
+          "days": [
+            {
+              "date": "2026-10-13",
+              "net": 20.17,
+              "soFar": 20.17,
+              "below": 0
+            },
+            {
+              "date": "2026-10-21",
+              "net": 42.02,
+              "soFar": 62.19,
+              "below": 0
+            },
+            {
+              "date": "2026-11-03",
+              "net": -229.07,
+              "soFar": -166.88,
+              "below": -229.07
+            },
+            {
+              "date": "2026-11-11",
+              "net": 73.6,
+              "soFar": -93.28,
+              "below": -155.47
+            },
+            {
+              "date": "2026-11-18",
+              "net": -106.92,
+              "soFar": -200.2,
+              "below": -262.39
+            },
+            {
+              "date": "2026-11-23",
+              "net": 20.64,
+              "soFar": -179.56,
+              "below": -241.75
+            },
+            {
+              "date": "2026-11-25",
+              "net": 30.35,
+              "soFar": -149.21,
+              "below": -211.4
+            },
+            {
+              "date": "2026-11-27",
+              "net": 30.32,
+              "soFar": -118.89,
+              "below": -181.08
+            }
+          ],
+          "furthest": -262.39,
+          "belowNow": -181.08,
+          "worstDay": {
+            "date": "2026-11-03",
+            "net": -229.07
+          },
+          "byReport": {
+            "rows": [
+              {
+                "symbol": "TESK",
+                "entered": "2026-10-12",
+                "net": 20.17
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-10-20",
+                "net": 42.02
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2026-11-02",
+                "net": -229.07
+              },
+              {
+                "symbol": "NORV",
+                "entered": "2026-11-10",
+                "net": 73.6
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-11-17",
+                "net": -106.92
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2026-11-20",
+                "net": 20.64
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-11-24",
+                "net": 30.35
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-11-25",
+                "net": 30.32
+              }
+            ],
+            "won": 6,
+            "net": -118.89,
+            "middle": 25.48,
+            "best": {
+              "symbol": "NORV",
+              "entered": "2026-11-10",
+              "net": 73.6
+            },
+            "worst": [
+              {
+                "symbol": "MERC",
+                "entered": "2026-11-02",
+                "net": -229.07
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-11-17",
+                "net": -106.92
+              },
+              {
+                "symbol": "TESK",
+                "entered": "2026-10-12",
+                "net": 20.17
+              }
+            ],
+            "without": 196.93
+          },
+          "flagged": 0
+        },
+        {
+          "arm": "advised:trial-2:iron_condor",
+          "strategy": "iron_condor",
+          "group": "advised",
+          "retired": false,
+          "retiredOn": null,
+          "money": {
+            "trades": 11,
+            "wins": 9,
+            "entry": 1430,
+            "exit": -1230,
+            "gross": 200,
+            "fees": 56.32,
+            "settlement": 0,
+            "slippage": 116.35,
+            "net": 27.33,
+            "costs": 172.67,
+            "best": 73.57,
+            "worst": -279.85,
+            "atRisk": null
+          },
+          "perTrade": 2.48,
+          "days": [
+            {
+              "date": "2026-10-13",
+              "net": 33.42,
+              "soFar": 33.42,
+              "below": 0
+            },
+            {
+              "date": "2026-10-21",
+              "net": -95.44,
+              "soFar": -62.02,
+              "below": -95.44
+            },
+            {
+              "date": "2026-10-26",
+              "net": 41,
+              "soFar": -21.02,
+              "below": -54.44
+            },
+            {
+              "date": "2026-10-28",
+              "net": 50.14,
+              "soFar": 29.12,
+              "below": -4.3
+            },
+            {
+              "date": "2026-10-29",
+              "net": 55.48,
+              "soFar": 84.6,
+              "below": 0
+            },
+            {
+              "date": "2026-11-02",
+              "net": 41.65,
+              "soFar": 126.25,
+              "below": 0
+            },
+            {
+              "date": "2026-11-09",
+              "net": 53.05,
+              "soFar": 179.3,
+              "below": 0
+            },
+            {
+              "date": "2026-11-16",
+              "net": -279.85,
+              "soFar": -100.55,
+              "below": -279.85
+            },
+            {
+              "date": "2026-11-19",
+              "net": 6.01,
+              "soFar": -94.54,
+              "below": -273.84
+            },
+            {
+              "date": "2026-11-23",
+              "net": 48.3,
+              "soFar": -46.24,
+              "below": -225.54
+            },
+            {
+              "date": "2026-11-25",
+              "net": 73.57,
+              "soFar": 27.33,
+              "below": -151.97
+            }
+          ],
+          "furthest": -279.85,
+          "belowNow": -151.97,
+          "worstDay": {
+            "date": "2026-11-16",
+            "net": -279.85
+          },
+          "byReport": {
+            "rows": [
+              {
+                "symbol": "BRYN",
+                "entered": "2026-10-12",
+                "net": 33.42
+              },
+              {
+                "symbol": "VANT",
+                "entered": "2026-10-20",
+                "net": -95.44
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-10-23",
+                "net": 41
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2026-10-27",
+                "net": 50.14
+              },
+              {
+                "symbol": "VANT",
+                "entered": "2026-10-28",
+                "net": 55.48
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2026-10-30",
+                "net": 41.65
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2026-11-06",
+                "net": 53.05
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-11-13",
+                "net": -279.85
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-11-18",
+                "net": 6.01
+              },
+              {
+                "symbol": "NORV",
+                "entered": "2026-11-20",
+                "net": 48.3
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-11-24",
+                "net": 73.57
+              }
+            ],
+            "won": 9,
+            "net": 27.33,
+            "middle": 41.65,
+            "best": {
+              "symbol": "BRYN",
+              "entered": "2026-11-24",
+              "net": 73.57
+            },
+            "worst": [
+              {
+                "symbol": "BRYN",
+                "entered": "2026-11-13",
+                "net": -279.85
+              },
+              {
+                "symbol": "VANT",
+                "entered": "2026-10-20",
+                "net": -95.44
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-11-18",
+                "net": 6.01
+              }
+            ],
+            "without": 396.61
+          },
+          "flagged": 0
+        },
+        {
+          "arm": "advised:trial-3:iron_condor",
+          "strategy": "iron_condor",
+          "group": "advised",
+          "retired": false,
+          "retiredOn": null,
+          "money": {
+            "trades": 14,
+            "wins": 7,
+            "entry": 1820,
+            "exit": -2229,
+            "gross": -409,
+            "fees": 71.68,
+            "settlement": 0,
+            "slippage": 157.87,
+            "net": -638.55,
+            "costs": 229.55,
+            "best": 54.22,
+            "worst": -210.7,
+            "atRisk": null
+          },
+          "perTrade": -45.61,
+          "days": [
+            {
+              "date": "2026-10-15",
+              "net": -148.6,
+              "soFar": -148.6,
+              "below": -148.6
+            },
+            {
+              "date": "2026-10-20",
+              "net": 36.44,
+              "soFar": -112.16,
+              "below": -112.16
+            },
+            {
+              "date": "2026-10-22",
+              "net": -71.76,
+              "soFar": -183.92,
+              "below": -183.92
+            },
+            {
+              "date": "2026-10-23",
+              "net": -123.05,
+              "soFar": -306.97,
+              "below": -306.97
+            },
+            {
+              "date": "2026-10-26",
+              "net": -210.7,
+              "soFar": -517.67,
+              "below": -517.67
+            },
+            {
+              "date": "2026-10-28",
+              "net": -76.39,
+              "soFar": -594.06,
+              "below": -594.06
+            },
+            {
+              "date": "2026-10-30",
+              "net": 24.28,
+              "soFar": -569.78,
+              "below": -569.78
+            },
+            {
+              "date": "2026-11-05",
+              "net": 54.22,
+              "soFar": -515.56,
+              "below": -515.56
+            },
+            {
+              "date": "2026-11-06",
+              "net": 56.03,
+              "soFar": -459.53,
+              "below": -459.53
+            },
+            {
+              "date": "2026-11-12",
+              "net": -64.73,
+              "soFar": -524.26,
+              "below": -524.26
+            },
+            {
+              "date": "2026-11-16",
+              "net": -182.2,
+              "soFar": -706.46,
+              "below": -706.46
+            },
+            {
+              "date": "2026-11-17",
+              "net": 53.56,
+              "soFar": -652.9,
+              "below": -652.9
+            },
+            {
+              "date": "2026-11-20",
+              "net": 14.35,
+              "soFar": -638.55,
+              "below": -638.55
+            }
+          ],
+          "furthest": -706.46,
+          "belowNow": -638.55,
+          "worstDay": {
+            "date": "2026-10-26",
+            "net": -210.7
+          },
+          "byReport": {
+            "rows": [
+              {
+                "symbol": "BRYN",
+                "entered": "2026-10-14",
+                "net": -148.6
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2026-10-19",
+                "net": 36.44
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2026-10-21",
+                "net": -71.76
+              },
+              {
+                "symbol": "VANT",
+                "entered": "2026-10-22",
+                "net": -123.05
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-10-23",
+                "net": -210.7
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2026-10-27",
+                "net": -76.39
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-10-29",
+                "net": 24.28
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2026-11-04",
+                "net": 54.22
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-11-05",
+                "net": 14.69
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2026-11-05",
+                "net": 41.34
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-11-11",
+                "net": -64.73
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-11-13",
+                "net": -182.2
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-11-16",
+                "net": 53.56
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2026-11-19",
+                "net": 14.35
+              }
+            ],
+            "won": 7,
+            "net": -638.55,
+            "middle": -25.19,
+            "best": {
+              "symbol": "ARDO",
+              "entered": "2026-11-04",
+              "net": 54.22
+            },
+            "worst": [
+              {
+                "symbol": "BRYN",
+                "entered": "2026-10-23",
+                "net": -210.7
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-11-13",
+                "net": -182.2
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-10-14",
+                "net": -148.6
+              }
+            ],
+            "without": -97.05
+          },
+          "flagged": 0
+        },
+        {
+          "arm": "advised:trial-4:iron_condor",
+          "strategy": "iron_condor",
+          "group": "advised",
+          "retired": false,
+          "retiredOn": null,
+          "money": {
+            "trades": 17,
+            "wins": 9,
+            "entry": 2210,
+            "exit": -2961,
+            "gross": -751,
+            "fees": 87.04,
+            "settlement": 0,
+            "slippage": 186.17,
+            "net": -1024.21,
+            "costs": 273.21,
+            "best": 48.39,
+            "worst": -218.1,
+            "atRisk": null
+          },
+          "perTrade": -60.25,
+          "days": [
+            {
+              "date": "2026-10-13",
+              "net": 38.7,
+              "soFar": 38.7,
+              "below": 0
+            },
+            {
+              "date": "2026-10-15",
+              "net": 26.08,
+              "soFar": 64.78,
+              "below": 0
+            },
+            {
+              "date": "2026-10-16",
+              "net": -177.35,
+              "soFar": -112.57,
+              "below": -177.35
+            },
+            {
+              "date": "2026-10-20",
+              "net": 34.23,
+              "soFar": -78.34,
+              "below": -143.12
+            },
+            {
+              "date": "2026-10-21",
+              "net": -164.17,
+              "soFar": -242.51,
+              "below": -307.29
+            },
+            {
+              "date": "2026-10-27",
+              "net": 16.98,
+              "soFar": -225.53,
+              "below": -290.31
+            },
+            {
+              "date": "2026-10-29",
+              "net": -145.53,
+              "soFar": -371.06,
+              "below": -435.84
+            },
+            {
+              "date": "2026-11-02",
+              "net": 40.27,
+              "soFar": -330.79,
+              "below": -395.57
+            },
+            {
+              "date": "2026-11-04",
+              "net": -209.13,
+              "soFar": -539.92,
+              "below": -604.7
+            },
+            {
+              "date": "2026-11-06",
+              "net": -107.08,
+              "soFar": -647,
+              "below": -711.78
+            },
+            {
+              "date": "2026-11-10",
+              "net": -144.94,
+              "soFar": -791.94,
+              "below": -856.72
+            },
+            {
+              "date": "2026-11-12",
+              "net": -218.1,
+              "soFar": -1010.04,
+              "below": -1074.82
+            },
+            {
+              "date": "2026-11-16",
+              "net": 14.53,
+              "soFar": -995.51,
+              "below": -1060.29
+            },
+            {
+              "date": "2026-11-18",
+              "net": 29.98,
+              "soFar": -965.53,
+              "below": -1030.31
+            },
+            {
+              "date": "2026-11-24",
+              "net": 40.67,
+              "soFar": -924.86,
+              "below": -989.64
+            },
+            {
+              "date": "2026-11-27",
+              "net": -99.35,
+              "soFar": -1024.21,
+              "below": -1088.99
+            }
+          ],
+          "furthest": -1088.99,
+          "belowNow": -1088.99,
+          "worstDay": {
+            "date": "2026-11-12",
+            "net": -218.1
+          },
+          "byReport": {
+            "rows": [
+              {
+                "symbol": "BRYN",
+                "entered": "2026-10-12",
+                "net": 38.7
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-10-14",
+                "net": 26.08
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-10-15",
+                "net": -177.35
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2026-10-19",
+                "net": 34.23
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-10-20",
+                "net": -164.17
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-10-26",
+                "net": 16.98
+              },
+              {
+                "symbol": "VANT",
+                "entered": "2026-10-28",
+                "net": -145.53
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2026-10-30",
+                "net": 40.27
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-11-03",
+                "net": -209.13
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2026-11-05",
+                "net": -107.08
+              },
+              {
+                "symbol": "VANT",
+                "entered": "2026-11-09",
+                "net": 48.39
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-11-09",
+                "net": -193.33
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-11-11",
+                "net": -218.1
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-11-13",
+                "net": 14.53
+              },
+              {
+                "symbol": "NORV",
+                "entered": "2026-11-17",
+                "net": 29.98
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-11-23",
+                "net": 40.67
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2026-11-25",
+                "net": -99.35
+              }
+            ],
+            "won": 9,
+            "net": -1024.21,
+            "middle": 14.53,
+            "best": {
+              "symbol": "VANT",
+              "entered": "2026-11-09",
+              "net": 48.39
+            },
+            "worst": [
+              {
+                "symbol": "BRYN",
+                "entered": "2026-11-11",
+                "net": -218.1
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-11-03",
+                "net": -209.13
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-11-09",
+                "net": -193.33
+              }
+            ],
+            "without": -403.65
+          },
+          "flagged": 0
+        },
+        {
+          "arm": "advised:trial-5:iron_condor",
+          "strategy": "iron_condor",
+          "group": "advised",
+          "retired": false,
+          "retiredOn": null,
+          "money": {
+            "trades": 20,
+            "wins": 14,
+            "entry": 2600,
+            "exit": -2499,
+            "gross": 101,
+            "fees": 102.4,
+            "settlement": 10,
+            "slippage": 212.57,
+            "net": -223.97,
+            "costs": 324.97,
+            "best": 71.77,
+            "worst": -223.77,
+            "atRisk": null
+          },
+          "perTrade": -11.2,
+          "days": [
+            {
+              "date": "2026-10-15",
+              "net": -86.4,
+              "soFar": -86.4,
+              "below": -86.4
+            },
+            {
+              "date": "2026-10-16",
+              "net": -223.77,
+              "soFar": -310.17,
+              "below": -310.17
+            },
+            {
+              "date": "2026-10-21",
+              "net": 19.87,
+              "soFar": -290.3,
+              "below": -290.3
+            },
+            {
+              "date": "2026-10-26",
+              "net": 107.08,
+              "soFar": -183.22,
+              "below": -183.22
+            },
+            {
+              "date": "2026-10-27",
+              "net": 56.27,
+              "soFar": -126.95,
+              "below": -126.95
+            },
+            {
+              "date": "2026-10-29",
+              "net": 50.4,
+              "soFar": -76.55,
+              "below": -76.55
+            },
+            {
+              "date": "2026-10-30",
+              "net": 53.41,
+              "soFar": -23.14,
+              "below": -23.14
+            },
+            {
+              "date": "2026-11-03",
+              "net": -127.46,
+              "soFar": -150.6,
+              "below": -150.6
+            },
+            {
+              "date": "2026-11-06",
+              "net": -62.4,
+              "soFar": -213,
+              "below": -213
+            },
+            {
+              "date": "2026-11-09",
+              "net": 71.77,
+              "soFar": -141.23,
+              "below": -141.23
+            },
+            {
+              "date": "2026-11-12",
+              "net": 22.5,
+              "soFar": -118.73,
+              "below": -118.73
+            },
+            {
+              "date": "2026-11-13",
+              "net": -173.99,
+              "soFar": -292.72,
+              "below": -292.72
+            },
+            {
+              "date": "2026-11-16",
+              "net": -166.98,
+              "soFar": -459.7,
+              "below": -459.7
+            },
+            {
+              "date": "2026-11-17",
+              "net": 27.08,
+              "soFar": -432.62,
+              "below": -432.62
+            },
+            {
+              "date": "2026-11-18",
+              "net": 38.51,
+              "soFar": -394.11,
+              "below": -394.11
+            },
+            {
+              "date": "2026-11-23",
+              "net": 105.04,
+              "soFar": -289.07,
+              "below": -289.07
+            },
+            {
+              "date": "2026-11-25",
+              "net": 65.1,
+              "soFar": -223.97,
+              "below": -223.97
+            }
+          ],
+          "furthest": -459.7,
+          "belowNow": -223.97,
+          "worstDay": {
+            "date": "2026-10-16",
+            "net": -223.77
+          },
+          "byReport": {
+            "rows": [
+              {
+                "symbol": "HALX",
+                "entered": "2026-10-14",
+                "net": -86.4
+              },
+              {
+                "symbol": "TESK",
+                "entered": "2026-10-15",
+                "net": -223.77
+              },
+              {
+                "symbol": "NORV",
+                "entered": "2026-10-20",
+                "net": 19.87
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-10-23",
+                "net": 58.43
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-10-23",
+                "net": 48.65
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-10-26",
+                "net": 56.27
+              },
+              {
+                "symbol": "VANT",
+                "entered": "2026-10-28",
+                "net": 50.4
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-10-29",
+                "net": 53.41
+              },
+              {
+                "symbol": "VANT",
+                "entered": "2026-11-02",
+                "net": -127.46
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-11-05",
+                "net": -84.57
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2026-11-05",
+                "net": 22.17
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2026-11-06",
+                "net": 71.77
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-11-11",
+                "net": 22.5
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2026-11-12",
+                "net": -173.99
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2026-11-13",
+                "net": -166.98
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-11-16",
+                "net": 27.08
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-11-17",
+                "net": 38.51
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-11-20",
+                "net": 45.12
+              },
+              {
+                "symbol": "NORV",
+                "entered": "2026-11-20",
+                "net": 59.92
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-11-24",
+                "net": 65.1
+              }
+            ],
+            "won": 14,
+            "net": -223.97,
+            "middle": 32.8,
+            "best": {
+              "symbol": "ARDO",
+              "entered": "2026-11-06",
+              "net": 71.77
+            },
+            "worst": [
+              {
+                "symbol": "TESK",
+                "entered": "2026-10-15",
+                "net": -223.77
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2026-11-12",
+                "net": -173.99
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2026-11-13",
+                "net": -166.98
+              }
+            ],
+            "without": 340.77
+          },
+          "flagged": 0
+        },
+        {
+          "arm": "advised:trial-6:iron_condor",
+          "strategy": "iron_condor",
+          "group": "advised",
+          "retired": false,
+          "retiredOn": null,
+          "money": {
+            "trades": 23,
+            "wins": 16,
+            "entry": 2990,
+            "exit": -3159,
+            "gross": -169,
+            "fees": 117.76,
+            "settlement": 0,
+            "slippage": 257.04,
+            "net": -543.8,
+            "costs": 374.8,
+            "best": 57.57,
+            "worst": -274.17,
+            "atRisk": null
+          },
+          "perTrade": -23.64,
+          "days": [
+            {
+              "date": "2026-10-15",
+              "net": 15.56,
+              "soFar": 15.56,
+              "below": 0
+            },
+            {
+              "date": "2026-10-19",
+              "net": 56.42,
+              "soFar": 71.98,
+              "below": 0
+            },
+            {
+              "date": "2026-10-21",
+              "net": 20.01,
+              "soFar": 91.99,
+              "below": 0
+            },
+            {
+              "date": "2026-10-27",
+              "net": 9.99,
+              "soFar": 101.98,
+              "below": 0
+            },
+            {
+              "date": "2026-10-28",
+              "net": 54.08,
+              "soFar": 156.06,
+              "below": 0
+            },
+            {
+              "date": "2026-10-29",
+              "net": -108.31,
+              "soFar": 47.75,
+              "below": -108.31
+            },
+            {
+              "date": "2026-10-30",
+              "net": 18.71,
+              "soFar": 66.46,
+              "below": -89.6
+            },
+            {
+              "date": "2026-11-06",
+              "net": 25.21,
+              "soFar": 91.67,
+              "below": -64.39
+            },
+            {
+              "date": "2026-11-10",
+              "net": -136.41,
+              "soFar": -44.74,
+              "below": -200.8
+            },
+            {
+              "date": "2026-11-11",
+              "net": 51.22,
+              "soFar": 6.48,
+              "below": -149.58
+            },
+            {
+              "date": "2026-11-12",
+              "net": 17.86,
+              "soFar": 24.34,
+              "below": -131.72
+            },
+            {
+              "date": "2026-11-13",
+              "net": -104.49,
+              "soFar": -80.15,
+              "below": -236.21
+            },
+            {
+              "date": "2026-11-16",
+              "net": -320.64,
+              "soFar": -400.79,
+              "below": -556.85
+            },
+            {
+              "date": "2026-11-17",
+              "net": 30.88,
+              "soFar": -369.91,
+              "below": -525.97
+            },
+            {
+              "date": "2026-11-18",
+              "net": -116.71,
+              "soFar": -486.62,
+              "below": -642.68
+            },
+            {
+              "date": "2026-11-19",
+              "net": 30.76,
+              "soFar": -455.86,
+              "below": -611.92
+            },
+            {
+              "date": "2026-11-20",
+              "net": 82.66,
+              "soFar": -373.2,
+              "below": -529.26
+            },
+            {
+              "date": "2026-11-25",
+              "net": 103.57,
+              "soFar": -269.63,
+              "below": -425.69
+            },
+            {
+              "date": "2026-11-27",
+              "net": -274.17,
+              "soFar": -543.8,
+              "below": -699.86
+            }
+          ],
+          "furthest": -699.86,
+          "belowNow": -699.86,
+          "worstDay": {
+            "date": "2026-11-16",
+            "net": -320.64
+          },
+          "byReport": {
+            "rows": [
+              {
+                "symbol": "HALX",
+                "entered": "2026-10-14",
+                "net": 15.56
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2026-10-16",
+                "net": 56.42
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-10-20",
+                "net": 20.01
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-10-26",
+                "net": 9.99
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2026-10-27",
+                "net": 54.08
+              },
+              {
+                "symbol": "TESK",
+                "entered": "2026-10-28",
+                "net": 38.17
+              },
+              {
+                "symbol": "ZEPH",
+                "entered": "2026-10-28",
+                "net": -146.48
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-10-29",
+                "net": 18.71
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2026-11-05",
+                "net": 25.21
+              },
+              {
+                "symbol": "VANT",
+                "entered": "2026-11-09",
+                "net": -136.41
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-11-10",
+                "net": 51.22
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-11-11",
+                "net": 17.86
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2026-11-12",
+                "net": -104.49
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-11-13",
+                "net": -165.02
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2026-11-13",
+                "net": -155.62
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-11-16",
+                "net": 30.88
+              },
+              {
+                "symbol": "NORV",
+                "entered": "2026-11-17",
+                "net": -116.71
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-11-18",
+                "net": 30.76
+              },
+              {
+                "symbol": "QUIL",
+                "entered": "2026-11-19",
+                "net": 37.05
+              },
+              {
+                "symbol": "TESK",
+                "entered": "2026-11-19",
+                "net": 45.61
+              },
+              {
+                "symbol": "ARDO",
+                "entered": "2026-11-24",
+                "net": 57.57
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-11-24",
+                "net": 46
+              },
+              {
+                "symbol": "HALX",
+                "entered": "2026-11-25",
+                "net": -274.17
+              }
+            ],
+            "won": 16,
+            "net": -543.8,
+            "middle": 20.01,
+            "best": {
+              "symbol": "ARDO",
+              "entered": "2026-11-24",
+              "net": 57.57
+            },
+            "worst": [
+              {
+                "symbol": "HALX",
+                "entered": "2026-11-25",
+                "net": -274.17
+              },
+              {
+                "symbol": "BRYN",
+                "entered": "2026-11-13",
+                "net": -165.02
+              },
+              {
+                "symbol": "MERC",
+                "entered": "2026-11-13",
+                "net": -155.62
+              }
+            ],
+            "without": 51.01
+          },
+          "flagged": 0
+        }
+      ],
+      "all": {
+        "strategies": 7,
+        "trades": 396,
+        "net": -2612.36
+      },
+      "changes": [
+        {
+          "date": "2026-11-16",
+          "key": "review_2026_11",
+          "note": "made up"
+        }
+      ]
+    },
+    "/api/earnings/changes": {
+      "error": null,
+      "needed": 70,
+      "changes": [
+        {
+          "arm": "filtered:iron_condor",
+          "kind": "filter",
+          "rule": "filter",
+          "strategy": "iron_condor",
+          "start": "2026-12-21",
+          "changed": {
+            "pairs": 0,
+            "difference": 0
+          },
+          "same": {
+            "pairs": 5,
+            "difference": -2
+          },
+          "difference": -2,
+          "interval": [
+            -6,
+            0
+          ],
+          "originals": null,
+          "rest": {
+            "pairs": 0,
+            "difference": 0
+          },
+          "noCopy": 2,
+          "openPairs": 0,
+          "perHundred": {
+            "original": -12.07,
+            "copy": -18.41
+          },
+          "tests": {
+            "effect": null,
+            "return": false
+          },
+          "reports": 6,
+          "status": "pending",
+          "pairs": [
+            {
+              "symbol": "MORV",
+              "session": "2026-12-25",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-004-iron_condor",
+                "net": -272.5,
+                "reason": "stop_loss",
+                "closedOn": "2026-12-26"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-004-iron_condor",
+                "net": -274.5,
+                "reason": "stop_loss",
+                "closedOn": "2026-12-26"
+              },
+              "difference": -2
+            },
+            {
+              "symbol": "HALX",
+              "session": "2026-12-24",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-003-iron_condor",
+                "net": 88.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-25"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-003-iron_condor",
+                "net": 88.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-25"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "CALDR",
+              "session": "2026-12-23",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-002-iron_condor",
+                "net": 79.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-24"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-002-iron_condor",
+                "net": 79.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-24"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "BRYN",
+              "session": "2026-12-22",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-001-iron_condor",
+                "net": 50.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-23"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-001-iron_condor",
+                "net": 50.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-23"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "ARDO",
+              "session": "2026-12-21",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-000-iron_condor",
+                "net": -243.5,
+                "reason": "stop_loss",
+                "closedOn": "2026-12-22"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-000-iron_condor",
+                "net": -243.5,
+                "reason": "stop_loss",
+                "closedOn": "2026-12-22"
+              },
+              "difference": 0
+            }
+          ],
+          "rules": {
+            "targetPct": 50,
+            "stopPct": 50,
+            "widthPct": null,
+            "sessions": 3,
+            "firstMorning": true
+          }
+        },
+        {
+          "arm": "filtered:iron_fly",
+          "kind": "filter",
+          "rule": "filter",
+          "strategy": "iron_fly",
+          "start": "2026-12-21",
+          "changed": {
+            "pairs": 3,
+            "difference": 76.5
+          },
+          "same": {
+            "pairs": 1,
+            "difference": 0
+          },
+          "difference": 76.5,
+          "interval": [
+            -298.5,
+            459.35
+          ],
+          "originals": -76.5,
+          "rest": {
+            "pairs": 0,
+            "difference": 0
+          },
+          "noCopy": 2,
+          "openPairs": 0,
+          "perHundred": {
+            "original": 4.15,
+            "copy": 16.79
+          },
+          "tests": {
+            "effect": true,
+            "return": true
+          },
+          "reports": 5,
+          "status": "pending",
+          "pairs": [
+            {
+              "symbol": "MORV",
+              "session": "2026-12-25",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-004-iron_fly",
+                "net": 50.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-26"
+              },
+              "copy": null,
+              "difference": -50.5
+            },
+            {
+              "symbol": "HALX",
+              "session": "2026-12-24",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-003-iron_fly",
+                "net": 99.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-25"
+              },
+              "copy": null,
+              "difference": -99.5
+            },
+            {
+              "symbol": "CALDR",
+              "session": "2026-12-23",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-002-iron_fly",
+                "net": 66.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-24"
+              },
+              "copy": {
+                "orderId": "filtered-PAIR-002-iron_fly",
+                "net": 66.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-24"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "BRYN",
+              "session": "2026-12-22",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-001-iron_fly",
+                "net": -226.5,
+                "reason": "stop_loss",
+                "closedOn": "2026-12-23"
+              },
+              "copy": null,
+              "difference": 226.5
+            }
+          ],
+          "rules": {
+            "targetPct": 50,
+            "stopPct": 50,
+            "widthPct": null,
+            "sessions": 3,
+            "firstMorning": true
+          }
+        },
+        {
+          "arm": "exit:protect-breakeven:iron_condor",
+          "kind": "exit",
+          "rule": "protect-breakeven",
+          "strategy": "iron_condor",
+          "start": "2026-12-21",
+          "changed": {
+            "pairs": 2,
+            "difference": -208
+          },
+          "same": {
+            "pairs": 4,
+            "difference": -3
+          },
+          "difference": -211,
+          "interval": [
+            -424,
+            -5
+          ],
+          "originals": 168,
+          "rest": {
+            "pairs": 0,
+            "difference": 0
+          },
+          "noCopy": 0,
+          "openPairs": 1,
+          "perHundred": {
+            "original": -12.07,
+            "copy": -22.37
+          },
+          "tests": {
+            "effect": false,
+            "return": false
+          },
+          "reports": 6,
+          "status": "pending",
+          "pairs": [
+            {
+              "symbol": "NORV",
+              "session": "2026-12-28",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-005-iron_condor",
+                "net": 50.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-29"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-005-iron_condor",
+                "net": 49.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-29"
+              },
+              "difference": -1
+            },
+            {
+              "symbol": "MORV",
+              "session": "2026-12-25",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-004-iron_condor",
+                "net": -272.5,
+                "reason": "stop_loss",
+                "closedOn": "2026-12-26"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-004-iron_condor",
+                "net": -273.5,
+                "reason": "stop_loss",
+                "closedOn": "2026-12-26"
+              },
+              "difference": -1
+            },
+            {
+              "symbol": "HALX",
+              "session": "2026-12-24",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-003-iron_condor",
+                "net": 88.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-25"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-003-iron_condor",
+                "net": -19.5,
+                "reason": "protect_breakeven",
+                "closedOn": "2026-12-25"
+              },
+              "difference": -108
+            },
+            {
+              "symbol": "CALDR",
+              "session": "2026-12-23",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-002-iron_condor",
+                "net": 79.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-24"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-002-iron_condor",
+                "net": -20.5,
+                "reason": "protect_breakeven",
+                "closedOn": "2026-12-24"
+              },
+              "difference": -100
+            },
+            {
+              "symbol": "BRYN",
+              "session": "2026-12-22",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-001-iron_condor",
+                "net": 50.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-23"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-001-iron_condor",
+                "net": 50.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-23"
+              },
+              "difference": 0
+            },
+            {
+              "symbol": "ARDO",
+              "session": "2026-12-21",
+              "changed": false,
+              "original": {
+                "orderId": "PAIR-000-iron_condor",
+                "net": -243.5,
+                "reason": "stop_loss",
+                "closedOn": "2026-12-22"
+              },
+              "copy": {
+                "orderId": "exit-protect-breakeven-PAIR-000-iron_condor",
+                "net": -244.5,
+                "reason": "stop_loss",
+                "closedOn": "2026-12-22"
+              },
+              "difference": -1
+            }
+          ],
+          "rules": {
+            "targetPct": 50,
+            "stopPct": 50,
+            "widthPct": null,
+            "sessions": 3,
+            "firstMorning": true
+          }
+        },
+        {
+          "arm": "exit:hold-3:expected_move_butterfly",
+          "kind": "exit",
+          "rule": "hold-3",
+          "strategy": "expected_move_butterfly",
+          "start": "2026-12-21",
+          "changed": {
+            "pairs": 3,
+            "difference": -201
+          },
+          "same": {
+            "pairs": 0,
+            "difference": 0
+          },
+          "difference": -201,
+          "interval": [
+            -326,
+            -76
+          ],
+          "originals": 274.5,
+          "rest": {
+            "pairs": 0,
+            "difference": 0
+          },
+          "noCopy": 0,
+          "openPairs": 1,
+          "perHundred": {
+            "original": 29.26,
+            "copy": 7.84
+          },
+          "tests": {
+            "effect": false,
+            "return": false
+          },
+          "reports": 3,
+          "status": "pending",
+          "pairs": [
+            {
+              "symbol": "NORV",
+              "session": "2026-12-28",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-005-expected_move_butterfly",
+                "net": 105.5,
+                "reason": "profit_target",
+                "closedOn": "2027-01-01"
+              },
+              "copy": {
+                "orderId": "exit-hold-3-PAIR-005-expected_move_butterfly",
+                "net": -34.5,
+                "reason": "hold_3",
+                "closedOn": "2026-12-31"
+              },
+              "difference": -140
+            },
+            {
+              "symbol": "HALX",
+              "session": "2026-12-24",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-003-expected_move_butterfly",
+                "net": 63.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-28"
+              },
+              "copy": {
+                "orderId": "exit-hold-3-PAIR-003-expected_move_butterfly",
+                "net": 17.5,
+                "reason": "hold_3",
+                "closedOn": "2026-12-27"
+              },
+              "difference": -46
+            },
+            {
+              "symbol": "CALDR",
+              "session": "2026-12-23",
+              "changed": true,
+              "original": {
+                "orderId": "PAIR-002-expected_move_butterfly",
+                "net": 105.5,
+                "reason": "profit_target",
+                "closedOn": "2026-12-27"
+              },
+              "copy": {
+                "orderId": "exit-hold-3-PAIR-002-expected_move_butterfly",
+                "net": 90.5,
+                "reason": "hold_3",
+                "closedOn": "2026-12-26"
+              },
+              "difference": -15
+            }
+          ],
+          "rules": {
+            "targetPct": null,
+            "stopPct": null,
+            "widthPct": 50,
+            "sessions": null,
+            "firstMorning": false
+          }
+        }
+      ],
+      "trials": [
+        {
+          "arm": "advised:early-target:directional_credit_spread",
+          "strategy": "directional_credit_spread",
+          "retired": false,
+          "first": "2026-09-15",
+          "last": "2026-10-30",
+          "trades": 14,
+          "net": 331.07
+        },
+        {
+          "arm": "advised:early-target:iron_fly",
+          "strategy": "iron_fly",
+          "retired": false,
+          "first": "2026-09-15",
+          "last": "2026-10-28",
+          "trades": 5,
+          "net": 576.13
+        },
+        {
+          "arm": "advised:tight-stop:iron_condor",
+          "strategy": "iron_condor",
+          "retired": false,
+          "first": "2026-09-17",
+          "last": "2026-10-28",
+          "trades": 8,
+          "net": -9.29
+        },
+        {
+          "arm": "advised:tight-stop:iron_fly",
+          "strategy": "iron_fly",
+          "retired": false,
+          "first": "2026-09-25",
+          "last": "2026-10-26",
+          "trades": 4,
+          "net": 324.92
+        },
+        {
+          "arm": "advised:early-target:iron_condor",
+          "strategy": "iron_condor",
+          "retired": false,
+          "first": "2026-09-17",
+          "last": "2026-10-22",
+          "trades": 9,
+          "net": 387.99
+        },
+        {
+          "arm": "advised:tight-stop:directional_credit_spread",
+          "strategy": "directional_credit_spread",
+          "retired": false,
+          "first": "2026-09-15",
+          "last": "2026-10-08",
+          "trades": 5,
+          "net": -0.91
+        }
+      ]
+    }
+  }
+}
