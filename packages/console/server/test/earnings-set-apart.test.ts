@@ -16,12 +16,15 @@ import {
 } from "@console/shared";
 import type { ConsoleConfig } from "../src/config.js";
 import { armsIn } from "../src/readers/armStatus.js";
-import { readEarningsAnalytics, readEarningsDetail } from "../src/readers/earnings.js";
+import { readEarningsExposure } from "../src/readers/earnings.js";
+import { readEarningsRecord } from "../src/readers/earningsRecord.js";
+import { setVerdictCaller } from "../src/services/verdictBridge.js";
+
+setVerdictCaller(() => ({ ok: false, verdict: null, error: "stubbed" }));
 
 /**
  * Earnings' pooled figures are the 7 strategy arms' alone (owner's call, 2026-12-06, as #1738 for
- * MEIC): an advised twin (`advised:<experiment>:<strategy>`) is set apart, counted on a line of its
- * own, never added in.
+ * MEIC): an advised twin (`advised:<experiment>:<strategy>`) is set apart, never added in.
  */
 
 const SCHEMA = fs.readFileSync(path.join(__dirname, "fixtures", "earnings-ledger-schema.sql"), "utf-8");
@@ -61,26 +64,14 @@ beforeAll(() => {
 });
 
 describe("earnings: advised twins set apart", () => {
-  it("pools the strategy arms alone and counts the twins on their own line", () => {
-    const a = readEarningsAnalytics(config, "paper", "ALL");
-    expect(a.kpis.closedTrades).toBe(3);
-    expect(a.kpis.totalNet).toBe(154);
-    expect(a.kpis.expectancy).toBeCloseTo(154 / 3, 10);
-    expect(a.kpis.strategiesActive).toBe(2);
-    expect(a.weekly.reduce((s, w) => s + w.net, 0)).toBe(154);
-    // Three twin closes in two arms: the arms are counted once each, never once a trade.
-    expect(a.setApart).toEqual({ arms: 2, trades: 3, net: -336 });
+  it("pools the strategy arms alone, each twin on a row of its own", async () => {
+    const x = await readEarningsRecord(config, { era: "ALL", flagged: false });
+    expect(x.all).toEqual({ strategies: 2, trades: 3, net: 154 });
+    expect(x.arms.filter((a) => a.group === "advised").reduce((n, a) => n + a.money.net, 0)).toBe(-336);
   });
 
-  it("counts the sessions the strategy arms closed in, once each and never a twin's", () => {
-    // a and b close on 10-14, h on 10-16; the twins close on 10-14 and 10-15, which add no session here.
-    expect(readEarningsAnalytics(config, "paper", "ALL").kpis.sessions).toBe(2);
-  });
-
-  it("counts the strategy arms' held positions apart from a twin's, and lists the book whole", () => {
-    const a = readEarningsAnalytics(config, "paper", "ALL");
-    expect(a.kpis.held).toBe(1);
-    expect(a.openPositions).toHaveLength(3);
+  it("counts the strategy arms' open positions and never a twin's", () => {
+    expect(readEarningsExposure(config).openCount).toBe(1);
   });
 
   it("agrees with the shared rule: the SQL keeps exactly the arms earningsSetApartGroup pools", () => {
@@ -154,29 +145,15 @@ describe("earnings: the filtered arm set apart (#2110)", () => {
     } as unknown as ConsoleConfig;
   });
 
-  it("pools the strategy arms alone, with the filtered arm and the twins each on a line of their own", () => {
-    const a = readEarningsAnalytics(fcfg, "paper", "ALL");
-    expect([a.kpis.closedTrades, a.kpis.totalNet]).toEqual([1, 98]);
-    expect(a.setApart).toEqual({ arms: 1, trades: 1, net: -302 });
-    expect(a.filtered).toEqual({ arms: 2, trades: 2, net: 56 });
-    expect(a.exitArm).toEqual({ arms: 1, trades: 1, net: 28 });
-  });
-
-  it("keeps the set-apart arms out of the detail's equity and per-strategy rows", () => {
-    const d = readEarningsDetail(fcfg, "paper", "ALL");
-    expect(d.equity.at(-1)?.cumulative).toBe(98);
-    expect(d.perStrategy.map((s) => [s.strategy, s.trades])).toEqual([["iron_fly", 1]]);
+  it("pools the strategy arms alone, the filtered and exit arms each on a row of their own", async () => {
+    const x = await readEarningsRecord(fcfg, { era: "ALL", flagged: false });
+    expect(x.all).toEqual({ strategies: 1, trades: 1, net: 98 });
+    const net = (g: string) => x.arms.filter((a) => a.group === g).reduce((n, a) => n + a.money.net, 0);
+    expect([net("advised"), net("filtered"), net("exit")]).toEqual([-302, 56, 28]);
   });
 
   it("keeps the desk's open count and capital at risk the strategy arms' (#2152)", () => {
-    const d = readEarningsDetail(fcfg, "paper", "ALL");
-    expect([d.openCount, d.capitalAtRisk]).toEqual([1, 500]);
-  });
-
-  it("keeps the arm count and the held count the strategy arms'", () => {
-    const a = readEarningsAnalytics(fcfg, "paper", "ALL");
-    expect(a.kpis.arms).toBe(2);
-    expect(a.kpis.held).toBe(1);
+    expect(readEarningsExposure(fcfg)).toEqual({ openCount: 1, capitalAtRisk: 500 });
   });
 
   it("agrees with the shared rule: the SQL keeps exactly the arms earningsSetApartGroup pools", () => {

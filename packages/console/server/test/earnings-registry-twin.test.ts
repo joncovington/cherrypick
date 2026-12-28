@@ -4,7 +4,10 @@ import os from "node:os";
 import path from "node:path";
 import Database from "better-sqlite3";
 import type { ConsoleConfig } from "../src/config.js";
-import { readEarningsAnalytics } from "../src/readers/earnings.js";
+import { readEarningsRecord } from "../src/readers/earningsRecord.js";
+import { setVerdictCaller } from "../src/services/verdictBridge.js";
+
+setVerdictCaller(() => ({ ok: false, verdict: null, error: "stubbed" }));
 
 /**
  * The set-apart clause is the reader's own guard, not the registry's: the registry (`earnings.json`
@@ -39,10 +42,8 @@ beforeAll(() => {
 });
 
 describe("a registry that holds an advised arm", () => {
-  it("still leaves the twin out of the pooled figures, and counts it on its own line", () => {
-    const a = readEarningsAnalytics(config, "paper", "ALL");
-    expect(a.kpis.closedTrades).toBe(1);
-    expect(a.kpis.totalNet).toBe(98);
-    expect(a.setApart).toEqual({ arms: 1, trades: 1, net: -302 });
+  it("still leaves the twin out of the pooled figures", async () => {
+    const { all } = await readEarningsRecord(config, { era: "ALL", flagged: false });
+    expect(all).toEqual({ strategies: 1, trades: 1, net: 98 });
   });
 });

@@ -147,3 +147,13 @@ describe("the screeners nav declaration", () => {
     }
   });
 });
+
+describe("earnings' old tab addresses", () => {
+  it("sends the strategies tab, and its old ids, to performance", () => {
+    const { slides, simple } = NAV_DECL.earnings;
+    expect(slides.some((x) => x.id === "strategies")).toBe(false);
+    expect(resolveSlide("earnings", "strategies", slides)).toBe("performance");
+    expect(resolveSlide("earnings", "detail", slides)).toBe("performance");
+    expect(simple).toContain("performance");
+  });
+});

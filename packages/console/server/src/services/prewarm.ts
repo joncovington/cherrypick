@@ -22,7 +22,7 @@ export const PREWARM_URLS = [
   "/api/system/impliedvar",
   "/api/calendars",
   "/api/calendars/policies",
-  "/api/earnings/verdict?",
+  "/api/earnings/record",
   "/api/earnings/screen?mode=paper",
   "/api/earnings",
   "/api/desk",

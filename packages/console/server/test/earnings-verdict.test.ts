@@ -7,12 +7,13 @@ import type { Verdict } from "@console/shared";
 import type { ConsoleConfig } from "../src/config.js";
 import { closePooledDbs } from "../src/readers/db.js";
 import { registryArms } from "../src/readers/armStatus.js";
-import { readEarnings, readEarningsAnalytics } from "../src/readers/earnings.js";
+import { readEarnings } from "../src/readers/earnings.js";
+import { readEarningsRecord } from "../src/readers/earningsRecord.js";
 import { readVerdict, resetVerdictCache, setVerdictCaller } from "../src/services/verdictBridge.js";
 
 /**
- * The strategies page's numbers come from the module's verdict; the session tiles and history are
- * this package's own readers. Both must leave the advised twins out of per-strategy figures (a
+ * The performance tab's shares come from the module's verdict; the pooled record and the history
+ * are this package's own readers. The record must leave the advised twins out of its sums (a
  * twin repeats its control's trade, so pooling counted every paired trade twice), and the history
  * must mark the rows the verdict's rule list flags rather than re-deciding which they are.
  */
@@ -64,24 +65,28 @@ afterEach(() => {
   closePooledDbs();
 });
 
-describe("earnings' per-strategy figures", () => {
+describe("earnings' pooled record", () => {
+  const pooled = async (c: ConsoleConfig) => {
+    setVerdictCaller(() => ({ ok: false, verdict: null, error: "stubbed" }));
+    return (await readEarningsRecord(c, { era: "ALL", flagged: false })).all;
+  };
+  const BOOK = { strategies: 1, trades: 2, net: -200 };
+
   it("count the books the registry holds, never a past twin (history, #1579)", async () => {
-    const a = readEarningsAnalytics(config, "paper", "ALL");
-    expect(a.kpis.closedTrades).toBe(2);
-    expect([a.kpis.strategiesActive, a.kpis.totalNet]).toEqual([1, -200]);
+    expect(await pooled(config)).toEqual(BOOK);
     expect(registryArms(config, "earnings")).toEqual(new Set(["strat_test:iron_fly", "filtered:iron_fly"]));
   });
 
   it("keep the books earnings manages when the config cannot say, never pooling a twin back in", async () => {
     const lost = { ...config, paths: { ...config.paths, fliesConfig: path.join(os.tmpdir(), "no-such-dir", "flies.json") } };
     expect(registryArms(lost, "earnings")).toBeNull();
-    expect(readEarningsAnalytics(lost, "paper", "ALL").kpis.closedTrades).toBe(2);
+    expect(await pooled(lost)).toEqual(BOOK);
     // An empty strategies block says nothing either: never an `IN ()` that reads no row.
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "earnings-empty-registry-"));
     fs.writeFileSync(path.join(dir, "earnings.json"), JSON.stringify({ strategies: {} }));
     const empty = { ...config, paths: { ...config.paths, fliesConfig: path.join(dir, "flies.json") } };
     expect(registryArms(empty, "earnings")).toBeNull();
-    expect(readEarningsAnalytics(empty, "paper", "ALL").kpis.closedTrades).toBe(2);
+    expect(await pooled(empty)).toEqual(BOOK);
   });
 });
 
