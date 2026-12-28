@@ -90,6 +90,7 @@ import type {
   EarningsScreenCounts,
   EarningsScreening,
   EarningsDecisions,
+  EarningsGuide,
   EarningsDecisionDetail,
   EarningsRecord,
   EarningsReport,
@@ -1220,6 +1221,15 @@ export function useEarningsScreening(q: { day: string | null; era: string | null
     queryFn: () => getJson<EarningsScreening>(`/api/earnings/screening?${params.toString()}`),
     refetchInterval: 60_000,
     placeholderData: (prev) => prev,
+  });
+}
+
+/** Earnings' help tab: its rules as the settings have them. They move when someone edits the file, not on a timer. */
+export function useEarningsGuide() {
+  return useQuery<EarningsGuide>({
+    queryKey: ["earnings-guide"],
+    queryFn: () => getJson<EarningsGuide>("/api/earnings/guide"),
+    staleTime: 60_000,
   });
 }
 

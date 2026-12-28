@@ -1439,6 +1439,14 @@ same rule.
   - When the verdict cannot be read the ledger's cards still draw, and the report cards say why they cannot.
   - `/earnings/analysis` and `/earnings/strategies` reach it, and an old `?arm=` the arm's page.
   - Made-up states: `tools/states/earnings-performance-busy.json`, `-few.json`.
+- **Help** (`pages/Earnings/EarningsHelp.tsx`, `GET /api/earnings/guide`, `readers/earningsGuide.ts`): what the module
+  tests, what was found, one made-up trade start to finish, and every rule it runs by.
+  - Targets, stops, clock times and the screen's limits come from the running settings, with the module's default where
+    the file leaves one out. A setting with neither reads n/r.
+  - Each study's verdict is the local register's (`/api/backtest/studies`), paper's own record is the performance tab's
+    ranges, and the set-apart tests are the changes tab's. None is written in the page.
+  - The payoff drawing (`components/CondorPayoff.tsx`) is shared with MEIC's help tab.
+  - Made-up states: `tools/states/earnings-help.json`, `earnings-help-unread.json`.
 - **An arm's page** draws the shared arm page with its calendar marking the sessions that held a
   position at the close. Its entry readings too thin to split into thirds are one waiting line, not a
   row each.

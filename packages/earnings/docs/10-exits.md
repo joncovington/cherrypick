@@ -30,7 +30,7 @@ so a tick can be reasoned about without knowing anything about the tick before i
 
 The times above are for a normal 16:00 close. On an early-close day (13:00)
 every clock is the same offset from that day's close, from one pure function of the date
-(`session_clock.for_date`): the expiry close at close − 30 minutes (12:30), the pin guard window
+(`session_clock.for_date`): the expiry close at close − 40 minutes (12:20), the pin guard window
 ending at the close, `management` ending at close − 20 minutes (12:40), and `eod` from the close
 for 30 minutes (13:00–13:30). No `entry` phase runs: the tick that reaches `eod` records
 `half_day_no_entries` in the entry heartbeat and the run trail instead, so a quiet night is
