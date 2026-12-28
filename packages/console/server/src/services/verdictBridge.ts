@@ -6,7 +6,7 @@ import { spawnModuleCliAsync } from "./moduleCli.js";
  * The earnings strategy verdict, read from the module that owns it (`strategy_report --json`,
  * `cherrypick.earnings.verdict`). Same bridging pattern and the same reason as `screenBridge.ts`:
  * the interval, the event clustering and the flagged-row rules live in one place, and the
- * strategies page draws them rather than computing a second set that could disagree.
+ * performance tab and an arm's page draw them rather than computing a second set that could disagree.
  *
  * Paper only: the strat_test arms and the advised twins are paper books by construction.
  */

@@ -16,7 +16,11 @@ import {
 } from "@console/shared";
 import type { ConsoleConfig } from "../src/config.js";
 import { armsIn } from "../src/readers/armStatus.js";
-import { readEarningsDetail } from "../src/readers/earnings.js";
+import { readEarningsExposure } from "../src/readers/earnings.js";
+import { readEarningsRecord } from "../src/readers/earningsRecord.js";
+import { setVerdictCaller } from "../src/services/verdictBridge.js";
+
+setVerdictCaller(() => ({ ok: false, verdict: null, error: "stubbed" }));
 
 /**
  * Earnings' pooled figures are the 7 strategy arms' alone (owner's call, 2026-12-06, as #1738 for
@@ -60,21 +64,14 @@ beforeAll(() => {
 });
 
 describe("earnings: advised twins set apart", () => {
-  it("pools the strategy arms alone, by strategy and by session", () => {
-    const d = readEarningsDetail(config, "paper", "ALL");
-    expect(d.perStrategy.map((s) => [s.strategy, s.trades, s.net])).toEqual([
-      ["iron_fly", 2, 106],
-      ["iron_condor", 1, 48],
-    ]);
-    // a and b close on 10-14, h on 10-16; the twins close on 10-14 and 10-15, which add no session here.
-    expect(d.equity).toEqual([
-      { date: "2026-10-14", net: 146, cumulative: 146 },
-      { date: "2026-10-16", net: 8, cumulative: 154 },
-    ]);
+  it("pools the strategy arms alone, each twin on a row of its own", async () => {
+    const x = await readEarningsRecord(config, { era: "ALL", flagged: false });
+    expect(x.all).toEqual({ strategies: 2, trades: 3, net: 154 });
+    expect(x.arms.filter((a) => a.group === "advised").reduce((n, a) => n + a.money.net, 0)).toBe(-336);
   });
 
   it("counts the strategy arms' open positions and never a twin's", () => {
-    expect(readEarningsDetail(config, "paper", "ALL").openCount).toBe(1);
+    expect(readEarningsExposure(config).openCount).toBe(1);
   });
 
   it("agrees with the shared rule: the SQL keeps exactly the arms earningsSetApartGroup pools", () => {
@@ -148,15 +145,15 @@ describe("earnings: the filtered arm set apart (#2110)", () => {
     } as unknown as ConsoleConfig;
   });
 
-  it("keeps the set-apart arms out of the detail's equity and per-strategy rows", () => {
-    const d = readEarningsDetail(fcfg, "paper", "ALL");
-    expect(d.equity.at(-1)?.cumulative).toBe(98);
-    expect(d.perStrategy.map((s) => [s.strategy, s.trades])).toEqual([["iron_fly", 1]]);
+  it("pools the strategy arms alone, the filtered and exit arms each on a row of their own", async () => {
+    const x = await readEarningsRecord(fcfg, { era: "ALL", flagged: false });
+    expect(x.all).toEqual({ strategies: 1, trades: 1, net: 98 });
+    const net = (g: string) => x.arms.filter((a) => a.group === g).reduce((n, a) => n + a.money.net, 0);
+    expect([net("advised"), net("filtered"), net("exit")]).toEqual([-302, 56, 28]);
   });
 
   it("keeps the desk's open count and capital at risk the strategy arms' (#2152)", () => {
-    const d = readEarningsDetail(fcfg, "paper", "ALL");
-    expect([d.openCount, d.capitalAtRisk]).toEqual([1, 500]);
+    expect(readEarningsExposure(fcfg)).toEqual({ openCount: 1, capitalAtRisk: 500 });
   });
 
   it("agrees with the shared rule: the SQL keeps exactly the arms earningsSetApartGroup pools", () => {

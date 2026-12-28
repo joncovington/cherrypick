@@ -1,10 +1,9 @@
 import { inRange, NO_RANGE, type DateRange } from "./dateRange.js";
 import fs from "node:fs";
 import path from "node:path";
-import { EARNINGS_STRATEGY_PREFIX, notEarningsSetApartClause } from "@console/shared";
+import { notEarningsSetApartClause } from "@console/shared";
 import type { EarningsMiss, EarningsPayload, EarningsTradeRow, EarningsTradeTotals, EntryReviewRow, TradingMode } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
-import { registryArms } from "./armStatus.js";
 import { suiteEra, withReadOnlyDb, num, str, armColumnOf, hasColumn, type DatabaseHandle } from "./db.js";
 import { pageArray, FIRST_PAGE, type PageRequest, type SortAccessors } from "./paging.js";
 import { readMeasurementBreaks, readSchemaDrift } from "./integrity.js";
@@ -31,24 +30,6 @@ function onOrAfter(stamp: unknown, since: string | null): boolean {
   if (since === null) return true;
   const session = sessionDate(stamp);
   return session === null || session >= since;
-}
-
-const STRAT_TEST = EARNINGS_STRATEGY_PREFIX;
-
-/**
- * SQL that keeps the books the registry holds and drops history (`core.registry`, #1579): a past
- * advisor twin opened beside its book with identical legs, so summing both per strategy counted every
- * paired trade twice -- iron_fly read −$6,489 where its book alone was −$2,851 (2026-10-23). A row
- * with no arm at all predates the column and stays. Where the config cannot say which books run,
- * the books are those earnings' loop manages (`paper_loop.managed_book`: a `strat_test:` book), so a
- * lost config never pools the twins back in.
- */
-function registryBooksOnly(db: DatabaseHandle, config: ConsoleConfig): string {
-  const books = registryArms(config, "earnings");
-  const arm = armColumnOf(db, "trades");
-  if (books === null) return `(${arm} IS NULL OR substr(${arm}, 1, ${STRAT_TEST.length}) = '${STRAT_TEST}')`;
-  const list = [...books].map((b) => `'${b.replace(/'/g, "''")}'`).join(", ");
-  return `(${arm} IS NULL OR ${arm} IN (${list}))`;
 }
 
 function round2(v: number): number {
@@ -267,207 +248,19 @@ export function readSymbolWatch(config: ConsoleConfig): SymbolWatchPayload {
   };
 }
 
-/** The strategy dashboard's significance target — the sample a strategy needs to mean something. */
-const SIGNIFICANT_TARGET = 30;
-const DIRECTIONAL_TARGET = 10;
-
-export interface EarningsDetail {
-  mode: TradingMode;
-  /** Closed-trade equity by settlement date, for cumulative and rolling windows. */
-  equity: Array<{ date: string; net: number; cumulative: number }>;
-  perStrategy: Array<{
-    strategy: string;
-    trades: number;
-    winRatePct: number | null;
-    profitFactor: number | null;
-    expectancy: number | null;
-    net: number;
-    sharpe: number | null;
-    maxDrawdown: number;
-    maxDrawdownPct: number | null;
-    avgIvCrushPts: number | null;
-    ivSample: number;
-    sampleProgress: number;
-    significant: boolean;
-    directional: boolean;
-    curve: Array<{ i: number; equity: number; drawdown: number }>;
-  }>;
-  /** IV/RV × dispersion buckets — where the sample actually lives. */
-  regimeHeat: {
-    ivRvBuckets: string[];
-    dispersionBuckets: string[];
-    cells: Array<{ strategy: string; ivRv: string; dispersion: string; trades: number }>;
-  };
-  capitalAtRisk: number;
-  openCount: number;
-}
-
-function bucketIvRv(v: number | null): string {
-  if (v === null) return "unknown";
-  if (v < 1.0) return "<1.0";
-  if (v < 1.2) return "1.0–1.2";
-  if (v < 1.5) return "1.2–1.5";
-  return "≥1.5";
-}
-
-function bucketDispersion(v: number | null): string {
-  if (v === null) return "unknown";
-  if (v < 0.02) return "<2%";
-  if (v < 0.04) return "2–4%";
-  if (v < 0.07) return "4–7%";
-  return "≥7%";
-}
-
-export function readEarningsDetail(config: ConsoleConfig, mode: TradingMode, era: string | null = null): EarningsDetail {
-  const since = eraSince(config, era);
-  const file = mode === "live" ? "earnings_trades.db" : "paper_trades.db";
-  const dbPath = path.join(config.paths.earningsDir, file);
-  const empty: EarningsDetail = {
-    mode,
-    equity: [],
-    perStrategy: [],
-    regimeHeat: { ivRvBuckets: [], dispersionBuckets: [], cells: [] },
-    capitalAtRisk: 0,
-    openCount: 0,
-  };
-  return withReadOnlyDb<EarningsDetail>(dbPath, empty, (db) => {
-    // The strategy arms' alone: the registry also holds the filtered and exit arms, which trade the
-    // same events again, so they are set apart here as on every other earnings figure.
+/** The desk's exposure row: the strategy arms' open paper positions and the money at risk in them. The
+ *  filtered and exit arms trade the same events again, so they are set apart (#2152). */
+export function readEarningsExposure(config: ConsoleConfig): { openCount: number; capitalAtRisk: number } {
+  const dbPath = path.join(config.paths.earningsDir, "paper_trades.db");
+  return withReadOnlyDb(dbPath, { openCount: 0, capitalAtRisk: 0 }, (db) => {
     const [pooledClause, pooledParams] = notEarningsSetApartClause(`COALESCE(${armColumnOf(db, "trades")}, '')`);
-    const closed = db
-      .prepare<string[], Record<string, unknown>>(
-        `SELECT strategy, symbol, opened_at, closed_at, entry_iv, exit_iv, entry_context, capital_at_risk,
-                pnl - COALESCE(entry_cost, 0) - COALESCE(exit_cost, 0) AS net
-           FROM trades WHERE closed_at IS NOT NULL AND pnl IS NOT NULL AND ${registryBooksOnly(db, config)} AND ${pooledClause}
-          ORDER BY closed_at`,
-      )
-      .all(...pooledParams)
-      .filter((r) => onOrAfter(r["opened_at"], since));
-
-    // --- daily equity ---
-    const byDate = new Map<string, number>();
-    for (const r of closed) {
-      const d = sessionDate(r["closed_at"]);
-      if (d === null) continue;
-      byDate.set(d, (byDate.get(d) ?? 0) + Number(r["net"]));
-    }
-    let cum = 0;
-    const equity = [...byDate.entries()]
-      .sort((a, b) => a[0].localeCompare(b[0]))
-      .map(([date, net]) => {
-        cum += net;
-        return { date, net, cumulative: cum };
-      });
-
-    // --- per strategy ---
-    const groups = new Map<string, Array<Record<string, unknown>>>();
-    for (const r of closed) {
-      const k = String(r["strategy"] ?? "?");
-      let list = groups.get(k);
-      if (list === undefined) {
-        list = [];
-        groups.set(k, list);
-      }
-      list.push(r);
-    }
-    const perStrategy = [...groups.entries()]
-      .map(([strategy, rs]) => {
-        const nets = rs.map((r) => Number(r["net"]));
-        const wins = nets.filter((n) => n > 0);
-        const losses = nets.filter((n) => n < 0);
-        const gw = wins.reduce((s, n) => s + n, 0);
-        const gl = Math.abs(losses.reduce((s, n) => s + n, 0));
-        const net = nets.reduce((s, n) => s + n, 0);
-        // Trade-level Sharpe: mean/sd of per-trade nets (not annualized — an
-        // earnings trade is an event, not a period).
-        const mean = nets.length > 0 ? net / nets.length : 0;
-        const sd = nets.length >= 2 ? Math.sqrt(nets.reduce((s, n) => s + (n - mean) ** 2, 0) / (nets.length - 1)) : null;
-        let running = 0;
-        let peak = 0;
-        let maxdd = 0;
-        const curve = nets.map((n, i) => {
-          running += n;
-          peak = Math.max(peak, running);
-          maxdd = Math.max(maxdd, peak - running);
-          return { i, equity: running, drawdown: peak - running };
-        });
-        const ivPairs = rs
-          .map((r) => {
-            const a = num(r["entry_iv"]);
-            const b = num(r["exit_iv"]);
-            return a !== null && b !== null ? (a - b) * 100 : null;
-          })
-          .filter((v): v is number => v !== null);
-        const capital = rs.reduce((s, r) => s + (num(r["capital_at_risk"]) ?? 0), 0);
-        return {
-          strategy,
-          trades: rs.length,
-          winRatePct: wins.length + losses.length > 0 ? (wins.length / (wins.length + losses.length)) * 100 : null,
-          profitFactor: gl > 0 ? gw / gl : null,
-          expectancy: nets.length > 0 ? net / nets.length : null,
-          net,
-          sharpe: sd !== null && sd !== 0 ? Math.round((mean / sd) * 1000) / 1000 : null,
-          maxDrawdown: maxdd,
-          maxDrawdownPct: capital > 0 ? (maxdd / capital) * 100 : null,
-          avgIvCrushPts: ivPairs.length > 0 ? ivPairs.reduce((s, v) => s + v, 0) / ivPairs.length : null,
-          ivSample: ivPairs.length,
-          sampleProgress: Math.min(1, rs.length / SIGNIFICANT_TARGET),
-          significant: rs.length >= SIGNIFICANT_TARGET,
-          directional: rs.length >= DIRECTIONAL_TARGET,
-          curve,
-        };
-      })
-      .sort((a, b) => b.net - a.net);
-
-    // --- regime heat: where the sample lives ---
-    const cellMap = new Map<string, number>();
-    const ivRvSet = new Set<string>();
-    const dispSet = new Set<string>();
-    for (const r of closed) {
-      let ctx: Record<string, unknown> = {};
-      try {
-        ctx = JSON.parse(String(r["entry_context"] ?? "{}")) as Record<string, unknown>;
-      } catch {
-        /* untagged */
-      }
-      const iv = bucketIvRv(num(ctx["iv_rv_ratio"]));
-      const dp = bucketDispersion(num(ctx["dispersion"]));
-      ivRvSet.add(iv);
-      dispSet.add(dp);
-      const key = `${String(r["strategy"])}|${iv}|${dp}`;
-      cellMap.set(key, (cellMap.get(key) ?? 0) + 1);
-    }
-    const cells = [...cellMap.entries()].map(([k, trades]) => {
-      const [strategy, ivRv, dispersion] = k.split("|");
-      return { strategy: strategy!, ivRv: ivRv!, dispersion: dispersion!, trades };
-    });
-
-    // The rejection histogram used to be built here, straight off scan_log. It disagreed with
-    // screen_report about which gate to move -- it pooled four incompatible reason vocabularies and
-    // had no sole-blocker column, so it ranked gates that fire constantly but never alone. The
-    // classified version now comes from the module itself, via /api/earnings/screen.
-    // The desk's exposure row: the strategy arms' open positions, the twins set apart (#2152).
-    const openRow =
+    const row =
       db
         .prepare<string[], Record<string, unknown>>(
           `SELECT COALESCE(SUM(capital_at_risk), 0) AS c, COUNT(*) AS n FROM trades WHERE closed_at IS NULL AND ${pooledClause}`,
         )
         .get(...pooledParams) ?? {};
-    const capitalAtRisk = num(openRow["c"]) ?? 0;
-    const openCount = Math.round(num(openRow["n"]) ?? 0);
-
-    return {
-      mode,
-      equity,
-      perStrategy,
-      regimeHeat: {
-        ivRvBuckets: [...ivRvSet].sort(),
-        dispersionBuckets: [...dispSet].sort(),
-        cells,
-      },
-      capitalAtRisk,
-      openCount,
-    };
+    return { openCount: Math.round(num(row["n"]) ?? 0), capitalAtRisk: num(row["c"]) ?? 0 };
   });
 }
 

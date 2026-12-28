@@ -18,7 +18,7 @@ import { readPmcc, resolvePmccSession } from "./pmcc.js";
 import { readCurve, resolveCurveSession } from "./curve.js";
 import { readBwb } from "./bwb.js";
 import { readCalendars, readCalendarsEntryAttempts } from "./calendars.js";
-import { readEarningsDetail } from "./earnings.js";
+import { readEarningsExposure } from "./earnings.js";
 import { buildSuiteReport, readFactSet, readModuleBreaks } from "../services/report.js";
 import { readModuleGate, sessionDateEt } from "../services/liveLock.js";
 import { readScreenMetrics } from "../services/screenBridge.js";
@@ -171,10 +171,10 @@ export async function readDesk(config: ConsoleConfig, features?: SuiteFeatures):
   const calendars = await readCalendars(config);
   // "today" scope: no arm/date/symbol filter, current era -- the same shape every other module's
   // exposure row already reads, and the same aggregate FliesLightbox's own "now" tab already shows
-  // as "max possible loss" / EarningsLightbox's "overview" tab shows as "capital at risk (open)".
+  // as "max possible loss".
   const fliesAnalytics = readFliesAnalytics(config, "paper", { arm: null, date: null, symbol: null, era: null });
   const meicExposure = readMeicOpenExposure(config, "paper");
-  const earningsDetail = readEarningsDetail(config, "paper", null);
+  const earningsExposure = readEarningsExposure(config);
 
   const session = secondsIntoSession(Date.now(), await readMarketHolidays());
   const loop = (id: string, ageSeconds: number | null): DeskLiveness =>
@@ -228,8 +228,8 @@ export async function readDesk(config: ConsoleConfig, features?: SuiteFeatures):
     },
     {
       module: "earnings",
-      open: earningsDetail.openCount,
-      atRisk: earningsDetail.capitalAtRisk,
+      open: earningsExposure.openCount,
+      atRisk: earningsExposure.capitalAtRisk,
       atRiskLabel: "capital at risk",
       unrealisedNet: null,
       markAgeSeconds: earningsLoop.ageSeconds,
