@@ -13,6 +13,12 @@ beyond the latest release.
 
 ### In detail
 
+- **The suite says whether an outage is the broker's.** When the streamer is alerting or a live loop cannot
+  reach the broker, a new job, `broker-status`, reads that broker's public status page and tells you once when
+  it reports a problem, again when it changes and once when it clears. The watchdog's own alerts quote it.
+  `broker_status.brokers` lists the brokers to check: tastytrade by default, `alpaca` is known, and any other
+  page in the same format takes its address. It makes no request while nothing is wrong, and nothing trades,
+  holds or restarts on what a page says.
 - **`rebuild-gamma` lists the stored sessions whose last-hour or half-day gamma is wrong (#2271).** It judges each
   session on its own rows and counts the gamma, walls and net GEX signs a rebuild would change. `--apply` rebuilds
   them from the stored quotes with no vendor call, keeping the old values in the store, and `--restore` puts

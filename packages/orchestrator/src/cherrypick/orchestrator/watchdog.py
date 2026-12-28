@@ -30,6 +30,7 @@ from cherrypick.core import streamrequests as _streamrequests
 from cherrypick.notify import Notifier
 
 from . import authhold as _authhold
+from . import brokerstatus as _brokerstatus
 from . import config as cfgmod
 from . import eval_activity, jobspec, servicecfg, tasks, timeutil, util
 from . import holds as _holds
@@ -3732,6 +3733,33 @@ def _check_notify_delivery(cfg: dict[str, Any]) -> list[Finding]:
     return _delivery_findings(sorted(channels), sent, _secrets.state)
 
 
+def _add_broker_status(cfg: dict[str, Any], findings: list[Finding], now: datetime | None = None) -> None:
+    """Say in each alert about a broker what that broker's status page last reported.
+
+    Read from the file the `broker-status` job leaves; the tick never asks a page itself. A page that
+    reports nothing is said only where no broker call succeeds, because there it points at our login or
+    network; a stalled streamer has causes of its own."""
+    try:
+        state = util.read_json(cfgmod.STATE_DIR / _brokerstatus.STATE_NAME) or {}
+        if not state:
+            return
+        now = now or datetime.now(timezone.utc)
+        labels = set(cfgmod.streamer_specs(cfg))
+        health = _brokerstatus.health_records()
+        for f in findings:
+            live = f.key.endswith(".live_broker")
+            unreachable = live or f.key in {f"{x}.reconnects" for x in labels}
+            if f.status == OK or not (unreachable or f.key in labels):
+                continue
+            # A streamer has no contact record and is tastytrade's, the default.
+            broker = _brokerstatus.broker_of(health.get(f.key.removesuffix(".live_broker")) if live else None)
+            said = _brokerstatus.note(broker, state.get(broker) or {}, now, say_clear=unreachable)
+            if said:
+                f.message = f"{f.message} {said}"
+    except Exception:  # noqa: BLE001 -- a missing sentence must never cost the alert
+        pass
+
+
 def _process_notifications(
     findings: list[Finding], notifier: Notifier, renotify_minutes: int, now: datetime | None = None
 ) -> None:
@@ -3826,6 +3854,7 @@ def run_streamer_health(cfg: dict[str, Any] | None = None, *, require_enabled: b
     for f in findings:
         if _RANK[f.status] > _RANK[overall]:
             overall = f.status
+    _add_broker_status(cfg, findings)
     _log_findings(findings, overall)
     notifier = Notifier(cfg.get("notify"))
     renotify = cfg.get("watchdog", {}).get("renotify_minutes", 60)
@@ -4031,6 +4060,7 @@ def run(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
         if _RANK[f.status] > _RANK[overall]:
             overall = f.status
 
+    _add_broker_status(cfg, findings)
     _log_findings(findings, overall)
     notifier = Notifier(cfg.get("notify"))
     renotify = cfg.get("watchdog", {}).get("renotify_minutes", 60)
