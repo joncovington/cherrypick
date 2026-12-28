@@ -7,7 +7,9 @@ import type { ConsoleConfig } from "../src/config.js";
 import {
   ladderDayDate,
   readLadderDay,
+  readLadderHeld,
   readLadderLiveDay,
+  readLadderLiveHeld,
   resetLadderDayCache,
   setLadderDayCaller,
 } from "../src/services/ladderDayBridge.js";
@@ -60,6 +62,21 @@ describe("the ladder day bridge", () => {
       "--live",
       "--live-db",
       path.join("data", "ladder", "live_trades.db"),
+    ]);
+  });
+
+  it("asks what is held with no date, live with its own ledger", async () => {
+    const seen: string[][] = [];
+    setLadderDayCaller((a) => {
+      seen.push(a);
+      return { ok: true, json: { ok: true, mode: a.includes("--live") ? "live" : "paper" }, error: null };
+    });
+    expect((await readLadderHeld(config, 1)).data?.mode).toBe("paper");
+    expect((await readLadderLiveHeld(config, 1)).data?.mode).toBe("live");
+    const paper = path.join("data", "ladder", "paper_trades.db");
+    expect(seen).toEqual([
+      ["-m", "cherrypick.ladder.cli", "--db", paper, "held"],
+      ["-m", "cherrypick.ladder.cli", "--db", paper, "held", "--live", "--live-db", path.join("data", "ladder", "live_trades.db")],
     ]);
   });
 
@@ -171,5 +188,73 @@ describe.skipIf(theirLive === null)("the live day bridge passes on what the modu
     expect(theirLive!["net"]).toHaveProperty("bought_value");
     expect(Object.keys(theirLive!["book"] as object).sort()).toEqual(BOOK);
     expect(theirLive!["paper_twin"]).toMatchObject({ same: { lots: true, prices: true } });
+  });
+});
+
+/** `cli held`, paper and live, from THIS checkout's source over empty ledgers. */
+function moduleHeld(): [Record<string, unknown>, Record<string, unknown>] | null {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "ladder-held-"));
+  const script = [
+    "import os, sys",
+    "root, home = sys.argv[1], sys.argv[2]",
+    "for p in ('packages/core', 'packages/ladder/src'): sys.path.insert(0, os.path.join(root, *p.split('/')))",
+    "from cherrypick.ladder import cli, db, live_db",
+    "paper, live = os.path.join(home, 'paper_trades.db'), os.path.join(home, 'live_trades.db')",
+    "db.connect(paper).close()",
+    "live_db.connect(live).close()",
+    "cli.main(['--db', paper, 'held'])",
+    "print('=====')",
+    "raise SystemExit(cli.main(['--db', paper, 'held', '--live', '--live-db', live]))",
+  ].join("\n");
+  const out = spawnSync("python", ["-I", "-c", script, REPO, home], {
+    encoding: "utf-8",
+    timeout: 60_000,
+    env: { ...process.env, CHERRYPICK_HOME: home },
+  });
+  if (out.status !== 0 || typeof out.stdout !== "string") return null;
+  try {
+    return out.stdout.split("=====").map((t) => JSON.parse(t) as Record<string, unknown>) as [
+      Record<string, unknown>,
+      Record<string, unknown>,
+    ];
+  } catch {
+    return null;
+  }
+}
+
+const theirHeld = moduleHeld();
+const HELD_BOOK = [
+  "cost",
+  "fees",
+  "in_loss",
+  "mark",
+  "nearest_pct",
+  "net",
+  "oldest_days",
+  "open",
+  "over_18",
+  "unmarked",
+  "unmarked_cost",
+  "worth",
+];
+
+describe.skipIf(theirHeld === null)("the held bridge passes on what the module itself prints", () => {
+  it("has every key the open lots tab reads", () => {
+    const [paper, live] = theirHeld!;
+    expect(Object.keys(paper).sort()).toEqual(["arms", "date", "mode", "ok", "twin_arm"]);
+    const [arm] = paper["arms"] as Record<string, unknown>[];
+    expect(Object.keys(arm!).sort()).toEqual(["arm", "book", "enabled", "entry", "funds", "room"]);
+    expect(Object.keys(arm!["book"] as object).sort()).toEqual(HELD_BOOK);
+    expect(Object.keys(arm!["room"] as object).sort()).toEqual([
+      "dollars",
+      "held_dollars",
+      "lots",
+      "more",
+      "per_fund",
+      "resting_buys",
+      "resting_dollars",
+    ]);
+    for (const k of ["arm", "dry_run", "book", "funds", "room", "loss"]) expect(live).toHaveProperty(k);
+    expect(Object.keys(live["book"] as object).sort()).toEqual(HELD_BOOK);
   });
 });

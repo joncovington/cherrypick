@@ -30,10 +30,8 @@ import { etTimeOfDay, etToday } from "../../lib/etTime";
 import { plural } from "../../lib/format";
 import { armWords, byArmOrder, skipChip } from "../../lib/ladderWords";
 import { Card } from "../../components/DataTable";
-import { CardHelpButton } from "../../components/CardHelp";
 import { CardWait } from "../../components/CardWait";
 import { ModalShell } from "../../components/ModalShell";
-import { ModeToggle } from "../../components/ModeToggle";
 import { Section } from "../../components/Section";
 import { WarnChip } from "../../components/WarnChip";
 import { fmtUsdPlain } from "../../components/summary/kit";
@@ -41,6 +39,7 @@ import { Lead } from "../Live/PortfolioCards";
 import { NR, Rows, help, shortDay, type Row } from "../Earnings/EarningsParts";
 import { Cash, Fig, Foot, More, dayLabel } from "../Meic/SummarySlide";
 import { DayCalendar, DayStepper, useDayParam } from "./LadderDay";
+import { LadderHead, Unread, agoWords } from "./LadderHead";
 import { LotRows, NextBuys, PriceChart } from "./LadderParts";
 import { armedWords, blockWords, focalArm, gateState, isSelfDisarm, sharedGaps } from "./ladderDayWords";
 
@@ -64,45 +63,13 @@ const PAGE_HELP = help("Ladder today", [
   ["No stop", "A lot is sold only at its sell price. A lot that keeps falling is kept."],
 ]);
 
-/** The red chip only on the module's own word that orders are real; a status that did not answer says so. */
-function LiveChips({ status }: { status: LadderLiveStatus | undefined }) {
-  if (status === undefined) return null;
-  const mode = status.ok ? status.mode : null;
-  return (
-    <>
-      {mode === "live" ? (
-        <span className="chip chip-bad">live, real money</span>
-      ) : mode === "dry-run" ? (
-        <WarnChip label="live, practice run" title="No order is sent">
-          <p>The live loop reads the account and writes down the orders it would send. It sends none.</p>
-        </WarnChip>
-      ) : (
-        <WarnChip label="live, state unknown" title="The status could not be read">
-          <p>Whether the live loop sends orders is not known. {status.error}</p>
-        </WarnChip>
-      )}
-      {status.account !== null && <span className="chip">{status.account}</span>}
-    </>
-  );
-}
-
-/** The tab's header beside its title: the ledger, the session and what the rule's own test said. */
+/** The tab's header: the shared one, with the session's stepper before its chips. */
 export function LadderTodayHead({ mode, onMode, arm }: { mode: TradingMode; onMode: (m: TradingMode) => void; arm: string | null }) {
   const date = useDayParam();
   return (
-    <>
-      <span className="pf-plain">
-        <CardHelpButton cardTitle="Ladder today" help={PAGE_HELP} />
-      </span>
-      <ModeToggle mode={mode} onChange={onMode} underlined />
-      <div className="mf-controls ly-head">
-        {mode === "live" ? <LiveStepper date={date} /> : <PaperStepper date={date} arm={arm} />}
-        {mode === "live" ? <LiveHeadChips /> : <PaperHeadChips />}
-        <WarnChip label="history test failed" title="Not a tested edge">
-          <p>The rule was judged on years of past prices and failed. No lot has a stop. Nothing here says it has an edge.</p>
-        </WarnChip>
-      </div>
-    </>
+    <LadderHead title="Ladder today" help={PAGE_HELP} mode={mode} onMode={onMode}>
+      {mode === "live" ? <LiveStepper date={date} /> : <PaperStepper date={date} arm={arm} />}
+    </LadderHead>
   );
 }
 
@@ -129,36 +96,6 @@ function LiveStepper({ date }: { date: string | null }) {
       calendar={(close) => <DayCalendar arm={day.arm} date={day.date} latest={day.sessions.latest} close={close} mode="live" />}
     />
   );
-}
-
-/** Whether the paper loop should be running and is not: a session by the market's calendar, inside its hours,
- *  no tick for five minutes. */
-export function loopQuiet(ageSeconds: number | null, day: Pick<LadderDay, "hours" | "today">, now: number = Date.now()): boolean {
-  const { hours, today } = day;
-  const t = etTimeOfDay(now).slice(0, 5);
-  // The first five minutes have no tick to miss yet.
-  const from = etTimeOfDay(now - 300_000).slice(0, 5);
-  return today.session && from >= hours.start && t < hours.end && (ageSeconds === null || ageSeconds >= 300);
-}
-
-function PaperHeadChips() {
-  const tick = useLadder().data;
-  const day = useLadderDay(useDayParam()).data?.data ?? null;
-  const age = tick?.lastIteration?.ageSeconds ?? null;
-  return (
-    <>
-      <span className="chip">paper</span>
-      {tick !== undefined && day !== null && loopQuiet(age, day) && (
-        <WarnChip label="loop not running" title="The paper loop">
-          <p>It last ran {age === null ? "never" : agoWords(age)}. It buys and sells nothing until it runs again.</p>
-        </WarnChip>
-      )}
-    </>
-  );
-}
-
-function LiveHeadChips() {
-  return <LiveChips status={useLadderLiveStatus().data} />;
 }
 
 /* ---------------------------------------------------------------- open lots */
@@ -495,16 +432,6 @@ function armFunds(day: LadderDay, a: LadderDayArm): Array<[string, LadderDayFund
 }
 
 const isLatest = (day: { date: string; sessions: { latest: string | null } }) => day.date === day.sessions.latest;
-
-function Unread({ error, what }: { error: string | null; what: string }) {
-  return (
-    <div className="pf-layout pf-plain pa-layout mt-layout ey-layout">
-      <WarnChip tone="bad" label={`${what} could not be read`} title="The ladder did not answer">
-        <p>{error ?? "It gave no reason."}</p>
-      </WarnChip>
-    </div>
-  );
-}
 
 /** Paper's session. `arm` null shows live's paper twin, else the arm live follows. */
 export function LadderPaperToday({
@@ -856,14 +783,6 @@ function sharesCell(status: LadderLiveStatus): ReactNode {
   const words = c.funds.length === 1 ? pair(c.funds[0]!) : c.funds.map((f) => `${f.fund} ${pair(f)}`).join(", ");
   const same = c.funds.every((f) => f.status === "match");
   return same ? words : <span className="ly-warn">{words}</span>;
-}
-
-/** "24 seconds ago", "3 minutes ago", "2 hours ago". */
-export function agoWords(seconds: number): string {
-  if (seconds < 90) return `${plural(Math.max(0, Math.round(seconds)), "second")} ago`;
-  if (seconds < 5400) return `${plural(Math.round(seconds / 60), "minute")} ago`;
-  if (seconds < 172_800) return `${plural(Math.round(seconds / 3600), "hour")} ago`;
-  return `${plural(Math.round(seconds / 86_400), "day")} ago`;
 }
 
 function ReadyCard({

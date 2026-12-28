@@ -17,6 +17,10 @@ beyond the latest release.
   open lot between what it paid and its sell price, the price with the next two buys, and whether paper did
   the same as live. Sold net, the open lots and their fees now add up to one total, the same figure
   `ladder equity` gives.
+- **The ladder's open lots tab is redrawn.** Pick an arm to read its lots, or read live's. Each lot is drawn on its
+  fund's price: what it cost, the bid, its sell price, the lowest it has been and, where the sell price falls with
+  age, the next one. A last card shows how much more may be bought under each limit. `ladder held` prints the same.
+  A lot with no bid is now left out of the sums and named, instead of counting as a full loss.
 - **The suite says whether an outage is the broker's.** When the streamer is alerting or a live loop cannot
   reach the broker, a new job, `broker-status`, reads that broker's public status page and tells you once when
   it reports a problem, again when it changes and once when it clears. The watchdog's own alerts quote it.

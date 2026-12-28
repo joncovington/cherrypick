@@ -71,7 +71,7 @@ import {
 } from "../services/ladderBridge.js";
 import { ladderLiveDbPath, readLadderLive } from "../readers/ladderLive.js";
 import { readLadderLiveStatus } from "../services/ladderLiveBridge.js";
-import { ladderDayDate, readLadderDay, readLadderLiveDay } from "../services/ladderDayBridge.js";
+import { ladderDayDate, readLadderDay, readLadderHeld, readLadderLiveDay, readLadderLiveHeld } from "../services/ladderDayBridge.js";
 import { readAutomations, readAutomationsHistory, readAutomationsPerformance } from "../readers/automations.js";
 import { readAutomationGroups } from "../services/automationsGroupsBridge.js";
 import { readAutomationsBuilder, readBuilderSchema } from "../services/automationsBuilderBridge.js";
@@ -585,6 +585,9 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
     if (date === undefined) return reply.code(400).send({ error: "date must be YYYY-MM-DD" });
     return readLadderLiveDay(config, date);
   });
+  // What is held now and the room left (`cli held`, `held.py`), paper and live. Read only.
+  app.get("/api/ladder/held", async () => readLadderHeld(config));
+  app.get("/api/ladder/live/held", async () => readLadderLiveHeld(config));
   app.get("/api/weeklyput/status", async () => readWeeklyputStatus(weeklyputDbPath(config)));
   app.get("/api/weeklyput/cycles", async () => readWeeklyputCycles(weeklyputDbPath(config)));
   app.get("/api/weeklyput/summary", async () => readWeeklyputSummary(weeklyputDbPath(config)));
