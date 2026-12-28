@@ -464,7 +464,7 @@ The full text behind the condensed rules in CLAUDE.md. The rules there are the s
     condors are charged in entry order and add up to the day's total. `settlement_fees` is NULL: Alpaca
     publishes no charge at expiry. `ic_trades.fees_source` is NULL on every other ledger.
   - **`--check`** judges the stage's latest session from its ledger and `ticks.jsonl`, one line a tick,
-    which also holds what Alpaca listed. Exit 0 with `pass` and named `fails`: `window_not_over`,
+    which also holds what Alpaca listed. Exit 0 with `pass` and named `fails`: `no_session`, `window_not_over`,
     `window_not_covered`, `tick_failed`, `account_unread`, `unrecorded_order`, `partial_fill`, `critical`;
     in `dry_run` also `not_translated`, `order_sent`; otherwise `rejected`, `no_entry`, `no_fill`,
     `credit_not_shown`, `no_fee`, `positions_differ`, `orphaned_order`, `still_held`, `before_start_date`.

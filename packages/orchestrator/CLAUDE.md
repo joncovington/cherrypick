@@ -82,7 +82,8 @@ The architecture (the namespace layout, the supervisor and its jobs, the data pi
   tick stuck 5 minutes past the cutoff. A module's paper pair (`cfgmod.paper_pairs`, MEIC's `alpaca.paper`)
   runs as `<module>-live.<account name>` on trading days from the open to the cutoff with no arm record,
   because its orders are simulated: the job carries no `live` tag, no watchdog `live_*` check, no
-  companion and no fee reconcile, and `cfgmod.live_accounts` never lists it. The exception is `MANAGES_WHILE_DISARMED` (meic, earnings): that job
+  companion and no fee reconcile, and `cfgmod.live_accounts` never lists it. A real account's
+  loop runs unarmed only under `MANAGES_WHILE_DISARMED` (meic, earnings): that job
   also runs unarmed on trading days from the open to the disarm cutoff, because its tick manages
   what the book holds and refuses only new entries without the arm; with a flat book it ends
   without a broker call. The watchdog watches it for freshness while the book holds positions, and

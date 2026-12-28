@@ -138,6 +138,11 @@ def stopped() -> dict[str, dict]:
     return doc if isinstance(doc, dict) else {"?": {"what": "unreadable", "detail": str(path)}}
 
 
+def stopped_blockers() -> list[str]:
+    """Read where the entry is decided, so a partial fill found this tick blocks this tick's entry."""
+    return [f"partial_fill ({i})" for i in stopped()]
+
+
 def note_partial(trade: dict, what: str, status: dict, log: Callable[[str], None]) -> None:
     """Record, once, that `what` (`entry`, or a side's close) filled in part."""
     held = stopped()
@@ -177,10 +182,19 @@ def acknowledge(ic_order_id: str, pnl: float | None, broker) -> dict:
     still = sorted(listed & {_symbol(trade.get(k)) for k in _ll()._LEG_KEYS})
     if still:
         return {"ok": False, "error": "Alpaca still lists its contracts", "contracts": still}
-    now = str(_ll()._pl._now_et())
+    fields = {
+        "status": "stopped",
+        "exit_time": str(_ll()._pl._now_et()),
+        "exit_reason": "partial_fill",
+        "pnl": pnl,
+    }
+    for side in _ll()._closing_sides(trade):
+        if not broker.status(trade[f"{side}_stop_order_id"]).get("terminal"):
+            return {"ok": False, "error": f"the {side} close is still working: cancel it at Alpaca first"}
+        fields[f"{side}_stop_fill_status"] = "partial"  # answered for: no later tick asks about it again
     saved = paper._update_trade(
         ic_order_id,
-        {"status": "stopped", "exit_time": now, "exit_reason": "partial_fill", "pnl": pnl},
+        fields,
         str(_paths.live_db_path()),
     )
     if saved.get("ok") is False:
@@ -280,7 +294,6 @@ def tick(config: dict, designated: str | None) -> int:
     if cannot_act:
         return ll._fail({"ok": False, "error": "live gates unmet", "unmet": unmet})
     block = [u for u in dict.fromkeys([*unmet, *([idle] if idle else [])])]
-    block += [f"partial_fill ({i})" for i in stopped()]
 
     # One lock for the account, not the stage: an edit mid-tick must not put two ticks on one account.
     if not _looplock.acquire(ll._once_lock_path(), 180, alive=_looplock.pid_alive):

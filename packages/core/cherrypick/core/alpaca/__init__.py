@@ -30,6 +30,11 @@ def designated_account() -> str | None:
     return client.store().designated_account()
 
 
+def _over_unfilled(order: dict) -> bool:
+    """Whether an order can no longer fill and never did: the only state in which it may be replaced."""
+    return bool(order.get("terminal")) and order["status"] not in ("filled", orders.PARTIAL)
+
+
 class MarketData:
     """Quotes and prints from a tastytrade session. It holds no account and has no order method."""
 
@@ -125,7 +130,7 @@ class AlpacaBroker(execution.Broker):
             seen = self.status(order_id)
             if seen.get("terminal"):
                 break
-        if seen.get("terminal") and seen["status"] not in ("filled", orders.PARTIAL):
+        if _over_unfilled(seen):
             return sent
         state = seen.get("broker_status") or "unknown"
         return {"ok": False, "order_id": order_id, "error": f"cancel not confirmed: the order is {state}"}

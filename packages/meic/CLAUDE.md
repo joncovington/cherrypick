@@ -181,7 +181,7 @@ the opening range comes from the producer's `orb.py`. `tt stream_status` reports
   account's is `core.execution.Broker` (mutant `meic-pair-broker-resolution`). Its designation is stored
   by `python -m cherrypick.core.alpaca designate`. Its prices and settlement print come from the main
   tastytrade login, through an object with no order method. The suite does not treat it as a live
-  account: no live total, settlement, positions check, notice, watchdog finding or console page reads it,
+  account: no live total, settlement, positions check, notice, watchdog `live_*` finding or console page reads it,
   and the fee reconcile and the alert daemon refuse it. `paper_pair.py` holds what it does differently:
   - **No arm and no `enable_live_trading`.** `live_account.on_paper` is the one answer behind the adapter
     and the exemption (mutant `meic-arm-exempt-paper-only`). `enabled`, the limits, the kill criteria, the

@@ -406,6 +406,56 @@ def test_a_partly_filled_close_is_left_alone(pair):
     assert len(pair.sent) == 2 and pair.rows()[0]["exit_time"] is None
 
 
+PUT_STOP = {SP: (3.9, 4.1), LP: (0.9, 1.1), SC: (0.05, 0.1), LC: (0.01, 0.05)}
+
+
+def _quotes(pair, quotes):
+    pair.snap = {**pair.snap, "leg_quotes": {s: {"bid": b, "ask": a} for s, (b, a) in quotes.items()}}
+
+
+def test_no_entry_in_the_tick_that_finds_the_partial_fill(pair):
+    """Found while managing the stage left behind, before the stage in force decides on its entry."""
+    pair.entry["start_date"] = DAY
+    pair.open_condor("on")
+    calm = pair.snap
+    _quotes(pair, PUT_STOP)
+    pair.tick("12:35")
+    _part_fill(pair)
+    pair.snap = calm
+    pair.tick("12:36", stage="trial")
+    assert len(pair.api.submitted) == 2 and "partial_fill" in pair.ticks("trial")[-1]["reason"]
+
+
+def test_an_acknowledged_close_stays_acknowledged(pair, capsys):
+    pair.open_condor()
+    _quotes(pair, PUT_STOP)
+    pair.tick("12:35")
+    _part_fill(pair)
+    pair.tick("12:36")
+    oid = pair.rows()[0]["ic_order_id"]
+    assert pair.json(capsys, "--acknowledge", oid, "--pnl", "-250")[0] == 0
+    pair.tick("12:37")
+    assert pair.json(capsys, "--status")[1]["stopped"] == {}
+    row = pair.rows()[0]
+    assert (row["status"], row["pnl"], row["fees_source"]) == ("stopped", -250, "modeled_alpaca")
+
+
+def test_a_condor_with_a_working_close_is_not_flat(pair, capsys):
+    pair.open_condor()
+    _quotes(pair, {**PUT_STOP, SC: (3.9, 4.1), LC: (0.9, 1.1)})
+    pair.tick("12:35")
+    assert len(pair.api.submitted) == 3
+    order = pair.api.orders[pair.api.submitted[1]]
+    order["legs"][0].update(filled_qty="1", filled_avg_price="4.0")
+    order["status"] = "canceled"
+    taken = pair.api.kill
+    pair.api.kill = lambda oid, how="canceled": taken(oid, "pending_cancel")
+    pair.tick("12:36")
+    oid = pair.rows()[0]["ic_order_id"]
+    said = pair.json(capsys, "--acknowledge", oid, "--pnl", "-250")[1]
+    assert "still working" in said["error"]
+
+
 def test_an_entry_whose_row_will_not_save_halts_this_pair_alone(pair, monkeypatch):
     saved = paper._save_trade
     monkeypatch.setattr(paper, "_save_trade", lambda row, db: {"ok": False, "error": "disk"})

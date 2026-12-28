@@ -1973,6 +1973,8 @@ def run_once(
     if _live_account.on_paper():
         _paper_pair.record_fees(db_path, broker, log)  # before the kill check below scores the row
     block = list(entry_block or [])
+    if _live_account.on_paper():
+        block += _paper_pair.stopped_blockers()
     if intents.get("intents_block"):
         block.append(intents["intents_block"])
     if orphans is None:
