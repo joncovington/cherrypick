@@ -608,11 +608,11 @@ export function LadderHelp({ status }: { status: LadderStatus | undefined }) {
       <GuideLink to="/help/strategy-pages#ladder-ladder" />
       <Section concept="edge" tag="read this first" question="Does the rule work?">
         <Card title="not a tested edge" collapseKey="ladder-help-edge">
-          <HelpWarn title="Every arm failed against random entry">
+          <HelpWarn title="Every arm failed at real stock quotes">
             <p>
-              This is a rule a Discord group trades by hand. It failed its test on daily bars and again on minute bars, and paper runs it
-              anyway to watch it trade at real quotes. A sold lot is always a winner under a rule with no stop, so a long run of green rows
-              proves nothing: what counts is how much is still open, and how long it has been open.
+              This is a rule a Discord group trades by hand. It failed its test on daily bars, on minute bars and at real stock quotes, and
+              paper runs it anyway to watch it trade at real quotes. A sold lot is always a winner under a rule with no stop, so a long run
+              of green rows proves nothing: what counts is how much is still open, and how long it has been open.
             </p>
           </HelpWarn>
           <div className="pmcc-prose">
@@ -622,8 +622,8 @@ export function LadderHelp({ status }: { status: LadderStatus | undefined }) {
                 fall, and buy-and-hold on the index funds beat it.
               </li>
               <li>
-                <strong>Item 27, the decay target: passed</strong>, as a fix for the long holds. It shortens the wait; it does not make the
-                entry an edge.
+                <strong>Item 27, the decay target on daily bars: passed</strong>, as a fix for the long holds only. It shortens the wait; it
+                does not make the entry an edge, and item 129 failed the arms that use it.
               </li>
               <li>
                 <strong>Item 95, on minute bars (2016 to 2026): failed every arm</strong> against its random-entry control. The session arm
@@ -632,6 +632,14 @@ export function LadderHelp({ status }: { status: LadderStatus | undefined }) {
               <li>
                 <strong>Item 96, adding the overnight hours: a provisional pass</strong>, carried by the commodity and China funds, with no
                 gain on TQQQ.
+              </li>
+              <li>
+                <strong>Item 129, at real stock quotes: failed every arm</strong>, the decay arms among them: too little over a Treasury
+                bill, bad years too slow to earn back, and no edge beyond owning the funds. It did not cover item 96&apos;s overnight hours.
+              </li>
+              <li>
+                <strong>Item 135, on SOXL alone: failed every arm.</strong> A trend check, a time stop, steps set by the fund&apos;s own
+                range and a core holding, on daily bars, did not fix it.
               </li>
             </ol>
           </div>

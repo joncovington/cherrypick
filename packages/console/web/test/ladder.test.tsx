@@ -315,6 +315,10 @@ describe("ladder's help", () => {
     expect(out).toContain("Holm");
     expect(out).toContain("Item 96");
     expect(out).toContain("no gain on TQQQ");
+    expect(out).toContain("Item 135, on SOXL alone: failed every arm");
+    // A later test re-ran the falling target too, so item 27's pass never stands as the last word.
+    expect(out).toContain("Item 129, at real stock quotes: failed every arm");
+    expect(out.indexOf("Item 129")).toBeGreaterThan(out.indexOf("Item 27"));
     expect(out).toContain("$0.0008 per share");
   });
 

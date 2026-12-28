@@ -510,15 +510,23 @@ function againstPaper(day: LadderLiveDay, reached: number): DayTile {
   return { k: "Against paper", v: same ? "same" : "differs", s, tone: same ? "pos" : "warn" };
 }
 
-export function liveStory(day: LadderLiveDay): LiveStory {
+/** The day a standing arm covering this session was given: it writes no arm row on the sessions after
+ *  its own, and says nothing about the ones before it. */
+function standingArm(day: LadderLiveDay, since: string | null): string | null {
+  return day.armed.armed_at === null && since !== null && day.date >= since ? since : null;
+}
+
+export function liveStory(day: LadderLiveDay, standingSince: string | null = null): LiveStory {
   const a = day.armed;
+  const standing = standingArm(day, standingSince);
   const placing = day.intents.filter((i) => i.kind === "place" && i.side === "buy");
   const reached = placing.filter((i) => {
     const low = day.paper_lows[i.symbol];
     return i.limit !== null && low?.low_ask != null && low.low_ask <= i.limit;
   });
   const parts: string[] = [];
-  if (a.armed_at === null) parts.push("Not armed this session.");
+  if (standing !== null) parts.push(`Armed by the standing arm given ${standing}${day.dry_run ? "; the loop is in dry-run" : ""}.`);
+  else if (a.armed_at === null) parts.push("Not armed this session.");
   else
     parts.push(
       `Armed ${a.disarmed_at !== null ? `${a.armed_at}–${a.disarmed_at}` : `from ${a.armed_at}`}${day.dry_run ? " in dry-run" : ""}.`,
@@ -531,8 +539,13 @@ export function liveStory(day: LadderLiveDay): LiveStory {
       `It would have rested ${plural(placing.length, "buy")}, ${list}, and the price ${reached.length > 0 ? "reached it" : "never came near it"}.`,
     );
     if (day.dry_run) parts.push("No orders sent, no fills.");
-  } else if (a.armed_at !== null) {
-    parts.push("It planned no order.");
+  } else if (day.orders.length > 0) {
+    // Fills are lots: a sell that ended part filled moved shares and leaves its lot open.
+    const some = day.orders.some((o) => Number(o.filled_shares ?? 0) > 0);
+    parts.push(`${plural(day.orders.length, "order")}, ${some ? "some shares filled but no lot bought or sold in full" : "none filled"}.`);
+  } else if (a.armed_at !== null || standing !== null) {
+    // A refused placement saves no order, so a live day says only what is on record.
+    parts.push(day.dry_run ? "It planned no buy." : "No order on record.");
   }
   const pos = day.checks?.positions;
   const mismatch = Object.values(pos?.funds ?? {}).filter((f) => f.status !== "match");
@@ -712,10 +725,8 @@ export function armedWords(day: LadderLiveDay, standingSince: string | null = nu
   const a = day.armed;
   const start = day.hours?.start ?? "08:15";
   const end = day.hours?.end ?? "20:00";
-  // A standing arm writes no arm row on the sessions after the one it was given in.
-  if (a.armed_at === null && standingSince !== null && day.date >= standingSince) {
-    return `Armed by the standing arm given ${standingSince} · still armed.`;
-  }
+  const standing = standingArm(day, standingSince);
+  if (standing !== null) return `Armed by the standing arm given ${standing} · still armed.`;
   if (a.armed_at === null) return "Not armed this session.";
   const until =
     a.disarmed_at !== null ? ` · ${isSelfDisarm(a.disarm_reason) ? "self-disarmed" : "disarmed"} at ${a.disarmed_at}` : " · still armed";
