@@ -3,6 +3,7 @@
 import { Fragment, type ReactNode } from "react";
 import { LADDER_HOSPITAL_DAYS, type LadderDayFill, type LadderDayFund, type LadderDayOpenLot, type LadderDayStep } from "@console/shared";
 import { WarnChip } from "../../components/WarnChip";
+import { etToday } from "../../lib/etTime";
 import { clock12 } from "../../lib/earningsToday";
 import { priceTicks, waitWords } from "../../lib/ladderWords";
 import { plural } from "../../lib/format";
@@ -81,7 +82,7 @@ export function LotRows({ lots, day }: { lots: readonly LadderDayOpenLot[]; day:
                       </b>
                       <small>
                         {l.bought_session === day
-                          ? `${shortDay(day)}${l.bought_time === null ? "" : `, ${clock12(l.bought_time)}`}`
+                          ? `${day === etToday() ? "Today" : shortDay(day)}${l.bought_time === null ? "" : `, ${clock12(l.bought_time)}`}`
                           : `${shortDay(l.bought_session)}, ${plural(l.days, "day")}`}
                       </small>
                     </span>

@@ -761,6 +761,17 @@ def test_live_and_its_twin_are_the_same_by_fund_and_shares_and_say_when_prices_d
     assert same() == {"lots": False, "prices": False}
 
 
+def test_only_a_one_lot_arm_that_bought_says_its_session_is_done(ledger, cfg):
+    _full_day(ledger, "2026-11-30", [47.0] * 5)
+    by = {a["arm"]: a for a in day.paper_day(cfg, ledger, "2026-11-30")["arms"]}
+    assert not any(a["once_done"] for a in by.values())
+    _lot(ledger, "o1", "once", qty=20, level=46.5, buy=46.5, bought="2026-11-30")
+    _lot(ledger, "s1", "session", qty=20, level=46.5, buy=46.5, bought="2026-11-30")
+    by = {a["arm"]: a for a in day.paper_day(cfg, ledger, "2026-11-30")["arms"]}
+    assert by["once"]["once_done"] is True and by["once"]["steps"]["TQQQ"] == []
+    assert by["session"]["bought"] == 1 and by["session"]["once_done"] is False
+
+
 def test_no_step_buys_on_a_half_day(ledger, cfg):
     _full_day(ledger, "2026-11-27", [47.0] * 5)
     (row,) = [a for a in day.paper_day(cfg, ledger, "2026-11-27")["arms"] if a["arm"] == "session"]

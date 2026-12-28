@@ -309,10 +309,10 @@ describe("the ladder today strip (#1741)", () => {
 
   it("explains an arm written before the loop's window, and says nothing extra for one inside it", () => {
     expect(words.armedWords(liveDay({ armed: { ...liveDay().armed, armed_at: "01:26" } }))).toBe(
-      "Armed at 01:26, when live-ladder-start wrote the day's record; the loop trades 08:15–20:00 (extended hours) and waits until then · self-disarmed at 20:00.",
+      "Armed at 1:26 AM, before the loop's hours start at 8:15 AM; it disarmed itself at 8:00 PM.",
     );
     expect(words.armedWords(liveDay({ armed: { ...liveDay().armed, armed_at: "09:00" } }))).toBe(
-      "Armed at 09:00 · self-disarmed at 20:00.",
+      "Armed at 9:00 AM; it disarmed itself at 8:00 PM.",
     );
   });
 });
@@ -384,15 +384,17 @@ describe("the today page's edges (#1741)", () => {
 
   it("explains an arm only when it came before the window, on the shipped window when the module sends none", () => {
     const d = liveDay();
-    expect(words.armedWords(liveDay({ armed: { ...d.armed, armed_at: "08:15" } }))).toBe("Armed at 08:15 · self-disarmed at 20:00.");
+    expect(words.armedWords(liveDay({ armed: { ...d.armed, armed_at: "08:15" } }))).toBe(
+      "Armed at 8:15 AM; it disarmed itself at 8:00 PM.",
+    );
     const { hours: _h, ...old } = liveDay({ armed: { ...d.armed, armed_at: "08:00" } });
-    expect(words.armedWords(old as LadderLiveDay)).toContain("the loop trades 08:15–20:00 (extended hours)");
+    expect(words.armedWords(old as LadderLiveDay)).toContain("before the loop's hours start at 8:15 AM");
     expect(words.armedWords(liveDay({ armed: { ...d.armed, armed_at: null } }))).toBe("Not armed this session.");
   });
 
   it("a standing arm reads armed on a later session with no arm row of its own", () => {
     const d = liveDay({ armed: { ...liveDay().armed, armed_at: null, disarmed_at: null, disarm_reason: null } });
-    expect(words.armedWords(d, d.date)).toBe(`Armed by the standing arm given ${d.date} · still armed.`);
+    expect(words.armedWords(d, d.date)).toBe("Armed by the standing arm given Tue, Dec 1, and still armed.");
     // A session before the standing arm was given keeps its own reading.
     expect(words.armedWords(d, "2999-01-01")).toBe("Not armed this session.");
     expect(words.armedWords(d, null)).toBe("Not armed this session.");

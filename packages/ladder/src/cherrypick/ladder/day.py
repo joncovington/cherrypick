@@ -712,6 +712,8 @@ def paper_day(config: dict, conn, day: str | None = None) -> dict:
                 "live": a == live_arm,
                 "twin": a == twin,
                 "enabled": a in params,
+                # A one-lot-a-session arm that has bought: its steps are empty until the next session.
+                "once_done": a in params and params[a]["entry"] == "once" and arm_rows[a]["bought"] > 0,
                 "steps": steps.get(a, {}),
                 "limits": _arm_limits(params, names, a),
             }

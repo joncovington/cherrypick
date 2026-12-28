@@ -159,6 +159,12 @@ function bookRows(b: LadderDayBook): Row[] {
   ];
 }
 
+/** Whether no fund can take another lot until one sells. */
+export function atCap(steps: Record<string, LadderDayStep[]>): boolean {
+  const first = Object.values(steps).flatMap((s) => s.slice(0, 1));
+  return first.length > 0 && first.every((s) => s.waits !== null && /_cap_full$|^dollar_ceiling$/.test(s.waits));
+}
+
 function LotsCard({
   title,
   book,
@@ -166,7 +172,8 @@ function LotsCard({
   limits,
   date,
   bidAt,
-  toBuy,
+  latest,
+  steps,
 }: {
   title: string;
   book: LadderDayBook;
@@ -175,15 +182,17 @@ function LotsCard({
   limits: LadderDayLimits | null;
   date: string;
   bidAt: string | null;
-  /** The next step's own reason not to buy, which is what "at its cap" means. */
-  toBuy: LadderDayStep | undefined;
+  /** Whether this is the newest session on record: over a weekend, still what is held now. */
+  latest: boolean;
+  /** Per fund, the next buys: "at its cap" is every fund's first one waiting on a full limit. */
+  steps: Record<string, LadderDayStep[]>;
 }) {
   const cost = fmtUsdPlain(-book.open_value);
   const held =
     limits === null
       ? `${plural(book.open, "lot")}, ${cost} held.`
       : `${book.open} of ${plural(limits.lots, "lot")}, ${limits.dollars === null ? cost : `${cost} of $${limits.dollars.toLocaleString("en-US")}`} held.`;
-  const full = limits !== null && book.open > 0 && toBuy?.waits != null && /_cap_full$|^dollar_ceiling$/.test(toBuy.waits);
+  const full = limits !== null && book.open > 0 && atCap(steps);
   return (
     <Card
       title={title}
@@ -210,12 +219,8 @@ function LotsCard({
       <div className="mt-net">
         {book.open === 0 ? (
           <div className="ey-none">
-            <b>{date === etToday() ? "No lot is open" : "No lot was open"}</b>
-            <p>
-              {limits === null || date !== etToday()
-                ? "Nothing was held at the close."
-                : `There is room for ${plural(limits.lots, "lot")}.`}
-            </p>
+            <b>{latest ? "No lot is open" : "No lot was open"}</b>
+            <p>{limits === null ? "Nothing was held at the close." : `There is room for ${plural(limits.lots, "lot")}.`}</p>
           </div>
         ) : (
           <Lead value={<Cash v={book.mark} />} unit="open lots at the bid">
@@ -271,6 +276,7 @@ function PriceCard({
   next,
   gaps,
   held,
+  latest,
   why = null,
 }: {
   hours: { start: string; end: string };
@@ -283,6 +289,9 @@ function PriceCard({
   gaps: string[];
   /** What held buys back this session, other than a full cap. */
   held: string[];
+  /** Only the newest session's steps say what they wait for: the limits are today's, and an older one may
+   *  have had others. */
+  latest: boolean;
   /** Why there is no step at all, where the arm's rule says. */
   why?: string | null;
 }) {
@@ -316,7 +325,8 @@ function PriceCard({
     >
       <div className="ly-funds">
         {funds.map(([symbol, fund]) => {
-          const shown = next?.steps[symbol] ?? steps[symbol] ?? [];
+          const listed = next?.steps[symbol] ?? steps[symbol] ?? [];
+          const shown = latest ? listed : listed.map((s) => ({ ...s, waits: null }));
           return (
             <PriceChart
               key={symbol}
@@ -525,7 +535,8 @@ export function LadderPaperToday({
                 day.funds,
                 a.open_lots.map((l) => l.symbol),
               )}
-              toBuy={Object.values(a.steps)[0]?.[0]}
+              latest={isLatest(day)}
+              steps={a.steps}
             />
           </Section>
           <Section concept="dir" tag={null} question={priceAsk(day.date)}>
@@ -538,10 +549,11 @@ export function LadderPaperToday({
               next={ahead === null ? null : { ...ahead, steps: ahead.steps[a.arm] ?? {} }}
               gaps={gaps}
               held={[]}
+              latest={isLatest(day)}
               why={
                 !a.enabled
                   ? "This arm is switched off, so it buys nothing."
-                  : a.bought > 0
+                  : a.once_done
                     ? "It has bought its one lot for the session."
                     : null
               }
@@ -1069,7 +1081,8 @@ export function LadderLiveToday({
             funds,
             lots.map((l) => l.symbol),
           )}
-          toBuy={Object.values(day.steps)[0]?.[0]}
+          latest={isLatest(day)}
+          steps={day.steps}
         />
       </Section>
       <Section concept="dir" tag={null} question={priceAsk(day.date)}>
@@ -1082,6 +1095,7 @@ export function LadderLiveToday({
           next={stepsAhead(day, day.next_session)}
           gaps={gaps}
           held={blockWords(day)}
+          latest={isLatest(day)}
           why={day.limits === null ? "Live's settings do not add up to a rule, so no step can be worked out." : null}
         />
       </Section>

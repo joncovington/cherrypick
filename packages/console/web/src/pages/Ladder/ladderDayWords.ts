@@ -8,6 +8,7 @@ import type {
   LadderLiveStatus,
 } from "@console/shared";
 import { fmtCash, fmtMoney } from "../../lib/format";
+import { clock12 } from "../../lib/earningsToday";
 import { price } from "./ladderModels";
 
 /**
@@ -300,20 +301,17 @@ export function standingSince(status: LadderLiveStatus | undefined): string | nu
   return status?.ok === true && status.standing === true ? (status.armedSince ?? null) : null;
 }
 
-/** When the loop was armed against the window it trades: an arm before the window opens is the
- *  arm record being written (`live-ladder-start`), the loop working only inside its hours. */
+/** The session's arm in a sentence. An arm given before the loop's hours waits until they start. */
 export function armedWords(day: LadderLiveDay, standingSince: string | null = null): string {
   const a = day.armed;
   const start = day.hours?.start ?? "08:15";
-  const end = day.hours?.end ?? "20:00";
   const standing = standingArm(day, standingSince);
-  if (standing !== null) return `Armed by the standing arm given ${standing} · still armed.`;
+  if (standing !== null) return `Armed by the standing arm given ${longDate(standing)}, and still armed.`;
   if (a.armed_at === null) return "Not armed this session.";
   const until =
-    a.disarmed_at !== null ? ` · ${isSelfDisarm(a.disarm_reason) ? "self-disarmed" : "disarmed"} at ${a.disarmed_at}` : " · still armed";
-  const early =
-    a.armed_at < start
-      ? `, when ${a.armed_by ?? "the arm command"} wrote the day's record; the loop trades ${start}–${end} (extended hours) and waits until then`
-      : "";
-  return `Armed at ${a.armed_at}${early}${until}.`;
+    a.disarmed_at === null
+      ? "still armed"
+      : `${isSelfDisarm(a.disarm_reason) ? "it disarmed itself" : "disarmed"} at ${clock12(a.disarmed_at)}`;
+  const early = a.armed_at < start ? `, before the loop's hours start at ${clock12(start)}` : "";
+  return `Armed at ${clock12(a.armed_at)}${early}; ${until}.`;
 }

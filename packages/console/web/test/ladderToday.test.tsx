@@ -137,6 +137,7 @@ const arm = (name: string, over: Partial<LadderDayArm> = {}): LadderDayArm => ({
   bought_value: -223.2,
   open_lots: [older, lot()],
   book: book(),
+  once_done: false,
   steps: STEPS,
   limits: { lots: 2, dollars: 600 },
   ...over,
@@ -321,8 +322,11 @@ describe("paper's session", () => {
   it("says why an arm has no buy step", () => {
     const off = paper({ arms: [arm("once", { enabled: false, steps: { SEMX: [] } })] });
     expect(paperText(off)).toContain("This arm is switched off, so it buys nothing.");
-    const done = paper({ arms: [arm("once", { bought: 1, steps: { SEMX: [] } })] });
+    const done = paper({ arms: [arm("once", { bought: 1, once_done: true, steps: { SEMX: [] } })] });
     expect(paperText(done)).toContain("It has bought its one lot for the session.");
+    // Another arm that bought and has no step is short of a close, not done for the session.
+    const unpriced = paper({ arms: [arm("chain", { bought: 1, steps: { SEMX: [] } })] });
+    expect(paperText(unpriced)).toContain("No buy step: no close to price one from.");
   });
 });
 
@@ -342,8 +346,26 @@ describe("the open lots", () => {
     expect(out).toContain("2 lots, $454.20 held.");
     expect(out).not.toContain("of 2 lots");
     expect(out).not.toContain("at its cap");
+    expect(out).toContain("Next buy 34.59");
+    expect(out).not.toContain("waits for a sale");
     expect(out).toContain("What did each arm do that day?");
     expect(out).toContain("What was open, and what was it worth?");
+  });
+
+  it("is at its cap only when no fund can take another lot", () => {
+    const step = (waits: string | null) => [{ price: 30, shares: 6, waits }];
+    expect(page.atCap({ A: step("name_cap_full"), B: step("arm_cap_full") })).toBe(true);
+    expect(page.atCap({ A: step("name_cap_full"), B: step(null) })).toBe(false);
+    expect(page.atCap({ A: step(null), B: step("dollar_ceiling") })).toBe(false);
+    expect(page.atCap({ A: step("half_day_no_entries") })).toBe(false);
+    expect(page.atCap({ A: [] })).toBe(false);
+  });
+
+  it("still speaks of now when the newest session is not today, as over a weekend", () => {
+    vi.setSystemTime(new Date("2026-12-05T12:00:00-05:00"));
+    const none = paper({ arms: [arm("live-shadow", { twin: true, open_lots: [], book: empty })] });
+    expect(paperText(none)).toContain("What is open, and what is it worth?");
+    expect(paperText(none)).toContain("No lot is open There is room for 2 lots.");
   });
 
   it("reads n/r where a lot has no bid, never zero", () => {

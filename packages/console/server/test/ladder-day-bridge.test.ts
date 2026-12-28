@@ -126,7 +126,7 @@ describe.skipIf(theirs === null)("the bridge passes on what the module itself pr
       expect(theirs).toHaveProperty(k);
     expect(Object.keys(theirs!["sessions"] as object).sort()).toEqual(["all", "latest", "next", "prev"]);
     const [arm] = theirs!["arms"] as Record<string, unknown>[];
-    for (const k of ["bought_value", "open_lots", "book", "steps", "limits"]) expect(arm).toHaveProperty(k);
+    for (const k of ["bought_value", "open_lots", "book", "steps", "once_done", "limits"]) expect(arm).toHaveProperty(k);
     expect(Object.keys(arm!["book"] as object).sort()).toEqual(BOOK);
   });
 });

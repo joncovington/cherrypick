@@ -151,6 +151,8 @@ export interface LadderDayArm {
   bought_value: number;
   open_lots: LadderDayOpenLot[];
   book: LadderDayBook;
+  /** An arm that buys one lot a session has bought it, so its steps are empty. */
+  once_done: boolean;
   /** Per fund, the next two prices the arm buys at. */
   steps: Record<string, LadderDayStep[]>;
   /** Null for an arm the config no longer runs. */
