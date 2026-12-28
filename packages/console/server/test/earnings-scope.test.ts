@@ -4,17 +4,15 @@ import os from "node:os";
 import path from "node:path";
 import Database from "better-sqlite3";
 import type { ConsoleConfig } from "../src/config.js";
-import { NO_RANGE } from "../src/readers/dateRange.js";
-import { readEarningsAnalytics, readEarningsCloses } from "../src/readers/earnings.js";
+import { isSettledClose, readEarningsAnalytics, readTrades } from "../src/readers/earnings.js";
 import { readEarningsSummary } from "../src/readers/summary/earnings.js";
 import { setVerdictCaller } from "../src/services/verdictBridge.js";
 
 setVerdictCaller(() => ({ ok: false, verdict: null, error: "stubbed" }));
 
 /**
- * The closes list (#1744) counts what the summary's tiles count: the suite era bounds it by the entry,
- * a close with no gross or net is not a close, the ledger follows the trading mode, and the card's
- * time is the ET clock. The held count and the arms' count follow the registry, as the figures do.
+ * A close counts only with a gross and a net, from the era's start on, in the ledger asked for; the held
+ * count and the arms' count follow the registry, as the figures do.
  */
 const SCHEMA = fs.readFileSync(path.join(__dirname, "fixtures", "earnings-ledger-schema.sql"), "utf-8");
 const at = (day: string, hourUtc = 18) => Date.parse(`${day}T${String(hourUtc).padStart(2, "0")}:00:00Z`) / 1000;
@@ -32,9 +30,9 @@ function seed(file: string, tag: string): void {
   );
   const arm = "strat_test:iron_fly";
   ins.run(`${tag}-in`, 10, at("2026-10-13"), at(DAY), 1, 1, "closed", arm);
-  // Opened before the era: the tiles leave it out.
+  // Opened before the era.
   ins.run(`${tag}-old`, 10, at("2026-09-01"), at(DAY), 1, 1, "closed", arm);
-  // Closed with no net (no cost recorded) or no gross: not a close the tiles count.
+  // Closed with no net (no cost recorded) or no gross: not a close any tab counts.
   ins.run(`${tag}-nonet`, 10, at("2026-10-13"), at(DAY), null, null, "closed", arm);
   ins.run(`${tag}-nogross`, null, at("2026-10-13"), at(DAY), 1, 1, "closed", arm);
   // Open: one in a book the registry holds, one in a history book it does not.
@@ -63,27 +61,24 @@ beforeAll(() => {
   } as unknown as ConsoleConfig;
 });
 
-describe("earnings closes: the tiles' scope", () => {
-  it("bounds the closes by the suite era, as the summary does", () => {
-    const out = readEarningsCloses(config, NO_RANGE, 25);
-    expect(out.rows.map((r) => r.orderId)).toEqual(["p-in"]);
-    expect(out.total).toBe(1);
+describe("which closes count", () => {
+  const closes = (file: string, mode: "paper" | "live", since: string | null) =>
+    readTrades(path.join(config.paths.earningsDir, file), mode, since)
+      .filter(isSettledClose)
+      .map((t) => t.orderId)
+      .sort();
+
+  it("leaves out an open trade and a close with no gross or no net", () => {
+    expect(closes("paper_trades.db", "paper", null)).toEqual(["p-in", "p-old"]);
   });
 
-  it("leaves out a close with no gross or net", () => {
-    const ids = readEarningsCloses(config, { from: DAY, to: DAY }, 25).rows.map((r) => r.orderId);
-    expect(ids).not.toContain("p-nonet");
-    expect(ids).not.toContain("p-nogross");
-  });
-
-  it("reads the ledger of the mode asked for", () => {
-    expect(readEarningsCloses(config, NO_RANGE, 25, "live").rows.map((r) => r.orderId)).toEqual(["l-in"]);
-    expect(readEarningsCloses(config, NO_RANGE, 25, "live").rows[0]?.mode).toBe("live");
-    expect(readEarningsCloses(config, NO_RANGE, 25).rows[0]?.mode).toBe("paper");
+  it("bounds them by the session they were entered, in the ledger asked for", () => {
+    expect(closes("paper_trades.db", "paper", "2026-10-10")).toEqual(["p-in"]);
+    expect(closes("earnings_trades.db", "live", "2026-10-10")).toEqual(["l-in"]);
   });
 });
 
-describe("earnings strip: the registry's books", () => {
+describe("earnings' registry books", () => {
   it("counts held positions only in the books the registry holds", () => {
     const a = readEarningsAnalytics(config, "paper", "ALL");
     expect(a.openPositions).toHaveLength(2);

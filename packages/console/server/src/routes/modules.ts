@@ -83,7 +83,7 @@ import { readRegimeCuts } from "../readers/regimeCuts.js";
 import { isAgentSession, readFliesAgent, readFliesAgentPack } from "../readers/fliesAgent.js";
 import { readOpeningRange } from "../readers/openingRange.js";
 import { readCalendarsPolicies } from "../services/calendarsBridge.js";
-import { readEarnings, readEarningsCloses, readSymbolWatch, readEarningsAnalytics } from "../readers/earnings.js";
+import { readEarnings, readEarningsAnalytics } from "../readers/earnings.js";
 import { readVerdict } from "../services/verdictBridge.js";
 import { readEarningsLive } from "../readers/earningsLive.js";
 import { readEarningsChanges } from "../readers/earningsChanges.js";
@@ -712,17 +712,6 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
       parseEarningsStrategy(req.query),
     ),
   );
-  app.get("/api/earnings/upcoming", async () => readSymbolWatch(config));
-  // The summary window's closes, the strategy arms' alone (#1744); `limit` is the rows the card draws, `mode` the ledger.
-  app.get("/api/earnings/closes", async (req) => {
-    const limit = Number(((req.query ?? {}) as Record<string, unknown>)["limit"]);
-    return readEarningsCloses(
-      config,
-      parseDateRange(req.query),
-      Number.isInteger(limit) && limit > 0 ? Math.min(limit, 100) : 25,
-      parseMode(req.query),
-    );
-  });
   // The today tab in one read: one window and era behind every card (`readEarningsToday`).
   app.get("/api/earnings/today", async (req) => {
     const q = (req.query ?? {}) as Record<string, unknown>;

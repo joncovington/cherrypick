@@ -264,13 +264,6 @@ export interface FliesPayload {
 
 // ---- Earnings ----
 
-/** The strategy arms' paper closes in the summary's window (`GET /api/earnings/closes`): the first
- *  `limit`, newest first, and how many the window holds. The advised twins are not in it. */
-export interface EarningsCloses {
-  rows: EarningsTradeRow[];
-  total: number;
-}
-
 export interface EarningsTradeRow {
   mode: TradingMode;
   orderId: string;
@@ -347,7 +340,7 @@ export interface EarningsIntegrity extends ModuleIntegrity {
 
 export interface EarningsPayload {
   /** The CLOSED trades across both books, newest first -- the history table. Open positions are
-   *  the positions page's (`/api/earnings/analytics`, `/api/earnings/live`). */
+   *  the positions page's (`/api/earnings/positions`). */
   trades: Paged<EarningsTradeRow>;
   totals: EarningsTradeTotals;
   /** The strategies with a close in the era and date range, for the history's strategy filter. */

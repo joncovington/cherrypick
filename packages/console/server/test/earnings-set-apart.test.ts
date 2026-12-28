@@ -16,8 +16,7 @@ import {
 } from "@console/shared";
 import type { ConsoleConfig } from "../src/config.js";
 import { armsIn } from "../src/readers/armStatus.js";
-import { NO_RANGE } from "../src/readers/dateRange.js";
-import { readEarningsAnalytics, readEarningsCloses, readEarningsDetail } from "../src/readers/earnings.js";
+import { readEarningsAnalytics, readEarningsDetail } from "../src/readers/earnings.js";
 
 /**
  * Earnings' pooled figures are the 7 strategy arms' alone (owner's call, 2026-12-06, as #1738 for
@@ -82,29 +81,6 @@ describe("earnings: advised twins set apart", () => {
     const a = readEarningsAnalytics(config, "paper", "ALL");
     expect(a.kpis.held).toBe(1);
     expect(a.openPositions).toHaveLength(3);
-  });
-
-  it("hands the window's closes over already split: the strategy arms' alone, newest first, as many as asked", () => {
-    const range = { from: "2026-10-14", to: "2026-10-15" };
-    const all = readEarningsCloses(config, range, 25);
-    // h closed on 10-16, outside the range.
-    expect(all.total).toBe(2);
-    expect(all.rows.map((r) => r.arm).sort()).toEqual(["strat_test:iron_condor", "strat_test:iron_fly"]);
-    const one = readEarningsCloses(config, range, 1);
-    expect([one.rows.length, one.total]).toEqual([1, 2]);
-  });
-
-  it("lists the closes newest first across days, and bounds them by the range", () => {
-    const wide = readEarningsCloses(config, { from: "2026-10-14", to: "2026-10-16" }, 25);
-    expect(wide.rows.map((r) => r.orderId)[0]).toBe("h");
-    expect(wide.rows.map((r) => r.closedAt?.slice(0, 10))).toEqual(["2026-10-16", "2026-10-14", "2026-10-14"]);
-    expect(readEarningsCloses(config, { from: "2026-10-16", to: "2026-10-16" }, 25).total).toBe(1);
-  });
-
-  it("never lists a position still open, whatever the range", () => {
-    const unbounded = readEarningsCloses(config, NO_RANGE, 25);
-    expect(unbounded.total).toBe(3);
-    expect(unbounded.rows.every((r) => r.closedAt !== null)).toBe(true);
   });
 
   it("agrees with the shared rule: the SQL keeps exactly the arms earningsSetApartGroup pools", () => {
@@ -201,11 +177,6 @@ describe("earnings: the filtered arm set apart (#2110)", () => {
     const a = readEarningsAnalytics(fcfg, "paper", "ALL");
     expect(a.kpis.arms).toBe(2);
     expect(a.kpis.held).toBe(1);
-  });
-
-  it("never lists a filtered close among the strategy arms' closes", () => {
-    const c = readEarningsCloses(fcfg, NO_RANGE, 25);
-    expect(c.rows.map((r) => r.orderId)).toEqual(["a"]);
   });
 
   it("agrees with the shared rule: the SQL keeps exactly the arms earningsSetApartGroup pools", () => {
