@@ -13,7 +13,7 @@ import asyncio
 import pytest
 
 from cherrypick.core import broker as _broker
-from cherrypick.core import execution
+from cherrypick.core import execution, livepositions
 
 
 def _adapter(monkeypatch, *, account=None, gates=None, **kw):
@@ -817,3 +817,14 @@ def test_read_known_orders_lists_every_loop_and_names_an_unreadable_one(tmp_path
     assert error is None
     assert known["meic"] == {"at": "2026-11-03T14:00:00-05:00", "order_ids": ["5", "7"]}
     assert known["bwb"]["order_ids"] == [] and "error" in known["bwb"]
+
+
+def test_a_paper_pair_shares_the_sweep(tmp_path, monkeypatch):
+    """A pair's published ids are its own to main's sweep: known, so never an orphan, and never main's."""
+    monkeypatch.setenv("CHERRYPICK_HOME", str(tmp_path))
+    execution.publish_known_orders("meic.alpaca.paper", ["6a165692-eef7"], now_iso="t")
+    execution.publish_known_orders("meic", ["1001"], now_iso="t")
+    assert execution.other_modules_known_orders("meic") == {"6a165692-eef7"}
+    assert execution.other_modules_known_orders("meic.alpaca.paper") == {"1001"}
+    assert livepositions.account_of("meic.alpaca.paper") == "alpaca.paper"
+    assert livepositions.account_of("meic") == "main"

@@ -60,6 +60,7 @@ def on_alert(alert: dict, *, known=None, spawn=None, clock_fn=time.monotonic) ->
 
 def main(argv=None) -> int:
     import argparse
+    import json
     import sys
 
     from cherrypick.meic import live_account, live_loop, paper
@@ -68,6 +69,9 @@ def main(argv=None) -> int:
     pre = argparse.ArgumentParser(add_help=False)
     pre.add_argument("--login", default=None)
     known, rest = pre.parse_known_args(sys.argv[1:] if argv is None else argv)
+    if live_account.is_paper(known.login):
+        print(json.dumps({"ok": False, "error": f"{known.login} is a paper account; it pushes no alerts"}))
+        return 1
     live_account.activate(known.login)
     config = live_account.config_view(paper.load_base_config(), known.login)
     argv = rest

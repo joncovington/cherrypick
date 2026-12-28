@@ -657,6 +657,15 @@ MUTANTS: tuple[Mutant, ...] = (
         replacement="urllib_redirect",
     ),
     Mutant(
+        id="meic-pair-broker-resolution",
+        breaks="a real-money MEIC account is handed the Alpaca adapter, and a paper pair's rules",
+        package="meic",
+        tests=("tests/test_live_pairs.py::test_adapter_resolution",),
+        module="cherrypick.meic.live_account",
+        attr="is_paper",
+        replacement="always_true",
+    ),
+    Mutant(
         id="alpaca-call-list",
         breaks="the Alpaca adapter sends any call, the bulk cancel and a liquidation among them",
         package="core",

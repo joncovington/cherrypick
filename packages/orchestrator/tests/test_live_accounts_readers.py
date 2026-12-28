@@ -1,0 +1,186 @@
+"""A paper pair (`live_accounts."alpaca.paper"` in MEIC's config) is no live account to the suite.
+
+Its ledger holds simulated trades, so no surface that settles, reports, announces, guards or watches real
+money may read it. Each test runs one of those surfaces with the pair enabled and holding a trade, beside
+a real further account that the same surface must still see."""
+
+from __future__ import annotations
+
+import json
+import re
+import sqlite3
+from datetime import datetime, timezone
+from pathlib import Path
+
+import pytest
+
+from cherrypick.orchestrator import (
+    accounts,
+    configedit,
+    execution,
+    jobspec,
+    livearm,
+    livepositions,
+    livesettle,
+    managesnap,
+    secretsops,
+    supervisor,
+    watchdog,
+)
+from cherrypick.orchestrator import config as cfgmod
+
+pytestmark = pytest.mark.unit
+
+PAIR = "alpaca.paper"
+NOW = datetime(2026, 11, 11, 15, 0, tzinfo=timezone.utc)
+
+
+@pytest.fixture
+def cfg(tmp_path, monkeypatch):
+    monkeypatch.setenv("CHERRYPICK_HOME", str(tmp_path))
+    monkeypatch.setattr(cfgmod, "STATE_DIR", tmp_path / "state")
+    suite = {
+        "broker": {
+            "logins": [{"name": "margin"}],
+            "accounts": {"tastytrade.margin": {"login": "margin"}, PAIR: {}},
+        },
+        "modules": {
+            "meic": {
+                "enabled": True,
+                "path": ".",
+                "live": {"task_name": "t", "status_argv": ["-m", "x", "--status"]},
+                "paper": {"fee_reconcile_at": "17:15", "fee_reconcile_argv": ["-m", "fees"]},
+            }
+        },
+    }
+    meic = {
+        "live": {"symbol": "SPX", "arm": "main-arm"},
+        "live_accounts": {
+            "margin": {"enabled": True, "symbol": "XSP", "arm": "margin-arm"},
+            PAIR: {"enabled": True, "symbol": "SPX", "arm": "paper-arm"},
+        },
+    }
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config.json").write_text(json.dumps(suite), encoding="utf-8")
+    (tmp_path / "config" / "meic.json").write_text(json.dumps(meic), encoding="utf-8")
+    (tmp_path / "state").mkdir()
+    for key in ("margin", PAIR):
+        folder = tmp_path / "data" / "meic" / key
+        folder.mkdir(parents=True)
+        conn = sqlite3.connect(folder / "meic_trades.db")
+        conn.execute("CREATE TABLE ic_trades (id INTEGER PRIMARY KEY)")
+        conn.execute("INSERT INTO ic_trades DEFAULT VALUES")
+        conn.commit()
+        conn.close()
+        record = tmp_path / "state" / f"meic.{key}-live-arm.json"
+        record.write_text(json.dumps({"date": "2026-11-11"}), encoding="utf-8")
+    return suite
+
+
+class _Answer:
+    stdout, stderr, returncode = '{"ok": true, "legs": [], "settled": []}', "", 0
+
+
+@pytest.fixture
+def runs(monkeypatch):
+    """Every module command a surface runs, as argv."""
+    seen = []
+    monkeypatch.setattr(
+        "cherrypick.orchestrator.doctor._run", lambda root, argv, **_: seen.append(argv) or _Answer
+    )
+    return seen
+
+
+def test_a_paper_pair_is_not_a_live_account(cfg):
+    assert cfgmod.live_accounts(cfg, "meic") == ["margin"]
+
+
+def test_live_positions(cfg, runs):
+    assert set(livepositions._expected(cfg)) == {"meic", "meic.margin"}
+    assert "margin" in str(runs) and PAIR not in str(runs)
+
+
+def test_settle_overdue(cfg, runs):
+    class Quiet:
+        def __getattr__(self, _name):
+            return lambda *a, **k: None
+
+    assert set(livesettle.run(cfg, notifier=Quiet())["modules"]) == {"meic", "meic.margin"}
+    assert PAIR not in str(runs)
+
+
+def test_the_live_and_fee_jobs(cfg):
+    jobs, _ = jobspec.derive_jobs(
+        cfg, pythonw="py", launcher="run.py", now=NOW, arm_records={}, pipelines=False
+    )
+    ids = {j.id for j in jobs}
+    assert {"meic-live", "meic-live.margin", "meic-fee-reconcile.margin"} <= ids
+    assert not [j for j in jobs if PAIR in j.id and "live" in j.tags]
+    assert f"meic-fee-reconcile.{PAIR}" not in ids and f"account-alerts.{PAIR}" not in ids
+
+
+def test_the_arm_records(cfg):
+    assert set(supervisor.read_arm_records(cfg)) == {"meic.margin"}
+
+
+def test_the_watchdog_s_kill_latches(cfg, tmp_path):
+    (tmp_path / "state" / "kill").mkdir()
+    for key in ("margin", PAIR):
+        latch = {"arm": "x", "reasons": ["net below"], "at": "2026-11-11"}
+        (tmp_path / "state" / "kill" / f"meic.{key}.json").write_text(json.dumps(latch), encoding="utf-8")
+    assert [f.key for f in watchdog._check_kill_latches()] == ["kill.meic.margin"]
+
+
+def test_every_reader_of_the_config_key_is_known():
+    """A surface that reads `live_accounts` raw would see the pair: each that does is here on purpose
+    (the resolver, the designation's refusal, the arm guard, and one that loops over the resolver)."""
+    source = Path(cfgmod.__file__).parent
+    raw = re.compile(r"""\.get\(["']live_accounts["']\)|\[["']live_accounts["']\]""")
+    readers = {f.name for f in source.rglob("*.py") if raw.search(f.read_text(encoding="utf-8"))}
+    assert readers == {"config.py", "accounts.py", "configedit.py", "execution.py"}
+
+
+def test_switching_the_module_off(cfg):
+    asked = []
+    livearm.module_off_refusal(cfg, lambda _cfg, login: asked.append(login) or {"ok": True})
+    assert "margin" in asked and PAIR not in asked
+
+
+def test_execution_quality(cfg, monkeypatch):
+    monkeypatch.setattr(execution, "_one", lambda *a, **k: a[1])
+    monkeypatch.setattr(execution, "meic_twins", dict)
+    read = execution.run(cfg)
+    assert "meic.margin" in str(read) and PAIR not in str(read)
+
+
+def test_the_manage_snapshot(cfg, tmp_path):
+    keys = {key for key, _, _ in managesnap._live_ledgers(lambda module: tmp_path / "data" / module)}
+    assert {"meic", "meic.margin"} <= keys and f"meic.{PAIR}" not in keys
+
+
+def test_the_one_ledger_the_notifier_and_the_live_report_read(cfg):
+    assert PAIR not in str(cfgmod.live_db_path(cfg["modules"]["meic"], "meic"))
+
+
+def test_the_logins_the_fill_alerts_and_reconcile_loop_over(cfg):
+    assert cfgmod.broker_login_names(cfg) == ["main", "margin"]
+
+
+def test_an_account_change_cannot_name_it(cfg):
+    out = accounts.set_login_account(cfg, "meic", PAIR, "0001")
+    assert out["ok"] is False and "not a login name" in out["error"]
+
+
+def test_the_login_status(cfg, monkeypatch):
+    class Store:
+        def __init__(self, *a, **k):
+            pass
+
+        def get_secret(self, _key):
+            return None
+
+    assert PAIR not in str(secretsops.login_status(cfg, Store))
+
+
+def test_the_pair_s_arm_is_guarded_like_any_live_arm(cfg):
+    assert configedit._live_arm_names() == ["main-arm", "margin-arm", "paper-arm"]

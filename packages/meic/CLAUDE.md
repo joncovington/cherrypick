@@ -173,6 +173,18 @@ the opening range comes from the producer's `orb.py`. `tt stream_status` reports
     trading status (`restriction_blockers`: frozen, closing-only, margin call, and the
     pattern-day-trader reserve under $25,000), which blocks entries only.
   - **Main is untouched:** its paths, keys, argv and broker calls are what they were.
+  - **One broker account, one entry:** two enabled entries (`live` included) designated to the same
+    account both refuse at readiness (`shared_account_problem`), since their positions would net.
+- **A paper pair** is an entry keyed by an Alpaca account name, `live_accounts."alpaca.paper"`
+  (`live_loop --login alpaca.paper`), defined in the suite config's `broker.accounts`. `make_broker`
+  picks the adapter from the account alone: a paper pair's is `core.alpaca.AlpacaBroker`, every other
+  account's is `core.execution.Broker` (mutant `meic-pair-broker-resolution`). Its designation is stored
+  by `python -m cherrypick.core.alpaca designate`. Its prices and settlement print come from the main
+  tastytrade login, through an object with no order method. The suite does not treat it as a live
+  account: no live total, settlement, positions check, notice, watchdog finding or console page reads it,
+  no supervisor job runs it, and the fee reconcile and the alert daemon refuse it.
+  **A tastytrade account is keyed by its login, never by its `tastytrade.*` name,** which is refused: the
+  jobs that settle and watch it find it by login.
 - **The live block, flies' `live.arm` seam.** `live.arm` names the registry arm live
   trades (unset: the top level); `live.max_open_bp_dollars`, `wing_widths_by_symbol`,
   `entry_window_start` and `entry_window_end` apply to live alone and only narrow the arm (later start,

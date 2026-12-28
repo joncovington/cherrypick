@@ -167,8 +167,15 @@ def test_no_key_says_how_to_set_one(mem_keyring):
         client.open_client()
 
 
-def test_no_module_uses_the_package():
-    """Who may reach Alpaca, by source: nobody yet. A module that starts to is added here on purpose."""
+#: The source files outside the package that may name it: MEIC's paper pair, and nothing else.
+USERS = [
+    "packages/meic/src/cherrypick/meic/live_account.py",
+    "packages/meic/src/cherrypick/meic/live_loop.py",
+]
+
+
+def test_only_these_files_use_the_package():
+    """Who may reach Alpaca, by source. A module that starts to is added above on purpose."""
     root = Path(client.__file__).resolve().parents[5]
     uses = re.compile(r"core\.alpaca|core import .*\balpaca\b|paper-api\.alpaca")
     sources = [f for d in ("packages", "scripts") for f in (root / d).rglob("*.py")]
@@ -179,4 +186,4 @@ def test_no_module_uses_the_package():
         and f.name != "guard_mutants_plugin.py"
         and uses.search(f.read_text(encoding="utf-8", errors="replace"))
     )
-    assert len(sources) > 500 and users == []
+    assert len(sources) > 500 and users == USERS

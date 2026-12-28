@@ -57,6 +57,20 @@ function cache(file: string, quotes: Array<[string, number, number]>, now: numbe
   db.close();
 }
 
+describe("a paper pair", () => {
+  it("is no live account to the console, though it is enabled and holds a trade", () => {
+    const { cfg, root } = home();
+    suite(root);
+    write(root, "config/meic.json", {
+      live: { symbol: "SPX" },
+      live_accounts: { margin: { enabled: true, symbol: "XSP" }, "alpaca.paper": { enabled: true, symbol: "SPX" } },
+    });
+    fs.mkdirSync(path.join(root, "data", "meic", "alpaca.paper"));
+    fs.writeFileSync(path.join(root, "data", "meic", "alpaca.paper", "meic_trades.db"), "x");
+    expect(meicLiveAccounts(cfg)).toEqual(["margin"]);
+  });
+});
+
 const evalAccount = (login: string, underlying: string, extra: Record<string, unknown> = {}) => ({
   account: "****1234",
   login,

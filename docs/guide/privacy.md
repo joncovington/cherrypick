@@ -57,8 +57,8 @@ These are the only outside connections it makes.
   [research-and-backtests.md](research-and-backtests.md#stock-minute-bars-from-alpaca).
   `python -m cherrypick.core.alpaca` stores the key (`key set`), stores which account it may trade
   (`designate`) and reads that account (`status`). It talks to Alpaca's paper trading address,
-  `https://paper-api.alpaca.markets`, and refuses any other. Simulated orders can go there once a trading
-  module uses it; none does, so nothing sends any.
+  `https://paper-api.alpaca.markets`, and refuses any other. MEIC can send
+  simulated orders there from a paper account you add to its settings by hand; as shipped it has none.
 - **A remote for your settings.** The opt-in config backup keeps a git history of `config.json` and
   `config/*.json`. Only if you give it a remote and turn pushing on does anything leave the machine. Those
   files hold settings, never passwords, but they do hold your choices; use a private remote.

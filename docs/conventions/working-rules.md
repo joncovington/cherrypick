@@ -54,6 +54,14 @@ with no migration, so `books`/`profiles`/`base_book`/`base_profile` resolve for 
 that one warns. Every config read defaults silently, so a moved key does not fail — every arm falls
 through to its `enabled` default on `defaults`, and the A/B measures nothing while the P&L looks fine.
 
+**A broker account's name is `<broker>.<account>`, lower case:** `tastytrade.ira`, `tastytrade.margin`,
+`tastytrade.cash`, `alpaca.paper`. The account part says what kind of account it is. It is never `main`
+(that is a login), holds no part of an account number, and `paper` is kept for paper accounts, the only
+Alpaca accounts allowed. A name is not a login: one login can hold several accounts. Names are defined in
+the suite config's `broker.accounts` (`core.auth.accountnames`), and naming an account lets nothing trade
+it. What an arm trades where is written `<arm>@<account>`, as in `pm-200@alpaca.paper`: a label for
+people, never a stored key. Live files, jobs and arguments of a tastytrade account keep the login's name.
+
 **Spelling: Python identifiers are American, TypeScript identifiers are British, prose is American,
 and `cancelled` is British everywhere including stored values.** The identifiers are the existing
 convention (`realized_net` in `.py`, `unrealisedNet` in `.ts`); the boundary re-spells, which is not a
