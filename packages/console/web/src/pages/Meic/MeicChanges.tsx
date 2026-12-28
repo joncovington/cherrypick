@@ -193,7 +193,7 @@ const EVERY_HELP: CardHelpContent = {
   title: "Every change under test",
   body: (
     <>
-      <HelpSection title="Gap a condor">
+      <HelpSection title="Gap per condor">
         <p>
           The arm&apos;s net per condor less the other arm&apos;s, session by session, averaged over the sessions both closed one in. So an
           arm that trades more is not read as better for its size.
@@ -271,7 +271,7 @@ export function EveryChangeCard({
             <span>Change</span>
             <span className="cg-against">Against</span>
             <span />
-            <span>Gap a condor</span>
+            <span>Gap per condor</span>
             <span className="cg-left">Sessions</span>
             <span>Reading</span>
           </div>
@@ -763,7 +763,7 @@ export function PastCard({ x }: { x: MeicChanges }) {
             <span>Change</span>
             <span className="cg-against">Against</span>
             <span />
-            <span>Gap a condor</span>
+            <span>Gap per condor</span>
             <span className="cg-left">Sessions</span>
             <span>Ended as</span>
           </div>

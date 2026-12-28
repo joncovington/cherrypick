@@ -1252,7 +1252,7 @@ its tab. The forest draws one symbol, so its link also picks the arm's where it 
   and the worst session. The chart is its net so far beside the arm its settings name (`_against`, else control, as on
   `changes`), from its own first session. `pairOf` leaves the other line out, with a chip saying why, when that arm
   sold over five times as many condors, has fees missing, or closed nothing in the span.
-- **Is it working?** The changes read's own row: the question, the gap a condor with its 95% range, the sessions to a
+- **Is it working?** The changes read's own row: the question, the gap per condor with its 95% range, the sessions to a
   decision and the settings that differ. Under the sessions a reading needs there is no gap. Beside it, a calendar of
   the net by session: eight weeks at most, ending a week after its last trade. A day opens that session.
 - **Against its backtest** (`/api/arm/reading`) says where the paper record stands on the stored run's paths. The verdict

@@ -311,7 +311,7 @@ describe("against the arm its settings name", () => {
     const out = text(card(change()));
     expect(out).toContain("Against arm-b");
     expect(out).toContain("Are three better than one? It sells up to three.");
-    expect(out).toContain("Gap a condor +$12.50");
+    expect(out).toContain("Gap per condor +$12.50");
     expect(out).toContain("better, the whole 95% range");
     expect(out).toContain("Sessions to a decision enough now");
     expect(out).toContain("Setting arm-b arm-a Condors a day, target 1 3");
@@ -321,11 +321,11 @@ describe("against the arm its settings name", () => {
 
   it("holds the gap back under the sessions it needs", () => {
     const few = change({ sessions: 9, reading: "too_early", toGo: null });
-    expect(text(card(few))).toContain("Gap a condor too early");
+    expect(text(card(few))).toContain("Gap per condor too early");
     expect(text(card(few))).not.toContain("+$12.50");
     expect(text(card(change({ sessions: 0, gap: null, range: null, reading: "too_early", toGo: null })))).toContain("10 at least");
     const over = text(card({ ...few, state: "retired" }, null));
-    expect(over).toContain("Gap a condor too few sessions");
+    expect(over).toContain("Gap per condor too few sessions");
     expect(over).toContain("no longer running");
     expect(over).not.toContain("Sessions to a decision");
   });

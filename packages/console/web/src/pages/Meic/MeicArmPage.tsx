@@ -413,7 +413,7 @@ const AGAINST_HELP: CardHelpContent = {
   title: "Against the other arm",
   body: (
     <>
-      <HelpSection title="Gap a condor">
+      <HelpSection title="Gap per condor">
         <p>
           This arm&apos;s net per condor less the other&apos;s, averaged over the sessions both closed one in. The bar is its 95% range.
           Under ten sessions there is no gap to read.
@@ -510,7 +510,7 @@ export function AgainstCard({ c, guide, needed, onArm }: { c: MeicChange; guide:
       </p>
       {explains !== null && <p className="hg-how">{explains}</p>}
       <div className="ap-gap">
-        <span>Gap a condor</span>
+        <span>Gap per condor</span>
         <b>{read ? <Cash v={c.gap} /> : <span className="muted">{over ? "too few sessions" : "too early"}</span>}</b>
       </div>
       {read && (
