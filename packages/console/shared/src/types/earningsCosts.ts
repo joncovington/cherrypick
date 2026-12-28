@@ -6,10 +6,10 @@ export interface EarningsCostSum {
   entry: number | null;
   exit: number | null;
   gross: number;
-  /** The split trades' own fees, settlement fees and slippage. */
-  fees: number;
-  settlement: number;
-  slippage: number;
+  /** The split trades' own fees, settlement fees and slippage; null where no trade here recorded that one. */
+  fees: number | null;
+  settlement: number | null;
+  slippage: number | null;
   /** Fees and slippage of the trades that never recorded them apart, and how many those are. */
   notSplit: number;
   notSplitTrades: number;

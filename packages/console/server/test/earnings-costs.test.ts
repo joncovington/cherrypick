@@ -105,14 +105,25 @@ describe("what costs took", () => {
     trade({ gross: 50, slip: [4, null], fees: [6, 1] });
     const { sum, twice, ways } = all();
     expect(sum).toMatchObject({ fees: 6, slippage: 15, notSplit: 34, notSplitTrades: 2, settlement: 5, cost: 60, net: 140 });
-    expect(sum.gross - sum.fees - sum.slippage - sum.notSplit - sum.settlement).toBe(sum.net);
+    expect(sum.gross - sum.fees! - sum.slippage! - sum.notSplit - sum.settlement!).toBe(sum.net);
     expect(twice).toBeNull();
     expect(ways.notSplit).toEqual({ in: 30, out: 4, both: 34 });
   });
 
   it("does not call a settlement fee recorded where it was not", () => {
     trade({ settlement: null });
-    expect(all().sum).toMatchObject({ notSplit: 21, notSplitTrades: 1, settlement: 0, fees: 0 });
+    expect(all().sum).toMatchObject({ notSplit: 21, notSplitTrades: 1, settlement: null });
+  });
+
+  it("reads null, not zero, for a cost no trade on the line recorded", () => {
+    trade({ slip: [null, null], settlement: 2 });
+    const s = all();
+    expect(s.sum).toMatchObject({ fees: null, slippage: null, settlement: 2 });
+    expect(s.months[0]!.sum).toMatchObject({ fees: null, slippage: null });
+    trade({ slip: [null, null], settlement: null });
+    expect(all().sum.settlement).toBe(2);
+    trade({});
+    expect(all().sum).toMatchObject({ fees: 6, slippage: 15 });
   });
 
   it("reads the net at twice the slippage", () => {

@@ -47,6 +47,8 @@ export interface EarningsCostsProps {
 const ALL = "all";
 export const nameOf = (s: Pick<EarningsCostScope, "strategy">) => (s.strategy === null ? "All strategies" : strategyWords(s.strategy));
 
+const tradesOf = (s: Pick<EarningsCostScope, "strategy">) => `/earnings/history${s.strategy === null ? "" : `?strategy=${s.strategy}`}`;
+
 /* --- small parts ----------------------------------------------------------------------- */
 
 function Estimate() {
@@ -144,7 +146,7 @@ const TOOK_HELP = help("What costs took", [
   ["Of the gross", "What share of the gain before costs each cost took. Over 100% means costs took all of it and more."],
   [
     "Net at twice the slippage",
-    "The net if every fill had given up as much again. Slippage is the part nobody has measured, so a net that turns negative here rests on the estimate being right.",
+    "The net if each trade were charged its slippage a second time. An older exit has none of its own to charge again: what it gave up is in its price. Slippage is the part nobody has measured, so a net that turns negative here rests on the estimate being right.",
   ],
 ]);
 
@@ -162,7 +164,7 @@ function Steps({ s }: { s: EarningsCostSum }) {
             <span>{t.name}</span>
             <span className="mc-track" aria-hidden="true">
               <i className="mc-zero" style={{ left: `${at(0).toFixed(2)}%` }} />
-              {t.value !== 0 && (
+              {t.value !== null && t.value !== 0 && (
                 <i className={t.cls} style={{ left: `${at(a).toFixed(2)}%`, width: `max(${(at(b) - at(a)).toFixed(2)}%, 2px)` }} />
               )}
             </span>
@@ -243,7 +245,7 @@ export function TookCard({ x, s, onPick }: { x: Costs; s: EarningsCostScope; onP
         </div>
       </div>
       <Foot>
-        <More to={`/earnings/history${s.strategy === null ? "" : `?strategy=${s.strategy}`}`} n={m.trades}>
+        <More to={tradesOf(s)} n={m.trades}>
           Closed trades
         </More>
         <More to="/earnings/performance">Performance</More>
@@ -266,11 +268,11 @@ const PREMIUM_HELP = help("Cost against premium", [
 function PremiumBar({ s, axis, name }: { s: EarningsCostSum; axis: number; name: string }) {
   if (s.premium === null || s.premium === 0) return <span className="ec-none">premium not recorded</span>;
   const kinds = kindsOf(s.notSplitTrades);
-  const said = `${name}: ${kinds.map(([k, n]) => `${n} ${pct1((s[k] / s.premium!) * 100)}`).join(", ")} of premium`;
+  const said = `${name}: ${kinds.map(([k, n]) => `${n} ${pct1(s[k] === null ? null : (s[k] / s.premium!) * 100)}`).join(", ")} of premium`;
   return (
     <span className="mc-bar" role="img" aria-label={said} title={said}>
       {kinds.map(([k, , cls]) =>
-        s[k] > 0 ? <i key={k} className={cls} style={{ width: `${((s[k] / s.premium! / axis) * 10_000).toFixed(2)}%` }} /> : null,
+        (s[k] ?? 0) > 0 ? <i key={k} className={cls} style={{ width: `${((s[k]! / s.premium! / axis) * 10_000).toFixed(2)}%` }} /> : null,
       )}
     </span>
   );
@@ -479,7 +481,8 @@ const WAYS_HELP = help("Going in against coming out", [
 export function WaysCard({ x, s }: { x: Costs; s: EarningsCostScope }) {
   const w = s.ways;
   const from = shortDay(x.midFrom);
-  const line = (name: string, v: EarningsCostWay, out?: ReactNode, total = false) => (
+  const UNKNOWN = { in: null, out: null, both: null };
+  const line = (name: string, v: EarningsCostWay | typeof UNKNOWN, out?: ReactNode, total = false) => (
     <li key={name} className={`ec-way ${total ? "is-total" : ""}`}>
       <span>{name}</span>
       <span className="rc-n">
@@ -524,9 +527,9 @@ export function WaysCard({ x, s }: { x: Costs; s: EarningsCostScope }) {
         <span>Both</span>
       </div>
       <ul className="mr-list">
-        {line("Fees", w.fees)}
+        {line("Fees", s.sum.fees === null ? UNKNOWN : w.fees)}
         {s.sum.notSplitTrades > 0 && line("Fees and slippage, not split", w.notSplit)}
-        {line("Settlement fees", w.settlement)}
+        {line("Settlement fees", s.sum.settlement === null ? UNKNOWN : w.settlement)}
         {w.later.trades > 0 && line(w.older.trades > 0 ? `Slippage, from ${from}` : "Slippage", w.later)}
         {w.older.trades > 0 &&
           line(
@@ -537,7 +540,7 @@ export function WaysCard({ x, s }: { x: Costs; s: EarningsCostScope }) {
         {line("All costs", w.all, undefined, true)}
       </ul>
       <Foot>
-        <More to="/earnings/history">Closed trades</More>
+        <More to={tradesOf(s)}>Closed trades</More>
       </Foot>
     </Card>
   );

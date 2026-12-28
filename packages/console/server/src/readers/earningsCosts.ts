@@ -40,6 +40,8 @@ interface Costed {
   slippage: EarningsCostWay;
   notSplit: EarningsCostWay;
   settlement: number;
+  /** Whether its settlement fee was recorded. */
+  settled: boolean;
 }
 
 const way = (a: number, b: number): EarningsCostWay => ({ in: r2(a), out: r2(b), both: r2(a + b) });
@@ -66,11 +68,14 @@ function costed(t: EarningsTradeRow & { closedAt: string; gross: number; net: nu
     slippage: split ? way(slipIn, slipOut) : NONE,
     notSplit: split ? NONE : way(a, b),
     settlement,
+    settled: t.settlementFees !== null,
   };
 }
 
 function sumOf(rows: readonly Costed[]): EarningsCostSum {
   const n = rows.length;
+  // Never recorded is not zero.
+  const kept = (known: (t: Costed) => boolean, f: (t: Costed) => number) => (rows.some(known) ? sum(rows, f) : null);
   const premium = whole(rows, (t) => t.premium);
   const gross = sum(rows, (t) => t.gross);
   const net = sum(rows, (t) => t.net);
@@ -81,9 +86,18 @@ function sumOf(rows: readonly Costed[]): EarningsCostSum {
     entry: whole(rows, (t) => t.entry),
     exit: whole(rows, (t) => t.exit),
     gross,
-    fees: sum(rows, (t) => t.fees.both),
-    settlement: sum(rows, (t) => t.settlement),
-    slippage: sum(rows, (t) => t.slippage.both),
+    fees: kept(
+      (t) => t.split,
+      (t) => t.fees.both,
+    ),
+    settlement: kept(
+      (t) => t.settled,
+      (t) => t.settlement,
+    ),
+    slippage: kept(
+      (t) => t.split,
+      (t) => t.slippage.both,
+    ),
     notSplit: sum(rows, (t) => t.notSplit.both),
     notSplitTrades: rows.filter((t) => !t.split).length,
     cost,
@@ -100,7 +114,7 @@ export function sharesOf(
 ): EarningsCostShares | null {
   if (s.gross <= 0) return null;
   const keys = ["fees", "settlement", "slippage", "notSplit"] as const;
-  const exact = keys.map((k) => (s[k] / s.gross) * 1000);
+  const exact = keys.map((k) => ((s[k] ?? 0) / s.gross) * 1000);
   const all = Math.round((s.cost / s.gross) * 1000);
   const tenths = exact.map(Math.floor);
   const left = all - tenths.reduce((a, b) => a + b, 0);
@@ -140,9 +154,9 @@ function scopeOf(strategy: string | null, rows: readonly Costed[]): EarningsCost
       from,
       trades: own.length,
       cost: a((w) => w.cost),
-      fees: a((w) => w.fees),
-      settlement: a((w) => w.settlement),
-      slippage: a((w) => w.slippage),
+      fees: a((w) => w.fees ?? 0),
+      settlement: a((w) => w.settlement ?? 0),
+      slippage: a((w) => w.slippage ?? 0),
       notSplit: a((w) => w.notSplit),
     });
   }
@@ -150,10 +164,10 @@ function scopeOf(strategy: string | null, rows: readonly Costed[]): EarningsCost
     strategy,
     sum: s,
     shares: sharesOf(s),
-    twice: s.notSplitTrades > 0 ? null : r2(s.net - s.slippage),
+    twice: s.slippage === null || s.notSplitTrades > 0 ? null : r2(s.net - s.slippage),
     ways: {
       fees: waysOf(rows, (t) => t.fees),
-      settlement: way(0, s.settlement),
+      settlement: way(0, s.settlement ?? 0),
       later: {
         ...waysOf(later, (t) => t.slippage),
         trades: later.length,
@@ -184,6 +198,8 @@ export function readEarningsCosts(config: ConsoleConfig, era: string | null): Ea
   const dbPath = path.join(config.paths.earningsDir, "paper_trades.db");
   const since = eraSince(config, era);
   const { pooled, isApart } = poolOf(config);
+  // The trades first: one that closes between the two reads is then in neither.
+  const closed = readTrades(dbPath, "paper", since).filter(isSettledClose);
   const parts = withReadOnlyDb<Map<string, Json>>(dbPath, new Map(), (db) => {
     const cols = ["entry_cost", "exit_cost", "entry_slippage", "exit_slippage"].map((c) => `${tradeCol(db, c)} AS ${c}`).join(", ");
     return new Map(
@@ -193,9 +209,7 @@ export function readEarningsCosts(config: ConsoleConfig, era: string | null): Ea
         .map((r) => [String(r["order_id"]), r]),
     );
   });
-  const rows = readTrades(dbPath, "paper", since)
-    .filter(isSettledClose)
-    .map((t) => costed(t, parts.get(t.orderId) ?? {}));
+  const rows = closed.map((t) => costed(t, parts.get(t.orderId) ?? {}));
   const own = rows.filter((t) => pooled(t.arm));
   const apart = rows.filter((t) => isApart(t.arm));
   const retired = (s: string) => (EARNINGS_RULES.retired as readonly string[]).includes(s);

@@ -51,7 +51,7 @@ describe("the made-up states", () => {
     for (const x of [era, every])
       for (const s of [...x.scopes, ...x.scopes.flatMap((v) => v.months), ...x.apart]) {
         const m = s.sum;
-        expect(m.gross - m.fees - m.notSplit - m.settlement - m.slippage).toBeCloseTo(m.net, 2);
+        expect(m.gross - (m.fees ?? 0) - m.notSplit - (m.settlement ?? 0) - (m.slippage ?? 0)).toBeCloseTo(m.net, 2);
       }
   });
 });
@@ -203,6 +203,29 @@ describe("the page", () => {
     expect(s).toContain(fmtUsd(FLY.sum.net));
     expect(text(page("/earnings/costs?on=gone"))).toContain("75.1% of the gross");
     expect(nameOf(ALL)).toBe("All strategies");
+  });
+
+  it("narrows the groups to the strategy picked, and links its own trades", () => {
+    const groups = (at: string) => page(at).split("How it closed</span>")[1]!.split("Cost a trade, by week")[0]!;
+    const picked = groups("/earnings/costs?on=expected_move_butterfly");
+    expect(text(picked)).toContain(dollars(FLY.exits[0]!.sum.costEach));
+    expect(picked).not.toBe(groups("/earnings/costs"));
+    expect(html(<WaysCard x={era} s={FLY} />)).toContain('href="/earnings/history?strategy=expected_move_butterfly"');
+  });
+
+  it("asks for the era it is given", () => {
+    const client = new QueryClient();
+    client.setQueryData(["earnings-costs", "ALL"], every);
+    expect(text(html(<EarningsCosts era="ALL" />, client))).toContain("eras pooled");
+  });
+
+  it("reads n/r, not zero, for a cost never recorded", () => {
+    const sum = { ...FLY.sum, fees: null, settlement: null, slippage: null, notSplit: FLY.sum.cost, notSplitTrades: FLY.sum.trades };
+    const bare = { ...FLY, sum, twice: null };
+    expect(stepsOf(sum).at(-2)!.value).toBeNull();
+    expect(stepsOf(sum).find((s) => s.name.includes("not split"))!.to).toBe(sum.gross);
+    expect(shareRows({ ...ALL, sum: { ...ALL.sum, slippage: null } })).toContainEqual(["Slippage, the biggest", "n/r"]);
+    expect(text(html(<WaysCard x={era} s={bare} />))).toMatch(/Fees n\/r n\/r n\/r .*Settlement fees n\/r n\/r n\/r/);
   });
 
   it("says when eras are added together", () => {

@@ -18,8 +18,8 @@ export const dollars = (v: number | null): string =>
 
 export interface WaterStep {
   name: string;
-  /** Signed cash. */
-  value: number;
+  /** Signed cash; null where it was never recorded. */
+  value: number | null;
   from: number;
   to: number;
   cls: string;
@@ -36,8 +36,10 @@ export function stepsOf(s: EarningsCostSum): WaterStep[] {
   const side = (v: number) => (v < 0 ? "is-loss" : "is-gain");
   let at = s.gross;
   const costs = kindsOf(s.notSplitTrades).map(([k, , cls]) => {
-    const step = { name: names[k], value: s[k] === 0 ? 0 : -s[k], from: at - s[k], to: at, cls, total: false };
-    at -= s[k];
+    const v = s[k];
+    const cost = v ?? 0;
+    const step = { name: names[k], value: v === null ? null : cost === 0 ? 0 : -cost, from: at - cost, to: at, cls, total: false };
+    at -= cost;
     return step;
   });
   return [
@@ -61,7 +63,10 @@ export function shareRows(x: EarningsCostScope): Array<[name: string, value: str
   const rows = kindsOf(x.sum.notSplitTrades)
     .map(([k]) => k)
     .sort((a, b) => shares[b] - shares[a])
-    .map((k, i): [string, string] => [`${names[k]}${i === 0 && !unsplit ? ", the biggest" : ""}`, pct1(shares[k])]);
+    .map((k, i): [string, string] => [
+      `${names[k]}${i === 0 && !unsplit ? ", the biggest" : ""}`,
+      pct1(x.sum[k] === null ? null : shares[k]),
+    ]);
   return [...rows, ["All costs", pct1(shares.all), true]];
 }
 
