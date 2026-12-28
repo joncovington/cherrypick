@@ -180,7 +180,7 @@ export function blockWords(day: LadderLiveDay): string[] {
 export function liveRows(day: LadderLiveDay): LiveRow[] {
   const rows: LiveRow[] = [];
   const a = day.armed;
-  if (a.armed_at !== null) {
+  if (a.armed_at !== null && a.armed_on === day.date) {
     rows.push({
       time: a.armed_at,
       kind: "ARMED",
@@ -263,12 +263,6 @@ export function liveRows(day: LadderLiveDay): LiveRow[] {
   return rows.sort((x, y) => x.time.localeCompare(y.time));
 }
 
-/** The day a standing arm covering this session was given: it writes no arm row on the sessions after
- *  its own, and says nothing about the ones before it. */
-function standingArm(day: LadderLiveDay, since: string | null): string | null {
-  return day.armed.armed_at === null && since !== null && day.date >= since ? since : null;
-}
-
 // --------------------------------------------------------------------------- live status
 /** The loop is not armed and the day's arm record is the only gate unmet: how each day starts, a wait
  *  and never a fault. An unknown arm state (`armedToday` null) does not count. */
@@ -296,22 +290,13 @@ export function gateState(
   return ended ? "end" : onlyArmRecordUnmet(status) ? "wait" : "bad";
 }
 
-/** The day a standing arm was given, while one stands; null for a per-day arm or none. */
-export function standingSince(status: LadderLiveStatus | undefined): string | null {
-  return status?.ok === true && status.standing === true ? (status.armedSince ?? null) : null;
-}
-
 /** The session's arm in a sentence. An arm given before the loop's hours waits until they start. */
-export function armedWords(day: LadderLiveDay, standingSince: string | null = null): string {
+export function armedWords(day: LadderLiveDay): string {
   const a = day.armed;
-  const start = day.hours?.start ?? "08:15";
-  const standing = standingArm(day, standingSince);
-  if (standing !== null) return `Armed by the standing arm given ${longDate(standing)}, and still armed.`;
   if (a.armed_at === null) return "Not armed this session.";
-  const until =
-    a.disarmed_at === null
-      ? "still armed"
-      : `${isSelfDisarm(a.disarm_reason) ? "it disarmed itself" : `disarmed${a.disarmed_by ? ` by ${a.disarmed_by}` : ""}${a.disarm_reason ? ` (${a.disarm_reason.replace(/_/g, " ")})` : ""}`} ${a.disarmed_on === null || a.disarmed_on === day.date ? "" : `on ${longDate(a.disarmed_on)} `}at ${clock12(a.disarmed_at)}`;
+  const until = a.disarmed_at === null ? "still armed" : endWords(a, day.date, a.disarmed_at);
+  if (a.armed_on !== null && a.armed_on < day.date) return `Armed by the standing arm given ${longDate(a.armed_on)}; ${until}.`;
+  const start = day.hours?.start ?? "08:15";
   const end = day.hours?.end ?? "20:00";
   const outside =
     a.armed_at < start
@@ -320,4 +305,12 @@ export function armedWords(day: LadderLiveDay, standingSince: string | null = nu
         ? `, after the loop's hours end at ${clock12(end)}`
         : "";
   return `Armed at ${clock12(a.armed_at)}${outside}; ${until}.`;
+}
+
+/** "it disarmed itself at 8:00 PM", "disarmed by x (gate off) on Tue, Dec 8 at 2:20 PM". */
+function endWords(a: LadderLiveDay["armed"], date: string, at: string): string {
+  const who = a.disarmed_by === null ? "" : ` by ${a.disarmed_by}`;
+  const why = a.disarm_reason === null ? "" : ` (${a.disarm_reason.replace(/_/g, " ")})`;
+  const on = a.disarmed_on === null || a.disarmed_on === date ? "" : ` on ${longDate(a.disarmed_on)}`;
+  return `${isSelfDisarm(a.disarm_reason) ? "it disarmed itself" : `disarmed${who}${why}`}${on} at ${clock12(at)}`;
 }

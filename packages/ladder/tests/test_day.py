@@ -414,6 +414,7 @@ def test_the_live_day_reads_its_arm_its_intents_and_paper_beside_it(live, ledger
     out = day.live_day(cfg, live, ledger, TUE)
     assert out["armed"] == {
         "armed_at": "02:11",
+        "armed_on": TUE,
         "armed_by": "live-ladder-start",
         "disarmed_at": "20:00",
         "disarmed_on": TUE,
@@ -777,3 +778,46 @@ def test_no_step_buys_on_a_half_day(ledger, cfg):
     _full_day(ledger, "2026-11-27", [47.0] * 5)
     (row,) = [a for a in day.paper_day(cfg, ledger, "2026-11-27")["arms"] if a["arm"] == "session"]
     assert [s["waits"] for s in row["steps"]["TQQQ"]] == ["half_day_no_entries"] * 2
+
+
+def test_a_standing_arm_covers_every_session_until_it_is_ended():
+    def arm(at, given, **over):
+        return {"at": f"{at}:00-05:00", "event": "arm", "armed_for": given, "actor": "x", **over}
+
+    def end(at, given, why=None):
+        return {"at": f"{at}:00-05:00", "event": "disarm", "record_date": given, "actor": "y", "reason": why}
+
+    events = [
+        arm("2026-11-16T09:00", "2026-11-16"),
+        end("2026-11-16T20:00", "2026-11-16", "past_disarm_at"),
+        arm("2026-11-17T12:30", "2026-11-17", persists=True),
+        end("2026-11-19T18:40", "2026-11-17"),
+        arm("2026-11-19T18:41", "2026-11-19", persists=True),
+        end("2026-11-22T10:15", "2026-11-19"),
+    ]
+
+    def read(d):
+        a = day._armed(events, d)
+        return a["armed_on"], a["armed_at"], a["disarmed_on"], a["disarmed_at"]
+
+    assert read("2026-11-13") == (None, None, None, None)
+    # An arm for one day covers that day alone.
+    assert read("2026-11-16") == ("2026-11-16", "09:00", "2026-11-16", "20:00")
+    assert read("2026-11-18") == ("2026-11-17", "12:30", "2026-11-19", "18:40")
+    # Ended and given again the same evening: it still stood when that session closed.
+    assert read("2026-11-19") == ("2026-11-17", "12:30", "2026-11-22", "10:15")
+    assert read("2026-11-20") == ("2026-11-19", "18:41", "2026-11-22", "10:15")
+    assert read("2026-11-23") == (None, None, None, None)
+    # One nobody has ended covers every later session.
+    assert day._armed(events[:-1], "2026-11-25")["disarmed_at"] is None
+    assert day._armed(events[:-1], "2026-11-25")["armed_on"] == "2026-11-19"
+    # One given for a single day never covers the next, even with no end on record.
+    assert day._armed(events[:1], "2026-11-17")["armed_at"] is None
+
+
+def test_the_paper_day_says_whether_today_is_a_session(ledger, cfg, monkeypatch):
+    _full_day(ledger, TUE, [47.0] * 5)
+    monkeypatch.setattr(day._et, "today_iso", lambda: "2026-11-26")
+    assert day.paper_day(cfg, ledger, TUE)["today"] == {"date": "2026-11-26", "session": False}
+    monkeypatch.setattr(day._et, "today_iso", lambda: "2026-11-27")
+    assert day.paper_day(cfg, ledger, TUE)["today"] == {"date": "2026-11-27", "session": True}

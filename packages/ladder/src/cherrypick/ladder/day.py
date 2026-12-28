@@ -692,6 +692,11 @@ def paper_day(config: dict, conn, day: str | None = None) -> dict:
         "mode": "paper",
         "date": day,
         "sessions": _stepper(all_days, day),
+        # As on the live read: whether the loop should be running today at all.
+        "today": {
+            "date": _et.today_iso(),
+            "session": _cal.is_trading_day(date.fromisoformat(_et.today_iso())),
+        },
         "hours": {"start": base["session_start"], "end": base["session_end"]},
         "live_arm": live_arm,
         # The follower the page leads with, from the session it joined; null before it, or with none.
@@ -798,17 +803,35 @@ def _intent(reason: str, detail: str | None, first: str, last: str, n: int) -> d
     }
 
 
-def _armed(events: list[dict]) -> dict:
-    arms = [e for e in events if e.get("event") == "arm"]
-    disarms = [e for e in events if e.get("event") == "disarm"]
+def _armed(events: list[dict], day: str) -> dict:
+    """The arm `day` ran under, from ladder's whole arm journal (oldest first): the one given for it, or a
+    standing one given earlier and not ended before it. More than one reads from the first one's start to
+    the last one's end."""
+
+    def end_of(i: int) -> dict | None:
+        given = events[i].get("armed_for")
+        return next(
+            (e for e in events[i + 1 :] if e.get("event") == "disarm" and e.get("record_date") == given), None
+        )
+
+    def covers(e: dict, end: dict | None) -> bool:
+        given = e.get("armed_for") or ""
+        if given == day:
+            return True
+        return bool(e.get("persists")) and "" < given < day and (end is None or (end.get("at") or "") >= day)
+
+    arms = [(e, end_of(i)) for i, e in enumerate(events) if e.get("event") == "arm"]
+    arms = [(e, end) for e, end in arms if covers(e, end)]
+    first, end = (arms[0][0], arms[-1][1] or {}) if arms else ({}, {})
     return {
-        "armed_at": _hm(arms[0].get("at")) if arms else None,
-        "armed_by": arms[0].get("actor") if arms else None,
-        "disarmed_at": _hm(disarms[-1].get("at")) if disarms else None,
-        # A standing arm is disarmed on whatever day a person ends it, which can be long after this session.
-        "disarmed_on": disarms[-1]["at"][:10] if disarms and disarms[-1].get("at") else None,
-        "disarmed_by": disarms[-1].get("actor") if disarms else None,
-        "disarm_reason": disarms[-1].get("reason") if disarms else None,
+        "armed_at": _hm(first.get("at")),
+        # A standing arm is given on one day and can end on another, neither of them this session.
+        "armed_on": (first.get("at") or "")[:10] or None,
+        "armed_by": first.get("actor"),
+        "disarmed_at": _hm(end.get("at")),
+        "disarmed_on": (end.get("at") or "")[:10] or None,
+        "disarmed_by": end.get("actor"),
+        "disarm_reason": end.get("reason"),
     }
 
 
@@ -1011,7 +1034,7 @@ def live_day(config: dict, live, paper, day: str | None = None) -> dict:
             "start": str(block.get("session_start") or paper_loop.defaults(config)["session_start"]),
             "end": str(block.get("disarm_at") or "20:00"),
         },
-        "armed": _armed(_live.arm_events("ladder", date=day)),
+        "armed": _armed(_live.arm_events("ladder"), day),
         "intents": intents,
         "blocked": blocked,
         "alerts": alerts,

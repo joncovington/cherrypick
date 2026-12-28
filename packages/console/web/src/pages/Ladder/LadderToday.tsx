@@ -42,7 +42,7 @@ import { NR, Rows, help, shortDay, type Row } from "../Earnings/EarningsParts";
 import { Cash, Fig, Foot, More, dayLabel } from "../Meic/SummarySlide";
 import { DayCalendar, DayStepper, useDayParam } from "./LadderDay";
 import { LotRows, NextBuys, PriceChart } from "./LadderParts";
-import { armedWords, blockWords, focalArm, gateState, isSelfDisarm, sharedGaps, standingSince } from "./ladderDayWords";
+import { armedWords, blockWords, focalArm, gateState, isSelfDisarm, sharedGaps } from "./ladderDayWords";
 
 const p2 = (v: number) => v.toFixed(2);
 /** "today" while the session shown is today's, else its date. */
@@ -131,23 +131,24 @@ function LiveStepper({ date }: { date: string | null }) {
   );
 }
 
-/** Whether the paper loop should be running and is not: a weekday, inside its hours, no tick for five minutes. */
-export function loopQuiet(ageSeconds: number | null, hours: { start: string; end: string }, now: number = Date.now()): boolean {
-  const weekday = new Date(`${etToday(new Date(now))}T12:00:00Z`).getUTCDay() % 6 !== 0;
+/** Whether the paper loop should be running and is not: a session by the market's calendar, inside its hours,
+ *  no tick for five minutes. */
+export function loopQuiet(ageSeconds: number | null, day: Pick<LadderDay, "hours" | "today">, now: number = Date.now()): boolean {
+  const { hours, today } = day;
   const t = etTimeOfDay(now).slice(0, 5);
   // The first five minutes have no tick to miss yet.
   const from = etTimeOfDay(now - 300_000).slice(0, 5);
-  return weekday && from >= hours.start && t < hours.end && (ageSeconds === null || ageSeconds >= 300);
+  return today.session && from >= hours.start && t < hours.end && (ageSeconds === null || ageSeconds >= 300);
 }
 
 function PaperHeadChips() {
   const tick = useLadder().data;
-  const hours = useLadderDay(useDayParam()).data?.data?.hours;
+  const day = useLadderDay(useDayParam()).data?.data ?? null;
   const age = tick?.lastIteration?.ageSeconds ?? null;
   return (
     <>
       <span className="chip">paper</span>
-      {tick !== undefined && hours !== undefined && loopQuiet(age, hours) && (
+      {tick !== undefined && day !== null && loopQuiet(age, day) && (
         <WarnChip label="loop not running" title="The paper loop">
           <p>It last ran {age === null ? "never" : agoWords(age)}. It buys and sells nothing until it runs again.</p>
         </WarnChip>
@@ -690,12 +691,8 @@ function SessionCard({ day, status }: { day: LadderLiveDay; status: LadderLiveSt
   const n = day.net;
   const past = day.date !== etToday();
   const w = past ? "" : " today";
-  const since = standingSince(status);
-  const armed = day.armed.armed_at !== null || (since !== null && day.date >= since);
-  // A standing arm shows only in the status: with that unread, a session with no arm of its own is unknown.
-  const known = armed || status?.ok === true;
   // Today's arm is the next card's, but only this session's record says when and how it was ended.
-  const endedToday = !past && day.armed.disarmed_at !== null && status?.armedToday !== true;
+  const endedToday = !past && day.armed.disarmed_on === day.date && status?.armedToday !== true;
   return (
     <Card
       title="This session"
@@ -718,12 +715,10 @@ function SessionCard({ day, status }: { day: LadderLiveDay; status: LadderLiveSt
           {(past || endedToday) && (
             <WarnChip
               tone="plain"
-              label={endedToday ? "disarmed" : !known ? "arm not known" : armed ? "armed" : "not armed"}
+              label={endedToday ? "disarmed" : day.armed.armed_at !== null ? "armed" : "not armed"}
               title={past ? "That session's arm" : "This session's arm"}
             >
-              <p>
-                {known || endedToday ? armedWords(day, since) : "Live's status could not be read, so a standing arm cannot be ruled out."}
-              </p>
+              <p>{armedWords(day)}</p>
             </WarnChip>
           )}
         </>
@@ -766,6 +761,9 @@ const READY_HELP = help("Is live ready to trade?", [
   ["Shares", "What the broker says the account holds in the ladder's funds, beside what the ladder's own record says."],
 ]);
 
+/** What stops new buys and nothing else, in a few words: the module's own reason is a sentence about both. */
+const STOP_WORDS: Record<string, string> = { "session.half_day": "a half day", "halt.flag": "the halt flag is up" };
+
 const GATE_WORDS: Record<string, string> = {
   "live.enabled": "Live trading is switched on",
   "live.gate0_confirmed": "A person has signed off on going live",
@@ -801,7 +799,7 @@ export function readyWords(status: LadderLiveStatus, ended: boolean): ReadyWords
     bad > 0
       ? `${bad} of ${n} checks ${bad === 1 ? "does" : "do"} not pass.`
       : buysOnly.length > 0
-        ? `No new buys: ${buysOnly.map((g) => g.reason).join(", ")}. Open lots can still sell.`
+        ? `No new buys: ${buysOnly.map((g) => STOP_WORDS[g.name] ?? g.reason).join(", ")}. Open lots can still sell.`
         : tones.every((t) => t === "ok")
           ? `All ${n} checks pass.`
           : "Every other check passes.";

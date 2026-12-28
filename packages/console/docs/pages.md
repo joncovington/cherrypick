@@ -1698,7 +1698,9 @@ answer, with the masked account beside it. "history test failed" always shows. A
   sold, how far the open lots moved, and a dialog of the session's orders (in dry-run, the ones it would
   have sent). Beside it, **Ready and armed**: the module's own status (`live_loop --status`), the shares at
   the broker against the ledger, the loop's last run, orders not confirmed and every check in a fold. That
-  card is always about now, and says so on a past session. A standing arm after `disarm_at` reads as armed
+  card is always about now, and says so on a past session. On a past session, or once today's arm is
+  ended, a chip on the first card says how the session was armed, from the suite's arm journal: a standing arm
+  covers every session until it is ended. A standing arm after `disarm_at` reads as armed
   with the session's buys over; a failed read is "Not known", never ready or not ready. Whatever stops buys
   is a chip on the card. Arming stays on the Live page: nothing here arms or disarms.
 - **What is open, and what is it worth?** The lots held at the session's close at its last recorded bid,

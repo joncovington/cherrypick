@@ -144,6 +144,7 @@ const arm = (name: string, over: Partial<LadderDayArm> = {}): LadderDayArm => ({
 });
 
 const paper = (over: Partial<LadderDay> = {}): LadderDay => ({
+  today: { date: "2026-12-01", session: true },
   ok: true,
   mode: "paper",
   date: "2026-12-01",
@@ -173,7 +174,15 @@ const live = (over: Partial<LadderLiveDay> = {}): LadderLiveDay => ({
   funds: ["SEMX"],
   dry_run: false,
   hours: { start: "08:15", end: "20:00" },
-  armed: { armed_at: "07:50", armed_by: "x", disarmed_at: null, disarmed_on: null, disarmed_by: null, disarm_reason: null },
+  armed: {
+    armed_at: "07:50",
+    armed_on: "2026-12-01",
+    armed_by: "x",
+    disarmed_at: null,
+    disarmed_on: null,
+    disarmed_by: null,
+    disarm_reason: null,
+  },
   intents: [],
   blocked: [],
   alerts: [],
@@ -601,7 +610,7 @@ describe("live's session", () => {
     expect(page.twinWords(live({ dry_run: true })).head).toBe("Same lots");
   });
 
-  it("says when and by whom today's arm was ended, and that an unread arm is not known", () => {
+  it("says when and by whom today's arm was ended, a standing one too", () => {
     const off = status({ armedToday: false, standing: false, unmetGates: ["arm.record"] });
     const ended = { ...live().armed, disarmed_at: "11:05", disarmed_on: "2026-12-01", disarmed_by: "watchdog", disarm_reason: "gate_off" };
     const out = liveText(live({ armed: ended }), off);
@@ -609,8 +618,12 @@ describe("live's session", () => {
     expect(liveText(live(), off)).not.toContain("disarmed by");
     const sessions = { all: [], prev: null, next: null, latest: "2026-12-01" };
     const past = live({ date: "2026-11-30", sessions, armed: { ...live().armed, armed_at: null } });
-    expect(liveText(past, status({ ok: false, error: "down" }))).toContain("arm not known");
-    expect(liveText(past, status({ standing: false }))).toContain("not armed");
+    // The journal answers for a past session, whatever the status says or fails to.
+    expect(liveText(past, status({ ok: false, error: "down" }))).toContain("not armed");
+    const standing = { ...ended, armed_on: "2026-11-20" };
+    expect(liveText(live({ armed: standing }), off)).toContain(
+      "standing arm given Fri, Nov 20; disarmed by watchdog (gate off) at 11:05 AM",
+    );
   });
 
   it("never says the loop has not run when its record could not be read", () => {
@@ -620,7 +633,9 @@ describe("live's session", () => {
 
   it("does not call a half day a failed check", () => {
     const s = status({ unmetGates: ["session.half_day"], newBuysAllowed: false });
-    s.gates = s.gates.map((g) => (g.name === "session.half_day" ? { ...g, reason: "a half day", blocks: "new_buys" } : g));
+    s.gates = s.gates.map((g) =>
+      g.name === "session.half_day" ? { ...g, reason: "an early-close session, so no new buy", blocks: "new_buys" } : g,
+    );
     expect(page.readyWords(s, false)).toMatchObject({
       head: "Armed",
       tone: "wait",
@@ -629,14 +644,15 @@ describe("live's session", () => {
   });
 
   it("warns that the paper loop is quiet only while it should be running", () => {
-    const hours = { start: "08:15", end: "20:00" };
+    const hours = { hours: { start: "08:15", end: "20:00" }, today: { date: "2026-12-01", session: true } };
+    const closed = { ...hours, today: { date: "2026-12-25", session: false } };
     const at = (t: string) => new Date(`${t}-05:00`).getTime();
     expect(page.loopQuiet(4000, hours, at("2026-12-01T11:00:00"))).toBe(true);
     expect(page.loopQuiet(null, hours, at("2026-12-01T11:00:00"))).toBe(true);
     expect(page.loopQuiet(40, hours, at("2026-12-01T11:00:00"))).toBe(false);
     expect(page.loopQuiet(40_000, hours, at("2026-12-01T08:17:00"))).toBe(false);
     expect(page.loopQuiet(4000, hours, at("2026-12-01T21:00:00"))).toBe(false);
-    expect(page.loopQuiet(4000, hours, at("2026-12-05T11:00:00"))).toBe(false);
+    expect(page.loopQuiet(4000, closed, at("2026-12-25T11:00:00"))).toBe(false);
   });
 
   it("keeps an arm's own reason, and never puts this session's steps under the next one's heading", () => {

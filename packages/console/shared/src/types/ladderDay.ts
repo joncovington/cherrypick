@@ -177,6 +177,8 @@ export interface LadderDay {
   mode: "paper";
   date: string;
   sessions: LadderDaySessions;
+  /** Today by the market's calendar, whatever session is shown. */
+  today: { date: string; session: boolean };
   hours: { start: string; end: string };
   live_arm: string | null;
   /** The follower the page leads with, from the session it joined; null before it or with none. */
@@ -251,7 +253,10 @@ export interface LadderLiveDay {
    *  yet. Absent from an older module: the page then goes by the weekday. */
   today?: { date: string; session: boolean };
   armed: {
+    /** From the suite's arm journal: the arm given for this session, or a standing one that covers it. */
     armed_at: string | null;
+    /** The day it was given: a standing arm's can be long before this session. */
+    armed_on: string | null;
     armed_by: string | null;
     disarmed_at: string | null;
     /** The day it was disarmed: a standing arm can end long after the session it was given on. */

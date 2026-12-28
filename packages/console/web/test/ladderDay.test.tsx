@@ -160,6 +160,7 @@ const liveDay = (over: Partial<LadderLiveDay> = {}): LadderLiveDay => ({
   hours: { start: "08:15", end: "20:00" },
   armed: {
     armed_at: "02:11",
+    armed_on: "2026-12-01",
     armed_by: "live-ladder-start",
     disarmed_at: "20:00",
     disarmed_on: "2026-12-01",
@@ -309,9 +310,9 @@ describe("the ladder today strip (#1741)", () => {
   });
 
   it("dates a standing arm's end when it came days after the session", () => {
-    const late = { ...liveDay().armed, armed_at: "21:57", disarmed_at: "14:59", disarmed_on: "2026-12-08", disarm_reason: null };
+    const late = { ...liveDay().armed, armed_at: "20:40", disarmed_at: "13:20", disarmed_on: "2026-12-08", disarm_reason: null };
     expect(words.armedWords(liveDay({ armed: late }))).toBe(
-      "Armed at 9:57 PM, after the loop's hours end at 8:00 PM; disarmed by ladder-tick on Tue, Dec 8 at 2:59 PM.",
+      "Armed at 8:40 PM, after the loop's hours end at 8:00 PM; disarmed by ladder-tick on Tue, Dec 8 at 1:20 PM.",
     );
     expect(words.liveRows(liveDay({ armed: late })).some((r) => r.kind === "DISARMED")).toBe(false);
   });
@@ -401,12 +402,17 @@ describe("the today page's edges (#1741)", () => {
     expect(words.armedWords(liveDay({ armed: { ...d.armed, armed_at: null } }))).toBe("Not armed this session.");
   });
 
-  it("a standing arm reads armed on a later session with no arm row of its own", () => {
-    const d = liveDay({ armed: { ...liveDay().armed, armed_at: null, disarmed_at: null, disarm_reason: null } });
-    expect(words.armedWords(d, d.date)).toBe("Armed by the standing arm given Tue, Dec 1, and still armed.");
-    // A session before the standing arm was given keeps its own reading.
-    expect(words.armedWords(d, "2999-01-01")).toBe("Not armed this session.");
-    expect(words.armedWords(d, null)).toBe("Not armed this session.");
+  it("a standing arm reads armed on a later session with no arm of its own", () => {
+    const standing = { ...liveDay().armed, armed_on: "2026-11-24", armed_at: "12:30" };
+    const none = { disarmed_at: null, disarmed_on: null, disarmed_by: null, disarm_reason: null };
+    expect(words.armedWords(liveDay({ armed: { ...standing, ...none } }))).toBe(
+      "Armed by the standing arm given Tue, Nov 24; still armed.",
+    );
+    const ended = { ...standing, disarmed_at: "13:20", disarmed_by: "a person", disarm_reason: null };
+    expect(words.armedWords(liveDay({ armed: ended }))).toBe(
+      "Armed by the standing arm given Tue, Nov 24; disarmed by a person at 1:20 PM.",
+    );
+    expect(words.liveRows(liveDay({ armed: ended })).some((r) => r.kind === "ARMED")).toBe(false);
   });
 });
 
