@@ -18,9 +18,12 @@ const read = (p: string) => fs.readFileSync(p, "utf-8");
 const READER = read(path.join(SRC, "readers", "ladderLive.ts"));
 const BRIDGE = read(path.join(SRC, "services", "ladderLiveBridge.ts"));
 const PAGE = read(path.join(WEB, "pages", "Ladder", "LadderLive.tsx"));
-// The live today tab's day view (shared with paper's): its stepper is two links plus a page-local calendar
-// toggle that sends nothing (the one control the day view is allowed; see the check below).
+// The today tab's session stepper: two links plus a page-local calendar toggle that sends nothing (the one
+// control it is allowed; see the check below).
 const DAY_PAGE = read(path.join(WEB, "pages", "Ladder", "LadderDay.tsx"));
+// The today tab, live and paper, and the parts it draws with.
+const TODAY_PAGE = read(path.join(WEB, "pages", "Ladder", "LadderToday.tsx"));
+const TODAY_PARTS = read(path.join(WEB, "pages", "Ladder", "LadderParts.tsx"));
 const HISTORY_PAGE = read(path.join(WEB, "pages", "Ladder", "LadderLiveHistory.tsx"));
 const LIGHTBOX = read(path.join(WEB, "lightbox", "manifests", "LadderLightbox.tsx"));
 const ROUTES = read(path.join(SRC, "routes", "modules.ts"));
@@ -83,12 +86,12 @@ describe("the ladder's live surface has no write path", () => {
   });
 
   it("gives the live pages no control: no button, form, input, fetch, mutation or handler", () => {
-    // The day view's one control: the stepper's date button, which opens the session calendar and sends
+    // The stepper's one control: its date button, which opens the session calendar and sends
     // nothing, and the calendar's own close button in the same popover. Both are matched whole, attribute
     // for attribute, so any other button or handler (or a change to these) still trips the checks below.
     const day = code(DAY_PAGE)
       .replace(
-        /<button\s+type="button"\s+ref=\{trigger\}\s+className="ld-step-day ld-step-pick"\s+aria-expanded=\{open\}\s+aria-haspopup="dialog"\s+aria-label="Pick a session"\s+onClick=\{\(\) => setOpen\(\(o\) => !o\)\}\s*>/,
+        /<button\s+type="button"\s+ref=\{trigger\}\s+className="ld-step-day"\s+aria-expanded=\{open\}\s+aria-haspopup="dialog"\s+aria-label="Pick a session"\s+onClick=\{\(\) => setOpen\(\(o\) => !o\)\}\s*>/,
         "",
       )
       .replace(/<button\s+type="button"\s+className="btn btn-quiet ld-cal-close"\s+aria-label="Close"\s+onClick=\{close\}\s*>/, "");
@@ -109,6 +112,42 @@ describe("the ladder's live surface has no write path", () => {
       expect(bad.test(code(PAGE)), `the live page matches ${String(bad)}`).toBe(false);
       expect(bad.test(day), `the day view matches ${String(bad)}`).toBe(false);
     }
+  });
+
+  it("holds the today tab to the same line, bar the four buttons and the switch that only change what is shown", () => {
+    // Pick a paper arm to read, open and close the orders dialog, unfold the checks, switch paper or live. Each
+    // is matched whole, so another button or handler (or a change to these) trips the checks below.
+    const allowed = [
+      /<button type="button" aria-pressed=\{a\.arm === shown\} onClick=\{\(\) => onArm\(a\.arm\)\}>/,
+      /<button type="button" className="help-x" aria-label="Close" onClick=\{onClose\}>/,
+      /<button type="button" className="pf-more" aria-haspopup="dialog" onClick=\{\(\) => setOrders\(true\)\}>/,
+      /<button type="button" className="pf-more" aria-expanded=\{all\} onClick=\{\(\) => setAll\(\(v\) => !v\)\}>/,
+      /<ModeToggle mode=\{mode\} onChange=\{onMode\} underlined \/>/,
+    ];
+    let src = code(TODAY_PAGE);
+    for (const a of allowed) {
+      expect(a.test(src), `the page no longer has ${String(a)}`).toBe(true);
+      src = src.replace(a, "");
+    }
+    for (const [name, text] of [
+      ["the today tab", src],
+      ["its parts", code(TODAY_PARTS)],
+    ] as const)
+      for (const bad of [
+        /<button/i,
+        /<form/i,
+        /<input/i,
+        /<select/i,
+        /<textarea/i,
+        /\bfetch\(/,
+        /useMutation/,
+        /postJson|putJson|deleteJson|sendJson/,
+        /\bonClick\b/,
+        /\bonSubmit\b/,
+        /\bonChange\b/,
+        /method:\s*["'](POST|PUT|PATCH|DELETE)/i,
+      ])
+        expect(bad.test(text), `${name} matches ${String(bad)}`).toBe(false);
   });
 
   it("holds the live history to the same line, with the row's expand toggle as its one handler", () => {
@@ -149,9 +188,13 @@ describe("the ladder's live surface has no write path", () => {
   });
 
   it("says where arming is done and never offers it", () => {
-    expect(PAGE).toContain("Arm it from the Live page. Nothing here arms.");
+    expect(TODAY_PAGE).toContain("Nothing on this page arms or disarms.");
+    expect(TODAY_PAGE).toContain('to="/live"');
+    // There `arm={...}` names the paper arm a card reads, and `arm ===` compares one.
+    const today = code(TODAY_PAGE).replace(/\barm(=\{| ===)/g, "");
     for (const bad of [/\barm(ing)?\s*=/, /setHalt|clearHalt|RESUME LIVE/, /enable_live_trading/]) {
       expect(bad.test(code(PAGE)), String(bad)).toBe(false);
+      expect(bad.test(today), String(bad)).toBe(false);
     }
   });
 });

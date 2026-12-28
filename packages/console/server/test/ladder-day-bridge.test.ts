@@ -117,6 +117,7 @@ function moduleDay(): Record<string, unknown> | null {
 }
 
 const theirs = moduleDay();
+const BOOK = ["mark", "open", "open_fees", "open_value", "sold", "sold_net", "total", "unmarked"];
 
 describe.skipIf(theirs === null)("the bridge passes on what the module itself prints", () => {
   it("has every key the page reads", () => {
@@ -124,6 +125,9 @@ describe.skipIf(theirs === null)("the bridge passes on what the module itself pr
     for (const k of ["sessions", "hours", "live_arm", "loop", "funds", "fills", "skipped", "arms", "next_buys"])
       expect(theirs).toHaveProperty(k);
     expect(Object.keys(theirs!["sessions"] as object).sort()).toEqual(["all", "latest", "next", "prev"]);
+    const [arm] = theirs!["arms"] as Record<string, unknown>[];
+    for (const k of ["bought_value", "open_lots", "book", "steps", "once_done", "limits"]) expect(arm).toHaveProperty(k);
+    expect(Object.keys(arm!["book"] as object).sort()).toEqual(BOOK);
   });
 });
 
@@ -163,5 +167,9 @@ describe.skipIf(theirLive === null)("the live day bridge passes on what the modu
     expect(theirLive!["net"]).toHaveProperty("marked_change");
     expect(theirLive!["net"]).toHaveProperty("unmarked");
     expect(theirLive!["paper_twin"]).toHaveProperty("marked_change");
+    for (const k of ["book", "steps", "limits", "next_session"]) expect(theirLive).toHaveProperty(k);
+    expect(theirLive!["net"]).toHaveProperty("bought_value");
+    expect(Object.keys(theirLive!["book"] as object).sort()).toEqual(BOOK);
+    expect(theirLive!["paper_twin"]).toMatchObject({ same: { lots: true, prices: true } });
   });
 });

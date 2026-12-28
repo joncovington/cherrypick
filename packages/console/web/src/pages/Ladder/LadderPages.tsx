@@ -7,8 +7,6 @@ import {
   type LadderHistory as LadderHistoryPayload,
   type LadderHistoryRow,
   type LadderLot,
-  type LadderLivePayload,
-  type LadderLiveStatus,
   type LadderPayload,
   type LadderStatus,
   type LadderSummary,
@@ -25,10 +23,7 @@ import { WarnChip } from "../../components/WarnChip";
 import { DecisionsCard } from "../../components/DecisionsCard";
 import { GuideLink } from "../../components/GuideLink";
 import { MeasurementBreaks } from "../../components/MeasurementBreaks";
-import { StatusLine } from "../../components/summary/ModuleSummary";
-import { useLadderDay, useLadderHistory, useModulePerformance } from "../../lib/api";
-import { LadderPaperDay, useDayParam } from "./LadderDay";
-import { LadderLiveBrief } from "./LadderLive";
+import { useLadderHistory, useModulePerformance } from "../../lib/api";
 import { fmtMoney } from "../../lib/format";
 import { TradeCard } from "../Live/TradeCard";
 import { BidCell, heldLots, lotModel, markedLots, pctOfCost, price, targetText, targetsText, whenEt } from "./ladderModels";
@@ -78,31 +73,6 @@ function bridgeError(error: string | null | undefined) {
 function armNames(status: LadderStatus | undefined, summary: LadderSummary | undefined, decl: LadderArmDecl[] = []): string[] {
   const names = [...Object.keys(status?.arms ?? {}), ...decl.map((a) => a.arm), ...Object.keys(summary?.arms ?? {})];
   return [...new Set(names)];
-}
-
-/** The today tab: the session as what happened (`LadderDay.tsx`, the module's `cli day`), with the
- *  stepper's session in `?day=`, led by the arm picked in the header (else the live arm), and the live
- *  loop's line and gates under it where the module has a live block. */
-export function LadderToday({
-  data,
-  arm = null,
-  live,
-  liveStatus,
-}: {
-  data: LadderPayload | undefined;
-  arm?: string | null;
-  live?: LadderLivePayload;
-  liveStatus?: LadderLiveStatus;
-}) {
-  const date = useDayParam();
-  const day = useLadderDay(date);
-  if (data !== undefined && !data.dbPresent) return absentCard();
-  return (
-    <div className="pf-layout">
-      <StatusLine module="ladder" mode="paper" />
-      <LadderPaperDay res={day.data} arm={arm} live={<LadderLiveBrief live={live} status={liveStatus} />} />
-    </div>
-  );
 }
 
 /** The open-lots tab: each lot held, once however many arms hold it, and each arm's open lots at the bid. */

@@ -112,7 +112,7 @@ loop's hours either may be the fund's overnight bid, `overlay_mark`), `armwords.
 arm's settings in words for the console's Compare › settings, a fund's own lot size after the arm's),
 `cli.py` (status, lots, summary, equity, shadow, day, arm-settings, backfill), `day.py` (one session as what happened, for the console's today tab:
 fills folded across the arms that shared them, each arm's money and its marks at the close, never summed
-across arms; the skips at a cap, the quote gaps, the next levels at the close and, once its close posts, the next session's; with `--live` the live
+across arms; the skips at a cap, the quote gaps, the next levels at the close and, once its close posts, the next session's; each arm's worth at the close, on `equity`'s basis, and its next two buys with the limit that holds each back; with `--live` the live
 ledger's session, its arm and disarm from the arm journal and paper's twin arm, the follower while one runs, with live's lots and each live fund's day marked from the paper loop's snapshots; read only), `shadow.py` (the shadow report: each armed day's live buys, dry-run intents or placed orders,
 paired by level with paper's twin, the follower while one runs and else `live.arm`'s arm, in `live.symbols`, read-only over both ledgers and outside
 the order layer; its docstring has the verdicts), `live_gates.py`, `live_loop.py` and `credentials.py` (the live gates,

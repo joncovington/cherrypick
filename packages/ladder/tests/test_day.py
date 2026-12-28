@@ -414,8 +414,10 @@ def test_the_live_day_reads_its_arm_its_intents_and_paper_beside_it(live, ledger
     out = day.live_day(cfg, live, ledger, TUE)
     assert out["armed"] == {
         "armed_at": "02:11",
+        "armed_on": TUE,
         "armed_by": "live-ladder-start",
         "disarmed_at": "20:00",
+        "disarmed_on": TUE,
         "disarmed_by": "ladder-tick",
         "disarm_reason": "past_disarm_at",
     }
@@ -610,3 +612,212 @@ def test_a_live_day_with_no_recorded_bid_is_unmarked(live, ledger, cfg):
     out = day.live_day(cfg, live, ledger, TUE)
     assert out["net"]["marked_change"] is None and out["net"]["unmarked"] == 1
     assert out["open_lots"][0]["bid"] is None
+
+
+# --------------------------------------------------------------------------- the book and the next steps
+def test_the_book_is_equitys_marked_figure_for_the_session(ledger, cfg):
+    from cherrypick.ladder import analytics
+
+    _full_day(ledger, MON, [48.0] * 12)
+    _full_day(ledger, TUE, [47.0] * 12)
+    _lot(ledger, "session:TQQQ:a", "session", qty=21, level=46.5, buy=46.5, bought=MON, sold=MON, sell=48.36)
+    _lot(ledger, "session:TQQQ:b", "session", qty=20, level=49.0, buy=49.0, bought=MON)
+    _lot(ledger, "session:TQQQ:c", "session", qty=21, level=46.0, buy=46.0, bought=TUE)
+    points = analytics.equity(ledger, "session")["arms"]["session"]
+    for d, n_open in ((MON, 1), (TUE, 2)):
+        (row,) = [a for a in day.paper_day(cfg, ledger, d)["arms"] if a["arm"] == "session"]
+        book = row["book"]
+        (point,) = [p for p in points if p["session"] == d]
+        assert book["total"] == pytest.approx(point["marked"], abs=0.011) and book["open"] == n_open
+        assert book["sold"] == 1 and book["sold_net"] == point["realized"]
+        assert round(book["sold_net"] + book["mark"] + book["open_fees"], 2) == book["total"]
+        assert book["open_fees"] < 0 and book["open_value"] == -point["open_cost"]
+        assert book["mark"] == round(sum(x["mark"] for x in row["open_lots"]), 2)
+
+
+def test_a_held_lot_with_no_bid_leaves_the_book_unknown_never_its_cost(ledger, cfg):
+    _lot(ledger, "session:TQQQ:a", "session", qty=21, level=46.5, buy=46.5, bought=MON, sold=MON, sell=48.36)
+    _lot(ledger, "session:TQQQ:b", "session", qty=20, level=49.0, buy=49.0, bought=TUE)
+    (row,) = [a for a in day.paper_day(cfg, ledger, TUE)["arms"] if a["arm"] == "session"]
+    assert (row["book"]["mark"], row["book"]["open_fees"], row["book"]["total"]) == (None, None, None)
+    assert row["book"]["unmarked"] == 1 and row["book"]["sold_net"] > 0
+    assert row["open_lots"][0]["mark"] is None and row["open_lots"][0]["bid"] is None
+
+
+def test_a_lot_sold_later_is_open_in_an_earlier_sessions_book(ledger, cfg):
+    _full_day(ledger, MON, [48.0] * 12)
+    _lot(ledger, "session:TQQQ:a", "session", qty=20, level=47.0, buy=47.0, bought=MON, sold=TUE, sell=48.88)
+    (row,) = [a for a in day.paper_day(cfg, ledger, MON)["arms"] if a["arm"] == "session"]
+    assert (row["book"]["sold"], row["book"]["sold_net"], row["book"]["open"]) == (0, 0.0, 1)
+    assert row["book"]["mark"] == 20.0
+
+
+def test_an_open_row_has_its_time_age_target_and_mark(ledger, cfg):
+    _full_day(ledger, WED, [47.0] * 12)
+    _lot(ledger, "session:TQQQ:a", "session", qty=20, level=46.5, buy=46.5, bought=MON, at="10:12")
+    (row,) = [a for a in day.paper_day(cfg, ledger, WED)["arms"] if a["arm"] == "session"]
+    (lot,) = row["open_lots"]
+    assert (lot["bought_time"], lot["days"], lot["mark"]) == ("10:12", 2, 10.0)
+    assert lot["target"] == rules.ceil_cent(46.5 * 1.04) and row["bought_value"] == 0.0
+
+
+def test_a_falling_target_is_read_at_the_age_it_had_that_session(ledger, cfg):
+    _lot(ledger, "decay:TQQQ:a", "decay", qty=20, level=46.5, buy=46.5, bought=MON, target=40.0)
+    ledger.execute("UPDATE ladder_positions SET target_rule = 'decay'")
+    ledger.commit()
+    (row,) = [a for a in day.paper_day(cfg, ledger, TUE)["arms"] if a["arm"] == "decay"]
+    assert row["open_lots"][0]["target"] == rules.ceil_cent(46.5 * 1.04)
+
+
+def test_the_next_two_steps_wait_for_a_sale_once_the_lots_before_them_fill_the_cap(ledger, follow):
+    _full_day(ledger, TUE, [49.0] * 12)
+    for i in range(12):
+        _tick(ledger, TUE, f"{8 + i:02d}:15", 49.0, symbol="SOXL")
+
+    def steps():
+        rows = {a["arm"]: a for a in day.paper_day(follow, ledger, TUE)["arms"]}
+        return rows["live-shadow"]
+
+    free = steps()
+    assert free["limits"] == {"lots": 2, "dollars": 600.0} and set(free["steps"]) == {"SOXL"}
+    assert free["steps"]["SOXL"] == [
+        {"price": 46.5, "shares": 5, "waits": None},
+        {"price": 43.24, "shares": 5, "waits": None},
+    ]
+    _lot(
+        ledger, "live-shadow:SOXL:x:1", "live-shadow", qty=5, level=46.5, buy=46.5, bought=TUE, symbol="SOXL"
+    )
+    one = steps()["steps"]["SOXL"]
+    assert [(s["price"], s["waits"]) for s in one] == [(43.24, None), (40.21, "name_cap_full")]
+    _lot(
+        ledger,
+        "live-shadow:SOXL:x:2",
+        "live-shadow",
+        qty=5,
+        level=43.24,
+        buy=43.24,
+        bought=TUE,
+        symbol="SOXL",
+    )
+    assert [s["waits"] for s in steps()["steps"]["SOXL"]] == ["name_cap_full", "name_cap_full"]
+
+
+def test_a_step_past_the_dollar_ceiling_waits_and_one_lot_arms_have_one_step(ledger, follow):
+    _full_day(ledger, TUE, [49.0] * 12)
+    for i in range(12):
+        _tick(ledger, TUE, f"{8 + i:02d}:15", 49.0, symbol="SOXL")
+    tight = {**follow, "live": {**FOLLOW_LIVE, "max_open_dollars": 300}}
+    rows = {a["arm"]: a for a in day.paper_day(tight, ledger, TUE)["arms"]}
+    assert [s["waits"] for s in rows["live-shadow"]["steps"]["SOXL"]] == [None, "dollar_ceiling"]
+    assert len(rows["once"]["steps"]["TQQQ"]) == 1 and rows["once"]["limits"]["dollars"] is None
+    _lot(ledger, "once:TQQQ:x:1", "once", qty=21, level=46.5, buy=46.5, bought=TUE)
+    rows = {a["arm"]: a for a in day.paper_day(tight, ledger, TUE)["arms"]}
+    assert rows["once"]["steps"]["TQQQ"] == []
+    assert [s["price"] for s in rows["chain"]["steps"]["TQQQ"]] == [46.5, rules.floor_cent(46.5 * 0.93)]
+
+
+def test_live_steps_price_from_its_latched_close_and_say_what_rests(live, ledger, follow):
+    for i in range(12):
+        _tick(ledger, TUE, f"{8 + i:02d}:15", 49.0, symbol="SOXL")
+    live_db.save_reference_latch(live, "SOXL", TUE, 60.0, f"{TUE}T08:15:00-05:00")
+    live.execute(
+        "INSERT INTO ladder_orders (client_id, side, symbol, shares, limit_price, state, final, "
+        "placed_session) VALUES ('ldr.b.SOXL.1', 'buy', 'SOXL', 4, 55.8, 'live', 0, ?)",
+        (TUE,),
+    )
+    # the shape of a real day: a third buy refused all session while no lot is held
+    _journal(live, TUE, "blocked", "name_cap_full")
+    live.commit()
+    out = day.live_day(follow, live, ledger, TUE)
+    assert out["steps"]["SOXL"] == [
+        {"price": 55.8, "shares": 4, "waits": None, "resting": True},
+        {"price": 51.89, "shares": 4, "waits": None, "resting": False},
+    ]
+    assert out["limits"] == {"lots": 2, "dollars": 600.0}
+    assert out["book"]["total"] == 0.0 and out["book"]["open"] == 0
+    broken = {**follow, "live": {**FOLLOW_LIVE, "arm": "gone"}}
+    none = day.live_day(broken, live, ledger, TUE)
+    assert none["steps"] == {} and none["limits"] is None and none["next_session"] is None
+
+
+def test_the_live_book_counts_lots_sold_before_the_session(live, ledger, cfg):
+    _journal(live, WED, "blocked", "name_cap_full")
+    _full_day(ledger, WED, [47.0] * 12)
+    _lot(live, "session:TQQQ:a", "session", qty=21, level=46.5, buy=46.5, bought=MON, sold=MON, sell=48.36)
+    _lot(live, "session:TQQQ:b", "session", qty=20, level=46.0, buy=46.0, bought=WED)
+    out = day.live_day(cfg, live, ledger, WED)
+    assert out["book"]["sold"] == 1 and out["net"]["sold"] == 0
+    assert out["book"]["mark"] == 20.0 and out["net"]["bought_value"] == -920.0
+
+
+def test_live_and_its_twin_are_the_same_by_fund_and_shares_and_say_when_prices_differ(live, ledger, cfg):
+    _journal(live, TUE, "blocked", "name_cap_full")
+    _lot(live, "session:TQQQ:1", "session", qty=21, level=46.5, buy=46.5, bought=TUE)
+    _lot(ledger, "session:TQQQ:1", "session", qty=21, level=46.5, buy=46.5, bought=TUE)
+    same = lambda: day.live_day(cfg, live, ledger, TUE)["paper_twin"]["same"]  # noqa: E731
+    assert same() == {"lots": True, "prices": True}
+    ledger.execute("UPDATE ladder_positions SET buy_price = 46.4")
+    ledger.commit()
+    assert same() == {"lots": True, "prices": False}
+    _lot(ledger, "session:TQQQ:2", "session", qty=22, level=43.2, buy=43.2, bought=TUE)
+    assert same() == {"lots": False, "prices": False}
+
+
+def test_only_a_one_lot_arm_that_bought_says_its_session_is_done(ledger, cfg):
+    _full_day(ledger, "2026-11-30", [47.0] * 5)
+    by = {a["arm"]: a for a in day.paper_day(cfg, ledger, "2026-11-30")["arms"]}
+    assert not any(a["once_done"] for a in by.values())
+    _lot(ledger, "o1", "once", qty=20, level=46.5, buy=46.5, bought="2026-11-30")
+    _lot(ledger, "s1", "session", qty=20, level=46.5, buy=46.5, bought="2026-11-30")
+    by = {a["arm"]: a for a in day.paper_day(cfg, ledger, "2026-11-30")["arms"]}
+    assert by["once"]["once_done"] is True and by["once"]["steps"]["TQQQ"] == []
+    assert by["session"]["bought"] == 1 and by["session"]["once_done"] is False
+
+
+def test_no_step_buys_on_a_half_day(ledger, cfg):
+    _full_day(ledger, "2026-11-27", [47.0] * 5)
+    (row,) = [a for a in day.paper_day(cfg, ledger, "2026-11-27")["arms"] if a["arm"] == "session"]
+    assert [s["waits"] for s in row["steps"]["TQQQ"]] == ["half_day_no_entries"] * 2
+
+
+def test_a_standing_arm_covers_every_session_until_it_is_ended():
+    def arm(at, given, **over):
+        return {"at": f"{at}:00-05:00", "event": "arm", "armed_for": given, "actor": "x", **over}
+
+    def end(at, given, why=None):
+        return {"at": f"{at}:00-05:00", "event": "disarm", "record_date": given, "actor": "y", "reason": why}
+
+    events = [
+        arm("2026-11-16T09:00", "2026-11-16"),
+        end("2026-11-16T20:00", "2026-11-16", "past_disarm_at"),
+        arm("2026-11-17T12:30", "2026-11-17", persists=True),
+        end("2026-11-19T18:40", "2026-11-17"),
+        arm("2026-11-19T18:41", "2026-11-19", persists=True),
+        end("2026-11-22T10:15", "2026-11-19"),
+    ]
+
+    def read(d):
+        a = day._armed(events, d)
+        return a["armed_on"], a["armed_at"], a["disarmed_on"], a["disarmed_at"]
+
+    assert read("2026-11-13") == (None, None, None, None)
+    # An arm for one day covers that day alone.
+    assert read("2026-11-16") == ("2026-11-16", "09:00", "2026-11-16", "20:00")
+    assert read("2026-11-18") == ("2026-11-17", "12:30", "2026-11-19", "18:40")
+    # Ended and given again the same evening: it still stood when that session closed.
+    assert read("2026-11-19") == ("2026-11-17", "12:30", "2026-11-22", "10:15")
+    assert read("2026-11-20") == ("2026-11-19", "18:41", "2026-11-22", "10:15")
+    assert read("2026-11-23") == (None, None, None, None)
+    # One nobody has ended covers every later session.
+    assert day._armed(events[:-1], "2026-11-25")["disarmed_at"] is None
+    assert day._armed(events[:-1], "2026-11-25")["armed_on"] == "2026-11-19"
+    # One given for a single day never covers the next, even with no end on record.
+    assert day._armed(events[:1], "2026-11-17")["armed_at"] is None
+
+
+def test_the_paper_day_says_whether_today_is_a_session(ledger, cfg, monkeypatch):
+    _full_day(ledger, TUE, [47.0] * 5)
+    monkeypatch.setattr(day._et, "today_iso", lambda: "2026-11-26")
+    assert day.paper_day(cfg, ledger, TUE)["today"] == {"date": "2026-11-26", "session": False}
+    monkeypatch.setattr(day._et, "today_iso", lambda: "2026-11-27")
+    assert day.paper_day(cfg, ledger, TUE)["today"] == {"date": "2026-11-27", "session": True}

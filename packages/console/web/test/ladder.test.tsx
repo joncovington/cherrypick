@@ -12,7 +12,7 @@ vi.mock("../src/lib/prefs", () => ({
   getPref: () => undefined,
 }));
 
-const { LadderToday, LadderPositions, LadderArms, LadderHelp, LadderLotsBody } = await import("../src/pages/Ladder/LadderPages");
+const { LadderPositions, LadderArms, LadderHelp, LadderLotsBody } = await import("../src/pages/Ladder/LadderPages");
 const { heldLots, lotModel, markedLots, targetText, targetsText, whenEt } = await import("../src/pages/Ladder/ladderModels");
 const { LADDER_SLIDES } = await import("../src/lightbox/navGroups");
 const { isModuleVisible } = await import("../src/lib/visibility");
@@ -128,16 +128,6 @@ const sold: LadderHistoryRow = {
   slippage: 0,
   netPnl: 31.95,
 };
-
-describe("ladder's today tab", () => {
-  it("says the module has not run when there is no store", () => {
-    expect(html(<LadderToday data={{ ...payload(), dbPresent: false }} />)).toContain("has not run on this machine");
-  });
-
-  it("states that the rule is not a tested edge", () => {
-    expect(html(<LadderToday data={payload()} />)).toContain("Not a tested edge");
-  });
-});
 
 describe("ladder's open lots", () => {
   it("lists a lot's arm, fund, shares and price, target, days, bid and value, and flags the old one", () => {

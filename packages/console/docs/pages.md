@@ -1681,48 +1681,48 @@ counted on their own line. Pinned by `server/test/meic-live-gap.test.ts`. The **
 (B10, below) is on no tab now. Its gap is against the same paper arm but over every session live was
 working, so it also counts the entries live missed; each card says which sessions it counts.
 
-**The ladder's `today` tab** tells one session as what happened (`pages/Ladder/LadderDay.tsx` and
-`ladderDayWords.ts` over `GET /api/ladder/day?date=` → `services/ladderDayBridge.ts` → the module's
-`cli day`, `day.py`). It leads with one arm: the one picked in the header's arm picker (`ScopeSelect`,
-shared with the performance tab), else live's paper twin (`twin_arm`: the follower, which trades the live
-block's funds, lot size and caps by the live arm's rule, from the session its `arms` break dates), else the
-live arm (`live.arm`). At the top, one sentence for the session
-and a line under it (how close each fund came to its nearest buy on a quiet day, how far each fell on a
-buying day, which arms passed at a cap), beside the day stepper: two links (`?day=`, the latest session when
-absent) and the date, a button that opens the arm's session calendar (`SessionCalendar` over core's
-`calendar` from `GET /api/performance/ladder`, the arm page's own: closed net per session, $0 for a session
-that ran and closed nothing, ½ for a half day, dashed where the loop was down for part of it, closed for a
-holiday, the shown session ringed). A session picked there becomes `?day=`. Then four sections:
+**The ladder's `today` tab** (`pages/Ladder/LadderToday.tsx`, its lot rows and price chart in
+`LadderParts.tsx`) shows one session of one ledger: paper (`GET /api/ladder/day?date=`) or live
+(`GET /api/ladder/live/day?date=`), both through `services/ladderDayBridge.ts` from the module's `cli day`
+(`day.py`). It brings its own header (`SlideDef.head`) in place of the frame's badge, loop pill and arm
+picker: the Paper/Live switch, the day stepper (`?day=`, the latest session when absent; the date opens
+`DayCalendar`, that arm's sessions), then chips. Live's chip reads "live, real money" only when the module's
+status says `mode: live`, "live, practice run" in dry-run and "live, state unknown" when the status did not
+answer, with the masked account beside it. "history test failed" always shows. Arms go by plain names
+(`lib/ladderWords.ts`); one the console has no words for keeps its config name.
 
-- **How did live's paper twin do?** (the live arm before the twin joined, or the picked arm) A strip of five: the arm's net (lots sold this session,
-  after fees), its marked change (what its lots open at the close moved through the session), its open lots
-  by fund and cost, whether quotes were read all day (`from 11:52` where a stretch had none) and its next
-  buy (the next session's level once this session's close has posted, else this close's). Marks are gross
-  at the closing bid, before the cost of selling: the basis of the arm strip and the open lots. Under it,
-  one chart per fund: the mid by five minutes, the previous close, the levels bought at and the nearest next
-  level, every fill, the day's low on a day with none, and the stretches with no quote shaded. Under each
-  chart, its next-buy levels each once with every arm that rests there, then the next session's from this
-  session's posted close (the module's `next_session`), once that close is known; a half day says its
-  levels never rest, and until the close posts the line says so. The arms with no level (one lot a
-  session, a cap) are one line for every fund.
-- **What did it buy and sell?** One row per fill: the arms that bought or sold at the same minute, fund and
-  price share a row, each with its own lot. A buy names its level and where it came from (the previous
-  close, chain's last lot, the session's n-th step); a buy under its level or a sale above its target met a
-  market already through it. Sales carry their net per lot. Levels an arm reached and did not buy (a cap,
-  a half day) and the stretches with no quote are rows too.
-- **How did each arm do today?** One row per arm, live's twin (`LIVE TWIN`) first, then the live arm: bought, sold, realized net
-  (gross − fees), marked change and lots held at the close, on the strip's basis. The arms share fills, so
-  no row adds them. Below 480 px each arm is a card, each figure under its label.
-- **Is the live loop ready?** Where the module has a live block (its status lists gates): the live loop's
-  line (below), its latest session in a sentence, with an arm written before the loop's window explained
-  (the arm record, written by `live-ladder-start`, against the extended hours the loop trades), and the
-  gates. A standing arm after `disarm_at` reads as standing with the session over, not as a failure: the
-  module fails its arm record's gate outside the hours a standing arm keeps, and the page shows that gate
-  as `stands` (`standingSessionOver`). Read only.
+- **What did each arm do?** (paper) One row per arm, live's twin first: what it bought, lots sold and their
+  net, and a chip for a step it reached and did not buy. Pressing a row picks the arm the cards below read
+  (live's twin until one is picked). The arms share fills, so nothing adds them.
+- **What happened, and is live ready?** (live) The lots bought and sold, what was paid, the net of the lots
+  sold, how far the open lots moved, and a dialog of the session's orders (in dry-run, the ones it would
+  have sent). Beside it, **Ready and armed**: the module's own status (`live_loop --status`), the shares at
+  the broker against the ledger, the loop's last run, orders not confirmed and every check in a fold. That
+  card is always about now, and says so on a past session. On a past session, or once today's arm is
+  ended, a chip on the first card says how the session was armed, from the suite's arm journal: a standing arm
+  covers every session until it is ended. A standing arm after `disarm_at` reads as armed
+  with the session's buys over; a failed read is "Not known", never ready or not ready. Whatever stops buys
+  is a chip on the card. Arming stays on the Live page: nothing here arms or disarms.
+- **What is open, and what is it worth?** The lots held at the session's close at its last recorded bid,
+  before fees; then sold net + open lots at the bid + the open lots' fees (buying and selling, by the fee
+  schedule) = the total, which is `ladder equity`'s marked figure for that session. Each fund's
+  lots share one price scale: paid, bid and sell price. The count and dollars read against the limits only
+  on the latest session, since the config holds today's limits. A lot with no bid makes the open lots, their
+  fees and the total n/r.
+- **Where is the price, and where would it buy next?** Each fund's session by five minutes with the close
+  before, its fills, the lots' sell prices (one too far above the session is named over the chart, not
+  drawn) and the stretches with no quotes. Under it the next two buys, each with what keeps it from buying
+  (a full limit "waits for a sale"; only on the latest session, since the config holds today's limits) or, on
+  live, whether it rests at the broker. Once the session is over
+  and its close has posted they are the next session's. Live records no prices, so both ledgers read the
+  paper loop's.
+- **Did paper do the same?** (live) Live beside its paper twin, and whether they bought, sold and hold the
+  same lots, by the module's `paper_twin.same`. Never added together.
 
-Every fold, figure and level is the module's; the page words them. A failed read says so and draws no
-day. Pinned by `server/test/ladder-day-bridge.test.ts` (the last test runs the module's own `cli day`) and
-`web/test/ladderDay.test.tsx`.
+Every dollar, step and count is the module's; the page works out only the distances in percent, which lot sells
+next and whether every fund's first step waits on a full limit. A practice run is read from the session's own
+record, never from what the config says now. Pinned by `server/test/ladder-day-bridge.test.ts` (the last
+tests run the module's own `cli day`), `web/test/ladderToday.test.tsx` and `web/test/ladderDay.test.tsx`.
 
 **The ladder's `history` tab** lists sold lots one row per lot (`LadderLotsBody` over `readLadderHistory`'s
 `lots`): a fill (fund, shares, buy time and price) sold at one time and price, with a chip for each arm
@@ -1761,38 +1761,14 @@ path's readout and nothing else: `pages/Ladder/LadderLive.tsx` and `LadderLiveHi
 `GET /api/ladder/live` -> `readers/ladderLive.ts` and `GET /api/ladder/live/status` ->
 `services/ladderLiveBridge.ts`. No control, no POST, no arm, disarm, halt or config: the one control the
 frame gained is the selector, which changes what is shown and nothing else, and arming stays on the Live
-page ("Arm it for today from the Live page. Nothing here arms."). The frame's badge is `LIVE` only when
+page. The frame's badge (on every tab but today, which has its own header) is `LIVE` only when
 the module's status says `live.dry_run` is exactly false, `DRY-RUN` otherwise and `MODE ?` when the status
-cannot be read, whatever the selector says; paper wears `PAPER`. The loop pill follows the selector (the
+cannot be read, whatever the selector says; paper wears `PAPER`. The loop pill (on every tab but today, where
+paper says only when its loop should be running and is not) follows the selector (the
 live loop's own last tick under Live). Seven tabs have a live read, and a card with no data is left out
 rather than drawn empty:
 
-- **today**: a sentence naming the mode, then the session as what happened, with the same day stepper as
-  paper (`GET /api/ladder/live/day?date=` → `cli day --live`), its date opening the live arm's session
-  calendar from the live ledger's performance read (`DayCalendar` with `mode="live"`): one sentence (armed or not, the buys a
-  dry-run loop would have rested and whether the price reached them, the lots bought and sold), the armed
-  span against the session's hours from the suite's arm journal, and six tiles (net today, the buys it
-  would rest or the orders, the broker's positions against the ledger, paper's twin arm on the same
-  funds, the marked change and the open lots, the last two at the paper loop's recorded bids, gross, as
-  paper's strip; "n/r" where a held lot has no recorded bid, never a zero); each live fund through the
-  session (paper's chart, drawn from the paper loop's snapshots with the live fills on it); the session's rows in plain words (the arm, each intent with its terms and the broker's own dry
-  run, each fill, each block, any alert, the disarm); live beside paper's twin, each with its marked
-  change; and readiness for the next
-  session, the gates in one line, where an arm record that ended with the loop's normal self-disarm reads
-  as the day ending, and one not yet written, with every other gate holding, as waiting: neither is a
-  failure. The armed span says when an arm written before the loop's window was written, against the
-  extended hours the loop trades. Below, for the detail: the live loop in one line (the mode; armed, not
-  ready with the unmet gates named, or, when the day's arm record is all that is missing, "Session closed."
-  or "Not armed today." with when it arms, in neutral. Closed is the clock against the market's calendar,
-  whichever day is shown: a session day with the clock at or past the loop's window end, or a day that is
-  no session (the module's `today.session`, from core's trading calendar; an older module leaves the
-  weekday to decide). Before the window opens on a session day it reads "Not armed today.", and before the
-  day has loaded it reads "Not armed." with no word of closing. Then the masked account, the arm and funds, the halt
-  flag, held submissions, orphans and the last tick); the gates, each with its reason and what
-  a failure stops, a missing arm record reading `waits` (all from `live_loop --status`, bridged and memoised 10 s: the page decides none of
-  them, and a status it cannot read is neither ready nor not ready); the last tick's checks (the positions
-  cross-check against the ledger, what is stopping a fund's buys, the standing dry-run intents); then the
-  decision journal and the orders (working first, then the 50 most recent ended) side by side.
+- **today**: described above.
 - **open lots**: the live book's held lots (arm, fund, bought, shares and price, cost, target, age and
   the 18-day flag, the sell resting at the broker, the buy's fee), then the bid and the value at it,
   gross, with that value less the cost in brackets. The live loop stores no bid, so the mark is the paper
@@ -1810,8 +1786,8 @@ rather than drawn empty:
   (entry + exit = gross, fees, settlement and slippage each their own column, net last; the footer's
   totals cover every sold lot, the rows the newest 200, and it counts the fees by source: `modeled` is
   the schedule's, `broker` the broker's own rows). Nothing sold is one line.
-- **decisions**: the live loop's own journal, full width (the same card today's detail draws), or one
-  line when it is empty. Paper's decisions are never shown under Live.
+- **decisions**: the live loop's own journal, full width, or one line
+  when it is empty. Paper's decisions are never shown under Live.
 - **performance** and **costs**: the shared slides over `live_trades.db` (`LIVE_LEDGER` in
   `readers/performance.ts`, schema `ladder_lot` as paper), flagged "live ledger". Performance opens with
   the live book realized and marked by session, as paper's card.
