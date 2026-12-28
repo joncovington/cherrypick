@@ -1,4 +1,4 @@
-import type { LadderHistoryRow, LadderOpenLot } from "@console/shared";
+import type { LadderHistoryRow } from "@console/shared";
 import type { TradeCardModel } from "../Live/TradeCard";
 import { etClock } from "../../lib/etTime";
 import { fmtCash, fmtMoney } from "../../lib/format";
@@ -26,15 +26,6 @@ export function price(v: number | null): string {
 /** The module stores net % as a percentage already (4.0093 is +4.01%): signed, to two places. */
 export function pctOfCost(v: number | null): string {
   return v === null ? "—" : `${v >= 0 ? "+" : ""}${v.toFixed(2)}%`;
-}
-
-const STAGE: Record<string, string> = { gain: "+4%", breakeven: "breakeven", floor: "95% of cost" };
-
-/** The target and, for the decay arm, the step it has reached. */
-export function targetText(lot: Pick<LadderOpenLot, "targetPrice" | "targetStage">): string {
-  if (lot.targetPrice === null) return "—";
-  const stage = lot.targetStage === null ? null : (STAGE[lot.targetStage] ?? lot.targetStage);
-  return stage === null ? price(lot.targetPrice) : `${price(lot.targetPrice)} · ${stage}`;
 }
 
 const EXIT_WORDS: Record<string, string> = {

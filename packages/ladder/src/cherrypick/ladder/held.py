@@ -3,13 +3,14 @@ been, and how much more the arm may buy. `cli held` for paper, `cli held --live`
 
 Read only, and a now read: a past session is `day.py`'s. A lot's mark is `analytics.summary`'s (the bid the
 paper loop recorded, or a fresher overnight one outside its hours), gross, so the rows here and the arms'
-figures there agree. A lot with no bid has no worth: it is counted in `unmarked` and left out of the sums,
-never taken as a loss of its cost. `net` is what the priced lots would net if sold at the bid
-(`rules.money`), the part "Total, sold and open" counts.
+figures there agree where every lot has a bid. A lot with no bid has no worth: it is counted in `unmarked`
+and left out of the sums here, where `summary` counts a paper one at minus its cost. `net` is what the
+priced lots would net if sold at the bid (`rules.money`), the part "Total, sold and open" counts.
 
 Live stores no price. Its lots' lowest bid is read from the prices the paper loop recorded since each lot
 was bought, and its loss limit is judged here at the same recorded bids: the live loop judges it at the
-stream's own quote every minute, and that is the one that stops buys.
+stream's own quote every minute, and that is the one that stops buys. Its limits count the lots the live
+planner counts (`live_tick.plan_inputs`): `live.arm`'s, less one waiting for a person's review.
 """
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ from datetime import date, timedelta
 
 from cherrypick.core import clock as _et
 
-from cherrypick.ladder import analytics, live_gates, paper_loop, rules, stream_request
+from cherrypick.ladder import analytics, live_db, live_gates, paper_loop, rules, stream_request
 from cherrypick.ladder.day import _hm, _limits, _live_params, _on_fund
 
 
@@ -46,9 +47,9 @@ def _low(recorded: dict | None, mark: dict) -> dict | None:
     return {"price": low["bid"], "date": (low["at"] or "")[:10] or None, "time": _hm(low["at"])}
 
 
-def _row(lot: dict, mark: dict, low: dict | None, today: str) -> dict:
+def _row(lot: dict, mark: dict, low: dict | None, today: str, target: float | None) -> dict:
     age = rules.age_days(date.fromisoformat(lot["buy_session"]), date.fromisoformat(today))
-    bid, target = mark["bid"], lot["target_price"]
+    bid = mark["bid"]
     sale = None if bid is None else rules.money(lot["quantity"], lot["buy_price"], bid)
     return {
         "position_id": lot["position_id"],
@@ -127,34 +128,63 @@ def _funds(rows: list[dict], marks: dict[str, dict]) -> list[dict]:
     return out
 
 
+def _more_lots(p: dict, caps: dict[str, dict], taken: dict[str, int]) -> int:
+    """How many more lots the lot limits allow, added one at a time in the funds' order as the planner adds
+    them: each fund's own cap, the cap in all and, where the arm has them, its correlated groups'."""
+    now = dict(taken)
+    groups = [set(m) for m in (p.get("correlated_groups") or {}).values()]
+    added = 0
+    for fund, cap in caps.items():
+        mine = [g for g in groups if fund in g]
+        while (
+            now[fund] < int(cap["max_open_lots"])
+            and sum(now.values()) < int(p["max_open_lots_total"])
+            and all(sum(now.get(m, 0) for m in g) < int(p["max_open_lots_per_group"]) for g in mine)
+        ):
+            now[fund] += 1
+            added += 1
+    return added
+
+
 def _room(p: dict, caps: dict[str, dict], rows: list[dict], resting: list[dict] = ()) -> dict:
     """The arm's limits and what is left of them, a resting buy counted as if filled (as live counts it).
-    `caps` is each fund's {max_open_lots, lot_dollars}. `more` is how many more lots every limit allows."""
+    `rows` are the lots its limits count; `caps` is each fund's {max_open_lots, lot_dollars}. `lots` is what
+    can be reached: the funds' caps plus what is still held on a fund the arm no longer buys. `more` is how
+    many more full-size lots fit, and `binds` the limit that leaves none (`lots` or `dollars`)."""
     limits = _limits(p, [int(c["max_open_lots"]) for c in caps.values()])
     taken = {f: 0 for f in caps}
     for r in [*rows, *resting]:
         taken[r["symbol"]] = taken.get(r["symbol"], 0) + 1
+    unlisted = sum(1 for r in rows if r["symbol"] not in caps)
     held = -sum(r["cost"] for r in rows)
     waiting = sum(o["shares"] * o["limit_price"] for o in resting)
     sizes = {f: float(c["lot_dollars"]) for f, c in caps.items()}
-    more = min(
-        limits["lots"] - len(rows) - len(resting),
-        sum(max(0, int(c["max_open_lots"]) - taken[f]) for f, c in caps.items()),
-    )
-    if limits["dollars"] is not None and sizes:
+    more = _more_lots(p, caps, taken)
+    binds = None if more else "lots"
+    if more and limits["dollars"] is not None:
         left = float(limits["dollars"]) - held - waiting
-        more = min(more, math.floor(left / min(sizes.values()) + 1e-9))
+        more = max(0, min(more, math.floor(left / min(sizes.values()) + 1e-9)))
+        binds = binds or (None if more else "dollars")
     return {
-        "lots": limits["lots"],
+        "lots": min(int(p["max_open_lots_total"]), limits["lots"] + unlisted),
         "dollars": limits["dollars"],
+        "open": len(rows),
+        "taken": len(rows) + len(resting),
         "per_fund": [
-            {"symbol": f, "taken": taken[f], "lots": int(c["max_open_lots"]), "lot_dollars": sizes[f]}
+            {
+                "symbol": f,
+                "open": sum(1 for r in rows if r["symbol"] == f),
+                "taken": taken[f],
+                "lots": int(c["max_open_lots"]),
+                "lot_dollars": sizes[f],
+            }
             for f, c in caps.items()
         ],
-        "held_dollars": round(held, 2) + 0.0,
+        "used_dollars": round(held + waiting, 2) + 0.0,
         "resting_buys": len(resting),
         "resting_dollars": round(waiting, 2) + 0.0,
-        "more": max(0, more),
+        "more": more,
+        "binds": binds,
     }
 
 
@@ -172,7 +202,13 @@ def paper_held(config: dict, conn, *, quotes: dict | None = None, in_session: bo
     out = []
     for arm in [*params, *sorted({x["arm"] for x in lots} - set(params))]:
         rows = [
-            _row(x, marks[x["position_id"]], {"bid": x["low_bid"], "at": x["low_bid_time"]}, today)
+            _row(
+                x,
+                marks[x["position_id"]],
+                {"bid": x["low_bid"], "at": x["low_bid_time"]},
+                today,
+                x["target_price"],
+            )
             for x in lots
             if x["arm"] == arm
         ]
@@ -201,21 +237,35 @@ def paper_held(config: dict, conn, *, quotes: dict | None = None, in_session: bo
     }
 
 
-def _recorded_low(paper, lot: dict) -> dict | None:
-    """The lowest bid the paper loop recorded for the lot's fund since it was bought."""
+def _recorded_low(live, paper, lot: dict) -> dict | None:
+    """The lowest bid the paper loop recorded for the lot's fund since it was bought, or since its last
+    split: a price from before one is not in the lot's terms."""
     if paper is None:
         return None
+    since = max([lot["buy_session"], *(d for p, d in live_db.lot_splits(live) if p == lot["position_id"])])
     r = paper.execute(
         "SELECT bid, ts FROM ladder_snapshots WHERE symbol = ? AND trade_date >= ? AND ts >= ? "
         "AND status = 'ok' AND bid IS NOT NULL ORDER BY bid, ts LIMIT 1",
-        (lot["symbol"], lot["buy_session"], lot["buy_time"]),
+        (lot["symbol"], since, lot["buy_time"]),
     ).fetchone()
     return {"bid": r[0], "at": r[1]} if r else None
 
 
+def _live_target(lot: dict, today: str) -> float | None:
+    """The price the live loop asks for the lot today: a `decay` lot's by its age, since the ledger keeps the
+    one it was bought with."""
+    if lot["target_rule"] != "decay":
+        return lot["target_price"]
+    age = rules.age_days(date.fromisoformat(lot["buy_session"]), date.fromisoformat(today))
+    return rules.target("decay", cost=lot["buy_price"], shares=lot["quantity"], age=age)
+
+
 def live_held(config: dict, live, paper, *, quotes: dict | None = None, in_session: bool = True) -> dict:
     """The live ledger's open lots, each with the sell working for it at the broker, and live's room."""
+    from cherrypick.ladder.live_tick import REVIEW_MARK  # lazily, as day.py does: a name only
+
     today = _et.today_iso()
+    arm = str(live_gates.live_block(config).get("arm") or "").strip() or live_gates.DEFAULT_ARM
     marked = analytics.live_summary(
         live, paper, today=date.fromisoformat(today), quotes=quotes, in_session=in_session
     )
@@ -237,8 +287,14 @@ def live_held(config: dict, live, paper, *, quotes: dict | None = None, in_sessi
         s = sells.get(x["position_id"])
         rows.append(
             {
-                **_row(x, marks[x["position_id"]], _recorded_low(paper, x), today),
+                **_row(
+                    x, marks[x["position_id"]], _recorded_low(live, paper, x), today, _live_target(x, today)
+                ),
                 "sell": None if s is None else {"limit": s["limit_price"], "tif": s["time_in_force"]},
+                # Why the loop plans nothing for the lot and no limit counts it, else None.
+                "apart": "review"
+                if x["exit_reason"] == REVIEW_MARK
+                else (None if x["arm"] == arm else "other_arm"),
             }
         )
     block = live_gates.live_block(config)
@@ -246,23 +302,25 @@ def live_held(config: dict, live, paper, *, quotes: dict | None = None, in_sessi
     room = loss = None
     if p is not None:
         buys = [o for o in working if o["side"] == "buy"]
-        room = _room(p, {f: p for f in p["funds"]}, rows, buys)
+        counted = [r for r in rows if r["apart"] is None]
+        room = _room(p, {f: p for f in p["funds"]}, counted, buys)
         state = rules.breaker_state(
-            [{"symbol": r["symbol"], "cost": r["price"], "shares": r["shares"]} for r in rows],
-            {r["symbol"]: r["bid"] for r in rows},
+            [{"symbol": r["symbol"], "cost": r["price"], "shares": r["shares"]} for r in counted],
+            {r["symbol"]: r["bid"] for r in counted},
             float(block["max_open_dollars"]),
             float(block["drawdown_breaker_frac"]),
         )
+        unpriced = state.get("reason") == "no_mark"
         loss = {
             "limit": -state["limit"],
-            "down": None if state.get("reason") == "no_mark" else max(0.0, -state["unrealized"]),
-            "stops": state["tripped"],
+            "down": None if unpriced else max(0.0, -state["unrealized"]),
+            "past": None if unpriced else state["tripped"],
         }
     return {
         "ok": True,
         "mode": "live",
         "date": today,
-        "arm": str(block.get("arm") or "").strip() or live_gates.DEFAULT_ARM,
+        "arm": arm,
         "dry_run": block.get("dry_run") is not False,
         "book": _book(rows),
         "funds": _funds(rows, marked["marks"]),

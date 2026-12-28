@@ -28,6 +28,8 @@ export interface LadderHeldLot {
   to_go_pct: number | null;
   /** Live only: the sell working for this lot at the broker. */
   sell?: { limit: number; tif: string | null } | null;
+  /** Live only: why the loop plans nothing for the lot and no limit counts it. */
+  apart?: "review" | "other_arm" | null;
 }
 
 export interface LadderHeldSums {
@@ -61,13 +63,18 @@ export interface LadderHeldFund extends LadderHeldSums {
 export interface LadderHeldRoom {
   lots: number;
   dollars: number | null;
+  /** The lots the limits count, and the same with the buys resting. */
+  open: number;
+  taken: number;
   /** `taken` counts a resting buy as if filled, as the live loop does. */
-  per_fund: Array<{ symbol: string; taken: number; lots: number; lot_dollars: number }>;
-  held_dollars: number;
+  per_fund: Array<{ symbol: string; open: number; taken: number; lots: number; lot_dollars: number }>;
+  /** The counted lots' cost and the resting buys'. */
+  used_dollars: number;
   resting_buys: number;
   resting_dollars: number;
-  /** How many more lots every limit allows. */
+  /** How many more full-size lots fit under every limit, and the limit that leaves none. */
   more: number;
+  binds: "lots" | "dollars" | null;
 }
 
 export interface LadderHeldArm {
@@ -98,6 +105,6 @@ export interface LadderLiveHeld {
   funds: LadderHeldFund[];
   /** Null where live's settings do not add up to a rule. */
   room: LadderHeldRoom | null;
-  /** The loss limit at the paper loop's recorded bids; `down` null where a held lot has none. */
-  loss: { limit: number; down: number | null; stops: boolean } | null;
+  /** The loss limit at the paper loop's recorded bids; both null where a counted lot has none. */
+  loss: { limit: number; down: number | null; past: boolean | null } | null;
 }

@@ -98,11 +98,14 @@ const fund = (lots: LadderHeldLot[], over: Partial<LadderHeldFund> = {}): Ladder
 const room = (over: Partial<LadderHeldRoom> = {}): LadderHeldRoom => ({
   lots: 5,
   dollars: null,
-  per_fund: [{ symbol: "SEMX", taken: 1, lots: 5, lot_dollars: 500 }],
-  held_dollars: 400,
+  per_fund: [{ symbol: "SEMX", open: 1, taken: 1, lots: 5, lot_dollars: 500 }],
+  open: 1,
+  taken: 1,
+  used_dollars: 400,
   resting_buys: 0,
   resting_dollars: 0,
   more: 4,
+  binds: null,
   ...over,
 });
 const arm = (name: string, over: Partial<LadderHeldArm> = {}): LadderHeldArm => ({
@@ -139,7 +142,7 @@ const live = (over: Partial<LadderLiveHeld> = {}, status?: never) =>
           book: book(),
           funds: [fund([lot({ sell: { limit: 41.6, tif: "GTC" } })])],
           room: room({ dollars: 2000 }),
-          loss: { limit: 100, down: 20, stops: false },
+          loss: { limit: 100, down: 20, past: false },
           ...over,
         },
       }}
@@ -178,8 +181,9 @@ describe("what is held and its worth", () => {
   it("gives the mark before fees, the net after them, and rows that add up", () => {
     const out = paper([arm("live-shadow")]);
     expect(out).toContain("1 lot open on SEMX, before fees.");
-    expect(out).toContain("-$20.02 after buying and selling fees, estimated.");
-    expect(out).toMatch(/Paid for the lots -\$400\.00 Worth at the bid \$380\.00 Up or down at the bid -\$20\.00/);
+    expect(out).toMatch(
+      /Paid for the lots -\$400\.00 Worth at the bid \$380\.00 Up or down at the bid -\$20\.00 Fees, buying and selling, estimated -\$0\.02 After fees -\$20\.02/,
+    );
   });
 
   it("names a lot with no bid, leaves it out, and says the cost row is the priced lots'", () => {
@@ -198,7 +202,7 @@ describe("what is held and its worth", () => {
   });
 
   it("is one line and the room left where nothing is held", () => {
-    const out = paper([arm("live-shadow", { book: FLAT, funds: [] })]);
+    const out = paper([arm("live-shadow", { book: FLAT, funds: [], room: room({ open: 0, taken: 0, more: 5 }) })]);
     expect(out).toContain("This arm holds no lot");
     expect(out).not.toContain("How far is each lot");
     expect(out).toContain("0 of 5 lots open");
@@ -264,20 +268,46 @@ describe("live", () => {
   });
 
   it("says no money is in a lot and how many buys rest", () => {
-    const out = live({ book: FLAT, funds: [], room: room({ dollars: 2000, resting_buys: 5, resting_dollars: 1900, more: 0 }) });
+    const out = live({
+      book: FLAT,
+      funds: [],
+      room: room({ dollars: 2000, open: 0, taken: 5, used_dollars: 1900, resting_buys: 5, resting_dollars: 1900, more: 0, binds: "lots" }),
+    });
     expect(out).toContain("No live lot is held No money is in a lot. 5 buys are resting.");
     expect(out).toContain("0 of 5 lots open 5 buys are resting below the price.");
-    expect(out).toContain("$2,300.00 of $2,000.00"); // held 400 + resting 1,900
+    expect(out).toContain("$1,900.00 of $2,000.00");
     expect(out).not.toContain("at its cap");
   });
 
-  it("reads the loss limit, stopped buys, and a limit that cannot be judged", () => {
+  it("reads the loss limit, past it, and one that cannot be judged", () => {
     expect(live()).toContain("$20.00 down of $100.00");
-    expect(live()).not.toContain("buys stopped");
-    expect(live({ loss: { limit: 100, down: 120, stops: true } })).toContain("buys stopped");
-    const unknown = live({ loss: { limit: 100, down: null, stops: true } });
+    expect(live()).not.toContain("past its loss limit");
+    expect(live({ loss: { limit: 100, down: 120, past: true } })).toContain("past its loss limit");
+    const unknown = live({ loss: { limit: 100, down: null, past: null } });
     expect(unknown).toContain("n/r of $100.00");
-    expect(unknown).toContain("buys stopped");
+    expect(unknown).toContain("loss limit n/r");
+    expect(unknown).not.toContain("past its loss limit");
+  });
+
+  it("says why the loop leaves a lot alone, and does not also say a sell is missing", () => {
+    const at = (apart: "review" | "other_arm") => live({ funds: [fund([lot({ sell: null, apart })])] });
+    expect(at("review")).toContain("waits for a person");
+    expect(at("other_arm")).toContain("another arm's lot");
+    expect(at("review") + at("other_arm")).not.toContain("no sell at the broker");
+  });
+
+  it("names the account masked in the header, and never whole", () => {
+    const client = new QueryClient();
+    client.setQueryData(["ladder-live-status"], { ok: true, mode: "live", account: "****1234" });
+    const out = renderToString(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <page.LadderLotsHead mode="live" onMode={() => undefined} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(out).toContain("****1234");
+    expect(out).not.toMatch(/\b\d?[A-Z]{2}\d{5}\b/);
   });
 
   it("says when it could not be read or has never run, never an empty book", () => {
@@ -291,12 +321,13 @@ describe("live", () => {
 
 describe("room left", () => {
   it("says what may still be bought, at the cap, and when another limit binds", () => {
-    expect(page.roomWords(room(), 1, false)).toBe("This arm can still buy 4 more.");
-    expect(page.roomWords(room({ more: 0 }), 1, false)).toBe("Its limits allow no other lot until one sells.");
-    expect(page.roomWords(room({ more: 0 }), 5, false)).toBe("At its cap until a lot sells.");
-    expect(page.roomWords(room({ resting_buys: 1 }), 1, true)).toBe("1 buy is resting below the price.");
-    expect(page.roomWords(room(), 5, true)).toBe("At its cap, so no buy is resting.");
-    expect(page.roomWords(room(), 1, true)).toBe("No buy is resting now.");
+    expect(page.roomWords(room(), false)).toBe("This arm can still buy 4 more.");
+    expect(page.roomWords(room({ more: 0, binds: "lots" }), false)).toBe("Its lot limits allow no other until one sells.");
+    expect(page.roomWords(room({ more: 0, binds: "dollars" }), false)).toBe("The dollar ceiling has no room for a full-size lot.");
+    expect(page.roomWords(room({ open: 5, more: 0, binds: "lots" }), false)).toBe("At its cap until a lot sells.");
+    expect(page.roomWords(room({ resting_buys: 1 }), true)).toBe("1 buy is resting below the price.");
+    expect(page.roomWords(room({ open: 5, more: 0, binds: "lots" }), true)).toBe("At its cap until a lot sells.");
+    expect(page.roomWords(room(), true)).toBe("No buy is resting now.");
   });
 
   it("gives an arm switched off no room, and still its lots", () => {

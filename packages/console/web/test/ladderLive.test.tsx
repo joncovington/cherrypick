@@ -31,7 +31,7 @@ function LadderLive({ live, status }: { live: LadderLivePayload | undefined; sta
 /**
  * The ladder's Live mode (history, decisions, arms; today and open lots have their own tests). What is pinned: LIVE and dry-run are told apart and never merged; an absent
  * ledger is an honest empty state; a dead status is not a "ready" or a "not ready"; the money of a sold
- * lot adds up with its fee source beside it; and no account shows unmasked. Every number is invented.
+ * lot adds up with its fee source beside it. Every number is invented.
  */
 
 const html = (el: React.ReactElement) =>

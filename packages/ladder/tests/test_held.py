@@ -173,7 +173,65 @@ def test_room_is_the_tightest_limit(ledger, cfg):
     assert out["twin_arm"] == "live-shadow"
     assert [f["symbol"] for f in twin["per_fund"]] == ["SOXL"] and twin["dollars"] == 500
     # The dollar ceiling allows two $200 lots, whatever the lot cap says.
-    assert twin["more"] == 2
+    assert twin["more"] == 2 and twin["binds"] is None
+
+
+def _live_cfg(cfg, **over):
+    return {**cfg, "live": {**LIVE, "max_open_dollars": 5000, **over}}
+
+
+def test_room_holds_to_a_groups_cap_and_counts_a_fund_no_longer_bought(live, ledger, cfg):
+    both = _live_cfg(cfg, symbols=["TQQQ", "SOXL"], max_open_lots_total=6, max_open_lots_per_group=4)
+    for i in range(3):
+        _lot(live, f"t{i}", "session", "TQQQ", 2, 80.0, TODAY)
+    # Two funds of three places each, but one group of four: one more, not three.
+    assert held.live_held(both, live, ledger)["room"]["more"] == 1
+    # TQQQ off the list and in no group: its lots still count, and SOXL keeps its own three places.
+    one = _live_cfg(cfg, symbols=["SOXL"], max_open_lots_total=6, correlated_groups={"semis": ["SOXL"]})
+    room = held.live_held(one, live, ledger)["room"]
+    assert (room["open"], room["lots"], room["more"]) == (3, 6, 3)
+
+
+def test_the_dollar_ceiling_is_named_when_it_is_what_leaves_no_room(live, ledger, cfg):
+    _lot(live, "a", "session", "SOXL", 10, 40.0, TODAY)
+    room = held.live_held(_live_cfg(cfg, max_open_dollars=500), live, ledger)["room"]
+    assert (room["more"], room["binds"], room["open"], room["lots"]) == (0, "dollars", 1, 3)
+
+
+def test_limits_count_the_lots_the_live_planner_counts(live, ledger, cfg):
+    from cherrypick.ladder.live_tick import REVIEW_MARK
+
+    _lot(live, "mine", "session", "SOXL", 5, 40.0, TODAY)
+    _lot(live, "look", "session", "SOXL", 5, 40.0, TODAY)
+    _lot(live, "old", "chain", "SOXL", 5, 40.0, TODAY)
+    live.execute("UPDATE ladder_positions SET exit_reason = ? WHERE position_id = 'look'", (REVIEW_MARK,))
+    live.commit()
+    _tick(ledger, TODAY, "14:40", 38.0)
+    out = held.live_held(cfg, live, ledger)
+    apart = {r["position_id"]: r["apart"] for r in out["funds"][0]["lots"]}
+    assert apart == {"mine": None, "look": "review", "old": "other_arm"}
+    assert (out["book"]["open"], out["room"]["open"], out["room"]["more"]) == (3, 1, 1)
+    assert out["loss"]["down"] == 10.0
+
+
+def test_a_live_falling_target_is_the_one_asked_today(live, ledger, cfg):
+    _lot(live, "a", "session", "SOXL", 5, 40.0, "2026-10-20", rule="decay", target=41.6)
+    row = held.live_held(cfg, live, ledger)["funds"][0]["lots"][0]
+    assert (row["stage"], row["target"]) == ("breakeven", rules.breakeven(40.0, 5))
+
+
+def test_a_live_lots_low_starts_again_at_its_split(live, ledger, cfg):
+    _lot(live, "a", "session", "SOXL", 5, 40.0, "2026-11-20")
+    _tick(ledger, "2026-11-20", "11:00", 4.1)
+    _tick(ledger, TODAY, "11:00", 39.0)
+    cols = [r[1] for r in live.execute("PRAGMA table_info(ladder_lot_splits)")]
+    given = {"position_id": "a", "ex_date": "2026-11-24"}
+    live.execute(
+        f"INSERT INTO ladder_lot_splits ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
+        [given.get(c, 1) for c in cols],
+    )
+    live.commit()
+    assert held.live_held(cfg, live, ledger)["funds"][0]["lots"][0]["low"]["price"] == 39.0
 
 
 def test_an_arm_switched_off_still_shows_what_it_holds_and_has_no_room(ledger, cfg):
@@ -200,17 +258,18 @@ def test_live_reads_its_sells_its_resting_buys_and_papers_lowest_bid(live, ledge
     assert rows["L2"]["low"]["price"] == 35.0
     assert out["book"]["mark"] == -25.0
     room = out["room"]
-    assert (room["held_dollars"], room["resting_buys"], room["resting_dollars"]) == (340.0, 1, 167.4)
+    assert (room["used_dollars"], room["resting_buys"], room["resting_dollars"]) == (507.4, 1, 167.4)
+    assert (room["open"], room["taken"], room["binds"]) == (2, 3, "lots")
     assert (room["lots"], room["more"], room["per_fund"][0]["taken"]) == (3, 0, 3)
-    assert out["loss"] == {"limit": 50.0, "down": 25.0, "stops": False}
+    assert out["loss"] == {"limit": 50.0, "down": 25.0, "past": False}
 
 
 def test_lives_loss_limit_stops_buys_and_a_missing_bid_is_not_known(live, ledger, cfg):
     _lot(live, "L1", "session", "SOXL", 5, 40.0, TODAY)
     out = held.live_held(cfg, live, ledger)
-    assert out["loss"] == {"limit": 50.0, "down": None, "stops": True}
+    assert out["loss"] == {"limit": 50.0, "down": None, "past": None}
     _tick(ledger, TODAY, "14:40", 30.0)
-    assert held.live_held(cfg, live, ledger)["loss"] == {"limit": 50.0, "down": 50.0, "stops": True}
+    assert held.live_held(cfg, live, ledger)["loss"] == {"limit": 50.0, "down": 50.0, "past": True}
     broken = {**cfg, "live": {**LIVE, "arm": "nope"}}
     none = held.live_held(broken, live, ledger)
     assert none["room"] is None and none["loss"] is None and none["book"]["open"] == 1

@@ -28330,6 +28330,17 @@ span.ec-name {
   font-size: var(--fs-12);
   color: var(--text-muted);
 }
+.lo-cols {
+  align-items: end;
+}
+.lo-cols > .ly-scale {
+  margin-top: 16px;
+}
+.ly-scale > .lo-now {
+  top: -16px;
+  font-weight: var(--fw-strong);
+  color: var(--text);
+}
 .lo-cols > :nth-child(n + 3),
 .lo-go,
 .lo-money {

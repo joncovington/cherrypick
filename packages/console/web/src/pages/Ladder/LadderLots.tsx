@@ -172,7 +172,9 @@ function WorthCard({ book, funds, arm, none }: { book: LadderHeldBook; funds: La
   const rows: Row[] = [
     { label: some ? "Paid for the lots with a price" : "Paid for the lots", value: book.cost === null ? NR : fmtCash(book.cost) },
     { label: "Worth at the bid", value: book.worth === null ? NR : fmtUsdPlain(book.worth) },
-    { label: "Up or down at the bid", value: <Cash v={book.mark} />, total: true },
+    { label: "Up or down at the bid", value: <Cash v={book.mark} /> },
+    { label: "Fees, buying and selling, estimated", value: <Cash v={book.fees} /> },
+    { label: "After fees", value: <Cash v={book.net} />, total: true },
   ];
   return (
     <Card title="Open lots, at the bid" collapseKey="ladder-lots-worth" className="lv-12 pf-cq" help={WORTH_HELP} warnings={chip}>
@@ -181,11 +183,6 @@ function WorthCard({ book, funds, arm, none }: { book: LadderHeldBook; funds: La
           <Lead value={<Cash v={book.mark} />} unit="at the bid">
             {plural(book.open, "lot")} open on {and(funds.map((f) => f.symbol))}, before fees.
           </Lead>
-          {book.net !== null && (
-            <p className="lo-after">
-              <Cash v={book.net} /> after buying and selling fees, estimated.
-            </p>
-          )}
           {some && (
             <p className="lo-after ly-warn">
               {plural(book.unmarked, "lot")} n/r, cost {fmtUsdPlain(-book.unmarked_cost)}, left out.
@@ -212,6 +209,7 @@ function WorthCard({ book, funds, arm, none }: { book: LadderHeldBook; funds: La
 const LADDER_HELP = help("Every lot on its fund's price", [
   ["One scale for each fund", "Every lot on a fund is drawn against the same prices, so a lot further right cost more."],
   ["The bar", "From the price paid to the bid, then on to the sell price: how far it has moved, and how far it still has to rise."],
+  ["Worth, and up or down", "At the bid, before fees. The card above takes the fees off, for all the lots together."],
   [
     "Lowest since bought",
     "The lowest bid on record while the lot was held. Live records no prices, so its lots use the ones the paper loop recorded.",
@@ -304,9 +302,18 @@ function LotRung({
               {l.target !== null && Math.abs(l.sell.limit - l.target) > 0.004 ? ` at ${p2(l.sell.limit)}` : ""}
             </span>
           )}
-          {live && l.sell == null && sends && (
+          {live && l.apart != null && (
+            <WarnChip label={l.apart === "review" ? "waits for a person" : "another arm's lot"} title="The loop leaves this lot alone">
+              <p>
+                {l.apart === "review"
+                  ? "Part of it was sold, so a person looks at it first. The live loop plans nothing for it and no limit counts it."
+                  : "Live follows another arm now. The live loop plans nothing for this lot and no limit counts it."}
+              </p>
+            </WarnChip>
+          )}
+          {live && l.sell == null && l.apart == null && sends && (
             <WarnChip label="no sell at the broker" title="No sell order is working">
-              <p>The live loop's record holds no working sell for this lot. It places one at its next run inside its hours.</p>
+              <p>The live loop&apos;s record holds no working sell for this lot. The decisions tab says what the loop did about it.</p>
             </WarnChip>
           )}
         </span>
@@ -364,6 +371,11 @@ function FundLots({ f, today, live, sends }: { f: LadderHeldFund; today: string;
       <div className="lo-cols" aria-hidden="true">
         <span>Lot</span>
         <span className="ly-scale ey-n">
+          {f.bid !== null && (
+            <span className={`lo-now ${at(f.bid) < 6 ? "is-first" : at(f.bid) > 94 ? "is-last" : ""}`} style={{ left: pc(at(f.bid)) }}>
+              now {p2(f.bid)}
+            </span>
+          )}
           {ticks.map((t, i) => (
             <span key={t} className={i === 0 ? "is-first" : i === ticks.length - 1 ? "is-last" : undefined} style={{ left: pc(at(t)) }}>
               {p2(t)}
@@ -381,7 +393,11 @@ function FundLots({ f, today, live, sends }: { f: LadderHeldFund; today: string;
         ))}
         {f.open > 1 && (
           <li className="is-total">
-            <b>{f.unmarked > 0 ? `${f.open - f.unmarked} of ${f.open} lots, with a price` : `All ${f.open} on ${f.symbol}`}</b>
+            <b>
+              {f.unmarked > 0
+                ? `${f.open - f.unmarked} of ${f.open} lots, with a price, before fees`
+                : `All ${f.open} on ${f.symbol}, before fees`}
+            </b>
             <Money label="Cost" className="is-cost">
               {f.cost === null ? NR : fmtCash(f.cost)}
             </Money>
@@ -444,7 +460,7 @@ const ROOM_HELP = help("Room left", [
   ["Dollar ceiling", "The most the open lots and resting buys may cost together."],
   [
     "Loss limit",
-    "Live only. New buys stop while the open lots are down this much at the bid, or while a held lot has no price. Resting sells stay. The live loop judges it each minute at its own quote; the figure here is at the bid on record.",
+    "Live only. New buys stop while the open lots are down this much at the bid. Resting sells stay. The live loop judges it each minute at its own quote; the figure here is at the bid on record.",
   ],
 ]);
 
@@ -477,14 +493,13 @@ function Meter({
 }
 
 /** What an arm may still buy, in a sentence. */
-export function roomWords(room: LadderHeldRoom, open: number, live: boolean): string {
-  if (live) {
-    if (room.resting_buys > 0)
-      return `${plural(room.resting_buys, "buy")} ${room.resting_buys === 1 ? "is" : "are"} resting below the price.`;
-    return open >= room.lots ? "At its cap, so no buy is resting." : "No buy is resting now.";
-  }
-  if (open >= room.lots) return "At its cap until a lot sells.";
-  return room.more === 0 ? "Its limits allow no other lot until one sells." : `This arm can still buy ${room.more} more.`;
+export function roomWords(room: LadderHeldRoom, live: boolean): string {
+  if (live && room.resting_buys > 0)
+    return `${plural(room.resting_buys, "buy")} ${room.resting_buys === 1 ? "is" : "are"} resting below the price.`;
+  if (room.open >= room.lots) return "At its cap until a lot sells.";
+  if (room.binds === "lots") return "Its lot limits allow no other until one sells.";
+  if (room.binds === "dollars") return "The dollar ceiling has no room for a full-size lot.";
+  return live ? "No buy is resting now." : `This arm can still buy ${room.more} more.`;
 }
 
 const lotSize = (room: LadderHeldRoom): string => {
@@ -494,16 +509,12 @@ const lotSize = (room: LadderHeldRoom): string => {
 
 function RoomCard({
   room,
-  book,
-  funds,
   loss = null,
   live = false,
   chips = null,
   none,
 }: {
   room: LadderHeldRoom | null;
-  book: LadderHeldBook;
-  funds: LadderHeldFund[];
   loss?: LadderLiveHeld["loss"];
   live?: boolean;
   chips?: ReactNode;
@@ -525,8 +536,7 @@ function RoomCard({
         {foot}
       </Card>
     );
-  const taken = book.open + room.resting_buys;
-  const used = room.held_dollars + room.resting_dollars;
+  const { taken, used_dollars: used } = room;
   const rows: Row[] = [
     ...(live ? [{ label: "Buys resting, at their prices", value: fmtUsdPlain(room.resting_dollars) }] : []),
     { label: "Most a lot may cost", value: lotSize(room) },
@@ -541,17 +551,24 @@ function RoomCard({
       help={ROOM_HELP}
       warnings={
         <>
-          {loss?.stops === true && (
-            <WarnChip label="buys stopped" title="The loss limit">
+          {loss?.past === true && (
+            <WarnChip label="past its loss limit" title="The loss limit">
               <p>
-                {loss.down === null
-                  ? "A held lot has no price on record, so the loss limit cannot be judged here. The live loop places no new buy while it has none either."
-                  : "The open lots are down by the loss limit or more at the bid on record. No new buy is placed; resting sells stay."}
+                The open lots are down by the limit or more at the bid on record. The live loop judges it each minute at its own quote; when
+                that agrees, it places no new buy and cancels the ones resting. Resting sells stay.
+              </p>
+            </WarnChip>
+          )}
+          {loss !== null && loss.down === null && (
+            <WarnChip label="loss limit n/r" title="The loss limit">
+              <p>
+                A held lot has no bid on record, so the limit cannot be judged here. The live loop places no new buy while its own quote is
+                missing.
               </p>
             </WarnChip>
           )}
           {chips}
-          {book.open >= room.lots && (
+          {room.open >= room.lots && (
             <WarnChip label="at its cap" title="Every lot place is held">
               <p>No new buy rests until a lot sells.</p>
             </WarnChip>
@@ -559,27 +576,20 @@ function RoomCard({
         </>
       }
     >
-      <Lead value={`${book.open} of ${room.lots}`} unit="lots open">
-        {roomWords(room, book.open, live)}
+      <Lead value={`${room.open} of ${room.lots}`} unit="lots open">
+        {roomWords(room, live)}
       </Lead>
       <div className="lo-meters">
         <Meter
           label={live ? "Lots held or being bought" : "Lots held"}
-          full={book.open >= room.lots}
+          full={room.open >= room.lots}
           used={taken}
           of={room.lots}
           words={`${taken} of ${room.lots}`}
         />
         {room.per_fund.length > 1 &&
           room.per_fund.map((f) => (
-            <Meter
-              key={f.symbol}
-              full={(funds.find((x) => x.symbol === f.symbol)?.open ?? 0) >= f.lots}
-              label={f.symbol}
-              used={f.taken}
-              of={f.lots}
-              words={`${f.taken} of ${f.lots}`}
-            />
+            <Meter key={f.symbol} full={f.open >= f.lots} label={f.symbol} used={f.taken} of={f.lots} words={`${f.taken} of ${f.lots}`} />
           ))}
         {room.dollars !== null && (
           <Meter label="Dollar ceiling" used={used} of={room.dollars} words={`${fmtUsdPlain(used)} of ${fmtUsdPlain(room.dollars)}`} />
@@ -659,7 +669,7 @@ export function LadderPaperLots({
           none={
             <>
               <b>This arm holds no lot</b>
-              <p>Every lot it bought has sold.</p>
+              <p>Nothing it bought is still open.</p>
             </>
           }
         />
@@ -670,12 +680,7 @@ export function LadderPaperLots({
         </Section>
       )}
       <Section concept="add" tag={null} question="How much more can this arm buy?">
-        <RoomCard
-          room={a.room}
-          book={a.book}
-          funds={a.funds}
-          none="This arm is switched off, so it buys nothing. Its open lots still wait for their sales."
-        />
+        <RoomCard room={a.room} none="This arm is switched off, so it buys nothing. Its open lots still wait for their sales." />
       </Section>
     </Layout>
   );
@@ -738,8 +743,6 @@ export function LadderLiveLots({
       <Section concept="add" tag={null} question="How much more can live buy?">
         <RoomCard
           room={held.room}
-          book={held.book}
-          funds={held.funds}
           loss={held.loss}
           live
           chips={<ArmedChip status={status} />}

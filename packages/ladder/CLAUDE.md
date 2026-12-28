@@ -102,7 +102,7 @@ chain is read. A fund removed from the config stays requested until its last lot
 
 ## Layout
 
-`rules.py` (levels, targets, size, money, pure), `provider.py` (read-only cache views), `db.py`
+`rules.py` (levels, targets, size, money, the loss limit, pure), `provider.py` (read-only cache views), `db.py`
 (ledger), `paper_loop.py` (the tick), `stream_request.py`, `analytics.py` (the forward read,
 `equity`: each arm by session, realized and marked at the session's last bid (`bids_from` marks the
 live ledger at the paper loop's bids), `summary` and `live_summary`: each held

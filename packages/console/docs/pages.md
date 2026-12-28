@@ -1735,15 +1735,16 @@ Pinned by `server/test/ladder-history-lots.test.ts` and `web/test/ladder.test.ts
 
 **The ladder's `open lots` tab** (`pages/Ladder/LadderLots.tsx`) shows what is held now and the room left,
 paper (`GET /api/ladder/held`) or live (`GET /api/ladder/live/held`), through
-`services/ladderDayBridge.ts` from the module's `cli held`; the page computes no money. Paper lists the
+`services/ladderDayBridge.ts` from the module's `cli held`; the module computes every figure. Paper lists the
 arms by what makes them buy, never added together, and reads one: the arm picked (shared with today),
 else live's paper twin. Then the open lots at the bid: the worth, the cost and their difference before
-fees, with the net after the fee schedule's buying and selling fees beside it. A lot with no bid is n/r:
-left out of the sums, counted and its cost named. Each fund's lots are drawn on one price scale: paid,
+fees, then the fee schedule's buying and selling fees and the net. A lot with no bid is n/r:
+left out of the sums, counted and its cost named (the arms list still counts a paper one at minus its cost). Each fund's lots are drawn on one price scale: paid,
 bid, still to rise, sell price, the lowest bid since bought and, on a falling target, the next lower price
 and its day. The fund's heading gives the bid's time, and says "overnight bid" when it is one. The room
 left is the arm's own limits: lots, each fund's lots where there are several, the dollar ceiling and, live
-only, the loss limit, with resting buys counted as the live loop counts them. Live records no prices, so its
+only, the loss limit, with the lots and resting buys the live planner counts: a lot waiting for a person, or another arm's, is
+shown and set apart. Live records no prices, so its
 marks and lows are the paper loop's. A live lot with no working sell says so, unless the loop is a dry run.
 Pinned by `server/test/ladder-day-bridge.test.ts` and `web/test/ladderOpenLots.test.tsx`.
 
