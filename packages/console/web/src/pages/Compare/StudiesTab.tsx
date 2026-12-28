@@ -364,7 +364,7 @@ function ColumnHeads({ fill }: { fill: StudyCompareFill }) {
     <>
       <th
         className="num"
-        title={fill === "mid" ? "mean net a trade at mid, after fees, no slippage" : "mean net a trade, after fees and slippage"}
+        title={fill === "mid" ? "mean net per trade at mid, after fees, no slippage" : "mean net per trade, after fees and slippage"}
       >
         {fill === "mid" ? "Mean at mid" : "Mean"}
       </th>

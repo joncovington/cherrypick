@@ -57,7 +57,7 @@ export function GapBar({ c, axis, needed }: { c: MeicChange; axis: number; neede
     return <span className="cg-few">{c.sessions > 0 && <span className="chip">under {needed} sessions</span>}</span>;
   const [lo, hi] = c.range;
   const at = (v: number) => ((Math.max(-axis, Math.min(axis, v)) + axis) / (2 * axis)) * 100;
-  const said = `${armName(c.arm)}: gap a condor ${fmtUsd(c.gap)}, 95% range ${fmtUsd(lo)} to ${fmtUsd(hi)}`;
+  const said = `${armName(c.arm)}: gap per condor ${fmtUsd(c.gap)}, 95% range ${fmtUsd(lo)} to ${fmtUsd(hi)}`;
   return (
     <span className="rg-line rc-line" role="img" aria-label={said} title={said}>
       <i className="rg-zero" />
@@ -193,9 +193,9 @@ const EVERY_HELP: CardHelpContent = {
   title: "Every change under test",
   body: (
     <>
-      <HelpSection title="Gap a condor">
+      <HelpSection title="Gap per condor">
         <p>
-          The arm&apos;s net a condor less the other arm&apos;s, session by session, averaged over the sessions both closed one in. So an
+          The arm&apos;s net per condor less the other arm&apos;s, session by session, averaged over the sessions both closed one in. So an
           arm that trades more is not read as better for its size.
         </p>
       </HelpSection>
@@ -271,7 +271,7 @@ export function EveryChangeCard({
             <span>Change</span>
             <span className="cg-against">Against</span>
             <span />
-            <span>Gap a condor</span>
+            <span>Gap per condor</span>
             <span className="cg-left">Sessions</span>
             <span>Reading</span>
           </div>
@@ -362,7 +362,7 @@ function PathOf({ c, colour, needed }: { c: MeicChange; colour: string; needed: 
           {shortDay(now[0])}, session {from + at}
         </b>
         <span>
-          gap a condor{" "}
+          gap per condor{" "}
           <b>
             <Cash v={now[1]} />
           </b>
@@ -385,7 +385,7 @@ function PathOf({ c, colour, needed }: { c: MeicChange; colour: string; needed: 
         <div
           className="rc-area cg-area"
           role="img"
-          aria-label={`average gap a condor over ${count(c.sessions, "session")}, now ${fmtUsd(c.gap ?? 0)}`}
+          aria-label={`average gap per condor over ${count(c.sessions, "session")}, now ${fmtUsd(c.gap ?? 0)}`}
           onPointerMove={move}
           onPointerDown={move}
           onPointerLeave={(e) => e.pointerType === "mouse" && setOver(null)}
@@ -763,7 +763,7 @@ export function PastCard({ x }: { x: MeicChanges }) {
             <span>Change</span>
             <span className="cg-against">Against</span>
             <span />
-            <span>Gap a condor</span>
+            <span>Gap per condor</span>
             <span className="cg-left">Sessions</span>
             <span>Ended as</span>
           </div>

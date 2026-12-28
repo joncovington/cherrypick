@@ -158,7 +158,7 @@ function at(v: number, scale: number): number {
 }
 
 /**
- * Each arm against control, paired by session: its own net a session (toned by sign), trades a
+ * Each arm against control, paired by session: its own net per session (toned by sign), trades a
  * session, the interval of its difference from control drawn untoned around zero, and the verdict
  * the study's result file gave it.
  */

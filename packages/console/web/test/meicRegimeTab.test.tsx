@@ -300,7 +300,7 @@ describe("the tab", () => {
   it("counts the pairs that stand out for the arm", () => {
     expect(body(cuts())).toContain("1 of 2 stands out");
   });
-  it("shades the grid by net a condor and hatches a thin square", () => {
+  it("shades the grid by net per condor and hatches a thin square", () => {
     const x = (buckets: string[], avg: number, thin = false) => ({ ...cell("", avg), buckets, thin });
     const html = text(
       <KindGrid

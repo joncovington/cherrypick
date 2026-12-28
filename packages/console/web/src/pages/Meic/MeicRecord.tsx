@@ -95,8 +95,8 @@ export function Whose({ arm, colour }: { arm: string | null; colour: string }) {
 const SIGN_CLASS: Partial<Record<MeicSign, string>> = { up: "is-worthless", down: "is-stopped" };
 export const rangeSaid = (c: Pick<MeicCut, "perCondor" | "range" | "sign">) =>
   c.perCondor === null
-    ? "net a condor not recorded"
-    : `net a condor ${fmtUsd(c.perCondor)}, ${c.range === null ? "too few sessions for a range" : `90% range ${fmtUsd(c.range[0])} to ${fmtUsd(c.range[1])}`}`;
+    ? "net per condor not recorded"
+    : `net per condor ${fmtUsd(c.perCondor)}, ${c.range === null ? "too few sessions for a range" : `90% range ${fmtUsd(c.range[0])} to ${fmtUsd(c.range[1])}`}`;
 
 export function RangeBar({ c, axis, name }: { c: Pick<MeicCut, "perCondor" | "range" | "sign">; axis: number; name: string }) {
   const at = (v: number) => ((Math.max(-axis, Math.min(axis, v)) + axis) / (2 * axis)) * 100;
@@ -216,7 +216,7 @@ const ARMS_HELP: CardHelpContent = {
   title: "Every arm, after every cost",
   body: (
     <>
-      <HelpSection title="Net a condor">
+      <HelpSection title="Net per condor">
         <p>
           What one condor made on average after trading and settlement fees, so an arm that trades more is not ranked higher for its size.
           The total stands beside it.
@@ -230,9 +230,9 @@ const ARMS_HELP: CardHelpContent = {
       </HelpSection>
       <HelpSection title="Against control">
         <p>
-          The arm&apos;s net a condor less the control arm&apos;s, averaged over the sessions both closed one in. It is not the two averages
-          subtracted: control has sessions the arm never saw. It is worked out for the symbol and era picked, so it can differ from the
-          reading on the changes tab.
+          The arm&apos;s net per condor less the control arm&apos;s, averaged over the sessions both closed one in. It is not the two
+          averages subtracted: control has sessions the arm never saw. It is worked out for the symbol and era picked, so it can differ from
+          the reading on the changes tab.
         </p>
       </HelpSection>
       <HelpSection title="The best one">
@@ -369,7 +369,7 @@ export function ArmsCard({
       }
     >
       {onPick === null ? (
-        <Lead value={<Cash v={x.own.perCondor} />} unit="net a condor">
+        <Lead value={<Cash v={x.own.perCondor} />} unit="net per condor">
           {x.own.sign === null ? "a condor in it has no fees recorded" : ONE_SAYS[x.own.sign]}
         </Lead>
       ) : counted.length === 0 ? null : (
@@ -382,7 +382,7 @@ export function ArmsCard({
         <span className="rc-ses">Sessions</span>
         <span className="rc-con">Condors</span>
         <span />
-        <span className="rc-per">Net a condor{onPick === null ? "" : " ↓"}</span>
+        <span className="rc-per">Net per condor{onPick === null ? "" : " ↓"}</span>
         <span className="rc-net">Net</span>
         <span className="rc-vs">{onPick === null ? "" : "Against control"}</span>
       </div>
@@ -999,7 +999,7 @@ const CUTS_HELP: CardHelpContent = {
       </HelpSection>
       <HelpSection title="The bars">
         <p>
-          The 90% range of the net a condor, taken between sessions. Green or red only where all of it is on one side of zero. Under ten
+          The 90% range of the net per condor, taken between sessions. Green or red only where all of it is on one side of zero. Under ten
           sessions there is none. The rows of each part add up to the record above.
         </p>
       </HelpSection>
@@ -1022,7 +1022,7 @@ function CutRows({ name, rows, axis }: { name: string; rows: Array<MeicCut & { w
         <b>{name}</b>
         <span className="rc-ses">Sessions</span>
         <span />
-        <span>Net a condor</span>
+        <span>Net per condor</span>
       </div>
       <ul className="rc-cuts">
         {rows.map((c) => (

@@ -256,7 +256,7 @@ const KINDS_HELP: CardHelpContent = {
     <>
       <HelpSection title="A row">
         <p>
-          The arm&apos;s condors entered while the market read that way: the sessions they came from, and their net a condor after every
+          The arm&apos;s condors entered while the market read that way: the sessions they came from, and their net per condor after every
           cost. Hold the pointer on a row for its condors, win rate and the values it covers.
         </p>
       </HelpSection>
@@ -275,7 +275,7 @@ const KINDS_HELP: CardHelpContent = {
       </HelpSection>
       <HelpSection title="The grid">
         <p>
-          Two cuts at once, since one can hide behind the other. Its colors are the net a condor alone, with no range behind them, so read
+          Two cuts at once, since one can hide behind the other. Its colors are the net per condor alone, with no range behind them, so read
           the sessions first.
         </p>
       </HelpSection>
@@ -290,7 +290,7 @@ function cellSaid(c: Cell, seen: string | null = null): string {
   const h = c.history;
   return [
     `${count(c.trades, "condor")} in ${count(c.sessions, "session")}`,
-    c.avgPnl === null ? null : `net a condor ${fmtUsd(c.avgPnl)}`,
+    c.avgPnl === null ? null : `net per condor ${fmtUsd(c.avgPnl)}`,
     c.thin ? "too few sessions to read" : iv === null ? null : `90% range ${fmtUsd(iv[0])} to ${fmtUsd(iv[1])}`,
     c.winRate === null ? null : `won ${String(Math.round(c.winRate * 100))}%`,
     c.fragile === true ? "one session decides it" : null,
@@ -341,7 +341,7 @@ function Kinds({ cuts, arm, dims }: { cuts: RegimeCuts; arm: RegimeArm; dims: st
           <span>Market at entry</span>
           <span>Sessions</span>
           <span />
-          <span>Net a condor</span>
+          <span>Net per condor</span>
         </div>
       </div>
       {dims.map((dim) => {
@@ -391,7 +391,7 @@ function Kinds({ cuts, arm, dims }: { cuts: RegimeCuts; arm: RegimeArm; dims: st
   );
 }
 
-/** Two cuts at once, for one arm. The color is the net a condor, stronger the further from zero. */
+/** Two cuts at once, for one arm. The color is the net per condor, stronger the further from zero. */
 export function KindGrid({ tab, arm }: { tab: RegimeCrossTab; arm: RegimeArm }) {
   const cells = tab.arms.find((a) => a.arm === arm.arm)?.cells.filter((c) => c.trades > 0) ?? [];
   const [down, across] = tab.dims;
@@ -517,7 +517,7 @@ export function KindsCard({
           <div className="at-row at-head rg-arm">
             <span>Arm</span>
             <span>Sessions</span>
-            <span>Net a condor</span>
+            <span>Net per condor</span>
           </div>
           <ul className="at-rows">
             {shown.map((a) => {

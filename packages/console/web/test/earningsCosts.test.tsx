@@ -206,7 +206,7 @@ describe("the page", () => {
   });
 
   it("narrows the groups to the strategy picked, and links its own trades", () => {
-    const groups = (at: string) => page(at).split("How it closed</span>")[1]!.split("Cost a trade, by week")[0]!;
+    const groups = (at: string) => page(at).split("How it closed</span>")[1]!.split("Cost per trade, by week")[0]!;
     const picked = groups("/earnings/costs?on=expected_move_butterfly");
     expect(text(picked)).toContain(dollars(FLY.exits[0]!.sum.costEach));
     expect(picked).not.toBe(groups("/earnings/costs"));

@@ -431,7 +431,7 @@ Open a tile for five tabs:
   bills: held, fell short, or too few trades to count, with its hard years marked, and "held in N of
   M" for the whole run. Every sentence comes
   from fixed rules in `study-report`, never from a model.
-- **overview:** the decision and the run's figures, each arm's net a session and its running net.
+- **overview:** the decision and the run's figures, each arm's net per session and its running net.
 - **declaration:** the measure, the sample, the pass test and the rival explanations, as written before the
   run.
 - **grid:** a study that tried one parameter at several values draws each value's mean net, labelled as a

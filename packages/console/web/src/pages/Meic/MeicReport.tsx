@@ -605,8 +605,8 @@ const GROUPS_HELP: CardHelpContent = {
       </HelpSection>
       <HelpSection title="The bar">
         <p>
-          The 90% range of the net a condor, taken between sessions, since condors of one session answer to the same move. A group is clear
-          when the whole range is on one side of zero. Under ten sessions there is no range.
+          The 90% range of the net per condor, taken between sessions, since condors of one session answer to the same move. A group is
+          clear when the whole range is on one side of zero. Under ten sessions there is no range.
         </p>
       </HelpSection>
       <HelpSection title="What each split reads">
@@ -737,7 +737,7 @@ export function GroupsCard({
               <span className="mr-ses">Sessions</span>
               <span className="mr-con">Condors</span>
               <span />
-              <span>Net a condor</span>
+              <span>Net per condor</span>
               <span className="mr-net">Net</span>
             </div>
             <ul className="mr-list">
@@ -855,7 +855,7 @@ export function LeadsCard({
                 <span className="mr-do">To test</span>
                 <span className="mr-ses">Sessions</span>
                 <span />
-                <span>Net a condor</span>
+                <span>Net per condor</span>
                 <span>Standing</span>
               </div>
               <ul className="mr-list">

@@ -115,7 +115,7 @@ describe("the arithmetic", () => {
 });
 
 describe("the tab", () => {
-  it("gives each arm its shares and net a condor, and folds past studies until one is picked", () => {
+  it("gives each arm its shares and net per condor, and folds past studies until one is picked", () => {
     const all = text(body(exits()));
     expect(all).toContain("bp 4 75% 25% – -$2.50");
     expect(all).toContain("pm 2 – – 100% n/r");

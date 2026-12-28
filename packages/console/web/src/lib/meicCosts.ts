@@ -25,7 +25,7 @@ export interface Costs {
   /** What it made a condor with no cost at all: the slippage inside gross is put back. */
   before: number;
   net: number;
-  /** The net a condor had every fill conceded as much again. */
+  /** The net per condor had every fill conceded as much again. */
   twice: number;
 }
 

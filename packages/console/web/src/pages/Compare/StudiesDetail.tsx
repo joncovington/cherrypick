@@ -368,7 +368,7 @@ function Bands({ detail, fill }: { detail: StudyCompareDetail; fill: StudyCompar
   return (
     <Card title="By VIX band" printOpen controls={<Reading />}>
       <p className="muted scs-sm">
-        MEIC's bands on the prior session's Cboe VIX close, each band holding up to and including its top. Mean net a trade · trades.
+        MEIC's bands on the prior session's Cboe VIX close, each band holding up to and including its top. Mean net per trade · trades.
       </p>
       {b.words !== null ? (
         <p className="scs-words">{b.words}</p>
@@ -422,7 +422,7 @@ function Years({ detail, fill }: { detail: StudyCompareDetail; fill: StudyCompar
   if (y.years.length === 0) return null;
   return (
     <Card title="By year" printOpen controls={<Reading />}>
-      <p className="muted scs-sm">Mean net a trade · trades.</p>
+      <p className="muted scs-sm">Mean net per trade · trades.</p>
       <div className="scs-table-wrap">
         <table className="scs-table">
           <thead>

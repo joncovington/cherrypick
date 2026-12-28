@@ -6113,7 +6113,7 @@ button.sc-c {
 }
 
 /* A tile's figures (2026-11-03): each arm's running net as a thin line, the leading arm over the
-   rest, and that arm's mean net a session beneath. */
+   rest, and that arm's mean net per session beneath. */
 .study-spark {
   display: block;
   width: 100%;
@@ -22138,7 +22138,7 @@ button.sc-c:hover { border-color: var(--accent); }
   }
 }
 
-/* MEIC > regime cuts: one arm's net a condor in each kind of market, every range on one scale; two cuts at
+/* MEIC > regime cuts: one arm's net per condor in each kind of market, every range on one scale; two cuts at
    once as a grid; and, before anything can be read, how many sessions each arm has. */
 .rg-luck {
   display: grid;

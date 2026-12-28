@@ -364,7 +364,7 @@ function Figures({ a }: { a: EarningsRecordArm }) {
     ],
     [
       { label: "Trades that made money", value: pct },
-      { label: "Net a trade", value: <Cash v={a.perTrade} /> },
+      { label: "Net per trade", value: <Cash v={a.perTrade} /> },
       { label: "Sessions with a close", value: fmtCount(a.days.length) },
     ],
     [

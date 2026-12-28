@@ -45,7 +45,7 @@ import { CardWait } from "../../components/CardWait";
  *
  * A tile's figures (2026-11-03) come from the same run its lightbox opens (`figuresRun`), read for
  * every tile at once in brief (`/api/backtest/summaries`): each arm's running net as a small line and
- * the arm with the highest mean net a session, as the run's report states it. The board's words
+ * the arm with the highest mean net per session, as the run's report states it. The board's words
  * never wait on them; a tile whose run is not on this machine simply shows none.
  *
  * The open study is `?study=` (the link the other tabs already use), so the back button closes it.
@@ -384,7 +384,7 @@ export interface TileLine {
 
 export interface TileFigures {
   lines: TileLine[];
-  /** The arm with the highest mean net a session, control left out while any other arm has one. */
+  /** The arm with the highest mean net per session, control left out while any other arm has one. */
   lead: { arm: string; mean: number } | null;
   /** Arms with a mean: "best of 4" reads against it. */
   armsWithMean: number;
