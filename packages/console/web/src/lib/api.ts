@@ -89,6 +89,7 @@ import type {
   EarningsPositions,
   EarningsScreenCounts,
   EarningsScreening,
+  EarningsCosts,
   EarningsDecisions,
   EarningsGuide,
   EarningsDecisionDetail,
@@ -1241,6 +1242,17 @@ export function useEarningsDecisions(q: { span: string | null; day: string | nul
     queryKey: ["earnings-decisions", params.toString()],
     queryFn: () => getJson<EarningsDecisions>(`/api/earnings/decisions?${params.toString()}`),
     refetchInterval: 30_000,
+    placeholderData: (prev) => prev,
+  });
+}
+
+/** What costs took from the closed paper trades, by strategy. */
+export function useEarningsCosts(era: string | null) {
+  const qs = era === null ? "" : `?era=${encodeURIComponent(era)}`;
+  return useQuery<EarningsCosts>({
+    queryKey: ["earnings-costs", era ?? ""],
+    queryFn: () => getJson<EarningsCosts>(`/api/earnings/costs${qs}`),
+    refetchInterval: 120_000,
     placeholderData: (prev) => prev,
   });
 }

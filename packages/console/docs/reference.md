@@ -90,9 +90,9 @@ Detail moved out of CLAUDE.md's Data rules. The rules there outrank it.
   `shapeRegimeCuts`; `pages/Automations/AutomationConditions.tsx` words each underlying's label).
   The document's `modeled` counts pass through as `modelled`, the card's flag (`TodayConditionsCard`'s
   `flag`).
-- **The shared costs tab** (`components/costs/SharedCosts.tsx`; earnings and ladder) renders
+- **The shared costs tab** (`components/costs/SharedCosts.tsx`; ladder) renders
   `core.metrics.money` from the performance read, per arm and the module's own line: it sums
-  nothing. Its cost drag column shows only where core gives a premium (earnings). Ladder and
+  nothing. Its cost drag column shows only where core gives a premium. Ladder and
   weeklyput are in `PERFORMANCE_MODULE_SCHEMA`, so the shared performance and analysis slides,
   Compare and the P&L calendar read them too.
 - **The Builder's form reads the module's schema and "Today, live"; neither writes.** The Builder
