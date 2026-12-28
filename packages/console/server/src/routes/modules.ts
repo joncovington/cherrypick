@@ -88,6 +88,7 @@ import { readVerdict } from "../services/verdictBridge.js";
 import { readEarningsLive } from "../readers/earningsLive.js";
 import { readEarningsChanges } from "../readers/earningsChanges.js";
 import { readEarningsReport } from "../readers/earningsReport.js";
+import { readEarningsCosts } from "../readers/earningsCosts.js";
 import { readEarningsClosed, readEarningsTrade } from "../readers/earningsClosed.js";
 import { readEarningsScreening } from "../readers/earningsScreening.js";
 import { readEarningsDecision, readEarningsDecisions } from "../readers/earningsDecisions.js";
@@ -801,6 +802,8 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
     const since = q["era"] === "ALL" ? null : suiteEra(config.paths.orchestratorConfig).from;
     return readVerdict(since, q["flagged"] === "1");
   });
+  // The costs tab: what fees, settlement fees and slippage took from the closed paper trades.
+  app.get("/api/earnings/costs", async (req) => readEarningsCosts(config, parseEarningsEra(req.query)));
   // Open positions as the managed loop sees them: latest mark, and whether the loop is alive.
   app.get("/api/earnings/live", async (req) => readEarningsLive(config, parseMode(req.query)));
   app.get("/api/gex", async (req) => readGex(config, parsePage(req.query)));

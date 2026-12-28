@@ -27111,3 +27111,285 @@ i.ed-end.is-gone {
     gap: var(--sp-8);
   }
 }
+
+/* Earnings costs (pages/Earnings/EarningsCosts.tsx): gross stepping down to net, what each strategy pays against
+   its premium, and a trade's cost by week. The steps, bar and lists are MEIC's (`.mc-`, `.mr-`). */
+.ey-layout i.ec-fees {
+  background: var(--warn);
+}
+.ey-layout i.ec-settlement {
+  background: var(--text);
+}
+.ey-layout i.ec-slippage {
+  background: repeating-linear-gradient(135deg, var(--mt-neg) 0 3px, color-mix(in srgb, var(--mt-neg) 55%, var(--surface)) 3px 5px);
+}
+.ey-layout i.ec-unsplit {
+  background: var(--text-dim);
+}
+.ec-two {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 248px;
+  gap: var(--sp-24);
+  margin-top: 20px;
+}
+.ec-two > * {
+  min-width: 0;
+}
+.ec-two .lt-sums.rc-facts {
+  margin-top: 0;
+}
+.ec-two .mc-steps {
+  margin-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.ec-sub {
+  margin: 20px 0 4px;
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+}
+.ec-two .ec-sub:first-child {
+  margin-top: 0;
+}
+.ec-dear,
+.ec-money,
+.ec-way,
+.ec-group {
+  display: grid;
+  align-items: center;
+  gap: var(--sp-16);
+  font-size: var(--fs-12);
+}
+.ec-dear {
+  grid-template-columns: 200px 48px minmax(0, 1fr) 88px 88px 112px;
+}
+.ec-money {
+  grid-template-columns: 172px 48px minmax(0, 1fr) repeat(4, 84px) 92px;
+}
+.ec-money.is-six {
+  grid-template-columns: 156px 48px minmax(0, 1fr) repeat(5, 80px) 88px;
+  gap: var(--sp-12);
+}
+.ec-way {
+  grid-template-columns: minmax(0, 1fr) 84px 88px 88px;
+  gap: var(--sp-12);
+}
+.ec-group {
+  grid-template-columns: minmax(0, 1fr) 52px 88px 80px;
+  gap: var(--sp-12);
+}
+.mr-list > .ec-dear,
+.mr-list > .ec-money,
+.mr-list > .ec-way {
+  min-height: 44px;
+}
+.mr-list > .ec-group {
+  min-height: 36px;
+}
+.ec-dear > .ec-count,
+.ec-dear > :nth-child(n + 4),
+.ec-money > .ec-count,
+.ec-money > .ec-each,
+.ec-money > :nth-child(n + 4),
+.ec-way > :nth-child(n + 2),
+.ec-group > :nth-child(n + 2) {
+  text-align: right;
+}
+.mr-list > .is-total:is(.ec-dear, .ec-money, .ec-way) {
+  border-top-color: var(--border-strong);
+}
+.mr-list > .is-on:is(.ec-dear, .ec-money) {
+  background: var(--surface-hover);
+}
+.mr-list .ec-count,
+.mr-list > .is-aside > .ec-name {
+  color: var(--text-muted);
+}
+.mr-list > .is-aside > .ec-name {
+  font-weight: 400;
+}
+span.ec-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-8);
+  min-width: 0;
+}
+.ec-name > b,
+.ec-way .muted {
+  font-family: var(--text-face);
+}
+.ec-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-6);
+}
+.ec-none {
+  color: var(--text-muted);
+}
+.ec-scale {
+  padding-top: 4px;
+}
+.ec-scale > .mc-axis {
+  grid-column: 3;
+}
+.ec-group.mr-head ~ .ec-group.mr-head {
+  margin-top: 24px;
+}
+.ec-x {
+  margin-left: 56px;
+}
+.ec-weeks {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: var(--sp-12);
+  height: 176px;
+  margin-top: 24px;
+}
+.ec-weeks > ul {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--sp-6);
+  margin: 0;
+  padding: 0;
+  border-bottom: 1px solid var(--border-strong);
+  list-style: none;
+}
+.ec-weeks li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  height: 176px;
+}
+.ec-weeks li > i {
+  display: block;
+  border-radius: var(--r-bar);
+}
+.ec-weeks li.is-turn::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -4px;
+  border-left: 1px dashed var(--warn);
+  content: "";
+}
+.mt-legend i.ec-turn {
+  width: 1px;
+  height: 12px;
+  border-left: 1px dashed var(--warn);
+  border-radius: 0;
+  background: none;
+}
+.ec-months {
+  margin-top: 24px;
+}
+@container sscard (max-width: 1000px) {
+  .ec-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container sscard (max-width: 900px) {
+  .ec-dear {
+    grid-template-columns: minmax(0, 200px) minmax(0, 1fr) 92px 80px;
+    gap: var(--sp-12);
+  }
+  .ec-dear > .ec-count,
+  .ec-dear > .ec-last {
+    display: none;
+  }
+  .ec-scale > .mc-axis {
+    grid-column: 2;
+  }
+  .ec-money.mr-head {
+    display: none;
+  }
+  .mr-list > .ec-money,
+  .mr-list > .ec-money.is-six {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--sp-6) var(--sp-12);
+    padding: 12px 0;
+  }
+  .mr-list > .ec-money.is-six {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .mr-list > .ec-money > .ec-name {
+    grid-area: 1 / 1 / 2 / 3;
+  }
+  .mr-list > .ec-money > .ec-net {
+    grid-area: 1 / 3 / 2 / -1;
+  }
+  .mr-list > .ec-money > .ec-count,
+  .ec-chips:empty {
+    display: none;
+  }
+  .mr-list > .ec-money > .ec-chips,
+  .mr-list > .ec-money > .ec-each {
+    grid-area: 2 / 1 / 3 / -1;
+    text-align: left;
+  }
+  .mr-list > .ec-money > .ec-cell {
+    grid-row: 3;
+    text-align: left;
+  }
+  .mr-list > .ec-money > [data-l]::before {
+    display: block;
+    color: var(--text-muted);
+    font-family: var(--text-face);
+    font-size: var(--fs-11);
+    content: attr(data-l);
+  }
+}
+@container sscard (max-width: 560px) {
+  .ec-dear.mr-head,
+  .ec-scale,
+  .ec-dear > .ec-more {
+    display: none;
+  }
+  .ec-dear {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--sp-8) var(--sp-12);
+  }
+  .mr-list > .ec-dear {
+    padding: 12px 0;
+  }
+  .ec-dear > :is(.mc-bar, .ec-none) {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+  .mr-list > .ec-money,
+  .mr-list > .ec-money.is-six {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .mr-list > .ec-money > .ec-name {
+    grid-area: 1 / 1;
+  }
+  .mr-list > .ec-money > .ec-net {
+    grid-area: 1 / 2;
+  }
+  .mr-list > .ec-money > .ec-cell {
+    grid-row: auto;
+  }
+  .ec-weeks > ul {
+    gap: var(--sp-2);
+  }
+  .ec-weeks li.is-turn::before {
+    left: -2px;
+  }
+}
+@media (max-width: 600px) {
+  .ec-way {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--sp-2) var(--sp-8);
+  }
+  .ec-way > :first-child {
+    grid-column: 1 / -1;
+  }
+  .mr-list > .ec-way {
+    padding: 8px 0;
+  }
+  .ec-group {
+    grid-template-columns: minmax(0, 1fr) 44px 72px 64px;
+    gap: var(--sp-6);
+  }
+}

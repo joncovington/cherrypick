@@ -1435,6 +1435,16 @@ same rule.
   arm's own page or waits on the earnings mark. Each card and each strategy in the chart opens the arm's
   page; `/earnings/analysis` and `/earnings/strategies` (the old verdict board) reach performance, its
   `?arm=` the arm's page.
+- **Costs** (`pages/Earnings/EarningsCosts.tsx`, `GET /api/earnings/costs`, `readers/earningsCosts.ts`): what fees,
+  settlement fees and slippage took from the closed trades, by strategy, size of premium, exit and week.
+  - Gross less each cost is the net on every line. The strategy picked (`?on=`) drives the first card and the last three;
+    the two that compare strategies always show every one, with the picked one marked.
+  - Trades entered before `EARNINGS_RULES.midFrom` closed at the worse side of each quote, so their exit slippage is
+    inside gross and reads "in the price". Only later trades compare the way in with the way out.
+  - A trade that never recorded its slippage apart keeps its costs on a "not split" line, in every total, and the net at
+    twice the slippage then reads n/r.
+  - Weeks and months go by the session a trade was entered. Set-apart arms are rows of their own, in no total.
+  - Made-up states: `tools/states/earnings-costs-era.json`, `-all.json`.
 - **An arm's page** draws the shared arm page with its calendar marking the sessions that held a
   position at the close. Its entry readings too thin to split into thirds are one waiting line, not a
   row each.
