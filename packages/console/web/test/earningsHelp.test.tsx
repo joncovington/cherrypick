@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import type { ReactElement } from "react";
@@ -77,6 +78,7 @@ describe("the made-up trade", () => {
   it("does not say it met a target it missed, or one it was not told", () => {
     const at = (targetPct: number | null) => text(<ExampleCard g={{ ...g, strategies: [{ ...g.strategies[0]!, targetPct }] }} />);
     expect(at(80)).not.toContain("so it closes");
+    expect(at(80)).toContain("The settings would hold it for $28.40 or less");
     expect(at(null)).toContain("Target, buy back at n/r");
     expect(at(null)).not.toContain("so it closes");
   });
@@ -130,9 +132,15 @@ describe("what the tests have found", () => {
     const f = findings(ok(unread.studies), { data: undefined, failed: "gone" }, ok(changes))!;
     const s = text(<FoundCard f={f} />);
     expect(s).toContain("studies not read");
-    expect(s).toContain("No study here");
+    expect(s).toContain("the studies could not be read");
+    expect(s).not.toContain("No study");
     expect(s).not.toContain("No edge shown");
     expect(s).toContain("Paper's own record not read");
+  });
+
+  it("says a register that was read holds no study of these rules", () => {
+    const none = { ok: true, data: { rows: [], unregistered: [] }, error: null };
+    expect(text(<FoundCard f={findings(ok(none), ok(record), ok(changes))} />)).toContain("No study here");
   });
 
   it("opens each study", () => {
@@ -180,7 +188,9 @@ describe("the rules", () => {
     const rows = clockRows(g);
     expect(rows[0]).toMatchObject({ normal: "~6:30 AM", half: "~6:30 AM" });
     expect(rows.find((r) => r.name === "Screen and enter")).toMatchObject({ normal: "3:35–3:55 PM", half: "none" });
-    expect(rows.find((r) => r.name === "Last exit check")).toMatchObject({ normal: "3:40 PM", half: "12:40 PM" });
+    expect(rows.find((r) => r.name === "Exits stop")).toMatchObject({ normal: "3:35 PM", half: "12:40 PM" });
+    const late = { ...g.clock, normal: { ...g.clock.normal, enter: { from: "15:45", to: "15:55" } } };
+    expect(clockRows({ clock: late }).find((r) => r.name === "Exits stop")!.normal).toBe("3:40 PM");
     expect(clockRows({ clock: { ...g.clock, firstPass: null } })).toHaveLength(rows.length - 1);
   });
 
@@ -191,11 +201,26 @@ describe("the rules", () => {
       "Expected move": "4% or more; the fly asks $0.90 or more",
       "Nearest expiry": "Within 9 days",
     });
-    expect(of(unread.g)).toMatchObject({
-      Price: "Set per strategy",
-      "Expected move": "Set per strategy",
-      "Nearest expiry": "Set per strategy",
+    const apart = { ...g.screen, minPrice: null, minMovePct: null, maxDays: null };
+    expect(of({ ...g, screen: apart })).toMatchObject({ Price: "Set per strategy", "Nearest expiry": "Set per strategy" });
+    expect(of(unread.g)).toMatchObject({ Price: null, "Expected move": null, "Nearest expiry": null, Risk: null });
+  });
+
+  it("lists the tests the settings switch on, and no other", () => {
+    const of = Object.fromEntries(screenRows(g));
+    expect(of).toMatchObject({
+      "Shares traded": "1,500,000 a day or more",
+      "Company size": "$2 billion or more",
+      "Options traded": "Set per strategy",
+      Risk: "One contract may lose 5% of the paper account at most",
     });
+    expect(of).not.toHaveProperty("Past reports");
+    expect(of).not.toHaveProperty("Option prices");
+  });
+
+  it("warns where a strategy has a rule of its own", () => {
+    expect(text(<EndsCard g={g} />)).toContain("a strategy has its own");
+    expect(text(<EndsCard g={{ ...g, ownRules: false }} />)).not.toContain("a strategy has its own");
   });
 
   it("says what each set-apart arm changes", () => {
@@ -207,6 +232,33 @@ describe("the rules", () => {
     expect(c("exit", "protect-breakeven", "iron_condor", null)).toContain("made half its target");
     expect(c("exit", "hold-3", "expected_move_butterfly")).toBe("Closes once 3 sessions have passed, whatever it has made.");
     expect(c("exit", "new-rule", "iron_fly")).toBe("New rule.");
+  });
+});
+
+const PACKAGES = path.resolve(__dirname, "..", "..", "..");
+const order = spawnSync(
+  "python",
+  [
+    "-c",
+    `
+import inspect, json, re
+from cherrypick.earnings import management as m, scanner as s
+body = inspect.getsource(m.evaluate).split('"""')[2]
+body = body.replace("_strategy_verdict(", inspect.getsource(s.evaluate_credit_spread_exit), 1)
+known = {"expiry_close", "pin_risk", "entry_session", "assignment_risk", "profit_target", "stop_loss", "max_hold", "pead_loser"}
+print(json.dumps([w for w in re.findall(r'"([a-z_]+)"', body) if w in known]))
+`,
+  ],
+  {
+    encoding: "utf-8",
+    timeout: 60_000,
+    env: { ...process.env, PYTHONPATH: [path.join(PACKAGES, "core"), path.join(PACKAGES, "earnings", "src")].join(path.delimiter) },
+  },
+);
+
+describe.skipIf(order.status !== 0)("the order of the rules", () => {
+  it("is the one the module tries them in", () => {
+    expect(endRows(g).flatMap((r) => r.reason ?? [])).toEqual(JSON.parse(order.stdout));
   });
 });
 

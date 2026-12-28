@@ -160,7 +160,11 @@ export function FoundCard({ f }: { f: ReturnType<typeof findings> }) {
         </>
       }
     >
-      {studies === 0 ? (
+      {f.studiesError !== null ? (
+        <Lead value={NR} unit="">
+          the studies could not be read, so nothing is said of them here
+        </Lead>
+      ) : studies === 0 ? (
         <Lead value="No study here" unit="">
           no study of these rules is saved on this machine
         </Lead>
@@ -194,7 +198,7 @@ const ONE_HELP = help("One iron condor", [
   ["Target and stop", "As the condor's settings have them now."],
 ]);
 
-const cash = (v: number) => `$${String(Math.abs(v))}`;
+const cash = (v: number) => `$${Number.isInteger(v) ? String(Math.abs(v)) : Math.abs(v).toFixed(2)}`;
 
 export function ExampleCard({ g }: { g: EarningsGuide }) {
   const e = EXAMPLE;
@@ -213,8 +217,11 @@ export function ExampleCard({ g }: { g: EarningsGuide }) {
       `${e.symbol} opens at $${e.opensAt.toFixed(2)}. The options that were dear before the report are now cheap.`,
     ],
     target !== null && Math.abs(e.exit) <= target
-      ? ["At target", `${bought} That is within the $${String(target)} it may cost, so it closes.`]
-      : ["Closed", bought],
+      ? ["At target", `${bought} That is within the ${cash(target)} it may cost, so it closes.`]
+      : [
+          "Bought back",
+          `${bought}${target === null ? "" : ` The settings would hold it for ${cash(target)} or less; it is closed here to show the money.`}`,
+        ],
   ];
   return (
     <Card
@@ -230,10 +237,10 @@ export function ExampleCard({ g }: { g: EarningsGuide }) {
             after fees and slippage, on a made-up report
           </Lead>
           <dl className="mt-figs eg-figs">
-            <Fig label="Most it can make">{cash(e.shape.best)}</Fig>
-            <Fig label="Most it can lose">{cash(e.shape.worst)}</Fig>
-            <Fig label="Target, buy back at">{target === null ? NR : `$${String(target)} or less`}</Fig>
-            <Fig label="Stop, buy back at">{stop === null ? NR : `$${String(stop)} or more`}</Fig>
+            <Fig label="Best, before fees">{cash(e.shape.best)}</Fig>
+            <Fig label="Worst, before fees">{cash(e.shape.worst)}</Fig>
+            <Fig label="Target, buy back at">{target === null ? NR : `${cash(target)} or less`}</Fig>
+            <Fig label="Stop, buy back at">{stop === null ? NR : `${cash(stop)} or more`}</Fig>
           </dl>
           <ol className="hg-steps">
             {steps.map(([step, does]) => (
@@ -459,6 +466,13 @@ export function RetiredCard({ g }: { g: EarningsGuide }) {
 
 /* --- when, which names, and how it ends --------------------------------------------------- */
 
+const OwnRules = ({ g }: { g: EarningsGuide }) =>
+  g.ownRules ? (
+    <WarnChip label="a strategy has its own" title="Not the same for every strategy">
+      <p>The settings give at least one strategy a closing rule or time of its own. This card shows the ones they share.</p>
+    </WarnChip>
+  ) : null;
+
 const CLOCK_HELP = help("The day's clock", [
   ["Half day", "The market closes three hours early. Nothing new opens, and the closing times come three hours sooner."],
   ["Settings", "The first pass, the entry scan, the first exit and the expiry close are settings, shown as they are now."],
@@ -471,7 +485,12 @@ export function ClockCard({ g }: { g: EarningsGuide }) {
       collapseKey="earnings-help-clock"
       className="fl-w6 pf-cq"
       help={CLOCK_HELP}
-      warnings={<span className="chip">checks every minute</span>}
+      warnings={
+        <>
+          <OwnRules g={g} />
+          <span className="chip">checks every minute</span>
+        </>
+      }
     >
       <div className="eg-time eg-head">
         <span />
@@ -499,7 +518,10 @@ export function ClockCard({ g }: { g: EarningsGuide }) {
 
 const SCREEN_HELP = help("Which names it takes", [
   ["Every test", "A name must pass each one for a strategy to open on it. The four can answer differently for the same name."],
-  ["The figures", "From the running settings. Where the strategies do not share one, it says so."],
+  [
+    "The figures",
+    "From the running settings, and only the tests they have switched on. Where the strategies do not share a figure, it says so.",
+  ],
 ]);
 
 export function ScreenCard({ g }: { g: EarningsGuide }) {
@@ -515,7 +537,7 @@ export function ScreenCard({ g }: { g: EarningsGuide }) {
         {screenRows(g).map(([what, needs]) => (
           <div key={what}>
             <dt>{what}</dt>
-            <dd>{needs}</dd>
+            <dd>{needs ?? NR}</dd>
           </div>
         ))}
       </dl>
@@ -544,7 +566,12 @@ export function EndsCard({ g }: { g: EarningsGuide }) {
       collapseKey="earnings-help-ends"
       className="lv-12 pf-cq"
       help={ENDS_HELP}
-      warnings={<span className="chip">targets and stops are settings</span>}
+      warnings={
+        <>
+          <OwnRules g={g} />
+          <span className="chip">targets and stops are settings</span>
+        </>
+      }
     >
       <div className="eg-end eg-head">
         <span />

@@ -8,7 +8,6 @@
   "expect": [
     "settings not read",
     "studies not read",
-    "No study here",
     "n/r"
   ],
   "api": {
@@ -91,8 +90,11 @@
         "minPrice": null,
         "minMovePct": null,
         "flyMinDollars": null,
-        "maxDays": null
-      }
+        "maxDays": null,
+        "riskPct": null,
+        "more": []
+      },
+      "ownRules": false
     },
     "/api/backtest/studies": {
       "ok": false,

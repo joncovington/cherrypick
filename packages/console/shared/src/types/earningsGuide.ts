@@ -1,5 +1,8 @@
-/** Earnings' help tab (`GET /api/earnings/guide`): the rules as the settings file has them now. A setting the file
- *  does not give, and that the module has no default for, is null. */
+/** Earnings' help tab (`GET /api/earnings/guide`): the rules as the settings file has them now, with the module's
+ *  default for one it leaves out. One with neither is null, as every setting is where the file could not be read. */
+
+/** The tests that are on or off by a setting. */
+export type EarningsGuideTest = "avg_volume" | "winrate" | "iv_rv_ratio" | "market_cap" | "combined_option_volume";
 
 export interface EarningsGuideStrategy {
   strategy: string;
@@ -25,7 +28,7 @@ export interface EarningsGuideDay {
 export interface EarningsGuide {
   /** Whether the settings file could be read. */
   read: boolean;
-  /** Whether the live loop is on. It rehearses each order and sends none. */
+  /** Whether the live path is switched on and attested. It rehearses each order and sends none. */
   live: boolean;
   contracts: number | null;
   strategies: EarningsGuideStrategy[];
@@ -33,7 +36,13 @@ export interface EarningsGuide {
   retired: Array<{ strategy: string; from: string }>;
   /** `firstPass` is null where that pass is off. */
   clock: { firstPass: string | null; prices: string; exits: string; normal: EarningsGuideDay; half: EarningsGuideDay };
+  /** Whether some strategy has a clock time or closing rule of its own, which these do not show. */
+  ownRules: boolean;
   ends: { sessions: number; firstMorning: boolean; patience: number; pinDollars: number; pinMinutes: number };
   /** The screen's limits; null where the file gives none, or where the strategies do not share one. */
-  screen: { minPrice: number | null; minMovePct: number | null; flyMinDollars: number | null; maxDays: number | null };
+  screen: { minPrice: number | null; minMovePct: number | null; flyMinDollars: number | null; maxDays: number | null } & {
+    riskPct: number | null;
+    /** The tests the settings switch on, each with its least. Percent for the win rate. */
+    more: Array<{ test: EarningsGuideTest; min: number | null }>;
+  };
 }

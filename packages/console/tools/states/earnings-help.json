@@ -13,7 +13,9 @@
     "rehearsal only",
     "each its own",
     "not scored",
-    "a quarter of the credit"
+    "a quarter of the credit",
+    "a strategy has its own",
+    "1,500,000 a day"
   ],
   "api": {
     "/api/earnings/guide": {
@@ -95,8 +97,24 @@
         "minPrice": 10,
         "minMovePct": 4,
         "flyMinDollars": 0.9,
-        "maxDays": 9
-      }
+        "maxDays": 9,
+        "riskPct": 5,
+        "more": [
+          {
+            "test": "avg_volume",
+            "min": 1500000
+          },
+          {
+            "test": "market_cap",
+            "min": 2000000000
+          },
+          {
+            "test": "combined_option_volume",
+            "min": null
+          }
+        ]
+      },
+      "ownRules": true
     },
     "/api/backtest/studies": {
       "ok": true,

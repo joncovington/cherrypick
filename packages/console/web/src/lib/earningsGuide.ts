@@ -2,7 +2,15 @@
  * The fixed parts of earnings' help tab, and the words its settings and studies are put in. Every rule's figure
  * comes from the settings (`/api/earnings/guide`) and every study's verdict from the local register.
  */
-import type { EarningsChange, EarningsChanges, EarningsGuide, EarningsGuideStrategy, EarningsRecord, StudyRow } from "@console/shared";
+import type {
+  EarningsChange,
+  EarningsChanges,
+  EarningsGuide,
+  EarningsGuideStrategy,
+  EarningsGuideTest,
+  EarningsRecord,
+  StudyRow,
+} from "@console/shared";
 import { EARNINGS_SLIDES, navGroups, type EarningsSlideId } from "../lightbox/navGroups";
 import { fmtCount, plural } from "./format";
 import { clock12 } from "./earningsToday";
@@ -270,23 +278,43 @@ export function clockRows({ clock }: Pick<EarningsGuide, "clock">): ClockRow[] {
       normal: clock12(normal.expiryClose),
       half: clock12(half.expiryClose),
     },
+    // The scan takes the loop from its first minute, so exits stop there where that comes first.
+    {
+      name: "Exits stop",
+      note: "On a normal day the entry scan takes over",
+      normal: clock12(normal.enter !== null && normal.enter.from < normal.lastCheck ? normal.enter.from : normal.lastCheck),
+      half: clock12(half.lastCheck),
+    },
     { name: "Screen and enter", note: "Names reporting before the next open", normal: enter(normal), half: enter(half) },
-    { name: "Last exit check", note: null, normal: clock12(normal.lastCheck), half: clock12(half.lastCheck) },
     { name: "Market closes", note: null, normal: clock12(normal.close), half: clock12(half.close) },
   ];
 }
 
-export function screenRows({ screen: s }: Pick<EarningsGuide, "screen">): Array<[string, string]> {
-  const move = s.minMovePct === null ? "Set per strategy" : `${String(s.minMovePct)}% or more`;
+const TESTS: Record<EarningsGuideTest, [name: string, least: (v: number) => string]> = {
+  avg_volume: ["Shares traded", (v) => `${fmtCount(v)} a day or more`],
+  winrate: ["Past reports", (v) => `The move stayed inside its priced range on ${String(v)}% or more`],
+  iv_rv_ratio: ["Option prices", (v) => `At least ${String(v)} times the stock's usual moves`],
+  market_cap: ["Company size", (v) => `$${fmtCount(v / 1e9)} billion or more`],
+  combined_option_volume: ["Options traded", (v) => `${fmtCount(v)} contracts or more`],
+};
+
+/** Each test with what it asks. A figure the strategies do not share reads "set per strategy", and one from a file
+ *  that could not be read is null. */
+export function screenRows({ screen: s, read }: Pick<EarningsGuide, "screen" | "read">): Array<[string, string | null]> {
+  const said = (v: number | null, words: (v: number) => string) => (v !== null ? words(v) : read ? "Set per strategy" : null);
+  const move = said(s.minMovePct, (v) => `${String(v)}% or more`);
   return [
     ["When it reports", "After today's close, or before the next open"],
     ["Liquidity", "On the suite's tradable list, with weekly options"],
-    ["Price", s.minPrice === null ? "Set per strategy" : `$${String(s.minPrice)} or more`],
-    ["Expected move", s.flyMinDollars === null ? move : `${move}; the fly asks $${s.flyMinDollars.toFixed(2)} or more`],
-    ["Nearest expiry", s.maxDays === null ? "Set per strategy" : `Within ${plural(s.maxDays, "day")}`],
-    ["Option prices", "Near dates priced above later ones (not the butterfly)"],
+    ["Price", said(s.minPrice, (v) => `$${String(v)} or more`)],
+    ["Expected move", s.flyMinDollars === null || move === null ? move : `${move}; the fly asks $${s.flyMinDollars.toFixed(2)} or more`],
+    ["Nearest expiry", said(s.maxDays, (v) => `Within ${plural(v, "day")}`)],
+    ["Near against later", "Near dates priced above later ones (not the butterfly)"],
     ["Past moves", "Not too scattered, where known (not the butterfly)"],
-    ["Quotes", "Open interest, volume and bid to ask within limits"],
+    ["Quotes", "Enough open contracts, and bid close to ask"],
+    ...s.more.map(({ test, min }): [string, string | null] => [TESTS[test][0], said(min, TESTS[test][1])]),
+    ["One strategy only", "The fly needs a strike close to the price; the credit spread, one side clearly dearer"],
+    ["Risk", said(s.riskPct, (v) => `One contract may lose ${String(v)}% of the paper account at most`)],
   ];
 }
 
@@ -294,6 +322,8 @@ const NTH = ["", "First", "Second", "Third", "Fourth", "Fifth"];
 export interface EndRow {
   /** Null for the two that are not in the order. */
   n: number | null;
+  /** The module's own word for it; null for the two that are not in the order. */
+  reason: string | null;
   name: string;
   says: string;
   /** What it does to those that take a credit, and to the butterfly; null where the settings do not say. */
@@ -314,33 +344,44 @@ export function endRows(g: Pick<EarningsGuide, "strategies" | "clock" | "ends">)
   const at = (hhmm: string) => clock12(hhmm);
   const rows: Array<Omit<EndRow, "n">> = [
     {
+      reason: "expiry_close",
       name: "Expiry day",
       says: `${at(clock.normal.expiryClose)} on the day any leg expires, whatever it has made. ${at(clock.half.expiryClose)} on a half day.`,
       credit: "closes",
       pays: "closes",
     },
     {
+      reason: "pin_risk",
       name: "Near a sold strike",
       says: `In the ${last} of expiry day, the price is within $${String(ends.pinDollars)} of a strike it sold.`,
       credit: "closes",
       pays: "closes",
     },
-    { name: "Day of entry", says: "Nothing else acts until the next session.", credit: "waits", pays: "waits" },
-    { name: "Early assignment risk", says: "A sold option is likely to be exercised early.", credit: "closes", pays: "closes" },
+    { reason: "entry_session", name: "Day of entry", says: "Nothing else acts until the next session.", credit: "waits", pays: "waits" },
     {
+      reason: "assignment_risk",
+      name: "Early assignment risk",
+      says: "A sold option is likely to be exercised early.",
+      credit: "closes",
+      pays: "closes",
+    },
+    {
+      reason: "profit_target",
       name: "At target",
       says: "It has made enough.",
       credit: made(together(credit.map(targetWords))),
       pays: together(pays.map(targetWords)),
     },
-    { name: "At stop", says: "It has lost enough.", credit: lost(together(credit.map(stopWords))), pays: "no stop" },
+    { reason: "stop_loss", name: "At stop", says: "It has lost enough.", credit: lost(together(credit.map(stopWords))), pays: "no stop" },
     {
+      reason: "max_hold",
       name: `${NTH[ends.sessions] ?? `${String(ends.sessions)}th`} session`,
       says: "Time is up.",
       credit: "closes",
       pays: "does not apply",
     },
     {
+      reason: "pead_loser",
       name: "Losing the first morning",
       says: "At or below breakeven at the first check after the report.",
       credit: ends.firstMorning ? "closes" : "does not apply",
@@ -350,9 +391,17 @@ export function endRows(g: Pick<EarningsGuide, "strategies" | "clock" | "ends">)
   const wait = `waits up to ${String(ends.patience)} min`;
   return [
     ...rows.map((r, i) => ({ ...r, n: i + 1 })),
-    { n: null, name: "Quotes too wide to trust", says: "A close is held back. The expiry close never is.", credit: wait, pays: wait },
     {
       n: null,
+      reason: null,
+      name: "Quotes too wide to trust",
+      says: "A close is held back. The expiry close never is.",
+      credit: wait,
+      pays: wait,
+    },
+    {
+      n: null,
+      reason: null,
       name: "Left open past expiry",
       says: "Should not happen: the expiry close comes first.",
       credit: "settled at its worth",

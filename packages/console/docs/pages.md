@@ -1452,7 +1452,9 @@ same rule.
 - **Help** (`pages/Earnings/EarningsHelp.tsx`, `GET /api/earnings/guide`, `readers/earningsGuide.ts`): what the module
   tests, what was found, one made-up trade start to finish, and every rule it runs by.
   - Targets, stops, clock times and the screen's limits come from the running settings, with the module's default where
-    the file leaves one out. A setting with neither reads n/r.
+    the file leaves one out. A setting with neither reads n/r, as every setting does when the file cannot be read.
+  - The screen card lists only the tests `symbol_screen` switches on. A chip says when a strategy has a closing rule or
+    time of its own, which the cards do not show.
   - Each study's verdict is the local register's (`/api/backtest/studies`), paper's own record is the performance tab's
     ranges, and the set-apart tests are the changes tab's. None is written in the page.
   - The payoff drawing (`components/CondorPayoff.tsx`) is shared with MEIC's help tab.

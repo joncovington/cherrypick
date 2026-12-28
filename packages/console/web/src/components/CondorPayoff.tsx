@@ -24,7 +24,7 @@ export function CondorPayoff({
   marks: ReadonlyArray<{ at: number; cls: string; key: string; word: string }>;
 }) {
   const { best, worst, low, high, even, corners, legs } = c;
-  const [top, bottom] = [best + (best - worst) * 0.2, worst - (best - worst) * 0.16];
+  const [top, bottom] = [best + (best - worst) * 0.24, worst - (best - worst) * 0.16];
   const x = (p: number) => ((p - low) / (high - low)) * 100;
   const y = (v: number) => ((top - v) / (top - bottom)) * 100;
   const at = (points: ReadonlyArray<readonly [number, number]>) =>
