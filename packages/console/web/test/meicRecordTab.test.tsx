@@ -222,7 +222,7 @@ describe("the arm list", () => {
     const live = text(one);
     expect(html(one)).not.toContain("rc-novs");
     expect(live).toContain("Is it clearly making money?");
-    expect(live).toContain("+$20.00 net a condor can't be told yet: its 90% range holds zero");
+    expect(live).toContain("+$20.00 net per condor can't be told yet: its 90% range holds zero");
     expect(live).not.toMatch(/all \d arms|Against control|\$\S+ ahead/);
     const none = text(body(record({ mode: "live", arms: [] }, { condors: 0, days: [] }), { live: true, arm: "pm" }));
     expect(none).toContain("No live condor has closed here yet");

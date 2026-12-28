@@ -982,7 +982,7 @@ the verdict fill, built on demand from the study's rows and never saved, drawn w
 rule, an observation, nets that are returns) or a withheld study shows its words, and a seen holdout
 shows its design part only with a chip naming the cut. The others: overview (the decision, a
 stale note, and the run's figures, fetched on open from the newest result file that names a run:
-each arm's net a session, sessions, trades a session and verdict, and each arm's running net, legend
+each arm's net per session, sessions, trades a session and verdict, and each arm's running net, legend
 entries hiding a line so one wide arm cannot flatten the rest; control starts hidden, with a note, when
 it trades more than ten times as often a session as the other arms' median, as MEIC's sampling arm
 does, hundreds of condors a session against a one-condor rule), declaration (measure, expects, sample, pass test, why,
@@ -1006,7 +1006,7 @@ missing count and filter, filters on `?stores=`. A
 store (`?item=store:<file>`) opens a lightbox with what it holds, its tables, the code that rebuilds it and the sessions refused, with why), `runs` (as cards, `pages/Backtest/RunsCards.tsx`: one tile per replay, newest first and
 the newest large, module chips on `?module=`; a tile names the study whose result file names the run
 and that study's verdict, else says none does. A tile opens a lightbox on `?run=` with five tabs:
-summary (the "in plain English" card, then each arm's net a session toned by sign, trades a session,
+summary (the "in plain English" card, then each arm's net per session toned by sign, trades a session,
 its interval against control drawn untoned around zero, and the study's per-arm verdict; when
 control trades more than ten times as often as the arms, as MEIC's sampling arm does, a note says
 so and that the study judges against its own base arm), equity (each arm's running net), health and
@@ -1163,7 +1163,7 @@ paying), and its best and worst at expiry, all before fees.
 **MEIC's `exits` tab** (`pages/Meic/MeicExitsTab.tsx`, its arithmetic in `lib/meicExits.ts`) reads one range
 of the ledger, the whole era unless the address names another (`?range=`), from one read
 (`/api/meic/exits`, `readMeicExits`). "How do the condors end?" gives each arm a bar of its closed condors by
-ending (`endingSql`, the closed trades' own rule) with its net a condor, and is where the arm is picked: the
+ending (`endingSql`, the closed trades' own rule) with its net per condor, and is where the arm is picked: the
 list keeps every arm, and the rest of the tab reads the one pressed. While that loads only the list stands,
 so no figure is ever under another arm's name. The set-apart arms come last and are in no other figure until
 one is pressed; past studies stay folded. In live the arm in the head card is the only one read.
@@ -1172,10 +1172,10 @@ one is pressed; past studies stay folded. In live the arm in the head card is th
 ledger, symbol, era and arm the page is on, every card alike. The server reads one set of rows for the
 ledger, symbol and era and picks the arm out of it (`readMeicRecord`, `/api/meic/record`), so no card can miss
 a filter another obeys. The arm list alone ignores the arm, since it is where one is picked. It leads with how
-many arms are clearly making money: the whole 90% range of the net a condor above zero. The range is taken
+many arms are clearly making money: the whole 90% range of the net per condor above zero. The range is taken
 between sessions and needs ten of them (`MIN_SESSIONS`, as `core.changes` does). Retired arms are in the "all
 arms" sum but not in that count, and fold under the list; control and past studies are in neither. "Against
-control" is the mean over shared sessions of the arm's net a condor less control's, inside the same symbol and
+control" is the mean over shared sessions of the arm's net per condor less control's, inside the same symbol and
 era, so it can differ from the reading on `changes`, which covers every symbol over the current measurement
 era. Prices from entry to close and the SPX trend come from core (`/api/meic/record/market`), joined to the
 same rows by order id and by day, so they wait on their own and never hold up the rest. A dashed line on the
@@ -1187,8 +1187,8 @@ night's regime-cuts file, stepped with the page's own session; it is paper only 
 mode its arm pick stays on the tab. Readable means some cut of the arm's is not `underpowered`, the writer's
 flag. With one such arm it leads with how many same-day comparisons stand out beside how many would by luck
 (`multiplicity`, every arm in the file counted; the chip turns at one chance in twenty of as many), then one
-arm's net a condor in each kind of market, then the pairs. A range is the writer's `netInterval` over the
-cell's condors, and is colored only where `intervalExcludesZero`; the two-way grid colors by net a condor
+arm's net per condor in each kind of market, then the pairs. A range is the writer's `netInterval` over the
+cell's condors, and is colored only where `intervalExcludesZero`; the two-way grid colors by net per condor
 alone and hatches a thin cell. All ranges share one scale, set by the widest one that is not `fragile`, so a
 fragile one can run to the edge. Kinds are named low, normal and high rather than by their thresholds, which
 are config; the values seen are in the hover. With no such arm it says how many sessions are left
@@ -1248,7 +1248,7 @@ doing and links to the tabs for the rest. It has no read of its own: each card r
 the symbol and the era picked, and every scoped read waits until the era is known. A link picks the arm before it opens
 its tab. The forest draws one symbol, so its link also picks the arm's where it traded one that session.
 
-- **Its record** steps from gross to fees to the net, with the net a condor, the share that made money, the deepest fall
+- **Its record** steps from gross to fees to the net, with the net per condor, the share that made money, the deepest fall
   and the worst session. The chart is its net so far beside the arm its settings name (`_against`, else control, as on
   `changes`), from its own first session. `pairOf` leaves the other line out, with a chip saying why, when that arm
   sold over five times as many condors, has fees missing, or closed nothing in the span.
@@ -2457,7 +2457,7 @@ every study; one without rows beside its result (`trades.jsonl`, written by a ru
 arrived) is listed with its reason and cannot be picked. Below it: a strip of the windows compared,
 each judged or only read and by whom; each study's recorded verdict per arm with its reason, its
 register status, and a provisional, stale or holdout-seen mark ("Everything else here is a reading,
-never a verdict"); a table of every arm in each window plus the whole span, each cell the mean net a
+never a verdict"); a table of every arm in each window plus the whole span, each cell the mean net per
 trade on the fill read (labelled "at mid" on mid), capital t, delta t and the three bars; the readings
 under it (`pages/Compare/StudiesDetail.tsx`); and the definitions. Under the table, each card marked a
 reading and none showing VERDICT: three facts counted from the record and the table, each with its rule

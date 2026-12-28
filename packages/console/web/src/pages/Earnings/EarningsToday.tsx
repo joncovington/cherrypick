@@ -964,7 +964,7 @@ function EraCard({ t }: { t: Today }) {
             <Rows
               rows={[
                 { label: "Trades closed", value: fmtCount(e.trades) },
-                { label: "Net a trade", value: <Cash v={e.perTrade} /> },
+                { label: "Net per trade", value: <Cash v={e.perTrade} /> },
                 { label: "Trades that made money", value: `${((e.wins / e.trades) * 100).toFixed(0)}%` },
                 { label: "Sessions with a close", value: fmtCount(e.sessions) },
               ]}

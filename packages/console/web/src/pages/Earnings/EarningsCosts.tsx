@@ -322,8 +322,8 @@ export function PremiumCard({ x, on }: { x: Costs; on: string | null }) {
         <span className="ec-count">Trades</span>
         <span />
         <span>Of premium ↓</span>
-        <span className="ec-more">Cost a trade</span>
-        <span className="ec-last">Premium a trade</span>
+        <span className="ec-more">Cost per trade</span>
+        <span className="ec-last">Premium per trade</span>
       </div>
       <ul className="mr-list">
         {rows.map(line)}
@@ -557,7 +557,7 @@ export function GroupsCard({ s }: { s: EarningsCostScope }) {
       <div className="ec-group mr-head">
         <span>{title}</span>
         <span>Trades</span>
-        <span>Cost a trade</span>
+        <span>Cost per trade</span>
         <span>Of premium</span>
       </div>
       <ul className="mr-list">
@@ -602,7 +602,7 @@ export function GroupsCard({ s }: { s: EarningsCostScope }) {
 
 /* --- over time ------------------------------------------------------------------------- */
 
-const TIME_HELP = help("Cost a trade, by week", [
+const TIME_HELP = help("Cost per trade, by week", [
   ["The bars", "Every cost of the trades entered that week, over how many there were. A week with none has no bar."],
   [
     "The dashed line",
@@ -622,7 +622,7 @@ function Weeks({ s, midFrom }: { s: EarningsCostScope; midFrom: string }) {
             <span key={v}>{ticks(v)}</span>
           ))}
         </span>
-        <ul aria-label="cost a trade, by week">
+        <ul aria-label="cost per trade, by week">
           {s.weeks.map((w, i) => {
             const said = `week of ${shortDay(w.from)}: ${w.trades === 0 ? "nothing entered" : `${dollars(w.cost)} a trade, ${plural(w.trades, "trade")}`}`;
             return (
@@ -666,7 +666,7 @@ export function TimeCard({ x, s }: { x: Costs; s: EarningsCostScope }) {
     <li key={name} className={`ec-money ${wide(unsplit)} ${total ? "is-total" : ""}`}>
       <b className="ec-name">{name}</b>
       <span className="rc-n ec-count">{fmtCount(m.trades)}</span>
-      <span className="rc-n ec-each" data-l="Cost a trade">
+      <span className="rc-n ec-each" data-l="Cost per trade">
         {dollars(m.costEach)}
       </span>
       <MoneyCells s={m} unsplit={unsplit} />
@@ -674,7 +674,7 @@ export function TimeCard({ x, s }: { x: Costs; s: EarningsCostScope }) {
   );
   return (
     <Card
-      title="Cost a trade, by week"
+      title="Cost per trade, by week"
       collapseKey="earnings-costs-time"
       className="lv-12 ss-card"
       help={TIME_HELP}
@@ -704,7 +704,7 @@ export function TimeCard({ x, s }: { x: Costs; s: EarningsCostScope }) {
       <div className={`ec-money ec-months mr-head ${wide(unsplit)}`}>
         <span>Month</span>
         <span className="ec-count">Trades</span>
-        <span className="ec-each">Cost a trade</span>
+        <span className="ec-each">Cost per trade</span>
         <MoneyHeads unsplit={unsplit} />
       </div>
       <ul className="mr-list">

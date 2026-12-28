@@ -536,7 +536,7 @@ export function GroupCard({ x, own, onPick }: { x: EarningsReport; own: Earnings
           <span className="er-n">Trades</span>
           <span />
           <span className="er-won-pct">Won</span>
-          <span>Net a trade</span>
+          <span>Net per trade</span>
           <span className="er-net">Net</span>
         </div>
         <ul className="mr-list">
@@ -635,7 +635,7 @@ export function LeadCard({ x, own }: { x: EarningsReport; own: EarningsReportArm
             <span className="er-why">Why listed</span>
             <span className="er-n">Trades</span>
             <span className="er-won-pct">Won</span>
-            <span>Net a trade</span>
+            <span>Net per trade</span>
             <span>Standing</span>
           </div>
           <ul className="mr-list">

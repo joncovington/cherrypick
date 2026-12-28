@@ -398,7 +398,7 @@ describe("studies tab", () => {
     expect(figuresRun(row({ results: [label] }))).toBeNull();
   });
 
-  it("shows each arm's net a session and its verdict, control first", () => {
+  it("shows each arm's net per session and its verdict, control first", () => {
     const report = {
       arms: {
         d20: { spec_hash: "a", summary: { sessions: 778, mean: -2.5 } },

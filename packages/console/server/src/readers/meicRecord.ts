@@ -1,5 +1,5 @@
 /**
- * MEIC's performance tab: every arm's net a condor and how sure it is, and what the arm picked went through.
+ * MEIC's performance tab: every arm's net per condor and how sure it is, and what the arm picked went through.
  *
  * One set of rows per ledger, symbol and era is read, and the arm is picked out of it here, so no figure can
  * miss a filter another one obeys. The arm rows alone ignore the arm picked: they are where it is picked.
@@ -103,7 +103,7 @@ export function cutOf(rows: readonly CondorRow[]): MeicCut {
   return { condors: rows.length, sessions, net: round2(net), perCondor: round2(mean), range, sign: signOf(range) };
 }
 
-/** Each session's net a condor; null where any session holds a condor without a net. */
+/** Each session's net per condor; null where any session holds a condor without a net. */
 function byDay(rows: readonly CondorRow[]): Map<string, number> | null {
   const days = new Map<string, number[]>();
   for (const r of rows) {
@@ -115,7 +115,7 @@ function byDay(rows: readonly CondorRow[]): Map<string, number> | null {
   return new Map([...days].map(([day, nets]) => [day, sum(nets) / nets.length]));
 }
 
-/** An arm's net a condor less control's, session by session, over the sessions both closed one in. */
+/** An arm's net per condor less control's, session by session, over the sessions both closed one in. */
 export function againstControl(rows: readonly CondorRow[], control: readonly CondorRow[]): MeicRecordArm["vsControl"] {
   const [mine, theirs] = [byDay(rows), byDay(control)];
   if (mine === null || theirs === null) return null;

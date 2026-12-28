@@ -428,7 +428,7 @@ describe("against its backtest", () => {
     expect(text(card(undefined, { failed: "down" }))).toContain("it could not be read: down");
     const early = text(card(reading(), { begun: false }));
     expect(early).toContain("Ready for its first session");
-    expect(early).not.toContain("Net a session");
+    expect(early).not.toContain("Net per session");
     const none = reading({}, { state: "too_few", paper: { rows: [], mean: null } });
     expect(text(card(none))).toContain("0 sessions to compare none closed since Nov 30");
   });

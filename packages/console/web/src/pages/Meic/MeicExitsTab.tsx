@@ -138,7 +138,7 @@ export function EndsCard({
             <span className="xt-share">Worthless</span>
             <span className="xt-share">In the money</span>
             <span className="xt-share is-kept">Stopped</span>
-            <span className="xt-net">Net a condor</span>
+            <span className="xt-net">Net per condor</span>
           </div>
           <ul className="at-rows">
             {shown.map((a) => (

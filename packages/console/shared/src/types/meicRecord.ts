@@ -15,7 +15,7 @@ export interface MeicCut {
   /** After every cost, whole-position dollars; null while one of them has no fees recorded. */
   net: number | null;
   perCondor: number | null;
-  /** The 90% range of the net a condor, taken between sessions; null with too few of them. */
+  /** The 90% range of the net per condor, taken between sessions; null with too few of them. */
   range: [number, number] | null;
   /** Null where there is no net to read. */
   sign: MeicSign | null;
@@ -27,7 +27,7 @@ export interface MeicRecordArm extends MeicCut {
   group: MeicSetApartGroup | null;
   /** No longer in the module's config, or turned off there. */
   retired: boolean;
-  /** The arm's net a condor less the control arm's over the sessions both closed one in, inside the same
+  /** The arm's net per condor less the control arm's over the sessions both closed one in, inside the same
    *  symbol and era; null for control itself, in live, and where they share no session. */
   vsControl: { sessions: number; diff: number; range: [number, number] | null; sign: MeicSign } | null;
 }

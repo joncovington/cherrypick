@@ -479,8 +479,8 @@ export function DragCard({ x, arm, colour }: Shared) {
             <span className="mc-con">Condors</span>
             <span />
             <span>Cost drag</span>
-            <span className="mc-more">Cost a condor</span>
-            <span className="mc-last">Credit a condor</span>
+            <span className="mc-more">Cost per condor</span>
+            <span className="mc-last">Credit per condor</span>
           </div>
           <ul className="mr-list">
             {shown?.groups.map((g) => row(costGroupWord(on, g.key), g))}

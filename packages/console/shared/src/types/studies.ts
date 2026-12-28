@@ -176,7 +176,7 @@ export interface StudiesBoard {
 
 /**
  * One arm of a run in brief, for a studies tile (`python -m cherrypick.backtest read summaries`,
- * 2026-11-03): the mean net a session, sessions and trades as the run's own report states them, and
+ * 2026-11-03): the mean net per session, sessions and trades as the run's own report states them, and
  * its running net over the run thinned to at most 48 points, for the line's shape only.
  */
 export interface StudyArmFigures {
@@ -308,7 +308,7 @@ export interface StudyBandRow {
   top: number | null;
   n: number;
   net: number | null;
-  /** Mean net a trade. */
+  /** Mean net per trade. */
   mean: number | null;
   /** The capital bar's t (net less the bill on its buying power); null under the study kit's floor of trades. */
   t: number | null;

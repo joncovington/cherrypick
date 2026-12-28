@@ -195,7 +195,7 @@ const RECORD_HELP: CardHelpContent = {
       <HelpSection title="The other line">
         <p>
           The arm its settings read it against, from this arm&apos;s first session. It is left out where that arm sold more than five times
-          as many condors, since its total would only flatten this one. The gap a condor below is the fair comparison.
+          as many condors, since its total would only flatten this one. The gap per condor below is the fair comparison.
         </p>
       </HelpSection>
       <HelpSection title="Furthest below its high">
@@ -372,7 +372,7 @@ export function RecordCard({
           />
           <Facts
             rows={[
-              ["Net a condor", <Cash key="c" v={own.perCondor} />],
+              ["Net per condor", <Cash key="c" v={own.perCondor} />],
               ["Condors that made money", own.outcomes === null ? NR : share(own.outcomes.wins, own.outcomes.wins + own.outcomes.losses)],
               ["Furthest below its high", <Cash key="d" v={facts?.deepest ?? null} />],
               [
@@ -415,8 +415,8 @@ const AGAINST_HELP: CardHelpContent = {
     <>
       <HelpSection title="Gap a condor">
         <p>
-          This arm&apos;s net a condor less the other&apos;s, averaged over the sessions both closed one in. The bar is its 95% range. Under
-          ten sessions there is no gap to read.
+          This arm&apos;s net per condor less the other&apos;s, averaged over the sessions both closed one in. The bar is its 95% range.
+          Under ten sessions there is no gap to read.
         </p>
       </HelpSection>
       <HelpSection title="Sessions counted">
@@ -866,8 +866,8 @@ export function BacktestCard({
           )}
           <Facts
             rows={[
-              ["Net a session, on paper", rows.length === 0 ? NONE : <Cash key="p" v={r.paper.mean ?? null} />],
-              ["Net a session, backtest", <Cash key="b" v={ref.mean ?? null} />],
+              ["Net per session, on paper", rows.length === 0 ? NONE : <Cash key="p" v={r.paper.mean ?? null} />],
+              ["Net per session, backtest", <Cash key="b" v={ref.mean ?? null} />],
               rows.length === 0
                 ? null
                 : ["Sessions inside the usual day", `${fmtCount(r.paper.counts?.inside ?? 0)} of ${fmtCount(rows.length)}`],
