@@ -182,7 +182,20 @@ the opening range comes from the producer's `orb.py`. `tt stream_status` reports
   by `python -m cherrypick.core.alpaca designate`. Its prices and settlement print come from the main
   tastytrade login, through an object with no order method. The suite does not treat it as a live
   account: no live total, settlement, positions check, notice, watchdog finding or console page reads it,
-  no supervisor job runs it, and the fee reconcile and the alert daemon refuse it.
+  and the fee reconcile and the alert daemon refuse it. `paper_pair.py` holds what it does differently:
+  - **No arm and no `enable_live_trading`.** `live_account.on_paper` is the one answer behind the adapter
+    and the exemption (mutant `meic-arm-exempt-paper-only`). `enabled`, the limits, the kill criteria, the
+    window, `disarm_time` and the halt flag still block its entries. An unmet gate never blocks a close,
+    except a missing symbol or designation, or an account another pair trades.
+  - **`stage`** (`dry_run` when absent, `trial`, `on`), never `dry_run` as a key. Each has its own ledger,
+    intents, criticals, orphans and kill latch, under `data/meic/alpaca.paper/` (`on`) or a folder in it;
+    the tick lock, submit hold, broker health, published orders and legs belong to the account, over all
+    three. The adapter refuses an order while the ledger is `dry_run`'s (mutant
+    `meic-paper-dry-run-sends-nothing`). A stage left holding something is managed until flat.
+  - **A partial fill stops it for a person** (`stopped.json`, `--acknowledge`). Nothing repairs it.
+  - **Fees** are Alpaca's schedule, `fees_source` `modeled_alpaca`; unreadable fills leave `fees` NULL,
+    which blocks entries. A failed save of an entry blocks this pair and never raises the halt flag.
+  - It settles its own past sessions; `--check` and `cli pair-compare` read it back.
   **A tastytrade account is keyed by its login, never by its `tastytrade.*` name,** which is refused: the
   jobs that settle and watch it find it by login.
 - **The live block, flies' `live.arm` seam.** `live.arm` names the registry arm live

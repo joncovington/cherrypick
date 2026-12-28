@@ -62,6 +62,7 @@ python run.py coverage                       # how much of the book is regime-ta
 python run.py exits                          # resolved outcomes, expiries split OTM/ITM
 python run.py stops [--sessions]             # the stop_trigger_ratio curve, or per-session
 python run.py gate-blocks --date 2026-08-25  # per-stream block reasons for one session
+python run.py pair-compare --login alpaca.paper  # a paper pair beside paper's and the live account's condors
 python run.py settlement-audit               # does the ledger reproduce its own convention?
 python run.py gex-gate                       # what the negative-GEX gate refused
 python run.py ahead --arm control            # the next sessions: what its dated gates do there
@@ -452,6 +453,22 @@ The full text behind the condensed rules in CLAUDE.md. The rules there are the s
   fallback to this module's service or the shared one); every other verb, orders and market data
   included, refuses before any broker call (`reason: login_read_only`). An extra login has no
   designated account. No flag, or `--login main`, is the main login as before.
+- **A paper pair's tick** (`paper_pair.tick`, job `meic-live.alpaca.paper`) runs, in order: each other
+  stage whose ledger holds anything, entries blocked; then the stage in force. Each pass first settles
+  past sessions at their own official close, asking Alpaca how an old pending entry ended. `on` opens
+  nothing before `start_date` (`before_start_date`) or while `trial` holds anything (`trial_not_flat`).
+  - **Cancels are confirmed.** `AlpacaBroker.cancel` answers ok only once the order is over and unfilled;
+    Alpaca's own answer means only that the request was taken.
+  - **Fees** (`paper_pair.record_fees`) come from `core.alpaca.fees`, with the suite config's
+    `broker.alpaca_fees` laid over it, on each order's own fills. Alpaca rounds a day's sums, so a day's
+    condors are charged in entry order and add up to the day's total. `settlement_fees` is NULL: Alpaca
+    publishes no charge at expiry. `ic_trades.fees_source` is NULL on every other ledger.
+  - **`--check`** judges the stage's latest session from its ledger and `ticks.jsonl`, one line a tick,
+    which also holds what Alpaca listed. Exit 0 with `pass` and named `fails`: `window_not_over`,
+    `window_not_covered`, `tick_failed`, `account_unread`, `unrecorded_order`, `partial_fill`, `critical`;
+    in `dry_run` also `not_translated`, `order_sent`; otherwise `rejected`, `no_entry`, `no_fill`,
+    `credit_not_shown`, `no_fee`, `positions_differ`, `orphaned_order`, `still_held`, `before_start_date`.
+  - `account_deploy_limit_pct` is not applied (Alpaca has no preflight); `max_open_bp_dollars` caps it.
 - **An entry is written ahead of its order.** The row it will need goes into
   `entry_intents.json` beside the live ledger under a minted `meic-<uuid>`, sent as the order's
   `external_identifier`; an intent that cannot be written sends no order. The saved row clears it.

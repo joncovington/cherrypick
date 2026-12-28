@@ -11,7 +11,7 @@ These are the only outside connections it makes.
 ### Always, as part of normal use
 
 - **Your broker, tastytrade.** The suite signs in with your login to stream prices and to read your
-  positions, balances and orders. Live loops send orders here, and only here. This is the one place your
+  positions, balances and orders. Live loops send real orders here, and only here. This is the one place your
   account details go.
 - **The GitHub release check.** The console asks GitHub which release is newest, at most every six hours,
   so the status bar can show a "new version available" chip. The request carries none of your data: a
@@ -57,8 +57,10 @@ These are the only outside connections it makes.
   [research-and-backtests.md](research-and-backtests.md#stock-minute-bars-from-alpaca).
   `python -m cherrypick.core.alpaca` stores the key (`key set`), stores which account it may trade
   (`designate`) and reads that account (`status`). It talks to Alpaca's paper trading address,
-  `https://paper-api.alpaca.markets`, and refuses any other. MEIC can send
-  simulated orders there from a paper account you add to its settings by hand; as shipped it has none.
+  `https://paper-api.alpaca.markets`, and refuses any other. Once you add a
+  paper pair to MEIC's settings and switch it on, MEIC sends simulated orders there each trading day,
+  reads that account's orders and positions, and asks nobody first ([going-live.md](going-live.md#practising-on-an-alpaca-paper-account)).
+  As shipped there is none.
 - **A remote for your settings.** The opt-in config backup keeps a git history of `config.json` and
   `config/*.json`. Only if you give it a remote and turn pushing on does anything leave the machine. Those
   files hold settings, never passwords, but they do hold your choices; use a private remote.

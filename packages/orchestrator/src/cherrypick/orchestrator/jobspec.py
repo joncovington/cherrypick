@@ -1715,6 +1715,33 @@ def derive_jobs(
                     ),
                 )
 
+        # A paper pair's tick: simulated orders at Alpaca, so it needs no arm record, carries no `live`
+        # tag, and gets no companion and no fee reconcile. It settles its own book.
+        for pair in cfgmod.paper_pairs(cfg, name) if live and live.get("task_name") else []:
+            add(
+                f"{name}-live.{pair}",
+                lambda name=name, live=live, root=root, pair=pair: JobSpec(
+                    id=f"{name}-live.{pair}",
+                    argv=(
+                        pythonw,
+                        *(
+                            live.get("tick_argv")
+                            or ["-m", f"cherrypick.{name}.live_loop", "--once", "--live"]
+                        ),
+                        "--login",
+                        pair,
+                    ),
+                    kind=KIND_INTERVAL,
+                    cwd=root,
+                    interval_seconds=60,
+                    enabled_reason="paper pair: no arm needed",
+                    trading_days_only=True,
+                    window_start=MANAGE_WINDOW_START,
+                    window_end=_disarm_cutoff(live),
+                    backoff_cap_seconds=60,
+                ),
+            )
+
         # The nightly regime-cuts artifact, for any module that declares it (2026-09-19). Driven off
         # the module's own paper block -- `regime_cuts_at` and `regime_cuts_argv` -- so a third
         # module is covered the moment it declares them, and a module that does not (calendars,

@@ -365,7 +365,7 @@ and 96 (the share ladder at minute resolution) use it.
 **Setting it up:**
 
 1. Sign up at [alpaca.markets](https://alpaca.markets). A paper-trading account is enough: nothing needs to
-   be funded, and the suite never trades through Alpaca.
+   be funded, and the suite sends no real order through Alpaca.
 2. In the paper account's dashboard, generate an API key. You get a key ID and a secret.
 3. Store both in your keyring. Input is hidden, so nothing shows as you paste:
 

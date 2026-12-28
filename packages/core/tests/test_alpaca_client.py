@@ -171,6 +171,7 @@ def test_no_key_says_how_to_set_one(mem_keyring):
 USERS = [
     "packages/meic/src/cherrypick/meic/live_account.py",
     "packages/meic/src/cherrypick/meic/live_loop.py",
+    "packages/meic/src/cherrypick/meic/paper_pair.py",
 ]
 
 

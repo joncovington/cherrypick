@@ -214,6 +214,54 @@ fewer than `pdt_reserve_day_trades` (default 2) day trades remain, since stoppin
 IC can take two; a frozen, closing-only or margin-call account opens nothing. Arming warns when the
 main account trades the same index (SPX beside XSP is one directional bet in two accounts).
 
+### Practising on an Alpaca paper account
+
+A **paper pair** runs MEIC's live loop against an Alpaca paper account: the live gates, order handling
+and settlement, with simulated fills and no money. Quotes and settlement prints still come from your main
+tastytrade login. It is off until you do all of this:
+
+1. Store the key and choose the account:
+
+   ```bash
+   python -m cherrypick.core.alpaca key set
+   python -m cherrypick.core.alpaca designate
+   ```
+
+2. Name the account in `~/.cherrypick/config.json`, under `broker.accounts`: `"alpaca.paper": {}`.
+3. Add `"alpaca.paper"` under `live_accounts` in `~/.cherrypick/config/meic.json`, by hand. It is a full
+   live block, as for a second login, with `stage` in place of `dry_run`.
+4. Set the entry's `enabled` to true.
+
+**It then runs every trading day without being armed**, whatever `enable_live_trading` says. Its own
+limits, kill criteria and entry window hold, and the halt flag stops its new entries. Setting `enabled`
+to false stops them too; what it holds is still closed and settled.
+
+Move through the stages one at a time, reading the check after a session of each:
+
+| `stage` | What it does |
+|---|---|
+| `dry_run` (the default) | builds each order and sends none |
+| `trial` | sends orders to Alpaca paper; its trades count for nothing |
+| `on` | the same, and trades count from `start_date`, which it needs |
+
+```bash
+python -m cherrypick.meic.live_loop --status --login alpaca.paper
+python -m cherrypick.meic.live_loop --check --login alpaca.paper
+python -m cherrypick.meic.cli pair-compare --login alpaca.paper
+```
+
+`--check` says what went wrong in the latest session. `pair-compare` sets the pair's trades beside
+paper's `live-shadow` and the main live account's.
+
+If an order fills only in part, the pair opens nothing more and sends nothing to fix it. Close what is
+left at Alpaca, then tell it what the trade made or lost before fees:
+`live_loop --acknowledge <condor id> --pnl <dollars> --login alpaca.paper`. No notification is sent for a
+paper pair, so look at `--check`.
+
+Alpaca's paper account charges nothing, so the pair records Alpaca's
+[published fees](https://files.alpaca.markets/disclosures/library/BrokFeeSched.pdf). If Alpaca changes a
+rate before the suite does, put the new one under `broker.alpaca_fees` in `~/.cherrypick/config.json`.
+
 ## Ways to arm
 
 All of them write the same arm record and run the same checks. None is easier to get wrong than another.

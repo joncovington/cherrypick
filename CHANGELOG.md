@@ -13,6 +13,10 @@ beyond the latest release.
 
 ### In detail
 
+- **MEIC can run its live loop against an Alpaca paper account.** A paper pair, `live_accounts."alpaca.paper"`,
+  trades one arm with simulated orders, in three stages (`dry_run`, `trial`, `on`). It needs no daily arm and
+  no `enable_live_trading`. `live_loop --check` reads a session back and `pair-compare` sets it beside paper and
+  the live account. None ships, and no real account's behaviour changes.
 - **`rebuild-gamma` lists the stored sessions whose last-hour or half-day gamma is wrong (#2271).** It judges each
   session on its own rows and counts the gamma, walls and net GEX signs a rebuild would change. `--apply` rebuilds
   them from the stored quotes with no vendor call, keeping the old values in the store, and `--restore` puts

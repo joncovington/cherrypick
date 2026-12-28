@@ -65,8 +65,8 @@ _LEG_QUERY = (
 
 def leg_sources(*, live: bool = False) -> list[dict]:
     """The one leg source a loop declares: the same query, pointed at that loop's own ledger."""
-    db = _paths.live_db_path() if live else _paths.paper_db_path()
-    return [_sr.leg_source(db, _LEG_QUERY)]
+    dbs = _paths.live_ledgers() if live else [_paths.paper_db_path()]
+    return [_sr.leg_source(db, _LEG_QUERY) for db in dbs]
 
 
 def write(symbols, *, live: bool = False, arm_rosters=None) -> Path:

@@ -10,6 +10,7 @@ Alpaca serves no index-option quotes to this account, so prices and the settleme
 from __future__ import annotations
 
 import asyncio
+import time
 import uuid
 from collections.abc import Callable
 from typing import Any
@@ -18,6 +19,8 @@ from cherrypick.core import broker as _tastytrade
 from cherrypick.core import execution
 
 from . import client, orders, seam
+
+CANCEL_WAITS_SECONDS = (0.25, 0.5, 1.0, 2.0)
 
 __all__ = ["AlpacaBroker", "MarketData", "designated_account"]
 
@@ -109,6 +112,23 @@ class AlpacaBroker(execution.Broker):
             except Exception as exc:  # noqa: BLE001 -- see docstring
                 return {"ok": False, "error": f"{type(exc).__name__}: {exc}", "external_identifier": ext}
         return super().place(spec, live)
+
+    def cancel(self, order_id: str) -> dict:
+        """`execution.Broker.cancel`, ok only once the order is over and none of it filled. Alpaca's own
+        answer means the request was taken: the order can still fill, and a caller that replaced it on
+        that answer could hold the position twice."""
+        sent = super().cancel(order_id)
+        if not sent.get("ok"):
+            return sent
+        for wait in (0, *CANCEL_WAITS_SECONDS):
+            time.sleep(wait)
+            seen = self.status(order_id)
+            if seen.get("terminal"):
+                break
+        if seen.get("terminal") and seen["status"] not in ("filled", orders.PARTIAL):
+            return sent
+        state = seen.get("broker_status") or "unknown"
+        return {"ok": False, "order_id": order_id, "error": f"cancel not confirmed: the order is {state}"}
 
     def replace(self, order_id: str, spec: dict, live: bool) -> dict:  # noqa: ARG002
         """Never sent: cancel, confirm it, and place again."""

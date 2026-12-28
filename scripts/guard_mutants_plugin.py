@@ -666,6 +666,26 @@ MUTANTS: tuple[Mutant, ...] = (
         replacement="always_true",
     ),
     Mutant(
+        id="meic-arm-exempt-paper-only",
+        breaks="a real-money MEIC account trades with nobody having armed it for the day",
+        package="meic",
+        tests=("tests/test_live_paper_pair.py::test_only_a_paper_pair_runs_unarmed",),
+        module="cherrypick.meic.live_loop",
+        attr="arm_exempt",
+        replacement="always_true",
+    ),
+    Mutant(
+        id="meic-paper-dry-run-sends-nothing",
+        breaks="a paper pair's dry_run stage sends an order when the loop asks it to",
+        package="meic",
+        tests=(
+            "tests/test_live_paper_pair.py::test_a_dry_run_ledger_sends_nothing_whatever_the_loop_decides",
+        ),
+        module="cherrypick.meic.paper_pair",
+        attr="stage_refusal",
+        replacement="no_blockers",
+    ),
+    Mutant(
         id="alpaca-call-list",
         breaks="the Alpaca adapter sends any call, the bulk cancel and a liquidation among them",
         package="core",

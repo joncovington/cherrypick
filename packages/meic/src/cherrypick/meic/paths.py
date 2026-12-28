@@ -45,11 +45,27 @@ def data_path(name: str) -> Path:
 MAIN_LOGIN = "main"
 _live_login = MAIN_LOGIN
 
+# A paper pair's ledger is one of three, by the stage it was traded in. Only a paper pair's key holds a
+# dot, so a stage left set by one never moves another account's files.
+STAGES = ("dry_run", "trial", "on")
+_live_stage: str | None = None
+
 
 def set_live_login(name: str | None) -> str:
-    global _live_login
+    global _live_login, _live_stage
     _live_login = MAIN_LOGIN if name in (None, "", MAIN_LOGIN) else str(name)
+    _live_stage = None
     return _live_login
+
+
+def set_live_stage(stage: str | None) -> None:
+    global _live_stage
+    _live_stage = stage
+
+
+def live_stage() -> str | None:
+    """The stage whose ledger this process works on; None for every account but a paper pair."""
+    return _live_stage if "." in _live_login else None
 
 
 def live_login() -> str:
@@ -66,6 +82,14 @@ def live_data_dir() -> Path:
     """Where this live account's ledger and every file kept beside it live (intents, criticals, the
     tick lock, orphans, broker health, the alert daemon's inbox): the data home for main, its own
     `<login>/` subfolder for another, so no two live accounts ever share one."""
+    stage = live_stage()
+    base = live_account_dir()
+    return base if stage in (None, "on") else _home.ensure(base / stage)
+
+
+def live_account_dir() -> Path:
+    """What belongs to the broker account whatever the stage: the submit hold, broker health and the tick
+    lock. The same folder as `live_data_dir` but for a paper pair's `dry_run` and `trial`."""
     base = data_dir()
     return base if _live_login == MAIN_LOGIN else _home.ensure(base / _live_login)
 
@@ -73,6 +97,27 @@ def live_data_dir() -> Path:
 def live_db_path() -> Path:
     """The live trade ledger (``meic_trades.db``) of this process's live account."""
     return live_data_dir() / "meic_trades.db"
+
+
+def stage_db_path(stage: str) -> Path:
+    """One stage's ledger of the paper pair this process is. Never creates its folder."""
+    base = live_account_dir()
+    return (base if stage == "on" else base / stage) / "meic_trades.db"
+
+
+def live_ledgers() -> list[Path]:
+    """Every ledger holding this account's trades: the one, or a paper pair's per stage. What the
+    account's published orders, published legs and quoted legs are read from."""
+    if live_stage() is None:
+        return [live_db_path()]
+    return [db for db in map(stage_db_path, STAGES) if db.exists()]
+
+
+def kill_key() -> str:
+    """The kill latch's name: `live_key`, with the stage for a paper pair's `dry_run` and `trial`, so
+    a trial that latched does not block `on`."""
+    stage = live_stage()
+    return live_key() if stage in (None, "on") else f"{live_key()}.{stage}"
 
 
 def live_log_name(stem: str = "meic_live") -> str:

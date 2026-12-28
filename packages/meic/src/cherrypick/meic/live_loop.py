@@ -88,6 +88,7 @@ from cherrypick.meic import (
 from cherrypick.meic import (
     paper_loop as _pl,  # noqa: E402  (market-data fetch helpers -- reused, not duplicated)
 )
+from cherrypick.meic import paper_pair as _paper_pair  # noqa: E402
 from cherrypick.meic import paths as _paths  # noqa: E402
 from cherrypick.meic import regime as _regime  # noqa: E402
 from cherrypick.meic import stabilization_gate as _stabilization_gate  # noqa: E402
@@ -129,7 +130,9 @@ def readiness(config: dict, *, designated: str | None) -> list[str]:
     the only impurity, a registry read, happens only when an arm is named."""
     live = config.get("live") or {}
     unmet = []
-    if not config.get("enable_live_trading"):
+    # The real-money master switch. A paper pair has none to be protected from, and needing it on would
+    # leave it on for every other account.
+    if not config.get("enable_live_trading") and not _live_account.on_paper():
         unmet.append("enable_live_trading is false")
     if not str(live.get("symbol") or "").strip():
         unmet.append("live.symbol is unset -- pin the one symbol this rung trades")
@@ -152,6 +155,8 @@ def readiness(config: dict, *, designated: str | None) -> list[str]:
         if _live_account.is_paper(login):
             how = "python -m cherrypick.core.alpaca designate"
         unmet.append(f"no designated account -- run `{how}`")
+    if _live_account.on_paper():
+        unmet += _paper_pair.config_problems(config)
     return unmet
 
 
@@ -203,7 +208,7 @@ def kill_verdict(config: dict, db_path: str, *, latch: bool = True) -> dict:
     except sqlite3.Error as exc:
         return {"state": _kill.BLOCKED, "reasons": [f"live ledger unreadable: {exc}"]}
     criteria = _live_cfg(config).get("kill")
-    verdict = (_kill.gate if latch else _kill.peek)(_paths.live_key(), EXECUTION_MODE, records, criteria)
+    verdict = (_kill.gate if latch else _kill.peek)(_paths.kill_key(), EXECUTION_MODE, records, criteria)
     if verdict["state"] == _kill.BLOCKED:
         return verdict
     blind = _kill.unrecorded(records, EXECUTION_MODE, criteria)
@@ -368,7 +373,7 @@ def describe_ic(t: dict) -> str:
 
 
 def _once_lock_path() -> str:
-    return os.path.join(_data_dir(), "live_once.lock")
+    return os.path.join(_paths.live_account_dir(), "live_once.lock")
 
 
 def _orphans_path() -> str:
@@ -376,7 +381,7 @@ def _orphans_path() -> str:
 
 
 def _hold_path() -> str:
-    return os.path.join(_data_dir(), "live_held.json")
+    return os.path.join(_paths.live_account_dir(), "live_held.json")
 
 
 def _now_min(now: datetime) -> int:
@@ -389,6 +394,12 @@ def disarm_min(config: dict) -> int:
 
 def arm_stamp_date() -> str | None:
     return _live.arm_record_date(_paths.live_key())
+
+
+def arm_exempt() -> bool:
+    """Whether this account trades without a person's arm for the day: a paper pair's does, and nothing
+    in a config can say so of another."""
+    return _live_account.on_paper()
 
 
 def should_disarm(config: dict, now_min: int, today: str) -> str | None:
@@ -591,6 +602,8 @@ def _sweep_orphans(broker, db_path: str, symbol: str, log) -> int | None:
 
     try:
         known = _known_order_ids(db_path)
+        if _live_account.on_paper():  # published for the account, so every stage's orders
+            known = [i for db in _paths.live_ledgers() for i in _known_order_ids(str(db))]
     except sqlite3.Error as exc:
         log(f"orphan sweep: live ledger unreadable ({exc}) -- will retry next tick")
         return None
@@ -819,7 +832,7 @@ def run_status(config: dict, *, designated: str | None) -> dict:
     kill = (
         kill_verdict(config, db_path, latch=False)
         if os.path.exists(db_path)
-        else _kill.peek(_paths.live_key(), EXECUTION_MODE, [], _live_cfg(config).get("kill"))
+        else _kill.peek(_paths.kill_key(), EXECUTION_MODE, [], _live_cfg(config).get("kill"))
     )
     try:
         intents = sorted(_read_intents(db_path))
@@ -864,7 +877,9 @@ def run_status(config: dict, *, designated: str | None) -> dict:
         and daily_loss_tripped(db_path, today, live.get("daily_loss_halt_dollars")),
         "orphaned_orders": read_orphans(),
         "broker_held": _execution.read_hold(_hold_path()),
-        "broker_health": _execution.read_broker_health(os.path.join(_data_dir(), _execution.HEALTH_FILENAME)),
+        "broker_health": _execution.read_broker_health(
+            os.path.join(_paths.live_account_dir(), _execution.HEALTH_FILENAME)
+        ),
         "overdue_settlement": overdue,
         "entry_intents": intents,
         "supervisor_fresh": _live.supervisor_heartbeat_fresh(),
@@ -877,6 +892,8 @@ def run_status(config: dict, *, designated: str | None) -> dict:
         "login": _paths.live_login(),
         "same_index_elsewhere": same_index_elsewhere(config),
     }
+    if _live_account.on_paper():
+        status.update(_paper_pair.status(config))
     status["arm_ready"] = arm_verdict(status)
     return status
 
@@ -1283,6 +1300,9 @@ def _manage_open_trades(
             counts["held"] += 1
             paper._apply_exit_decision(trade, decision, symbol, db_path)
             continue
+        if action == "expire" and _live_account.on_paper() and trade["ic_order_id"] in _paper_pair.stopped():
+            counts["held"] += 1  # what is held is not known until a person says
+            continue
         if action == "expire":
             # Cash-settled left-to-expire: nothing to submit, settlement is automatic. A close
             # still working is cancelled first -- settlement supersedes it (an unfilled end-of-day
@@ -1579,6 +1599,8 @@ def _resolve_entry_intents(db_path: str, broker, today: str, log) -> dict:
             row = _placed_row(intent["row"], intent["symbol"], str(found["order_id"]))
             if _trade_row(row["ic_order_id"], db_path) is None:
                 if _save_placed_entry(row, db_path, log).get("ok", True) is False:
+                    if _live_account.on_paper():
+                        out["intents_block"] = f"entry {ext} is at the broker and its row does not save"
                     continue  # halted by the save's own failure path; the intent stays
                 log(
                     f"CRITICAL: entry order {found['order_id']} ({ext}) reached the broker but was never "
@@ -1613,6 +1635,8 @@ def _save_placed_entry(row: dict, db_path: str, log) -> dict:
     )
     log(message)
     _quiet(message)
+    if _live_account.on_paper():
+        return result  # its kept intent blocks this pair; a simulated order halts no real one
     try:
         flag = Path(halt_flag_path())
         flag.parent.mkdir(parents=True, exist_ok=True)
@@ -1768,6 +1792,9 @@ def _confirm_fills(
         entry_oid = trade.get("put_spread_entry_order_id")
         if trade.get("status") == "pending" and entry_oid:
             status = broker.status(entry_oid)
+            if status.get("partial"):
+                _paper_pair.note_partial(trade, "entry", status, log)
+                continue
             state, price = _execution.fill_state(status, fallback_price=trade.get("net_credit"))
             if state == "filled":
                 # The sides follow the fill (2026-10-12): broker leg prices where they are complete,
@@ -1832,6 +1859,9 @@ def _confirm_fills(
                 stashed = {}
             modeled = (stashed.get("decision") or {}).get(f"{side}_exit_price")
             status = broker.status(oid)
+            if status.get("partial"):
+                _paper_pair.note_partial(trade, f"{side} close", status, log)
+                continue
             state, price = _execution.fill_state(status, fallback_price=modeled)
             if state == "filled":
                 # The broker's own leg fills where they are complete, else the booked price
@@ -1927,11 +1957,7 @@ def run_once(
     # Unknown (None) blocks entries exactly as a found orphan does; neither touches a close.
     orphans = _sweep_orphans(broker, db_path, symbol, log)
     # What this loop holds or has working, for flies' and bwb's entries to check against (2026-10-15).
-    _livepos.publish_open_legs(
-        _paths.live_key(),
-        expected_legs(config, db_path, include_pending=True)["legs"],
-        now_iso=_pl._now_et().isoformat(timespec="seconds"),
-    )
+    _publish_legs(config, db_path)
     # Broker truth first: what filled, what died. Only the live ledger has orders to confirm. A
     # resting stop the broker filled is handed to `_confirm_fills` as the side's close first, so it
     # is booked this tick and the side is never evaluated as still open.
@@ -1944,6 +1970,8 @@ def run_once(
     resting.update(
         _place_resting_stops(config, symbol, snapshot, params, db_path, broker, live=live, log=log)
     )
+    if _live_account.on_paper():
+        _paper_pair.record_fees(db_path, broker, log)  # before the kill check below scores the row
     block = list(entry_block or [])
     if intents.get("intents_block"):
         block.append(intents["intents_block"])
@@ -1993,11 +2021,7 @@ def run_once(
         )
         if entry.get("entry") == "placed":
             # The working order, now, not at the next tick: the other loops check against it from here.
-            _livepos.publish_open_legs(
-                _paths.live_key(),
-                expected_legs(config, db_path, include_pending=True)["legs"],
-                now_iso=_pl._now_et().isoformat(timespec="seconds"),
-            )
+            _publish_legs(config, db_path)
     chosen = entry.pop("_chosen", None)
     if live:
         _record_attempt(config, snapshot, db_path, symbol, entry, chosen)
@@ -2011,6 +2035,16 @@ def run_once(
         **resting,
         "entry": entry,
     }
+
+
+def _publish_legs(config: dict, db_path: str) -> None:
+    """The legs this account holds or has working, over every ledger of a paper pair's stages."""
+    dbs = [str(db) for db in _paths.live_ledgers()] if _live_account.on_paper() else [db_path]
+    _livepos.publish_open_legs(
+        _paths.live_key(),
+        [leg for db in dbs for leg in expected_legs(config, db, include_pending=True)["legs"]],
+        now_iso=_pl._now_et().isoformat(timespec="seconds"),
+    )
 
 
 def _record_attempt(config: dict, snapshot: dict, db_path: str, symbol: str, entry: dict, chosen) -> None:
@@ -2049,13 +2083,14 @@ def make_broker(config: dict, designated: str | None) -> _execution.Broker:
     from cherrypick.meic import tt as _tt
     from cherrypick.meic.session import get_session
 
-    if _live_account.is_paper(_paths.live_login()):
+    if _live_account.on_paper():
         from cherrypick.core import alpaca as _alpaca
 
         return _alpaca.AlpacaBroker(
             designated_account=lambda: designated,
             market_data=_alpaca.MarketData(get_session),
-            live_gates=lambda: readiness(config, designated=designated),
+            # Entries are gated in the tick. A close waits on no setting: only on which account it is.
+            live_gates=lambda: [*_paper_pair.act_gates(config, designated), *_paper_pair.stage_refusal()],
             hold_path=_hold_path(),
         )
     return _execution.Broker(
@@ -2252,6 +2287,11 @@ def main(argv=None) -> int:
         default=None,
         help="another live account (live_accounts.<login>, or a paper pair's name); absent = the main one",
     )
+    ap.add_argument(
+        "--check", action="store_true", help="paper pair: did the stage's latest session do what it should?"
+    )
+    ap.add_argument("--acknowledge", metavar="IC", help="paper pair: a partly filled condor is flat now")
+    ap.add_argument("--pnl", type=float, help="with --acknowledge: the gross dollars it made or lost")
     args = ap.parse_args(argv)
 
     def out(payload: dict) -> int:
@@ -2265,6 +2305,23 @@ def main(argv=None) -> int:
         cfg = _live_account.config_view(paper.load_base_config(), args.login)
     except _live_account.LiveAccountError as exc:
         return out({"ok": False, "error": str(exc)})
+    if _live_account.on_paper():
+        _live_account.use_stage(cfg["live"]["stage"])
+    elif args.check or args.acknowledge:
+        return out({"ok": False, "error": "--check and --acknowledge are for a paper pair"})
+    if arm_exempt() and (args.arm or args.install_task or args.disarm):
+        how = f"set live_accounts.{_paths.live_login()}.enabled"
+        return out({"ok": False, "error": f"a paper pair is not armed or disarmed: {how}"})
+    if args.check:
+        return out(_paper_pair.check(cfg))
+    if args.acknowledge:
+        if not _looplock.acquire(_once_lock_path(), 180, alive=_looplock.pid_alive):
+            return out({"ok": False, "error": "a live tick is running; try again in a minute"})
+        try:
+            broker = make_broker(cfg, _designated_account())
+            return out(_paper_pair.acknowledge(args.acknowledge, args.pnl, broker))
+        finally:
+            _looplock.release(_once_lock_path())
 
     if args.arm or args.install_task:
         return out(
@@ -2321,6 +2378,8 @@ def main(argv=None) -> int:
     if not args.once:
         ap.error("--once is required (or --status, --expected-legs, --arm, --disarm)")
     live = not args.dry_run
+    if live and arm_exempt():
+        return _paper_pair.tick(cfg, _designated_account())
     not_armed = None
     if live:
         # The dead-man's switch, before any broker read: a record that is not today's, or a clock
@@ -2375,8 +2434,17 @@ def holds_today(db_path: str, today: str) -> bool:
 
 
 def _tick(
-    cfg: dict, designated: str | None, unmet: list[str], live: bool, *, not_armed: str | None = None
+    cfg: dict,
+    designated: str | None,
+    unmet: list[str],
+    live: bool,
+    *,
+    not_armed: str | None = None,
+    extra_block: list[str] | None = None,
+    report: dict | None = None,
 ) -> int:
+    """One tick over this process's ledger. `extra_block` adds to the reasons no new IC opens; `report`,
+    when given, receives what the tick printed."""
     if unmet:
         print(f"note: dry-run with unmet live gates: {unmet}", file=sys.stderr)
     for warning in _pl._live_config_warnings(cfg, paper.load_profiles()):
@@ -2411,6 +2479,7 @@ def _tick(
     blockers = entry_blockers(cfg, db_path, snapshot["date"], halt_present=os.path.exists(halt_flag_path()))
     if not_armed:
         blockers = [*blockers, f"not_armed ({not_armed})"]
+    blockers += extra_block or []
     if manage_only is not None:
         blockers = [*blockers, f"manage_only ({manage_only['error']})"]
     summary = run_once(cfg, snapshot, db_path, broker, live=live, entry_block=blockers, log=_tick_log)
@@ -2422,6 +2491,8 @@ def _tick(
         payload["manage_only"] = manage_only
     if not ok:
         payload["error"] = f"{manage_only['error']}; held legs unpriced: {manage_only['unpriced']}"
+    if report is not None:
+        report.update(payload)
     line = json.dumps(payload, default=str)
     print(line)
     _append_log(line)
