@@ -7,11 +7,15 @@ records what reached it (`submitted`, `cancelled`), so a test can tell a refusal
 from __future__ import annotations
 
 import itertools
+import json
+import uuid
 from datetime import UTC, datetime
 from types import SimpleNamespace
+from urllib.parse import parse_qsl, urlsplit
 
+from cherrypick.core import alpaca, execution
 from cherrypick.core import broker as _broker
-from cherrypick.core import execution
+from cherrypick.core.alpaca import client
 
 SPX_LEGS = (
     ("SPXW  260708P05830000", "sell to open"),
@@ -153,4 +157,128 @@ class TastytradeHarness:
         return []
 
 
-HARNESSES = {"tastytrade": TastytradeHarness}
+class AlpacaHarness:
+    """`AlpacaBroker` over a fake paper API: the real client, checks and translation run in between."""
+
+    name = "alpaca"
+    KEY_ID, SECRET, ACCOUNT, ACCOUNT_ID = "PKTESTKEYID0001", "s3cr3t-value", "PA0ACCT0001", "acct-uuid-1"
+
+    def __init__(self, monkeypatch):  # noqa: ARG002 -- the harnesses' shared signature
+        self.requests: list[tuple[str, str, dict, dict | None]] = []
+        self.submitted: list[str] = []
+        self.cancelled: list[str] = []
+        self.orders: dict[str, dict] = {}
+        self.held: list[dict] = []
+        self.reads_fail = False
+        self.submit_raises: str | None = None
+        self.submit_answer: tuple[int, dict] | None = None  # an answer in place of accepting
+        self.client = client.Client(self.KEY_ID, self.SECRET, transport=self.transport)
+
+    def adapter(self, **kw):
+        kw.setdefault("get_session", lambda: self.client)
+        kw.setdefault("designated_account", lambda: self.ACCOUNT)
+        return alpaca.AlpacaBroker(**kw)
+
+    def fill(self, order_id, prices=(1.0, 0.4, 0.85, 0.4)):
+        order = self.orders[order_id]
+        order.update(status="filled", filled_qty=order["qty"], filled_avg_price=order["limit_price"])
+        order["filled_at"] = datetime.now(UTC).isoformat()
+        for leg, price in zip(order["legs"], prices, strict=False):
+            leg.update(status="filled", filled_qty=leg["qty"], filled_avg_price=str(price))
+
+    def kill(self, order_id, how="canceled"):
+        self.orders[order_id]["status"] = {"cancelled": "canceled"}.get(how, how)
+
+    def hold_position(self, symbol, quantity):
+        self.held.append(
+            {
+                "symbol": symbol.replace(" ", ""),
+                "qty": str(quantity),
+                "side": "short" if quantity < 0 else "long",
+                "asset_class": "us_option",
+            }
+        )
+
+    # --- the fake paper API
+    def transport(self, method, url, headers, body):  # noqa: ARG002
+        parts = urlsplit(url)
+        params = dict(parse_qsl(parts.query))
+        sent = json.loads(body) if body else None
+        self.requests.append((method, parts.path, params, sent))
+        status, answer = self._answer(method, parts.path, params, sent)
+        return client.Response(status, b"" if answer is None else json.dumps(answer).encode())
+
+    def _answer(self, method, path, params, sent):
+        if path == "/v2/account":
+            # The first read is the adapter finding its account; what fails is every read after it.
+            if self.reads_fail and sum(r[1] == path for r in self.requests) > 1:
+                raise ConnectionError("no answer")
+            return 200, {
+                "id": self.ACCOUNT_ID,
+                "account_number": self.ACCOUNT,
+                "status": "ACTIVE",
+                "account_blocked": False,
+                "trading_blocked": False,
+                "trade_suspended_by_user": False,
+                "multiplier": "2",
+                "equity": "100000",
+                "daytrade_count": 1,
+            }
+        if (method, path) == ("POST", "/v2/orders"):
+            return self._submit(sent)
+        if self.reads_fail:
+            raise ConnectionError("no answer")
+        if path == "/v2/positions":
+            return 200, self.held
+        if path == "/v2/account/activities":
+            return 200, []
+        if path == "/v2/orders":
+            done = ("filled", "canceled", "expired", "rejected")
+            everything = params["status"] == "all"
+            return 200, [o for o in self.orders.values() if everything or o["status"] not in done]
+        if path == "/v2/orders:by_client_order_id":
+            wanted = params["client_order_id"]
+            found = next((o for o in self.orders.values() if o["client_order_id"] == wanted), None)
+            return (200, found) if found else self._missing(wanted)
+        order_id = path.rsplit("/", 1)[1]
+        if order_id not in self.orders:
+            return self._missing(order_id)
+        if method == "GET":
+            return 200, self.orders[order_id]
+        if self.orders[order_id]["status"] != "new":
+            return 422, {"code": 42210000, "message": "order is not cancelable"}
+        self.cancelled.append(order_id)
+        self.kill(order_id)
+        return 204, None
+
+    @staticmethod
+    def _missing(name):
+        return 404, {"code": 40410000, "message": f"order not found for {name}"}
+
+    def _submit(self, sent):
+        if self.submit_raises == "before":
+            raise ConnectionError("submit lost")
+        if self.submit_answer:
+            return self.submit_answer
+        order_id = str(uuid.uuid4())
+        legs = [
+            {**leg, "qty": str(int(sent["qty"]) * int(leg["ratio_qty"])), "filled_qty": "0", "status": "new"}
+            for leg in sent.get("legs", [])
+        ]
+        self.orders[order_id] = {
+            "symbol": "",
+            "order_class": "",
+            **sent,
+            "id": order_id,
+            "status": "new",
+            "filled_qty": "0",
+            "filled_avg_price": None,
+            "legs": legs or None,
+        }
+        self.submitted.append(order_id)
+        if self.submit_raises == "after":
+            raise ConnectionError("answer lost")
+        return 200, {**self.orders[order_id], "status": "pending_new"}
+
+
+HARNESSES = {"tastytrade": TastytradeHarness, "alpaca": AlpacaHarness}
