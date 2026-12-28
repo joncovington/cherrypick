@@ -206,7 +206,7 @@ function LiveBrief({ live, status }: { live: LadderLivePayload | undefined; stat
         <LiveStatusLine live={live} status={status} armName={d?.arm ?? null} funds={d?.funds ?? []} closed={closed} />
         {d !== null && (
           <p className="muted ld-small ld-note">
-            {d.date}: {armedWords(d, standingSince(status))} {liveStory(d).rest}
+            {d.date}: {armedWords(d, standingSince(status))} {liveStory(d, standingSince(status)).rest}
           </p>
         )}
       </Card>

@@ -802,7 +802,7 @@ export function LadderLiveDayView({
     );
   }
   const day = res.data;
-  const story = liveStory(day);
+  const story = liveStory(day, standingSince(status));
   const rows: Row[] = liveRows(day).map((r: LiveRow, i) => ({ ...r, key: `${r.time}-${r.kind}-${String(i)}`, arms: [] }));
   const chips = gateChips(status, day);
   const holding = chips.filter((c) => c.tone === "ok").length;

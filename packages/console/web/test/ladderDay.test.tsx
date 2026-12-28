@@ -739,6 +739,17 @@ describe("the today page's edges (#1741)", () => {
     // A session before the standing arm was given keeps its own reading.
     expect(words.armedWords(d, "2999-01-01")).toBe("Not armed this session.");
     expect(words.armedWords(d, null)).toBe("Not armed this session.");
+    // The day's headline reads the same standing arm, and says what an armed loop with nothing to send did.
+    expect(words.liveStory(d, d.date).headline).toMatch(
+      new RegExp(`^Armed by the standing arm given ${d.date} in dry-run\\. It would have`),
+    );
+    const nothing = { ...d, intents: [], fills: [] };
+    expect(words.liveStory(nothing, d.date).rest).toBe("It planned no order.");
+    expect(words.liveStory(nothing, "2999-01-01").headline).toBe("Not armed this session.");
+    expect(words.liveStory(nothing).headline).toBe("Not armed this session.");
+    // A live loop journals orders, not intents: resting buys that never filled are not "no order".
+    const sent = { ...nothing, dry_run: false, orders: [{}, {}] as unknown as LadderLiveDay["orders"] };
+    expect(words.liveStory(sent, d.date).headline).toBe(`Armed by the standing arm given ${d.date}. 2 orders, none filled.`);
     expect(words.liveStatusWords(status({ armedToday: true, standing: true, unmetGates: [] }), { closed: false }).head).toBe(
       "Armed until switched off; every gate holds.",
     );
