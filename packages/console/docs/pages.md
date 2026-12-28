@@ -1429,7 +1429,8 @@ same rule.
 - **Performance** (`pages/Earnings/EarningsRecord.tsx`, `GET /api/earnings/record`, `readers/earningsRecord.ts`):
   is any strategy clearly making money after costs, how each got there, and whether that rests on a few reports.
   - The first card is the module's own verdict (`strategy_report --json`): net over the money at risk, with its 90%
-    range. A range takes color, and is counted, only when all of it is on one side of zero over 30 reports or more.
+    range. A range takes color, and is counted, only when all of it is on one side of zero. A chip counts those drawn from
+    under 30 reports, and a strategy whose every trade is flagged is listed as not in the verdict.
   - The list keeps one fixed order: trading, retired, the total of both, then the set-apart arms, in no total.
     Ended trials stay folded, with no figure until opened. The one picked (`?on=`) drives the line and both report cards.
   - Flagged trades are left out of the verdict and the report cards and counted in the list and its line. The chip

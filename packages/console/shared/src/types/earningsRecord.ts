@@ -72,8 +72,8 @@ export interface EarningsRecord {
   /** Why the module's verdict could not be read; null when it was. */
   error: string | null;
   shares: EarningsShare[];
-  /** Flagged trades of the strategies, whether they are counted, and the rules that flag one. */
-  flagged: { trades: number; counted: boolean; rules: string[] } | null;
+  /** Every flagged trade here, how many of them are set-apart arms', whether they are counted, and the rules. */
+  flagged: { trades: number; apart: number; counted: boolean; rules: string[] } | null;
   /** The strategies in a fixed order, retired ones after, then the set-apart arms. */
   arms: EarningsRecordArm[];
   all: { strategies: number; trades: number; net: number };

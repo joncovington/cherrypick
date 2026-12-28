@@ -16,6 +16,10 @@ let done: () => void;
 let db: Database.Database;
 const file = () => path.join(config.paths.earningsDir, "paper_trades.db");
 const module = path.join(__dirname, "..", "..", "..");
+const pyEnv = {
+  ...process.env,
+  PYTHONPATH: [path.join(module, "earnings", "src"), path.join(module, "core"), process.env["PYTHONPATH"] ?? ""].join(path.delimiter),
+};
 const strategyReport = (since: string | null, flagged: boolean) => {
   const out = spawnSync(
     "python",
@@ -32,10 +36,7 @@ const strategyReport = (since: string | null, flagged: boolean) => {
     ],
     {
       encoding: "utf8",
-      env: {
-        ...process.env,
-        PYTHONPATH: [path.join(module, "earnings", "src"), path.join(module, "core"), process.env["PYTHONPATH"] ?? ""].join(path.delimiter),
-      },
+      env: pyEnv,
     },
   );
   if (out.status !== 0) throw new Error(out.stderr);
@@ -75,6 +76,7 @@ interface T {
   hold?: number;
   settlement?: number | null;
 }
+const canRun = spawnSync("python", ["-c", "import cherrypick.earnings.strategy_report"], { env: pyEnv }).status === 0;
 let n = 0;
 /** One trade; its costs are $5 in and $6 out, so its gross is its net and $11. */
 function trade(t: T) {
@@ -107,7 +109,7 @@ const read = (q: { era?: string; flagged?: boolean } = {}) => {
 const arm = async (name: string, q = {}) => (await read(q)).arms.find((a) => a.arm === name)!;
 const CON = "strat_test:iron_condor";
 
-describe("one strategy's record", () => {
+describe.skipIf(!canRun)("one strategy's record", () => {
   it("adds up session by session, and says how far it fell from its high", async () => {
     trade({ net: 100, closed: "2027-01-05" });
     trade({ net: -30, closed: "2027-01-06", symbol: "ZZB" });
@@ -145,7 +147,7 @@ describe("one strategy's record", () => {
   });
 });
 
-describe("report by report", () => {
+describe.skipIf(!canRun)("report by report", () => {
   it("joins the trades of one name and night, in the order they opened", async () => {
     trade({ net: 40, symbol: "ZZB", opened: "2027-01-06" });
     trade({ net: 5, symbol: "ZZA", opened: "2027-01-05" });
@@ -170,7 +172,7 @@ describe("report by report", () => {
   });
 });
 
-describe("the flagged trades", () => {
+describe.skipIf(!canRun)("the flagged trades", () => {
   // Closed on the tick that opened it: one of the module's own rules.
   const flagged = (over: Partial<T> = {}) =>
     trade({ net: -200, symbol: "ZZF", opened: "2026-10-05", closed: "2026-10-05", hold: 0, ...over });
@@ -181,7 +183,7 @@ describe("the flagged trades", () => {
     flagged();
     flagged({ arm: "exit:hold-3:iron_condor" });
     const x = await read();
-    expect(x.flagged).toMatchObject({ trades: 1, counted: false });
+    expect(x.flagged).toMatchObject({ trades: 2, apart: 1, counted: false });
     expect(x.flagged!.rules).toContain("entry_tick_close");
     expect(x.shares[0]).toMatchObject({ reports: 2, net: 80, atRisk: 800, share: 10 });
     expect(x.arms[0]).toMatchObject({ flagged: 1, money: { trades: 3, net: -120 }, byReport: { net: 80 } });
@@ -209,7 +211,7 @@ describe("the flagged trades", () => {
   });
 });
 
-describe("the list", () => {
+describe.skipIf(!canRun)("the list", () => {
   it("keeps one order whatever they made, retired ones after, set-apart ones last and in no total", async () => {
     trade({ net: 900, strategy: "atm_calendar" });
     trade({ net: 500, strategy: "expected_move_butterfly" });

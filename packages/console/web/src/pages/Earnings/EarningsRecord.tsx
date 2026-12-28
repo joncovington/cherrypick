@@ -14,7 +14,7 @@ import { Section } from "../../components/Section";
 import { WarnChip } from "../../components/WarnChip";
 import { fmtUsd, fmtUsdPlain } from "../../components/summary/kit";
 import { useEarningsRecord } from "../../lib/api";
-import { FEW, SIDE_WORDS, apartWords, axisOf, changeWords, endsOf, sideOf, verdictOf } from "../../lib/earningsRecord";
+import { FEW, SIDE_WORDS, apartWords, axisOf, changeWords, endsOf, leftOut, sideOf, verdictOf } from "../../lib/earningsRecord";
 import { armWords, strategyWords } from "../../lib/earningsToday";
 import { fmtCount, plural } from "../../lib/format";
 import { Lead } from "../Live/PortfolioCards";
@@ -69,7 +69,7 @@ const SHARE_HELP = help("Net as a share of the money at risk", [
   ],
   [
     "The bar",
-    "The 90% range of that share, drawn again and again from the reports, not the trades. It takes color only when the whole of it is on one side of zero. One that crosses zero cannot be told yet, and under 30 reports no range can.",
+    "The 90% range of that share, drawn again and again from the reports, not the trades. It takes color only when the whole of it is on one side of zero. One that crosses zero cannot be told yet.",
   ],
   [
     "The best one",
@@ -101,7 +101,7 @@ function ShareRow({ s, a, axis, flagged }: { s: EarningsShare; a: EarningsRecord
       </b>
       {s.range === null ? (
         <span className="ek-few">
-          <span className="chip">too few reports for a range</span>
+          <span className="chip">{s.reports < 2 ? "too few reports for a range" : "nothing recorded at risk"}</span>
         </span>
       ) : (
         <span className="ek-bar" role="img" aria-label={said} title={said}>
@@ -131,7 +131,7 @@ function FlaggedChip({ x, onFlagged }: { x: Record_; onFlagged: () => void }) {
       type="button"
       className="chip chip-warn ek-flagged"
       aria-pressed={x.flagged.counted}
-      title={`${x.flagged.rules.map((r) => r.replace(/_/g, " ")).join(", ")}. Press to ${x.flagged.counted ? "leave them out" : "count them"}.`}
+      title={`${x.flagged.rules.map((r) => r.replace(/_/g, " ")).join(", ")}.${x.flagged.apart > 0 ? ` ${fmtCount(x.flagged.apart)} of them in set-apart arms.` : ""} Press to ${x.flagged.counted ? "leave them out" : "count them"}.`}
       onClick={onFlagged}
     >
       {n} {x.flagged.counted ? "counted" : "left out"}
@@ -158,12 +158,14 @@ export function ShareCard({ x, onFlagged }: { x: Record_; onFlagged: () => void 
         <p>{x.error}</p>
       </div>,
     );
+  const out = leftOut(x);
   if (x.shares.length === 0)
     return card(
       <div className="po-none">
-        <b>No trade has closed in this era yet</b>
-        <p>A strategy appears here with its first closed trade.</p>
+        <b>{out.length === 0 ? "No trade has closed in this era yet" : "Every closed trade is flagged and left out"}</b>
+        <p>{out.length === 0 ? "A strategy appears here with its first closed trade." : "Press the chip to count them."}</p>
       </div>,
+      <FlaggedChip x={x} onFlagged={onFlagged} />,
     );
   const v = verdictOf(x);
   const axis = axisOf(x.shares);
@@ -173,6 +175,7 @@ export function ShareCard({ x, onFlagged }: { x: Record_; onFlagged: () => void 
       .filter((s) => armOf.get(s.arm)!.retired === retired)
       .map((s) => <ShareRow key={s.arm} s={s} a={armOf.get(s.arm)!} axis={axis} flagged={x.flagged?.counted === true} />);
   const [live, old] = [rows(false), rows(true)];
+  const few = x.shares.filter((s) => s.range !== null && s.reports < FEW).length;
   return card(
     <>
       <Lead value={`${fmtCount(v.up)} of ${fmtCount(v.of)}`} unit={`trading ${v.of === 1 ? "strategy" : "strategies"} clearly above zero`}>
@@ -192,6 +195,15 @@ export function ShareCard({ x, onFlagged }: { x: Record_; onFlagged: () => void 
         {live}
         {old.length > 0 && <li className="ek-group">Retired, opens nothing new</li>}
         {old}
+        {out.length > 0 && <li className="ek-group">Not in the verdict</li>}
+        {out.map(({ a, why }) => (
+          <li key={a.arm} className="ek-row">
+            <span className="ek-name">
+              <More to={armHref("earnings", a.arm)}>{strategyWords(a.strategy)}</More>
+            </span>
+            <span className="ek-out">{why}</span>
+          </li>
+        ))}
       </ul>
       {v.ranged > 0 && (
         <div className="ek-row ek-axisrow" aria-hidden="true">
@@ -217,6 +229,14 @@ export function ShareCard({ x, onFlagged }: { x: Record_; onFlagged: () => void 
     <>
       <FlaggedChip x={x} onFlagged={onFlagged} />
       <span className="chip">strategy arms only</span>
+      {few > 0 && (
+        <WarnChip label={`${fmtCount(few)} under ${FEW} reports`} title="Few reports">
+          <p>
+            A range drawn from a few reports is narrower than it should be: they can all land on one side of zero by luck. Count the reports
+            before reading a color.
+          </p>
+        </WarnChip>
+      )}
       {v.ranged > 1 && <span className="chip">best of {fmtCount(v.ranged)} looks good by luck too</span>}
     </>,
   );
@@ -364,7 +384,9 @@ function Figures({ a }: { a: EarningsRecordArm }) {
 
 export const nameOf = (a: EarningsRecordArm) => (a.group === null ? strategyWords(a.strategy) : armWords(a.arm));
 const Costs = () => <More to="/earnings/costs">Costs</More>;
-const Trades = ({ a }: { a: EarningsRecordArm }) => <More to={`/earnings/history?strategy=${a.strategy}`}>Every closed trade</More>;
+// History counts the strategies alone, so a set-apart arm's trades are read on its own page.
+const Trades = ({ a }: { a: EarningsRecordArm }) =>
+  a.group === null ? <More to={`/earnings/history?strategy=${a.strategy}`}>Every closed trade</More> : null;
 
 export function PathCard({ x, a, onPick }: { x: Record_; a: EarningsRecordArm; onPick: (arm: string) => void }) {
   return (
@@ -518,9 +540,7 @@ export function ReportsCard({ x, a }: { x: Record_; a: EarningsRecordArm }) {
           />
         </>
       )}
-      <Foot>
-        <Trades a={a} />
-      </Foot>
+      <Foot>{a.group === null ? <Trades a={a} /> : <More to={armHref("earnings", a.arm)}>{nameOf(a)}&apos;s own page</More>}</Foot>
     </Card>
   );
 }

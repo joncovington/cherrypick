@@ -138,7 +138,7 @@ export async function readEarningsRecord(config: ConsoleConfig, q: { era: string
   return {
     since,
     error: v === null ? (res.error ?? "the strategy verdict could not be read") : null,
-    // In the list's own order; a book no longer in the registry is in neither.
+    // In the list's own order; an arm no longer in the registry is in neither.
     shares: strategies.flatMap((s) =>
       (v?.arms ?? [])
         .filter((a) => a.arm === s.arm)
@@ -152,7 +152,15 @@ export async function readEarningsRecord(config: ConsoleConfig, q: { era: string
           range: a.ci.ror_pct,
         })),
     ),
-    flagged: v === null ? null : { trades: own.filter(isFlagged).length, counted: q.flagged, rules: v.flag_rules.map((r) => r.key) },
+    flagged:
+      v === null
+        ? null
+        : {
+            trades: closed.filter(isFlagged).length,
+            apart: closed.filter((t) => isApart(t.arm) && isFlagged(t)).length,
+            counted: q.flagged,
+            rules: v.flag_rules.map((r) => r.key),
+          },
     arms,
     all: { strategies: strategies.length, trades: own.length, net: sum(own, (t) => t.net) },
     changes: withReadOnlyDb(dbPath, [], (db) =>

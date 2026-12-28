@@ -4,7 +4,7 @@ import { fmtCount } from "./format";
 import { strategyWords } from "./earningsToday";
 import { roundAxis } from "./meicRecord";
 
-/** Fewer closed trades than this carry a chip saying so, and a range over fewer reports tells nothing. */
+/** Fewer closed trades or reports than this carry a chip saying so. */
 export const FEW = 30;
 
 const CHANGES: Record<string, string> = {
@@ -25,11 +25,11 @@ const CHANGES: Record<string, string> = {
 /** What changed, in a few words; a change this does not know says its own key. */
 export const changeWords = (key: string): string => CHANGES[key] ?? key.replace(/_/g, " ");
 
-export type Side = "up" | "down" | "unclear" | "few" | "none";
-/** Where the whole 90% range sits against zero. A handful of reports can all land on one side by luck. */
-export const sideOf = (s: Pick<EarningsShare, "range" | "reports">): Side =>
-  s.range === null ? "none" : s.reports < FEW ? "few" : s.range[0] > 0 ? "up" : s.range[1] < 0 ? "down" : "unclear";
-export const SIDE_WORDS: Record<Side, string> = { up: "above zero", down: "below zero", unclear: "can't tell", few: "too early", none: "" };
+export type Side = "up" | "down" | "unclear" | "none";
+/** Where the whole 90% range sits against zero. */
+export const sideOf = (s: Pick<EarningsShare, "range">): Side =>
+  s.range === null ? "none" : s.range[0] > 0 ? "up" : s.range[1] < 0 ? "down" : "unclear";
+export const SIDE_WORDS: Record<Side, string> = { up: "above zero", down: "below zero", unclear: "can't tell", none: "" };
 
 /** A half width, in percent, that holds every share and range. */
 export const axisOf = (shares: readonly EarningsShare[]): number => roundAxis(shares.flatMap((s) => [s.share ?? 0, ...(s.range ?? [])]));
@@ -40,11 +40,14 @@ export function verdictOf(x: Pick<EarningsRecord, "shares" | "arms">): { up: num
   const trading = x.shares.filter((s) => !retired.has(s.arm)).map(sideOf);
   const n = (side: Side) => trading.filter((s) => s === side).length;
   const [up, down] = [n("up"), n("down")];
+  const reports = x.shares.some((s) => s.reports > 1);
   const rest =
-    trading.length === n("none")
-      ? "no range yet: a range needs 2 reports"
-      : up + down === 0 && n("few") > 0
-        ? `a range says nothing under ${FEW} reports`
+    trading.length === 0
+      ? "every trading strategy's closed trades are flagged and left out"
+      : trading.length === n("none")
+        ? reports
+          ? "no range: nothing was recorded at risk"
+          : "no range yet: a range needs 2 reports"
         : up + down === 0
           ? "every trading range crosses zero, so none can be told yet"
           : down === 0
@@ -63,3 +66,12 @@ export function apartWords(a: Pick<EarningsRecordArm, "arm" | "group">): string 
 
 /** The first and the last, for the two ends of an axis. */
 export const endsOf = <T>(rows: readonly T[]): T[] => (rows.length < 2 ? [...rows] : [rows[0]!, rows.at(-1)!]);
+
+/** The strategies that closed a trade and have no share: every one of their trades is flagged and left out, or the
+ *  module no longer lists them. */
+export function leftOut(x: Pick<EarningsRecord, "arms" | "shares">): Array<{ a: EarningsRecordArm; why: string }> {
+  const read = new Set(x.shares.map((s) => s.arm));
+  return x.arms
+    .filter((a) => a.group === null && !read.has(a.arm))
+    .map((a) => ({ a, why: a.flagged === a.money.trades ? "every trade is flagged" : "not in the module's verdict" }));
+}

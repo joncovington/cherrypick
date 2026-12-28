@@ -7,7 +7,7 @@ import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { EarningsRecord as Record_, EarningsRecordArm, EarningsShare } from "@console/shared";
 import { fmtUsd } from "../src/components/summary/kit";
-import { apartWords, axisOf, changeWords, endsOf, sideOf, verdictOf } from "../src/lib/earningsRecord";
+import { apartWords, axisOf, changeWords, endsOf, leftOut, sideOf, verdictOf } from "../src/lib/earningsRecord";
 import { ArmsList, EarningsRecord, PathCard, ReportsCard, ShareCard, WithoutCard, nameOf } from "../src/pages/Earnings/EarningsRecord";
 
 /** Earnings' performance tab on the made-up states `pnpm state-preview` draws. */
@@ -39,13 +39,11 @@ const s0 = busy.shares[0]!;
 const ranged = (range: EarningsShare["range"], reports = 40) => ({ ...s0, range, reports });
 
 describe("the verdict", () => {
-  it("takes a side only when the whole range is on it, over enough reports", () => {
+  it("takes a side only when the whole range is on it", () => {
     expect(sideOf(ranged([0.1, 5]))).toBe("up");
     expect(sideOf(ranged([-5, -0.1]))).toBe("down");
     expect(sideOf(ranged([0, 5]))).toBe("unclear");
     expect(sideOf(ranged([-5, 0]))).toBe("unclear");
-    expect(sideOf(ranged([0.1, 5], 29))).toBe("few");
-    expect(sideOf(ranged([0.1, 5], 30))).toBe("up");
     expect(sideOf(ranged(null))).toBe("none");
   });
 
@@ -55,18 +53,22 @@ describe("the verdict", () => {
     expect(verdictOf(busy)).toMatchObject({ up: 0, of: 4, ranged: 7, rest: "every trading range crosses zero, so none can be told yet" });
     expect(of([[1, 2]], [[-1, 2]])).toMatchObject({ up: 1, of: 2, rest: "a range on its own side of zero is all this sample can show" });
     expect(of([[1, 2]], [[-3, -2]])).toMatchObject({ up: 1, rest: "1 clearly below zero" });
-    expect(of([null], [null])).toMatchObject({ up: 0, ranged: 0, rest: "no range yet: a range needs 2 reports" });
-    expect(verdictOf(few)).toMatchObject({ up: 0, of: 4, rest: "a range says nothing under 30 reports" });
+    expect(of([null, 1], [null, 1])).toMatchObject({ up: 0, ranged: 0, rest: "no range yet: a range needs 2 reports" });
+    expect(of([null, 3])).toMatchObject({ rest: "no range: nothing was recorded at risk" });
+    expect(of()).toMatchObject({ of: 0, rest: "every trading strategy's closed trades are flagged and left out" });
   });
 
-  it("colors a range by its side, gray while it is too early", () => {
+  it("colors a range by its side, and says how many rest on few reports", () => {
     const s = share(busy);
     expect(s.match(/ek-range is-down/g)).toHaveLength(1);
     expect(s).not.toContain("ek-range is-up");
     expect(text(s)).toContain("below zero");
     const early = share(few);
-    expect(early).not.toMatch(/ek-range is-(up|down)|chip-ok|chip-bad/);
-    expect(text(early).match(/too early/g)).toHaveLength(4);
+    expect(early.match(/ek-range is-up/g)).toHaveLength(1);
+    expect(text(early)).toContain("4 under 30 reports");
+    expect(text(s)).toContain("1 under 30 reports");
+    const enough = { ...busy, shares: busy.shares.map((x) => ({ ...x, reports: 30 })) };
+    expect(text(share(enough))).not.toContain("under 30 reports");
   });
 
   it("puts retired strategies under their own heading, with the date", () => {
@@ -78,20 +80,32 @@ describe("the verdict", () => {
   });
 
   it("says a share was not recorded, or that there are too few reports", () => {
-    const x = { ...busy, shares: [{ ...s0, share: null, range: null, reports: 1 }] };
+    const x = { ...busy, shares: [{ ...s0, share: null, range: null, reports: 1 }], arms: [CON] };
     const s = text(share(x));
     expect(s).toContain("n/r");
     expect(s).toContain("too few reports for a range");
+    expect(text(share({ ...x, shares: [{ ...x.shares[0]!, reports: 3 }] }))).toContain("nothing recorded at risk");
     expect(s).toContain("1 report ");
     expect(s).not.toContain("looks good by luck too");
   });
 
   it("says flagged trades are left out, or counted, and nothing when there are none", () => {
     expect(text(share(busy))).toContain("4 flagged trades left out");
-    const counted = share({ ...busy, flagged: { ...busy.flagged!, trades: 1, counted: true } });
+    const counted = share({ ...busy, flagged: { ...busy.flagged!, trades: 1, apart: 1, counted: true } });
     expect(text(counted)).toContain("1 flagged trade counted");
     expect(counted).toContain("?flagged=1");
+    expect(counted).toContain("1 of them in set-apart arms");
     expect(share({ ...busy, flagged: { ...busy.flagged!, trades: 0 } })).not.toContain("ek-flagged");
+  });
+
+  it("lists a strategy the verdict left out, and says why", () => {
+    const x = { ...busy, shares: busy.shares.slice(1), arms: busy.arms.map((a) => (a === CON ? { ...a, flagged: a.money.trades } : a)) };
+    expect(leftOut(busy)).toEqual([]);
+    expect(text(share(x))).toContain("Not in the verdict Iron condor › every trade is flagged");
+    expect(leftOut({ ...x, arms: busy.arms })[0]!.why).toBe("not in the module's verdict");
+    const all = text(share({ ...x, shares: [] }));
+    expect(all).toContain("Every closed trade is flagged and left out");
+    expect(all).toContain("4 flagged trades left out");
   });
 
   it("tells a verdict it could not read from an era with no close", () => {
@@ -177,6 +191,14 @@ describe("the line and the reports", () => {
     expect(text(reports(CON))).toContain(`${r.won} of ${r.rows.length} reports made money`);
     expect(endsOf([1])).toEqual([1]);
     expect(endsOf([1, 2, 3])).toEqual([1, 3]);
+  });
+
+  it("opens history for a strategy, and a set-apart arm's own page", () => {
+    const filtered = arm("filtered:iron_condor");
+    expect(reports(CON)).toContain("/earnings/history?strategy=iron_condor");
+    for (const s of [reports(filtered), html(<PathCard x={busy} a={filtered} onPick={nothing} />)])
+      expect(s).not.toContain("/earnings/history");
+    expect(reports(filtered)).toContain("own page");
   });
 
   it("adds up from the net to the net without the worst three", () => {

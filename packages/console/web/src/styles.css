@@ -27205,6 +27205,10 @@ i.ed-end.is-gone {
 .ek-few {
   text-align: center;
 }
+.ek-out {
+  grid-column: 2 / -1;
+  color: var(--text-muted);
+}
 .is-old > .ek-name,
 .is-old > .ek-bar,
 .is-old .ek-who > b {

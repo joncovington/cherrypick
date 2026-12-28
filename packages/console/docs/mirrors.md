@@ -29,6 +29,8 @@ a mirror with a test against the module itself. These are the current ones.
   `screen_metrics.DISTANCE_EDGES`, read from this checkout.
 - `server/test/earnings-report-mirror.test.ts` — `readers/earningsReport.ts`'s `SPLIT_NAMES` and `NEEDS` vs
   `cherrypick.earnings.trade_report`'s bands, `core.tradereport.MIN_TRADES` and `core.slices.MIN_N`.
+- `server/test/earnings-record.test.ts` — `readers/earningsRecord.ts`'s `byReportOf` (reports, and the net without the
+  worst three) vs `strategy_report --json`'s `concentration`, run on the same made-up ledger.
 - `server/test/flies-mirror.test.ts` — `analytics/fliesPayoff.ts` is a port of `fly.py`'s payoff
   core, pinned against `fly.py`'s own fixtures (run unconditionally) and against
   `fly.position_pnl`/`position_floor`/`book_floor` over the ledger to the cent. The floor is computed

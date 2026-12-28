@@ -1571,8 +1571,7 @@ export function useOpeningRange(session: string | null = null) {
   });
 }
 
-/** Earnings' trade-analysis report, paper only (`GET /api/earnings/trade-report?arm=`). Polled slowly:
- *  the file is rewritten once a day. */
+/** Earnings' performance tab: each strategy's verdict beside its own record; `flagged` counts the flagged trades. */
 export function useEarningsRecord(q: { era: string | null; flagged: boolean }) {
   const params = new URLSearchParams();
   if (q.era !== null) params.set("era", q.era);
@@ -1585,6 +1584,8 @@ export function useEarningsRecord(q: { era: string | null; flagged: boolean }) {
   });
 }
 
+/** Earnings' trade-analysis report, paper only (`GET /api/earnings/trade-report?arm=`). Polled slowly:
+ *  the file is rewritten once a day. */
 export function useEarningsTradeReport(arm: string | null) {
   const qs = arm === null ? "" : `?arm=${encodeURIComponent(arm)}`;
   return useQuery<EarningsReport>({

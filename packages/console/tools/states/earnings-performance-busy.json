@@ -74,6 +74,7 @@
       ],
       "flagged": {
         "trades": 4,
+        "apart": 0,
         "counted": false,
         "rules": ["entry_tick_close", "stranded_expiry"]
       },

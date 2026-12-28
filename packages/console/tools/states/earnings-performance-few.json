@@ -2,7 +2,7 @@
   "route": "/earnings/performance",
   "note": "Earnings' performance tab two sessions into an era. Made up.",
   "widths": [1440, 768, 390],
-  "expect": ["0 of 4", "too early", "under 30 reports", "under 30 trades"],
+  "expect": ["1 of 4", "4 under 30 reports", "under 30 trades"],
   "api": {
     "/api/earnings/record": {
       "since": "2027-01-19",
@@ -47,6 +47,7 @@
       ],
       "flagged": {
         "trades": 0,
+        "apart": 0,
         "counted": false,
         "rules": ["entry_tick_close", "stranded_expiry"]
       },
