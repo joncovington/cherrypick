@@ -53,6 +53,12 @@ DEFAULTS: dict[str, Any] = {
 }
 
 
+START_FAILED_HELP = (
+    "Windows' System event log (Service Control Manager, 7000/7038) says why -- most often the service "
+    "account's password. `run.py service status` and `run.py doctor` show the state."
+)
+
+
 def settings(cfg: dict[str, Any]) -> dict[str, Any]:
     return {**DEFAULTS, **(cfg.get("service") or {})}
 
@@ -221,7 +227,7 @@ def prepare(
 ) -> dict[str, Any]:
     s = settings(cfg)
     if (platform or os.name) != "nt":
-        return {"ok": False, "error": "Windows only; on Linux and macOS the cron anchor runs without a login"}
+        return {"ok": False, "error": "Windows only"}
     if not s["enabled"]:
         return {
             "ok": False,

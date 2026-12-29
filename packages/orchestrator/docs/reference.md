@@ -144,6 +144,12 @@ watch:
   `ensure-supervisor` ends a hung one, and in service mode the anchor never spawns its own. Restart
   the service's supervisor with `supervise --restart`. `doctor` and `install` report Windows Update's
   active hours against the suite's day (`winupdate.py`).
+- **On Linux the same command makes a systemd user service** (`systemdservice.py`). `servicemode` is the one
+  answer to "is this machine in service mode", for the anchor, `install`, `uninstall`, `doctor` and
+  `upgrade`. The unit sets `KillMode=process`, so stopping the supervisor never ends its jobs; without it
+  systemd would end a live tick with every supervisor restart. The supervisor tells systemd it is alive
+  after each pass (`Notify`), and 300 s of silence restarts it. Lingering (`loginctl enable-linger`) is
+  required, and `doctor` warns without it. `uninstall` turns the boot start off and `install` turns it on.
 - **Under the Windows service, daemon stop/start/restart go through the supervisor** (`daemonreq`).
   The streamer and services run in session 0, where the desktop cannot stop them (a direct
   stop fails with Access is denied). The CLI queues a

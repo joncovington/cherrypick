@@ -390,19 +390,29 @@ def _capability_checks(cfg: dict[str, Any]) -> list[Check]:
 
 
 def service_check(settings: dict[str, Any], state: dict[str, Any]) -> Check | None:
-    """The optional Windows-service mode (`run.py service`), from its settings and `sc query`. Pure.
+    """The optional service mode (`run.py service`), from its settings and the system's answer. Pure.
     Nothing to say when it is off and not installed -- the default."""
     sid = settings.get("id")
     if not settings.get("enabled"):
         if state.get("installed"):
             return Check("service", WARN, f"'{sid}' is installed but service mode is off in config")
         return None
+    if state.get("installed") is None and state.get("detail"):
+        return Check("service", WARN, f"service mode is on but '{sid}' could not be read: {state['detail']}")
     if not state.get("installed"):
         return Check(
             "service", WARN, f"service mode is on but '{sid}' is not installed: run.py service prepare"
         )
     if state.get("state") != "RUNNING":
         return Check("service", FAIL, f"'{sid}' is installed but {state.get('state') or 'not running'}")
+    if state.get("lingering") is False:
+        return Check(
+            "service",
+            WARN,
+            f"'{sid}' stops when you log out: run `loginctl enable-linger $USER`",
+        )
+    if state.get("boot_start") is False:
+        return Check("service", WARN, f"'{sid}' does not start at boot: systemctl --user enable {sid}")
     return Check("service", OK, f"'{sid}' running (the supervisor runs with nobody logged on)")
 
 
@@ -589,7 +599,7 @@ def run(cfg: dict[str, Any] | None = None, fast: bool = False) -> list[Check]:
         except Exception as exc:  # noqa: BLE001 -- a check that cannot run says so, never fails doctor
             checks.append(Check("processes", WARN, f"process check did not run: {type(exc).__name__}"))
 
-    from . import winservice
+    from . import servicemode
 
     if os.name == "nt":
         # Windows Update's automatic restarts against the suite's day (2026-10-09).
@@ -601,10 +611,11 @@ def run(cfg: dict[str, Any] | None = None, fast: bool = False) -> list[Check]:
             wu = {"status": "unknown", "detail": f"{type(exc).__name__}: {exc}"}
         checks.append(Check("windows_update", {"ok": OK, "warn": WARN}.get(wu["status"], WARN), wu["detail"]))
 
-    svc_settings = winservice.settings(cfg)
-    svc = service_check(
-        svc_settings, winservice.query(svc_settings["id"]) if os.name == "nt" else {"installed": False}
-    )
+    svc_settings = servicemode.settings(cfg)
+    svc_state = servicemode.query(svc_settings["id"])
+    if svc_settings["enabled"] and hasattr(servicemode.backend(), "lingering"):
+        svc_state["lingering"] = servicemode.backend().lingering()
+    svc = service_check(svc_settings, svc_state)
     if svc is not None:
         checks.append(svc)
 

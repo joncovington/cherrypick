@@ -93,6 +93,33 @@ job with the wrong session. If you later install Node, Dolt or Claude somewhere 
 | Linux laptop or desktop | Secret Service (GNOME Keyring, KWallet) over D-Bus | Works while you are logged in to the desktop, since your login unlocks it. |
 | Headless Linux server | none | There is nothing to store the login in, and the installer's broker-login step fails with "No keyring backend available." Add a file backend and run it again: `.venv/bin/pip install keyrings.alt`, `export PYTHON_KEYRING_BACKEND=keyrings.alt.file.PlaintextKeyring`, then `./install.sh` from that same shell (its crontab entries keep the setting). This stores the login unencrypted under `~/.local/share/python_keyring/`, readable by your user, so keep the account to yourself. `keyrings.cryptfile` encrypts, but it asks for a password on every read and cannot run unattended. |
 
+### Optional on Linux: run as a systemd service
+
+The crontab entry starts a stopped supervisor within two minutes. A systemd user service does more: it
+starts the supervisor at boot, restarts it within a minute when it exits, and restarts it when it hangs.
+It needs no root. It is off until you turn it on.
+
+1. In `~/.cherrypick/config.json`, set `service.enabled` to `true`.
+2. From the shell you normally use, run `python packages/orchestrator/run.py service prepare`. It writes
+   `~/.config/systemd/user/cherrypick-supervisor-svc.service` with that shell's `PATH`, and prints four
+   commands.
+3. Run them in order. The first, `loginctl enable-linger "$USER"`, is not optional: without it, systemd
+   stops the suite when you log out and does not start it at boot.
+4. Restart the machine once and check `run.py service status` and `run.py doctor`.
+
+- **Leave the crontab entry in place.** It starts the service if it is stopped, and runs the supervisor
+  the usual way, with a CRITICAL alert, if the service will not start.
+- **Restarting the supervisor never stops its jobs.** They keep running and the new supervisor adopts them.
+- **After updating the code,** run `run.py supervise --restart`. After installing Node, Dolt or Claude
+  somewhere new, or moving the suite's folder, run `service prepare` and `systemctl --user daemon-reload`
+  first.
+- **If it will not start,** `journalctl --user -u cherrypick-supervisor-svc` says why.
+- **To undo it,** run `run.py service uninstall` and follow what it prints.
+- The service runs with nobody logged in, but a desktop keyring stays locked until you log in. The table
+  above says what a headless server needs.
+
+It has been tested on Ubuntu 24.04 under WSL, not yet through the reboot of a separate Linux machine.
+
 The `desktop` notification channel uses the notification centre on macOS and `notify-send` on Linux,
 and only reaches you while you are logged in. For an alert that always arrives, set up a Discord or
 Slack webhook (`run.py connect`, or `run.py secrets-set --channel discord`).

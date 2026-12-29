@@ -522,8 +522,9 @@ def preflight_common(cfg: dict[str, Any], opts: Options, ports: Ports, jobs) -> 
         )
     if _service_on(cfg):
         reasons.append(
-            "the Windows service is installed and restarts a stopped supervisor, so this command cannot stop "
-            "the suite; stop the service first (run.py service status shows the steps), then run it again"
+            "the supervisor runs as a service (run.py service), which starts it again, so this command "
+            "cannot stop the suite; remove the service first (run.py service uninstall prints the steps), "
+            "then run it again"
         )
     return reasons, window
 

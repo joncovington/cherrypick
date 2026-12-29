@@ -51,7 +51,7 @@ from cherrypick.core.auth.dead import EXIT_AUTH_DEAD
 from . import authhold as _authhold
 from . import config as cfgmod
 from . import holds as _holds
-from . import jobspec, timeutil
+from . import jobspec, systemdservice, timeutil
 from .util import (
     CREATE_NO_WINDOW,
     NEW_SESSION,
@@ -1482,12 +1482,19 @@ def _iso_epoch(value: str | None) -> float | None:
         return None
 
 
+# Whether systemd started this process (`systemdservice`), for the start and crash messages.
+_under_systemd = False
+
+
 def run(cfg: dict[str, Any] | None = None, *, max_passes: int | None = None) -> dict[str, Any]:
     """Run the daemon loop until the stop file appears (or `max_passes`, for tests).
 
     Single-instance: refuses to start when a live supervisor holds the lock. A stale stop file left
     by a previous shutdown is cleared at startup so it can't kill a fresh daemon.
     """
+    global _under_systemd
+    systemd = systemdservice.Notify()  # before anything is spawned: no job may inherit its socket
+    _under_systemd = bool(systemd)
     cfgmod.ensure_dirs()
     if not os.environ.get("CHERRYPICK_SUPERVISOR_NO_LOCK"):
         from .util import acquire_pid_lock, release_pid_lock
@@ -1514,6 +1521,7 @@ def run(cfg: dict[str, Any] | None = None, *, max_passes: int | None = None) -> 
                     break
                 sup.pass_once()
                 passes += 1
+                systemd.say("READY=1\nWATCHDOG=1")  # started; and alive, after every pass
                 if passes == 1 and max_passes is None:
                     _announce_start(sup, previous)
                 if time.time() - last_alive_log >= _ALIVE_LOG_SECONDS:
@@ -1548,6 +1556,15 @@ def run(cfg: dict[str, Any] | None = None, *, max_passes: int | None = None) -> 
 # cut, a code update -- with what matters at that moment, and every crash. One message per start,
 # sent after the first pass so it can say how many jobs are scheduled; a crash at most every 15 min.
 _CRASH_NOTIFY_EVERY_S = 15 * 60
+
+
+def _service_kind() -> str | None:
+    """The kind of service this supervisor runs as, or None for a plain background process."""
+    from cherrypick.notify.notifier import _windows_session_id
+
+    if _under_systemd:
+        return "systemd service"
+    return "Windows service" if _windows_session_id() == 0 else None
 
 
 def last_exit_path() -> Path:
@@ -1603,7 +1620,7 @@ def startup_message(info: dict[str, Any]) -> tuple[str, str, str]:
     """(level, title, message) announcing a start. Pure; `info` is gathered by `_announce_start`."""
     up = info.get("uptime_s")
     after_boot = up is not None and up < 15 * 60
-    how = "as a Windows service" if info.get("service") else "as a background process"
+    how = f"as a {info['service']}" if info.get("service") else "as a background process"
     title = "Supervisor started" + (" after a reboot" if after_boot else "")
     first = [f"Running {how}"]
     if after_boot:
@@ -1627,7 +1644,6 @@ def startup_message(info: dict[str, Any]) -> tuple[str, str, str]:
 def _announce_start(sup: Supervisor, previous: str | None) -> None:
     try:
         from cherrypick.notify import Notifier
-        from cherrypick.notify.notifier import _windows_session_id
 
         from . import liveops
 
@@ -1639,7 +1655,7 @@ def _announce_start(sup: Supervisor, previous: str | None) -> None:
             if str((rec or {}).get("date")) == today or jobspec.record_stands(m.split(".")[0], rec)
         )
         info = {
-            "service": _windows_session_id() == 0,
+            "service": _service_kind(),
             "uptime_s": _system_uptime_s(),
             "previous": previous,
             "code": _code_version(),
@@ -1662,13 +1678,11 @@ def _announce_crash(exc: BaseException, cfg: dict[str, Any]) -> None:
         if time.time() - float(last) < _CRASH_NOTIFY_EVERY_S:
             return
         from cherrypick.notify import Notifier
-        from cherrypick.notify.notifier import _windows_session_id
 
-        back = (
-            "The Windows service restarts it in 30 s to 2 min."
-            if _windows_session_id() == 0
-            else "The 2-minute check restarts it."
-        )
+        back = {
+            "Windows service": "The Windows service restarts it in 30 s to 2 min.",
+            "systemd service": "systemd restarts it within a minute.",
+        }.get(_service_kind(), "The 2-minute check restarts it.")
         Notifier(cfg.get("notify")).notify(
             "CRITICAL",
             "supervisor.crashed",

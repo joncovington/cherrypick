@@ -215,7 +215,8 @@ python packages/orchestrator/run.py supervise --restart
 ```
 
 This needs no administrator rights. The supervisor exits and is started again, by the Windows service
-(about thirty seconds, sometimes up to a minute) or, without the service, by the two-minute scheduled
+or the Linux one
+(about thirty seconds, sometimes up to a minute) or, without a service, by the two-minute scheduled
 task. `supervise --stop` on its own leaves it stopped until that task or an administrator starts it, so
 use `--restart` unless you mean to stop it.
 
