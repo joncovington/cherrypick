@@ -1,38 +1,21 @@
-import { useState } from "react";
 import { Link } from "react-router-dom";
 import { armHref } from "../../components/armpage/ModuleArmPage";
-import {
-  LADDER_HOSPITAL_DAYS,
-  type LadderArmDecl,
-  type LadderHistory as LadderHistoryPayload,
-  type LadderHistoryRow,
-  type LadderLot,
-  type LadderPayload,
-  type LadderStatus,
-  type LadderSummary,
-} from "@console/shared";
+import { LADDER_HOSPITAL_DAYS, type LadderArmDecl, type LadderPayload, type LadderStatus, type LadderSummary } from "@console/shared";
 import { Card, DataCard, PnlCell } from "../../components/DataTable";
-import { TradeTotalsChip, tradeMoneyColumns } from "../../components/TradeMoney";
-import { HistoryTable } from "../../components/table/HistoryTable";
-import { ScopeSelect } from "../../components/ScopeBar";
-import { useUrlDateRange } from "../../components/table/DateRange";
-import type { ColumnDef } from "../../components/table/columns";
 import { HelpSection, HelpWarn, type CardHelpContent } from "../../components/CardHelp";
 import { Section } from "../../components/Section";
 import { WarnChip } from "../../components/WarnChip";
 import { DecisionsCard } from "../../components/DecisionsCard";
 import { GuideLink } from "../../components/GuideLink";
 import { MeasurementBreaks } from "../../components/MeasurementBreaks";
-import { useLadderHistory, useModulePerformance } from "../../lib/api";
+import { useModulePerformance } from "../../lib/api";
 import { fmtMoney } from "../../lib/format";
-import { TradeCard } from "../Live/TradeCard";
-import { lotModel, pctOfCost, price, whenEt } from "./ladderModels";
+import { price } from "./ladderModels";
 
 /**
  * The ladder's pages (packages/ladder): a share dip ladder (a paper book here; the Live mode's tabs are in `LadderLive.tsx`) on leveraged index funds, four
  * arms, one lot per row in the ledger. Today's next buy levels and the per-arm summary are the module's
- * own CLI answers (`/api/ladder/{status,summary}`); the ledger read (`/api/ladder`, `/history`) feeds the
- * lots. The page derives display transforms and nothing else.
+ * own CLI answers (`/api/ladder/{status,summary}`); the ledger read is `/api/ladder`. The page derives display transforms and nothing else.
  *
  * Nothing here says the rule has an edge: it did not pass its tests (the Help tab). Tones are signs,
  * never verdicts.
@@ -73,236 +56,6 @@ function bridgeError(error: string | null | undefined) {
 function armNames(status: LadderStatus | undefined, summary: LadderSummary | undefined, decl: LadderArmDecl[] = []): string[] {
   const names = [...Object.keys(status?.arms ?? {}), ...decl.map((a) => a.arm), ...Object.keys(summary?.arms ?? {})];
   return [...new Set(names)];
-}
-
-const MONEY = tradeMoneyColumns<LadderHistoryRow>("the shares bought, per share: a debit");
-
-/** The standard's money block, with the sale's words in place of the options' ones. */
-export const MONEY_COLUMNS: ColumnDef<LadderHistoryRow>[] = MONEY.money.map((c) => {
-  if (c.id === "entry") return { ...c, title: "the purchase: shares times the price paid, negative" };
-  if (c.id === "exit") return { ...c, title: "the sale: shares times the price sold at, positive" };
-  if (c.id === "settle") return { ...c, title: "none for shares: recorded as zero" };
-  if (c.id === "slip") return { ...c, title: "zero by construction: a fill is the resting limit, or the market on a gap" };
-  if (c.id === "fees") return { ...c, title: "the clearing fee on the buy and the sale, and the SEC fee and FINRA TAF on the sale" };
-  return c;
-});
-
-export const HISTORY_DEFS: ColumnDef<LadderHistoryRow>[] = [
-  { id: "symbol", header: "fund", kind: "describe", render: (r) => r.symbol, sortValue: (r) => r.symbol },
-  { id: "arm", header: "arm", kind: "describe", render: (r) => r.arm, sortValue: (r) => r.arm },
-  {
-    id: "bought",
-    header: "bought (ET)",
-    kind: "describe",
-    render: (r) => whenEt(r.buySession, r.buyTime),
-    sortValue: (r) => r.buyTime,
-  },
-  {
-    id: "sold",
-    header: "sold (ET)",
-    kind: "describe",
-    render: (r) => whenEt(r.sellSession, r.sellTime),
-    sortValue: (r) => r.sellTime,
-  },
-  {
-    id: "held",
-    header: "held",
-    title: "calendar days from the buy session to the sale",
-    kind: "describe",
-    numeric: true,
-    render: (r) => (r.holdDays === null ? "—" : `${String(r.holdDays)} d`),
-    sortValue: (r) => r.holdDays,
-  },
-  {
-    id: "prices",
-    header: "buy → sell",
-    title: "per share: the price paid, and the price sold at",
-    kind: "describe",
-    numeric: true,
-    render: (r) => `${price(r.buyPrice)} → ${price(r.sellPrice)}`,
-    sortValue: (r) => r.buyPrice,
-  },
-  {
-    id: "pct",
-    header: "net %",
-    title: "net over the cost of the lot",
-    kind: "describe",
-    numeric: true,
-    render: (r) => pctOfCost(r.netPct),
-    sortValue: (r) => r.netPct,
-  },
-  ...MONEY_COLUMNS,
-];
-
-/** One sold lot as a table row: fund and shares, the buy and the sale, the days held, and each arm holding it with its net. */
-function lotDefs(halfDays: ReadonlySet<string>): ColumnDef<LadderLot>[] {
-  return [
-    {
-      id: "lot",
-      className: "lh-c-lot",
-      header: "lot",
-      kind: "describe",
-      render: (l) => `${l.row.symbol} ×${String(l.row.quantity ?? "—")}`,
-      sortValue: (l) => l.row.symbol,
-    },
-    {
-      id: "bought",
-      header: "bought · fill",
-      className: "lh-c-bought",
-      kind: "describe",
-      render: (l) => `${whenEt(l.row.buySession, l.row.buyTime)} · ${price(l.row.buyPrice)}`,
-      sortValue: (l) => l.row.buyTime,
-    },
-    {
-      id: "sold",
-      header: "sold · fill",
-      className: "lh-c-sold",
-      kind: "describe",
-      render: (l) => (
-        <>
-          {whenEt(l.row.sellSession, l.row.sellTime)} · {price(l.row.sellPrice)}
-          {l.row.sellSession !== null && halfDays.has(l.row.sellSession) && (
-            <span className="chip chip-warn" title="sold on a half day (an early close)">
-              ½ day
-            </span>
-          )}
-        </>
-      ),
-      sortValue: (l) => l.row.sellTime,
-    },
-    {
-      id: "held",
-      header: "held",
-      title: "calendar days from the buy session to the sale",
-      className: "lh-c-held",
-      kind: "describe",
-      numeric: true,
-      render: (l) => (l.row.holdDays === null ? "—" : `${String(l.row.holdDays)} d`),
-      sortValue: (l) => l.row.holdDays,
-    },
-    {
-      id: "arms",
-      header: "arms holding it · net each",
-      className: "lh-c-arms",
-      kind: "describe",
-      render: (l) => (
-        <span className="lh-holders">
-          {l.holders.map((h) => (
-            <span key={h.arm} className="chip lh-holder">
-              {h.arm} <PnlCell v={h.netPnl} />
-            </span>
-          ))}
-        </span>
-      ),
-      sortValue: (l) => l.holders.length,
-    },
-  ];
-}
-
-/** The footer: an arm's own totals, or across arms the counts and "pick an arm" in the chip, never a pooled sum. */
-function LotTotals({ history }: { history: LadderHistoryPayload }) {
-  if (history.totals !== null) return <TradeTotalsChip totals={history.totals} noun="lots" />;
-  const { lots, armLots } = history.counts;
-  if (lots === 0) return null;
-  return (
-    <span className="chip" title="a lot several arms sold is one row here, so a sum across arms would count it once per arm">
-      {`${String(lots)} ${lots === 1 ? "lot" : "lots"}, ${String(armLots)} arm-lots · pick an arm for its totals`}
-    </span>
-  );
-}
-
-export function LadderLotsBody({
-  arms,
-  arm,
-  onArm,
-  history,
-  halfDays,
-  loading,
-  isError,
-  busy,
-  updatedAt,
-  emptyWords = "no lot has sold yet",
-}: {
-  arms: string[];
-  arm: string | null;
-  onArm: (arm: string | null) => void;
-  history: LadderHistoryPayload | undefined;
-  halfDays: ReadonlySet<string>;
-  loading: boolean;
-  isError?: boolean;
-  busy?: boolean;
-  updatedAt?: number;
-  emptyWords?: string;
-}) {
-  const [open, setOpen] = useState<string | null>(null);
-  const lots = history?.lots ?? [];
-  return (
-    <HistoryTable
-      table="ladder-history-lots"
-      title="sold lots"
-      className="view-fade lv-12 lh-lots"
-      defs={lotDefs(halfDays)}
-      clientSort
-      rows={lots}
-      rowKey={(l) => l.key}
-      loading={loading}
-      isError={isError}
-      busy={busy}
-      empty={emptyWords}
-      updatedAt={updatedAt}
-      dateBasis="sold"
-      allTitle="every sold lot on file"
-      filters={<ScopeSelect label="arm filter" value={arm} options={arms} onChange={onArm} allLabel="all arms" />}
-      footer={history !== undefined && <LotTotals history={history} />}
-      help={oneNote(
-        "Sold lots",
-        "Reading a row",
-        "One row per lot: a fill (fund, shares, buy time and price) sold at one time and price. The arms share fills, so each arm that sold the lot is a chip with its own net; an arm that sold the same buy at another time is a row of its own. Arms are never added together: pick an arm for its totals, where entry and exit add up to gross and gross less fees, settlement and slippage is net. ½ day marks a sale on an early-close session. Open a row for the lot's buy and sale.",
-      )}
-      rowProps={(l) => ({
-        className: "cal-row-click",
-        onClick: () => setOpen(open === l.key ? null : l.key),
-      })}
-      expanded={(l) =>
-        open === l.key ? (
-          <div className="tc-grid">
-            {l.holders.length > 1 && <p className="muted">each of {l.holders.map((h) => h.arm).join(", ")}:</p>}
-            <TradeCard m={lotModel(l.row)} />
-          </div>
-        ) : null
-      }
-      detailClassName="cal-detail-row"
-    />
-  );
-}
-
-export function LadderHistory({ data }: { data: LadderPayload | undefined }) {
-  const { from, to } = useUrlDateRange();
-  const [arm, setArm] = useState<string | null>(null);
-  const history = useLadderHistory({ arm, from, to });
-  const perf = useModulePerformance("ladder", "ALL");
-  const halfDays = new Set(
-    (perf.data?.groups ?? []).flatMap((g) => (g.calendar ?? []).filter((d) => d.early_close === true).map((d) => d.date)),
-  );
-  return (
-    <div className="pf-layout">
-      <Section concept="hist" tag="the lots" question="Which lots did it buy and sell?">
-        <LadderLotsBody
-          arms={(data?.arms ?? []).map((a) => a.arm)}
-          arm={arm}
-          onArm={setArm}
-          history={history.data}
-          halfDays={halfDays}
-          loading={history.isLoading}
-          isError={history.isError}
-          busy={history.isPlaceholderData}
-          updatedAt={history.data === undefined ? undefined : history.dataUpdatedAt}
-          emptyWords={from !== null || to !== null ? "no lot sold in this date range" : "no lot has sold yet"}
-        />
-      </Section>
-      <MeasurementBreaks breaks={data?.measurementBreaks ?? []} />
-    </div>
-  );
 }
 
 function netTone(v: number): string {

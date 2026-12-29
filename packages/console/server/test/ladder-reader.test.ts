@@ -6,7 +6,7 @@ import Database from "better-sqlite3";
 import { LADDER_HOSPITAL_DAYS } from "@console/shared";
 import type { ConsoleConfig } from "../src/config.js";
 import { closePooledDbs } from "../src/readers/db.js";
-import { daysBetween, etDate, readLadder, readLadderHistory } from "../src/readers/ladder.js";
+import { daysBetween, etDate, ladderTradeCash, readLadder } from "../src/readers/ladder.js";
 import { readDecisions } from "../src/readers/decisions.js";
 
 /**
@@ -191,35 +191,18 @@ beforeAll(() => {
 
 afterAll(() => closePooledDbs());
 
-const history = (from: string | null = null, to: string | null = null, arm: string | null = null) =>
-  readLadderHistory(config, { arm, range: { from, to } });
-
-describe("the ladder's sold lots", () => {
-  it("list only sold lots, newest sale first", () => {
-    expect(history().rows.map((r) => r.positionId)).toEqual(["chain:SOXL:2026-11-16:1", "session:TQQQ:2026-11-12:1"]);
-  });
-
-  it("sign the purchase negative and the sale positive, and add up", () => {
-    const r = history().rows.find((x) => x.positionId === "session:TQQQ:2026-11-12:1")!;
+describe("a sold lot's cash", () => {
+  it("signs the purchase negative and the sale positive, and adds up", () => {
+    const db = new Database(path.join(config.paths.ladderDir, "paper_trades.db"), { readonly: true });
+    const row = db.prepare("SELECT * FROM ladder_positions WHERE position_id = ?").get("session:TQQQ:2026-11-12:1");
+    db.close();
+    const r = ladderTradeCash(row as Record<string, unknown>);
     expect([r.quantity, r.price, r.entryCash, r.exitCash]).toEqual([20, -40, -800, 832]);
     expect(r.entryCash! + r.exitCash!).toBeCloseTo(r.grossPnl!, 2);
     expect(r.grossPnl! - r.fees! - r.settlementFees! - r.slippage!).toBeCloseTo(r.netPnl!, 2);
     expect(r.exitKind).toBe("closed");
     expect(r.netPct).toBe(3.99);
     expect(r.holdDays).toBe(2);
-  });
-
-  it("total one arm's lots through the same arithmetic, and never total across arms (#1740)", () => {
-    expect(history().totals).toBeNull();
-    const t = history(null, null, "session").totals!;
-    expect(t).toEqual({ positions: 1, gross: 32, fees: 0.05, settlementFees: 0, slippage: 0, net: 31.95 });
-    expect(t.gross - t.fees - t.settlementFees - t.slippage).toBeCloseTo(t.net, 2);
-  });
-
-  it("bound the sale, not the purchase, and filter by arm", () => {
-    expect(history("2026-11-15").rows.map((r) => r.arm)).toEqual(["chain"]);
-    expect(history(null, "2026-11-14").rows.map((r) => r.arm)).toEqual(["session"]);
-    expect(history(null, null, "once").rows).toEqual([]);
   });
 });
 
@@ -295,7 +278,6 @@ describe("an absent ledger", () => {
     const p = readLadder(none, NOW);
     expect(p.dbPresent).toBe(false);
     expect(p.openLots).toEqual([]);
-    expect(readLadderHistory(none, { arm: null }).rows).toEqual([]);
   });
 });
 

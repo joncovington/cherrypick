@@ -1724,14 +1724,19 @@ next and whether every fund's first step waits on a full limit. A practice run i
 record, never from what the config says now. Pinned by `server/test/ladder-day-bridge.test.ts` (the last
 tests run the module's own `cli day`), `web/test/ladderToday.test.tsx` and `web/test/ladderDay.test.tsx`.
 
-**The ladder's `history` tab** lists sold lots one row per lot (`LadderLotsBody` over `readLadderHistory`'s
-`lots`): a fill (fund, shares, buy time and price) sold at one time and price, with a chip for each arm
-that sold it and that arm's net. The ledger keeps a position per arm and the arms share fills, so an arm
-that sold the same buy at another time is a row of its own. An arm dropdown (all arms first, as on the other modules) keeps one arm's lots;
-the totals chip gives that arm's totals, and across all arms only the lot and arm-lot counts with "pick an
-arm for its totals", never a sum that would count a lot once per arm. A sale on an early-close session
-wears a ½ day chip, from the performance read's session calendar. On a phone each lot stacks, fund first.
-Pinned by `server/test/ladder-history-lots.test.ts` and `web/test/ladder.test.tsx`.
+**The ladder's `history` tab** (`pages/Ladder/LadderSold.tsx`) shows every lot sold, by the day it sold, paper
+(`GET /api/ladder/sold`) or live (`GET /api/ladder/live/sold`), through `services/ladderDayBridge.ts` from the
+module's `cli sold`; the module computes every figure. `from`, `to` and `fund` are in the address. Paper reads
+one arm, the one picked (shared with today and open lots), else live's paper twin: the net of its sold lots,
+its open lots at the bid after fees, and the two together, the total the today tab gives. A total with an
+unpriced open lot in it is n/r. A range shows only the lots sold in it: open lots belong to no past week, so
+there is no open side and no total. "All arms" (`?arms=all`) lists each pair of trades once with every arm that
+made it and its own net, and adds nothing up, since the arms share fills. Then how many days lots took to sell
+beside how old the open ones are, in calendar days. Each lot is a row with its costs in their own columns; a
+press opens it on the bids recorded while it was held (`GET /api/ladder/sold/lot`, `/live/sold/lot`, from
+`cli sold-lot`), the prices it was bought and sold on, and its money. Live records no prices, so its bids are the
+paper loop's, and it splits the fee into the buy's and the sale's and marks a lot still on the schedule's fee.
+Pinned by `server/test/ladder-day-bridge.test.ts` and `web/test/ladderSold.test.tsx`.
 
 **The ladder's `open lots` tab** (`pages/Ladder/LadderLots.tsx`) shows what is held now and the room left,
 paper (`GET /api/ladder/held`) or live (`GET /api/ladder/live/held`), through

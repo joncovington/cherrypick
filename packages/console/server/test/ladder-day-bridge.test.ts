@@ -6,10 +6,14 @@ import path from "node:path";
 import type { ConsoleConfig } from "../src/config.js";
 import {
   ladderDayDate,
+  ladderLotId,
+  ladderSoldAsk,
   readLadderDay,
   readLadderHeld,
   readLadderLiveDay,
   readLadderLiveHeld,
+  readLadderSold,
+  readLadderSoldLot,
   resetLadderDayCache,
   setLadderDayCaller,
 } from "../src/services/ladderDayBridge.js";
@@ -78,6 +82,36 @@ describe("the ladder day bridge", () => {
       ["-m", "cherrypick.ladder.cli", "--db", paper, "held"],
       ["-m", "cherrypick.ladder.cli", "--db", paper, "held", "--live", "--live-db", path.join("data", "ladder", "live_trades.db")],
     ]);
+  });
+
+  it("asks what was sold over a range and a fund, and one lot by its id, live with its own ledger", async () => {
+    const seen: string[][] = [];
+    setLadderDayCaller((a) => {
+      seen.push(a.slice(4));
+      return { ok: true, json: { ok: true }, error: null };
+    });
+    const live = ["--live", "--live-db", path.join("data", "ladder", "live_trades.db")];
+    const all = { from: null, to: null, fund: null };
+    await readLadderSold(config, "paper", all, 1);
+    await readLadderSold(config, "live", { from: "2026-12-01", to: "2026-12-05", fund: "SEMX" }, 1);
+    await readLadderSoldLot(config, "paper", "session:SEMX:2026-12-01:1", 1);
+    await readLadderSoldLot(config, "live", "session:SEMX:2026-12-01:1", 1);
+    expect(seen).toEqual([
+      ["sold"],
+      ["sold", "--from", "2026-12-01", "--to", "2026-12-05", "--fund", "SEMX", ...live],
+      ["sold-lot", "--id", "session:SEMX:2026-12-01:1"],
+      ["sold-lot", "--id", "session:SEMX:2026-12-01:1", ...live],
+    ]);
+  });
+
+  it("refuses a range, a fund or a lot id that is not one, a flag included", () => {
+    expect(ladderSoldAsk({})).toEqual({ from: null, to: null, fund: null });
+    expect(ladderSoldAsk({ from: "2026-12-01", to: "", fund: "SEMX" })).toEqual({ from: "2026-12-01", to: null, fund: "SEMX" });
+    for (const q of [{ from: "--live" }, { to: "yesterday" }, { fund: "--live" }, { fund: "semx" }, { fund: ["SEMX"] }])
+      expect(ladderSoldAsk(q), JSON.stringify(q)).toBeUndefined();
+    expect(ladderLotId("live-shadow:SEMX:2026-12-01:12")).toBe("live-shadow:SEMX:2026-12-01:12");
+    for (const id of [undefined, "", "--live", "--live:SEMX:2026-12-01:1", "a:SEMX:2026-12-01:1 --live", ["a:SEMX:2026-12-01:1"]])
+      expect(ladderLotId(id), JSON.stringify(id)).toBeNull();
   });
 
   it("is a failure with the module's reason, never an empty day", async () => {
@@ -278,5 +312,79 @@ describe.skipIf(theirHeld === null)("the held bridge passes on what the module i
     expect(Object.keys(live["loss"] as object).sort()).toEqual(["down", "limit", "past"]);
     for (const k of ["arm", "dry_run", "book", "funds", "room", "loss"]) expect(live).toHaveProperty(k);
     expect(Object.keys(live["book"] as object).sort()).toEqual(HELD_BOOK);
+  });
+});
+
+/** `cli sold` and `cli sold-lot`, paper and live, from THIS checkout's source over ledgers with one sold lot. */
+function moduleSold(): Record<string, unknown>[] | null {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "ladder-sold-"));
+  const script = [
+    "import os, sys",
+    "root, home = sys.argv[1], sys.argv[2]",
+    "for p in ('packages/core', 'packages/ladder/src'): sys.path.insert(0, os.path.join(root, *p.split('/')))",
+    "from cherrypick.ladder import cli, db, live_db",
+    "paper, live = os.path.join(home, 'paper_trades.db'), os.path.join(home, 'live_trades.db')",
+    "ID = 'session:SOXL:2026-11-24:1'",
+    "def lot(c):",
+    "    c.execute('INSERT INTO ladder_positions (position_id, arm, symbol, entry_rule, target_rule, quantity, buy_level, buy_price, buy_session, buy_time, status, target_price, sell_price, sell_session, sell_time, exit_reason, hold_days, entry_value, exit_value, gross_pnl, fees, settlement, slippage, net_pnl, net_pct) VALUES (?, ?, ?, ?, ?, 10, 40, 40, ?, ?, ?, 41.6, 41.6, ?, ?, ?, 1, -400, 416, 16, 0.04, 0, 0, 15.96, 3.99)', (ID, 'session', 'SOXL', 'session', 'fixed', '2026-11-24', '2026-11-24T10:12:00-05:00', 'closed', '2026-11-25', '2026-11-25T15:20:00-05:00', 'target_gain'))",
+    "p, l = db.connect(paper), live_db.connect(live)",
+    "lot(p); lot(l)",
+    "l.execute('UPDATE ladder_positions SET buy_fees = 0.01, sell_fees = 0.03, fees_source = ?', ('broker',))",
+    "p.execute('INSERT INTO ladder_snapshots (ts, trade_date, symbol, kind, status, bid, ask) VALUES (?, ?, ?, ?, ?, 38, 38.02)', ('2026-11-24T14:40:00-05:00', '2026-11-24', 'SOXL', 'tick', 'ok'))",
+    "p.commit(); l.commit(); p.close(); l.close()",
+    "L = ['--live', '--live-db', live]",
+    "for i, argv in enumerate((['sold'], ['sold'] + L, ['sold', '--from', '2026-11-01'], ['sold-lot', '--id', ID], ['sold-lot', '--id', ID] + L)):",
+    "    if i: print('=====')",
+    "    if cli.main(['--db', paper] + argv): raise SystemExit(1)",
+  ].join("\n");
+  const out = spawnSync("python", ["-I", "-c", script, REPO, home], {
+    encoding: "utf-8",
+    timeout: 60_000,
+    env: { ...process.env, CHERRYPICK_HOME: home },
+  });
+  if (out.status !== 0 || typeof out.stdout !== "string") return null;
+  try {
+    return out.stdout.split("=====").map((t) => JSON.parse(t) as Record<string, unknown>);
+  } catch {
+    return null;
+  }
+}
+
+const theirSold = moduleSold();
+
+describe.skipIf(theirSold === null)("the sold bridge passes on what the module itself prints", () => {
+  const armOf = (t: Record<string, unknown>) => (t["arms"] as Record<string, unknown>[]).find((a) => a["arm"] === "session")!;
+  const keys = (v: unknown) => Object.keys(v as object).sort();
+
+  it("has every key the history tab reads, paper and live", () => {
+    const [paper, live] = theirSold!;
+    for (const t of [paper!, live!]) {
+      expect(keys(t)).toEqual("arms breaks date from fund funds lots mode ok to twin_arm".split(" "));
+      const [lot] = t["lots"] as Record<string, unknown>[];
+      expect(keys(lot)).toEqual(
+        (
+          "arm bought_session bought_time buy_fees buy_level buy_price days entry exit fees fees_source fill gross net net_pct " +
+          "position_id reason ref_close sell_fees sell_price settlement shares slippage sold_session sold_time symbol target"
+        ).split(" "),
+      );
+      expect(lot).toMatchObject({ entry: -400, exit: 416, gross: 16, fees: -0.04, net: 15.96, reason: "target_gain" });
+    }
+    const arm = armOf(paper!);
+    expect(keys(arm)).toEqual(["arm", "enabled", "open", "sold", "total"]);
+    expect(keys(arm["sold"])).toEqual("bands entry exit fees gross longest_days lots net on_schedule_fee settlement slippage".split(" "));
+    expect(keys(arm["open"])).toEqual("bands cost fees mark net oldest_days open unmarked unmarked_cost worth".split(" "));
+    expect((live!["lots"] as object[])[0]).toMatchObject({ buy_fees: -0.01, sell_fees: -0.03, fees_source: "broker" });
+  });
+
+  it("gives a range its sold lots alone", () => {
+    expect(armOf(theirSold![2]!)).toMatchObject({ open: null, total: null, sold: { lots: 1, net: 15.96 } });
+  });
+
+  it("gives one lot's bids, live from the paper loop's", () => {
+    for (const p of [theirSold![3]!, theirSold![4]!]) {
+      expect(keys(p)).toEqual(["low", "ok", "points", "position_id", "split"]);
+      expect(p["low"]).toMatchObject({ price: 38, date: "2026-11-24", mark: -20 });
+      expect((p["points"] as object[])[0]).toMatchObject({ date: "2026-11-24", bid: 38 });
+    }
   });
 });
