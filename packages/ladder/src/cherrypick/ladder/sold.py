@@ -3,7 +3,9 @@ for the live ledger, `cli sold-lot` for the price while one of them was held.
 
 Read only. Money is signed cash for the whole lot: `entry` and `exit` make `gross`, and less `fees`,
 `settlement` and `slippage` it is `net`, each stored by the loop when the lot sold. A lot belongs to the day
-it sold. The open side is `held`'s own rows, so an arm's `total` is the today tab's "Total, sold and open".
+it sold. The open side is `held`'s own rows, so an arm's `total` is the today tab's "Total, sold and open"
+while the paper loop runs. Outside its hours `held` takes a fresher overnight bid, which the today tab does
+not; `overnight` then gives its day and time.
 
 A range of days picks sold lots only. The open lots are as they are now and belong to no past range, so a
 ranged read has no `open` and no `total` (owner's call). A fund narrows both sides.
@@ -86,9 +88,17 @@ def _sold(rows: list[dict]) -> dict:
     }
 
 
-def _open(lots: list[dict]) -> dict:
+def _open(funds: list[dict]) -> dict:
+    """The open lots' sums over `held`'s funds; `overnight` is the newest overnight bid among them, if any."""
+    lots = [r for f in funds for r in f["lots"]]
     ages = [r["days"] for r in lots]
-    return {**held._sums(lots), "bands": _bands(ages), "oldest_days": max(ages, default=None)}
+    late = [(f["bid_date"], f["bid_time"]) for f in funds if f["lots"] and f["source"] == "overnight"]
+    return {
+        **held._sums(lots),
+        "bands": _bands(ages),
+        "oldest_days": max(ages, default=None),
+        "overnight": dict(zip(("date", "time"), max(late), strict=True)) if late else None,
+    }
 
 
 def _read(conn, date_from: str | None, date_to: str | None, fund: str | None) -> tuple[list[dict], list[str]]:
@@ -103,12 +113,12 @@ def _read(conn, date_from: str | None, date_to: str | None, fund: str | None) ->
     return rows, funds
 
 
-def _book(rows: list[dict], lots: list[dict], fund: str | None, ranged: bool) -> dict:
+def _book(rows: list[dict], funds: list[dict], fund: str | None, ranged: bool) -> dict:
     """One arm: what it sold and, for the whole record only, what it holds now and the two together."""
     sold = _sold(rows)
     if ranged:
         return {"sold": sold, "open": None, "total": None}
-    now = _open([r for r in lots if fund is None or r["symbol"] == fund])
+    now = _open([f for f in funds if fund is None or f["symbol"] == fund])
     known = sold["net"] is not None and now["net"] is not None and not now["unmarked"]
     return {"sold": sold, "open": now, "total": round(sold["net"] + now["net"], 2) + 0.0 if known else None}
 
@@ -148,9 +158,9 @@ def paper_sold(
     arms = []
     for arm in [*known, *(a for a in ever if a not in known)]:
         a = known.get(arm)
-        lots = [] if a is None else [r for f in a["funds"] for r in f["lots"]]
         mine = [r for r in rows if r["arm"] == arm]
-        arms.append({"arm": arm, "enabled": bool(a and a["enabled"]), **_book(mine, lots, fund, ranged)})
+        book = _book(mine, a["funds"] if a else [], fund, ranged)
+        arms.append({"arm": arm, "enabled": bool(a and a["enabled"]), **book})
     asked = {"from": date_from, "to": date_to, "fund": fund, "twin_arm": now["twin_arm"]}
     return _out("paper", conn, arms, rows, funds, **asked)
 
@@ -169,9 +179,8 @@ def live_sold(
     """The live ledger as one book, every lot in it whichever arm bought it."""
     now = held.live_held(config, live, paper, quotes=quotes, in_session=in_session)
     rows, funds = _read(live, date_from, date_to, fund)
-    lots = [r for f in now["funds"] for r in f["lots"]]
     ranged = date_from is not None or date_to is not None
-    arms = [{"arm": now["arm"], "enabled": True, **_book(rows, lots, fund, ranged)}]
+    arms = [{"arm": now["arm"], "enabled": True, **_book(rows, now["funds"], fund, ranged)}]
     asked = {"from": date_from, "to": date_to, "fund": fund, "twin_arm": None}
     return _out("live", live, arms, rows, funds, **asked)
 

@@ -172,8 +172,6 @@ const payload = (over: Partial<LadderLivePayload> = {}): LadderLivePayload => ({
   today: "2026-11-20",
   openLots: [open(), open({ positionId: "session:SOXL:2026-10-20:1", symbol: "SOXL", daysHeld: 31, hospital: true, sell: null })],
   closedLots: [sold],
-  closedTotals: { positions: 1, gross: 38.4, fees: 0.07, settlementFees: 0, slippage: 0, net: 38.33 },
-  feesBySource: { modeled: 0, broker: 1, unrecorded: 0 },
   orders: [
     {
       clientId: "ldr.s.TQQQ.20261120.1",

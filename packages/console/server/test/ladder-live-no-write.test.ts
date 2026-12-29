@@ -84,6 +84,8 @@ describe("the ladder's live surface has no write path", () => {
   it("serves every live-ladder route as a GET", () => {
     const lines = ROUTES.split("\n").filter((l) => l.includes("/api/ladder/live"));
     expect(lines.length).toBeGreaterThanOrEqual(2);
+    // Each is written out on a line that registers it, so none can hide behind a name the next check cannot read.
+    for (const l of lines) expect(l, l).toMatch(/app\.\w+(<[^>]*>+)?\(/);
     for (const l of lines.filter((x) => /app\.(get|post|put|patch|delete)\(/.test(x))) {
       expect(l, l).toMatch(/app\.get\(/);
     }

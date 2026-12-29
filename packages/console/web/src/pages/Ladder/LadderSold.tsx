@@ -134,7 +134,7 @@ function ArmsCard({ t, shown, onArm, onAll }: { t: LadderSold; shown: string | n
         ["The rows", "Press an arm to read its lots on the cards below. The arms are listed in one order and never ranked."],
         [
           "Total, sold and open",
-          "What the arm's sold lots made plus what its open lots would make sold at the bid now, all after fees. The today tab gives the same figure.",
+          "What the arm's sold lots made plus what its open lots would make sold at the bid now, all after fees. During the session it is the today tab's total; outside it, an open lot may be at a newer overnight bid.",
         ],
       ])}
       warnings={SHARED}
@@ -268,7 +268,11 @@ function SumCard({ t, a, live }: { t: LadderSold; a: LadderSoldArm; live: boolea
             </WarnChip>
           )}
           {chips}
-          <span className="chip">open lots are as of now</span>
+          <span className="chip">
+            {open.overnight === null
+              ? "open lots are as of now"
+              : `open lots at the overnight bid, ${stampOf(open.overnight.date, open.overnight.time)}`}
+          </span>
         </>
       }
     >
@@ -297,7 +301,7 @@ function SumCard({ t, a, live }: { t: LadderSold; a: LadderSoldArm; live: boolea
                 { label: "Worth at the bid", value: open.worth === null ? NR : fmtUsdPlain(open.worth) },
                 { label: "Up or down at the bid", value: <Cash v={open.mark} />, total: true },
                 { label: "Fees, buying and selling, estimated", value: <Cash v={open.fees} /> },
-                { label: "After fees", value: <Cash v={open.net} />, total: true },
+                { label: some ? "After fees, lots with a price" : "After fees", value: <Cash v={open.net} />, total: true },
               ]}
             />
           )}
@@ -457,13 +461,17 @@ export function LotDetail({
   res,
   live,
   money,
+  shared,
 }: {
   l: LadderSoldLot;
   res: BridgedResult<LadderSoldPath> | undefined;
   live: boolean;
   money: ReactNode;
+  /** The arms' lots of one pair of trades: only what they all have in common is shown as the lot's. */
+  shared?: LadderSoldLot[];
 }) {
-  const [target, reason] = why(l.reason);
+  const same = (k: "buy_level" | "target" | "reason") => (shared ?? []).every((o) => o[k] === l[k]);
+  const [target, reason] = same("reason") ? why(l.reason) : ["Target", "differs by arm"];
   const path = res?.data ?? null;
   const low = path?.low ?? null;
   return (
@@ -490,7 +498,8 @@ export function LotDetail({
             <Rows
               rows={[
                 { label: "Lowest bid seen", value: low === null ? NR : `${p2(low.price)}, ${stampOf(low.date, low.time)}` },
-                { label: "The lot then, before fees", value: <Cash v={low?.mark ?? null} /> },
+                // Dollars depend on the shares, which the arms size for themselves.
+                ...(shared === undefined ? [{ label: "The lot then, before fees", value: <Cash v={low?.mark ?? null} /> }] : []),
                 { label: "Held", value: heldWords(l.days) },
               ]}
             />
@@ -502,9 +511,9 @@ export function LotDetail({
         <Rows
           rows={[
             ...(l.ref_close === null ? [] : [{ label: "Previous close", value: p2(l.ref_close) }]),
-            { label: "Buy level", value: p2(l.buy_level) },
+            { label: "Buy level", value: same("buy_level") ? p2(l.buy_level) : "differs by arm" },
             { label: "Filled at", value: p2(l.buy_price) },
-            { label: target, value: l.target === null ? NR : p2(l.target) },
+            { label: target, value: !same("target") ? "differs by arm" : l.target === null ? NR : p2(l.target) },
             { label: "Sold at", value: p2(l.sell_price) },
             { label: "Why it sold", value: reason },
           ]}
@@ -536,8 +545,8 @@ function LotMoney({ l, children }: { l: LadderSoldLot; children?: ReactNode }) {
   );
 }
 
-function OpenedLot({ l, live, money }: { l: LadderSoldLot; live: boolean; money: ReactNode }) {
-  return <LotDetail l={l} res={useLadderSoldLot(live ? "live" : "paper", l.position_id).data} live={live} money={money} />;
+function OpenedLot({ l, live, money, shared }: { l: LadderSoldLot; live: boolean; money: ReactNode; shared?: LadderSoldLot[] }) {
+  return <LotDetail l={l} res={useLadderSoldLot(live ? "live" : "paper", l.position_id).data} live={live} money={money} shared={shared} />;
 }
 
 /* ---------------------------------------------------------------- every sold lot */
@@ -753,6 +762,7 @@ export function FillsCard({ t, initiallyOpen = null }: { t: LadderSold; initiall
                 opened={
                   <OpenedLot
                     l={lots[0]!}
+                    shared={lots}
                     live={false}
                     money={
                       <>

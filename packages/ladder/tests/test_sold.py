@@ -97,6 +97,17 @@ def test_the_total_is_the_today_tabs_total_and_the_open_side_is_the_open_lots_ta
     assert a["total"] == _arm(day.paper_day(cfg, ledger, TODAY), "session")["book"]["total"]
 
 
+def test_an_open_lot_at_an_overnight_bid_says_so_with_its_time(ledger, cfg):
+    _seed(ledger)
+    assert _arm(sold.paper_sold(cfg, ledger), "session")["open"]["overnight"] is None
+    quotes = {"TQQQ": {"bid": 76.5, "at": f"{TODAY}T21:30:00-05:00"}}
+    a = _arm(sold.paper_sold(cfg, ledger, quotes=quotes, in_session=False), "session")
+    assert a["open"]["overnight"] == {"date": TODAY, "time": "21:30"} and a["open"]["worth"] == 765.0
+    # A fund it is not looking at does not count.
+    out = sold.paper_sold(cfg, ledger, quotes=quotes, in_session=False, fund="SOXL")
+    assert _arm(out, "session")["open"]["overnight"] is None
+
+
 def test_a_range_of_days_is_what_sold_in_it_with_no_open_lots_and_no_total(ledger, cfg):
     _seed(ledger)
     for asked in ({"date_from": "2026-11-24"}, {"date_from": "2026-11-24", "date_to": "2026-11-24"}):

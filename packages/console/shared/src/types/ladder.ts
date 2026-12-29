@@ -1,4 +1,4 @@
-import type { MeasurementBreak, TradeMoney, TradeTotals } from "./modules.js";
+import type { MeasurementBreak, TradeMoney } from "./modules.js";
 
 /**
  * The ladder's read surface (packages/ladder): a paper-only share dip ladder on leveraged index

@@ -51,12 +51,19 @@ export interface LadderSoldSums extends LadderSoldMoney {
   on_schedule_fee: number;
 }
 
+export interface LadderSoldOpen extends LadderHeldSums {
+  bands: LadderHoldBands;
+  oldest_days: number | null;
+  /** The newest overnight bid any of them is marked at; null when all are at the paper loop's own. */
+  overnight: { date: string; time: string | null } | null;
+}
+
 export interface LadderSoldArm {
   arm: string;
   enabled: boolean;
   sold: LadderSoldSums;
   /** The open lots now, and sold and open together; both null for a range of days, which they do not belong to. */
-  open: (LadderHeldSums & { bands: LadderHoldBands; oldest_days: number | null }) | null;
+  open: LadderSoldOpen | null;
   total: number | null;
 }
 

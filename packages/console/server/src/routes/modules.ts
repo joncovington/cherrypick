@@ -1,5 +1,5 @@
 import { isoDate, parseDateRange } from "../readers/dateRange.js";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyReply } from "fastify";
 import { EARNINGS_REPORT_SORTS, isArmSettingModule, type TradingMode } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { readMeicForest, resolveMeicSession } from "../readers/meic.js";
@@ -594,21 +594,20 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
   app.get("/api/ladder/live/held", async () => readLadderLiveHeld(config));
   // Every sold lot with what each arm's sold and open lots come to, and one lot's bids while it was held
   // (`cli sold`, `cli sold-lot`, `sold.py`), paper and live. Read only.
-  for (const [base, mode] of [
-    ["/api/ladder/sold", "paper"],
-    ["/api/ladder/live/sold", "live"],
-  ] as const) {
-    app.get(base, async (req, reply) => {
-      const ask = ladderSoldAsk((req.query ?? {}) as Record<string, unknown>);
-      if (ask === undefined) return reply.code(400).send({ error: "from and to must be YYYY-MM-DD and fund a symbol" });
-      return readLadderSold(config, mode, ask);
-    });
-    app.get<{ Querystring: { id?: string } }>(`${base}/lot`, async (req, reply) => {
-      const id = ladderLotId(req.query?.id);
-      if (id === null) return reply.code(400).send({ error: "id must be a lot's id" });
-      return readLadderSoldLot(config, mode, id);
-    });
-  }
+  const sold = async (mode: "paper" | "live", query: unknown, reply: FastifyReply) => {
+    const ask = ladderSoldAsk((query ?? {}) as Record<string, unknown>);
+    if (ask === undefined) return reply.code(400).send({ error: "from and to must be YYYY-MM-DD and fund a symbol" });
+    return readLadderSold(config, mode, ask);
+  };
+  const soldLot = async (mode: "paper" | "live", query: unknown, reply: FastifyReply) => {
+    const id = ladderLotId((query as { id?: unknown } | undefined)?.id);
+    if (id === null) return reply.code(400).send({ error: "id must be a lot's id" });
+    return readLadderSoldLot(config, mode, id);
+  };
+  app.get("/api/ladder/sold", async (req, reply) => sold("paper", req.query, reply));
+  app.get("/api/ladder/live/sold", async (req, reply) => sold("live", req.query, reply));
+  app.get("/api/ladder/sold/lot", async (req, reply) => soldLot("paper", req.query, reply));
+  app.get("/api/ladder/live/sold/lot", async (req, reply) => soldLot("live", req.query, reply));
   app.get("/api/weeklyput/status", async () => readWeeklyputStatus(weeklyputDbPath(config)));
   app.get("/api/weeklyput/cycles", async () => readWeeklyputCycles(weeklyputDbPath(config)));
   app.get("/api/weeklyput/summary", async () => readWeeklyputSummary(weeklyputDbPath(config)));

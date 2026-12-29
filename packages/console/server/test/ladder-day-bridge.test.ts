@@ -372,7 +372,7 @@ describe.skipIf(theirSold === null)("the sold bridge passes on what the module i
     const arm = armOf(paper!);
     expect(keys(arm)).toEqual(["arm", "enabled", "open", "sold", "total"]);
     expect(keys(arm["sold"])).toEqual("bands entry exit fees gross longest_days lots net on_schedule_fee settlement slippage".split(" "));
-    expect(keys(arm["open"])).toEqual("bands cost fees mark net oldest_days open unmarked unmarked_cost worth".split(" "));
+    expect(keys(arm["open"])).toEqual("bands cost fees mark net oldest_days open overnight unmarked unmarked_cost worth".split(" "));
     expect((live!["lots"] as object[])[0]).toMatchObject({ buy_fees: -0.01, sell_fees: -0.03, fees_source: "broker" });
   });
 

@@ -12597,7 +12597,7 @@ button.att-go {
 .mt-head .dp-button,
 .ct-card .review-session-select.ct-ending,
 .mt-day select.is-pick,
-.pf-plain .mt-pickers .review-session-select {
+.pf-plain :is(.mt-pickers, .mt-head) .review-session-select {
   appearance: none;
   field-sizing: content;
   width: auto;

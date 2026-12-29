@@ -83,6 +83,7 @@ const open = (over: Partial<NonNullable<LadderSoldArm["open"]>> = {}): NonNullab
   unmarked_cost: 0,
   bands: [0, 1, 0, 1],
   oldest_days: 30,
+  overnight: null,
   ...over,
 });
 const arm = (over: Partial<LadderSoldArm> = {}): LadderSoldArm => ({
@@ -165,6 +166,13 @@ describe("what the lots add up to", () => {
     expect(out).toContain("2 open lots, after fees n/r");
     expect(out).toContain("Total, sold and open n/r");
     expect(out).toContain("Cost, with a price");
+    expect(out).toContain("After fees, lots with a price");
+  });
+
+  it("says when the open lots are at an overnight bid, with its time", () => {
+    expect(words(body(payload()))).toContain("open lots are as of now");
+    const late = open({ overnight: { date: "2026-12-01", time: "21:30" } });
+    expect(words(body(payload({ arms: [arm({ open: late })] })))).toContain("open lots at the overnight bid, Dec 1, 9:30 PM");
   });
 
   it("never totals across arms", () => {
@@ -253,6 +261,22 @@ describe("a lot opened", () => {
     expect(words(detail(lot({ reason: "target_breakeven" })))).toContain("Target, breakeven after fees");
     expect(words(detail(lot({ reason: "target_floor" })))).toContain("Target, 95% of cost");
     expect(words(detail(lot({ reason: null })))).toContain("Why it sold n/r");
+  });
+
+  it("shows for several arms only what they share: no arm's dollars as the lot's", () => {
+    const shared = (o: Partial<LadderSoldLot>) => (
+      <page.LotDetail
+        l={lot()}
+        shared={[lot(), { ...chain, ...o }]}
+        res={{ ok: true, data: path(), error: null }}
+        live={false}
+        money={null}
+      />
+    );
+    expect(words(shared({}))).not.toContain("The lot then");
+    expect(words(shared({}))).toContain("Target, +4% over cost 41.60");
+    expect(words(shared({ reason: "target_breakeven" }))).toContain("Why it sold differs by arm");
+    expect(words(shared({ buy_level: 39 }))).toContain("Buy level differs by arm");
   });
 
   it("says so where no price was recorded, and where the read failed", () => {
