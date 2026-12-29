@@ -116,7 +116,7 @@ across arms; the skips at a cap, the quote gaps, the next levels at the close an
 ledger's session, its arm and disarm from the arm journal and paper's twin arm, the follower while one runs, with live's lots and each live fund's day marked from the paper loop's snapshots; read only), `sold.py` (every sold lot, each arm's sold and open sums and the bids while a lot was held, for the console's history tab; read only), `held.py` (what is held now, for the console's open lots tab: each arm's lots at
 `summary`'s marks by fund, how far each is from its target, its lowest recorded bid and next lower target, and the room its limits leave; with `--live` the live lots with their working sells, resting buys and the loss limit; read only), `shadow.py` (the shadow report: each armed day's live buys, dry-run intents or placed orders,
 paired by level with paper's twin, the follower while one runs and else `live.arm`'s arm, in `live.symbols`, read-only over both ledgers and outside
-the order layer; its docstring has the verdicts), `live_gates.py`, `live_loop.py` and `credentials.py` (the live gates,
+the order layer; its docstring has the verdicts), `live_account.py` (which live account the process trades), `live_gates.py`, `live_loop.py` and `credentials.py` (the live gates,
 the arm and the commands; none imports anything that trades), `orders.py` (the pure order planner and
 the executor over an injected broker), `live_db.py` (the live ledger), `live_tick.py` (the broker
 adapter, the reconcile and the tick: the only module that imports the broker seam), `live_checks.py` (pure: the
@@ -195,6 +195,12 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
 - **The planner (`orders.plan`) is pure; the executor cancels first**, stops after an uncertain place and
   refuses an unarmed plan. Client ids carry the order's terms; an unfilled sell is re-placed three
   times at most.
+- **Paper pairs (`live_accounts`, none ships).** An entry keyed by an Alpaca account name is a full live
+  block of its own (`live_account.config_view`); only `session_start`, `disarm_at` and `splits` come from
+  `live` when it leaves them out. A second real account is refused as not built. `live_account.activate`
+  names the process's account, and its files and adapter (`live_tick.make_broker`) follow; the `live` block
+  is always tastytrade's. **The pair has no tick yet:** every `live_loop --login` command refuses
+  (`pair_refusal`), because the real account's tick would end the real account's arm.
 - **Guard mutants.** Every live guard has a `ladder-*` mutant in `scripts/guard_mutants_plugin.py`, run
   by the `guards` CI job and the pre-bell `guard-mutants` job. A new live guard adds its own.
 

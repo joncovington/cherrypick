@@ -44,6 +44,7 @@ from collections.abc import Callable
 from datetime import date, datetime
 from functools import partial
 
+from cherrypick.core import alpaca as _alpaca
 from cherrypick.core import auth as _auth
 from cherrypick.core import broker as _broker
 from cherrypick.core import calendar as _cal
@@ -57,7 +58,17 @@ from cherrypick.core.clock import ET, hhmm_to_min, minute_of_day, now_et, now_is
 from cherrypick.core.live import cash as _cash
 
 from cherrypick.ladder import analytics as _analytics
-from cherrypick.ladder import live_checks, live_db, live_gates, live_loop, orders, paper_loop, provider, rules
+from cherrypick.ladder import (
+    live_account,
+    live_checks,
+    live_db,
+    live_gates,
+    live_loop,
+    orders,
+    paper_loop,
+    provider,
+    rules,
+)
 
 _logger = logging.getLogger("ladder_live_tick")
 
@@ -67,7 +78,7 @@ REVIEW_MARK = "partial_sell_review"  # an open lot's exit_reason while a person 
 
 
 def log_file():
-    return _home.logs_dir("ladder") / "ladder_live.log"
+    return _home.logs_dir("ladder") / live_account.log_name()
 
 
 def _log(message: str) -> None:
@@ -75,26 +86,22 @@ def _log(message: str) -> None:
     _logger.info(_redact.redact_accounts(message))
 
 
-def _data_dir() -> str:
-    return os.path.dirname(live_db.live_db_path())
-
-
 def hold_path() -> str:
     """Where an uncertain submit's hold lives, so it outlasts the one-minute process that made it."""
-    return os.path.join(_data_dir(), "live_held.json")
+    return os.path.join(live_account.account_dir(), "live_held.json")
 
 
 def orphans_path() -> str:
-    return os.path.join(_data_dir(), "live_orphans.json")
+    return os.path.join(live_account.data_dir(), "live_orphans.json")
 
 
 def once_lock_path() -> str:
-    return os.path.join(_data_dir(), "live_once.lock")
+    return os.path.join(live_account.account_dir(), "live_once.lock")
 
 
 def checks_path() -> str:
     """The last tick's splits, positions cross-check and dry-run intents, for `--status` (no broker)."""
-    return os.path.join(_data_dir(), "live_checks.json")
+    return os.path.join(live_account.data_dir(), "live_checks.json")
 
 
 def read_checks() -> dict:
@@ -108,7 +115,7 @@ def read_checks() -> dict:
 
 def _write_checks(state: dict) -> None:
     try:
-        os.makedirs(_data_dir(), exist_ok=True)
+        os.makedirs(live_account.data_dir(), exist_ok=True)
         tmp = checks_path() + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(state, f, default=str)
@@ -133,9 +140,8 @@ def read_orphans() -> list[dict]:
 
 
 # --------------------------------------------------------------------------- the broker seam
-class BrokerAdapter(_execution.Broker):
-    """`cherrypick.core.execution.Broker` with the ladder's credentials, designated account and live
-    gates injected, and a hold that outlives the process.
+class _Gated:
+    """What stands in front of either adapter's placements.
 
     Every live placement re-reads the gates, so a gate flipped mid-tick (the arm record removed, the
     designation cleared, the halt flag set) bites on the next order. Gates that block everything stop
@@ -143,20 +149,8 @@ class BrokerAdapter(_execution.Broker):
     submission also needs `live.dry_run: false`: the adapter refuses while it is true, whatever the
     caller passed."""
 
-    def __init__(self, config: dict):
-        from cherrypick.ladder import credentials
-
-        self._config = config
-        self.gate_when: datetime | None = (
-            None  # the clock the gates are read at; the tick pins it at disarm_at
-        )
-        sessions = _auth.SessionManager(credentials.store)
-        super().__init__(
-            get_session=sessions.get_session,
-            designated_account=lambda: live_loop._designated(),
-            live_gates=self._unmet_for_all,
-            hold_path=hold_path(),
-        )
+    _config: dict
+    gate_when: datetime | None = None  # the clock the gates are read at; the tick pins it at disarm_at
 
     def _gates(self):
         return live_loop.gates_now(self._config, when=self.gate_when or now_et())
@@ -173,6 +167,37 @@ class BrokerAdapter(_execution.Broker):
             if blocked:
                 return {"ok": False, "error": "live submission gated", "unmet_gates": blocked}
         return super().place(spec, live)
+
+
+class BrokerAdapter(_Gated, _execution.Broker):
+    """`cherrypick.core.execution.Broker` with the ladder's credentials, designated account and live
+    gates injected, and a hold that outlives the process."""
+
+    def __init__(self, config: dict):
+        from cherrypick.ladder import credentials
+
+        self._config = config
+        sessions = _auth.SessionManager(credentials.store)
+        super().__init__(
+            get_session=sessions.get_session,
+            designated_account=lambda: live_loop._designated(),
+            live_gates=self._unmet_for_all,
+            hold_path=hold_path(),
+        )
+
+
+class PaperAdapter(_Gated, _alpaca.AlpacaBroker):
+    """The same over Alpaca's paper account, for a paper pair."""
+
+    def __init__(self, config: dict):
+        self._config = config
+        super().__init__(live_gates=self._unmet_for_all, hold_path=hold_path())
+
+
+def make_broker(config: dict):
+    """The adapter of the account this process trades. Which one is the account's to say, never a config
+    key's: the real account can only be tastytrade's."""
+    return (PaperAdapter if live_account.on_paper() else BrokerAdapter)(config)
 
 
 # --------------------------------------------------------------------------- the journal
@@ -203,7 +228,7 @@ def sweep_orphans(conn, broker, log=_log) -> int | None:
         return None
     found = [o for o in found if str(o.get("external_identifier") or "").startswith(orders.PREFIX + ".")]
     try:
-        os.makedirs(_data_dir(), exist_ok=True)
+        os.makedirs(live_account.data_dir(), exist_ok=True)
         with open(orphans_path(), "w", encoding="utf-8") as f:
             json.dump({"at": now_iso(), "orphans": found}, f)
     except OSError:
@@ -1172,8 +1197,8 @@ def run_once(
         return {**summary, "skipped": "another live tick is running"}
     try:
         if broker is None:
-            broker = (broker_factory or BrokerAdapter)(config)
-        if isinstance(broker, BrokerAdapter):
+            broker = (broker_factory or make_broker)(config)
+        if isinstance(broker, _Gated):
             broker.gate_when = gate_when
         own = conn is None
         conn = conn if conn is not None else live_db.connect()

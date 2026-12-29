@@ -329,7 +329,7 @@ def cmd_check(args) -> int:
     nothing (`core.configcheck`). Exit 0 with the answer either way: the answer is the verdict."""
     from cherrypick.core import configcheck
 
-    from cherrypick.ladder import paper_loop
+    from cherrypick.ladder import live_account, paper_loop
 
     with configcheck.silenced(paper_loop):
         answer = configcheck.check(
@@ -337,6 +337,10 @@ def cmd_check(args) -> int:
             lambda: load_config(args.config),
             [paper_loop.config_steps],
         )
+    # A bad paper pair stops only itself, never the paper loop, so it does not turn the verdict.
+    bad = live_account.problems(load_config(args.config)) if answer["ok"] else []
+    if bad:
+        answer["live_accounts"] = bad
     return _print(answer)
 
 

@@ -167,8 +167,9 @@ def test_no_key_says_how_to_set_one(mem_keyring):
         client.open_client()
 
 
-#: The source files outside the package that may name it: MEIC's paper pair, and nothing else.
+#: The source files outside the package that may name it: MEIC's paper pair and the ladder's.
 USERS = [
+    "packages/ladder/src/cherrypick/ladder/live_tick.py",
     "packages/meic/src/cherrypick/meic/live_account.py",
     "packages/meic/src/cherrypick/meic/live_loop.py",
     "packages/meic/src/cherrypick/meic/paper_pair.py",

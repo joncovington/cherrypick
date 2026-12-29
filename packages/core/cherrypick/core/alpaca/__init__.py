@@ -158,10 +158,6 @@ class AlpacaBroker(execution.Broker):
             return {"options": {}, "indices": {}}
         return self._market_data.rest_quotes(**kwargs)
 
-    def cash_funds(self) -> dict | None:
-        """Unknown: what Alpaca calls settled cash has not been established."""
-        return None
-
     def wait_for_order_alerts(self, order_ids, timeout_seconds: float) -> list[dict]:  # noqa: ARG002
         """None are pushed; a caller's own poll is the read."""
         return []
