@@ -1734,7 +1734,7 @@ unpriced open lot in it is n/r. A range shows only the lots sold in it: open lot
 there is no open side and no total. "All arms" (`?arms=all`) lists each pair of trades once with every arm that
 made it and its own net, and adds nothing up, since the arms share fills. Then how many days lots took to sell
 beside how old the open ones are, in calendar days. Each lot is a row with its costs in their own columns; a
-press opens it on the bids recorded while it was held (`GET /api/ladder/sold/lot`, `/live/sold/lot`, from
+press opens it on the bids recorded while it was held, the buy's dot pulsing and then the sale's (`GET /api/ladder/sold/lot`, `/live/sold/lot`, from
 `cli sold-lot`), the prices it was bought and sold on, and its money. Live records no prices, so its bids are the
 paper loop's, and it splits the fee into the buy's and the sale's and marks a lot still on the schedule's fee.
 Pinned by `server/test/ladder-day-bridge.test.ts` and `web/test/ladderSold.test.tsx`.

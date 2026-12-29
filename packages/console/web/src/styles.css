@@ -168,6 +168,7 @@
   --t-slide: 200ms; /* the tab underline */
   --t-flash: 650ms; /* a live value's flash; FLASH_MS in lib/useTickFlash.ts is the same number */
   --t-beam: 4s; /* one lap of the light round a running job's card */
+  --t-pulse: 3.6s; /* the first dot of a pair pulses, then the second */
   --r-bar: 2px; /* bars, swatches, ticks */
   --r-s: 4px; /* small controls */
   --r-m: 6px; /* controls and insets */
@@ -2411,6 +2412,49 @@ button.sc-c {
   }
 }
 
+/* Two outlines leave a chart's dot, and half a turn later two leave its pair (.is-second). They take the dot's
+   `color` and move by transform and opacity alone. */
+.pulse-dot::before,
+.pulse-dot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px currentColor;
+  pointer-events: none;
+  animation: pulse-out var(--t-pulse) ease-out infinite backwards;
+}
+
+.pulse-dot::after {
+  animation-delay: calc(var(--t-pulse) * 0.125);
+}
+
+.pulse-dot.is-second::before {
+  animation-delay: calc(var(--t-pulse) * 0.5);
+}
+
+.pulse-dot.is-second::after {
+  animation-delay: calc(var(--t-pulse) * 0.625);
+}
+
+@keyframes pulse-out {
+  0% {
+    transform: scale(1);
+    opacity: 0;
+  }
+
+  2% {
+    transform: scale(1.1);
+    opacity: 0.85;
+  }
+
+  45%,
+  100% {
+    transform: scale(3.6);
+    opacity: 0;
+  }
+}
+
 /* The card clips its text at its padding; the light sits on its border, a pixel further out. */
 .study-tile:has(> .beam) {
   position: relative;
@@ -2426,6 +2470,11 @@ button.sc-c {
 
 @media (prefers-reduced-motion: reduce) {
   .beam {
+    display: none;
+  }
+
+  .pulse-dot::before,
+  .pulse-dot::after {
     display: none;
   }
 
@@ -28645,8 +28694,17 @@ span.ec-name {
 .ls-three > section > .ey-legend + :is(.mt-sums, .lo-after) {
   margin-top: 12px;
 }
+/* Clear of the buy dot's outlines at their widest. */
+.ls-path .eh-ys > span {
+  right: calc(100% + 16px);
+}
 .eh-end.ls-buy {
-  background: var(--text);
+  color: var(--text);
+  background: currentColor;
+}
+.eh-end.ls-sell {
+  color: var(--mt-pos);
+  background: currentColor;
 }
 .mt-legend i.eh-key.ls-buy {
   background: var(--chart-grid-strong);

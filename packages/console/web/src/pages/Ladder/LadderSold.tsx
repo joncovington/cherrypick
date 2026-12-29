@@ -429,8 +429,8 @@ function PathChart({ path, l }: { path: LadderSoldPath; l: LadderSoldLot }) {
           <line className="eh-line" x1="0" x2="100" y1={at(l.buy_price)} y2={at(l.buy_price)} />
           <polyline points={line} />
         </svg>
-        <i className="eh-end ls-buy" style={{ left: "0%", top: `${at(l.buy_price)}%` }} />
-        <i className="eh-end ey-kept" style={{ left: "100%", top: `${at(l.sell_price)}%` }} />
+        <i className="eh-end ls-buy pulse-dot" style={{ left: "0%", top: `${at(l.buy_price)}%` }} />
+        <i className="eh-end ls-sell pulse-dot is-second" style={{ left: "100%", top: `${at(l.sell_price)}%` }} />
         <span className="eh-ys ey-n" aria-hidden="true">
           {marks.map((v, i) => (
             <span key={v} style={{ top: ys[i] }}>

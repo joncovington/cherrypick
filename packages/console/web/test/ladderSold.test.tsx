@@ -250,6 +250,12 @@ describe("a lot opened", () => {
     expect(Math.max(...ys)).toBeLessThan(100);
   });
 
+  it("pulses the buy, then the sale", () => {
+    const out = html(detail(lot()));
+    expect(out).toContain('class="eh-end ls-buy pulse-dot"');
+    expect(out).toContain('class="eh-end ls-sell pulse-dot is-second"');
+  });
+
   it("gives the lowest bid, when, and what the lot was down", () => {
     const out = words(detail(lot()));
     expect(out).toContain("Lowest bid seen 38.00, Nov 24, 11:00 AM");

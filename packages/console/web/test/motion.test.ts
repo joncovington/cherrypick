@@ -46,9 +46,15 @@ describe("the shared motion", () => {
     expect(block(/^\.beam(?= \{)/m)).not.toMatch(/offset-path/);
   });
 
+  it("pulses a pair of dots in turn, by transform and opacity alone", () => {
+    const moved = [...block(/@keyframes pulse-out/).matchAll(/([a-z-]+):/g)].map((m) => m[1]);
+    expect([...new Set(moved)].sort()).toEqual(["opacity", "transform"]);
+    expect(block(/^\.pulse-dot\.is-second::before(?= \{)/m)).toContain("calc(var(--t-pulse) * 0.5)");
+  });
+
   it("stops for a reader who asked for less", () => {
     const reduced = css.split("@media (prefers-reduced-motion: reduce)").slice(1).join("");
-    for (const sel of [".beam {", ".study-tab-line {", ".study-tile,", ".flash-up,"]) expect(reduced).toContain(sel);
+    for (const sel of [".beam {", ".pulse-dot::before,", ".study-tab-line {", ".study-tile,", ".flash-up,"]) expect(reduced).toContain(sel);
     // Equal weight, so the later rule wins: the underline's stop has to come after its slide.
     expect(css.lastIndexOf(".study-tab-line {")).toBeGreaterThan(css.indexOf("transition: transform var(--t-slide)"));
   });
