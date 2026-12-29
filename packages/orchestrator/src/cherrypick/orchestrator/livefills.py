@@ -3,8 +3,8 @@
 The trade notifier announces a live fill once the ledger records it: up to a minute for the tick to
 confirm it, plus its own two-minute pass. The account-alert service (`cherrypick.core.live.
 account_alerts`, kept up through every trading session) records every order status on the designated
-account the moment the stream or its REST read sees it. This job reads that inbox every few seconds
-and pushes one notice per order and kind (2026-11-02; fills only, and only while armed, before):
+account the moment the stream or its REST read sees it. This job stays up beside it (`keep_reading`),
+reads that inbox every few seconds and pushes one notice per order and kind:
 
 - **placed** -- the order reached the broker (received, routed, live);
 - **filled**;
@@ -23,7 +23,11 @@ with no identifier is announced as manual.
 from __future__ import annotations
 
 import json
-from datetime import date
+import sys
+import time
+import traceback
+from collections.abc import Callable
+from datetime import date, datetime
 from typing import Any
 
 from cherrypick.core import execution as _execution
@@ -34,7 +38,17 @@ from cherrypick.core.live import account_alerts as _account
 from cherrypick.notify import Notifier
 
 from . import config as cfgmod
+from . import jobspec as _jobspec
 from . import supervisor as _supervisor
+from . import timeutil
+
+JOB_ID = "live-fill-alerts"
+#: The loop's heartbeat is written at most this often; the supervisor allows at least 180 s of silence.
+BEAT_SECONDS = 15
+#: How often the loop asks whether its own code changed on disk.
+CODE_CHECK_SECONDS = 30
+#: Passes failing in a row before the loop gives up, so the supervisor's failure count and backoff apply.
+MAX_FAILED_PASSES = 5
 
 PLACED = frozenset({"received", "routed", "in flight", "live", "contingent"})
 
@@ -133,22 +147,29 @@ def _notice(kind: str, event: dict, who: tuple[str, str]) -> tuple[str, str, str
     )
 
 
+def _notifier(cfg: dict[str, Any]) -> Any:
+    """The trade notifier's channels (`notify.trade_channels`) plus the desktop toast, as its own LIVE
+    alerts get -- real money warrants it."""
+    notify_cfg = cfg.get("notify") or {}
+    channels = sorted(set(notify_cfg.get("trade_channels", ["log"])) | {"desktop"})
+    return Notifier({**notify_cfg, "channels": channels})
+
+
 def run(
     cfg: dict[str, Any] | None = None,
     *,
     notifier: Any = None,
     today: str | None = None,
     inbox: str | None = None,
+    alive: Callable[[], Any] = lambda: None,
 ) -> dict[str, Any]:
+    """One read of every inbox. Each notice is saved as sent before the next goes out, and an inbox's
+    cursor moves only once all it read is dealt with, so a process ended part way repeats at most the
+    notice it was sending and skips none. `alive` is called after each notice: a push can take seconds."""
     cfg = cfgmod.load_config() if cfg is None else cfg
     today = today or date.today().isoformat()
-    if notifier is None:
-        notify_cfg = cfg.get("notify") or {}
-        # The trade notifier's channels (`notify.trade_channels`) plus the desktop toast, as its own
-        # LIVE alerts get -- real money warrants it.
-        channels = sorted(set(notify_cfg.get("trade_channels", ["log"])) | {"desktop"})
-        notifier = Notifier({**notify_cfg, "channels": channels})
     state = _load_state()
+    stored = json.dumps(state)
     if state.get("day") != today or not isinstance(state.get("after"), (int, type(None))):
         state = {"day": today, "after": None, "notified": []}  # a new day (or the pre-2026-11-02 shape)
     # One cursor per inbox: main's stays `after` (the shape a state file from before named logins has,
@@ -156,17 +177,18 @@ def run(
     if not isinstance(state.get("after_by_login"), dict):
         state["after_by_login"] = {}
     notified = set(state.get("notified") or [])
-    owners = _owners()
+    owners: dict[str, str] | None = None
     sent = []
+    loops = {n for n, m in cfgmod.enabled_modules(cfg).items() if (m.get("live") or {}).get("task_name")}
+    woken: set[str] = set()
     for login in cfgmod.broker_login_names(cfg):
         main = login == "main"
         path = (inbox or _account.inbox_path()) if main else _account.inbox_path(login)
         read = _account.events_after(path, state["after"] if main else state["after_by_login"].get(login))
-        if read:
-            if main:
-                state["after"] = read[-1]["seq"]
-            else:
-                state["after_by_login"][login] = read[-1]["seq"]
+        if not read:
+            continue
+        if owners is None:
+            owners = _owners()
         events = [e for e in read if str(e.get("received_at") or "").startswith(today)]
         filled_now = {str(e["order_id"]) for e in events if e["status"] == "filled"}
         for event in events:
@@ -176,34 +198,37 @@ def run(
                 continue
             if kind == "placed" and oid in filled_now:
                 continue  # placed and filled in one pass: the fill says both
-            notified.add(f"{oid}:{kind}")
             # On another login an order is a live loop's only when THAT login's live account
             # published it (`<module>.<login>`); anything else there is announced as manual.
             who = _who(event, owners) if main else _who_on_login(login, event, owners)
+            # The owning loop confirms a fill or a death at its next tick; ask for that tick now, before
+            # the push, so the ledger follows the broker in seconds. An early run, never a restart: a
+            # tick already running is left alone (`supervisor.request_run`). Only the live account whose
+            # ledger owns the order, and only when the order is on that account's own login: `meic` on
+            # main wakes `meic-live`, `meic.margin` on margin wakes `meic-live.margin`.
+            owner = who[0]
+            if kind in ("filled", "ended") and owner not in woken and _owner_on_login(owner, login, loops):
+                base, _, acct = owner.partition(".")
+                _supervisor.request_run(f"{base}-live" + (f".{acct}" if acct else ""), by=JOB_ID)
+                woken.add(owner)
             level, title, message = _notice(kind, event, who)
+            if notifier is None:
+                notifier = _notifier(cfg)
             notifier.notify(level, f"live.order.{oid}.{kind}", title, message)
+            notified.add(f"{oid}:{kind}")
+            state["notified"] = sorted(notified)
+            _save_state(state)
+            alive()
             sent.append(
                 {"order_id": oid, "kind": kind, "module": who[0], "status": event["status"], "login": login}
             )
-    state["notified"] = sorted(notified)
-    _save_state(state)
-    # The owning loop confirms a fill or a death at its next tick; ask for that tick now (2026-11-02),
-    # so the ledger follows the broker in seconds. An early run, never a restart: a tick already
-    # running is left alone (`supervisor.request_run`). Only the live account whose ledger owns the
-    # order, and only when the order is on that account's own login: `meic` on main wakes
-    # `meic-live`, `meic.margin` on margin wakes `meic-live.margin`.
-    loops = {n for n, m in cfgmod.enabled_modules(cfg).items() if (m.get("live") or {}).get("task_name")}
-    woken = sorted(
-        {
-            s["module"]
-            for s in sent
-            if s["kind"] in ("filled", "ended") and _owner_on_login(s["module"], s["login"], loops)
-        }
-    )
-    for key in woken:
-        base, _, acct = key.partition(".")
-        _supervisor.request_run(f"{base}-live" + (f".{acct}" if acct else ""), by="live-fill-alerts")
-    return {"ok": True, "sent": sent, "woken": woken}
+        if main:
+            state["after"] = read[-1]["seq"]
+        else:
+            state["after_by_login"][login] = read[-1]["seq"]
+    if json.dumps(state) != stored:
+        _save_state(state)
+    return {"ok": True, "sent": sent, "woken": sorted(woken)}
 
 
 def _owner_on_login(owner: str, login: str, loops: set[str]) -> bool:
@@ -211,3 +236,64 @@ def _owner_on_login(owner: str, login: str, loops: set[str]) -> bool:
     login must be the order's: an order on one login never wakes a loop on another."""
     base, _, acct = str(owner).partition(".")
     return base in loops and (acct or "main") == login
+
+
+def keep_reading(
+    load_cfg: Callable[[], dict[str, Any]] = cfgmod.load_config,
+    *,
+    one_pass: Callable[..., dict[str, Any]] = run,
+    now: Callable[[], datetime] | None = None,
+    clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], Any] = time.sleep,
+    code_changed: Callable[[], bool] | None = None,
+) -> dict[str, Any]:
+    """`run.py live-fill-alerts --loop`, the supervisor's resident job: a pass every `interval_seconds`
+    until the job's own window closes or it is switched off.
+
+    **It returns only then.** The supervisor takes a clean exit inside the window as "done for the day" and
+    does not start the job again. So a failed pass is printed and tried again, and `MAX_FAILED_PASSES` in a
+    row raise, which it does restart. Config is read again each pass; one that cannot be read leaves the
+    last good one in use. When the code this process runs changes on disk it asks the supervisor for a
+    restart (`request_restart`, so no failure is counted) and carries on until that comes."""
+    if code_changed is None:
+        from .researchqueue import watch_code
+
+        code_changed = watch_code()
+    cfg: dict[str, Any] | None = None
+    failed = 0
+    beaten: float | None = None
+    checked = clock()
+
+    def alive(every: float = 0) -> None:
+        nonlocal beaten
+        if beaten is None or clock() - beaten >= every:
+            beaten = clock()
+            _home.beat(JOB_ID)
+
+    while True:
+        alive(BEAT_SECONDS)
+        try:
+            cfg = load_cfg()
+        except Exception:  # noqa: BLE001 -- an edit half saved must not stop the notices
+            if cfg is None:
+                raise
+        spec = _jobspec.live_fill_alerts_job(cfg, "", "")
+        at = now() if now else timeutil.now_et(cfg.get("timezone", "America/New_York"))
+        want, why = _jobspec.resident_should_run(spec, at, timeutil.load_holidays())
+        if not want:
+            return {"ok": True, "stopped": why}
+        try:
+            one_pass(cfg, alive=alive)
+            failed = 0
+        except Exception:  # noqa: BLE001
+            failed += 1
+            traceback.print_exc(file=sys.stderr)
+            if failed >= MAX_FAILED_PASSES:
+                raise
+        wait = float(spec.interval_seconds)
+        if clock() - checked >= CODE_CHECK_SECONDS:
+            checked = clock()
+            if code_changed():
+                _supervisor.request_restart(JOB_ID, by="its own code changing on disk")
+                wait = max(wait, 5.0)  # it acts within a second or two: be between passes when it does
+        sleep(wait)

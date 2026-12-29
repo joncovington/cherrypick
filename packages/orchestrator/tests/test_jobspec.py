@@ -604,6 +604,21 @@ def test_the_account_alert_service_runs_every_session_whether_or_not_anything_is
     assert svc.silence_file.endswith("account-alerts.heartbeat") and svc.silence_seconds == 180
     lfa = next(j for j in jobs if j.id == "live-fill-alerts")
     assert lfa.enabled and lfa.interval_seconds == 15 and lfa.trading_days_only
+    assert (lfa.window_start, lfa.window_end) == (svc.window_start, svc.window_end)
+
+
+def test_the_live_notices_are_one_process_watched_for_silence():
+    """One resident process a session. Shown to fail while it was a fresh process every 15 s. A slow
+    interval must not read as silence."""
+
+    def job(**block):
+        cfg = _with_keyring(suite_cfg(live_fill_alerts=block))
+        return next(j for j in derive(cfg)[0] if j.id == "live-fill-alerts")
+
+    assert job().kind == jobspec.KIND_RESIDENT and job().argv[-2:] == ("live-fill-alerts", "--loop")
+    assert job().silence_file.endswith("live-fill-alerts.heartbeat") and job().silence_seconds == 180
+    assert job(interval_seconds=300).silence_seconds == 1200
+    assert job(enabled=False).enabled_reason == "disabled in config (live_fill_alerts.enabled)"
 
 
 def test_no_live_account_means_no_account_alerts():

@@ -4,7 +4,9 @@ account's order events (2026-11-02; fills only, from per-module inboxes, from 20
 from __future__ import annotations
 
 import json
+from datetime import datetime, timedelta
 
+import pytest
 from cherrypick.core.live import account_alerts as _account
 
 from cherrypick.orchestrator import livefills
@@ -164,3 +166,169 @@ def test_an_earnings_order_is_named_earnings_and_its_fill_wakes_its_loop(tmp_pat
     out = livefills.run(cfg, notifier=_Recorder(), today=DAY, inbox=inbox)
     assert [(s["order_id"], s["module"]) for s in out["sent"]] == [("E1", "earnings"), ("E2", "earnings")]
     assert out["woken"] == ["earnings"]
+
+
+# --------------------------------------------------------------------------- one pass, cut short
+class _Cut(_Recorder):
+    """A push that dies on its `at`-th notice, as a process stopped part way does."""
+
+    def __init__(self, at):
+        super().__init__()
+        self.at = at
+
+    def notify(self, *a, **k):
+        if len(self.sent) + 1 == self.at:
+            raise RuntimeError("stopped here")
+        super().notify(*a, **k)
+
+
+def test_a_pass_cut_short_repeats_none_it_sent_and_skips_none(tmp_path, monkeypatch):
+    """Shown to fail with the state saved only at the end: the first notice went out twice."""
+    inbox = _setup(tmp_path, monkeypatch, [("A", "Live", {}), ("B", "Live", {}), ("C", "Live", {})])
+    cut = _Cut(at=2)
+    with pytest.raises(RuntimeError):
+        _run(inbox, cut)
+    after = _Recorder()
+    _run(inbox, after)
+    assert [m["key"] for m in cut.sent + after.sent] == [f"live.order.{o}.placed" for o in "ABC"]
+
+
+def test_a_failed_push_does_not_lose_the_early_tick(tmp_path, monkeypatch):
+    """The owning loop is asked before the push, so a push that dies cannot cost the ledger its tick."""
+    asked = []
+    monkeypatch.setattr(livefills._supervisor, "request_run", lambda job, by: asked.append(job))
+    cfg = {"modules": {"meic": {"enabled": True, "live": {"task_name": "cherrypick-meic-live-loop"}}}}
+    inbox = _setup(tmp_path, monkeypatch, [("M1", "Filled", {})])
+    with pytest.raises(RuntimeError):
+        livefills.run(cfg, notifier=_Cut(at=1), today=DAY, inbox=inbox)
+    assert asked == ["meic-live"]
+
+
+def test_a_pass_with_nothing_new_writes_nothing(tmp_path, monkeypatch):
+    inbox = _setup(tmp_path, monkeypatch, [("M1", "Live", {})])
+    _run(inbox, _Recorder())
+    monkeypatch.setattr(livefills, "_save_state", lambda state: pytest.fail("wrote an unchanged state"))
+    _run(inbox, _Recorder())
+
+
+def test_each_push_shows_the_loop_is_alive(tmp_path, monkeypatch):
+    """Pushes can take seconds each: a burst of them must not read as silence."""
+    inbox = _setup(tmp_path, monkeypatch, [("A", "Live", {}), ("B", "Live", {})])
+    beats = []
+    livefills.run({}, notifier=_Recorder(), today=DAY, inbox=inbox, alive=lambda: beats.append(1))
+    assert len(beats) == 2
+
+
+def test_the_command_is_one_pass_unless_told_to_loop(monkeypatch):
+    from cherrypick import cli
+
+    ran = []
+    monkeypatch.setattr(livefills, "run", lambda cfg: ran.append("pass") or {})
+    monkeypatch.setattr(livefills, "keep_reading", lambda: ran.append("loop") or {})
+    cli.cmd_live_fill_alerts({}, loop=False)
+    cli.cmd_live_fill_alerts({}, loop=True)
+    assert ran == ["pass", "loop"]
+
+
+# --------------------------------------------------------------------------- the resident loop
+class _Loop:
+    """`keep_reading` on a hand-driven clock, Monday 2026-11-02 from `start` ET."""
+
+    def __init__(self, monkeypatch, start="10:00", passes=None, **block):
+        self.t, self.start, self.block = 0.0, start, block
+        self.beats, self.slept, self.asked, self.calls = [], [], [], 0
+        self.outcome = passes or (lambda n: None)
+        self.changed = lambda: False
+        self.day = "2026-11-02"
+        self.cfg = lambda: {
+            "modules": {
+                "meic": {"enabled": True, "keyring_service": "x", "live": {"task_name": "cherrypick-meic"}}
+            },
+            "live_fill_alerts": self.block,
+        }
+        monkeypatch.setattr(livefills._home, "beat", lambda name: self.beats.append((name, self.t)))
+        monkeypatch.setattr(
+            livefills._supervisor, "request_restart", lambda job, by: self.asked.append((job, self.t))
+        )
+
+    def now(self):
+        return datetime.fromisoformat(f"{self.day}T{self.start}:00") + timedelta(seconds=self.t)
+
+    def one_pass(self, cfg, alive):
+        self.calls += 1
+        self.outcome(self.calls)
+
+    def sleep(self, seconds):
+        self.slept.append(seconds)
+        assert len(self.slept) < 500, "the loop never stopped"
+        self.t += seconds
+
+    def go(self):
+        return livefills.keep_reading(
+            lambda: self.cfg(),
+            one_pass=self.one_pass,
+            now=self.now,
+            clock=lambda: self.t,
+            sleep=self.sleep,
+            code_changed=lambda: self.changed(),
+        )
+
+
+def test_the_loop_reads_until_its_window_closes_and_beats_all_the_way(monkeypatch):
+    loop = _Loop(monkeypatch, start="17:58")
+    assert "window" in loop.go()["stopped"]
+    assert set(loop.slept) == {15.0} and loop.calls == len(loop.slept)
+    assert (
+        loop.now().strftime("%H:%M") == "18:01"
+    )  # the end minute counts as inside, as the supervisor has it
+    assert {b[0] for b in loop.beats} == {"live-fill-alerts"} and len(loop.beats) == loop.calls + 1
+
+
+def test_the_loop_does_nothing_on_a_day_with_no_session(monkeypatch):
+    loop = _Loop(monkeypatch)
+    loop.day = "2026-11-01"  # a Sunday
+    assert loop.go()["ok"] and loop.calls == 0
+
+
+def test_switching_it_off_stops_the_loop_and_a_new_interval_takes_effect(monkeypatch):
+    edits = {2: {"interval_seconds": 3}, 4: {"enabled": False}}
+    loop = _Loop(monkeypatch, passes=lambda n: loop.block.update(edits.get(n, {})))
+    assert loop.go()["stopped"].startswith("disabled in config (live_fill_alerts.enabled)")
+    assert loop.slept == [15.0, 15.0, 3.0, 3.0] and loop.calls == 4
+
+
+def test_a_failed_pass_is_tried_again_and_only_a_run_of_them_ends_the_loop(monkeypatch, capsys):
+    """A clean return inside the window would keep the supervisor from starting it again that day."""
+
+    def passes(n):
+        if n in (1, 2, 3, 4) or n >= 6:
+            raise RuntimeError(f"pass {n}")
+
+    loop = _Loop(monkeypatch, passes=passes)
+    with pytest.raises(RuntimeError, match="pass 10"):  # 5 worked, so the count began again at 6
+        loop.go()
+    assert "pass 1" in capsys.readouterr().err
+
+
+def test_a_config_that_cannot_be_read_keeps_the_last_good_one(monkeypatch):
+    loop = _Loop(monkeypatch, start="17:59")
+    good = loop.cfg()
+    reads = iter([good, ValueError("half saved"), good])
+
+    def cfg():
+        got = next(reads, good)
+        if isinstance(got, Exception):
+            raise got
+        return got
+
+    loop.cfg = cfg
+    assert loop.go()["ok"] and loop.calls >= 3
+
+
+def test_new_code_on_disk_asks_for_a_restart_and_the_loop_carries_on(monkeypatch):
+    """Asked, never exited: an exit would count as a failure, or as done for the day."""
+    loop = _Loop(monkeypatch, start="17:57", interval_seconds=2)
+    loop.changed = lambda: True
+    loop.go()
+    assert loop.asked[0] == ("live-fill-alerts", 30.0) and loop.slept[15] == 5.0
+    assert loop.calls > 20
