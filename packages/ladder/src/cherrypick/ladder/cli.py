@@ -8,8 +8,9 @@ read-only.
                (`open_lots`, `source` session or overnight): the bid the paper loop last recorded, or
                off the loop's session the stream cache's overnight bid when fresher (display only)
                (--live: the live ledger, marked from paper's record the same way; unmarked where none)
-    equity     each arm by session: realized net, and realized plus open lots marked at the bid (--live:
-               the live ledger, marked at paper's session bids; a session with none is a gap)
+    performance  each arm's path to its total, sold and open, a session at a time, how far below its best
+               it fell and what it tied up (--since a day; --live: the live ledger, marked at paper's
+               session bids, beside its paper twin); a session with no bid is a gap
     shadow     each armed day's live buys (dry-run or placed) against paper's arm that day (--arm, --since,
                --live-db); both ledgers read only
     pair-compare  a paper pair's lots (--login, its `on` stage) beside the real ladder's and paper's twin,
@@ -145,29 +146,6 @@ def _has_breaks(conn) -> bool:
         ).fetchone()
         is not None
     )
-
-
-def cmd_equity(args) -> int:
-    from cherrypick.ladder import analytics, db, live_db
-
-    if not args.live:
-        conn = db.connect_ro(args.db)
-        return _print({"ok": True, **analytics.equity(conn, args.arm), "breaks": db.measurement_breaks(conn)})
-    live_path = args.live_db or live_db.live_db_path()
-    if not pathlib.Path(live_path).exists():
-        return _print({"ok": False, "error": f"no live ledger at {live_path}: the live loop has not ticked"})
-    paper_path = db.resolve_path(args.db)
-    live = live_db.connect_ro(live_path)
-    paper = db.connect_ro(paper_path) if pathlib.Path(paper_path).exists() else None
-    try:
-        # The live loop stores no bid: its book is marked at the paper loop's session bids.
-        marked = analytics.equity(live, args.arm, bids_from=paper if paper is not None else live)
-        breaks = db.measurement_breaks(live) if _has_breaks(live) else []
-        return _print({"ok": True, "mode": "live", **marked, "breaks": breaks})
-    finally:
-        live.close()
-        if paper is not None:
-            paper.close()
 
 
 def _positive(value) -> float | None:
@@ -337,6 +315,23 @@ def cmd_arms(args) -> int:
     )
 
 
+def cmd_performance(args) -> int:
+    from cherrypick.ladder import performance, stream_request
+
+    config = load_config(args.config)
+
+    def marking(conn) -> dict:
+        # Every fund's bid: the twin can hold a fund live does not.
+        in_session, quotes = _overnight(config, conn, tuple(stream_request.names(config)))
+        return {"since": args.since, "in_session": in_session, "quotes": quotes}
+
+    return _read_ledger(
+        args,
+        lambda paper: performance.paper_performance(config, paper, **marking(paper)),
+        lambda live, paper: performance.live_performance(config, live, paper, **marking(live)),
+    )
+
+
 def cmd_decisions(args) -> int:
     from cherrypick.ladder import decisions
 
@@ -435,11 +430,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--live", action="store_true", help="a lot of the live ledger, on paper's recorded bids")
     p.add_argument("--live-db", dest="live_db", help="the live ledger (default: live_trades.db)")
     p.set_defaults(fn=cmd_sold_lot)
-    p = sub.add_parser("equity")
-    p.add_argument("--arm")
-    p.add_argument("--live", action="store_true", help="the live ledger, marked at paper's session bids")
+    p = sub.add_parser("performance", help="each arm's path to its total, how far it fell, what it tied up")
+    p.add_argument("--since", type=iso_date, help="count from this day, YYYY-MM-DD (default: the first)")
+    p.add_argument("--live", action="store_true", help="the live ledger, beside its paper twin")
     p.add_argument("--live-db", dest="live_db", help="the live ledger (default: live_trades.db)")
-    p.set_defaults(fn=cmd_equity)
+    p.set_defaults(fn=cmd_performance)
     p = sub.add_parser("shadow")
     p.add_argument("--arm", help="the paper arm to compare (default: live.arm)")
     p.add_argument("--since", type=iso_date, help="first day, YYYY-MM-DD")

@@ -274,6 +274,8 @@ def _beside(live, paper, config: dict, live_read: dict, marking: dict, funds: li
         "twin_arm": arm,
         "follows": follower is not None,
         "from": cut,
+        # What the comparison reads: a twin's lot on any other fund is on neither side.
+        "funds": sorted(funds),
         "live": _side(live_rows, live_read["funds"], cut, first),
         "twin": _side(twin_rows, twin_funds, cut, began),
     }

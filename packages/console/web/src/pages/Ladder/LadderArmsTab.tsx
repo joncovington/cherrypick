@@ -1137,7 +1137,7 @@ function LiveLotsCard({ t }: { t: LadderLiveArms }) {
 }
 
 /** `follows` is null before there is a comparison: whether the twin takes live's sizes is not known yet. */
-const besideHelp = (follows: boolean | null) =>
+export const besideHelp = (follows: boolean | null) =>
   help("Live beside its paper twin", [
     [
       "The twin",
@@ -1159,7 +1159,7 @@ const besideHelp = (follows: boolean | null) =>
 
 const longDay = (iso: string) => `${shortDay(iso)}, ${iso.slice(0, 4)}`;
 
-function leftOut(who: string, s: LadderBesideSide): ReactNode {
+export function leftOut(who: string, s: LadderBesideSide): ReactNode {
   const { days, net } = s.left_out;
   if (days.length === 0) return null;
   const when = days.length <= 3 ? [...new Set(days)].map(shortDay).join(" and ") : `${shortDay(days[0]!)} to ${shortDay(days.at(-1)!)}`;

@@ -33,6 +33,8 @@ const HISTORY_PAGE = read(path.join(WEB, "pages", "Ladder", "LadderSold.tsx"));
 const ARMS_PAGE = read(path.join(WEB, "pages", "Ladder", "LadderArmsTab.tsx"));
 // The decisions tab, live and paper.
 const DECISIONS_PAGE = read(path.join(WEB, "pages", "Ladder", "LadderDecisionsTab.tsx"));
+// The performance tab, live and paper.
+const PERFORMANCE_PAGE = read(path.join(WEB, "pages", "Ladder", "LadderPerformanceTab.tsx"));
 const LIGHTBOX = read(path.join(WEB, "lightbox", "manifests", "LadderLightbox.tsx"));
 const ROUTES = read(path.join(SRC, "routes", "modules.ts"));
 
@@ -164,6 +166,15 @@ describe("the ladder's live surface has no write path", () => {
           /<button type="button" className="help-x" aria-label="Close" onClick=\{onClose\}>/,
           /<button type="button" className="pf-more" aria-haspopup="dialog" onClick=\{onOpen\}>/,
           /<button type="button" className=\{`chip chip-\$\{tone\} lc-chip`\} aria-haspopup="dialog" onClick=\{onOpen\}>/,
+        ],
+      ],
+      [
+        "the performance tab",
+        PERFORMANCE_PAGE,
+        [
+          /<button type="button" aria-pressed=\{on\} onClick=\{\(\) => onArm\(a\.arm\)\}>/,
+          // The first day counted, which only changes what is read.
+          /<select\s+className=\{[^}]*\}`\}\s+aria-label="count from"\s+value=\{w\.since\}\s+onChange=\{\(e\) => onSince\(e\.target\.value === w\.starts\[0\]!\.date \? null : e\.target\.value\)\}\s*>/,
         ],
       ],
       ["the shared header", HEAD_PARTS, [TOGGLE]],

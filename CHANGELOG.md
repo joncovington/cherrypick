@@ -42,7 +42,7 @@ beyond the latest release.
 - **The ladder's today tab is redrawn.** It opens on what the session did and whether live is ready, then each
   open lot between what it paid and its sell price, the price with the next two buys, and whether paper did
   the same as live. Sold net, the open lots and their fees now add up to one total, the same figure
-  `ladder equity` gives.
+  the performance tab gives.
 - **The ladder's open lots tab is redrawn.** Pick an arm to read its lots, or read live's. Each lot is drawn on its
   fund's price: what it cost, the bid, its sell price, the lowest it has been and, where the sell price falls with
   age, the next one. A last card shows how much more may be bought under each limit. `ladder held` prints the same.
@@ -57,6 +57,11 @@ beyond the latest release.
 - **The ladder's decisions tab is redrawn.** It says whether a price reached a buy step with no lot bought, and why, for
   the session and since the start, then what the loop did, how every live order ended, and which minutes it missed.
   `ladder decisions` prints the same.
+- **The ladder's performance tab is redrawn.** Each arm's total now counts its open lots, and is the history tab's to
+  the cent. Arms are ranked only over days they all ran, and you can count from a later day to bring a newer arm in.
+  Beside it stand how far each arm fell below its best, the money it tied up, and live next to its paper twin. The
+  arm picked there carries over from the other tabs. `ladder performance` prints the same and replaces
+  `ladder equity`.
 - **The ladder's arms tab no longer counts a paper lot with no price as a full loss.** The arm's unrealized figure and
   its total read n/r until the lot has a bid, as live's already did. `ladder summary` gives both as null and
   counts the lots in `unmarked`.

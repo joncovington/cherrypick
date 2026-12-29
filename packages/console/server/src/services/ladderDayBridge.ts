@@ -9,6 +9,8 @@ import type {
   LadderLiveDay,
   LadderLiveDecisions,
   LadderLiveHeld,
+  LadderLivePerformance,
+  LadderPerformance,
   LadderSold,
   LadderSoldPath,
 } from "@console/shared";
@@ -119,6 +121,26 @@ export function readLadderLiveDecisions(
   now = Date.now(),
 ): Promise<BridgedResult<LadderLiveDecisions>> {
   return read<LadderLiveDecisions>(ledgerArgv(config, "live", dated("decisions", date)), now);
+}
+
+const since = (from: string | null): string[] => (from === null ? ["performance"] : ["performance", "--since", from]);
+
+/** `cli performance`: each arm's path to its total, its falls and what it tied up (`performance.py`). Read only. */
+export function readLadderPerformance(
+  config: ConsoleConfig,
+  from: string | null,
+  now = Date.now(),
+): Promise<BridgedResult<LadderPerformance>> {
+  return read<LadderPerformance>(ledgerArgv(config, "paper", since(from)), now);
+}
+
+/** `cli performance --live`: the live ledger's path as one book, beside its paper twin. Read only. */
+export function readLadderLivePerformance(
+  config: ConsoleConfig,
+  from: string | null,
+  now = Date.now(),
+): Promise<BridgedResult<LadderLivePerformance>> {
+  return read<LadderLivePerformance>(ledgerArgv(config, "live", since(from)), now);
 }
 
 const dated = (verb: string, date: string | null): string[] => (date === null ? [verb] : [verb, "--date", date]);

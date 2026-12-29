@@ -62,13 +62,7 @@ import { readContangoMetrics, readCurveEquity, readPmccEquity } from "../service
 import { readContango, readContangoHistory } from "../readers/contango.js";
 import { readWeeklyput, readWeeklyputHistory, weeklyputDbPath } from "../readers/weeklyput.js";
 import { ladderDbPath, readLadder } from "../readers/ladder.js";
-import {
-  readLadderEquity,
-  readLadderLiveEquity,
-  readLadderLiveSummary,
-  readLadderStatus,
-  readLadderSummary,
-} from "../services/ladderBridge.js";
+import { readLadderStatus, readLadderSummary } from "../services/ladderBridge.js";
 import { ladderLiveDbPath, readLadderLive } from "../readers/ladderLive.js";
 import { readLadderLiveStatus } from "../services/ladderLiveBridge.js";
 import {
@@ -83,6 +77,8 @@ import {
   readLadderLiveDay,
   readLadderLiveDecisions,
   readLadderLiveHeld,
+  readLadderLivePerformance,
+  readLadderPerformance,
   readLadderSold,
   readLadderSoldLot,
 } from "../services/ladderDayBridge.js";
@@ -572,15 +568,10 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
   app.get("/api/ladder", async () => readLadder(config));
   app.get("/api/ladder/status", async () => readLadderStatus(ladderDbPath(config)));
   app.get("/api/ladder/summary", async () => readLadderSummary(ladderDbPath(config)));
-  app.get("/api/ladder/equity", async () => readLadderEquity(ladderDbPath(config)));
   // The ladder's live view: `live_trades.db` (absent on most machines) and the module's own `live_loop
   // --status`. Two GETs and no verb: arming is `/live-ladder-start`, never a route here.
   app.get("/api/ladder/live", async () => readLadderLive(config));
   app.get("/api/ladder/live/status", async () => readLadderLiveStatus());
-  // The live arm's summary, its held lots marked at paper's recorded bids (`cli summary --live`, read only).
-  app.get("/api/ladder/live/summary", async () => readLadderLiveSummary(ladderDbPath(config), ladderLiveDbPath(config)));
-  // The live book by session, marked at paper's session bids (`cli equity --live`, read only).
-  app.get("/api/ladder/live/equity", async () => readLadderLiveEquity(ladderDbPath(config), ladderLiveDbPath(config)));
   // One session as what happened (`cli day`, `day.py`): the fills folded across arms, each arm's money,
   // the gaps and the next buys; live adds the arm, the dry-run intents and paper's twin. Read only.
   app.get<{ Querystring: { date?: string } }>("/api/ladder/day", async (req, reply) => {
@@ -609,6 +600,17 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
     const date = ladderDayDate(req.query?.date);
     if (date === undefined) return reply.code(400).send({ error: "date must be YYYY-MM-DD" });
     return readLadderLiveDecisions(config, date);
+  });
+  // Each arm's path to its total, its falls and what it tied up, from a day (`cli performance`), paper and live.
+  app.get<{ Querystring: { since?: string } }>("/api/ladder/performance", async (req, reply) => {
+    const since = ladderDayDate(req.query?.since);
+    if (since === undefined) return reply.code(400).send({ error: "since must be YYYY-MM-DD" });
+    return readLadderPerformance(config, since);
+  });
+  app.get<{ Querystring: { since?: string } }>("/api/ladder/live/performance", async (req, reply) => {
+    const since = ladderDayDate(req.query?.since);
+    if (since === undefined) return reply.code(400).send({ error: "since must be YYYY-MM-DD" });
+    return readLadderLivePerformance(config, since);
   });
   // Every sold lot with what each arm's sold and open lots come to, and one lot's bids while it was held
   // (`cli sold`, `cli sold-lot`, `sold.py`), paper and live. Read only.

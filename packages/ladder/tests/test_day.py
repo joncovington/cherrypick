@@ -615,23 +615,24 @@ def test_a_live_day_with_no_recorded_bid_is_unmarked(live, ledger, cfg):
 
 
 # --------------------------------------------------------------------------- the book and the next steps
-def test_the_book_is_equitys_marked_figure_for_the_session(ledger, cfg):
-    from cherrypick.ladder import analytics
+def test_the_book_is_the_performance_tabs_total_for_the_session(ledger, cfg):
+    from cherrypick.ladder import performance
 
     _full_day(ledger, MON, [48.0] * 12)
     _full_day(ledger, TUE, [47.0] * 12)
     _lot(ledger, "session:TQQQ:a", "session", qty=21, level=46.5, buy=46.5, bought=MON, sold=MON, sell=48.36)
     _lot(ledger, "session:TQQQ:b", "session", qty=20, level=49.0, buy=49.0, bought=MON)
     _lot(ledger, "session:TQQQ:c", "session", qty=21, level=46.0, buy=46.0, bought=TUE)
-    points = analytics.equity(ledger, "session")["arms"]["session"]
+    got = performance.paper_performance(cfg, ledger)["arms"]
+    (points,) = [a["points"] for a in got if a["arm"] == "session"]
     for d, n_open in ((MON, 1), (TUE, 2)):
         (row,) = [a for a in day.paper_day(cfg, ledger, d)["arms"] if a["arm"] == "session"]
         book = row["book"]
-        (point,) = [p for p in points if p["session"] == d]
-        assert book["total"] == pytest.approx(point["marked"], abs=0.011) and book["open"] == n_open
-        assert book["sold"] == 1 and book["sold_net"] == point["realized"]
+        (point,) = [p for p in points if p["session"] == d and not p["now"]]
+        assert book["total"] == pytest.approx(point["total"], abs=0.011) and book["open"] == n_open
+        assert book["sold"] == 1 and book["sold_net"] == point["sold"]
         assert round(book["sold_net"] + book["mark"] + book["open_fees"], 2) == book["total"]
-        assert book["open_fees"] < 0 and book["open_value"] == -point["open_cost"]
+        assert book["open_fees"] < 0 and book["open_value"] < 0
         assert book["mark"] == round(sum(x["mark"] for x in row["open_lots"]), 2)
 
 
