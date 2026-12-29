@@ -111,7 +111,8 @@ a mirror with a test against the module itself. These are the current ones.
   realized money and its marks at the close (`rules.money`), the skips at a cap, the quote gaps and the
   next levels at the close (`rules.buy_level`, `paper_loop.chain_anchor`); live adds the session's arm and
   disarm from the arm journal, the dry-run intents and paper's twin arm. A date that is not `YYYY-MM-DD`
-  is refused before a process starts. `server/test/ladder-day-bridge.test.ts` pins the argv and the folds
+  is refused before a process starts. `cli held [--live]` (`held.py`) goes the same way: every open lot now at
+  `summary`'s marks, by arm and fund, and the room each arm's limits leave. `server/test/ladder-day-bridge.test.ts` pins the argv and the folds
   and, last, runs the module's own `cli day` (this checkout's source, an empty home), skipping visibly when
   Python cannot.
 - **The ladder's live summary is bridged** (`services/ladderBridge.ts`, `readLadderLiveSummary`): `cli
@@ -119,7 +120,7 @@ a mirror with a test against the module itself. These are the current ones.
   their held lots marked at the paper ledger's latest recorded bid (`latest_marks`), or outside the
   loop's hours at the fund's overnight bid when fresher (`source`), gross, and `live_arm`; a lot with no
   bid stays null and its arm counts it `unmarked`, never zero. Paper `cli summary` gives the same
-  per-lot marks (`openLots`), which the paper open lots take so their rows add up to the arms. The
+  per-lot marks (`openLots`). The
   module opens both ledgers read only; the console's live reader still never opens the paper ledger
   itself. A module refusal (`ok: false`, no live ledger) passes on with its reason.
   `server/test/ladder-bridge.test.ts` pins the argv and the nulls and, last, runs the module's own verb

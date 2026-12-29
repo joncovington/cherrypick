@@ -7,8 +7,6 @@ import {
   type LadderHistory as LadderHistoryPayload,
   type LadderHistoryRow,
   type LadderLot,
-  type LadderLivePayload,
-  type LadderLiveStatus,
   type LadderPayload,
   type LadderStatus,
   type LadderSummary,
@@ -25,13 +23,10 @@ import { WarnChip } from "../../components/WarnChip";
 import { DecisionsCard } from "../../components/DecisionsCard";
 import { GuideLink } from "../../components/GuideLink";
 import { MeasurementBreaks } from "../../components/MeasurementBreaks";
-import { StatusLine } from "../../components/summary/ModuleSummary";
-import { useLadderDay, useLadderHistory, useModulePerformance } from "../../lib/api";
-import { LadderPaperDay, useDayParam } from "./LadderDay";
-import { LadderLiveBrief } from "./LadderLive";
+import { useLadderHistory, useModulePerformance } from "../../lib/api";
 import { fmtMoney } from "../../lib/format";
 import { TradeCard } from "../Live/TradeCard";
-import { BidCell, heldLots, lotModel, markedLots, pctOfCost, price, targetText, targetsText, whenEt } from "./ladderModels";
+import { lotModel, pctOfCost, price, whenEt } from "./ladderModels";
 
 /**
  * The ladder's pages (packages/ladder): a share dip ladder (a paper book here; the Live mode's tabs are in `LadderLive.tsx`) on leveraged index funds, four
@@ -78,163 +73,6 @@ function bridgeError(error: string | null | undefined) {
 function armNames(status: LadderStatus | undefined, summary: LadderSummary | undefined, decl: LadderArmDecl[] = []): string[] {
   const names = [...Object.keys(status?.arms ?? {}), ...decl.map((a) => a.arm), ...Object.keys(summary?.arms ?? {})];
   return [...new Set(names)];
-}
-
-/** The today tab: the session as what happened (`LadderDay.tsx`, the module's `cli day`), with the
- *  stepper's session in `?day=`, led by the arm picked in the header (else the live arm), and the live
- *  loop's line and gates under it where the module has a live block. */
-export function LadderToday({
-  data,
-  arm = null,
-  live,
-  liveStatus,
-}: {
-  data: LadderPayload | undefined;
-  arm?: string | null;
-  live?: LadderLivePayload;
-  liveStatus?: LadderLiveStatus;
-}) {
-  const date = useDayParam();
-  const day = useLadderDay(date);
-  if (data !== undefined && !data.dbPresent) return absentCard();
-  return (
-    <div className="pf-layout">
-      <StatusLine module="ladder" mode="paper" />
-      <LadderPaperDay res={day.data} arm={arm} live={<LadderLiveBrief live={live} status={liveStatus} />} />
-    </div>
-  );
-}
-
-/** The open-lots tab: each lot held, once however many arms hold it, and each arm's open lots at the bid. */
-export function LadderPositions({ data, summary }: { data: LadderPayload | undefined; summary?: LadderSummary }) {
-  if (data !== undefined && !data.dbPresent) return absentCard();
-  const lots = heldLots(markedLots(data?.openLots ?? [], summary));
-  const holding = summary?.ok
-    ? armNames(undefined, summary).flatMap((a) => {
-        const s = summary.arms[a];
-        return s !== undefined && s.open > 0 ? [[a, s] as const] : [];
-      })
-    : [];
-  return (
-    <div className="pf-layout">
-      <Section concept="stand" tag="the book" question="Which lots are held, and where do they stand?">
-        <DataCard
-          title="open lots · at the bid, gross"
-          className="lv-12"
-          headers={["fund", "bought (ET)", "held by", "target", "lot", "held", "bid", "value at the bid, gross"]}
-          loading={data === undefined}
-          rowCount={lots.length}
-          numFrom={4}
-          empty="no lot is held"
-          help={{
-            title: "Open lots",
-            body: (
-              <>
-                <HelpSection title="Reading a row">
-                  <p>
-                    A lot is shares bought at a limit under the previous close and waiting for its target. The arms replay their rules on
-                    the same quotes, so one fill is often held by several arms: it is one row, with a chip for each arm holding it. Where
-                    the arms&apos; targets differ, each is named with its arm. Lot is shares times the price paid. Bid is the last bid the
-                    loop marked; outside the loop&apos;s hours, a fresher bid from the overnight session where the streamer has one,
-                    labelled &ldquo;overnight bid&rdquo; with its time. Value at the bid is shares times that bid, whole position and gross:
-                    before the fees on a sale. The figure in brackets is what each arm holding the lot is up or down on it. There is no
-                    stop.
-                  </p>
-                </HelpSection>
-                <HelpWarn title={`The hospital: past ${String(LADDER_HOSPITAL_DAYS)} days`}>
-                  <p>
-                    The Discord group calls a lot that has not sold within {String(LADDER_HOSPITAL_DAYS)} days its trade hospital and writes
-                    covered calls on it until it recovers. Here it is only counted and flagged. Nothing acts on it: at under 100 shares a
-                    lot there is no call to write.
-                  </p>
-                </HelpWarn>
-              </>
-            ),
-          }}
-        >
-          {lots.map(({ key, lot: l, holders }) => (
-            <tr key={key}>
-              <td>{l.symbol}</td>
-              <td>{whenEt(l.buySession, l.buyTime)}</td>
-              <td>
-                {holders.map((h) => (
-                  <span key={h.positionId} className="chip" title={`${h.arm}: target ${targetText(h)}`} style={{ marginRight: 4 }}>
-                    {h.arm}
-                  </span>
-                ))}
-              </td>
-              <td>{targetsText(holders)}</td>
-              <td>
-                {String(l.quantity)} × {price(l.buyPrice)}
-              </td>
-              <td>
-                {String(l.daysHeld)} {l.daysHeld === 1 ? "day" : "days"}
-                {l.hospital ? (
-                  <>
-                    {" "}
-                    <WarnChip label="hospital" title="Trade hospital">
-                      Held more than {String(LADDER_HOSPITAL_DAYS)} days: the group&apos;s trade hospital.
-                    </WarnChip>
-                  </>
-                ) : null}
-              </td>
-              <BidCell mark={{ bid: l.lastBid, at: l.lastMarkTime, source: l.markSource }} />
-              <td>
-                {l.valueAtBid === null ? (
-                  "—"
-                ) : (
-                  <>
-                    {fmtMoney(l.valueAtBid)}{" "}
-                    <span
-                      className={l.unrealisedAtBid !== null && l.unrealisedAtBid < 0 ? "pnl-neg" : "pnl-pos"}
-                      title={
-                        holders.length > 1
-                          ? "value at the bid less the cost, for each arm holding the lot"
-                          : "value at the bid less the cost"
-                      }
-                    >
-                      ({l.unrealisedAtBid === null ? "—" : fmtMoney(l.unrealisedAtBid)}
-                      {holders.length > 1 ? " each" : ""})
-                    </span>
-                  </>
-                )}
-              </td>
-            </tr>
-          ))}
-        </DataCard>
-        {summary !== undefined && !summary.ok && (
-          <Card title="open, by arm · at the bid, gross" className="lv-12" isError>
-            <p className="muted">Each arm&apos;s open lots could not be read: {summary.error ?? "the module's summary failed"}.</p>
-          </Card>
-        )}
-        {holding.length > 0 && (
-          <DataCard
-            title="open, by arm · at the bid, gross"
-            className="lv-12"
-            headers={["arm", "lots held", "up or down at the bid"]}
-            loading={false}
-            rowCount={holding.length}
-            numFrom={1}
-            help={oneNote(
-              "Open, by arm",
-              "Each arm on its own",
-              "Each arm's open lots and what they are up or down at the last bid, before the fees on a sale: the module's own figure (ladder summary). Arms are never added together: a lot several arms hold counts once in each.",
-            )}
-          >
-            {holding.map(([a, s]) => (
-              <tr key={a}>
-                <td>{a}</td>
-                <td>{String(s.open)}</td>
-                <td>
-                  <PnlCell v={s.unrealisedAtBid} />
-                </td>
-              </tr>
-            ))}
-          </DataCard>
-        )}
-      </Section>
-    </div>
-  );
 }
 
 const MONEY = tradeMoneyColumns<LadderHistoryRow>("the shares bought, per share: a debit");
@@ -608,11 +446,11 @@ export function LadderHelp({ status }: { status: LadderStatus | undefined }) {
       <GuideLink to="/help/strategy-pages#ladder-ladder" />
       <Section concept="edge" tag="read this first" question="Does the rule work?">
         <Card title="not a tested edge" collapseKey="ladder-help-edge">
-          <HelpWarn title="Every arm failed against random entry">
+          <HelpWarn title="Every arm failed at real stock quotes">
             <p>
-              This is a rule a Discord group trades by hand. It failed its test on daily bars and again on minute bars, and paper runs it
-              anyway to watch it trade at real quotes. A sold lot is always a winner under a rule with no stop, so a long run of green rows
-              proves nothing: what counts is how much is still open, and how long it has been open.
+              This is a rule a Discord group trades by hand. It failed its test on daily bars, on minute bars and at real stock quotes, and
+              paper runs it anyway to watch it trade at real quotes. A sold lot is always a winner under a rule with no stop, so a long run
+              of green rows proves nothing: what counts is how much is still open, and how long it has been open.
             </p>
           </HelpWarn>
           <div className="pmcc-prose">
@@ -622,8 +460,8 @@ export function LadderHelp({ status }: { status: LadderStatus | undefined }) {
                 fall, and buy-and-hold on the index funds beat it.
               </li>
               <li>
-                <strong>Item 27, the decay target: passed</strong>, as a fix for the long holds. It shortens the wait; it does not make the
-                entry an edge.
+                <strong>Item 27, the decay target on daily bars: passed</strong>, as a fix for the long holds only. It shortens the wait; it
+                does not make the entry an edge, and item 129 failed the arms that use it.
               </li>
               <li>
                 <strong>Item 95, on minute bars (2016 to 2026): failed every arm</strong> against its random-entry control. The session arm
@@ -632,6 +470,14 @@ export function LadderHelp({ status }: { status: LadderStatus | undefined }) {
               <li>
                 <strong>Item 96, adding the overnight hours: a provisional pass</strong>, carried by the commodity and China funds, with no
                 gain on TQQQ.
+              </li>
+              <li>
+                <strong>Item 129, at real stock quotes: failed every arm</strong>, the decay arms among them: too little over a Treasury
+                bill, bad years too slow to earn back, and no edge beyond owning the funds. It did not cover item 96&apos;s overnight hours.
+              </li>
+              <li>
+                <strong>Item 135, on SOXL alone: failed every arm.</strong> A trend check, a time stop, steps set by the fund&apos;s own
+                range and a core holding, on daily bars, did not fix it.
               </li>
             </ol>
           </div>

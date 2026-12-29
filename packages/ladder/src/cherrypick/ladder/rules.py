@@ -162,3 +162,18 @@ def money(shares: int, buy: float, sell: float) -> dict:
         "net_pnl": round(gross - fee, 2),
         "net_pct": round(100.0 * (gross - fee) / (shares * buy), 4) if shares and buy else None,
     }
+
+
+def breaker_state(lots: list[dict], marks: dict, budget: float, frac: float) -> dict:
+    """The open lots' unrealized result against the budget. Fails closed: a lot with no mark trips it."""
+    if not lots:
+        return {"tripped": False, "unrealized": 0.0, "limit": round(-frac * budget, 2)}
+    missing = sorted({lot["symbol"] for lot in lots if not marks.get(lot["symbol"])})
+    unrealized = round(
+        sum((float(marks.get(lot["symbol"]) or lot["cost"]) - lot["cost"]) * lot["shares"] for lot in lots), 2
+    )
+    limit = round(-frac * budget, 2)
+    out = {"tripped": unrealized <= limit, "unrealized": unrealized, "limit": limit}
+    if missing:
+        out.update(tripped=True, reason="no_mark", missing=missing)
+    return out

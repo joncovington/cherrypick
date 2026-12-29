@@ -394,6 +394,7 @@ def test_derive_full_suite_job_table():
         "report-edition-retry",
         "report-charts",
         "power-watch",
+        "broker-status",
         "live-positions",
         "settle-overdue-live",
         "live-fill-alerts",

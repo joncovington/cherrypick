@@ -2,13 +2,13 @@ import type {
   LadderDay,
   LadderDayFill,
   LadderDayGap,
-  LadderDayNextBuy,
   LadderDaySkip,
   LadderLiveDay,
   LadderLiveGate,
   LadderLiveStatus,
 } from "@console/shared";
 import { fmtCash, fmtMoney } from "../../lib/format";
+import { clock12 } from "../../lib/earningsToday";
 import { price } from "./ladderModels";
 
 /**
@@ -51,239 +51,12 @@ export function sharedGaps(day: LadderDay): { gap: LadderDayGap; funds: string[]
   return [...out.values()].sort((a, b) => a.gap.start.localeCompare(b.gap.start));
 }
 
-/** The highest level an arm rests at next for a fund: the one the price meets first. */
-export function nearestLevel(rows: LadderDayNextBuy[] | undefined): LadderDayNextBuy | null {
-  const priced = (rows ?? []).filter((r) => r.price !== null);
-  return priced.length === 0 ? null : priced.reduce((a, b) => ((a.price ?? 0) >= (b.price ?? 0) ? a : b));
-}
-
-export interface Closest {
-  symbol: string;
-  lowAsk: number;
-  lowAt: string | null;
-  level: number;
-  pct: number;
-}
-
-/** Per fund, how far the session's lowest ask stayed above the nearest buy level, closest first. */
-export function closest(day: LadderDay): Closest[] {
-  const out: Closest[] = [];
-  for (const [symbol, f] of Object.entries(day.funds)) {
-    const lvl = nearestLevel(day.next_buys[symbol]);
-    if (f.low_ask === null || lvl?.price == null) continue;
-    out.push({ symbol, lowAsk: f.low_ask, lowAt: f.low_at, level: lvl.price, pct: ((f.low_ask - lvl.price) / f.low_ask) * 100 });
-  }
-  return out.sort((a, b) => a.pct - b.pct);
-}
-
-function lotCount(fills: LadderDayFill[]): number {
-  return fills.reduce((n, f) => n + f.lots.length, 0);
-}
-
-export interface DayTile {
-  k: string;
-  v: string;
-  s: string;
-  tone?: "pos" | "neg" | "warn" | "dim";
-}
-
-export interface PaperStory {
-  headline: string;
-  sub: string;
-  /** The session's quotes tile: the strip carries it. */
-  quotes: DayTile;
-}
-
-export interface LiveStory {
-  headline: string;
-  /** The headline after its armed sentence, for a line that states the arm its own way. */
-  rest: string;
-  tiles: DayTile[];
-}
-
-/** The session in a sentence, a line under it, and its quotes tile (the strip leads with it). */
-export function paperStory(day: LadderDay): PaperStory {
-  const buys = day.fills.filter((f) => f.side === "buy");
-  const sells = day.fills.filter((f) => f.side === "sell");
-  const gaps = sharedGaps(day).filter((g) => g.gap.kind === "no_quotes" || g.gap.kind === "no_ticks");
-  const first = gaps[0];
-  const opening = first !== undefined && first.gap.start === day.hours.start ? first : undefined;
-  const near = closest(day);
-  const ticks = Object.values(day.funds).reduce((n, f) => n + f.ticks, 0);
-  const parts: string[] = [];
-  if (ticks === 0) parts.push("The loop recorded no quote this session.");
-  else if (opening !== undefined) parts.push(`No quotes until ${opening.gap.end}.`);
-  if (buys.length === 0 && sells.length === 0) {
-    if (ticks > 0)
-      parts.push(
-        opening !== undefined
-          ? "After that, no buy level or target was reached."
-          : "A quiet day: no buy level or target was reached. Nothing bought, nothing sold.",
-      );
-  } else {
-    const b = buys.length === 0 ? "Nothing bought" : `${plural(lotCount(buys), "lot")} bought on ${plural(buys.length, "fill")}`;
-    const s = sells.length === 0 ? "nothing sold" : `${plural(lotCount(sells), "lot")} sold on ${plural(sells.length, "fill")}`;
-    parts.push(`${b}, ${s}.`);
-  }
-  const headline = parts.join(" ");
-
-  let sub = "";
-  if (buys.length === 0 && near.length > 0) {
-    sub =
-      near
-        .map(
-          (c, i) =>
-            `${i === 0 ? `${c.symbol} came closest` : c.symbol} at ${c.lowAt ?? "?"}: ${p2(c.lowAsk)} against a buy at ${p2(c.level)}`,
-        )
-        .join("; ") + ".";
-  } else if (buys.length > 0) {
-    const lows = Object.entries(day.funds)
-      .filter(([, f]) => f.low_ask !== null)
-      .map(([s, f]) => `${s} fell to ${p2(f.low_ask)} at ${f.low_at ?? "?"}`);
-    sub = lows.length > 0 ? `${lows.join("; ")}.` : "";
-  }
-  if (day.skipped.length > 0) {
-    const arms = [...new Set(day.skipped.flatMap((s) => s.arms))];
-    sub += `${sub ? " " : ""}${arms.join(" and ")} passed on levels ${arms.length === 1 ? "it" : "they"} reached, at a cap.`;
-  }
-
-  const anyGap = gaps.length > 0;
-  const firstAt =
-    Object.values(day.funds)
-      .map((f) => f.first_at)
-      .filter((x): x is string => x !== null)
-      .sort()[0] ?? null;
-  const lastAt =
-    Object.values(day.funds)
-      .map((f) => f.last_at)
-      .filter((x): x is string => x !== null)
-      .sort()
-      .pop() ?? null;
-  const quotes: DayTile =
-    ticks === 0
-      ? { k: "Quotes", v: "none", s: "nothing recorded", tone: "warn" }
-      : anyGap
-        ? {
-            k: "Quotes",
-            v: opening !== undefined ? `from ${opening.gap.end}` : plural(gaps.length, "gap"),
-            s: gaps.map((g) => `${g.gap.start}–${g.gap.end}`).join(", "),
-            tone: "warn",
-          }
-        : {
-            k: "Quotes",
-            v: "full day",
-            s: `${firstAt ?? "?"}–${lastAt ?? "?"} · ${plural(Math.max(0, ...Object.values(day.funds).map((f) => f.ticks)), "tick")}, none missing`,
-            tone: "pos",
-          };
-  return { headline, sub, quotes };
-}
-
 /** The arm the page leads with: the one picked in the header, else live's paper twin (it trades what
  *  live trades), else the live arm, else the first. */
 export function focalArm(day: LadderDay, picked: string | null): LadderDay["arms"][number] | null {
   return (
     day.arms.find((a) => a.arm === picked) ?? day.arms.find((a) => a.twin === true) ?? day.arms.find((a) => a.live) ?? day.arms[0] ?? null
   );
-}
-
-/** An arm's open lots, by fund and cost: `SOXL ×22, ×24 at 40.86 · TQQQ ×20 at 49.91`. */
-export function openLotsText(lots: LadderDay["arms"][number]["open_lots"]): string {
-  const groups = new Map<string, number[]>();
-  for (const l of lots) {
-    const key = `${l.symbol}|${p2(l.cost)}`;
-    groups.set(key, [...(groups.get(key) ?? []), l.shares]);
-  }
-  return [...groups.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([key, shares]) => {
-      const [symbol, cost] = key.split("|");
-      return `${symbol ?? ""} ${shares.map((n) => `×${String(n)}`).join(", ")} at ${cost ?? ""}`;
-    })
-    .join(" · ");
-}
-
-/** A fund's next-buy rows folded by level: one line per price with every arm that rests there, highest
- *  first. Rows with no price (an arm that bought its one lot, or is at a cap) are left out. */
-export function foldLevels(rows: LadderDayNextBuy[] | undefined): { price: number; arms: string[] }[] {
-  const out = new Map<number, string[]>();
-  for (const r of rows ?? []) {
-    if (r.price === null) continue;
-    out.set(r.price, [...new Set([...(out.get(r.price) ?? []), ...r.arms])]);
-  }
-  return [...out.entries()].sort(([a], [b]) => b - a).map(([price, arms]) => ({ price, arms }));
-}
-
-/** The arms with no next level this session for want of one, once for every fund: `once and decay
- *  bought their one lot this session.` Empty when none. */
-export function restingWords(day: LadderDay): string {
-  const why = new Map<string, Set<string>>();
-  for (const rows of Object.values(day.next_buys))
-    for (const r of rows) {
-      if (r.price !== null) continue;
-      const w = nextWhy(r, day.drops);
-      why.set(w, new Set([...(why.get(w) ?? []), ...r.arms]));
-    }
-  return [...why.entries()]
-    .map(([w, arms]) => {
-      const names = [...arms];
-      const who = names.length === 1 ? names[0]! : `${names.slice(0, -1).join(", ")} and ${names.at(-1)!}`;
-      return `${who}: ${w}.`;
-    })
-    .join(" ");
-}
-
-/** The strip at the head of the day: the arm's net, its marked change, its open lots, the session's
- *  quotes and where it buys next (the next session's level once its reference close has posted, else
- *  this close's). The arm's own figures only: arms are never added. */
-export function paperStrip(day: LadderDay, arm: LadderDay["arms"][number] | null, story: PaperStory = paperStory(day)): DayTile[] {
-  const { quotes } = story;
-  if (arm === null) return [quotes];
-  const name = arm.live && arm.twin !== true ? "live arm" : arm.arm;
-  const held = arm.open_at_close;
-  const tone = (v: number | null): DayTile["tone"] => (v === null || v === 0 ? "dim" : v > 0 ? "pos" : "neg");
-  const following = day.next_session ?? null;
-  const book = following?.buys ?? day.next_buys;
-  const levels = Object.entries(book)
-    .map(([symbol, rows]) => ({ symbol, row: rows.find((r) => r.arms.includes(arm.arm)) }))
-    .filter((x): x is { symbol: string; row: LadderDayNextBuy } => x.row !== undefined);
-  const priced = levels.filter((x) => x.row.price !== null);
-  const lead = priced[0];
-  const next: DayTile =
-    lead === undefined
-      ? { k: "next buy", v: "none", s: levels[0] !== undefined ? nextWhy(levels[0].row, day.drops) : "no level", tone: "dim" }
-      : {
-          k: following !== null ? `next buy · ${longDate(following.date)}` : "next buy · at this close",
-          v: `${lead.symbol} ${p2(lead.row.price)}`,
-          s: [
-            ...priced.slice(1).map((x) => `${x.symbol} ${p2(x.row.price)}`),
-            lead.row.basis === "prev_close"
-              ? `${dropText(day.drops?.[arm.arm])} under ${following !== null ? `the ${longDate(day.date)} close` : "the previous close"}`
-              : nextWhy(lead.row, day.drops),
-          ].join(" · "),
-          tone: "warn",
-        };
-  return [
-    {
-      k: `net, ${name}`,
-      v: signed(arm.net_pnl),
-      s: arm.sold === 0 ? "nothing sold" : `${plural(arm.sold, "lot")} sold · after fees`,
-      tone: tone(arm.net_pnl),
-    },
-    {
-      k: "marked change",
-      v: held === 0 ? "—" : arm.marked_change === null ? "n/r" : signed(arm.marked_change),
-      s:
-        held === 0
-          ? "nothing held at the close"
-          : arm.marked_change === null
-            ? `${plural(arm.unmarked, "lot")} with no bid`
-            : `${plural(held, "lot")} held, at the bid, gross`,
-      tone: held === 0 ? "dim" : tone(arm.marked_change),
-    },
-    { k: "open lots", v: String(held), s: held === 0 ? "none held" : openLotsText(arm.open_lots), tone: held === 0 ? "dim" : undefined },
-    { ...quotes, k: "quotes" },
-    next,
-  ];
 }
 
 /** "32–33 sh" where the lots that shared a fill differ in size. */
@@ -366,27 +139,6 @@ export function skipWhat(s: LadderDaySkip): string {
   return `${s.symbol} ${p2(s.level)} reached`;
 }
 
-/** Where an arm buys next, in words, at this session's close. */
-export function nextWhy(r: LadderDayNextBuy, drops: Record<string, number> = {}): string {
-  const d = dropText(drops[r.arms[0] ?? ""]);
-  switch (r.basis) {
-    case "prev_close":
-      return `${d} under the previous close`;
-    case "last_lot":
-      return `chain buys ${d} under its last lot (${p2(r.anchor)}) while it still holds one${r.oldest_open != null ? `; its ${p2(r.oldest_open)} lot from ${r.oldest_open_session ?? "?"} is open` : ""}`;
-    case "session_step":
-      return `the session's step ${String(r.step ?? "?")}: ${d} under the step before`;
-    case "once_done":
-      return "bought its one lot this session";
-    case "name_cap_full":
-      return `${String(r.held)} lots held: the cap${r.cap !== undefined ? ` of ${String(r.cap)}` : ""}, until one sells`;
-    case "arm_cap_full":
-      return "the arm's cap across funds is full";
-    case "no_reference_close":
-      return "no previous close posted";
-  }
-}
-
 // --------------------------------------------------------------------------- live
 export interface LiveRow {
   time: string;
@@ -412,11 +164,23 @@ const BLOCK_WORDS: Record<string, string> = {
 
 const SKIP_BLOCKS = new Set(["after_disarm_at", "before_session_start", "outside_hours"]);
 
+/** The full caps say themselves on the next buys, so only what else held buys back is named here. */
+const FULL_CAPS = new Set(["name_cap_full", "total_cap_full", "group_cap_full", "dollar_ceiling"]);
+
+/** What held live's buys back this session, other than a full limit or the clock. */
+export function blockWords(day: LadderLiveDay): string[] {
+  return distinct(
+    day.blocked
+      .filter((b) => !SKIP_BLOCKS.has(b.reason) && !FULL_CAPS.has(b.reason))
+      .map((b) => `${b.symbol === "-" ? "" : `${b.symbol}: `}${BLOCK_WORDS[b.reason] ?? b.reason.replace(/_/g, " ")}`),
+  );
+}
+
 /** The live session as rows, in time order: the arm, each intent or fill, each block, the disarm. */
 export function liveRows(day: LadderLiveDay): LiveRow[] {
   const rows: LiveRow[] = [];
   const a = day.armed;
-  if (a.armed_at !== null) {
+  if (a.armed_at !== null && a.armed_on === day.date) {
     rows.push({
       time: a.armed_at,
       kind: "ARMED",
@@ -483,7 +247,7 @@ export function liveRows(day: LadderLiveDay): LiveRow[] {
       end: "",
     });
   }
-  if (a.disarmed_at !== null) {
+  if (a.disarmed_at !== null && a.disarmed_on === day.date) {
     const normal = isSelfDisarm(a.disarm_reason);
     rows.push({
       time: a.disarmed_at,
@@ -497,112 +261,6 @@ export function liveRows(day: LadderLiveDay): LiveRow[] {
     });
   }
   return rows.sort((x, y) => x.time.localeCompare(y.time));
-}
-
-/**
- * Paper's twin arm beside the live book. A dry-run book fills nothing, so there the comparison is the
- * buys live would have rested and reached against the lots paper bought; live compares lots.
- */
-function againstPaper(day: LadderLiveDay, reached: number): DayTile {
-  const twin = day.paper_twin;
-  const s = `paper's ${twin.arm}: ${plural(twin.bought, "lot")} bought, ${plural(twin.sold, "lot")} sold`;
-  const same = day.dry_run ? twin.bought === reached : twin.bought === day.net.bought && twin.sold === day.net.sold;
-  return { k: "Against paper", v: same ? "same" : "differs", s, tone: same ? "pos" : "warn" };
-}
-
-export function liveStory(day: LadderLiveDay): LiveStory {
-  const a = day.armed;
-  const placing = day.intents.filter((i) => i.kind === "place" && i.side === "buy");
-  const reached = placing.filter((i) => {
-    const low = day.paper_lows[i.symbol];
-    return i.limit !== null && low?.low_ask != null && low.low_ask <= i.limit;
-  });
-  const parts: string[] = [];
-  if (a.armed_at === null) parts.push("Not armed this session.");
-  else
-    parts.push(
-      `Armed ${a.disarmed_at !== null ? `${a.armed_at}–${a.disarmed_at}` : `from ${a.armed_at}`}${day.dry_run ? " in dry-run" : ""}.`,
-    );
-  if (day.fills.length > 0) {
-    parts.push(`${plural(day.net.bought, "lot")} bought and ${plural(day.net.sold, "lot")} sold.`);
-  } else if (placing.length > 0) {
-    const list = placing.map((i) => `${i.shares ?? "?"} ${i.symbol} at ${p2(i.limit)}`).join(", ");
-    parts.push(
-      `It would have rested ${plural(placing.length, "buy")}, ${list}, and the price ${reached.length > 0 ? "reached it" : "never came near it"}.`,
-    );
-    if (day.dry_run) parts.push("No orders sent, no fills.");
-  } else if (a.armed_at !== null) {
-    parts.push("It planned no order.");
-  }
-  const pos = day.checks?.positions;
-  const mismatch = Object.values(pos?.funds ?? {}).filter((f) => f.status !== "match");
-  const twin = day.paper_twin;
-  const tiles: DayTile[] = [
-    {
-      k: "Net today",
-      v: signed(day.net.net_pnl),
-      s:
-        day.net.sold === 0
-          ? day.net.bought === 0
-            ? "no fills"
-            : `${plural(day.net.bought, "lot")} bought, none sold`
-          : `gross ${signed(day.net.gross_pnl)} − fees ${p2(day.net.fees)}`,
-      tone: day.net.net_pnl > 0 ? "pos" : day.net.net_pnl < 0 ? "neg" : "dim",
-    },
-    {
-      k: day.dry_run ? "Would rest" : "Orders",
-      v: day.dry_run ? plural(placing.length, "buy") : plural(day.orders.length, "order"),
-      s: placing[0]
-        ? `${placing[0].symbol} ${p2(placing[0].limit)}${day.paper_lows[placing[0].symbol]?.low_ask != null ? ` · low ask ${p2(day.paper_lows[placing[0].symbol]!.low_ask)}` : ""}`
-        : "none planned",
-    },
-    pos === undefined
-      ? { k: "Broker checks", v: "—", s: "no check recorded this session", tone: "dim" }
-      : pos.readable === false
-        ? { k: "Broker checks", v: "not read", s: "the broker's positions could not be read", tone: "warn" }
-        : mismatch.length > 0
-          ? {
-              k: "Broker checks",
-              v: "mismatch",
-              s: mismatch.map((f) => `ledger ${String(f.ledger)} · broker ${String(f.broker)}`).join("; "),
-              tone: "neg",
-            }
-          : {
-              k: "Broker checks",
-              v: "all clear",
-              s:
-                Object.entries(pos.funds ?? {})
-                  .map(([s, f]) => `${s} shares match (${String(f.ledger)} = ${String(f.broker)})`)
-                  .join(" · ") || "shares match",
-              tone: "pos",
-            },
-    againstPaper(day, reached.length),
-    ...liveMarkTiles(day),
-  ];
-  return { headline: parts.join(" "), rest: parts.slice(1).join(" "), tiles };
-}
-
-/** The marked change and the open lots, at the paper loop's recorded bids, gross, on the paper strip's
- *  basis. None from an older module that sends no marks: no tile rather than a zero. */
-function liveMarkTiles(day: LadderLiveDay): DayTile[] {
-  if (day.net.marked_change === undefined) return [];
-  const held = day.net.open_at_close;
-  const mc = day.net.marked_change;
-  const lots = day.open_lots ?? [];
-  return [
-    {
-      k: "Marked change",
-      v: held === 0 ? "—" : mc === null ? "n/r" : signed(mc),
-      s:
-        held === 0
-          ? "nothing held at the close"
-          : mc === null
-            ? `${plural(day.net.unmarked ?? 0, "lot")} with no recorded bid`
-            : `${plural(held, "lot")} held, at the recorded bid, gross`,
-      tone: held === 0 || mc === null || mc === 0 ? "dim" : mc > 0 ? "pos" : "neg",
-    },
-    { k: "Open lots", v: String(held), s: held === 0 ? "none held" : openLotsText(lots), tone: held === 0 ? "dim" : undefined },
-  ];
 }
 
 // --------------------------------------------------------------------------- live status
@@ -632,96 +290,27 @@ export function gateState(
   return ended ? "end" : onlyArmRecordUnmet(status) ? "wait" : "bad";
 }
 
-export interface LiveStatusWords {
-  /** `wait` is the day's ordinary state (no arm record yet, nothing else unmet): never a fault. */
-  tone: "ok" | "wait" | "bad";
-  head: string;
-  facts: string[];
-}
-
-/**
- * The live loop's state in one line, from the module's own status (`live_loop --status`) and its last
- * tick. A missing arm record with every other gate holding is how each day starts, so it reads as
- * waiting, not as a failure: after the session (`closed`) it arms the next one when a record is
- * written. Any other unmet gate is named. Pure.
- */
-export function liveStatusWords(
-  status: LadderLiveStatus | undefined,
-  context: { arm?: string | null; funds?: string[]; closed: boolean | null; orphans?: number | null; loop?: string | null },
-): LiveStatusWords {
-  if (status === undefined) return { tone: "wait", head: "Reading the live status…", facts: [] };
-  if (!status.ok) return { tone: "bad", head: "The live status could not be read.", facts: status.error !== null ? [status.error] : [] };
-  const unmet = status.unmetGates;
-  const held = status.held.unresolved.length + status.held.unrecorded;
-  const facts = [
-    status.account ?? "no account",
-    ...(context.arm ? [`${context.arm} arm${context.funds && context.funds.length > 0 ? `, ${context.funds.join("/")}` : ""}`] : []),
-    status.haltFlag === true ? "halt flag set" : "no halt",
-    held === 0 ? "nothing held" : `${plural(held, "submission")} held`,
-    ...(context.orphans != null && context.orphans > 0 ? [plural(context.orphans, "orphan")] : []),
-    ...(context.loop ? [`loop ${context.loop}`] : []),
-  ];
-  if (status.armedToday === true) {
-    if (standingSessionOver(status) && unmet.every((g) => g === "arm.record")) {
-      return {
-        tone: "wait",
-        head: "Armed until switched off; this session's buys are over.",
-        facts: ["buys again next session", ...facts],
-      };
-    }
-    return unmet.length === 0
-      ? {
-          tone: "ok",
-          head: status.standing === true ? "Armed until switched off; every gate holds." : "Armed for today; every gate holds.",
-          facts,
-        }
-      : { tone: "bad", head: `Armed, but not ready: ${unmet.join(", ")}.`, facts };
-  }
-  if (onlyArmRecordUnmet(status)) {
-    // `closed` null is a day not yet read: the loop's own state is known, the clock's is not.
-    const head = context.closed === null ? "Not armed." : context.closed ? "Session closed." : "Not armed today.";
-    const when =
-      context.closed === null
-        ? "arms when a record is written"
-        : context.closed
-          ? "arms the next session when a record is written"
-          : "arms when today's record is written";
-    return { tone: "wait", head, facts: [when, ...facts] };
-  }
-  if (unmet.length === 0) {
-    // Nothing is unmet and the loop is not armed: ready, never a fault.
-    return {
-      tone: "wait",
-      head:
-        status.armedToday === false ? "Not armed today; every gate holds." : "Every gate holds; whether it is armed today is not known.",
-      facts,
-    };
-  }
-  const others = unmet.filter((g) => g !== "arm.record");
-  return { tone: "bad", head: `Not ready: ${(others.length > 0 ? others : unmet).join(", ") || "a gate"}.`, facts };
-}
-
-/** The day a standing arm was given, while one stands; null for a per-day arm or none. */
-export function standingSince(status: LadderLiveStatus | undefined): string | null {
-  return status?.ok === true && status.standing === true ? (status.armedSince ?? null) : null;
-}
-
-/** When the loop was armed against the window it trades: an arm before the window opens is the
- *  arm record being written (`live-ladder-start`), the loop working only inside its hours. */
-export function armedWords(day: LadderLiveDay, standingSince: string | null = null): string {
+/** The session's arm in a sentence. An arm given before the loop's hours waits until they start. */
+export function armedWords(day: LadderLiveDay): string {
   const a = day.armed;
+  if (a.armed_at === null) return "Not armed this session.";
+  const until = a.disarmed_at === null ? "still armed" : endWords(a, day.date, a.disarmed_at);
+  if (a.armed_on !== null && a.armed_on < day.date) return `Armed by the standing arm given ${longDate(a.armed_on)}; ${until}.`;
   const start = day.hours?.start ?? "08:15";
   const end = day.hours?.end ?? "20:00";
-  // A standing arm writes no arm row on the sessions after the one it was given in.
-  if (a.armed_at === null && standingSince !== null && day.date >= standingSince) {
-    return `Armed by the standing arm given ${standingSince} · still armed.`;
-  }
-  if (a.armed_at === null) return "Not armed this session.";
-  const until =
-    a.disarmed_at !== null ? ` · ${isSelfDisarm(a.disarm_reason) ? "self-disarmed" : "disarmed"} at ${a.disarmed_at}` : " · still armed";
-  const early =
+  const outside =
     a.armed_at < start
-      ? `, when ${a.armed_by ?? "the arm command"} wrote the day's record; the loop trades ${start}–${end} (extended hours) and waits until then`
-      : "";
-  return `Armed at ${a.armed_at}${early}${until}.`;
+      ? `, before the loop's hours start at ${clock12(start)}`
+      : a.armed_at >= end
+        ? `, after the loop's hours end at ${clock12(end)}`
+        : "";
+  return `Armed at ${clock12(a.armed_at)}${outside}; ${until}.`;
+}
+
+/** "it disarmed itself at 8:00 PM", "disarmed by x (gate off) on Tue, Dec 8 at 2:20 PM". */
+function endWords(a: LadderLiveDay["armed"], date: string, at: string): string {
+  const who = a.disarmed_by === null ? "" : ` by ${a.disarmed_by}`;
+  const why = a.disarm_reason === null ? "" : ` (${a.disarm_reason.replace(/_/g, " ")})`;
+  const on = a.disarmed_on === null || a.disarmed_on === date ? "" : ` on ${longDate(a.disarmed_on)}`;
+  return `${isSelfDisarm(a.disarm_reason) ? "it disarmed itself" : `disarmed${who}${why}`}${on} at ${clock12(at)}`;
 }
