@@ -188,6 +188,55 @@ jobs:
         # backtest's suite is the longest by far: it runs on every core (pytest-xdist, in its dev extra).
         run: pytest ${{ matrix.package == 'backtest' && '-n auto' || '' }}
 
+  # The same suites on Windows, for the two packages that hold the OS-specific code: the supervisor's
+  # process, lock, scheduler and service handling, and core's atomic writes and paths. The `test` job
+  # above covers Linux. Tests only: lint and format cannot differ by OS.
+  windows:
+    needs: changes
+    if: ${{ !cancelled() }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # Not named `package`: scripts/ci-local.sh reads the one `package:` list as the full matrix.
+        suite: [core, orchestrator]
+    defaults:
+      run:
+        shell: bash
+        working-directory: packages/${{ matrix.suite }}
+    env:
+      RUN: ${{ needs.changes.result != 'success' || contains(fromJSON(needs.changes.outputs.packages || '[]'), matrix.suite) }}
+    steps:
+      - name: Not needed for this change
+        if: env.RUN != 'true'
+        working-directory: ${{ github.workspace }}
+        run: echo "packages/${{ matrix.suite }} is untouched by this change and nothing it imports changed -- skipped."
+      - uses: actions/checkout@v5
+        if: env.RUN == 'true'
+      - uses: actions/setup-python@v6
+        if: env.RUN == 'true'
+        with:
+          python-version: "3.13"
+      - name: Install uv
+        if: env.RUN == 'true'
+        run: |
+          for i in 1 2 3; do python -m pip install --disable-pip-version-check -q "uv==$UV_VERSION" && break; sleep $((i * 10)); done
+          uv --version
+      - name: Install
+        if: env.RUN == 'true'
+        env:
+          UV_SYSTEM_PYTHON: "1"
+        run: |
+          if [ "${{ matrix.suite }}" == "core" ]; then
+            uv pip install -e ".[dev,broker]"
+          else
+            uv pip install -e ../core -e ".[dev]"
+          fi
+      - name: Test (pytest)
+        if: env.RUN == 'true'
+        run: pytest --durations=15
+
   # Every guard shown to fail (docs/conventions/working-rules.md's rule, run rather than remembered): each guard's
   # test runs clean, where it must pass, and under a mutant that breaks the guard in memory, where it
   # must fail on an assertion. A guard can only stop failing when code changes, so this runs whenever
