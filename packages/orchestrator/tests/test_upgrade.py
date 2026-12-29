@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import io
 import json
+import time
 import zipfile
 from datetime import datetime
 from pathlib import Path
@@ -105,10 +106,20 @@ def release_zip(version="0.13.0") -> bytes:
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as zf:
         top = f"cherrypick-{version}/"
-        zf.writestr(top + "packages/orchestrator/run.py", "# run")
-        zf.writestr(top + "install.ps1", "# install")
-        zf.writestr(top + ".git_archival.txt", f"describe: v{version}\n")
+        zf.writestr(zipfile.ZipInfo(top + "packages/orchestrator/run.py"), "# run")
+        zf.writestr(zipfile.ZipInfo(top + "install.ps1"), "# install")
+        zf.writestr(zipfile.ZipInfo(top + ".git_archival.txt"), f"describe: v{version}\n")
     return buf.getvalue()
+
+
+def test_the_fake_release_has_the_same_bytes_whenever_it_is_built(monkeypatch):
+    """The checksum test builds it twice. With the clock in the entries, a build either side of a ZIP
+    timestamp's 2-second step failed it now and then."""
+    built = []
+    for minute in (0, 1):
+        monkeypatch.setattr(time, "localtime", lambda *a, m=minute: time.gmtime(1_800_000_000 + 60 * m))
+        built.append(release_zip())
+    assert built[0] == built[1]
 
 
 class World:
