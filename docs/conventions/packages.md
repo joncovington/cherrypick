@@ -122,7 +122,10 @@ what it may write. The package's own CLAUDE.md holds the detail.
   orchestrator's trade notifier, never by the package; its orders by `live-fill-alerts`. Only `ldr.` client ids are its own: it never touches
   another module's or a hand order. The console shows it under the ladder page's Paper/Live selector and on the suite-wide Live
   page, read from `--status` and `live_trades.db`; its one write is the arm switch behind `live_arming` (below), and it never halts or places from there. Reads the keyring for the designated account and the broker
-  session; the account is shown masked.
+  session; the account is shown masked. A paper pair (`live_accounts."alpaca.paper"`; none ships) runs the
+  same planner and tick against Alpaca's paper address with no arm record, as the job
+  `ladder-live.alpaca.paper`: simulated orders only, its own ledgers, the real arm record never touched,
+  and no live total, alert or page reads it.
 - **packages/bwb** — **Retired 2026-11-08; off by default; may be reinstated** (the owner switched
   entries off; the module goes off once flat; reinstating means `modules.bwb.enabled` and the arms'
   `enabled`). Daily-laddered SPX put broken-wing butterflies, ~7 DTE, held to expiry; was paper by
@@ -241,5 +244,5 @@ history read-only and place nothing; a store is the only thing either writes.
 
 Core holds the two adapters a live order can go through, and runs neither: `cherrypick.core.execution`
 over `core.broker` (tastytrade), and `cherrypick.core.alpaca` (Alpaca's paper address only, no real
-money). Only MEIC's paper pair, which no job runs, can use the second. Its command line reads the paper account, and writes only the key and
+money). Only a paper pair of MEIC or the ladder can use the second. Its command line reads the paper account, and writes only the key and
 the designated account number, to the keyring service `cherrypick-alpaca`.

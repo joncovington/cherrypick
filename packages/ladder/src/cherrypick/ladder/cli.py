@@ -12,6 +12,8 @@ read-only.
                the live ledger, marked at paper's session bids; a session with none is a gap)
     shadow     each armed day's live buys (dry-run or placed) against paper's arm that day (--arm, --since,
                --live-db); both ledgers read only
+    pair-compare  a paper pair's lots (--login, its `on` stage) beside the real ladder's and paper's twin,
+               by buy level, with the settings that differ (--since); every ledger read only
     day        one session as what happened: fills folded across arms, each arm's money, quote gaps,
                the next buys (--date, default the latest; --live for the live ledger's session)
     held       every open lot now at its fund's bid, how far from its sale and how low it has been, and the
@@ -221,6 +223,16 @@ def cmd_shadow(args) -> int:
         live.close()
 
 
+def cmd_pair_compare(args) -> int:
+    from cherrypick.ladder import live_account, pair_compare
+
+    try:
+        return _print(pair_compare.compare(load_config(args.config), args.login, args.since))
+    except live_account.LiveAccountError as exc:
+        _print({"ok": False, "error": str(exc)})
+        return 1
+
+
 def cmd_backfill(args) -> int:
     from cherrypick.ladder import db, paper_loop
 
@@ -343,6 +355,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--since", type=iso_date, help="first day, YYYY-MM-DD")
     p.add_argument("--live-db", dest="live_db", help="the live ledger (default: live_trades.db)")
     p.set_defaults(fn=cmd_shadow)
+    p = sub.add_parser("pair-compare")
+    p.add_argument("--login", required=True, help="the paper pair, by account name")
+    p.add_argument("--since", type=iso_date, help="first day, YYYY-MM-DD (never before start_date)")
+    p.set_defaults(fn=cmd_pair_compare)
     p = sub.add_parser("day")
     p.add_argument("--date", type=iso_date, help="the session, YYYY-MM-DD (default: the latest with data)")
     p.add_argument("--live", action="store_true", help="the live ledger's session instead of paper's")

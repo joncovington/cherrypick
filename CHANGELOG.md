@@ -17,8 +17,9 @@ beyond the latest release.
   trades one arm with simulated orders, in three stages (`dry_run`, `trial`, `on`). It needs no daily arm and
   no `enable_live_trading`. `live_loop --check` reads a session back and `pair-compare` sets it beside paper and
   the live account. None ships, and no real account's behaviour changes.
-- **The ladder's config can name an Alpaca paper pair.** `live_accounts` holds it, and the names, files and refusals
-  are in place. It does not trade yet, and the real ladder is unchanged.
+- **The ladder can run its live loop against an Alpaca paper account too.** Its paper pair is set up like MEIC's, in
+  the ladder's own `live_accounts`, and needs no arm. `live_loop --check` reads a session back and `pair-compare`
+  sets it beside the real ladder and paper. None ships, and the real ladder is unchanged.
 - **The ladder's today tab is redrawn.** It opens on what the session did and whether live is ready, then each
   open lot between what it paid and its sell price, the price with the next two buys, and whether paper did
   the same as live. Sold net, the open lots and their fees now add up to one total, the same figure

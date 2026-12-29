@@ -44,6 +44,10 @@ is placed). The ladder buys only
 with settled cash in a cash account. The Config page cannot change `live.enabled`, `live.dry_run`,
 `live.arm_persists`, the attestation, the arm or any limit. [CLAUDE.md](CLAUDE.md) has the gates, limits, tick order and ledger.
 
+**A paper pair** runs the same live loop on an Alpaca paper account, with simulated orders and no arm, beside
+the real one. None ships. [Going live](../../docs/guide/going-live.md#practising-on-an-alpaca-paper-account)
+has the steps.
+
 ## Commands
 
 ```bash
@@ -57,5 +61,7 @@ python run.py held [--live]                              # every open lot now at
 python run.py backfill --arm A --date YYYY-MM-DD [--replace] [--dry-run]  # replay a late follower's latest session (writes)
 python -m cherrypick.ladder.live_loop --status         # the live gates, the arm, dry-run or live
 python -m cherrypick.ladder.live_loop --once           # one live tick; sends nothing while live.dry_run is true
+python -m cherrypick.ladder.live_loop --status|--check|--once --login alpaca.paper  # the same for a paper pair; --check reads its latest session back
+python run.py pair-compare --login alpaca.paper [--since YYYY-MM-DD]  # the pair beside the real ladder and paper's twin, by buy level
 python -m pytest
 ```

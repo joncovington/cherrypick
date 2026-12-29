@@ -184,3 +184,87 @@ def test_the_login_status(cfg, monkeypatch):
 
 def test_the_pair_s_arm_is_guarded_like_any_live_arm(cfg):
     assert configedit._live_arm_names() == ["main-arm", "margin-arm", "paper-arm"]
+
+
+# --------------------------------------------------------------------------- the ladder's pair
+@pytest.fixture
+def ladder(cfg, tmp_path):
+    """The same suite with a ladder pair enabled beside MEIC's, holding a lot in its `on` ledger."""
+    cfg["modules"]["ladder"] = {
+        "enabled": True,
+        "path": ".",
+        "live": {"task_name": "t", "disarm_time": "20:00"},
+    }
+    (tmp_path / "config.json").write_text(json.dumps(cfg), encoding="utf-8")
+    doc = {"live": {"arm": "session"}, "live_accounts": {PAIR: {"enabled": True, "arm": "session"}}}
+    (tmp_path / "config" / "ladder.json").write_text(json.dumps(doc), encoding="utf-8")
+    ladder_ledger(tmp_path / "data" / "ladder" / PAIR, lot="open")
+    return cfg
+
+
+def ladder_ledger(folder, *, lot=None, order_final=None):
+    folder.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(folder / "live_trades.db")
+    conn.execute("CREATE TABLE IF NOT EXISTS ladder_positions (id INTEGER PRIMARY KEY, status TEXT)")
+    conn.execute("CREATE TABLE IF NOT EXISTS ladder_orders (id INTEGER PRIMARY KEY, final INTEGER)")
+    conn.execute("DELETE FROM ladder_positions")
+    conn.execute("DELETE FROM ladder_orders")
+    if lot:
+        conn.execute("INSERT INTO ladder_positions (status) VALUES (?)", (lot,))
+    if order_final is not None:
+        conn.execute("INSERT INTO ladder_orders (final) VALUES (?)", (order_final,))
+    conn.commit()
+    conn.close()
+
+
+def _jobs(cfg):
+    jobs, _ = jobspec.derive_jobs(
+        cfg, pythonw="py", launcher="run.py", now=NOW, arm_records={}, pipelines=False
+    )
+    return {j.id: j for j in jobs}
+
+
+def test_the_ladder_pair_s_job(ladder):
+    jobs = _jobs(ladder)
+    job = jobs[f"ladder-live.{PAIR}"]
+    assert job.argv[-2:] == ("--login", PAIR) and "cherrypick.ladder.live_loop" in job.argv
+    assert job.enabled and "live" not in job.tags and job.trading_days_only and job.interval_seconds == 60
+    assert (job.window_start, job.window_end) == ("08:00", "20:30")
+    assert jobs[f"meic-live.{PAIR}"].window_start == "09:30"
+    assert not [j for j in jobs if j.startswith(("account-alerts.", "ladder-fee")) and PAIR in j]
+
+
+@pytest.mark.parametrize("stage", ["", "trial"])
+def test_a_ladder_pair_switched_off_runs_while_it_holds(ladder, tmp_path, stage):
+    doc = {"live_accounts": {PAIR: {"enabled": False}}}
+    (tmp_path / "config" / "ladder.json").write_text(json.dumps(doc), encoding="utf-8")
+    base = tmp_path / "data" / "ladder" / PAIR
+    ladder_ledger(base)
+    assert cfgmod.paper_pairs(ladder, "ladder") == []
+    for held in ({"lot": "open"}, {"order_final": 0}):
+        ladder_ledger(base / stage, **held)
+        assert cfgmod.paper_pairs(ladder, "ladder") == [PAIR]
+    ladder_ledger(base / stage, lot="closed", order_final=1)
+    assert cfgmod.paper_pairs(ladder, "ladder") == [] and f"ladder-live.{PAIR}" not in _jobs(ladder)
+
+
+def test_no_reader_of_real_money_sees_the_ladder_pair(ladder, tmp_path, runs, monkeypatch):
+    class Quiet:
+        def __getattr__(self, _name):
+            return lambda *a, **k: None
+
+    assert cfgmod.live_accounts(ladder, "ladder") == []
+    key = f"ladder.{PAIR}"
+    assert key not in livepositions._expected(ladder)
+    assert key not in livesettle.run(ladder, notifier=Quiet())["modules"] and PAIR not in str(runs)
+    assert key not in {k for k, _, _ in managesnap._live_ledgers(lambda m: tmp_path / "data" / m)}
+    assert PAIR not in str(cfgmod.live_db_path(ladder["modules"]["ladder"], "ladder"))
+    record = tmp_path / "state" / f"{key}-live-arm.json"
+    record.write_text(json.dumps({"date": "2026-11-11"}), encoding="utf-8")
+    assert key not in supervisor.read_arm_records(ladder)
+    asked = []
+    livearm.module_off_refusal(ladder, lambda _cfg, login: asked.append(login) or {"ok": True})
+    assert PAIR not in asked
+    monkeypatch.setattr(execution, "_one", lambda *a, **k: a[1])
+    monkeypatch.setattr(execution, "meic_twins", dict)
+    assert PAIR not in str(execution.run(ladder))

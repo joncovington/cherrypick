@@ -28,7 +28,6 @@ An account number is never stored: `account` holds the masked form (`****1234`).
 
 from __future__ import annotations
 
-import os
 import sqlite3
 
 from cherrypick.core import db as _core_db
@@ -124,7 +123,7 @@ FINAL_STATES = frozenset({"filled", "cancelled", "rejected", "expired", "removed
 
 def live_db_path() -> str:
     """This process's live ledger: the real account's, or a paper pair's for its stage."""
-    return os.path.join(live_account.data_dir(), "live_trades.db")
+    return live_account.ledger_path(live_account.stage())
 
 
 def connect(db_path: str | None = None) -> sqlite3.Connection:
@@ -196,6 +195,11 @@ def save_reference_latch(conn, symbol: str, session: str, close: float, at: str)
         (symbol, session, close, at),
     )
     conn.commit()
+
+
+def used_client_ids(conn) -> list[str]:
+    """Every client id this ledger has recorded, whatever became of the order."""
+    return [str(r[0]) for r in conn.execute("SELECT client_id FROM ladder_orders")]
 
 
 def known_order_ids(conn) -> list[str]:

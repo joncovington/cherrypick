@@ -1070,6 +1070,8 @@ def _module_tick_argv(paper: dict[str, Any]) -> list[str] | None:
 # gates new entries only, so their job runs every trading day from the open to the disarm cutoff.
 MANAGES_WHILE_DISARMED = frozenset({"earnings", "meic"})
 MANAGE_WINDOW_START = "09:30"
+#: When a paper pair's tick starts, for a module that trades before the regular open.
+PAIR_WINDOW_START = {"ladder": "08:00"}
 
 
 # Live loops whose arm may stand across days (`live.arm_persists`): a record the module's arm
@@ -1739,7 +1741,7 @@ def derive_jobs(
                     interval_seconds=60,
                     enabled_reason="paper pair: no arm needed",
                     trading_days_only=True,
-                    window_start=MANAGE_WINDOW_START,
+                    window_start=PAIR_WINDOW_START.get(name, MANAGE_WINDOW_START),
                     window_end=_disarm_cutoff(live),
                     backoff_cap_seconds=60,
                 ),

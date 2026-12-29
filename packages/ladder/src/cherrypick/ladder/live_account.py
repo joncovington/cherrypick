@@ -37,8 +37,8 @@ class LiveAccountError(ValueError):
     pass
 
 
-def _suite_config() -> dict[str, Any]:
-    """The suite config, for `broker.accounts`; {} when it cannot be read, which names no account."""
+def suite_config() -> dict[str, Any]:
+    """The suite config, for its `broker` block; {} when it cannot be read, which names no account."""
     try:
         doc = json.loads(_home.config_path().read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -49,7 +49,7 @@ def _suite_config() -> dict[str, Any]:
 def paper_name(name: Any) -> str:
     """`name` when it is a paper account the suite config defines, else raises saying why not."""
     try:
-        found = _names.account(str(name), _suite_config())
+        found = _names.account(str(name), suite_config())
     except _names.AccountNameError as exc:
         raise LiveAccountError(str(exc)) from exc
     if not found.paper:
@@ -74,6 +74,24 @@ def use_stage(stage: str) -> None:
 def on_paper() -> bool:
     """Whether THIS process trades a paper pair: the one answer behind the adapter it gets."""
     return _name is not None
+
+
+def arm_exempt() -> bool:
+    """Whether this process trades with no arm record: a paper pair, whose orders are simulated, and never
+    the real account. The record in the state folder is the real account's: an exempt process does not
+    read it, write it or remove it."""
+    return on_paper()
+
+
+def sends() -> bool:
+    """Whether a paper pair's orders go to Alpaca, by the LEDGER being worked on and not the config's
+    stage: a lot bought in `trial` still needs its sell after the config went back to `dry_run`."""
+    return stage() in ("trial", "on")
+
+
+def id_tag() -> str:
+    """What this stage's client ids end with, so that no two stages ever use, or adopt, one id."""
+    return ".t" if stage() == "trial" else ""
 
 
 def name() -> str | None:
@@ -108,6 +126,10 @@ def stage_dir(which: str | None) -> str:
 
 def data_dir() -> str:
     return stage_dir(stage())
+
+
+def ledger_path(which: str | None) -> str:
+    return os.path.join(stage_dir(which), "live_trades.db")
 
 
 # --------------------------------------------------------------------------- the config

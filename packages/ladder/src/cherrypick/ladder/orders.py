@@ -27,6 +27,10 @@ broker object it was given, or logs them in dry-run and sends nothing.
 working list alone says what is already resting. A sell the broker ended unfilled the same day is
 re-placed with an `.rN` suffix, at most three times.
 
+**A broker that takes an id once** (`used_ids`, every client id the caller's ledger has recorded): an order
+placed again moves to the next `.rN`, whatever ended the last one, and `id_tag` marks every id of the
+ledger. Without them, as for the real account, ids are reused as above.
+
 **Splits** are an input: `splits[fund]` is the factor (new shares per old share) the stored lots and the
 reference close have not yet been restated by. The planner restates both itself and prices every order
 at the restated terms. The old orders do not match the new ids, so they are cancelled and re-placed;
@@ -64,6 +68,8 @@ BUY_TIF = "Ext"  # tastytrade OrderTimeInForce.EXT: a day order that also works 
 SELL_TIF = "GTC Ext"  # OrderTimeInForce.GTC_EXT: good till cancelled, extended hours
 INSTRUMENT_TYPE = "Equity"
 MAX_SELL_ATTEMPTS = 3
+
+_RETRY = re.compile(r"r\d+")
 
 _logger = logging.getLogger("ladder_live_orders")
 
@@ -142,6 +148,18 @@ def sell_prefix(lot_id: str) -> str:
 
 def sell_id(lot_id: str, shares: int, price: float) -> str:
     return f"{sell_prefix(lot_id)}{_terms(shares, price)}"
+
+
+def id_base(eid: object) -> str:
+    """A client id without what follows its terms (`id_tag`, `.rN`): which order of the plan it is."""
+    parts = str(eid or "").split(".")
+    return ".".join(parts[: 6 if parts[1:2] == ["b"] else 4])
+
+
+def tagged(eid: object, tag: str) -> bool:
+    """Whether an id carries `tag`, or no tag when `tag` is empty."""
+    extra = [p for p in str(eid or "").split(".")[len(id_base(eid).split(".")) :] if not _RETRY.fullmatch(p)]
+    return extra == [p for p in tag.split(".") if p]
 
 
 def parse_id(eid: object) -> dict | None:
@@ -257,6 +275,10 @@ def plan(
     block_buys: dict[str, str] | None = None,
     cash_limit: float | None = None,
     stale_quotes: Iterable[str] = (),
+    stop_buys: str | None = None,
+    hold_sells: Iterable[str] = (),
+    used_ids: Iterable[str] | None = None,
+    id_tag: str = "",
 ) -> Plan:
     """What to place, cancel and keep. Pure: no clock, no broker, no ledger.
 
@@ -268,7 +290,11 @@ def plan(
     none placed, and its sells are untouched. `cash_limit` is the settled cash new buys may spend
     (`cherrypick.core.live.cash`; None in a margin account): the buys kept resting count against it
     first, and a new buy it cannot pay for waits (`settled_cash_short`). Resting buys stay.
-    `stale_quotes` are funds with no fresh quote: no new buy; wanted resting buys stay."""
+    `stale_quotes` are funds with no fresh quote: no new buy; wanted resting buys stay.
+
+    A paper pair alone passes the last four. `stop_buys` is a reason to cancel every resting buy and place
+    none, as the halt does. `hold_sells` are funds that get no NEW sell, because the broker holds fewer
+    shares than the ledger and a sell could open a short. The module docstring has `used_ids` and `id_tag`."""
     out = Plan(armed=armed)
     if not armed:
         out.buys_blocked.append("unarmed")
@@ -289,7 +315,14 @@ def plan(
     anchors = {k.upper(): v for k, v in (anchors or {}).items()}
     splits = {k.upper(): v for k, v in (splits or {}).items()}
     ref_close = {k.upper(): v for k, v in ref_close.items()}
-    ended = set(ended_ids)
+    ended = [id_base(e) for e in ended_ids]
+    used = None if used_ids is None else [id_base(e) for e in used_ids]
+
+    def fresh(base: str, tries: int = 0) -> str:
+        """The id an order goes out under."""
+        n = tries if used is None else used.count(base)
+        return f"{base}{id_tag}" + (f".r{n}" if n else "")
+
     blocked = {k.upper(): v for k, v in (block_buys or {}).items()}
     stale = {str(s).upper() for s in stale_quotes} - set(blocked)
 
@@ -297,7 +330,10 @@ def plan(
     mine = [(w, parse_id(w.get("external_identifier"))) for w in working]
     mine = [(w, p) for w, p in mine if p is not None]
 
-    _plan_sells(out, live, rule, held, [(w, p) for w, p in mine if p["side"] == "sell"], today, ended)
+    resting_sells = [(w, p) for w, p in mine if p["side"] == "sell"]
+    _plan_sells(
+        out, live, rule, held, resting_sells, today, ended, fresh, {str(s).upper() for s in hold_sells}
+    )
 
     # ----- buys
     out.breaker = rules.breaker_state(
@@ -307,6 +343,8 @@ def plan(
     stop = None
     if halted:
         stop = "halted"
+    elif stop_buys:
+        stop = stop_buys
     elif _cal.is_early_close(today):
         # Half days are not tradeable: no new buy, and the resting ones are cancelled, as for the halt.
         stop = "half_day_no_entries"
@@ -391,7 +429,7 @@ def plan(
     seen: set[str] = set()
     cash_left = None if cash_limit is None else float(cash_limit)
     for w, p in resting:
-        eid = str(w["external_identifier"])
+        eid = id_base(w["external_identifier"])
         occ.add(p["symbol"], p["shares"], p["price"])
         if (eid in want and eid not in seen) or p["symbol"] in no_ref:
             seen.add(eid)
@@ -432,8 +470,8 @@ def plan(
                 "buy",
                 d["symbol"],
                 f"level {d['n']} at {d['level']:.2f}",
-                d["id"],
-                spec=buy_spec(d["symbol"], d["shares"], d["level"], d["id"]),
+                fresh(d["id"]),
+                spec=buy_spec(d["symbol"], d["shares"], d["level"], fresh(d["id"])),
             )  # fmt: skip
         )
     return out
@@ -458,7 +496,15 @@ def _cancel(w: dict, symbol: str, side: str, reason: str, lot: str | None = None
 
 
 def _plan_sells(
-    out: Plan, live: dict, rule: dict, held: list[dict], resting: list, today, ended: set
+    out: Plan,
+    live: dict,
+    rule: dict,
+    held: list[dict],
+    resting: list,
+    today,
+    ended: list[str],
+    fresh: Callable[[str, int], str],
+    hold: set[str],
 ) -> None:
     by_lot: dict[str, list] = {}
     for w, p in resting:
@@ -492,11 +538,14 @@ def _plan_sells(
         if len(right) < len(orders):  # an old order is being cancelled; place on the next run
             continue
         base = sell_id(lot["id"], lot["shares"], tgt)
-        tries = sum(1 for e in ended if e == base or e.startswith(base + ".r"))
+        tries = ended.count(base)
         if tries >= MAX_SELL_ATTEMPTS:
             out.alerts.append({"kind": "sell_ended_repeatedly", "lot": lot["id"], "symbol": lot["symbol"]})
             continue
-        out.actions.append(sell_action(lot, tgt, tries))
+        if lot["symbol"] in hold:
+            out.alerts.append({"kind": "sell_held_back", "lot": lot["id"], "symbol": lot["symbol"]})
+            continue
+        out.actions.append(sell_action(lot, tgt, fresh(base, tries)))
 
 
 def sell_target(lot: dict, rule: dict, age: int) -> float:
@@ -506,11 +555,10 @@ def sell_target(lot: dict, rule: dict, age: int) -> float:
     )
 
 
-def sell_action(lot: dict, tgt: float, tries: int = 0) -> Action:
-    """The place action for a lot's sell at `tgt`: the client id (with a retry suffix after `tries` ended
-    attempts) and the `GTC Ext` limit spec. The planner's sells and the dry-run sell check both come here."""
-    base = sell_id(lot["id"], lot["shares"], tgt)
-    eid = base if tries == 0 else f"{base}.r{tries}"
+def sell_action(lot: dict, tgt: float, eid: str | None = None) -> Action:
+    """The place action for a lot's sell at `tgt`: the client id (`eid`, or the terms' own) and the
+    `GTC Ext` limit spec. The planner's sells and the dry-run sell check both come here."""
+    eid = eid or sell_id(lot["id"], lot["shares"], tgt)
     return Action(
         "place",
         "sell",
