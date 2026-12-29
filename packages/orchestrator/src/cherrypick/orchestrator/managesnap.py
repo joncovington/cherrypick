@@ -1224,6 +1224,15 @@ def ladder_ledger_path():
     return home.data_dir("ladder") / "live_trades.db"
 
 
+def real_known_orders() -> tuple[dict[str, dict[str, Any]], str | None]:
+    """The real loops' published order ids. A paper pair's are ids at another broker, and its publishing
+    every minute would make a real loop that has gone quiet look fresh."""
+    from cherrypick.core.auth import accountnames as _names
+
+    known, error = _execution.read_known_orders()
+    return {k: v for k, v in known.items() if not _names.is_paper_key(k)}, error
+
+
 def ladder_lots(path=None) -> tuple[list[dict[str, Any]], str | None]:
     """The ladder's open live lots, each with the sell order working on it (`sell`, None when none is
     working), so manage shows the ladder's shares lot by lot: the broker's trade history cannot tell
@@ -1625,7 +1634,7 @@ def build(cfg: dict[str, Any]) -> dict[str, Any]:
     )
     # Read after the broker's history, so an order a loop placed before that read is already listed
     # (each loop publishes its ledger's ids every tick).
-    known_orders, known_orders_error = _execution.read_known_orders()
+    known_orders, known_orders_error = real_known_orders()
     spot_vol, spot_vol_error = spot_vol_history(date.fromisoformat(session))
     lots, lots_error = ladder_lots()
     ledger_positions, ledger_positions_error = live_ledger_positions()

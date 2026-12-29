@@ -157,6 +157,20 @@ def test_open_lots_are_marked_in_their_own_column(books, ask):
     assert total["net_pnl"] == 10.51
 
 
+def test_totals_add_up_and_a_missing_fee_leaves_no_net(books, ask):
+    _lot(books["pair"], "session", DAY, 1, sold=96.72)
+    _lot(books["pair"], "session", DAY, 2, level=86.49, sold=90.0)
+    total = ask()[1]["totals"]["pair"]
+    assert total["gross_pnl"] == round(total["entry_value"] + total["exit_value"], 2) == 21.69
+    assert total["net_pnl"] == round(total["gross_pnl"] - total["fees"], 2) == 21.65
+    _lot(books["pair"], "session", DAY, 3, level=80.0, sold=84.0, fees=0, net_pnl=None)
+    books["pair"].execute("UPDATE ladder_positions SET fees = NULL WHERE net_pnl IS NULL")
+    books["pair"].commit()
+    total = ask()[1]["totals"]["pair"]
+    assert total["closed"] == 3 and total["gross_pnl"] == 33.69
+    assert total["fees"] is None and total["net_pnl"] is None
+
+
 def test_which_sessions_count(books, ask):
     for day in (EARLIER, LATER):
         _ran(books["pair"], day)

@@ -257,6 +257,18 @@ def test_what_stops_everything(pair, change, gate, monkeypatch):
     assert gate in out["unmet_gates"] and len(pair.api.requests) == before
 
 
+def test_a_second_pair_waits_for_one_switched_off_that_still_holds(pair):
+    """They are one Alpaca account: the new one would take the old one's shares and orders for its own."""
+    pair.open_lot()
+    pair.entry.update(enabled=False)
+    cfg = {**pair.base, "live_accounts": {PAIR: pair.entry, "alpaca.paper-two": {**OWN}}}
+    assert PAIR in live_account.shared_account_problem(cfg, "alpaca.paper-two")
+    assert live_account.shared_account_problem(cfg, PAIR) is None  # its lot still needs its sell
+    pair.api.trade(f"{SELL1}.t", 96.72)
+    pair.tick("09:02")
+    assert live_account.shared_account_problem(cfg, "alpaca.paper-two") is None
+
+
 # --------------------------------------------------------------------------- stages
 @pytest.mark.parametrize("stage", ["dry_run", "trial", "on"])
 def test_each_stage_writes_its_own_files(pair, stage):

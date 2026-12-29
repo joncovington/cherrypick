@@ -79,8 +79,9 @@ The architecture (the namespace layout, the supervisor and its jobs, the data pi
   stamped `persists`: then the job runs every trading day from 08:00 to the disarm cutoff until a
   person disarms. The module decides whether its record stands; the watchdog ends a standing arm
   whose module is switched off, never removes one for its date or the hour, and halts only on its
-  tick stuck 5 minutes past the cutoff. A module's paper pair (`cfgmod.paper_pairs`, MEIC's `alpaca.paper`)
-  runs as `<module>-live.<account name>` on trading days from the open to the cutoff with no arm record,
+  tick stuck 5 minutes past the cutoff. A module's paper pair (`cfgmod.paper_pairs`, MEIC's or the ladder's
+  `alpaca.paper`) runs as `<module>-live.<account name>` on trading days from the open (the ladder's from
+  08:00, `PAIR_WINDOW_START`) to the cutoff with no arm record,
   because its orders are simulated: the job carries no `live` tag, no watchdog `live_*` check, no
   companion and no fee reconcile, and `cfgmod.live_accounts` never lists it. A real account's
   loop runs unarmed only under `MANAGES_WHILE_DISARMED` (meic, earnings): that job

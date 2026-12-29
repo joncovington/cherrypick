@@ -147,14 +147,18 @@ def note(broker: str, state: dict[str, Any], now: datetime, *, say_clear: bool) 
 
 
 def health_records() -> dict[str, dict[str, Any]]:
-    """Every live ledger's broker-contact record, by `<module>` or `<module>.<login>`."""
+    """Every live ledger's broker-contact record, by `<module>` or `<module>.<login>`. A paper pair's is
+    left out: it holds no real money, and its record does not say it is Alpaca's."""
+    from cherrypick.core.auth import accountnames as _names
+
     root = core_home.data_dir()
     out = {}
     for pattern in (f"*/{HEALTH_NAME}", f"*/*/{HEALTH_NAME}"):  # the main login's, then a named login's
         for path in root.glob(pattern):
+            key = path.parent.relative_to(root).as_posix().replace("/", ".")
             doc = read_json(path, default={})
-            if isinstance(doc, dict):
-                out[path.parent.relative_to(root).as_posix().replace("/", ".")] = doc
+            if isinstance(doc, dict) and not _names.is_paper_key(key):
+                out[key] = doc
     return out
 
 

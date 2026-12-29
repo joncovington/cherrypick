@@ -159,11 +159,31 @@ def config_view(config: dict, name: str) -> dict:
     return view
 
 
+def _holds(name: str) -> bool:
+    """Whether a named pair has a lot or a working order in any stage."""
+    from cherrypick.ladder import paper_pair
+
+    before = _name, _stage
+    try:
+        activate(name)
+        return any(paper_pair.holds(which) for which in STAGES)
+    except LiveAccountError:
+        return False
+    finally:
+        activate(before[0])
+        if before[1] is not None:
+            use_stage(before[1])
+
+
 def shared_account_problem(config: dict, name: str) -> str | None:
     """Why this pair and another may not both run, or None. One Alpaca key is stored, so every paper name
-    is the same account today, where each would read the other's shares as its own."""
-    others = sorted(k for k, e in _entries(config).items() if e.get("enabled") is True and k != name)
-    others = [k for k in others if _names.is_paper_key(f"{MODULE}.{k}")]
+    is the same account today, where each would read the other's shares as its own. One switched off that
+    still holds counts too; it is not itself refused, so that its lots keep their sells."""
+    entries = _entries(config)
+    if (entries.get(name) or {}).get("enabled") is not True:
+        return None
+    others = [k for k in sorted(entries) if k != name and _names.is_paper_key(f"{MODULE}.{k}")]
+    others = [k for k in others if entries[k].get("enabled") is True or _holds(k)]
     return f"the same Alpaca account is also traded by: {', '.join(others)}" if others else None
 
 

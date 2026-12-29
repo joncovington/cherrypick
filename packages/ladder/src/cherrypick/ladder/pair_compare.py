@@ -29,6 +29,7 @@ _WORDS = {
     "settled_cash_short": "settled_cash",
     "half_day_no_entries": "half_day",
 }
+_MONEY = ("entry_value", "exit_value", "gross_pnl", "fees", "settlement", "slippage", "net_pnl")
 _TICK_WINDOW_SECONDS = 120
 
 
@@ -102,8 +103,10 @@ def _lot(r: dict, bids: dict[str, dict]) -> dict:
         "buy_price": r["buy_price"],
         "buy_time": r["buy_time"],
         "status": r["status"],
+        "entry_value": r["entry_value"],
         "sell_price": r["sell_price"],
         "sell_session": r["sell_session"],
+        "exit_value": r["exit_value"],
         "gross_pnl": r["gross_pnl"],
         "fees": r["fees"],
         "settlement": r["settlement"],
@@ -123,18 +126,21 @@ def _step(r: dict) -> int:
     return int(str(r["position_id"]).rsplit(":", 1)[-1])
 
 
+def _sum(values: list) -> float | None:
+    return round(sum(values), 2) if values and None not in values else None
+
+
 def _total(rows: list[dict], side: str) -> dict:
     lots = [r[side] for r in rows if r[side]]
     closed = [lot for lot in lots if lot["status"] == "closed"]
-    known = [lot["net_pnl"] for lot in closed if lot["net_pnl"] is not None]
     marks = [lot["open_mark"] for lot in lots if lot["status"] == "open"]
     return {
         "lots": len(lots),
         "closed": len(closed),
-        "no_fee_yet": len(closed) - len(known),
-        "net_pnl": round(sum(known), 2) if known else None,
+        # One lot with a part not recorded leaves that part, and the net, not recorded.
+        **{k: _sum([lot[k] for lot in closed]) for k in _MONEY},
         "open": len(marks),
-        "open_mark": round(sum(marks), 2) if marks and None not in marks else None,
+        "open_mark": _sum(marks),
     }
 
 

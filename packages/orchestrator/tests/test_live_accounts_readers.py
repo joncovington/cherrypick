@@ -16,6 +16,7 @@ import pytest
 
 from cherrypick.orchestrator import (
     accounts,
+    brokerstatus,
     configedit,
     execution,
     jobspec,
@@ -184,6 +185,22 @@ def test_the_login_status(cfg, monkeypatch):
 
 def test_the_pair_s_arm_is_guarded_like_any_live_arm(cfg):
     assert configedit._live_arm_names() == ["main-arm", "margin-arm", "paper-arm"]
+
+
+@pytest.mark.parametrize("module", ["meic", "ladder"])
+def test_a_pair_s_failing_broker_and_order_ids_reach_no_real_alert(cfg, tmp_path, module):
+    failing = {"failing_since": NOW.isoformat(), "last_error_at": NOW.isoformat()}
+    published = tmp_path / "state" / "live_known_orders"
+    published.mkdir()
+    for key in ("margin", PAIR):
+        folder = tmp_path / "data" / module / key
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "live_broker_health.json").write_text(json.dumps(failing), encoding="utf-8")
+        ids = {"at": NOW.isoformat(), "order_ids": ["1"]}
+        (published / f"{module}.{key}.json").write_text(json.dumps(ids), encoding="utf-8")
+    assert set(brokerstatus.health_records()) == {f"{module}.margin"}
+    known, error = managesnap.real_known_orders()
+    assert set(known) == {f"{module}.margin"} and error is None
 
 
 # --------------------------------------------------------------------------- the ladder's pair

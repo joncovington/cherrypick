@@ -109,8 +109,8 @@ def test_two_pairs_on_the_one_stored_account_both_refuse():
     cfg = pair_config()
     assert live_account.shared_account_problem(cfg, PAIR) is None
     cfg["live_accounts"]["alpaca.paper-two"] = {**OWN}
-    assert "alpaca.paper-two" in live_account.shared_account_problem(cfg, PAIR)
-    assert PAIR in live_account.shared_account_problem(cfg, "alpaca.paper-two")
+    assert "alpaca.paper-two" in str(live_account.shared_account_problem(cfg, PAIR))
+    assert PAIR in str(live_account.shared_account_problem(cfg, "alpaca.paper-two"))
     cfg["live_accounts"]["alpaca.paper-two"]["enabled"] = False
     assert live_account.shared_account_problem(cfg, PAIR) is None
 
