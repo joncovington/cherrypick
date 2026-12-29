@@ -33,7 +33,7 @@ const REASONS: Record<string, string> = {
   unarmed: "Not armed",
   not_armed: "Not armed",
   limits_invalid: "The live limits are not valid",
-  ended_today: "The broker had ended the order",
+  ended_today: "That order had already ended today",
   waiting_for_cancel: "Waiting for an old order to cancel",
   settled_cash_short: "Not enough settled cash",
   cash_unreadable: "Cash could not be read",
