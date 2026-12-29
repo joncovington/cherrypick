@@ -188,9 +188,9 @@ jobs:
         # backtest's suite is the longest by far: it runs on every core (pytest-xdist, in its dev extra).
         run: pytest ${{ matrix.package == 'backtest' && '-n auto' || '' }}
 
-  # The same suites on Windows, for the two packages that hold the OS-specific code: the supervisor's
-  # process, lock, scheduler and service handling, and core's atomic writes and paths. The `test` job
-  # above covers Linux. Tests only: lint and format cannot differ by OS.
+  # The same suites on Windows, for the packages where the OS matters most: the supervisor's process, lock,
+  # scheduler and service handling, core's atomic writes and paths, and meic, which trades live. The
+  # `test` job above covers Linux. Tests only: lint and format cannot differ by OS.
   windows:
     needs: changes
     if: ${{ !cancelled() }}
@@ -200,7 +200,7 @@ jobs:
       fail-fast: false
       matrix:
         # Not named `package`: scripts/ci-local.sh reads the one `package:` list as the full matrix.
-        suite: [core, orchestrator]
+        suite: [core, orchestrator, meic]
     defaults:
       run:
         shell: bash
