@@ -219,7 +219,7 @@ describe("live: buys skipped", () => {
     const steps = [38, 36, 34, 32, 30].map((p, i) => step(i + 1, p));
     const out = liveWords(live({ funds: [{ ...live().funds[0]!, low: null, bid: null, steps }] }));
     expect(out).toContain("3–5 34.00 No price");
-    expect(out).not.toContain("Not reached");
+    expect(out).not.toMatch(/not reached/i);
   });
 
   it("leaves out a price label that would touch another", () => {

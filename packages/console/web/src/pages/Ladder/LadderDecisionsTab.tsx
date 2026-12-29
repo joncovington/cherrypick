@@ -582,7 +582,7 @@ function PriceLine({ f, steps, now }: { f: LiveFund; steps: readonly LadderLiveS
         items={[
           ...(b > a ? ([["lc-key-range", "low to last close"]] as Array<[string, string]>) : []),
           ["lc-key-hit", "step reached"],
-          ["lc-key-step", "not reached"],
+          ["lc-key-step", f.low === null ? "step" : "not reached"],
           ["lc-key-close", "last close"],
           ["lc-key-bid", now],
         ]}

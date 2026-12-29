@@ -706,3 +706,21 @@ def test_trouble_in_the_minute_still_running_draws_none_before_it(live, ledger, 
     _note(live, TODAY, "blocked", "cash_unreadable", first="10:00", last="14:40", n=9)
     w = decisions.live_decisions(cfg, live, ledger, TODAY)["watch"]
     assert [(g["from"], g["to"]) for g in w["gaps"]] == [("10:00", "10:01")]
+
+
+def test_trouble_inside_minutes_already_missed_is_not_said_again(live, ledger, cfg):
+    _checks(live, BEFORE, [("08:15", "19:59")])
+    _note(live, BEFORE, "blocked", "positions_unreadable", first="17:20", last="18:46", n=80, symbol="-")
+    _note(live, BEFORE, "blocked", "cash_unreadable", first="17:21", last="18:39", n=7)
+    assert decisions.live_decisions(cfg, live, ledger, BEFORE)["watch"]["scattered"] == []
+    _note(live, BEFORE, "blocked", "no_fresh_quote", first="17:21", last="19:10", n=7)
+    assert len(decisions.live_decisions(cfg, live, ledger, BEFORE)["watch"]["scattered"]) == 1
+
+
+def test_one_funds_trouble_under_two_arms_is_counted_together(live, ledger, cfg):
+    _checks(live, BEFORE, [("08:15", "19:59")])
+    _note(live, BEFORE, "blocked", "cash_unreadable", first="10:00", last="11:00", n=10)
+    _note(live, BEFORE, "blocked", "cash_unreadable", first="14:00", last="15:00", n=10)
+    live.execute("UPDATE ladder_decisions SET arm = 'once' WHERE first_ts LIKE '%T14:%'")
+    got = decisions.live_decisions(cfg, live, ledger, BEFORE)["watch"]["scattered"]
+    assert [(s["from"], s["to"], s["checks"]) for s in got] == [("10:00", "15:01", 20)]
