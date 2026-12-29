@@ -1478,8 +1478,8 @@ export interface MeicForest {
   /** The day's symbols by the condors of the arms a pooled figure adds up, most first: control and the
    *  advisor arms (`meicSetApartGroup`) can hold most of a symbol no other arm traded. */
   armSymbols: string[];
-  /** Strikes released by a stop today: drawn as vacated so the forest and the
-   *  occupancy map can never disagree about what the book still holds. */
+  /** Strikes free again because both sides of their condor stopped, and no other condor or working entry
+   *  of the arm has them. The occupancy map (`heldSql`) shows none of them as held. */
   releasedStrikes: Array<{ arm: string; strike: number; right: "P" | "C"; at: string | null }>;
   /** The spot marker (`forestSpot`): the stream cache's last trade on today's session, the settlement
    *  print on a past one, the last entry's spot only when neither is there. */
@@ -1686,9 +1686,9 @@ export function forestGrid(strikes: number[]): number[] {
  * Two things this needs that the flies forest does not. **Nesting is the
  * point**: MEIC stacks condors inside one another deliberately, so each IC's
  * own curve is returned alongside the aggregate rather than only the sum.
- * **Stops change the shape mid-day**: a stopped side releases its strikes, so
- * those are reported explicitly — otherwise the forest and the strike-occupancy
- * map disagree about what is held and neither gets trusted.
+ * **Stops change the shape mid-day**: a condor with both sides stopped releases
+ * its strikes, so those are reported explicitly. With one side stopped MEIC still
+ * counts it in full at every entry check, and so does the strike-occupancy map.
  */
 export function readMeicForest(
   config: ConsoleConfig,
@@ -1732,7 +1732,8 @@ export function readMeicForest(
                 net_credit, quantity, status, underlying_price_entry,
                 ${hasColumn(db, "ic_trades", "settle_underlying") ? "settle_underlying" : "NULL AS settle_underlying"},
                 pnl, fees, ${meicCol(db, "settlement_fees")} AS settlement_fees, ${endingSql(db)} AS ending,
-                instr(COALESCE(${meicCol(db, "exit_reason")}, ''), 'force') > 0 AS forced
+                instr(COALESCE(${meicCol(db, "exit_reason")}, ''), 'force') > 0 AS forced,
+                (${heldSql(db)}) AS holds
            FROM ic_trades
           WHERE trade_date = ?${and}`,
       )
@@ -1832,40 +1833,40 @@ export function readMeicForest(
     const arms = buildArms(open);
     const asEntered = buildArms(entered);
 
-    // A stopped side has released its strikes. Reported per side rather than per
-    // trade: MEIC stops each side independently, so a trade can have given back
-    // its calls while its puts are still on the book.
+    // MEIC counts a condor in full until both sides have stopped (`paper.holds_a_leg`), so a stopped side
+    // alone frees nothing, and neither does a strike another condor of the arm still holds.
     // Deduped: a settled session resolves every trade, and emitting a row per strike per trade put
     // 2,840 entries in this array for one day. What a reader needs is the SET of strikes a stop
     // handed back, per arm and side, not one entry per trade that touched them.
-    const releasedKeys = new Set<string>();
-    const released: MeicForest["releasedStrikes"] = [];
-    const pushReleased = (arm: string, strike: number, right: "P" | "C") => {
-      const key = `${arm}|${right}|${strike}`;
-      if (releasedKeys.has(key)) return;
-      releasedKeys.add(key);
-      released.push({ arm, strike, right, at: null });
-    };
-    for (const r of rows) {
-      const status = str(r["status"]);
-      if (status === "open") continue;
-      const arm = str(r["arm"]) ?? "?";
+    const strikesOf = (r: Record<string, unknown>): Array<[strike: number, right: "P" | "C"]> => {
       const w = num(r["wing_width"]) ?? 0;
-      // Per-side widths on an `equalize_credit` pair, else the scalar. A released long sits at the
-      // wing the trade was actually built with.
-      const putWing = num(r["put_wing"]) ?? w;
-      const callWing = num(r["call_wing"]) ?? w;
       const p = num(r["put_strike"]);
       const c = num(r["call_strike"]);
-      // A partial condor has released only its stopped side.
-      const held = meicHeldSide(r);
-      if (p !== null && held !== "put") {
-        pushReleased(arm, p, "P");
-        if (putWing) pushReleased(arm, p - putWing, "P");
-      }
-      if (c !== null && held !== "call") {
-        pushReleased(arm, c, "C");
-        if (callWing) pushReleased(arm, c + callWing, "C");
+      // Per-side widths on an `equalize_credit` pair, else the scalar: each long sits at the wing the
+      // trade was built with.
+      const putWing = num(r["put_wing"]) ?? w;
+      const callWing = num(r["call_wing"]) ?? w;
+      const out: Array<[number, "P" | "C"]> = [];
+      if (p !== null) out.push([p, "P"], ...(putWing ? [[p - putWing, "P"] as [number, "P"]] : []));
+      if (c !== null) out.push([c, "C"], ...(callWing ? [[c + callWing, "C"] as [number, "C"]] : []));
+      return out;
+    };
+    const keyOf = (r: Record<string, unknown>, strike: number, right: string) => `${str(r["arm"]) ?? "?"}|${right}|${strike}`;
+    const taken = new Set(
+      rows
+        .filter((r) => Number(r["holds"]) === 1 || str(r["status"]) === "pending")
+        .flatMap((r) => strikesOf(r).map(([k, right]) => keyOf(r, k, right))),
+    );
+    const released: MeicForest["releasedStrikes"] = [];
+    for (const r of rows) {
+      // `stopped` is also how one side stopped and the other expired or closed ends. A condor stopped whole
+      // records neither side's cost.
+      if (str(r["status"]) !== "stopped" || Number(r["holds"]) === 1 || sidesStopped(r) === 1) continue;
+      for (const [strike, right] of strikesOf(r)) {
+        const key = keyOf(r, strike, right);
+        if (taken.has(key)) continue;
+        taken.add(key);
+        released.push({ arm: str(r["arm"]) ?? "?", strike, right, at: null });
       }
     }
 

@@ -375,7 +375,7 @@ export function LadderArms({
                   <p>
                     Each arm keeps its own book, so the rows are alternatives run side by side, not parts of one portfolio, and are not
                     added together. Realised net is the sold lots after fees. Unrealised at the bid is the open lots valued at the last bid,
-                    before the fees on a sale. Total is the two together.
+                    before the fees on a sale. Total is the two together. Where an open lot has no recorded bid, both read n/r.
                   </p>
                 </HelpSection>
                 <HelpSection title="In the group's terms">
@@ -391,7 +391,7 @@ export function LadderArms({
         >
           {arms.map((arm) => {
             const a = summary!.arms[arm]!;
-            const total = Math.round((a.netPnl + a.unrealisedAtBid) * 100) / 100;
+            const total = a.unrealisedAtBid === null ? null : Math.round((a.netPnl + a.unrealisedAtBid) * 100) / 100;
             return (
               <tr key={arm}>
                 <td
@@ -407,12 +407,10 @@ export function LadderArms({
                 <td className={netTone(a.netPnl)} title={`gross ${fmtMoney(a.grossPnl)} less fees ${fmtMoney(a.fees)}`}>
                   {fmtMoney(a.netPnl)}
                 </td>
-                <td>
-                  <PnlCell v={a.unrealisedAtBid} />
+                <td title={a.unmarked > 0 ? `${String(a.unmarked)} of ${String(a.open)} open lots have no recorded bid` : undefined}>
+                  {a.unrealisedAtBid === null ? <span className="muted">n/r</span> : <PnlCell v={a.unrealisedAtBid} />}
                 </td>
-                <td>
-                  <PnlCell v={total} />
-                </td>
+                <td>{total === null ? <span className="muted">n/r</span> : <PnlCell v={total} />}</td>
                 <td>{a.soldWithin18d}</td>
                 <td
                   className={a.inHospital > 0 ? "pnl-neg" : undefined}

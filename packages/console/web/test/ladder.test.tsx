@@ -92,6 +92,7 @@ const arm = (over: Partial<LadderArmSummary> = {}): LadderArmSummary => ({
   grossPnl: 263.38,
   fees: 0.39,
   unrealisedAtBid: -62.05,
+  unmarked: 0,
   soldWithin18d: 6,
   inHospital: 0,
   medianHoldDays: 1,
@@ -144,6 +145,15 @@ describe("ladder's arms tab", () => {
     expect(out).toContain("-$62.05");
     expect(out).toContain("$200.94"); // 262.99 - 62.05
     expect(out).toContain("-$6.00"); // -10 + 4
+  });
+
+  it("reads n/r for an arm holding a lot with no price, and draws no total", () => {
+    const s = summary();
+    s.arms = { chain: arm({ unrealisedAtBid: null, unmarked: 1 }) };
+    const out = html(<LadderArms summary={s} status={status()} />);
+    expect(out.match(/>n\/r</g)).toHaveLength(2);
+    expect(out).toContain("1 of 2 open lots have no recorded bid");
+    expect(out).toContain("$262.99");
   });
 
   it("describes every declared arm from the config, a fifth included, with no code change", () => {

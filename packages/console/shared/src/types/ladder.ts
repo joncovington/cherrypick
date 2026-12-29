@@ -151,8 +151,10 @@ export interface LadderArmSummary {
   netPnl: number;
   grossPnl: number;
   fees: number;
-  /** Open lots valued at the last bid, less their cost. */
-  unrealisedAtBid: number;
+  /** Open lots valued at the last bid, less their cost. Null where a held lot has no bid: never zero, never its cost. */
+  unrealisedAtBid: number | null;
+  /** Held lots with no recorded bid. */
+  unmarked: number;
   soldWithin18d: number;
   inHospital: number;
   medianHoldDays: number | null;
@@ -170,12 +172,8 @@ export interface LadderSummary {
 }
 
 /** The live arm in `ladder summary --live`: held lots marked at paper's latest recorded bid (the live
- *  loop stores none). Null where a held lot's fund has no recorded bid: unmarked, never zero. */
-export interface LadderLiveArmSummary extends Omit<LadderArmSummary, "unrealisedAtBid"> {
-  unrealisedAtBid: number | null;
-  /** Held lots with no recorded bid for their fund. */
-  unmarked: number;
-}
+ *  loop stores none). */
+export type LadderLiveArmSummary = LadderArmSummary;
 
 /** Where a held lot's bid comes from: the paper loop's record (`session`), or off the loop's session the
  *  stream cache's overnight bid when it is fresher (`overnight`). Display only: nothing trades on it. */

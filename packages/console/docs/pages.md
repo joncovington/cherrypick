@@ -1739,7 +1739,7 @@ paper (`GET /api/ladder/held`) or live (`GET /api/ladder/live/held`), through
 arms by what makes them buy, never added together, and reads one: the arm picked (shared with today),
 else live's paper twin. Then the open lots at the bid: the worth, the cost and their difference before
 fees, then the fee schedule's buying and selling fees and the net. A lot with no bid is n/r:
-left out of the sums, counted and its cost named (the arms list still counts a paper one at minus its cost). Each fund's lots are drawn on one price scale: paid,
+left out of the sums, counted and its cost named (the arms list reads n/r for the whole arm). Each fund's lots are drawn on one price scale: paid,
 bid, still to rise, sell price, the lowest bid since bought and, on a falling target, the next lower price
 and its day. The fund's heading gives the bid's time, and says "overnight bid" when it is one. The room
 left is the arm's own limits: lots, each fund's lots where there are several, the dollar ceiling and, live
@@ -1755,7 +1755,7 @@ net dashed, marked (realized plus the open lots at what a sale at the session's 
 fees included) solid, the gap between them shaded by sign. The card says so in its legend ("net, sale
 cost estimated"): it is the one place the held lots are valued net, while the today tab, its strip, the
 open lots and the arms list mark gross at the bid, before the cost of selling (owner's call). The arms list
-takes its marks from the module's `summary` (a paper lot with no bid is counted there at minus its cost); outside the loop's hours a fund the streamer quotes overnight is marked at that fresher bid,
+takes its marks from the module's `summary` (an arm holding a lot with no bid reads n/r there, paper or live); outside the loop's hours a fund the streamer quotes overnight is marked at that fresher bid,
 which says so with its time (owner's call). The shared slide's cumulative line is
 closed lots only, which under a no-stop rule only climbs; this card is where the held lots show. The
 figures are the module's (`analytics.equity`); the page scales them and computes no money. A session

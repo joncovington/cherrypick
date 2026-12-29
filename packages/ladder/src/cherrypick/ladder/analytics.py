@@ -33,8 +33,8 @@ def summary(
 ) -> dict:
     """Each arm's forward read. Its held lots are marked one by one (`open_lots`, `overlay_mark`): at
     the lot's own recorded bid, or off-session at the fund's overnight bid in `quotes`. The arm's
-    `open_marked` and `unrealised_at_bid` are the sums of those rows. A lot with no mark counts at
-    minus its cost, as it always has here; `live_summary` counts it as unmarked instead."""
+    `open_marked` and `unrealised_at_bid` are the sums of those rows. Where a held lot has
+    no mark both are None and `unmarked` counts it: never zero and never minus the cost."""
     today = today or date.today()
     sql, args = "SELECT * FROM ladder_positions", []
     if arm is not None:
@@ -87,7 +87,7 @@ def summary(
         lots.append(_marked_lot(r, m))
         if m is not None and (marks.get(r["symbol"]) is None or _later(m["at"], marks[r["symbol"]]["at"])):
             marks[r["symbol"]] = m
-    _arm_marks(out, held, lots, unmarked_is_unknown=False)
+    _arm_marks(out, held, lots)
     for a in out.values():
         holds = sorted(a.pop("hold_days"))
         a["median_hold_days"] = holds[len(holds) // 2] if holds else None
@@ -145,23 +145,21 @@ def _marked_lot(r: dict, m: dict | None) -> dict:
     }
 
 
-def _arm_marks(out: dict, held: list[dict], lots: list[dict], *, unmarked_is_unknown: bool) -> None:
+def _arm_marks(out: dict, held: list[dict], lots: list[dict]) -> None:
     """Each arm's `open_marked` and `unrealised_at_bid` as the sums of its rows, so they add up to the
-    cent. An unmarked lot makes the live arm's figures None; paper counts it at minus its cost."""
+    cent. A lot with no mark makes both None, counted in `unmarked`."""
     per_arm: dict[str, dict] = {}
     for r, lot in zip(held, lots, strict=True):
         a = per_arm.setdefault(r["arm"], {"marked": 0.0, "change": 0.0, "unmarked": 0})
         if lot["value_at_bid"] is None:
             a["unmarked"] += 1
-            a["change"] += r["entry_value"] or 0.0
         else:
             a["marked"] += lot["value_at_bid"]
             a["change"] += lot["change_at_bid"]
     for name, a in out.items():
         p = per_arm.get(name, {"marked": 0.0, "change": 0.0, "unmarked": 0})
-        if unmarked_is_unknown:
-            a["unmarked"] = p["unmarked"]
-        if unmarked_is_unknown and p["unmarked"]:
+        a["unmarked"] = p["unmarked"]
+        if p["unmarked"]:
             a["open_marked"] = None
             a["unrealised_at_bid"] = None
         else:
@@ -210,7 +208,7 @@ def live_summary(
     funds = set(recorded) | {r["symbol"] for r in held}
     marks = {f: overlay_mark(recorded.get(f), (quotes or {}).get(f), in_session=in_session) for f in funds}
     lots = [_marked_lot(r, marks.get(r["symbol"])) for r in held]
-    _arm_marks(out["arms"], held, lots, unmarked_is_unknown=True)
+    _arm_marks(out["arms"], held, lots)
     return {**out, "marks": {k: v for k, v in sorted(marks.items()) if v is not None}, "open_lots": lots}
 
 

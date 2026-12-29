@@ -253,10 +253,11 @@ def test_the_paper_summary_marks_each_open_lot_and_its_rows_add_up(ledger):
         assert out["marks"]["SOXL"]["source"] == want
 
 
-def test_a_paper_lot_with_no_recorded_bid_keeps_todays_arm_figure(ledger):
-    """The neighbor rule (an unmarked paper lot counts at minus its cost) is not this change's to fix."""
+def test_a_paper_lot_with_no_recorded_bid_is_unmarked_never_a_loss(ledger):
     _lot(ledger, "once:SOXL:1", "once", qty=7, buy=33.03, bought=TUE, symbol="SOXL")
     out = analytics.summary(ledger, today=date.fromisoformat(TUE))
     (lot,) = out["open_lots"]
     assert lot["bid"] is None and lot["value_at_bid"] is None and lot["source"] is None
-    assert out["arms"]["once"]["unrealised_at_bid"] == round(-7 * 33.03, 2)
+    a = out["arms"]["once"]
+    assert (a["open"], a["unmarked"]) == (1, 1)
+    assert a["unrealised_at_bid"] is None and a["open_marked"] is None

@@ -4,7 +4,7 @@ been, and how much more the arm may buy. `cli held` for paper, `cli held --live`
 Read only, and a now read: a past session is `day.py`'s. A lot's mark is `analytics.summary`'s (the bid the
 paper loop recorded, or a fresher overnight one outside its hours), gross, so the rows here and the arms'
 figures there agree where every lot has a bid. A lot with no bid has no worth: it is counted in `unmarked`
-and left out of the sums here, where `summary` counts a paper one at minus its cost. `net` is what the
+and left out of the sums here, where `summary` gives the arm no figure. `net` is what the
 priced lots would net if sold at the bid (`rules.money`), the part "Total, sold and open" counts.
 
 Live stores no price. Its lots' lowest bid is read from the prices the paper loop recorded since each lot

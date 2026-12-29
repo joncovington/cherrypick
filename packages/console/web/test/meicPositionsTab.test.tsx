@@ -181,6 +181,16 @@ describe("the page", () => {
     expect(out).toContain("7,410 / 7,430");
     expect(out).not.toContain("7,400 / 7,440");
   });
+  it("pages by the size its pager names", () => {
+    const many = Array.from({ length: 33 }, (_, i) => condor(`c${String(i)}`));
+    const out = renderToString(
+      <MemoryRouter>
+        <CondorsCard b={book(many)} colours={new Map()} arm={null} onArm={() => undefined} />
+      </MemoryRouter>,
+    ).replace(/<!-- -->/g, "");
+    expect(out).toContain("1–25 of 33");
+    expect(out).toMatch(/<option[^>]*selected=""[^>]*>25 \/ page/);
+  });
   it("opens a row to its two sides, its money and how it got in", () => {
     const out = text(<CondorsCard b={book([HALF])} colours={new Map()} arm={null} onArm={() => undefined} initiallyOpen="half" />);
     expect(out).toContain("From SPX 15 pts stopped 14:34");
