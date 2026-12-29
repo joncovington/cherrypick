@@ -171,7 +171,9 @@ export function PathChart({ points, label }: { points: LadderPathPoint[]; label:
   const runs = stretches(points);
   const gaps = runs.flatMap((r) => between(r.map((i) => ({ x: x(i), sold: points[i]!.sold!, total: points[i]!.total! }))));
   const months = points.flatMap((q, i) => (i === 0 || q.session.slice(0, 7) !== points[i - 1]!.session.slice(0, 7) ? [i] : []));
-  const kept = months.reduce<number[]>((out, i) => (out.length === 0 || x(i) - x(out.at(-1)!) > 24 ? [...out, i] : out), []);
+  // Both ends are always dated; a month between them only where its label has room.
+  const kept = months.reduce<number[]>((out, i) => (x(i) - x(out.at(-1)!) > 24 && 100 - x(i) > 24 ? [...out, i] : out), [0]);
+  if (n > 1) kept.push(n - 1);
   const move = (e: PointerEvent<HTMLElement>) => {
     const box = e.currentTarget.getBoundingClientRect();
     if (box.width > 0) setOver(Math.min(n - 1, Math.max(0, Math.round(((e.clientX - box.left) / box.width) * (n - 1)))));
@@ -711,9 +713,11 @@ export function PairCard({ res, absent, live }: { res: BridgedResult<LadderLiveP
   if (!absent && res === undefined) return frame(<CardWait />);
   if (failed)
     return frame(
-      <WarnChip tone="bad" label="live could not be read" title="The ladder did not answer">
-        <p>{res?.error ?? "It gave no reason."}</p>
-      </WarnChip>,
+      <div className="lp-failed">
+        <WarnChip tone="bad" label="live could not be read" title="The ladder did not answer">
+          <p>{res?.error ?? "It gave no reason."}</p>
+        </WarnChip>
+      </div>,
     );
   if (pair === null)
     return frame(

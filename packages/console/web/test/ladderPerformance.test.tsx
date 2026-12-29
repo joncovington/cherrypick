@@ -276,6 +276,18 @@ describe("the path to the total", () => {
   });
 });
 
+describe("the days under the path", () => {
+  const dated = (days: string[]) =>
+    [...html(<page.PathChart points={days.map((d) => pt(d, 0, 1, 0))} label="x" />).matchAll(/<span style="left:[^>]*>([^<]*)</g)].map(
+      (m) => m[1],
+    );
+  it("dates both ends, and a month between only where it has room", () => {
+    expect(dated(["2026-11-27", "2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03"])).toEqual(["Nov 27", "Dec 1", "Dec 3"]);
+    expect(dated(["2026-11-24", "2026-11-25", "2026-11-27", "2026-11-30", "2026-12-01", "2026-12-02"])).toEqual(["Nov 24", "Dec 2"]);
+    expect(dated(["2026-12-01"])).toEqual(["Dec 1"]);
+  });
+});
+
 describe("falls and money tied up", () => {
   it("leads with the deepest of the arms and its day, live's twin left out", () => {
     const deep = { deepest: -91.5, session: "2026-12-15", now: true, below_now: -91.5 };

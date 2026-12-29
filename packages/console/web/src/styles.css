@@ -29770,7 +29770,7 @@ span.ec-name {
   margin: 0 0 8px;
 }
 .lp-name strong {
-  font-size: var(--fs-18);
+  font-size: var(--fs-16);
 }
 .lp-name small {
   color: var(--text-muted);
@@ -29863,6 +29863,9 @@ span.ec-name {
   stroke: var(--mt-neg);
   stroke-width: 1.25;
   vector-effect: non-scaling-stroke;
+}
+.lp-failed {
+  margin-bottom: 16px;
 }
 .lp-fall.is-tall {
   height: 152px;
