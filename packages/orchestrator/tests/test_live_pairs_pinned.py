@@ -111,3 +111,59 @@ def test_which_further_accounts_the_suite_sees(tmp_path, monkeypatch):
     (tmp_path / "config" / "meic.json").write_text(json.dumps(doc), encoding="utf-8")
     assert cfgmod.live_accounts(SUITE, "meic") == ["margin"]
     assert cfgmod.live_accounts({"modules": SUITE["modules"]}, "meic") == []
+
+
+LADDER = {
+    "modules": {
+        "ladder": {
+            "enabled": True,
+            "path": ".",
+            "live": {
+                "task_name": "cherrypick-ladder-live-loop",
+                "tick_argv": ["-m", "cherrypick.ladder.live_loop", "--once"],
+                "disarm_time": "20:00",
+            },
+        }
+    }
+}
+LADDER_TICK = {
+    "argv": ("pythonw", "-m", "cherrypick.ladder.live_loop", "--once"),
+    "kind": "interval",
+    "interval_seconds": 60,
+    "tags": ("live",),
+    "backoff_cap_seconds": 60,
+}
+
+
+@pytest.mark.parametrize(
+    ("record", "want"),
+    [
+        (None, {"enabled": False, "enabled_reason": "not armed (no arm record)"}),
+        ({"date": "2026-11-11"}, {"enabled_reason": "armed for 2026-11-11"}),
+        (
+            {"date": "2026-11-02", "persists": True},
+            {
+                "enabled_reason": "standing arm since 2026-11-02",
+                "trading_days_only": True,
+                "window_start": "08:00",
+                "window_end": "20:30",
+            },
+        ),
+    ],
+)
+def test_the_ladder_s_live_job(record, want):
+    jobs, errors = jobspec.derive_jobs(
+        LADDER,
+        pythonw="pythonw",
+        launcher="run.py",
+        now=NOW,
+        arm_records={"ladder": record} if record else {},
+        pipelines=False,
+        live_accounts={},
+    )
+    assert not {k for k in errors if "ladder" in k}
+    default = {f.name: f.default for f in dataclasses.fields(jobspec.JobSpec)}
+    [job] = [j for j in jobs if j.id.startswith("ladder-live")]
+    spec = {f.name: getattr(job, f.name) for f in dataclasses.fields(job)}
+    got = {k: v for k, v in spec.items() if k not in ("id", "cwd") and v != default[k]}
+    assert job.id == "ladder-live" and got == {**LADDER_TICK, **want}
