@@ -21,8 +21,9 @@ Packages: `packages/orchestrator`, `packages/meic`, `packages/earnings`, `packag
   hand-set, guarded `live.arm_persists` is true, when an arm stands every trading day until a person
   disarms it. earnings has a live path for one iron-condor arm that ships off and in dry-run and
   sends no order yet: it journals the broker's dry run of each one. Its arm is per-day too unless its
-  own guarded `live.arm_persists` is true. A MEIC **paper pair** (`live_accounts."alpaca.paper"`, none
-  shipped) sends simulated orders to Alpaca's paper address and runs with no arm; nothing else does.
+  own guarded `live.arm_persists` is true. A **paper pair** of MEIC or the ladder
+  (`live_accounts."alpaca.paper"`, none shipped) sends simulated orders to Alpaca's paper address and runs
+  with no arm; nothing else does.
 - **orchestrator** drives modules by subprocess, never by import. It places no order and never flips
   a live gate. It runs a live loop only while that day's human-written arm record is valid, or
   ladder's or earnings' standing arm record (MEIC's and earnings' also run unarmed, to manage their

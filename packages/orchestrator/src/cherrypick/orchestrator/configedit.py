@@ -103,6 +103,7 @@ GUARDED: dict[str, dict[str, str]] = {
         "/live/max_open_lots_per_group": "live group cap — hand-edit deliberately, never from here",
         "/live/max_open_dollars": "live dollar ceiling — hand-edit deliberately, never from here",
         "/live/drawdown_breaker_frac": "live buy breaker — hand-edit deliberately, never from here",
+        "/live_accounts": "paper pairs, with their stage and limits — written by hand, never here",
     },
     # earnings' live path ships off and in dry-run. The whole block is guarded: its times decide which
     # paper trades are seen and when an entry stops, so they are live settings here, not schedule.

@@ -238,3 +238,46 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
   `armed_for == day` check is a second arm guard that the arm gate's mutant does not reach; the unarmed
   tick tests pin it. `ladder-sell-check-dry` holds the dry-run validation calls (the buy's and the sell check's) to the
   broker's dry run. A new live guard adds its own mutant.
+
+## Paper pairs
+
+`live_accounts."alpaca.paper"` runs `live_tick.run_once` on an Alpaca paper account. What it does that the
+real account does not is in `paper_pair.py` and behind `live_account.on_paper()`; the real account passes none
+of the planner's four pair inputs and plans as if they did not exist.
+
+- **Stages** (`stage`): `dry_run` (default) builds each order and sends none; `trial` sends, and no comparison
+  reads it; `on` counts from `start_date`, without which it buys nothing. Each has its own ledger, orphans,
+  checks and `ticks.jsonl`; the hold, the tick lock, the log and the published order ids
+  (`ladder.alpaca.paper`) are the account's. A stage left behind with a lot or a working order still ticks,
+  before the one in force: its buys are cancelled, its sells kept, moved and placed. `on` does not wait for
+  `trial` to be empty.
+- **No arm.** `live_account.arm_exempt` follows from the account the process was started for, never from a
+  config key. The hours `session_start`..`disarm_at` stand in for the arm. `--arm`, `--install-task` and
+  `--disarm` refuse.
+- **Gates.** `enabled`, `gate0_confirmed`, the module switch, the halt flag, a half day, `start_date`, a stage
+  left behind and an unreadable fee rate stop buys only: resting buys are cancelled, and a lot with no sell
+  still gets one. No designated account, a bad `arm`, bad limits and two ladder pairs on one account stop
+  everything.
+- **Order ids are used once.** Alpaca documents a client id as unique, so an order placed again takes the next
+  `.rN` over every id the ledger has recorded (`used_ids`). `trial` ids end in `.t`, and a ledger adopts only
+  ids of its own stage (`live_tick.own_order`). An order no ledger knows is named by `--check`.
+- **Part fills.** An order Alpaca ended part-filled is read by its fills: a buy is a smaller lot, a sale waits
+  for a person (`partial_sell_review`). One still working changes nothing.
+- **Never short.** No new sell goes out for a fund whose shares at Alpaca are fewer than every stage's lots
+  together, or could not be read (`live_tick.short_funds`, alert `sell_held_back`). Resting sells stay.
+- **A price Alpaca changed** on a resting order (its rule for dividends) is alerted
+  (`limit_changed_by_broker`) and nothing is sent.
+- **Fees** are Alpaca's published ones (`core.alpaca.fees`, with `broker.alpaca_fees` over them), source
+  `modeled_alpaca`. Alpaca rounds a day's sums, so a day's fills are charged in fill order and add up to its
+  total. A lot sold has no net until its fee is known. The account pays no dividends.
+- **Settled cash** limits nothing on a margin account; one that reads as cash buys nothing.
+- **The job** `ladder-live.alpaca.paper` ticks each minute from 08:00 on trading days while the pair is
+  enabled or a stage holds a lot or a working order, with `modules.ladder.enabled` on.
+- **`--check`** reads the latest session back and passes or names what failed: `window_not_over`,
+  `window_not_covered`, `unknown_order`, `positions_unreadable`, `positions_differ`, `no_reference_close`; in
+  `dry_run` `nothing_planned`, `not_built`, `order_sent`; when sending `rejected`, `no_sell_resting`,
+  `partial_sell`, `buy_left_resting`, `before_start_date`.
+- **`cli pair-compare`** reads the `on` ledger, one row per buy level. The real ladder and `live-shadow` follow
+  `live` and not the pair's block, so the settings that differ come first. The totals cover sessions the pair
+  and paper both ran and are never added together. The pair starts empty, so a side already holding lots
+  reaches its cap sooner: its row says `cap`.

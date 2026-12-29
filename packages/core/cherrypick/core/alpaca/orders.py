@@ -10,7 +10,13 @@ from typing import Any
 MAX_LEGS = 4
 MAX_CLIENT_ID = 128  # POST /v2/orders: client_order_id "<= 128 characters"
 
-_TIME_IN_FORCE = {"day": "day", "gtc": "gtc"}
+#: The suite's time in force -> Alpaca's, and whether the order also works 04:00-09:30 and 16:00-20:00 ET.
+_TIME_IN_FORCE = {
+    "day": ("day", False),
+    "gtc": ("gtc", False),
+    "ext": ("day", True),
+    "gtc ext": ("gtc", True),
+}
 _OPTION_INTENT = {
     "buy to open": ("buy", "buy_to_open"),
     "sell to open": ("sell", "sell_to_open"),
@@ -66,7 +72,7 @@ def payload(spec: dict) -> dict:
     order_type = str(spec.get("order_type", "Limit")).strip().lower()
     if order_type != "limit":
         raise SpecRefused(f"order type {spec.get('order_type')!r} is not sent to Alpaca")
-    tif = _TIME_IN_FORCE.get(str(spec.get("time_in_force", "Day")).strip().lower())
+    tif, extended = _TIME_IN_FORCE.get(str(spec.get("time_in_force", "Day")).strip().lower(), (None, False))
     if tif is None:
         raise SpecRefused(f"time in force {spec.get('time_in_force')!r} is not sent to Alpaca")
     client_id = str(spec.get("external_identifier") or "")
@@ -75,9 +81,13 @@ def payload(spec: dict) -> dict:
     legs = spec.get("legs") or []
     if not 1 <= len(legs) <= MAX_LEGS:
         raise SpecRefused(f"{len(legs)} legs: an order has 1 to {MAX_LEGS}")
+    if extended and (len(legs) > 1 or str(legs[0].get("instrument_type")) != "Equity"):
+        raise SpecRefused("only an order for shares trades extended hours")
     price = _price(spec.get("price"))
 
     out: dict = {"type": "limit", "time_in_force": tif}
+    if extended:
+        out["extended_hours"] = True
     if client_id:
         out["client_order_id"] = client_id
     if len(legs) == 1:

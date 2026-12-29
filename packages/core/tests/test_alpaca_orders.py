@@ -114,6 +114,46 @@ def test_a_single_leg_carries_no_multi_leg_fields():
     assert "order_class" not in share and "position_intent" not in share
 
 
+@pytest.mark.parametrize(
+    ("tif", "sent", "extended"),
+    [("Day", "day", None), ("GTC", "gtc", None), ("Ext", "day", True), ("GTC Ext", "gtc", True)],
+)
+def test_shares_may_trade_extended_hours(tif, sent, extended):
+    legs = [_leg("SOXL", "sell to close", 3, "Equity")]
+    order = orders.payload(condor_spec(time_in_force=tif, legs=legs))
+    assert (order["time_in_force"], order.get("extended_hours")) == (sent, extended)
+
+
+@pytest.mark.parametrize("tif", ["Ext", "GTC Ext"])
+def test_an_option_never_trades_extended_hours(tif):
+    with pytest.raises(orders.SpecRefused, match="extended hours"):
+        orders.payload(condor_spec(time_in_force=tif))
+    with pytest.raises(orders.SpecRefused, match="extended hours"):
+        orders.payload(condor_spec(time_in_force=tif, legs=[_leg(SPX_LEGS[0][0], "buy to open")]))
+
+
+@pytest.mark.parametrize(
+    ("multiplier", "funds"),
+    [
+        ("4", {"margin_or_cash": "Margin"}),
+        ("2", {"margin_or_cash": "Margin"}),
+        ("1", {"margin_or_cash": "Cash"}),
+        (None, None),
+        ("8", None),
+    ],
+)
+def test_the_kind_of_account_decides_whether_settled_cash_limits_a_buy(venue, multiplier, funds):
+    """A cash account gives no settled figure, so `settled_cash` still lets nothing be bought in one."""
+    from cherrypick.core.live.cash import settled_cash
+
+    venue.account["multiplier"] = multiplier
+    read = venue.adapter().cash_funds()
+    assert read == funds
+    verdict = settled_cash(read, 0.0)
+    margin = bool(funds) and funds["margin_or_cash"] == "Margin"
+    assert verdict["readable"] is margin and verdict["limit"] == (None if margin else 0.0)
+
+
 def test_a_dry_run_sends_nothing(venue):
     out = venue.adapter().place(condor_spec(), live=False)
     assert out["ok"] is True and out["dry_run"] is True and out["validated"] is False

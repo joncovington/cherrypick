@@ -153,6 +153,16 @@ async def trading_status(account: Any, session: Client) -> dict:  # noqa: ARG001
     }
 
 
+#: Alpaca's buying-power multiplier -> the kind of account. Any other raises.
+_ACCOUNT_KIND = {"1": "Cash", "2": "Margin", "4": "Margin"}
+
+
+async def cash_funds(account: Any, session: Client) -> dict:  # noqa: ARG001
+    """The account's kind alone. What Alpaca calls settled cash has not been established, so a cash account
+    carries no figure, and `core.live.cash.settled_cash` lets nothing be bought in one."""
+    return {"margin_or_cash": _ACCOUNT_KIND[str(session.request("GET", "/v2/account").get("multiplier"))]}
+
+
 async def transaction_history(
     account: Any,  # noqa: ARG001
     session: Client,
