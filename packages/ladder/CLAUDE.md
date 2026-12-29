@@ -102,7 +102,7 @@ chain is read. A fund removed from the config stays requested until its last lot
 
 ## Layout
 
-`rules.py` (levels, targets, size, money, pure), `provider.py` (read-only cache views), `db.py`
+`rules.py` (levels, targets, size, money, the loss limit, pure), `provider.py` (read-only cache views), `db.py`
 (ledger), `paper_loop.py` (the tick), `stream_request.py`, `analytics.py` (the forward read,
 `equity`: each arm by session, realized and marked at the session's last bid (`bids_from` marks the
 live ledger at the paper loop's bids), `summary` and `live_summary`: each held
@@ -110,10 +110,11 @@ lot's mark (`open_lots`, `source`) and its arm's figures as their sums; the live
 marked at paper's latest recorded bid, unmarked where none, as the live loop stores no bid; off the
 loop's hours either may be the fund's overnight bid, `overlay_mark`), `armwords.py` (each
 arm's settings in words for the console's Compare › settings, a fund's own lot size after the arm's),
-`cli.py` (status, lots, summary, equity, shadow, day, arm-settings, backfill), `day.py` (one session as what happened, for the console's today tab:
+`cli.py` (status, lots, summary, equity, shadow, day, held, arm-settings, backfill), `day.py` (one session as what happened, for the console's today tab:
 fills folded across the arms that shared them, each arm's money and its marks at the close, never summed
 across arms; the skips at a cap, the quote gaps, the next levels at the close and, once its close posts, the next session's; each arm's worth at the close, on `equity`'s basis, and its next two buys with the limit that holds each back; with `--live` the live
-ledger's session, its arm and disarm from the arm journal and paper's twin arm, the follower while one runs, with live's lots and each live fund's day marked from the paper loop's snapshots; read only), `shadow.py` (the shadow report: each armed day's live buys, dry-run intents or placed orders,
+ledger's session, its arm and disarm from the arm journal and paper's twin arm, the follower while one runs, with live's lots and each live fund's day marked from the paper loop's snapshots; read only), `held.py` (what is held now, for the console's open lots tab: each arm's lots at
+`summary`'s marks by fund, how far each is from its target, its lowest recorded bid and next lower target, and the room its limits leave; with `--live` the live lots with their working sells, resting buys and the loss limit; read only), `shadow.py` (the shadow report: each armed day's live buys, dry-run intents or placed orders,
 paired by level with paper's twin, the follower while one runs and else `live.arm`'s arm, in `live.symbols`, read-only over both ledgers and outside
 the order layer; its docstring has the verdicts), `live_gates.py`, `live_loop.py` and `credentials.py` (the live gates,
 the arm and the commands; none imports anything that trades), `orders.py` (the pure order planner and

@@ -20,8 +20,9 @@ import { PaperLiveBadge } from "../../components/shell/PaperLiveBadge";
 import { useEffect, useState } from "react";
 import { LoopPill, ScopeSelect } from "../../components/ScopeBar";
 import { LadderLiveHistory } from "../../pages/Ladder/LadderLiveHistory";
-import { LadderLiveArms, LadderLiveDecisions, LadderLiveLots, LadderNoLiveRead, LiveModeBadge } from "../../pages/Ladder/LadderLive";
-import { LadderArms, LadderDecisions, LadderHelp, LadderHistory, LadderPositions } from "../../pages/Ladder/LadderPages";
+import { LadderLiveArms, LadderLiveDecisions, LadderNoLiveRead, LiveModeBadge } from "../../pages/Ladder/LadderLive";
+import { LadderArms, LadderDecisions, LadderHelp, LadderHistory } from "../../pages/Ladder/LadderPages";
+import { LadderLotsHead, LadderLotsTab } from "../../pages/Ladder/LadderLots";
 import { LadderTodayHead, LadderTodayTab } from "../../pages/Ladder/LadderToday";
 import { ModuleFrame } from "../ModuleFrame";
 import { LADDER_SLIDES, type LadderSlideId } from "../navGroups";
@@ -91,12 +92,8 @@ function LadderFrame({ slide }: { slide: string }) {
     {
       id: "positions",
       label: LABEL.positions,
-      render: () =>
-        onLive ? (
-          <LadderLiveLots live={live.data} status={liveStatus.data} marks={liveSummary.data} />
-        ) : (
-          <LadderPositions data={data} summary={summary.data} />
-        ),
+      head: () => <LadderLotsHead mode={mode} onMode={setMode} />,
+      render: () => <LadderLotsTab mode={mode} arm={arm} onArm={setArm} />,
     },
     {
       id: "history",

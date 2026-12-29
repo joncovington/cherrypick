@@ -7,11 +7,10 @@ import {
 } from "@console/shared";
 import { Link } from "react-router-dom";
 import { DataCard, PnlCell } from "../../components/DataTable";
-import { HelpSection, HelpWarn, type CardHelpContent } from "../../components/CardHelp";
+import { HelpSection, type CardHelpContent } from "../../components/CardHelp";
 import { Section } from "../../components/Section";
 import { WarnChip } from "../../components/WarnChip";
-import { fmtCash, fmtMoney } from "../../lib/format";
-import { BidCell, price, targetText, whenEt } from "./ladderModels";
+import { fmtMoney } from "../../lib/format";
 
 /**
  * The ladder's pages under the frame's Live mode (issue #1337): the live loop's state and its own
@@ -69,122 +68,6 @@ function note(title: string, heading: string, text: string): CardHelpContent {
       </HelpSection>
     ),
   };
-}
-
-function feeSource(s: string | null): string {
-  return s === "broker" ? "broker's own rows" : s === "modeled" ? "modeled (the schedule)" : "not recorded";
-}
-
-function OpenLots({ live, marks }: { live: LadderLivePayload | undefined; marks: LadderLiveSummary | undefined }) {
-  const lots = live?.openLots ?? [];
-  return (
-    <DataCard
-      title="open live lots · at the bid, gross"
-      className="lv-12"
-      headers={[
-        "arm",
-        "fund",
-        "bought (ET)",
-        "lot",
-        "cost",
-        "target",
-        "held",
-        "sell at the broker",
-        "fees so far",
-        "bid",
-        "value at the bid, gross",
-      ]}
-      loading={live === undefined}
-      isError={live?.ledger === "failed"}
-      rowCount={lots.length}
-      numFrom={3}
-      empty={ledgerLine(live, "No live lot is held.")}
-      help={{
-        title: "Open live lots",
-        body: (
-          <>
-            <HelpSection title="Reading a row">
-              <p>
-                A lot is shares the loop bought at a resting limit and is waiting to sell at its target. Cost is shares times the price
-                paid, whole position and negative (a debit). The sell is the order resting at the broker for this lot, with its state, limit
-                and time in force; a lot with none shows a dash. Fees so far are the buy&apos;s, from the schedule until the broker&apos;s
-                own rows are read. There is no stop.
-              </p>
-            </HelpSection>
-            <HelpSection title="The mark">
-              <p>
-                The live loop stores no bid, so a held lot is marked at the recorded bid: the latest bid the paper loop read for the fund,
-                with its time on the cell. Outside the loop&apos;s hours, a fund the streamer quotes overnight is marked at that fresher bid
-                instead, labelled &ldquo;overnight bid&rdquo; with its time. It is shown only: nothing trades or gates on it. Value at the
-                bid is shares times that bid, whole position and gross, before the fees on a sale; the figure in brackets is that value less
-                the cost. A fund paper has no bid for shows a dash, never a zero.
-              </p>
-            </HelpSection>
-            <HelpWarn title={`Past ${String(LADDER_HOSPITAL_DAYS)} days`}>
-              <p>
-                A lot held more than {String(LADDER_HOSPITAL_DAYS)} days is flagged. The live loop alerts and never acts on it
-                automatically.
-              </p>
-            </HelpWarn>
-          </>
-        ),
-      }}
-    >
-      {lots.map((l) => (
-        <tr key={l.positionId} title={l.account === null ? undefined : `account ${l.account}`}>
-          <td>{l.arm}</td>
-          <td>{l.symbol}</td>
-          <td>{whenEt(l.buySession, l.buyTime)}</td>
-          <td className="mono" title={l.positionId}>
-            {String(l.quantity)} × {price(l.buyPrice)}
-          </td>
-          <td>{fmtCash(l.entryValue)}</td>
-          <td>{targetText(l)}</td>
-          <td>
-            {String(l.daysHeld)} {l.daysHeld === 1 ? "day" : "days"}
-            {l.hospital ? (
-              <>
-                {" "}
-                <WarnChip label={`past ${String(LADDER_HOSPITAL_DAYS)} d`} title="Held a long time">
-                  Held more than {String(LADDER_HOSPITAL_DAYS)} days.
-                </WarnChip>
-              </>
-            ) : null}
-          </td>
-          <td>
-            {l.sell === null
-              ? "—"
-              : `${l.sell.state}${l.sell.final ? " (ended)" : ""} · ${price(l.sell.limit)}${l.sell.tif ? ` · ${l.sell.tif}` : ""}`}
-          </td>
-          <td title={feeSource(l.feesSource)}>{l.buyFees === null ? "n/r" : fmtMoney(l.buyFees)}</td>
-          <LotMark mark={marks?.openLots[l.positionId]} />
-        </tr>
-      ))}
-    </DataCard>
-  );
-}
-
-/** A held live lot's bid and value at it, from `summary --live`; a dash for each with no mark. */
-function LotMark({ mark }: { mark: LadderLiveSummary["openLots"][string] | undefined }) {
-  if (mark === undefined || mark.bid === null || mark.valueAtBid === null) {
-    return (
-      <>
-        <td>—</td>
-        <td>—</td>
-      </>
-    );
-  }
-  return (
-    <>
-      <BidCell mark={mark} />
-      <td>
-        {fmtMoney(mark.valueAtBid)}{" "}
-        <span className={mark.changeAtBid !== null && mark.changeAtBid < 0 ? "pnl-neg" : "pnl-pos"} title="value at the bid less the cost">
-          ({fmtCash(mark.changeAtBid)})
-        </span>
-      </td>
-    </>
-  );
 }
 
 const MODE_CHIP: Record<string, string> = {
@@ -248,37 +131,6 @@ export function LiveLedgerNotes({ live, status }: { live: LadderLivePayload | un
 /** The one line a Live tab shows in place of a table with nothing in it. */
 export function ledgerLine(live: LadderLivePayload | undefined, whenEmpty: string): string {
   return live?.ledger === "absent" ? "No live ledger on this machine yet." : whenEmpty;
-}
-
-/** The open lots tab under Live: the live book's held lots, marked at paper's recorded bid (`marks`, `summary --live`). */
-export function LadderLiveLots({
-  live,
-  status,
-  marks,
-}: {
-  live: LadderLivePayload | undefined;
-  status: LadderLiveStatus | undefined;
-  marks?: LadderLiveSummary | undefined;
-}) {
-  const notes = <LiveLedgerNotes live={live} status={status} />;
-  if (live !== undefined && live.openLots.length === 0) {
-    return (
-      <div className="pf-layout">
-        {notes}
-        <p className="muted" role="note">
-          {ledgerLine(live, "No live lot is held.")}
-        </p>
-      </div>
-    );
-  }
-  return (
-    <div className="pf-layout">
-      {notes}
-      <Section concept="stand" tag="the book" question="Which live lots are held?">
-        <OpenLots live={live} marks={marks} />
-      </Section>
-    </div>
-  );
 }
 
 /** The decisions tab under Live: the live loop's own journal, full width; paper's decisions are never shown here. */

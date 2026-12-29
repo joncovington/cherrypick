@@ -23,6 +23,7 @@ vi.mock("../src/lib/prefs", () => ({
 }));
 
 const page = await import("../src/pages/Ladder/LadderToday");
+const head = await import("../src/pages/Ladder/LadderHead");
 const parts = await import("../src/pages/Ladder/LadderParts");
 const words = await import("../src/lib/ladderWords");
 const { blockWords } = await import("../src/pages/Ladder/ladderDayWords");
@@ -566,7 +567,7 @@ describe("whether live is ready", () => {
   });
 
   it("counts time in the largest unit that reads well", () => {
-    expect([1, 24, 180, 7200, 200_000].map(page.agoWords)).toEqual([
+    expect([1, 24, 180, 7200, 200_000].map(head.agoWords)).toEqual([
       "1 second ago",
       "24 seconds ago",
       "3 minutes ago",
@@ -647,12 +648,12 @@ describe("live's session", () => {
     const hours = { hours: { start: "08:15", end: "20:00" }, today: { date: "2026-12-01", session: true } };
     const closed = { ...hours, today: { date: "2026-12-25", session: false } };
     const at = (t: string) => new Date(`${t}-05:00`).getTime();
-    expect(page.loopQuiet(4000, hours, at("2026-12-01T11:00:00"))).toBe(true);
-    expect(page.loopQuiet(null, hours, at("2026-12-01T11:00:00"))).toBe(true);
-    expect(page.loopQuiet(40, hours, at("2026-12-01T11:00:00"))).toBe(false);
-    expect(page.loopQuiet(40_000, hours, at("2026-12-01T08:17:00"))).toBe(false);
-    expect(page.loopQuiet(4000, hours, at("2026-12-01T21:00:00"))).toBe(false);
-    expect(page.loopQuiet(4000, closed, at("2026-12-25T11:00:00"))).toBe(false);
+    expect(head.loopQuiet(4000, hours, at("2026-12-01T11:00:00"))).toBe(true);
+    expect(head.loopQuiet(null, hours, at("2026-12-01T11:00:00"))).toBe(true);
+    expect(head.loopQuiet(40, hours, at("2026-12-01T11:00:00"))).toBe(false);
+    expect(head.loopQuiet(40_000, hours, at("2026-12-01T08:17:00"))).toBe(false);
+    expect(head.loopQuiet(4000, hours, at("2026-12-01T21:00:00"))).toBe(false);
+    expect(head.loopQuiet(4000, closed, at("2026-12-25T11:00:00"))).toBe(false);
   });
 
   it("keeps an arm's own reason, and never puts this session's steps under the next one's heading", () => {

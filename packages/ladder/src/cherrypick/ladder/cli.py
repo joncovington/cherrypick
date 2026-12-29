@@ -14,6 +14,8 @@ read-only.
                --live-db); both ledgers read only
     day        one session as what happened: fills folded across arms, each arm's money, quote gaps,
                the next buys (--date, default the latest; --live for the live ledger's session)
+    held       every open lot now at its fund's bid, how far from its sale and how low it has been, and the
+               room each arm's limits leave (--live: the live lots, working sells and loss limit)
     arm-settings  each declared arm's settings in words, for the console's Compare › settings
     backfill   replay the latest session for a follower arm that joined late, from paper's recorded ticks
                (--arm, --date, --replace, --dry-run); writes the paper ledger, under the loop's lock,
@@ -256,6 +258,32 @@ def cmd_day(args) -> int:
         paper.close()
 
 
+def cmd_held(args) -> int:
+    from cherrypick.ladder import db, held, live_db
+
+    config = load_config(args.config)
+    if not args.live:
+        conn = db.connect_ro(args.db)
+        try:
+            in_session, quotes = _overnight(config, conn)
+            return _print(held.paper_held(config, conn, quotes=quotes, in_session=in_session))
+        finally:
+            conn.close()
+    live_path = args.live_db or live_db.live_db_path()
+    if not pathlib.Path(live_path).exists():
+        return _print({"ok": False, "error": f"no live ledger at {live_path}: the live loop has not ticked"})
+    paper_path = db.resolve_path(args.db)
+    live = live_db.connect_ro(live_path)
+    paper = db.connect_ro(paper_path) if pathlib.Path(paper_path).exists() else None
+    try:
+        in_session, quotes = _overnight(config, live)
+        return _print(held.live_held(config, live, paper, quotes=quotes, in_session=in_session))
+    finally:
+        live.close()
+        if paper is not None:
+            paper.close()
+
+
 def cmd_check(args) -> int:
     """Would the paper loop stop on this config? Its own config steps, run ahead of the open; writes
     nothing (`core.configcheck`). Exit 0 with the answer either way: the answer is the verdict."""
@@ -297,6 +325,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--live", action="store_true", help="the live ledger, marked at paper's recorded bids")
     p.add_argument("--live-db", dest="live_db", help="the live ledger (default: live_trades.db)")
     p.set_defaults(fn=cmd_summary)
+    p = sub.add_parser("held", help="every open lot now, at the bid, and the room each arm has left")
+    p.add_argument("--live", action="store_true", help="the live ledger, marked at paper's recorded bids")
+    p.add_argument("--live-db", dest="live_db", help="the live ledger (default: live_trades.db)")
+    p.set_defaults(fn=cmd_held)
     p = sub.add_parser("equity")
     p.add_argument("--arm")
     p.add_argument("--live", action="store_true", help="the live ledger, marked at paper's session bids")

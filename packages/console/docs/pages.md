@@ -1733,17 +1733,30 @@ arm for its totals", never a sum that would count a lot once per arm. A sale on 
 wears a ½ day chip, from the performance read's session calendar. On a phone each lot stacks, fund first.
 Pinned by `server/test/ladder-history-lots.test.ts` and `web/test/ladder.test.tsx`.
 
+**The ladder's `open lots` tab** (`pages/Ladder/LadderLots.tsx`) shows what is held now and the room left,
+paper (`GET /api/ladder/held`) or live (`GET /api/ladder/live/held`), through
+`services/ladderDayBridge.ts` from the module's `cli held`; the module computes every figure. Paper lists the
+arms by what makes them buy, never added together, and reads one: the arm picked (shared with today),
+else live's paper twin. Then the open lots at the bid: the worth, the cost and their difference before
+fees, then the fee schedule's buying and selling fees and the net. A lot with no bid is n/r:
+left out of the sums, counted and its cost named (the arms list still counts a paper one at minus its cost). Each fund's lots are drawn on one price scale: paid,
+bid, still to rise, sell price, the lowest bid since bought and, on a falling target, the next lower price
+and its day. The fund's heading gives the bid's time, and says "overnight bid" when it is one. The room
+left is the arm's own limits: lots, each fund's lots where there are several, the dollar ceiling and, live
+only, the loss limit, with the lots and resting buys the live planner counts: a lot waiting for a person, or another arm's, is
+shown and set apart. Live records no prices, so its
+marks and lows are the paper loop's. A live lot with no working sell says so, unless the loop is a dry run.
+Pinned by `server/test/ladder-day-bridge.test.ts` and `web/test/ladderOpenLots.test.tsx`.
+
 **The ladder's `performance` tab** opens with **realized and marked, by session**
 (`pages/Ladder/LadderEquityCard.tsx` over `GET /api/ladder/equity` → `services/ladderBridge.ts` →
 `ladder equity`), above the shared performance slide. One panel per arm on one shared scale: realized
 net dashed, marked (realized plus the open lots at what a sale at the session's last bid would net,
 fees included) solid, the gap between them shaded by sign. The card says so in its legend ("net, sale
 cost estimated"): it is the one place the held lots are valued net, while the today tab, its strip, the
-open lots and the arms list mark gross at the bid, before the cost of selling (owner's call). The open
-lots and the arms list take each lot's mark from the module's `summary`, so the marked rows add up to
-the arms' figures (a paper lot with no bid shows a dash and its arm counts it at minus its cost); outside the loop's hours a fund the streamer quotes overnight is marked at that fresher bid,
-the cell saying "overnight bid" with its time (owner's call), and while the summary is loading or failed
-the rows keep the bid the loop recorded. The shared slide's cumulative line is
+open lots and the arms list mark gross at the bid, before the cost of selling (owner's call). The arms list
+takes its marks from the module's `summary` (a paper lot with no bid is counted there at minus its cost); outside the loop's hours a fund the streamer quotes overnight is marked at that fresher bid,
+which says so with its time (owner's call). The shared slide's cumulative line is
 closed lots only, which under a no-stop rule only climbs; this card is where the held lots show. The
 figures are the module's (`analytics.equity`); the page scales them and computes no money. A session
 with no bid for an open lot breaks the solid line, never carries a price forward. Under Live the card
@@ -1761,23 +1774,15 @@ path's readout and nothing else: `pages/Ladder/LadderLive.tsx` and `LadderLiveHi
 `GET /api/ladder/live` -> `readers/ladderLive.ts` and `GET /api/ladder/live/status` ->
 `services/ladderLiveBridge.ts`. No control, no POST, no arm, disarm, halt or config: the one control the
 frame gained is the selector, which changes what is shown and nothing else, and arming stays on the Live
-page. The frame's badge (on every tab but today, which has its own header) is `LIVE` only when
+page. The frame's badge (on every tab but today and open lots, which have their own header) is `LIVE` only when
 the module's status says `live.dry_run` is exactly false, `DRY-RUN` otherwise and `MODE ?` when the status
-cannot be read, whatever the selector says; paper wears `PAPER`. The loop pill (on every tab but today, where
+cannot be read, whatever the selector says; paper wears `PAPER`. The loop pill (on every tab but those two, where
 paper says only when its loop should be running and is not) follows the selector (the
 live loop's own last tick under Live). Seven tabs have a live read, and a card with no data is left out
 rather than drawn empty:
 
 - **today**: described above.
-- **open lots**: the live book's held lots (arm, fund, bought, shares and price, cost, target, age and
-  the 18-day flag, the sell resting at the broker, the buy's fee), then the bid and the value at it,
-  gross, with that value less the cost in brackets. The live loop stores no bid, so the mark is the paper
-  loop's latest recorded bid for the fund (`GET /api/ladder/live/summary` → `cli summary --live`), its
-  time on the cell; outside the loop's hours a fund with a fresh overnight quote is marked at that bid
-  instead, the cell saying "overnight bid" with its time. A fund with no bid shows a dash in both,
-  never a zero. The visible words
-  say "recorded bid" and never "paper": the help says where it comes from. With nothing held the tab is
-  one line, "No live lot is held.".
+- **open lots**: described above.
 - **arms**: the live arm's declared row (`live.arm`, named by the module before its first lot) and its
   reading in paper's by-arm columns over the live ledger, unrealised at the open lots' marks (the
   recorded bid, or off-session the overnight bid), gross. Where a held lot has no bid the arm reads

@@ -24,6 +24,9 @@ const DAY_PAGE = read(path.join(WEB, "pages", "Ladder", "LadderDay.tsx"));
 // The today tab, live and paper, and the parts it draws with.
 const TODAY_PAGE = read(path.join(WEB, "pages", "Ladder", "LadderToday.tsx"));
 const TODAY_PARTS = read(path.join(WEB, "pages", "Ladder", "LadderParts.tsx"));
+// The open lots tab, live and paper, and the header every redrawn tab shares.
+const LOTS_PAGE = read(path.join(WEB, "pages", "Ladder", "LadderLots.tsx"));
+const HEAD_PARTS = read(path.join(WEB, "pages", "Ladder", "LadderHead.tsx"));
 const HISTORY_PAGE = read(path.join(WEB, "pages", "Ladder", "LadderLiveHistory.tsx"));
 const LIGHTBOX = read(path.join(WEB, "lightbox", "manifests", "LadderLightbox.tsx"));
 const ROUTES = read(path.join(SRC, "routes", "modules.ts"));
@@ -114,25 +117,32 @@ describe("the ladder's live surface has no write path", () => {
     }
   });
 
-  it("holds the today tab to the same line, bar the four buttons and the switch that only change what is shown", () => {
+  it("holds the redrawn tabs to the same line, bar the buttons and the switch that only change what is shown", () => {
     // Pick a paper arm to read, open and close the orders dialog, unfold the checks, switch paper or live. Each
     // is matched whole, so another button or handler (or a change to these) trips the checks below.
-    const allowed = [
-      /<button type="button" aria-pressed=\{a\.arm === shown\} onClick=\{\(\) => onArm\(a\.arm\)\}>/,
-      /<button type="button" className="help-x" aria-label="Close" onClick=\{onClose\}>/,
-      /<button type="button" className="pf-more" aria-haspopup="dialog" onClick=\{\(\) => setOrders\(true\)\}>/,
-      /<button type="button" className="pf-more" aria-expanded=\{all\} onClick=\{\(\) => setAll\(\(v\) => !v\)\}>/,
-      /<ModeToggle mode=\{mode\} onChange=\{onMode\} underlined \/>/,
+    const PICK_ARM = /<button type="button" aria-pressed=\{a\.arm === shown\} onClick=\{\(\) => onArm\(a\.arm\)\}>/;
+    const TOGGLE = /<ModeToggle mode=\{mode\} onChange=\{onMode\} underlined \/>/;
+    const pages: Array<[string, string, RegExp[]]> = [
+      [
+        "the today tab",
+        TODAY_PAGE,
+        [
+          PICK_ARM,
+          /<button type="button" className="help-x" aria-label="Close" onClick=\{onClose\}>/,
+          /<button type="button" className="pf-more" aria-haspopup="dialog" onClick=\{\(\) => setOrders\(true\)\}>/,
+          /<button type="button" className="pf-more" aria-expanded=\{all\} onClick=\{\(\) => setAll\(\(v\) => !v\)\}>/,
+        ],
+      ],
+      ["its parts", TODAY_PARTS, []],
+      ["the open lots tab", LOTS_PAGE, [PICK_ARM]],
+      ["the shared header", HEAD_PARTS, [TOGGLE]],
     ];
-    let src = code(TODAY_PAGE);
-    for (const a of allowed) {
-      expect(a.test(src), `the page no longer has ${String(a)}`).toBe(true);
-      src = src.replace(a, "");
-    }
-    for (const [name, text] of [
-      ["the today tab", src],
-      ["its parts", code(TODAY_PARTS)],
-    ] as const)
+    for (const [name, page, allowed] of pages) {
+      let text = code(page);
+      for (const a of allowed) {
+        expect(a.test(text), `${name} no longer has ${String(a)}`).toBe(true);
+        text = text.replace(a, "");
+      }
       for (const bad of [
         /<button/i,
         /<form/i,
@@ -148,6 +158,7 @@ describe("the ladder's live surface has no write path", () => {
         /method:\s*["'](POST|PUT|PATCH|DELETE)/i,
       ])
         expect(bad.test(text), `${name} matches ${String(bad)}`).toBe(false);
+    }
   });
 
   it("holds the live history to the same line, with the row's expand toggle as its one handler", () => {
@@ -195,6 +206,8 @@ describe("the ladder's live surface has no write path", () => {
     for (const bad of [/\barm(ing)?\s*=/, /setHalt|clearHalt|RESUME LIVE/, /enable_live_trading/]) {
       expect(bad.test(code(PAGE)), String(bad)).toBe(false);
       expect(bad.test(today), String(bad)).toBe(false);
+      expect(bad.test(code(LOTS_PAGE).replace(/\barm(=\{| ===)/g, "")), String(bad)).toBe(false);
+      expect(bad.test(code(HEAD_PARTS)), String(bad)).toBe(false);
     }
   });
 });

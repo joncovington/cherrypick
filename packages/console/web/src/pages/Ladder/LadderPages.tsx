@@ -26,7 +26,7 @@ import { MeasurementBreaks } from "../../components/MeasurementBreaks";
 import { useLadderHistory, useModulePerformance } from "../../lib/api";
 import { fmtMoney } from "../../lib/format";
 import { TradeCard } from "../Live/TradeCard";
-import { BidCell, heldLots, lotModel, markedLots, pctOfCost, price, targetText, targetsText, whenEt } from "./ladderModels";
+import { lotModel, pctOfCost, price, whenEt } from "./ladderModels";
 
 /**
  * The ladder's pages (packages/ladder): a share dip ladder (a paper book here; the Live mode's tabs are in `LadderLive.tsx`) on leveraged index funds, four
@@ -73,138 +73,6 @@ function bridgeError(error: string | null | undefined) {
 function armNames(status: LadderStatus | undefined, summary: LadderSummary | undefined, decl: LadderArmDecl[] = []): string[] {
   const names = [...Object.keys(status?.arms ?? {}), ...decl.map((a) => a.arm), ...Object.keys(summary?.arms ?? {})];
   return [...new Set(names)];
-}
-
-/** The open-lots tab: each lot held, once however many arms hold it, and each arm's open lots at the bid. */
-export function LadderPositions({ data, summary }: { data: LadderPayload | undefined; summary?: LadderSummary }) {
-  if (data !== undefined && !data.dbPresent) return absentCard();
-  const lots = heldLots(markedLots(data?.openLots ?? [], summary));
-  const holding = summary?.ok
-    ? armNames(undefined, summary).flatMap((a) => {
-        const s = summary.arms[a];
-        return s !== undefined && s.open > 0 ? [[a, s] as const] : [];
-      })
-    : [];
-  return (
-    <div className="pf-layout">
-      <Section concept="stand" tag="the book" question="Which lots are held, and where do they stand?">
-        <DataCard
-          title="open lots · at the bid, gross"
-          className="lv-12"
-          headers={["fund", "bought (ET)", "held by", "target", "lot", "held", "bid", "value at the bid, gross"]}
-          loading={data === undefined}
-          rowCount={lots.length}
-          numFrom={4}
-          empty="no lot is held"
-          help={{
-            title: "Open lots",
-            body: (
-              <>
-                <HelpSection title="Reading a row">
-                  <p>
-                    A lot is shares bought at a limit under the previous close and waiting for its target. The arms replay their rules on
-                    the same quotes, so one fill is often held by several arms: it is one row, with a chip for each arm holding it. Where
-                    the arms&apos; targets differ, each is named with its arm. Lot is shares times the price paid. Bid is the last bid the
-                    loop marked; outside the loop&apos;s hours, a fresher bid from the overnight session where the streamer has one,
-                    labelled &ldquo;overnight bid&rdquo; with its time. Value at the bid is shares times that bid, whole position and gross:
-                    before the fees on a sale. The figure in brackets is what each arm holding the lot is up or down on it. There is no
-                    stop.
-                  </p>
-                </HelpSection>
-                <HelpWarn title={`The hospital: past ${String(LADDER_HOSPITAL_DAYS)} days`}>
-                  <p>
-                    The Discord group calls a lot that has not sold within {String(LADDER_HOSPITAL_DAYS)} days its trade hospital and writes
-                    covered calls on it until it recovers. Here it is only counted and flagged. Nothing acts on it: at under 100 shares a
-                    lot there is no call to write.
-                  </p>
-                </HelpWarn>
-              </>
-            ),
-          }}
-        >
-          {lots.map(({ key, lot: l, holders }) => (
-            <tr key={key}>
-              <td>{l.symbol}</td>
-              <td>{whenEt(l.buySession, l.buyTime)}</td>
-              <td>
-                {holders.map((h) => (
-                  <span key={h.positionId} className="chip" title={`${h.arm}: target ${targetText(h)}`} style={{ marginRight: 4 }}>
-                    {h.arm}
-                  </span>
-                ))}
-              </td>
-              <td>{targetsText(holders)}</td>
-              <td>
-                {String(l.quantity)} × {price(l.buyPrice)}
-              </td>
-              <td>
-                {String(l.daysHeld)} {l.daysHeld === 1 ? "day" : "days"}
-                {l.hospital ? (
-                  <>
-                    {" "}
-                    <WarnChip label="hospital" title="Trade hospital">
-                      Held more than {String(LADDER_HOSPITAL_DAYS)} days: the group&apos;s trade hospital.
-                    </WarnChip>
-                  </>
-                ) : null}
-              </td>
-              <BidCell mark={{ bid: l.lastBid, at: l.lastMarkTime, source: l.markSource }} />
-              <td>
-                {l.valueAtBid === null ? (
-                  "—"
-                ) : (
-                  <>
-                    {fmtMoney(l.valueAtBid)}{" "}
-                    <span
-                      className={l.unrealisedAtBid !== null && l.unrealisedAtBid < 0 ? "pnl-neg" : "pnl-pos"}
-                      title={
-                        holders.length > 1
-                          ? "value at the bid less the cost, for each arm holding the lot"
-                          : "value at the bid less the cost"
-                      }
-                    >
-                      ({l.unrealisedAtBid === null ? "—" : fmtMoney(l.unrealisedAtBid)}
-                      {holders.length > 1 ? " each" : ""})
-                    </span>
-                  </>
-                )}
-              </td>
-            </tr>
-          ))}
-        </DataCard>
-        {summary !== undefined && !summary.ok && (
-          <Card title="open, by arm · at the bid, gross" className="lv-12" isError>
-            <p className="muted">Each arm&apos;s open lots could not be read: {summary.error ?? "the module's summary failed"}.</p>
-          </Card>
-        )}
-        {holding.length > 0 && (
-          <DataCard
-            title="open, by arm · at the bid, gross"
-            className="lv-12"
-            headers={["arm", "lots held", "up or down at the bid"]}
-            loading={false}
-            rowCount={holding.length}
-            numFrom={1}
-            help={oneNote(
-              "Open, by arm",
-              "Each arm on its own",
-              "Each arm's open lots and what they are up or down at the last bid, before the fees on a sale: the module's own figure (ladder summary). Arms are never added together: a lot several arms hold counts once in each.",
-            )}
-          >
-            {holding.map(([a, s]) => (
-              <tr key={a}>
-                <td>{a}</td>
-                <td>{String(s.open)}</td>
-                <td>
-                  <PnlCell v={s.unrealisedAtBid} />
-                </td>
-              </tr>
-            ))}
-          </DataCard>
-        )}
-      </Section>
-    </div>
-  );
 }
 
 const MONEY = tradeMoneyColumns<LadderHistoryRow>("the shares bought, per share: a debit");
