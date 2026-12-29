@@ -107,8 +107,8 @@ export function LadderHelp({ status }: { status: LadderStatus | undefined }) {
               live path that ships in dry-run and off; the Live mode of this page only reads it, and arming is on the Live page.
             </p>
             <p>
-              Each arm is one entry rule paired with one target rule, and each keeps its own book. The arms on this machine, each with the
-              config&apos;s own description, are listed on the arms tab. The entry rules:
+              Each arm is one entry rule paired with one target rule, and each keeps its own book. The arms on this machine, by what makes
+              them buy and sell, are on the arms tab. The entry rules:
             </p>
             <ol className="pmcc-rules">
               <li>

@@ -415,7 +415,7 @@ describe.skipIf(theirSold === null)("the sold bridge passes on what the module i
     expect(keys((paper["funds"] as object[])[0])).toEqual(["bid", "low", "symbol"]);
     expect(keys(live)).toEqual("arm beside date dry_run funds hours levels lots mode next_buys ok room rule session".split(" "));
     const beside = live["beside"] as Record<string, Record<string, unknown>>;
-    expect(keys(beside)).toEqual(["from", "live", "twin", "twin_arm"]);
+    expect(keys(beside)).toEqual(["follows", "from", "live", "twin", "twin_arm"]);
     expect(keys(beside["live"])).toEqual(["left_out", "open", "since", "sold", "total"]);
     expect(beside["live"]).toMatchObject({ total: 15.96, left_out: { days: [] } });
   });

@@ -526,11 +526,17 @@ function DownLead({ rows }: { rows: readonly LadderArmsRow[] }) {
       </Lead>
     );
   const priced = holding.filter((a) => a.open!.unmarked === 0 && a.open!.mark !== null);
+  if (priced.length === 0)
+    return (
+      <Lead value="n/r" unit="no open lot has a bid on record">
+        So no arm has a total.
+      </Lead>
+    );
   const down = priced.filter((a) => a.open!.mark! < 0).length;
   return (
     <Lead
       value={`${down} of ${priced.length}`}
-      unit={`${priced.length === rows.length ? "arms are" : `${priced.length === 1 ? "arm" : "arms"} with open lots ${priced.length === 1 ? "is" : "are"}`} down on ${priced.length === 1 ? "its" : "their"} open lots`}
+      unit={`${priced.length === rows.length ? "arms are" : `${priced.length === 1 ? "arm" : "arms"} with ${priced.length < holding.length ? "priced " : ""}open lots ${priced.length === 1 ? "is" : "are"}`} down on ${priced.length === 1 ? "its" : "their"} open lots`}
     >
       Net of sold lots alone leaves that out.
     </Lead>
@@ -1129,17 +1135,23 @@ function LiveLotsCard({ t }: { t: LadderLiveArms }) {
   );
 }
 
-const BESIDE_HELP = help("Live beside its paper twin", [
-  ["The twin", "A paper arm that follows live's rule, funds, lot size and limits. It is a comparison, not more money."],
-  [
-    "The same days",
-    "Both are counted from the later of their two first days. Lots either one sold before that are left out here and named under the table.",
-  ],
-  [
-    "Why they can differ",
-    "Paper fills at the quote on record. Live fills at the broker, needs settled cash, is held back by its loss limit, and buys only while armed.",
-  ],
-]);
+const besideHelp = (follows: boolean) =>
+  help("Live beside its paper twin", [
+    [
+      "The twin",
+      follows
+        ? "A paper arm that follows live's rule, funds, lot size and limits. It is a comparison, not more money."
+        : "The paper arm with live's rule. It takes its own lot size and limits, so its dollars are not live's. It is a comparison, not more money.",
+    ],
+    [
+      "The same days",
+      "Both are counted from the later of their two first days. Lots either one sold before that are left out here and named under the table. A lot still open counts whenever it was bought.",
+    ],
+    [
+      "Why they can differ",
+      "Paper fills at the quote on record. Live fills at the broker, needs settled cash, is held back by its loss limit, and buys only while armed.",
+    ],
+  ]);
 
 const longDay = (iso: string) => `${shortDay(iso)}, ${iso.slice(0, 4)}`;
 
@@ -1157,10 +1169,18 @@ function leftOut(who: string, s: LadderBesideSide): ReactNode {
 
 function BesideCard({ t }: { t: LadderLiveArms }) {
   const title = "Live beside its paper twin";
+  const follows = t.beside?.follows ?? true;
   const chips = (
-    <WarnChip tone="plain" label="two books, never added" title="Real money and practice">
-      <p>Live is real money. The twin is paper, on the same rule and sizes.</p>
-    </WarnChip>
+    <>
+      {!follows && (
+        <WarnChip label="sizes differ" title="Not live's lot size">
+          <p>No paper arm follows live&apos;s sizes, so this one buys its own. Compare the lots, not the dollars.</p>
+        </WarnChip>
+      )}
+      <WarnChip tone="plain" label="two books, never added" title="Real money and practice">
+        <p>Live is real money. The twin is paper, on the same rule{follows && " and sizes"}.</p>
+      </WarnChip>
+    </>
   );
   const foot = (
     <Foot>
@@ -1170,10 +1190,10 @@ function BesideCard({ t }: { t: LadderLiveArms }) {
   );
   if (t.beside === null)
     return (
-      <Card title={title} collapseKey="ladder-arms-live-twin" className="fl-w6 pf-cq" help={BESIDE_HELP} warnings={chips}>
+      <Card title={title} collapseKey="ladder-arms-live-twin" className="fl-w6 pf-cq" help={besideHelp(follows)} warnings={chips}>
         <div className="ey-none">
           <b>Nothing to compare yet</b>
-          <p>It starts with live&apos;s first order.</p>
+          <p>It starts once live has sent an order and its paper twin has run.</p>
         </div>
         {foot}
       </Card>
@@ -1193,7 +1213,7 @@ function BesideCard({ t }: { t: LadderLiveArms }) {
       title={title}
       collapseKey="ladder-arms-live-twin"
       className="fl-w6 pf-cq"
-      help={BESIDE_HELP}
+      help={besideHelp(follows)}
       warnings={
         <>
           {(none(live) || none(twin)) && (
@@ -1205,7 +1225,7 @@ function BesideCard({ t }: { t: LadderLiveArms }) {
         </>
       }
     >
-      <Lead value={<Cash v={live.total} />} unit={`live: total, sold and open.${same ? " The twin matches." : ""}`}>
+      <Lead value={<Cash v={live.total} />} unit={`live: total, sold and open.${same ? " The twin's is the same." : ""}`}>
         Net of {plural(live.sold.lots, "sold lot")}
         {live.open.open > 0 && `, plus ${plural(live.open.open, "open lot")} at the bid less the estimated fees`}.
       </Lead>

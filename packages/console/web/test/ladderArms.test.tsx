@@ -210,6 +210,19 @@ describe("holdings and results", () => {
     expect(html(show(paper([row("session")])))).toContain('class="is-total"');
   });
 
+  it("counts only the arms it can price, and never says 0 of 0", () => {
+    const bare = row("once", { total: null, open: open({ unmarked: 1, mark: null, fees: null, net: null }) });
+    expect(words(show(paper([row("session"), bare])))).toContain("1 of 1 arm with priced open lots is down");
+    const none = words(show(paper([bare])));
+    expect(none).toContain("no open lot has a bid on record");
+    expect(none).not.toContain("0 of 0");
+  });
+
+  it("draws a brand-new ledger without a broken bar", () => {
+    const fresh = row("session", { held: {}, next_sale: null, open: null, sold: sold({ lots: 0, net: 0 }), total: 0 });
+    expect(html(show(paper([fresh])))).not.toMatch(/NaN|Infinity/);
+  });
+
   it("says no lot is open rather than that none is down", () => {
     const flat = row("session", {
       held: {},
@@ -324,7 +337,7 @@ const live = (over: Partial<LadderLiveArms> = {}): LadderLiveArms => ({
     more: 0,
     binds: "lots",
   },
-  beside: { twin_arm: "live-shadow", from: "2026-12-01", live: side(), twin: side() },
+  beside: { twin_arm: "live-shadow", follows: true, from: "2026-12-01", live: side(), twin: side() },
   ...over,
 });
 const showLive = (t: LadderLiveArms, status?: LadderLiveStatus) => (
@@ -365,22 +378,29 @@ describe("live's rule", () => {
 
 describe("live beside its paper twin", () => {
   it("says they match only when both totals are known and equal", () => {
-    expect(words(showLive(live()))).toContain("The twin matches.");
-    const off = live({ beside: { twin_arm: "t", from: "2026-12-01", live: side(), twin: side({ total: 39.49 }) } });
-    expect(words(showLive(off))).not.toContain("The twin matches.");
+    expect(words(showLive(live()))).toContain("The twin's is the same.");
+    const off = live({ beside: { twin_arm: "t", follows: true, from: "2026-12-01", live: side(), twin: side({ total: 39.49 }) } });
+    expect(words(showLive(off))).not.toContain("The twin's is the same.");
     const nr = side({ total: null, open: open({ unmarked: 1 }) });
-    const unknown = words(showLive(live({ beside: { twin_arm: "t", from: "2026-12-01", live: nr, twin: nr } })));
-    expect(unknown).not.toContain("The twin matches.");
+    const unknown = words(showLive(live({ beside: { twin_arm: "t", follows: true, from: "2026-12-01", live: nr, twin: nr } })));
+    expect(unknown).not.toContain("The twin's is the same.");
     expect(unknown).toContain("a lot n/r");
   });
 
   it("names what is left out, on whichever side it is", () => {
     const cut = { net: 17.4, days: ["2026-11-09", "2026-11-19"] };
-    const twin = live({ beside: { twin_arm: "t", from: "2026-12-01", live: side(), twin: side({ left_out: cut }) } });
+    const twin = live({ beside: { twin_arm: "t", follows: true, from: "2026-12-01", live: side(), twin: side({ left_out: cut }) } });
     expect(words(showLive(twin))).toContain("Left out: the twin's 2 sales before then (Nov 9 and Nov 19, +$17.40 ).");
-    const own = live({ beside: { twin_arm: "t", from: "2026-12-01", live: side({ left_out: cut }), twin: side() } });
+    const own = live({ beside: { twin_arm: "t", follows: true, from: "2026-12-01", live: side({ left_out: cut }), twin: side() } });
     expect(words(showLive(own))).toContain("Left out: live's 2 sales");
     expect(words(showLive(live()))).not.toContain("Left out");
+  });
+
+  it("says the sizes differ when no paper arm follows live's", () => {
+    const own = words(showLive(live({ beside: { twin_arm: "session", follows: false, from: "2026-12-01", live: side(), twin: side() } })));
+    expect(own).toContain("sizes differ");
+    expect(own).not.toContain("rule and sizes");
+    expect(words(showLive(live()))).not.toContain("sizes differ");
   });
 
   it("has nothing to compare before live's first order", () => {

@@ -124,16 +124,29 @@ def _levels(p: dict, lots: list[dict], symbol: str, session: str, refs: dict, wi
     return out
 
 
-def _session(read: dict) -> tuple[dict, bool]:
-    """(the session whose levels are the ones ahead, whether that is the one after the day read): the next
-    one only once the day's own hours are over and its close has posted."""
+def _session(read: dict, paper, config: dict, funds: list[str]) -> tuple[dict, dict | None]:
+    """(the session whose levels are the ones ahead, its closes): the day read, whose closes the caller has
+    (None), until its hours are over and its close has posted, then the next one. A loop that has not run
+    lately leaves a day read that is too old for either, so the session is then the calendar's own, from
+    the closes the paper loop recorded or the cache holds."""
+
+    def of(d: str) -> dict:
+        return {"date": d, "half_day": _cal.is_early_close(date.fromisoformat(d))}
+
     nxt = read["next_session"]
     now = _et.now_et()
-    today = now.date().isoformat()
-    over = read["date"] < today or (read["date"] == today and now.strftime("%H:%M") >= read["hours"]["end"])
-    if nxt is not None and over:
-        return {"date": nxt["date"], "half_day": nxt["half_day"]}, True
-    return {"date": read["date"], "half_day": _cal.is_early_close(date.fromisoformat(read["date"]))}, False
+    today = now.date()
+    late = now.strftime("%H:%M") >= read["hours"]["end"]
+    if read["date"] == today.isoformat():
+        return (of(nxt["date"]), nxt["ref_closes"]) if nxt is not None and late else (of(read["date"]), None)
+    ahead = _cal.next_trading_day(today)
+    runs = _cal.is_trading_day(today)
+    if late or not runs:
+        refs = day._next_refs(paper, config, funds, today.isoformat(), ahead.isoformat())
+        if not runs or any(v is not None for v in refs.values()):
+            return of(ahead.isoformat()), refs
+    last = _cal.previous_trading_day(today).isoformat()
+    return of(today.isoformat()), day._next_refs(paper, config, funds, last, today.isoformat())
 
 
 def _next_buy(levels: dict, bid: dict | None) -> dict | None:
@@ -170,13 +183,10 @@ def paper_arms(config: dict, conn, *, quotes: dict | None = None, in_session: bo
     params = paper_loop.arms(config)
     names = stream_request.names(config)
     funds = list(names)
-    session, following = _session(read)
-    refs = (
-        read["next_session"]["ref_closes"]
-        if following
-        else {s: f["ref_close"] for s, f in read["funds"].items()}
-    )
-    windows = day._reset_windows(conn, config, params, funds, read["date"])
+    session, refs = _session(read, conn, config, funds)
+    if refs is None:
+        refs = {s: f["ref_close"] for s, f in read["funds"].items()}
+    windows = day._reset_windows(conn, config, params, funds, _et.today_iso())
     bids = _bids(conn, quotes, in_session, funds)
     lots = [dict(r) for r in conn.execute("SELECT * FROM ladder_positions ORDER BY buy_time, id")]
     out = []
@@ -238,18 +248,24 @@ def _side(rows: list[dict], funds: list[dict], cut: str, since: str) -> dict:
 
 
 def _beside(live, paper, config: dict, live_read: dict, marking: dict, funds: list[str]) -> dict | None:
-    """Live beside its paper twin (the arm the live today tab pairs it with), on live's funds alone, both
-    from the later of the two starts: live's first order at the broker, or its first lot, and the twin's
-    first session. None until live has sent an order."""
+    """Live beside its paper twin (the arm the live today tab pairs it with), both from the later of the two
+    starts: live's first order at the broker, or its first lot, and the twin's first session. The funds are
+    live's own and any other it holds or sold over those days, so none of its money is left out. `follows`
+    says the twin takes live's sizes. None until live has sent an order and the twin has run."""
     first = live.execute("SELECT MIN(buy_session) FROM ladder_positions").fetchone()[0]
     if day._has_table(live, "ladder_orders"):
         sent = live.execute("SELECT MIN(placed_session) FROM ladder_orders").fetchone()[0]
         first = min((d for d in (first, sent) if d is not None), default=None)
-    arm = paper_loop.twin_arm(config) or live_read["arm"]
+    follower = paper_loop.twin_arm(config)
+    arm = follower or live_read["arm"]
     began = _since(paper, arm)
     if first is None or began is None:
         return None
     cut = max(first, began)
+    live_rows = sold.live_sold(config, live, paper, **marking)["lots"]
+    funds = {*funds, *(f["symbol"] for f in live_read["funds"])} | {
+        r["symbol"] for r in live_rows if r["sold_session"] >= cut
+    }
     twin_rows = [
         r
         for r in sold.paper_sold(config, paper, **marking)["lots"]
@@ -259,8 +275,9 @@ def _beside(live, paper, config: dict, live_read: dict, marking: dict, funds: li
     twin_funds = [f for f in (twin["funds"] if twin else []) if f["symbol"] in funds]
     return {
         "twin_arm": arm,
+        "follows": follower is not None,
         "from": cut,
-        "live": _side(sold.live_sold(config, live, paper, **marking)["lots"], live_read["funds"], cut, first),
+        "live": _side(live_rows, live_read["funds"], cut, first),
         "twin": _side(twin_rows, twin_funds, cut, began),
     }
 
@@ -273,16 +290,13 @@ def live_arms(config: dict, live, paper, *, quotes: dict | None = None, in_sessi
     read = day.live_day(config, live, paper)
     now = held.live_held(config, live, paper, **marking)
     p = day._live_params(config)
-    session, following = _session(read)
     levels: dict[str, dict] = {}
     funds = p["funds"] if p is not None else read["funds"]
+    session, refs = _session(read, paper, config, funds)
     bids = _bids(paper, quotes, in_session, funds)
     if p is not None:
-        refs = (
-            read["next_session"]["ref_closes"]
-            if following
-            else day._live_refs(live, p, read["fund_days"], session["date"])
-        )
+        if refs is None:
+            refs = day._live_refs(live, p, read["fund_days"], session["date"])
         lots = [dict(r) for r in live.execute("SELECT * FROM ladder_positions ORDER BY buy_time, id")]
         levels = {f: _levels(p, lots, f, session["date"], refs, {}, paper) for f in funds}
     return {

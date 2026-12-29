@@ -1769,11 +1769,14 @@ Arms are listed by buy rule, never ranked and never added.
   arm holding a lot with no bid has no total. An arm switched off stays while its lots are on record.
 - **What is each waiting for?** (paper) Each fund's next buy and how far under the bid it is, or what stops it, and the nearest
   sale. Bids are as on the open lots tab, an overnight one named with its time. Once a session is over and its
-  close has posted, the levels are the next session's.
+  close has posted, the levels are the next session's; a loop that has not run lately (live unarmed) still
+  shows the session ahead, from the closes the paper loop recorded.
 - **Under Live**: the rule with each step's state, the limits and whether a person has armed it (from `live_loop
   --status`; a failed read is "not known"), what each lot sells at, and live beside its paper twin. The two are
   counted from the later of their first days, live's being its first order at the broker, by the day a lot
-  sold and on live's funds alone; sales before that are left out and named. Nothing here arms or disarms.
+  sold, on the funds live buys, holds or sold over those days; sales before that are left out and named, and a lot
+  still open counts whenever it was bought. With no arm following live's sizes the twin is `live.arm`'s own, and
+  the card says its sizes differ. Nothing here arms or disarms.
 
 Pinned by `packages/ladder/tests/test_arms.py`, `server/test/ladder-day-bridge.test.ts` and
 `web/test/ladderArms.test.tsx`.
@@ -1805,17 +1808,14 @@ path's readout and nothing else: `pages/Ladder/LadderLive.tsx` over
 frame gained is the selector, which changes what is shown and nothing else, and arming stays on the Live
 page. The frame's badge (on every tab but today, open lots, history and arms, which have their own header) is `LIVE` only when
 the module's status says `live.dry_run` is exactly false, `DRY-RUN` otherwise and `MODE ?` when the status
-cannot be read, whatever the selector says; paper wears `PAPER`. The loop pill (on every tab but those three, where
+cannot be read, whatever the selector says; paper wears `PAPER`. The loop pill (on every tab but those four, where
 paper says only when its loop should be running and is not) follows the selector (the
 live loop's own last tick under Live). Seven tabs have a live read, and a card with no data is left out
 rather than drawn empty:
 
 - **today**: described above.
 - **open lots**: described above.
-- **arms**: the live arm's declared row (`live.arm`, named by the module before its first lot) and its
-  reading in paper's by-arm columns over the live ledger, unrealised at the open lots' marks (the
-  recorded bid, or off-session the overnight bid), gross. Where a held lot has no bid the arm reads
-  "unmarked" and no total is drawn.
+- **arms**: described above.
 - **history**: described above.
 - **decisions**: the live loop's own journal, full width, or one line
   when it is empty. Paper's decisions are never shown under Live.

@@ -139,6 +139,43 @@ def test_the_levels_are_the_next_sessions_only_once_this_one_is_over(ledger, cfg
     assert level["steps"][0]["waits"] == paper_loop.HALF_DAY_REASON
 
 
+def _stopped(live):
+    """Live last ran on BEFORE."""
+    live.execute(
+        "INSERT INTO ladder_decisions (trade_date, arm, symbol, mode, reason, accepted, occurrences, "
+        "first_ts, last_ts) VALUES (?, 'session', 'SOXL', 'blocked', 'not armed', 0, 1, ?, ?)",
+        (BEFORE, f"{BEFORE}T10:00:00-05:00", f"{BEFORE}T10:00:00-05:00"),
+    )
+
+
+@pytest.mark.parametrize(
+    ("on", "hhmm", "session"),
+    [
+        ("2026-12-02", "14:40", "2026-12-02"),
+        ("2026-12-02", "20:00", "2026-12-03"),
+        ("2026-12-05", "14:40", "2026-12-07"),  # a Saturday
+    ],
+)
+def test_live_unarmed_for_days_still_shows_the_session_ahead(live, ledger, cfg, now, on, hhmm, session):
+    _pair(live, ledger)
+    _stopped(live)
+    _tick(ledger, session, "09:35", 58.0, symbol="SOXL", ref=60.0)
+    now(hhmm, on)
+    got = arms.live_arms(cfg, live, ledger)
+    assert got["session"]["date"] == session and got["levels"]["SOXL"]["start"] == 60.0
+    # The older session's 37.67 ask is not this one's low.
+    assert got["levels"]["SOXL"]["steps"][0]["reached"] is False
+
+
+def test_a_late_read_keeps_today_until_its_close_posts(live, ledger, cfg, now):
+    _pair(live, ledger)
+    _stopped(live)
+    _tick(ledger, "2026-12-02", "09:35", 58.0, symbol="SOXL", ref=60.0)
+    now("20:00", "2026-12-02")
+    got = arms.live_arms(cfg, live, ledger)
+    assert got["session"]["date"] == "2026-12-02" and got["levels"]["SOXL"]["start"] == 60.0
+
+
 def test_distances_are_from_one_bid_per_fund_an_overnight_one_included(ledger, cfg):
     _tick(ledger, TODAY, "14:40", 40.0, symbol="SOXL", ref=40.0)
     _lot(ledger, "a", "session", "SOXL", 20, 41.0, BEFORE, bid=40.0)
@@ -241,6 +278,28 @@ def test_a_twin_lot_on_a_fund_live_does_not_buy_is_not_compared(live, ledger, cf
     _sell(ledger, "t:8", 83.2, "2026-11-20")
     got = arms.live_arms(cfg, live, ledger)["beside"]
     assert got["live"]["total"] == got["twin"]["total"]
+
+
+def test_a_fund_live_no_longer_buys_still_counts_on_both_sides(live, ledger, cfg):
+    _pair(live, ledger)
+    _tick(ledger, TODAY, "14:40", 70.0, symbol="TQQQ", ref=80.0)
+    for conn, arm in ((live, "session"), (ledger, "live-shadow")):
+        _lot(conn, f"{arm}:9", arm, "TQQQ", 5, 80.0, "2026-11-19", bid=70.0)
+        _lot(conn, f"{arm}:8", arm, "TQQQ", 5, 80.0, "2026-11-19")
+        _sell(conn, f"{arm}:8", 83.2, "2026-11-20")
+    got = arms.live_arms(cfg, live, ledger)["beside"]
+    assert got["live"]["sold"]["lots"] == got["twin"]["sold"]["lots"] == 2
+    assert got["live"]["open"]["open"] == got["twin"]["open"]["open"] == 2
+    assert got["live"]["total"] == got["twin"]["total"]
+
+
+def test_the_twin_says_whether_it_takes_lives_sizes(live, ledger, cfg):
+    _pair(live, ledger)
+    assert arms.live_arms(cfg, live, ledger)["beside"]["follows"] is True
+    alone = {**cfg, "arms": {k: v for k, v in cfg["arms"].items() if k != "live-shadow"}}
+    _lot(ledger, "s:1", "session", "SOXL", 20, 38.0, "2026-11-18", bid=37.65)
+    got = arms.live_arms(alone, live, ledger)["beside"]
+    assert (got["twin_arm"], got["follows"]) == ("session", False)
 
 
 def test_live_starts_with_its_first_order_and_has_no_comparison_before_it(live, ledger, cfg):
