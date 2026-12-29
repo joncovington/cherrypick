@@ -51,6 +51,11 @@ an event Yahoo decided; it still flags any split, and any amount our two sources
   are summed only where the sum is the other source's amount: of tastytrade's same-date sets, 121
   sum to Dolt's, but in 46 one part alone matches and the other is something else (AMKR's
   2024-12-04, BABA's 2025-06-12), and those are left to the rules above.
+- **A same-date entry Yahoo rules out is dropped** (`drop_ruled_out`). Yahoo states everything paid on
+  an ex-date as one amount, so when it matches one of tastytrade's same-date entries and not their
+  sum, the others were not paid. EWZ declared one 0.968988 for 2026-12-15; tastytrade lists 0.173183
+  beside it, Dolt only the 0.17318, and both were applied. Of the eight same-date sets in Yahoo's
+  year, EWZ's is the only one it breaks: on the other seven (FMX, FRO, GFI, WRB) it states the sum.
 """
 
 from __future__ import annotations
@@ -139,6 +144,27 @@ def merge_parts(mine: list[Dividend], other: list[Dividend]) -> list[Dividend]:
     return sorted(out, key=lambda d: d.ex_date)
 
 
+def drop_ruled_out(mine: list[Dividend], third: list[Dividend]) -> list[Dividend]:
+    """`mine` with each set of same-date entries cut to the one a third source states, where it is
+    within THIRD_TOL of exactly one of them and not of their sum (see the module note)."""
+
+    def near(amount: float, stated: float) -> bool:
+        return abs(math.log(amount / stated)) <= math.log(1 + THIRD_TOL)
+
+    by_date: dict[str, list[Dividend]] = {}
+    for d in mine:
+        by_date.setdefault(d.ex_date, []).append(d)
+    out = []
+    for day, parts in by_date.items():
+        stated = [x.amount for x in third if x.amount > 0 and _days(x.ex_date, day) <= PAIR_DAYS]
+        if len(parts) > 1 and stated and not any(near(sum(p.amount for p in parts), s) for s in stated):
+            matched = [p for p in parts if any(near(p.amount, s) for s in stated)]
+            if len(matched) == 1:
+                parts = matched
+        out += parts
+    return sorted(out, key=lambda d: d.ex_date)
+
+
 def reconcile(
     dolt: list[Dividend], tasty: list[Dividend], splits: list[Split] = (), third: list[Dividend] = ()
 ) -> tuple[list[Dividend], list[dict]]:
@@ -149,6 +175,7 @@ def reconcile(
     tasty = sorted(dict.fromkeys(d for d in tasty if d.amount > 0), key=lambda d: d.ex_date)
     tasty = own_basis(dolt, tasty, list(splits))
     tasty, dolt = merge_parts(tasty, dolt), merge_parts(dolt, tasty)
+    tasty = drop_ruled_out(tasty, list(third))
     used: set[int] = set()
     pairs: list[tuple[Dividend | None, Dividend | None]] = []
     for t in tasty:

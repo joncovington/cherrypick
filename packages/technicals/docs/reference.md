@@ -633,7 +633,8 @@ name's usual payout (the median within two years, never all history). 36 of 40 t
 **Tastytrade states some names' pre-split history on today's share basis** (AAPL, BKNG, AVGO, WMT,
 not the sector funds), so an amount is restated by its later splits only where Dolt confirms it;
 exact repeats inside one source are one event, and same-date parts that sum to the other source's
-amount are one payout (GFI). **Yahoo breaks a large tie**: a pair more than 1.2x apart
+amount are one payout (GFI). Where Yahoo's amount for the date matches one same-date entry and not
+their sum, the others are dropped (`dividends.drop_ruled_out`: EWZ's 2026-12-15). **Yahoo breaks a large tie**: a pair more than 1.2x apart
 takes the side Yahoo's amount for the event (`store.yahoo_dividends`, a year of it, put back on its
 own date's basis through Yahoo's split list) is within 5% of -- a special payout (CME's annual
 variable, ITUB's extraordinary) or a whole history on another basis (HON's tastytrade amounts are

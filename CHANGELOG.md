@@ -13,6 +13,9 @@ beyond the latest release.
 
 ### In detail
 
+- **A dividend tastytrade lists beside the real one is no longer applied twice.** Where it gives two amounts
+  for one date and Yahoo states just one of them, only that one adjusts prices. EWZ's 2026-12-15 was the only
+  case: its adjusted prices before that date were about 0.6% low, and `check-adjust` failed on it each morning.
 - **MEIC can run its live loop against an Alpaca paper account.** A paper pair, `live_accounts."alpaca.paper"`,
   trades one arm with simulated orders, in three stages (`dry_run`, `trial`, `on`). It needs no daily arm and
   no `enable_live_trading`. `live_loop --check` reads a session back and `pair-compare` sets it beside paper and
