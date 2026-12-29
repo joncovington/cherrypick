@@ -636,6 +636,29 @@ def test_check_names_positions_that_differ(pair, capsys):
     assert "positions_differ" in _names(pair, capsys)[0]
 
 
+def test_the_ladder_s_shares_and_orders_are_not_meic_s(pair, capsys):
+    """The ladder's paper pair trades shares in the same account."""
+
+    def act(minute):
+        if minute == 12 * 60:
+            pair.api.fill(pair.api.submitted[0], prices=(0.60, 0.20, 0.72, 0.05))
+            _hold_the_condor(pair)
+
+    for symbol in ("XSP", "TQQQ"):
+        pair.api.held.append({"symbol": symbol, "qty": "3", "side": "long", "asset_class": "us_equity"})
+    pair.api.orders["ladder"] = {
+        "id": "ladder", "client_order_id": "ldr.b.TQQQ.20260708.1.3x9300.t", "status": "new", "symbol": "TQQQ",
+        "order_class": "", "side": "buy", "qty": "3", "filled_qty": "0", "limit_price": "93",
+        "filled_avg_price": None, "legs": None,
+    }  # fmt: skip
+    _session(pair, "trial", act=act)
+    pair.close = (590.0, "official")
+    pair.tick("16:05")
+    pair.at("16:10")
+    assert _names(pair, capsys)[0] == []
+    assert pair.api.orders["ladder"]["status"] == "new"
+
+
 def test_check_refuses_a_debit_taken_for_a_credit(pair, capsys):
     """The order's own price has no sign; only the legs show which way the money went."""
 

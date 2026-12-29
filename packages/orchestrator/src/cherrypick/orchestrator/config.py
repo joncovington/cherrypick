@@ -314,9 +314,9 @@ def live_accounts(cfg: dict[str, Any], module: str, module_doc: dict[str, Any] |
 
 def paper_pairs(cfg: dict[str, Any], module: str, module_doc: dict[str, Any] | None = None) -> list[str]:
     """The paper pairs a module runs: the `live_accounts` entries keyed by an Alpaca account name the suite
-    config defines (`broker.accounts`), that are enabled or have traded in any stage's ledger, so one
-    switched off while it holds is still settled. Never in `live_accounts`: every reader of that list
-    reads real money."""
+    config defines (`broker.accounts`), that are enabled or whose ledger, in any stage, has traded (for
+    the ladder, holds a lot or a working order), so one switched off while it holds is still run. Never
+    in `live_accounts`: every reader of that list reads real money."""
     from cherrypick.core.auth import accountnames as _names
 
     if module_doc is None:
@@ -334,8 +334,9 @@ def paper_pairs(cfg: dict[str, Any], module: str, module_doc: dict[str, Any] | N
         except _names.AccountNameError:
             continue
         base = _home.data_dir(module) / name
-        ledgers = [base / stage / f"{module}_trades.db" for stage in ("", "trial", "dry_run")]
-        if entry.get("enabled") is True or any(_ledger_holds_trades(db) for db in ledgers):
+        file, holds = PAIR_LEDGERS.get(module, (f"{module}_trades.db", _ledger_holds_trades))
+        ledgers = [base / stage / file for stage in ("", "trial", "dry_run")]
+        if entry.get("enabled") is True or any(holds(db) for db in ledgers):
             out.append(name)
     return sorted(out)
 
@@ -356,6 +357,29 @@ def _ledger_holds_trades(ledger: Path) -> bool:
             conn.close()
     except (OSError, sqlite3.Error):
         return True
+
+
+def _ladder_holds(ledger: Path) -> bool:
+    """Whether a ladder ledger has an open lot or a working order. A lot has no time limit, so what it
+    sold in the past is no reason to keep running. One that can't be read counts as holding."""
+    try:
+        if not ledger.exists() or ledger.stat().st_size == 0:
+            return False
+        conn = sqlite3.connect(f"file:{ledger.as_posix()}?mode=ro", uri=True, timeout=5)
+        try:
+            return any(
+                conn.execute(f"SELECT 1 FROM {rows} LIMIT 1").fetchone()
+                for rows in ("ladder_positions WHERE status = 'open'", "ladder_orders WHERE final = 0")
+            )
+        finally:
+            conn.close()
+    except (OSError, sqlite3.Error):
+        return True
+
+
+#: A module whose live ledger is not `<module>_trades.db` with `*_trades` tables: its file, and whether
+#: one still has something to run for.
+PAIR_LEDGERS = {"ladder": ("live_trades.db", _ladder_holds)}
 
 
 def streamer_instances(cfg: dict[str, Any]) -> list[str]:

@@ -37,8 +37,8 @@ class LiveAccountError(ValueError):
     pass
 
 
-def _suite_config() -> dict[str, Any]:
-    """The suite config, for `broker.accounts`; {} when it cannot be read, which names no account."""
+def suite_config() -> dict[str, Any]:
+    """The suite config, for its `broker` block; {} when it cannot be read, which names no account."""
     try:
         doc = json.loads(_home.config_path().read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -49,7 +49,7 @@ def _suite_config() -> dict[str, Any]:
 def paper_name(name: Any) -> str:
     """`name` when it is a paper account the suite config defines, else raises saying why not."""
     try:
-        found = _names.account(str(name), _suite_config())
+        found = _names.account(str(name), suite_config())
     except _names.AccountNameError as exc:
         raise LiveAccountError(str(exc)) from exc
     if not found.paper:
@@ -74,6 +74,24 @@ def use_stage(stage: str) -> None:
 def on_paper() -> bool:
     """Whether THIS process trades a paper pair: the one answer behind the adapter it gets."""
     return _name is not None
+
+
+def arm_exempt() -> bool:
+    """Whether this process trades with no arm record: a paper pair, whose orders are simulated, and never
+    the real account. The record in the state folder is the real account's: an exempt process does not
+    read it, write it or remove it."""
+    return on_paper()
+
+
+def sends() -> bool:
+    """Whether a paper pair's orders go to Alpaca, by the LEDGER being worked on and not the config's
+    stage: a lot bought in `trial` still needs its sell after the config went back to `dry_run`."""
+    return stage() in ("trial", "on")
+
+
+def id_tag() -> str:
+    """What this stage's client ids end with, so that no two stages ever use, or adopt, one id."""
+    return ".t" if stage() == "trial" else ""
 
 
 def name() -> str | None:
@@ -110,6 +128,10 @@ def data_dir() -> str:
     return stage_dir(stage())
 
 
+def ledger_path(which: str | None) -> str:
+    return os.path.join(stage_dir(which), "live_trades.db")
+
+
 # --------------------------------------------------------------------------- the config
 def _entries(config: dict) -> dict[str, dict]:
     raw = (config or {}).get("live_accounts")
@@ -137,11 +159,31 @@ def config_view(config: dict, name: str) -> dict:
     return view
 
 
+def _holds(name: str) -> bool:
+    """Whether a named pair has a lot or a working order in any stage."""
+    from cherrypick.ladder import paper_pair
+
+    before = _name, _stage
+    try:
+        activate(name)
+        return any(paper_pair.holds(which) for which in STAGES)
+    except LiveAccountError:
+        return False
+    finally:
+        activate(before[0])
+        if before[1] is not None:
+            use_stage(before[1])
+
+
 def shared_account_problem(config: dict, name: str) -> str | None:
     """Why this pair and another may not both run, or None. One Alpaca key is stored, so every paper name
-    is the same account today, where each would read the other's shares as its own."""
-    others = sorted(k for k, e in _entries(config).items() if e.get("enabled") is True and k != name)
-    others = [k for k in others if _names.is_paper_key(f"{MODULE}.{k}")]
+    is the same account today, where each would read the other's shares as its own. One switched off that
+    still holds counts too; it is not itself refused, so that its lots keep their sells."""
+    entries = _entries(config)
+    if (entries.get(name) or {}).get("enabled") is not True:
+        return None
+    others = [k for k in sorted(entries) if k != name and _names.is_paper_key(f"{MODULE}.{k}")]
+    others = [k for k in others if entries[k].get("enabled") is True or _holds(k)]
     return f"the same Alpaca account is also traded by: {', '.join(others)}" if others else None
 
 

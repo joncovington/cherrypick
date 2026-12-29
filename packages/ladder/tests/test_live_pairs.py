@@ -8,7 +8,6 @@ from pathlib import Path
 import pytest
 from cherrypick.core import alpaca, execution
 from cherrypick.core import home as _home
-from cherrypick.core import live as _live
 from test_live_tick import live_config
 
 from cherrypick.ladder import cli, live_account, live_db, live_gates, live_loop, live_tick
@@ -110,8 +109,8 @@ def test_two_pairs_on_the_one_stored_account_both_refuse():
     cfg = pair_config()
     assert live_account.shared_account_problem(cfg, PAIR) is None
     cfg["live_accounts"]["alpaca.paper-two"] = {**OWN}
-    assert "alpaca.paper-two" in live_account.shared_account_problem(cfg, PAIR)
-    assert PAIR in live_account.shared_account_problem(cfg, "alpaca.paper-two")
+    assert "alpaca.paper-two" in str(live_account.shared_account_problem(cfg, PAIR))
+    assert PAIR in str(live_account.shared_account_problem(cfg, "alpaca.paper-two"))
     cfg["live_accounts"]["alpaca.paper-two"]["enabled"] = False
     assert live_account.shared_account_problem(cfg, PAIR) is None
 
@@ -195,21 +194,6 @@ def test_adapter_resolution():
 
 
 # --------------------------------------------------------------------------- commands
-@pytest.mark.parametrize("verb", [["--once"], ["--status"], ["--install-task"], ["--disarm"]])
-def test_no_command_runs_for_a_pair_yet(verb, capsys, tmp_path):
-    """The supervisor's paper-pair job reads the config, so it could start one before its tick exists: the
-    real ladder's tick, run in its place, would take the real arm record away."""
-    path = tmp_path / "ladder.json"
-    path.write_text(json.dumps(pair_config()), encoding="utf-8")
-    _live.write_arm_record("ladder", date="2026-11-20", at="t", armed_by="test")
-    before = _live.arm_record_path("ladder").read_bytes()
-    code = live_loop.main(["--config", str(path), "--login", PAIR, *verb])
-    answer = json.loads(capsys.readouterr().out)
-    assert _live.arm_record_path("ladder").read_bytes() == before
-    assert code == 1 and "not built" in answer["error"]
-    assert not (_home.home() / "data" / "ladder").exists()
-
-
 def test_a_bad_name_is_an_answer_not_a_traceback(capsys):
     assert live_loop.main(["--login", "tastytrade.margin", "--once"]) == 1
     assert "not built" in json.loads(capsys.readouterr().out)["error"]

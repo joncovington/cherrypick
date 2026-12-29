@@ -262,6 +262,21 @@ Alpaca's paper account charges nothing, so the pair records Alpaca's
 [published fees](https://files.alpaca.markets/disclosures/library/BrokFeeSched.pdf). If Alpaca changes a
 rate before the suite does, put the new one under `broker.alpaca_fees` in `~/.cherrypick/config.json`.
 
+**The ladder can run a pair too**, on the same paper account. Do steps 1 and 2 once, then put the entry under
+`live_accounts` in `~/.cherrypick/config/ladder.json`. The stages are the same, and so are the commands:
+
+```bash
+python -m cherrypick.ladder.live_loop --status --login alpaca.paper
+python -m cherrypick.ladder.live_loop --check --login alpaca.paper
+python -m cherrypick.ladder.cli pair-compare --login alpaca.paper
+```
+
+It differs from MEIC's in three ways. Switching it off, or the halt flag, cancels its resting buys and leaves
+its sells working, since a lot has no stop and no time limit. Moving to the next stage does not wait for the
+last one to be empty: old lots keep their sells and never count. A buy that fills only in part becomes a
+smaller lot, while a sale that ends part-filled waits for you, as on the real account. It touches nothing of
+the real ladder's, its arm included.
+
 ## Ways to arm
 
 All of them write the same arm record and run the same checks. None is easier to get wrong than another.

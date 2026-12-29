@@ -199,8 +199,10 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
   block of its own (`live_account.config_view`); only `session_start`, `disarm_at` and `splits` come from
   `live` when it leaves them out. A second real account is refused as not built. `live_account.activate`
   names the process's account, and its files and adapter (`live_tick.make_broker`) follow; the `live` block
-  is always tastytrade's. **The pair has no tick yet:** every `live_loop --login` command refuses
-  (`pair_refusal`), because the real account's tick would end the real account's arm.
+  is always tastytrade's. `paper_pair.py` wraps the same `run_once`: stages with a ledger each, no arm (the
+  real arm record is never read, written or removed), and gates that stop buys only. What may be sent follows
+  the ledger being worked on (`live_account.sends`), never the config's stage. Rules in
+  [docs/reference.md](docs/reference.md#paper-pairs); `pair_compare.py` sets it beside live and `live-shadow`.
 - **Guard mutants.** Every live guard has a `ladder-*` mutant in `scripts/guard_mutants_plugin.py`, run
   by the `guards` CI job and the pre-bell `guard-mutants` job. A new live guard adds its own.
 

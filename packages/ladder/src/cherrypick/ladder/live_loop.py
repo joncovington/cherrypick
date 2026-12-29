@@ -12,6 +12,8 @@ broker.
     --status              one JSON object: every gate, the masked account, armed today and whether
                           the arm stands, dry-run or live, anything held after an uncertain submit;
                           no broker call
+    --login NAME          a paper pair (`live_accounts`, `live_account`): --once, --status or --check
+    --check               a paper pair's latest session: pass, or what failed (`paper_pair.check`)
     --once                one tick (`live_tick.run_once`): gates, orphan sweep, reconcile, then plan
                           and apply while armed. Sends nothing while `live.dry_run` is true
 
@@ -89,6 +91,10 @@ PER_DAY_NOTE = "the arm is for today; tomorrow needs a fresh arm"
 
 
 def _designated() -> str | None:
+    if live_account.on_paper():
+        from cherrypick.ladder import live_tick
+
+        return live_tick.paper_designated()
     from cherrypick.ladder import credentials
 
     return credentials.designated_account()
@@ -97,6 +103,10 @@ def _designated() -> str | None:
 def gates_now(config: dict, *, designated: str | None = None, when=None) -> list[live_gates.Gate]:
     """Every gate against the machine's state right now. Reads files and the keyring, never a broker."""
     when = when or now_et()
+    if live_account.arm_exempt():
+        from cherrypick.ladder import paper_pair
+
+        return paper_pair.gates(config, designated=designated, when=when)
     record = arm_record()
     return live_gates.evaluate(
         config,
@@ -144,10 +154,11 @@ def status(config: dict, *, designated: str | None = None, when=None) -> dict:
 
     dry = live_tick.dry_run(config)
     open_lots, working_orders = book_counts()
-    record = arm_record()
+    exempt = live_account.arm_exempt()
+    record = None if exempt else arm_record()
     armed_since = (record or {}).get("date")
     standing = live_gates.standing_arm(config, record)
-    return {
+    out = {
         "ok": True,
         "open_lots": open_lots,
         "working_orders": working_orders,
@@ -173,6 +184,17 @@ def status(config: dict, *, designated: str | None = None, when=None) -> dict:
         "unmet_gates": [g.name for g in live_gates.unmet(gates)],
         "gates": [g.as_dict() for g in gates],
     }
+    if exempt:
+        from cherrypick.ladder import paper_pair
+
+        out = {k: v for k, v in out.items() if k not in ARM_KEYS} | paper_pair.status(config)
+    return out
+
+
+#: What `--status` says of an arm, which a paper pair does not have.
+ARM_KEYS = frozenset(
+    {"armed_today", "armed_for", "armed_since", "arm_persists", "standing", "standing_reason"}
+)
 
 
 def install_task(config: dict | None = None) -> dict:
@@ -218,12 +240,24 @@ def run_once(config: dict, **kwargs) -> dict:
     return live_tick.run_once(config, **kwargs)
 
 
-def pair_refusal() -> dict | None:
-    """Why no command runs for a paper pair, or None for the real account. The supervisor makes a job from
-    any enabled pair, and the only tick here is the real account's, which ends that account's arm."""
-    if not live_account.on_paper():
-        return None
-    return {"ok": False, "error": f"{live_account.name()}: a ladder paper pair's tick is not built"}
+def _pair_command(args) -> dict:
+    """A command for a paper pair. It has no arm, so nothing here arms or disarms."""
+    from cherrypick.ladder import paper_pair
+
+    if args.arm or args.install_task or args.disarm:
+        return {"ok": False, "error": f"{live_account.name()} runs with no arm; its `enabled` switches it"}
+    try:
+        config = live_account.config_view(climod.load_config(args.config), args.login)
+    except live_account.LiveAccountError as exc:
+        return {"ok": False, "error": str(exc)}
+    live_account.use_stage(config["live"]["stage"])
+    if args.status:
+        return status(config)
+    if args.check:
+        return paper_pair.check(config)
+    if args.once:
+        return paper_pair.tick(config)
+    return {"ok": False, "error": "choose one of --once, --status, --check"}
 
 
 def main(argv=None) -> int:
@@ -232,6 +266,7 @@ def main(argv=None) -> int:
     ap.add_argument("--login", metavar="NAME", help="a paper pair in live_accounts (alpaca.paper)")
     ap.add_argument("--once", action="store_true", help="one tick; sends nothing while live.dry_run is true")
     ap.add_argument("--status", action="store_true", help="one JSON readiness object")
+    ap.add_argument("--check", action="store_true", help="with --login: did the pair's latest session pass")
     ap.add_argument(
         "--arm",
         action="store_true",
@@ -255,9 +290,10 @@ def main(argv=None) -> int:
         live_account.activate(args.login)
     except live_account.LiveAccountError as exc:
         return out({"ok": False, "error": str(exc)})
-    refused = pair_refusal()
-    if refused:
-        return out(refused)
+    if live_account.on_paper():
+        return out(_pair_command(args))
+    if args.check:
+        return out({"ok": False, "error": "--check reads a paper pair's session: name it with --login"})
     if args.arm or args.install_task:
         config = climod.load_config(args.config)
         return out(

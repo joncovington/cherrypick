@@ -44,6 +44,17 @@ describe("the live ledger's state", () => {
     expect(p.orphans).toEqual({ at: null, count: 0 });
   });
 
+  it("is still absent when only a paper pair has traded, in any stage", () => {
+    for (const stage of [".", "trial", "dry_run"]) {
+      const folder = path.join(dir, "alpaca.paper", stage);
+      fs.mkdirSync(folder, { recursive: true });
+      populatedLiveLedger(folder).close();
+    }
+    const p = readLadderLive(config, NOW);
+    expect(p.ledger).toBe("absent");
+    expect([p.openLots, p.closedLots, p.orders, p.journal]).toEqual([[], [], [], []]);
+  });
+
   it("is failed, and says why, when the file is not a database", () => {
     fs.writeFileSync(ladderLiveDbPath(config), "not a database");
     const p = readLadderLive(config, NOW);

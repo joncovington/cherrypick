@@ -32,6 +32,12 @@ filled as it was cancelled and rests its sell, and only then does the loop disar
 **Dry-run is the default** (`live.dry_run`): the Executor logs what it would send into the decisions
 journal (`mode = dry_run`) and the broker is read, never written. A real submission needs
 `live.dry_run: false` and every gate, re-checked by the adapter on each placement.
+
+**A paper pair** (`live_account`, `paper_pair`) runs this same tick on its own ledger, against Alpaca. It
+has no arm record and never touches the real account's; whether it sends follows the stage of the ledger
+(`live_account.sends`); its order ids are used once and carry the stage; a part-filled order that ended is
+read by its fills; its fees are Alpaca's published ones; and no new sell goes out for a fund whose shares
+at Alpaca are fewer than the pair's ledgers hold.
 """
 
 from __future__ import annotations
@@ -54,6 +60,7 @@ from cherrypick.core import home as _home
 from cherrypick.core import logs as _logs
 from cherrypick.core import looplock
 from cherrypick.core import redact as _redact
+from cherrypick.core.alpaca import fees as _alpaca_fees
 from cherrypick.core.clock import ET, hhmm_to_min, minute_of_day, now_et, now_iso
 from cherrypick.core.live import cash as _cash
 
@@ -74,6 +81,7 @@ _logger = logging.getLogger("ladder_live_tick")
 
 FEE_LOOKBACK_DAYS = 5  # a modeled fee is refined from the broker's rows for this long after the fill
 FEE_READS_PER_TICK = 3
+PAPER_FEES = "modeled_alpaca"
 REVIEW_MARK = "partial_sell_review"  # an open lot's exit_reason while a person looks at a partly sold lot
 
 
@@ -126,7 +134,9 @@ def _write_checks(state: dict) -> None:
 
 def dry_run(config: dict) -> bool:
     """Whether the loop sends nothing. True unless `live.dry_run` is exactly `false`: a missing key, a
-    string or a null all stay dry."""
+    string or a null all stay dry. A paper pair's follows its ledger's stage."""
+    if live_account.on_paper():
+        return not live_account.sends()
     return live_gates.live_block(config).get("dry_run") is not False
 
 
@@ -158,7 +168,12 @@ class _Gated:
     def _unmet_for_all(self) -> list[str]:
         unmet = [f"{g.name}: {g.reason}" for g in self._gates() if not g.ok and g.blocks == "all"]
         if dry_run(self._config):
-            unmet.append("live.dry_run: true -- the loop sends nothing")
+            stage = live_account.stage()
+            unmet.append(
+                f"the {stage} stage sends no order"
+                if stage
+                else "live.dry_run: true -- the loop sends nothing"
+            )
         return unmet
 
     def place(self, spec: dict, live: bool) -> dict:
@@ -194,6 +209,21 @@ class PaperAdapter(_Gated, _alpaca.AlpacaBroker):
         super().__init__(live_gates=self._unmet_for_all, hold_path=hold_path())
 
 
+NOT_DESIGNATED = "no designated account: run `python -m cherrypick.core.alpaca designate`"
+
+
+def paper_designated() -> str | None:
+    """The Alpaca paper account `python -m cherrypick.core.alpaca designate` stored."""
+    return _alpaca.designated_account()
+
+
+def fee_rates() -> dict:
+    """Alpaca's published fees with the suite config's `broker.alpaca_fees` over them; raises on a rate it
+    does not know."""
+    broker = live_account.suite_config().get("broker")
+    return _alpaca_fees.schedule((broker or {}).get("alpaca_fees") if isinstance(broker, dict) else None)
+
+
 def make_broker(config: dict):
     """The adapter of the account this process trades. Which one is the account's to say, never a config
     key's: the real account can only be tastytrade's."""
@@ -215,12 +245,35 @@ def _journal(conn, *, day: str, arm: str, symbol: str, mode: str, reason: str, a
 
 
 # --------------------------------------------------------------------------- orphans
+def _every_ledger(conn, read: Callable) -> list:
+    """`read` of this ledger, and for a paper pair of its other stages' too: they share one account."""
+    out = list(read(conn))
+    if live_account.on_paper():
+        for which in live_account.STAGES:
+            path = live_account.ledger_path(which)
+            if which != live_account.stage() and os.path.exists(path):
+                other = live_db.connect_ro(path)
+                try:
+                    out += read(other)
+                finally:
+                    other.close()
+    return out
+
+
+def own_order(eid: str) -> bool:
+    """Whether an order found at the broker with no ledger row belongs in THIS ledger: always on the real
+    account, and on a paper pair only when it carries this stage's mark. `dry_run` sent none."""
+    if not live_account.on_paper():
+        return True
+    return live_account.sends() and orders.tagged(eid, live_account.id_tag())
+
+
 def sweep_orphans(conn, broker, log=_log) -> int | None:
     """Working orders carrying one of our client ids that the ledger has never recorded, or None when
     the broker could not be read (unknown is not zero). Other modules' orders in the account have other
     client ids (or none) and are not counted. Also publishes our order ids for the other loops' sweeps."""
-    known = live_db.known_order_ids(conn)
-    _execution.publish_known_orders("ladder", known, now_iso=now_iso())
+    known = _every_ledger(conn, live_db.known_order_ids)
+    _execution.publish_known_orders(live_account.live_key(), known, now_iso=now_iso())
     try:
         found = _execution.orphans(broker, known)
     except Exception as exc:  # noqa: BLE001 -- a failed sweep must not break the tick, and must not read as clean
@@ -307,7 +360,7 @@ def _lot_from_buy(conn, row: dict, rule: dict, arm: str, qty: int, avg: float, a
     position_id = orders.buy_lot_id(arm, parsed)
     if live_db.lot(conn, position_id) is not None:
         return None
-    fee = _fees.stock_trade_fee(qty, avg, side="buy", ndigits=4)
+    fee, source = _modeled_fee(qty, avg, "buy")
     tgt = orders.sell_target({"cost": avg, "shares": qty}, rule, 0)
     lot = {
         "position_id": position_id,
@@ -328,17 +381,25 @@ def _lot_from_buy(conn, row: dict, rule: dict, arm: str, qty: int, avg: float, a
         "buy_order_id": row["order_id"],
         "buy_client_id": row["client_id"],
         "buy_fees": fee,
-        "fees_source": "modeled",
+        "fees_source": source,
     }
     live_db.save_position(conn, lot)
     return lot
+
+
+def _modeled_fee(qty: int, price: float, side: str) -> tuple[float | None, str | None]:
+    """A fill's fee until a better figure is known, and where it came from. A paper pair's is None here:
+    Alpaca rounds a day's sums and not a fill's, so `_charge_schedule` works them out a day at a time."""
+    if live_account.on_paper():
+        return None, None
+    return _fees.stock_trade_fee(qty, price, side=side, ndigits=4), "modeled"
 
 
 def _close_lot(conn, row: dict, lot: dict, rule: dict, qty: int, avg: float, at: datetime) -> dict:
     sell_session = at.astimezone(ET).date()
     age = rules.age_days(date.fromisoformat(lot["buy_session"]), sell_session)
     stage = rules.target_stage(rule["target"], age)
-    sell_fee = _fees.stock_trade_fee(qty, avg, side="sell", ndigits=4)
+    sell_fee, source = _modeled_fee(qty, avg, "sell")
     update = {
         "position_id": lot["position_id"],
         "status": "closed",
@@ -351,9 +412,11 @@ def _close_lot(conn, row: dict, lot: dict, rule: dict, qty: int, avg: float, at:
         "sell_order_id": row["order_id"],
         "sell_client_id": row["client_id"],
         "sell_fees": sell_fee,
-        "fees_source": "modeled",
+        "fees_source": source,
         **_money(lot, qty, avg, lot.get("buy_fees"), sell_fee),
     }
+    if sell_fee is None:  # a paper pair's, until `_charge_schedule`: no net before its fee is known
+        update.update(fees=None, net_pnl=None, net_pct=None)
     live_db.save_position(conn, update)
     return update
 
@@ -376,11 +439,25 @@ def _money(lot: dict, qty: int, sell_price: float, buy_fees, sell_fees) -> dict:
     }
 
 
+def _moved(status: dict, row: dict) -> bool:
+    """Whether a working order's limit is no longer the one it was placed at."""
+    try:
+        return abs(float(status["price"]) - float(row["limit_price"])) >= 0.005
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
 def _apply_status(
     conn, row: dict, status: dict, rule: dict, arm: str, when: datetime, out: dict, log
 ) -> None:
     """Fold one order's broker status into the ledger. Idempotent: a final order is never touched again."""
     state, price = _execution.fill_state(status, fallback_price=row["limit_price"])
+    if live_account.on_paper():
+        if status.get("partial"):  # Alpaca's word for an order that is over and filled only in part
+            state = "partial"
+        elif state == "working" and _moved(status, row):
+            alert = {"kind": "limit_changed_by_broker", "order": row["client_id"], "limit": status["price"]}
+            out["alerts"].append(alert)
     day = when.astimezone(ET).date().isoformat()
     if state == "working":
         text = str(status.get("status") or "").strip().lower()
@@ -403,8 +480,7 @@ def _apply_status(
         "ended_session": None if qty else day,
     }
     if qty:
-        update["fees"] = _fees.stock_trade_fee(qty, avg, side=row["side"], ndigits=4)
-        update["fees_source"] = "modeled"
+        update["fees"], update["fees_source"] = _modeled_fee(qty, avg, row["side"])
     live_db.save_order(conn, update)
     row = {**row, **update}
     if not qty:
@@ -433,7 +509,9 @@ def _apply_status(
     live_db.save_order(conn, {"client_id": row["client_id"], "lot_id": lot["position_id"]})
     closed = _close_lot(conn, row, lot, rule, qty, avg, at)
     out["closed_lots"].append(lot["position_id"])
-    log(f"sold {lot['symbol']} {qty} at {avg:.4f} (lot {lot['position_id']}), net {closed['net_pnl']:.2f}")
+    word = "gross" if closed["net_pnl"] is None else "net"
+    money = closed[f"{word}_pnl"]
+    log(f"sold {lot['symbol']} {qty} at {avg:.4f} (lot {lot['position_id']}), {word} {money:.2f}")
 
 
 def _refine_fees(conn, broker, when: datetime, log) -> int:
@@ -472,6 +550,38 @@ def _refine_fees(conn, broker, when: datetime, log) -> int:
     return refined
 
 
+def _charge_schedule(conn, log) -> int:
+    """Alpaca's published fee on every fill of a paper pair, which charges none itself. Alpaca adds each
+    kind of fee up over an account's day and rounds that sum, so a day's fills are charged in the order
+    they filled and come to the day's total. A day is worked again whenever a fill joins it."""
+    filled = [r for r in live_db.orders(conn) if r["final"] and r.get("filled_shares") and r.get("filled_at")]
+    due = {r["filled_at"][:10] for r in filled if r.get("fees") is None}
+    if not due:
+        return 0
+    try:
+        rates = fee_rates()
+    except Exception as exc:  # noqa: BLE001 -- no fee is better than a wrong one; the gate names it
+        log(f"fees not recorded, retried next tick: {type(exc).__name__}: {exc}")
+        return 0
+    done = 0
+    for day in sorted(due):
+        fills, before = [], 0.0
+        for r in sorted(
+            (r for r in filled if r["filled_at"][:10] == day), key=lambda r: (r["filled_at"], r["id"])
+        ):
+            fills.append({"symbol": r["symbol"], "action": r["side"], "quantity": r["filled_shares"],
+                          "fill_price": r["fill_price"]})  # fmt: skip
+            total = _alpaca_fees.day_fees(fills, rates=rates)["total"]
+            fee, before = round(total - before, 2), total
+            if r.get("fees") != fee:
+                live_db.save_order(
+                    conn, {"client_id": r["client_id"], "fees": fee, "fees_source": PAPER_FEES}
+                )
+                _refresh_lot_fees(conn, r, fee)
+                done += 1
+    return done
+
+
 def _refresh_lot_fees(conn, order_row: dict, fee: float) -> None:
     column = "buy_fees" if order_row["side"] == "buy" else "sell_fees"
     id_column = "buy_order_id" if order_row["side"] == "buy" else "sell_order_id"
@@ -488,7 +598,10 @@ def _refresh_lot_fees(conn, order_row: dict, fee: float) -> None:
         )
     both = [o for o in (lot.get("buy_order_id"), lot.get("sell_order_id")) if o is not None]
     sources = [(live_db.order_by_broker_id(conn, o) or {}).get("fees_source") for o in both]
-    update["fees_source"] = "broker" if sources and all(s == "broker" for s in sources) else "modeled"
+    if live_account.on_paper():
+        update["fees_source"] = PAPER_FEES
+    else:
+        update["fees_source"] = "broker" if sources and all(s == "broker" for s in sources) else "modeled"
     live_db.save_position(conn, update)
 
 
@@ -520,7 +633,7 @@ def reconcile(conn, broker, config: dict, *, when: datetime, account: str | None
     for o in seen.values():
         eid = str(o.get("external_identifier") or "")
         parsed = orders.parse_id(eid)
-        if parsed is None or live_db.order(conn, eid) is not None:
+        if parsed is None or live_db.order(conn, eid) is not None or not own_order(eid):
             continue
         _adopt(conn, o, parsed, account, day)
         out["adopted"].append(eid)
@@ -538,7 +651,8 @@ def reconcile(conn, broker, config: dict, *, when: datetime, account: str | None
     if out["unreadable"]:
         log(f"reconcile incomplete: no status for {out['unreadable']}")
     else:
-        out["fees_refined"] = _refine_fees(conn, broker, when, log)
+        paper = live_account.on_paper()
+        out["fees_refined"] = _charge_schedule(conn, log) if paper else _refine_fees(conn, broker, when, log)
     return out
 
 
@@ -615,7 +729,7 @@ def check_positions(conn, broker, funds: list[str]) -> dict:
     """The ledger's open live shares per fund against the broker's equity shares (`live_checks`).
     Read only. A read that raises, or a broker with no positions read, is unreadable, never empty."""
     ledger: dict[str, int] = {}
-    for lot in live_db.open_lots(conn):
+    for lot in _every_ledger(conn, live_db.open_lots):
         symbol = str(lot["symbol"]).upper()
         ledger[symbol] = ledger.get(symbol, 0) + int(lot["quantity"])
     try:
@@ -623,6 +737,16 @@ def check_positions(conn, broker, funds: list[str]) -> dict:
     except Exception:  # noqa: BLE001
         rows = None
     return live_checks.cross_check(ledger, rows, funds)
+
+
+def short_funds(check: dict, held: list[str]) -> list[str]:
+    """The funds a paper pair places no new sell for: Alpaca holds fewer shares than the ledgers say, or
+    its shares could not be read. The account is a margin one, where such a sell can open a short."""
+    if not live_account.on_paper():
+        return []
+    if not check["readable"]:
+        return sorted(set(held))
+    return sorted(f for f, row in check["funds"].items() if row["broker"] < row["ledger"])
 
 
 def check_cash(conn, broker, session: str) -> dict:
@@ -783,6 +907,8 @@ def plan_inputs(conn, config: dict, rule: dict, *, when: datetime, cache_path: s
         "marks": marks,
         "anchors": anchors,
         "ended_ids": live_db.ended_unfilled(conn, session),
+        "used_ids": live_db.used_client_ids(conn) if live_account.on_paper() else None,
+        "id_tag": live_account.id_tag(),
     }
 
 
@@ -819,6 +945,8 @@ def _validation(res: dict) -> dict:
     ):
         if value:
             out[key] = value
+    if res.get("validated") is False:  # Alpaca checks nothing ahead: the order was only built
+        out["built_only"] = True
     return _masked(out)
 
 
@@ -960,6 +1088,10 @@ def _record_results(
                           unmet_gates=r.get("unmet_gates"))  # fmt: skip
             _journal(conn, day=day, arm=arm, symbol=a["symbol"], mode="refused", reason=f"{what} failed",
                      accepted=False, detail=detail)  # fmt: skip
+            if a["kind"] == "cancel" and live_account.on_paper():
+                # Alpaca took the request and has not finished it: the order's end is still ours.
+                asked = {"client_id": a["external_identifier"], "cancel_requested_at": now_iso()}
+                live_db.save_order(conn, asked)
             continue
         if a["kind"] == "place":
             live_db.save_order(
@@ -1006,7 +1138,9 @@ def _record_results(
     return intents
 
 
-def _cycle(conn, broker, config, rule, *, when, cache_path, account, armed, halted, dry, log) -> dict:
+def _cycle(
+    conn, broker, config, rule, *, when, cache_path, account, armed, halted, dry, log, stop_buys=None
+) -> dict:
     """Splits, reconcile, the positions cross-check, then plan and apply. One pass."""
     live = live_gates.live_block(config)
     arm = str(live["arm"]).strip()
@@ -1071,6 +1205,8 @@ def _cycle(conn, broker, config, rule, *, when, cache_path, account, armed, halt
         halted=halted,
         block_buys=block,
         cash_limit=cash["limit"],
+        stop_buys=stop_buys,
+        hold_sells=short_funds(check, [lot["symbol"] for lot in inputs["lots"]]),
         **inputs,
     )
     for alert in the_plan.alerts:
@@ -1144,15 +1280,17 @@ def run_once(
     if not force and not _cal.is_trading_day(today):
         return {**summary, "skipped": "not_a_trading_day"}
 
-    # 0. the dead-man's switch, before any broker read
-    record = live_loop.arm_record()
+    # 0. the dead-man's switch, before any broker read. A paper pair has no arm: the record on file is the
+    # real account's, so it is neither read nor removed, and the session's hours stand for it.
+    exempt = live_account.arm_exempt()
+    record = None if exempt else live_loop.arm_record()
     armed_for = (record or {}).get("date")
     if live_gates.dry_run_went_live(config, record):
         # A standing arm given in dry-run never stands for real orders, whatever its date.
         log("self-disarm: the standing arm was given in dry-run and live.dry_run is now false")
         live_loop.uninstall_task(actor="ladder-tick", reason="dry_run_went_live")
         return {**summary, "armed_today": False, "skipped": "disarmed", "disarmed": True}
-    standing = live_gates.standing_arm(config, record)
+    standing = exempt or live_gates.standing_arm(config, record)
     if armed_for is not None and armed_for != day and not standing:
         log(f"self-disarm: arm stamp is {armed_for!r}, today is {day}")
         live_loop.uninstall_task(actor="ladder-tick", reason="record_not_today")
@@ -1167,7 +1305,8 @@ def run_once(
     if blockers:
         log("tick: gates unmet, nothing read: " + "; ".join(f"{g.name}: {g.reason}" for g in blockers))
         out = {**summary, "skipped": "gates_unmet", "unmet_gates": [g.name for g in blockers]}
-        off = live_gates.switched_off(config, suite_switch=live_loop.suite_switch()) if standing else []
+        ends = standing and not exempt
+        off = live_gates.switched_off(config, suite_switch=live_loop.suite_switch()) if ends else []
         if off and end_standing_arm_on_gate_off(off, log):
             return {**out, "disarmed": True, "resting_buys_left": True}
         # The self-disarm still happens: an arm record left valid past disarm_at reads to the
@@ -1191,6 +1330,11 @@ def run_once(
         gate_when = when
     armed_ok = live_gates.ready(gates) and in_window
     halted = not next(g.ok for g in gates if g.name == "halt.flag")
+    # What stops a paper pair's buys and nothing else; the planner reads the halt and a half day itself.
+    stop_buys = "; ".join(
+        g.name for g in live_gates.unmet(gates)
+        if exempt and g.blocks == "new_buys" and g.name not in ("halt.flag", "session.half_day")
+    )  # fmt: skip
     dry = dry_run(config)
 
     if not looplock.acquire(once_lock_path(), 180, alive=looplock.pid_alive):
@@ -1208,6 +1352,7 @@ def run_once(
                 when=when, cache_path=cache_path or provider.stream_cache_path(config),
                 designated=designated, armed=armed_ok, halted=halted, dry=dry,
                 in_window=in_window, disarm_tick=disarm_tick, standing=standing, log=log,
+                stop_buys=stop_buys or None,
             )  # fmt: skip
         finally:
             if own:
@@ -1232,6 +1377,7 @@ def _tick(
     disarm_tick,
     log,
     standing=False,
+    stop_buys=None,
 ):
     live = live_gates.live_block(config)
     arm = str(live["arm"]).strip()
@@ -1250,7 +1396,7 @@ def _tick(
     # 3-4. reconcile, then (inside the window, armed) plan and apply
     passes = []
     cycle = dict(config=config, rule=rule, when=when, cache_path=cache_path, account=account,
-                 halted=halted, dry=dry, log=log)  # fmt: skip
+                 halted=halted, dry=dry, log=log, stop_buys=stop_buys)  # fmt: skip
     first = _cycle(conn, broker, armed=armed if in_window else None, **cycle)
     passes.append(first)
     tried_cancel = any(a["kind"] == "cancel" for a in (first.get("plan") or {}).get("actions", []))
