@@ -77,9 +77,11 @@ import {
   ladderSoldAsk,
   readLadderArms,
   readLadderDay,
+  readLadderDecisions,
   readLadderHeld,
   readLadderLiveArms,
   readLadderLiveDay,
+  readLadderLiveDecisions,
   readLadderLiveHeld,
   readLadderSold,
   readLadderSoldLot,
@@ -326,7 +328,7 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
   // The collapsed decision journal (readers/decisions.ts), one route per paper module (bwb's, below,
   // takes a mode). No date param on purpose: each module's own persistentTop/"now" card always means
   // "this session", matching entry-attempts-today beside it.
-  for (const module of ["curve", "pmcc", "contango", "weeklyput", "ladder", "automations"] as const) {
+  for (const module of ["curve", "pmcc", "contango", "weeklyput", "automations"] as const) {
     app.get(`/api/${module}/decisions`, async () => readDecisions(config, module, null));
   }
   // Same paper-only, no-date-param-means-today shape as pmcc's own attempts route above, and the
@@ -597,6 +599,17 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
   // How the arms differ and what each has made, for the arms tab (`cli arms`).
   app.get("/api/ladder/arms", async () => readLadderArms(config));
   app.get("/api/ladder/live/arms", async () => readLadderLiveArms(config));
+  // One session's log, its missed minutes and the buys skipped since the start (`cli decisions`, `decisions.py`).
+  app.get<{ Querystring: { date?: string } }>("/api/ladder/decisions", async (req, reply) => {
+    const date = ladderDayDate(req.query?.date);
+    if (date === undefined) return reply.code(400).send({ error: "date must be YYYY-MM-DD" });
+    return readLadderDecisions(config, date);
+  });
+  app.get<{ Querystring: { date?: string } }>("/api/ladder/live/decisions", async (req, reply) => {
+    const date = ladderDayDate(req.query?.date);
+    if (date === undefined) return reply.code(400).send({ error: "date must be YYYY-MM-DD" });
+    return readLadderLiveDecisions(config, date);
+  });
   // Every sold lot with what each arm's sold and open lots come to, and one lot's bids while it was held
   // (`cli sold`, `cli sold-lot`, `sold.py`), paper and live. Read only.
   const sold = async (mode: "paper" | "live", query: unknown, reply: FastifyReply) => {

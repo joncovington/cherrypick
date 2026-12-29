@@ -31,6 +31,8 @@ const HEAD_PARTS = read(path.join(WEB, "pages", "Ladder", "LadderHead.tsx"));
 const HISTORY_PAGE = read(path.join(WEB, "pages", "Ladder", "LadderSold.tsx"));
 // The arms tab, live and paper.
 const ARMS_PAGE = read(path.join(WEB, "pages", "Ladder", "LadderArmsTab.tsx"));
+// The decisions tab, live and paper.
+const DECISIONS_PAGE = read(path.join(WEB, "pages", "Ladder", "LadderDecisionsTab.tsx"));
 const LIGHTBOX = read(path.join(WEB, "lightbox", "manifests", "LadderLightbox.tsx"));
 const ROUTES = read(path.join(SRC, "routes", "modules.ts"));
 
@@ -154,6 +156,16 @@ describe("the ladder's live surface has no write path", () => {
         ],
       ],
       ["the arms tab", ARMS_PAGE, []],
+      [
+        "the decisions tab",
+        DECISIONS_PAGE,
+        [
+          PICK_ARM,
+          /<button type="button" className="help-x" aria-label="Close" onClick=\{onClose\}>/,
+          /<button type="button" className="pf-more" aria-haspopup="dialog" onClick=\{onOpen\}>/,
+          /<button type="button" className=\{`chip chip-\$\{tone\} lc-chip`\} aria-haspopup="dialog" onClick=\{onOpen\}>/,
+        ],
+      ],
       ["the shared header", HEAD_PARTS, [TOGGLE]],
     ];
     for (const [name, page, allowed] of pages) {
@@ -208,6 +220,7 @@ describe("the ladder's live surface has no write path", () => {
       expect(bad.test(code(LOTS_PAGE).replace(/\barm(=\{| ===)/g, "")), String(bad)).toBe(false);
       expect(bad.test(code(HISTORY_PAGE).replace(/\barm(=\{| ===)/g, "")), String(bad)).toBe(false);
       expect(bad.test(code(ARMS_PAGE).replace(/\barm(=\{| ===)/g, "")), String(bad)).toBe(false);
+      expect(bad.test(code(DECISIONS_PAGE).replace(/\barm(=\{| ===)/g, "")), String(bad)).toBe(false);
       expect(bad.test(code(HEAD_PARTS)), String(bad)).toBe(false);
     }
   });

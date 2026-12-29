@@ -20,10 +20,12 @@ import type {
   LadderEquity,
   BridgedResult,
   LadderDay,
+  LadderDecisions,
   LadderArms,
   LadderHeld,
   LadderLiveArms,
   LadderLiveDay,
+  LadderLiveDecisions,
   LadderLiveHeld,
   LadderSold,
   LadderSoldPath,
@@ -1793,6 +1795,26 @@ export function useLadderDay(date: string | null) {
   return useQuery<BridgedResult<LadderDay>>({
     queryKey: ["ladder-day", date],
     queryFn: () => getJson<BridgedResult<LadderDay>>(`/api/ladder/day${date === null ? "" : `?date=${date}`}`),
+    staleTime: 20_000,
+    refetchInterval: 30_000,
+  });
+}
+
+/** One session's log, its missed minutes and the buys each arm skipped (`cli decisions`); no date is the latest. */
+export function useLadderDecisions(date: string | null) {
+  return useQuery<BridgedResult<LadderDecisions>>({
+    queryKey: ["ladder-decisions", date],
+    queryFn: () => getJson<BridgedResult<LadderDecisions>>(`/api/ladder/decisions${date === null ? "" : `?date=${date}`}`),
+    staleTime: 20_000,
+    refetchInterval: 30_000,
+  });
+}
+
+/** Live's session, and its skipped buys, orders and alerts since its first order (`cli decisions --live`). */
+export function useLadderLiveDecisions(date: string | null) {
+  return useQuery<BridgedResult<LadderLiveDecisions>>({
+    queryKey: ["ladder-live-decisions", date],
+    queryFn: () => getJson<BridgedResult<LadderLiveDecisions>>(`/api/ladder/live/decisions${date === null ? "" : `?date=${date}`}`),
     staleTime: 20_000,
     refetchInterval: 30_000,
   });

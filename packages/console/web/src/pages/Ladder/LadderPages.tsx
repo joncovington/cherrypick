@@ -1,58 +1,17 @@
 import { LADDER_HOSPITAL_DAYS, type LadderStatus } from "@console/shared";
 import { Card } from "../../components/DataTable";
-import { HelpSection, HelpWarn, type CardHelpContent } from "../../components/CardHelp";
+import { HelpWarn } from "../../components/CardHelp";
 import { Section } from "../../components/Section";
 import { WarnChip } from "../../components/WarnChip";
-import { DecisionsCard } from "../../components/DecisionsCard";
 import { GuideLink } from "../../components/GuideLink";
 import { MeasurementBreaks } from "../../components/MeasurementBreaks";
 import { price } from "./ladderModels";
 
 /**
- * The ladder's pages (packages/ladder): a share dip ladder (a paper book here; the Live mode's tabs are in `LadderLive.tsx`) on leveraged index funds, four
- * arms, one lot per row in the ledger. The decisions and help tabs; every other tab has its own file. The page derives display transforms and
- * nothing else.
+ * The ladder's help tab (packages/ladder); every other tab has its own file.
  *
- * Nothing here says the rule has an edge: it did not pass its tests (the Help tab). Tones are signs,
- * never verdicts.
+ * Nothing here says the rule has an edge: it did not pass its tests. Tones are signs, never verdicts.
  */
-
-function absentCard() {
-  return (
-    <div className="pf-layout">
-      <Section concept="stand" tag="not started" question="Has this module run on this machine?">
-        <Card title="ladder" collapseKey="ladder-absent">
-          <p className="muted">
-            This module has not run on this machine: there is no paper store at{" "}
-            <span className="mono">~/.cherrypick/data/ladder/paper_trades.db</span> yet. It fills in after the first tick of the paper loop,
-            once the ladder is switched on in Config.
-          </p>
-        </Card>
-      </Section>
-    </div>
-  );
-}
-
-function oneNote(title: string, heading: string, text: string): CardHelpContent {
-  return {
-    title,
-    body: (
-      <HelpSection title={heading}>
-        <p>{text}</p>
-      </HelpSection>
-    ),
-  };
-}
-
-export function LadderDecisions() {
-  return (
-    <div className="pf-layout">
-      <Section concept="add" tag="decisions" question="What did each arm decide, and why?">
-        <DecisionsCard module="ladder" />
-      </Section>
-    </div>
-  );
-}
 
 export function LadderHelp({ status }: { status: LadderStatus | undefined }) {
   const hours = status?.hours ?? "08:15-20:00 ET";

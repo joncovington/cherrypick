@@ -29299,3 +29299,521 @@ span.ec-name {
     gap: var(--sp-6);
   }
 }
+
+/* Ladder > decisions: live's steps on a price line, the buys skipped by reason, the log, the orders by how they
+   ended, and lanes for what was checked and what rested through the day. */
+.lc-chip {
+  min-height: 0;
+  border: 0;
+  font: inherit;
+  font-size: var(--fs-11);
+  cursor: pointer;
+}
+.lc-warn {
+  color: var(--warn);
+}
+.lc-pos {
+  color: var(--pos);
+}
+.lc-fund,
+.lc-two h4 {
+  margin: 20px 0 4px;
+  font-size: var(--fs-12);
+  font-weight: 400;
+  color: var(--text-muted);
+}
+.lc-price {
+  position: relative;
+  height: 48px;
+  margin-top: 20px;
+}
+.lc-price::before {
+  content: "";
+  position: absolute;
+  inset: 15px 0 auto;
+  height: 2px;
+  background: var(--border-strong);
+}
+.lc-price > i {
+  position: absolute;
+  top: 6px;
+  width: 3px;
+  height: 20px;
+  margin-left: -1px;
+  border-radius: var(--r-bar);
+}
+.lc-price > .is-range {
+  top: 12px;
+  height: 8px;
+  margin-left: 0;
+}
+.lc-price > .is-range,
+.mt-legend i.lc-key-range {
+  background: color-mix(in srgb, var(--accent-text) 32%, var(--surface));
+}
+.lc-price > .is-step,
+.mt-legend i.lc-key-step {
+  background: var(--text-dim);
+}
+.lc-price > .is-hit,
+.mt-legend i:is(.lc-key-hit, .lc-key-fill) {
+  background: var(--mt-pos);
+}
+.lc-price > .is-close {
+  width: 1px;
+  margin-left: 0;
+}
+.lc-price > .is-close,
+.mt-legend i.lc-key-close {
+  background: var(--text-muted);
+}
+.lc-price > .is-bid {
+  top: 11px;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  border-radius: 50%;
+}
+.lc-price > .is-bid,
+.mt-legend i.lc-key-bid {
+  background: var(--text);
+}
+.mt-legend i:is(.lc-key-step, .lc-key-hit, .lc-key-close, .lc-key-fill) {
+  width: 3px;
+  height: 10px;
+}
+.mt-legend i.lc-key-bid {
+  border-radius: 50%;
+}
+.lc-price > em,
+.lc-line > em {
+  position: absolute;
+  top: 32px;
+  transform: translateX(-50%);
+  font-style: normal;
+  font-family: var(--num-face);
+  font-size: var(--fs-11);
+  white-space: nowrap;
+  color: var(--text-dim);
+}
+.lc-steps {
+  margin-top: 12px;
+}
+.lc-steps > li {
+  display: grid;
+  grid-template-columns: 56px 52px minmax(0, 1fr) auto;
+  gap: var(--sp-12);
+  align-items: center;
+}
+.lc-bars {
+  margin-top: 12px;
+}
+.lc-bars > li {
+  display: grid;
+  grid-template-columns: 184px minmax(0, 1fr) 32px;
+  gap: var(--sp-16);
+  align-items: center;
+  min-height: 36px;
+}
+.lc-bars > li > :last-child,
+.lc-skipped > li > :last-child {
+  text-align: right;
+}
+.lc-track {
+  display: flex;
+  gap: var(--sp-2);
+  height: 8px;
+  overflow: hidden;
+  border-radius: var(--r-bar);
+  background: var(--track);
+}
+.lc-track > i,
+.lc-ends > i {
+  border-radius: var(--r-bar);
+}
+.lc-track > .is-1,
+.mt-legend i.lc-key-1 {
+  background: var(--refused-cadence);
+}
+.lc-track > .is-2,
+.mt-legend i.lc-key-2 {
+  background: var(--refused-sign);
+}
+.lc-track > .is-3,
+.mt-legend i.lc-key-3 {
+  background: var(--refused-gate);
+}
+.lc-track > .is-4,
+.mt-legend i.lc-key-4 {
+  background: var(--refused-candidate);
+}
+.lc-track > .is-5,
+.mt-legend i.lc-key-5 {
+  background: var(--refused-duplicate);
+}
+.lc-skips-cols,
+.lc-skips > li {
+  display: grid;
+  grid-template-columns: 56px 72px 56px minmax(0, 1fr) 64px;
+  gap: var(--sp-12);
+  align-items: center;
+}
+.lc-skips-cols,
+.lc-arms-cols {
+  margin-top: 20px;
+  padding-bottom: 8px;
+  font-size: var(--fs-12);
+  color: var(--text-muted);
+}
+.lc-skips-cols > :last-child,
+.lc-skips > li > :last-child {
+  text-align: right;
+}
+.lc-skips em,
+.lc-cell em {
+  display: none;
+  font-style: normal;
+  color: var(--text-muted);
+}
+.lc-log > li {
+  display: grid;
+  grid-template-columns: 64px 56px minmax(0, 1fr);
+  gap: var(--sp-12);
+  align-items: baseline;
+  padding: 10px 0;
+}
+.lc-log small,
+.lc-list small,
+.lc-skipped small {
+  display: block;
+}
+.lc-kind {
+  color: var(--text-muted);
+}
+.lc-kind.is-buy {
+  font-weight: var(--fw-strong);
+  color: var(--pos);
+}
+.lc-kind.is-sell {
+  font-weight: var(--fw-strong);
+  color: var(--accent-text);
+}
+.lc-kind.is-warn {
+  color: var(--warn);
+}
+.lc-kind.is-bad {
+  color: var(--accent-live-text);
+}
+.help-body :is(.lc-list, .lc-log) {
+  margin: 0;
+  padding: 0;
+}
+.lc-list > li {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: var(--sp-12);
+  align-items: center;
+  padding: 8px 0;
+}
+.lc-list.is-orders > li {
+  grid-template-columns: 72px minmax(0, 1fr) minmax(0, 1fr);
+}
+.lc-list.is-orders > li > :last-child {
+  text-align: right;
+}
+.lc-ends {
+  display: flex;
+  gap: var(--sp-2);
+  height: 8px;
+  margin: 12px 0;
+}
+.lc-ends > i {
+  flex-basis: 3px;
+}
+.lc-sq {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: var(--r-bar);
+}
+.lc-end-filled {
+  background: var(--mt-pos);
+}
+.lc-end-part_filled {
+  background: color-mix(in srgb, var(--mt-pos) 55%, var(--track));
+}
+.lc-end-resting {
+  background: var(--accent-text);
+}
+.lc-end-day_end {
+  background: var(--chart-neutral);
+}
+.lc-end-replaced {
+  background: var(--refused-candidate);
+}
+.lc-end-stopped {
+  background: var(--refused-cadence);
+}
+.lc-end-cancel_refused {
+  background: var(--refused-sign);
+}
+.lc-end-broker {
+  background: var(--refused-gate);
+}
+.lc-end-other {
+  background: var(--refused-duplicate);
+}
+.lc-lanes {
+  margin: 16px 0 12px;
+}
+.lc-lane {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: var(--sp-16);
+  align-items: center;
+  min-height: 40px;
+}
+.lc-lane.is-axis {
+  min-height: 16px;
+}
+.lc-name {
+  font-size: var(--fs-12);
+}
+.lc-name b {
+  display: block;
+  font-weight: var(--fw-strong);
+}
+.lc-name small {
+  font-size: var(--fs-11);
+  color: var(--text-muted);
+}
+.lc-line {
+  position: relative;
+  display: block;
+  height: 40px;
+}
+.lc-lane.is-axis > .lc-line {
+  height: 16px;
+}
+.lc-line > em {
+  top: 0;
+}
+.lc-line > i {
+  position: absolute;
+  top: 15px;
+  height: 10px;
+}
+.lc-line > .is-checked,
+.mt-legend i.lc-key-checked {
+  background: var(--chart-neutral);
+}
+.lc-line > .is-missed {
+  min-width: 2px;
+}
+.lc-line > .is-missed,
+.mt-legend i.lc-key-missed {
+  background: var(--warn);
+}
+.lc-line > .is-resting,
+.mt-legend i.lc-key-resting {
+  background: var(--refused-cadence);
+}
+.lc-line > .is-fill {
+  top: 8px;
+  width: 3px;
+  height: 24px;
+  margin-left: -1px;
+  border-radius: var(--r-bar);
+  background: var(--mt-pos);
+}
+.lc-line > .is-now {
+  top: 0;
+  height: 40px;
+  border-left: 1px dashed var(--text-dim);
+}
+.lc-two {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  gap: 0 var(--sp-24);
+}
+.lc-gaps > li {
+  display: grid;
+  grid-template-columns: 148px minmax(0, 1fr);
+  gap: var(--sp-12);
+  align-items: center;
+  padding: 8px 0;
+}
+.lc-arms-cols,
+.lc-arms > li {
+  display: grid;
+  gap: var(--sp-24);
+  align-items: center;
+  margin-inline: -8px;
+  padding-inline: 8px;
+}
+.lc-arms > li {
+  position: relative;
+}
+.lc-arms > li:hover {
+  background: color-mix(in srgb, var(--surface-hover) 50%, transparent);
+}
+.lc-arms > li.is-on {
+  background: var(--surface-hover);
+  box-shadow: inset 2px 0 var(--accent);
+}
+.lc-arms button {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: var(--text);
+  cursor: pointer;
+}
+/* The whole row presses, not only the name. */
+.lc-arms button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.lc-arms .is-on button {
+  font-weight: var(--fw-strong);
+}
+.lc-cell {
+  display: grid;
+  grid-template-columns: 48px 88px minmax(0, 1fr);
+  gap: var(--sp-12);
+  align-items: center;
+}
+.lc-cell > .muted {
+  font-weight: 400;
+}
+.lc-skipped {
+  margin-bottom: 12px;
+}
+.lc-skipped > li {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr) 32px;
+  gap: var(--sp-16);
+  align-items: center;
+}
+@container pfcard (max-width: 1000px) {
+  .lc-cell {
+    grid-template-columns: 48px minmax(0, 1fr);
+    gap: 0 var(--sp-12);
+    padding: 8px 0;
+  }
+  .lc-cell > small {
+    grid-column: 2;
+  }
+}
+@container pfcard (max-width: 440px) {
+  .lc-steps > li {
+    grid-template-columns: 48px 48px minmax(0, 1fr);
+    gap: var(--sp-2) var(--sp-12);
+    padding: 10px 0;
+  }
+  .lc-steps > li > :last-child {
+    grid-column: 3;
+  }
+  .lc-steps > li > :last-child:empty {
+    display: none;
+  }
+  .lc-bars > li {
+    grid-template-columns: minmax(0, 1fr) 64px 24px;
+    gap: var(--sp-8);
+  }
+  .lc-skips-cols,
+  .lc-arms-cols {
+    display: none;
+  }
+  .lc-skips,
+  .lc-arms {
+    margin-top: 16px;
+  }
+  .lc-skips > li {
+    grid-template-columns: 72px minmax(0, 1fr) auto;
+    gap: var(--sp-2) var(--sp-12);
+    padding: 10px 0;
+  }
+  .lc-skips > li > :nth-child(1) {
+    grid-area: 1 / 1;
+  }
+  .lc-skips > li > :nth-child(2) {
+    grid-area: 2 / 1;
+  }
+  .lc-skips > li > :nth-child(3) {
+    grid-area: 1 / 3;
+  }
+  .lc-skips > li > :nth-child(4) {
+    grid-area: 1 / 2 / 3 / 3;
+  }
+  .lc-skips > li > :nth-child(5) {
+    grid-area: 2 / 3;
+  }
+  .lc-skips em,
+  .lc-cell em {
+    display: inline;
+  }
+  .lc-gaps > li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--sp-2);
+  }
+  .lc-lane {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    padding-top: 6px;
+  }
+  .lc-lane.is-axis > :first-child {
+    display: none;
+  }
+  .lc-name {
+    display: flex;
+    gap: var(--sp-8);
+    align-items: baseline;
+  }
+  .lc-lane .lc-line {
+    height: 32px;
+  }
+  .lc-lane .lc-line > i:not(.is-fill, .is-now) {
+    top: 11px;
+  }
+  .lc-lane .lc-line > .is-fill {
+    top: 4px;
+  }
+  .lc-lane .lc-line > .is-now {
+    height: 32px;
+  }
+  .lc-lane.is-axis > .lc-line {
+    height: 16px;
+  }
+  /* The row of arms stacks: the name, then a line for each fund. */
+  .lc-arms > li {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 0;
+    padding-block: 8px;
+  }
+  .lc-arms button {
+    min-height: 28px;
+  }
+  .lc-cell {
+    grid-template-columns: 48px 48px minmax(0, 1fr);
+    padding: 4px 0;
+  }
+  .lc-cell > small {
+    grid-column: 3;
+  }
+  .lc-skipped > li {
+    grid-template-columns: minmax(0, 1fr) 72px 24px;
+    gap: var(--sp-12);
+  }
+  .lc-list.is-orders > li {
+    grid-template-columns: 72px minmax(0, 1fr);
+  }
+  .lc-list.is-orders > li > :last-child {
+    grid-column: 2;
+    text-align: left;
+  }
+}

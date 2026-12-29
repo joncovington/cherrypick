@@ -19,9 +19,10 @@ import { PaperLiveBadge } from "../../components/shell/PaperLiveBadge";
 import { useEffect, useState } from "react";
 import { LoopPill, ScopeSelect } from "../../components/ScopeBar";
 import { LadderSoldHead, LadderSoldTab } from "../../pages/Ladder/LadderSold";
-import { LadderLiveDecisions, LadderNoLiveRead, LiveModeBadge } from "../../pages/Ladder/LadderLive";
-import { LadderDecisions, LadderHelp } from "../../pages/Ladder/LadderPages";
+import { LadderNoLiveRead, LiveModeBadge } from "../../pages/Ladder/LadderLive";
+import { LadderHelp } from "../../pages/Ladder/LadderPages";
 import { LadderArmsHead, LadderArmsTab } from "../../pages/Ladder/LadderArmsTab";
+import { LadderDecisionsHead, LadderDecisionsTab } from "../../pages/Ladder/LadderDecisionsTab";
 import { LadderLotsHead, LadderLotsTab } from "../../pages/Ladder/LadderLots";
 import { LadderTodayHead, LadderTodayTab } from "../../pages/Ladder/LadderToday";
 import { ModuleFrame } from "../ModuleFrame";
@@ -63,8 +64,8 @@ function LadderFrame({ slide }: { slide: string }) {
   const { data } = useLadder();
   const status = useLadderStatus();
   const equity = useLadderEquity();
-  // The arm picked on today, open lots and history (its rows) and performance (the header's picker): null, the default, is every
-  // arm on performance and live's paper twin on the three. No other ladder tab takes an arm.
+  // The arm picked on today, open lots, history and decisions (its rows) and performance (the header's picker): null, the
+  // default, is every arm on performance and live's paper twin on the four. No other ladder tab takes an arm.
   const [arm, setArm] = useState<string | null>(null);
   const armOptions = equityOrder(data?.arms, equity.data);
   useEffect(() => {
@@ -108,7 +109,8 @@ function LadderFrame({ slide }: { slide: string }) {
     {
       id: "decisions",
       label: LABEL.decisions,
-      render: () => (onLive ? <LadderLiveDecisions live={live.data} status={liveStatus.data} /> : <LadderDecisions />),
+      head: () => <LadderDecisionsHead mode={mode} onMode={setMode} arm={arm} />,
+      render: () => <LadderDecisionsTab mode={mode} arm={arm} onArm={setArm} />,
     },
     {
       id: "performance",
