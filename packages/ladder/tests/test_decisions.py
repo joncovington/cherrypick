@@ -490,3 +490,165 @@ def test_an_orders_terms_are_read_as_the_trading_module_reads_them(cid):
     assert ours == (
         {} if not theirs else {"n": theirs.get("n"), "shares": theirs["shares"], "price": theirs["price"]}
     )
+
+
+# --------------------------------------------------------------------------- a repeat the journal folds
+def _again(live, d, cid, verb, first, last, why, n=2):
+    _note(live, d, "order", f"{verb} buy SOXL {cid}", first=first, last=last, n=n, why=why)
+
+
+@pytest.mark.parametrize(("last", "end"), [("20:00", "day_end"), ("17:00", "other")])
+def test_an_order_placed_again_ends_by_its_last_cancel_not_its_first(live, ledger, cfg, last, end):
+    cid = _buy(live, BEFORE, 1, 37.2, placed="11:45", state="cancelled", final=1, cancelled=last)
+    _again(live, BEFORE, cid, "place", "08:15", "11:45", "level 1 at 37.20")
+    _again(live, BEFORE, cid, "cancel", "11:30", last, "blocked")
+    got = decisions.live_decisions(cfg, live, ledger, BEFORE)
+    assert [o["end"] for o in got["orders"]] == [end]
+    assert [(e["at"], e["kind"], e["code"]) for e in got["log"]] == [
+        ("08:15", "place", "level"),
+        ("11:30", "cancel", "blocked"),
+        ("11:45", "place", "level"),
+        (last, "cancel", "after_disarm_at" if end == "day_end" else None),
+    ]
+
+
+def test_an_order_placed_again_that_the_broker_ended_is_the_brokers(live, ledger, cfg):
+    cid = _buy(live, BEFORE, 1, 37.2, placed="11:45", state="expired", final=1, cancelled="11:30")
+    _again(live, BEFORE, cid, "cancel", "11:30", "11:30", "blocked", n=1)
+    assert decisions.live_decisions(cfg, live, ledger, BEFORE)["orders"][0]["end"] == "broker"
+
+
+def test_a_note_written_now_and_then_is_a_reason_only_around_its_ends(live, ledger, cfg):
+    _began(live)
+    _checks(live, BEFORE, [("08:15", "19:59")])
+    _note(live, BEFORE, "blocked", "cash_unreadable", first="10:00", last="12:00", n=3, symbol="-")
+    _reached(ledger)
+    assert _skips(cfg, live, ledger)[0]["why"] == "not_recorded"
+    ledger.execute("DELETE FROM ladder_snapshots")
+    _reached(ledger, at="12:00")
+    assert _skips(cfg, live, ledger)[0]["why"] == "cash_unreadable"
+
+
+# --------------------------------------------------------------------------- live: the day's edges
+def test_a_check_before_the_hours_start_is_not_an_unarmed_one(live, ledger, cfg):
+    _checks(live, BEFORE, [("08:15", "19:59")])
+    at = datetime.fromisoformat(f"{BEFORE}T08:14:40").replace(tzinfo=clock.ET).timestamp()
+    live.execute("UPDATE ladder_loop_iterations SET ran_at = ran_at + 40")
+    live.execute(
+        "INSERT INTO ladder_loop_iterations (ran_at, session_date, phase, status) "
+        "VALUES (?, ?, 'reconcile', 'ok')",
+        (at, BEFORE),
+    )
+    w = decisions.live_decisions(cfg, live, ledger, BEFORE)["watch"]
+    assert (w["full"], w["gaps"]) == (705, [])
+    _began(live)
+    _reached(ledger, at="08:15")
+    assert _skips(cfg, live, ledger)[0]["why"] == "not_recorded"
+
+
+def test_a_half_days_hours_end_with_its_extended_trading(live, ledger, cfg):
+    half = "2026-11-27"
+    _checks(live, half, [("08:15", "16:59")])
+    _checks(ledger, half, [("08:15", "16:59")], phase="session")
+    for got in (
+        decisions.live_decisions(cfg, live, ledger, half),
+        decisions.paper_decisions(cfg, ledger, half),
+    ):
+        w = got["watch"]
+        assert (w["to"], w["until"], w["minutes"], w["full"], w["gaps"]) == ("17:00", "17:00", 525, 525, [])
+    assert decisions.live_decisions(cfg, live, ledger, BEFORE)["watch"]["until"] == "20:00"
+
+
+def test_a_fund_added_since_has_no_skip_on_a_day_live_did_not_trade_it(live, ledger, cfg):
+    _began(live)
+    _checks(live, BEFORE, [("08:15", "19:59")])
+    live_db.save_reference_latch(live, "SOXL", BEFORE, 40.0, STAMP.format(d=BEFORE, t="08:15"))
+    _reached(ledger)
+    _tick(ledger, BEFORE, "11:00", 70.0, symbol="TQQQ", ref=80.0)
+    cfg["live"] = {**LIVE, "symbols": ["SOXL", "TQQQ"]}
+    assert [s["symbol"] for s in _skips(cfg, live, ledger)] == ["SOXL"]
+    cfg["live"] = {**LIVE, "symbols": ["TQQQ"]}  # and one removed keeps its own
+    assert [s["symbol"] for s in _skips(cfg, live, ledger)] == ["SOXL"]
+
+
+def test_the_shown_session_says_whether_live_could_buy_in_it(live, ledger, cfg):
+    _began(live)
+    _checks(live, BEFORE, [("08:15", "19:59")], phase="reconcile")
+    assert decisions.live_decisions(cfg, live, ledger, BEFORE)["counted"] is False
+    _checks(live, TODAY, [("08:15", "14:40")])
+    assert decisions.live_decisions(cfg, live, ledger, TODAY)["counted"] is True
+
+
+def test_a_step_has_its_last_orders_price_and_the_close_live_latched(live, ledger, cfg):
+    _reached(ledger, bid=38.0)
+    live_db.save_reference_latch(live, "SOXL", BEFORE, 40.1, STAMP.format(d=BEFORE, t="08:15"))
+    # The newer price keeps the older row's id where that order was placed again.
+    _buy(live, BEFORE, 1, 37.29, placed="09:30")
+    _buy(live, BEFORE, 1, 37.2, placed="08:15", state="cancelled", final=1, cancelled="09:30")
+    f = decisions.live_decisions(cfg, live, ledger, BEFORE)["funds"][0]
+    assert (f["ref_close"], f["steps"][0]["price"]) == (40.1, 37.29)
+
+
+def test_a_step_with_an_ended_order_says_the_cap_keeps_a_buy_from_resting(live, ledger, cfg):
+    cfg["live"] = {**LIVE, "max_open_lots": 1, "max_open_lots_total": 1, "max_open_lots_per_group": 1}
+    _reached(ledger)
+    _lot(live, f"session:SOXL:{BEFORE}:1", "session", "SOXL", 5, 37.2, BEFORE)
+    _buy(live, BEFORE, 2, 34.6, state="cancelled", final=1, cancelled="10:12")
+    steps = decisions.live_decisions(cfg, live, ledger, BEFORE)["funds"][0]["steps"]
+    assert [(s["step"], s["state"], s["why"]) for s in steps[:2]] == [
+        (1, "bought", None),
+        (2, "waiting", "name_cap_full"),
+    ]
+
+
+def test_an_alert_about_a_lot_names_its_fund(live, ledger, cfg):
+    _began(live)
+    _note(live, BEFORE, "alert", "partial_buy", first="11:00", symbol=f"session:SOXL:{BEFORE}:1")
+    got = decisions.live_decisions(cfg, live, ledger, BEFORE)
+    assert got["alerts"][0]["symbol"] == "SOXL" and got["log"][-1]["symbol"] == "SOXL"
+
+
+def test_a_stretch_with_no_fresh_quote_is_missed(live, ledger, cfg):
+    _checks(live, BEFORE, [("08:15", "19:59")])
+    _note(live, BEFORE, "blocked", "no_fresh_quote", first="10:00", last="10:29", n=30)
+    w = decisions.live_decisions(cfg, live, ledger, BEFORE)["watch"]
+    assert ([g["kind"] for g in w["gaps"]], w["full"]) == (["no_quote"], 675)
+
+
+# --------------------------------------------------------------------------- paper: what is a skip
+def _refused(ledger, last):
+    _tick(ledger, BEFORE, "10:00", 37.0, symbol="SOXL", ref=40.0)
+    kw = {"symbol": "SOXL", "detail": {"level": 37.2}}
+    _refusal(ledger, BEFORE, "session", "arm_cap_full", first="09:30", last=last, n=20, **kw)
+    _lot(ledger, f"session:SOXL:{BEFORE}:1", "session", "SOXL", 20, 37.2, BEFORE)  # at 10:00
+
+
+def test_a_step_refused_and_then_bought_is_not_skipped(ledger, cfg):
+    _refused(ledger, "09:59")
+    got = decisions.paper_decisions(cfg, ledger, BEFORE)
+    assert got["skipped"] == 0 and _arm(got, "session")["steps"]["SOXL"]["state"] == "bought"
+
+
+def test_a_refusal_after_that_buy_is_a_later_step_with_no_price_on_record(ledger, cfg):
+    _refused(ledger, "14:00")
+    s = _arm(decisions.paper_decisions(cfg, ledger, BEFORE), "session")["steps"]["SOXL"]
+    assert (s["state"], s["price"], s["at"], s["bought"]) == ("skipped", None, "14:00", 1)
+
+
+def test_an_arm_switched_off_stops_counting_and_is_not_in_the_days_total(ledger, cfg):
+    for d in ("2026-11-20", "2026-11-23", BEFORE):
+        _tick(ledger, d, "10:00", 37.0, symbol="SOXL", ref=40.0)
+    _refusal(ledger, "2026-11-20", "once", "name_cap_full", symbol="SOXL", detail={"level": 37.2})
+    _refusal(ledger, "2026-11-23", "once", "name_cap_full", symbol="SOXL", detail={"level": 37.2})
+    assert _arm(decisions.paper_decisions(cfg, ledger, BEFORE), "once")["sessions"] == 3  # with no lot yet
+    cfg["arms"] = {**cfg["arms"], "once": {**cfg["arms"]["once"], "enabled": False}}
+    assert decisions.paper_decisions(cfg, ledger, "2026-11-23")["skipped"] == 0
+    _lot(ledger, "x", "once", "SOXL", 20, 37.2, "2026-11-23")
+    got = _arm(decisions.paper_decisions(cfg, ledger, "2026-11-23"), "once")
+    assert got["sessions"] == 2 and got["steps"]["TQQQ"]["why"] == "arm_off"
+
+
+def test_a_fund_the_loop_did_not_read_has_no_quotes_to_miss(ledger, cfg):
+    _checks(ledger, BEFORE, [("08:15", "19:59")], phase="session")
+    _tick(ledger, BEFORE, "08:15", 37.0, symbol="SOXL")
+    assert list(decisions.paper_decisions(cfg, ledger, BEFORE)["watch"]["quotes"]) == ["SOXL"]

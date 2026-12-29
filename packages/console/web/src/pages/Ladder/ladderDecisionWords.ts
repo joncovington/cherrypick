@@ -1,6 +1,7 @@
 import type { LadderArmStep, LadderDecisions, LadderLiveStep, LadderLogEntry, LadderOrderRow, LadderWatchGap } from "@console/shared";
 import { clock12 } from "../../lib/earningsToday";
 import { fmtCash, plural } from "../../lib/format";
+import { waitWords } from "../../lib/ladderWords";
 
 /**
  * The words of the ladder's decisions tab. Pure: the module says what happened and why (`cli decisions`);
@@ -215,7 +216,8 @@ export const lowReached = (low: number | null, price: number | null): boolean =>
 export function stepWords(s: LadderLiveStep, low: number | null, steps: readonly LadderLiveStep[], today: boolean): [string, string] {
   if (s.state === "bought") return [`at ${at12(s.at)}`, `${plural(s.shares ?? 0, "share")}, ${fmtCash(s.value)}`];
   if (s.state === "skipped") return [`at ${at12(s.at)}`, s.why === null ? "" : reasonWords(s.why)];
-  if (!lowReached(low, s.price)) return ["Not reached", ""];
+  // What keeps a buy from resting there: a lot cap, once a lot has been bought.
+  if (!lowReached(low, s.price)) return ["Not reached", s.why === null ? "" : waitWords(s.why)[0]];
   const before = steps.find((x) => x.state === "skipped" && x.step < s.step);
   if (before !== undefined) return ["Reached", `after step ${String(before.step)} was skipped`];
   return ["Reached", today ? "no fill on record yet" : "no lot on record"];
@@ -231,10 +233,11 @@ const NUMBERS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "E
 
 /** "Six arms bought SEMX. One arm skipped a buy in TRIQ. No other step was reached." */
 export function paperSays(d: Pick<LadderDecisions, "arms" | "funds">): string {
-  const count = (symbol: string, state: LadderArmStep["state"]) => d.arms.filter((a) => a.steps[symbol]?.state === state).length;
+  const count = (symbol: string, has: (s: LadderArmStep) => boolean) =>
+    d.arms.filter((a) => a.steps[symbol] !== undefined && has(a.steps[symbol])).length;
   const arms = (n: number) => `${NUMBERS[n] ?? String(n)} ${n === 1 ? "arm" : "arms"}`;
   const said = d.funds.flatMap(({ symbol }) => {
-    const [bought, skipped] = [count(symbol, "bought"), count(symbol, "skipped")];
+    const [bought, skipped] = [count(symbol, (s) => s.bought > 0), count(symbol, (s) => s.state === "skipped")];
     return [
       ...(bought === 0 ? [] : [`${arms(bought)} bought ${symbol}.`]),
       ...(skipped === 0 ? [] : [`${arms(skipped)} skipped a buy in ${symbol}.`]),

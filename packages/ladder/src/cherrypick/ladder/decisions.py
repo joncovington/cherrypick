@@ -8,7 +8,10 @@ counts once for each fund on each day, half days left out.
   that stopped it.
 - **Live** does not: it journals a limit on every check, wherever the price is, and its plan always runs one
   step past the lot cap. So live's are worked out from the prices the paper loop recorded, against live's own
-  steps, and the reason from what live recorded for that minute (`_why`).
+  steps, and the reason from what live recorded for that minute (`_why`). The day's funds are the ones on
+  live's own record (`_day_funds`); a step with no order or lot is priced by the rule as it is now.
+
+The journal folds a repeat into one row: its count, its first and last minute, and the first one's detail.
 
 Read only. The day's fills, levels and limits are the today tab's (`day`).
 """
@@ -34,6 +37,8 @@ ROUTINE = ("name_cap_full", "after_disarm_at", "before_session_start", "no_fresh
 CHECK_MINUTES = 2.5
 #: How long a live fill can take to reach the ledger before a reached step counts as skipped.
 FILL_MINUTES = 5
+#: Extended trading runs this long past a half day's early close, so to 17:00.
+HALF_DAY_AFTER = 4 * 60
 CANCEL_ENDS = {
     "after_disarm_at": "day_end",
     "blocked": "stopped",
@@ -83,10 +88,17 @@ def _min(ts: str) -> float:
     return int(ts[11:13]) * 60 + int(ts[14:16]) + int(ts[17:19] or 0) / 60.0
 
 
+def _last_minute(hours: dict, day: str) -> int:
+    """The minute the day's hours end: on a half day, with its extended trading where that is sooner."""
+    end, on = hhmm_to_min(hours["end"], 20 * 60), date.fromisoformat(day)
+    if not _cal.is_early_close(on):
+        return end
+    return min(end, hhmm_to_min(_cal.session_close_hhmm(on), 13 * 60) + HALF_DAY_AFTER)
+
+
 def _window(hours: dict, day: str) -> tuple[int, int]:
     """The day's hours in minutes, up to now while it runs."""
-    start = hhmm_to_min(hours["start"], 8 * 60 + 15)
-    end = hhmm_to_min(hours["end"], 20 * 60)
+    start, end = hhmm_to_min(hours["start"], 8 * 60 + 15), _last_minute(hours, day)
     now = _et.now_et()
     if day == now.date().isoformat():
         end = max(start, min(end, now.hour * 60 + now.minute))
@@ -102,16 +114,19 @@ def _full_session(d: str) -> bool:
     return _cal.is_trading_day(on) and not _cal.is_early_close(on)
 
 
-def _checks(conn, day: str) -> list[tuple[float, str, str]]:
-    """(minute, phase, status) of each check of one session, in order."""
+def _checks(conn, day: str, start: int, end: int) -> list[tuple[float, str]]:
+    """(minute, kind) of each check of one session before `end`, in order. The loop starts before the day's
+    hours and can place nothing until they do, so a check then is not one that was not armed."""
     out = []
     for ran_at, phase, status in conn.execute(
         "SELECT ran_at, phase, status FROM ladder_loop_iterations WHERE session_date = ? ORDER BY ran_at",
         (day,),
     ):
         t = datetime.fromtimestamp(float(ran_at), _et.ET)
-        if t.date().isoformat() == day:
-            out.append((t.hour * 60 + t.minute + t.second / 60.0, phase, status))
+        m = t.hour * 60 + t.minute + t.second / 60.0
+        if t.date().isoformat() == day and m < end:
+            kind = _check_kind(phase, status)
+            out.append((m, "ok" if kind == "not_armed" and m < start else kind))
     return out
 
 
@@ -119,6 +134,11 @@ def _check_kind(phase: str, status: str) -> str:
     if phase == "sweep_failed" or status != "ok":
         return "broker_unread"
     return "not_armed" if phase == "reconcile" else "ok"
+
+
+def _often(r: dict, minutes: float) -> bool:
+    """Whether a note was written on nearly every check of the `minutes` from its first to its last."""
+    return int(r["n"] or 0) >= 0.8 * minutes
 
 
 def _stretches(points: list[tuple[float, str]], start: int, end: int) -> list[dict]:
@@ -167,30 +187,44 @@ def _watch(stretches: list[list[dict]], start: int, end: int) -> dict:
 
 
 # --------------------------------------------------------------------------- paper
-def _paper_skips(conn) -> list[dict]:
-    """Every buy an arm skipped, once for each arm, fund and day, with the first limit that stopped it."""
+def _paper_skips(conn, lots: list[dict]) -> list[dict]:
+    """Every buy an arm skipped, once for each arm, fund and day, with the first limit that stopped it. A step
+    refused and then bought later that day is not skipped; where the arm was refused again after that buy, the
+    skip is of a later step, whose price the journal's one row does not keep."""
     out: dict[tuple, dict] = {}
-    for d, arm, symbol, reason, first, detail in conn.execute(
-        "SELECT trade_date, arm, symbol, reason, first_ts, detail FROM ladder_decisions "
+    for d, arm, symbol, reason, first, last, detail in conn.execute(
+        "SELECT trade_date, arm, symbol, reason, first_ts, last_ts, detail FROM ladder_decisions "
         "WHERE mode = 'entry' AND accepted = 0 ORDER BY first_ts, id"
     ):
         if reason in AT_STEP and _full_session(d):
+            price = _loads(detail).get("level")
+            bought = [
+                x["buy_time"][:19]
+                for x in lots
+                if (x["arm"], x["symbol"], x["buy_session"]) == (arm, symbol, d)
+                and x["buy_time"][:19] >= first[:19]
+                and None not in (price, x["buy_level"])
+                and abs(x["buy_level"] - price) < 0.005
+            ]
+            if bought and last[:19] < min(bought):
+                continue
             out.setdefault(
                 (arm, symbol, d),
                 {
                     "arm": arm,
                     "date": d,
                     "symbol": symbol,
-                    "at": _day._hm(first),
-                    "price": _loads(detail).get("level"),
+                    "at": _day._hm(last if bought else first),
+                    "price": None if bought else price,
                     "why": reason,
                 },
             )
     return list(out.values())
 
 
-def _next_step(a: dict, f: str, p: dict | None, lots: list[dict], skips: list[dict]) -> dict:
-    """What the arm did at its step on one fund: skipped it, bought it, or never had the price reach it."""
+def _next_step(a: dict, f: str, p: dict | None, lots: list[dict], skips: list[dict], off: str | None) -> dict:
+    """What the arm did at its step on one fund: skipped it, bought it, or never had the price reach it. `off`
+    is `arm_off` for an arm that no longer runs, whose steps on a past session are not worked out."""
     held = sum(1 for x in a["open_lots"] if x["symbol"] == f)
     out = {
         "state": "waiting",
@@ -205,7 +239,7 @@ def _next_step(a: dict, f: str, p: dict | None, lots: list[dict], skips: list[di
         s = skips[-1]
         return {**out, "state": "skipped", "price": s["price"], "at": s["at"], "why": s["why"]}
     if p is None:
-        return {**out, "state": "bought" if lots else "not_traded", **_at(lots)}
+        return {**out, "state": "bought" if lots else "not_traded", "why": off, **_at(lots)}
     if lots:
         return {**out, "state": "bought", **_at(lots)}
     steps = a["steps"].get(f) or []
@@ -250,7 +284,7 @@ def _paper_log(conn, day: str, arm: str, lots: list[dict]) -> list[dict]:
                 code=reason,
                 checks=n,
                 price=_loads(detail).get("level"),
-                routine=reason not in AT_STEP and reason != paper_loop.HALF_DAY_REASON,
+                routine=reason not in (*AT_STEP, paper_loop.HALF_DAY_REASON, "no_reference_close"),
             )
         )
     return _in_order(rows)
@@ -292,13 +326,22 @@ def paper_decisions(config: dict, conn, day: str | None = None) -> dict:
     params, names = paper_loop.arms(config), stream_request.names(config)
     funds = list(read["funds"])  # a fund the config has since dropped stays on the sessions it traded
     lots = [dict(r) for r in conn.execute("SELECT * FROM ladder_positions ORDER BY buy_time, id")]
-    skips = _paper_skips(conn)
+    skips = _paper_skips(conn, lots)
+    noted = {
+        arm: (first, last)
+        for arm, first, last in conn.execute(
+            "SELECT arm, MIN(trade_date), MAX(trade_date) FROM ladder_decisions GROUP BY arm"
+        )
+    }
     held_days = [d for d in read["sessions"]["all"] if _full_session(d)]
     out = []
     for a in read["arms"]:
         arm = a["arm"]
         mine = [x for x in lots if x["arm"] == arm]
-        began = arms._since(conn, arm)
+        first, last = noted.get(arm, (None, None))
+        began = min((d for d in (arms._since(conn, arm), first) if d is not None), default=None)
+        # An arm switched off has no session after the last one on its record.
+        ended = None if a["enabled"] else max([last or "", *(x["buy_session"] for x in mine)])
         steps = {}
         for f in funds:
             p = _day._on_fund({arm: params[arm]}, names, f).get(arm) if arm in params and f in names else None
@@ -308,6 +351,7 @@ def paper_decisions(config: dict, conn, day: str | None = None) -> dict:
                 p,
                 [x for x in mine if x["symbol"] == f and x["buy_session"] == day],
                 [s for s in skips if (s["arm"], s["symbol"], s["date"]) == (arm, f, day)],
+                None if arm in params else "arm_off",
             )
         ours = [s for s in skips if s["arm"] == arm]
         out.append(
@@ -315,15 +359,16 @@ def paper_decisions(config: dict, conn, day: str | None = None) -> dict:
                 "arm": arm,
                 "enabled": a["enabled"],
                 "since": began,
-                "sessions": sum(1 for d in held_days if began is not None and d >= began),
+                "sessions": sum(1 for d in held_days if began is not None and began <= d <= (ended or d)),
                 "steps": steps,
                 "skips": {w: sum(1 for s in ours if s["why"] == w) for w in AT_STEP},
                 "log": _paper_log(conn, day, arm, mine),
             }
         )
     start, end = _window(read["hours"], day)
-    checks = _stretches([(m, _check_kind(p, s)) for m, p, s in _checks(conn, day)], start, end)
-    quotes = {f: _quote_gaps(conn, f, day, start, end) for f in funds}
+    checks = _stretches(_checks(conn, day, start, end), start, end)
+    quotes = {f: g for f in funds if (g := _quote_gaps(conn, f, day, start, end)) is not None}
+    shown = {a["arm"] for a in out}
     return {
         "ok": True,
         "mode": "paper",
@@ -336,9 +381,10 @@ def paper_decisions(config: dict, conn, day: str | None = None) -> dict:
         "twin_arm": read["twin_arm"],
         "funds": [_low_of(f, read["funds"][f]) for f in funds],
         "arms": out,
-        "skipped": sum(1 for s in skips if s["date"] == day),
+        "skipped": sum(1 for s in skips if s["date"] == day and s["arm"] in shown),
         "watch": {
             **_watch([checks, *quotes.values()], start, end),
+            "until": _clock(_last_minute(read["hours"], day)),
             "checked": _watch([checks], start, end)["full"],
             "gaps": _public(checks),
             "quotes": {f: _public(v) for f, v in quotes.items()},
@@ -350,8 +396,9 @@ def _low_of(symbol: str, f: dict) -> dict:
     return {"symbol": symbol, "low": f["low_ask"], "low_at": f["low_at"]}
 
 
-def _quote_gaps(conn, symbol: str, day: str, start: int, end: int) -> list[dict]:
-    """The stretches one fund had no fresh quote. A minute with no check at all is the loop's gap, not its."""
+def _quote_gaps(conn, symbol: str, day: str, start: int, end: int) -> list[dict] | None:
+    """The stretches one fund had no fresh quote, or None where the loop did not read it that session: every
+    check records each fund it trades. A minute with no check at all is the loop's gap, not the fund's."""
     points = [
         (_min(ts), "ok" if status == "ok" else "no_quote")
         for ts, status in conn.execute(
@@ -360,7 +407,7 @@ def _quote_gaps(conn, symbol: str, day: str, start: int, end: int) -> list[dict]
             (day, symbol),
         )
     ]
-    return [r for r in _stretches(points, start, end) if r["kind"] == "no_quote"] if points else []
+    return [r for r in _stretches(points, start, end) if r["kind"] == "no_quote"] if points else None
 
 
 # --------------------------------------------------------------------------- live
@@ -392,20 +439,29 @@ def _sent(journal: list[dict]) -> dict[str, dict[str, list[dict]]]:
     return out
 
 
-def _end(o: dict, sent: dict) -> str:
-    """How an order ended, from its state and the reason its cancel was journaled with."""
+def _cancel_reason(r: dict, placed: str | None, end: int) -> str | None:
+    """Why the last of one order's cancels was sent. The journal keeps the first one's reason, so where the
+    order was placed again since, the later cancel's is known only when it came after the buying hours."""
+    if (placed or "") <= r["first"]:
+        return _code(_loads(r["detail"]).get("reason")) or None
+    return "after_disarm_at" if _min(r["last"]) >= end else None
+
+
+def _end(o: dict, sent: dict, end: int) -> str:
+    """How an order ended the last time it was placed, from its state and its cancel's journaled reason."""
+    placed = o["placed_at"] or ""
     if not o["final"]:
         return "resting"
     if o["state"] == "filled":
         return "filled"
     if int(o["filled_shares"] or 0) > 0:
         return "part_filled"
-    if sent.get("cancel_refused") and o["state"] != "cancelled":
+    if any(r["last"] >= placed for r in sent.get("cancel_refused") or []) and o["state"] != "cancelled":
         return "cancel_refused"
-    rows = sent.get("cancel") or []
+    rows = [r for r in sent.get("cancel") or [] if r["last"] >= placed]
     if rows:
-        return CANCEL_ENDS.get(_code(_loads(rows[-1]["detail"]).get("reason")), "other")
-    return "other" if o["cancel_requested_at"] else "broker"
+        return CANCEL_ENDS.get(_cancel_reason(rows[-1], placed, end), "other")
+    return "other" if (o["cancel_requested_at"] or "") > placed else "broker"
 
 
 def _spans(o: dict, sent: dict, end: str) -> list[tuple[str, str]]:
@@ -438,12 +494,13 @@ def _resting(rows: list[dict], symbol: str, step: int, day: str, ts: str) -> boo
 def _why(ts: str, symbol: str, step: int, day: str, rows, journal, checks) -> str:
     """Why live had no lot at a step the price reached at `ts`: a buy was resting there and did not fill; the
     loop's own check for that minute did not get to a plan; or the note covering that minute, the shortest
-    first. The lot cap comes last: live notes it for the step past its last one on every check, so it is the
-    reason only where nothing else is, and here the step is the first with no lot and no order."""
+    first. A note written now and then covers only the minutes around its first and last. The lot cap comes
+    last: live notes it for the step past its last one on every check, so it is the reason only where nothing
+    else is, and here the step is the first with no lot and no order."""
     if _resting(rows, symbol, step, day, ts):
         return "resting"
     at = _min(ts)
-    near = [(m, _check_kind(p, s)) for m, p, s in checks if at - CHECK_MINUTES <= m <= at + 1]
+    near = [c for c in checks if at - CHECK_MINUTES <= c[0] <= at + 1]
     if not near:
         return "no_check"
     kind = min(near, key=lambda c: abs(c[0] - at))[1]
@@ -452,12 +509,44 @@ def _why(ts: str, symbol: str, step: int, day: str, rows, journal, checks) -> st
     spans = [
         (_code(r["reason"]) == "name_cap_full", _min(r["last"]) - _min(r["first"]), _code(r["reason"]))
         for r in journal
-        if r["mode"] == "blocked"
-        and r["date"] == day
-        and r["symbol"] in (symbol, "-")
-        and r["first"][:16] <= ts[:16] <= r["last"][:16]
+        if r["mode"] == "blocked" and r["date"] == day and r["symbol"] in (symbol, "-") and _covers(r, ts)
     ]
     return min(spans)[2] if spans else "not_recorded"
+
+
+def _covers(r: dict, ts: str) -> bool:
+    at, a, b = _min(ts), _min(r["first"]), _min(r["last"])
+    if not (r["first"][:16] <= ts[:16] <= r["last"][:16]):
+        return False
+    return _often(r, b - a) or min(at - a, b - at) <= CHECK_MINUTES
+
+
+def _fund_of(symbol: str | None) -> str | None:
+    """The fund a journal row is about: its symbol, or the one in a lot's id."""
+    if symbol in (None, "-"):
+        return None
+    parts = symbol.split(":")
+    return parts[1] if len(parts) > 1 else symbol
+
+
+def _ref(live, symbol: str, day: str, fund: dict) -> float | None:
+    """The close live's steps are worked from: the one it latched, else the one paper recorded."""
+    latched = _day._has_table(live, "ladder_reference_latches")
+    return (live_db.reference_latch(live, symbol, day) if latched else None) or fund.get("ref_close")
+
+
+def _day_funds(live, rows, journal, held) -> dict[str, set[str]]:
+    """The funds live traded each session, from its own record: a close it latched, a buy it sent, a lot, or
+    a note of why it bought none."""
+    out: dict[str, set[str]] = {}
+    seen = [(o["placed_session"], o["symbol"]) for o in rows if o["side"] == "buy"]
+    seen += [(x["buy_session"], x["symbol"]) for x in held]
+    seen += [(r["date"], r["symbol"]) for r in journal if r["mode"] == "blocked" and r["symbol"] != "-"]
+    if _day._has_table(live, "ladder_reference_latches"):
+        seen += list(live.execute("SELECT session, symbol FROM ladder_reference_latches"))
+    for d, f in seen:
+        out.setdefault(d, set()).add(f)
+    return out
 
 
 def _live_step(
@@ -487,7 +576,7 @@ def _live_skips(
     """(the buys live skipped, the sessions it could buy in, the full sessions it never could). A session
     counts when a check could place orders; the skipped step is the first with no lot that the price
     reached."""
-    today = _et.today_iso()
+    today, traded = _et.today_iso(), _day_funds(live, rows, journal, held)
     ran = {
         r[0]
         for r in live.execute(
@@ -512,10 +601,7 @@ def _live_skips(
     for on in days:
         start, end = _window(hours, on)
         checks = None
-        funds = list(p["funds"]) + sorted(
-            {o["symbol"] for o in rows if o["placed_session"] == on} - set(p["funds"])
-        )
-        for f in funds:
+        for f in sorted(traded.get(on) or p["funds"]):
             lots = {
                 _lot_step(x): x for x in held if x["symbol"] == f and x["buy_session"] == on and _lot_step(x)
             }
@@ -532,15 +618,8 @@ def _live_skips(
             if not ticks:
                 continue
             low = min(ask for _, ask in ticks)
-            ref = (
-                live_db.reference_latch(live, f, on)
-                if _day._has_table(live, "ladder_reference_latches")
-                else None
-            )
-            if ref is None:
-                ref = _day._fund_day(
-                    paper, f, on, {"session_start": hours["start"], "session_end": hours["end"]}
-                )["ref_close"]
+            hours_of = {"session_start": hours["start"], "session_end": hours["end"]}
+            ref = _ref(live, f, on, _day._fund_day(paper, f, on, hours_of))
             for n in range(1, 25):
                 price = _live_step(p, f, on, n, rows, lots, ref)
                 if price is None or low > price:
@@ -550,7 +629,7 @@ def _live_skips(
                 ts = next(t for t, ask in ticks if ask <= price)
                 if on == today and _min(ts) > end - FILL_MINUTES:
                     break  # a fill this new may not be in the ledger yet
-                checks = _checks(live, on) if checks is None else checks
+                checks = _checks(live, on, start, end) if checks is None else checks
                 out.append(
                     {
                         "date": on,
@@ -566,9 +645,10 @@ def _live_skips(
     return out, days, idle
 
 
-def _live_log(journal: list[dict], rows: list[dict], held: list[dict], day: str) -> list[dict]:
+def _live_log(journal: list[dict], rows: list[dict], held: list[dict], day: str, end: int) -> list[dict]:
     """Live's day in order: each fill, each order sent or cancelled (those sent in the same minute for the
-    same reason as one entry), and each note, with the ones it writes every day marked `routine`."""
+    same reason as one entry), and each note, with the ones it writes every day marked `routine`. An order
+    placed or cancelled more than once has an entry for the first time and the last."""
     out = []
     for x in held:
         lot = {"symbol": x["symbol"], "shares": x["quantity"]}
@@ -603,28 +683,33 @@ def _live_log(journal: list[dict], rows: list[dict], held: list[dict], day: str)
                 parsed.get("shares") or o.get("shares"),
                 parsed.get("price") or o.get("limit_price"),
             )
-            key = (r["first"][:16], kind, verb, side, symbol, why)
-            if key in folded:
-                folded[key]["orders"] += 1
-                folded[key]["prices"].append(price)
-                continue
-            row = _entry(
-                r["first"],
-                kind,
-                to=r["last"],
-                symbol=symbol,
-                side=side,
-                code=f"{verb}_{side}" if kind == "refused" else why,
-                shares=shares,
-                price=price,
-                checks=r["n"],
-                routine=kind == "cancel" and why == "after_disarm_at",
-            )
-            folded[key] = {**row, "prices": [price]}
-            out.append(folded[key])
+            times = [(r["first"], r["last"], why)]
+            if r["mode"] == "order" and r["last"][:16] > r["first"][:16]:
+                again = _cancel_reason(r, o.get("placed_at"), end) if verb == "cancel" else why
+                times = [(r["first"], None, why), (r["last"], None, again)]
+            for first, last, code in times:
+                key = (first[:16], kind, verb, side, symbol, code)
+                if key in folded:
+                    folded[key]["orders"] += 1
+                    folded[key]["prices"].append(price)
+                    continue
+                row = _entry(
+                    first,
+                    kind,
+                    to=last,
+                    symbol=symbol,
+                    side=side,
+                    code=f"{verb}_{side}" if kind == "refused" else code,
+                    shares=shares,
+                    price=price,
+                    checks=r["n"],
+                    routine=kind == "cancel" and code == "after_disarm_at",
+                )
+                folded[key] = {**row, "prices": [price]}
+                out.append(folded[key])
         else:
             kind = {"blocked": "no_buy"}.get(r["mode"], r["mode"])
-            symbol = None if r["symbol"] == "-" else r["symbol"]
+            symbol = _fund_of(r["symbol"])
             out.append(
                 _entry(
                     r["first"],
@@ -697,7 +782,7 @@ def _alerts(journal: list[dict], since: str | None) -> list[dict]:
             "at": _day._hm(r["first"]),
             "to": _day._hm(r["last"]),
             "code": _code(r["reason"]),
-            "symbol": None if r["symbol"] == "-" else r["symbol"],
+            "symbol": _fund_of(r["symbol"]),
             "checks": int(r["n"] or 0),
         }
         for r in journal
@@ -719,16 +804,19 @@ def live_decisions(config: dict, live, paper, day: str | None = None) -> dict:
         [dict(r) for r in live.execute("SELECT * FROM ladder_positions ORDER BY buy_time, id")],
     )
     sent, now = _sent(journal), _et.now_iso()
+    hours_end = hhmm_to_min(read["hours"]["end"], 20 * 60)
     rows = []
     for o in _order_rows(live):
         mine = sent.get(o["client_id"], {})
         parsed = _terms(o["client_id"])
-        rows.append({**o, "_step": parsed.get("n"), "_spans": _spans(o, mine, now), "_end": _end(o, mine)})
+        rows.append({**o, "_step": parsed.get("n"), "_spans": _spans(o, mine, now)})
+        rows[-1]["_end"] = _end(o, mine, hours_end)
+    rows.sort(key=lambda o: o["placed_at"] or "")  # the last one placed at a step has its price
     skips, days, idle = (
         _live_skips(live, paper, p, read["hours"], since, rows, journal, held) if since else ([], [], [])
     )
     start, end = _window(read["hours"], day)
-    checks = _stretches([(m, _check_kind(ph, s)) for m, ph, s in _checks(live, day)], start, end)
+    checks = _stretches(_checks(live, day, start, end), start, end)
     blind = _blind(journal, day, start, end)
     # Live's funds, then any it bought or had an order on that session that the config has dropped since.
     used = {o["symbol"] for o in rows if o["placed_session"] == day and o["side"] == "buy"}
@@ -736,13 +824,13 @@ def live_decisions(config: dict, live, paper, day: str | None = None) -> dict:
     funds = [*read["funds"], *sorted(used - set(read["funds"]))]
     base = {"session_start": read["hours"]["start"], "session_end": read["hours"]["end"]}
     fund_days = {f: read["fund_days"].get(f) or _day._fund_day(paper, f, day, base) for f in funds}
+    refs = {f: _ref(live, f, day, fund_days[f]) for f in funds}
     steps = {
         f: _live_steps_of(
             f,
             day,
             held,
             rows,
-            fund_days[f],
             read["steps"].get(f) or [],
             [s for s in skips if (s["date"], s["symbol"]) == (day, f)],
         )
@@ -762,9 +850,9 @@ def live_decisions(config: dict, live, paper, day: str | None = None) -> dict:
         "funds": [
             {
                 **_low_of(f, fund_days[f]),
-                "ref_close": steps[f]["ref_close"],
+                "ref_close": refs[f],
                 "bid": fund_days[f].get("last_bid"),
-                "steps": steps[f]["steps"],
+                "steps": steps[f],
             }
             for f in funds
         ],
@@ -772,8 +860,9 @@ def live_decisions(config: dict, live, paper, day: str | None = None) -> dict:
         "skips_known": p is not None and p["entry"] in rules.STEP_RULES and p["entry"] != "close_reset",
         "skips": skips[::-1],
         "skip_sessions": len(days),
+        "counted": day in days,  # whether the shown session is one of them
         "idle_sessions": idle,
-        "log": _live_log(journal, rows, held, day),
+        "log": _live_log(journal, rows, held, day, hours_end),
         "orders": [
             {
                 "side": o["side"],
@@ -792,33 +881,38 @@ def live_decisions(config: dict, live, paper, day: str | None = None) -> dict:
         "alerts": _alerts(journal, since)[::-1],
         "watch": {
             **_watch([checks, blind], start, end),
+            "until": _clock(_last_minute(read["hours"], day)),
             "gaps": _public(sorted([*checks, *blind], key=lambda r: r["_a"])),
             "lanes": _lanes(rows, held, day, start, end),
         },
     }
 
 
+#: Live's notes that it could not read what a new buy needs, and the gap each one is.
+BLIND = {
+    "positions_unreadable": "positions_unreadable",
+    "cash_unreadable": "cash_unreadable",
+    "no_fresh_quote": "no_quote",
+}
+
+
 def _blind(journal: list[dict], day: str, start: int, end: int) -> list[dict]:
-    """The stretches live checked but could not read its positions or its cash, so it planned no buy. The
-    journal keeps a note's first and last minute and its count, so only one written on nearly every check is
-    a stretch."""
+    """The stretches live checked but could not read its positions, its cash or a fund's price, so it planned
+    no buy: a note written on nearly every check."""
     out = []
     for r in journal:
-        code = _code(r["reason"])
-        if (
-            r["date"] != day
-            or r["mode"] != "blocked"
-            or code not in ("positions_unreadable", "cash_unreadable")
-        ):
+        kind = BLIND.get(_code(r["reason"]))
+        if r["date"] != day or r["mode"] != "blocked" or kind is None:
             continue
         a, b = max(start, int(_min(r["first"]))), min(end, int(_min(r["last"])) + 1)
-        if b > a and int(r["n"] or 0) >= 0.8 * (b - a):
-            out.append({"from": _clock(a), "to": _clock(b), "kind": code, "minutes": b - a, "_a": a, "_b": b})
+        if b > a and _often(r, b - a):
+            out.append({"from": _clock(a), "to": _clock(b), "kind": kind, "minutes": b - a, "_a": a, "_b": b})
     return out
 
 
-def _live_steps_of(f: str, day: str, held, rows, fund: dict, ahead: list, skips: list[dict]) -> dict:
-    """The day's steps on one fund: each bought, then a skipped one, then those the price did not reach."""
+def _live_steps_of(f: str, day: str, held, rows, ahead: list, skips: list[dict]) -> list[dict]:
+    """The day's steps on one fund: each bought, then a skipped one, then those the price did not reach, each
+    at its last order's price and with what keeps a buy from resting there now (`ahead`)."""
     out: dict[int, dict] = {}
     for x in held:
         n = _lot_step(x)
@@ -836,17 +930,24 @@ def _live_steps_of(f: str, day: str, held, rows, fund: dict, ahead: list, skips:
     for s in skips:
         out[s["step"]] = {**blank, "step": s["step"], "price": s["price"], "state": "skipped", "at": s["at"]}
         out[s["step"]]["why"] = s["why"]
-    for o in rows:
+    for o in reversed(rows):
         if (o["side"], o["symbol"], o["placed_session"]) == ("buy", f, day) and o["_step"]:
             out.setdefault(
                 o["_step"], {**blank, "step": o["_step"], "price": o["limit_price"], "state": "waiting"}
             )
-    n = max(out, default=0)
-    for s in ahead[:2]:
-        if s["price"] not in [x["price"] for x in out.values()] and len(out) < 3:
+    n, bought = max(out, default=0), sum(1 for x in out.values() if x["state"] == "bought")
+    for i, s in enumerate(ahead):
+        # The order can stand at an earlier plan's price, so the step's number finds it too.
+        same = next(
+            (x for x in out.values() if abs(x["price"] - s["price"]) < 0.005), out.get(bought + 1 + i)
+        )
+        if same is not None:
+            if same["state"] == "waiting":
+                same["why"] = s["waits"]
+        elif i < 2 and len(out) < 3:
             n += 1
             out[n] = {**blank, "step": n, "price": s["price"], "state": "waiting", "why": s["waits"]}
-    return {"ref_close": fund.get("ref_close"), "steps": [out[k] for k in sorted(out)]}
+    return [out[k] for k in sorted(out)]
 
 
 __all__ = ["live_decisions", "paper_decisions"]

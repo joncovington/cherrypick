@@ -103,11 +103,12 @@ const live = (over: Partial<LadderLiveDecisions> = {}): LadderLiveDecisions => (
   skips_known: true,
   skips: [],
   skip_sessions: 9,
+  counted: true,
   idle_sessions: [],
   log: [entry({})],
   orders: [order({ end: "filled", fill_price: 37.6 }), order(), order({ end: "cancel_refused" }), order({ side: "sell", end: "resting" })],
   alerts: [],
-  watch: { from: "09:00", to: "14:40", minutes: 340, full: 340, gaps: [], lanes: [] },
+  watch: { from: "09:00", to: "14:40", until: "19:00", minutes: 340, full: 340, gaps: [], lanes: [] },
   ...over,
 });
 const armStep = (over: Partial<LadderArmStep> = {}): LadderArmStep => ({
@@ -141,7 +142,7 @@ const paper = (arms: LadderDecisionsArm[], over: Partial<LadderDecisions> = {}):
   ],
   arms,
   skipped: 0,
-  watch: { from: "09:00", to: "14:40", minutes: 340, full: 325, checked: 340, gaps: [], quotes: { AAAX: [], BBBX: [] } },
+  watch: { from: "09:00", to: "14:40", until: "19:00", minutes: 340, full: 325, checked: 340, gaps: [], quotes: { AAAX: [], BBBX: [] } },
   ...over,
 });
 const wrap = <T,>(data: T) => ({ ok: true, data, error: null });
@@ -174,6 +175,20 @@ describe("live: buys skipped", () => {
     const before = liveWords(live({ since: null, orders: [], skip_sessions: 0 }));
     expect(before).toContain("Live has sent no order.");
     expect(before).not.toContain("every step the price reached has a lot");
+  });
+
+  it("never reads zero skips for a session live could not buy in", () => {
+    const day = (over: Partial<LadderLiveDecisions>) => liveWords(live({ counted: false, ...over }));
+    expect(day({})).toContain("Not counted No check has been able to place an order yet. The price reached 1 step");
+    expect(day({ half_day: true })).toContain("Not counted It buys nothing on a half day.");
+    expect(day({ date: "2026-12-01" })).toContain("Not counted Live had sent no order yet.");
+    expect(day({ date: "2026-12-10" })).toContain("Not counted No check in this session could place an order.");
+    expect(day({}).match(/0 buys skipped/g)).toHaveLength(1); // the card since live began
+  });
+
+  it("says a full fund rests no buy at a step still ahead", () => {
+    const s = step(2, 35.34, { why: "name_cap_full" });
+    expect(say.stepWords(s, 37.4, [s], true)).toEqual(["Not reached", "waits for a sale"]);
   });
 
   it("names the sessions it left out because live could not buy in them", () => {
@@ -289,7 +304,7 @@ describe("the loop through the day", () => {
   });
 
   it("has not started before the day's hours", () => {
-    const out = liveWords(live({ watch: { from: "09:00", to: "09:00", minutes: 0, full: 0, gaps: [], lanes: [] } }));
+    const out = liveWords(live({ watch: { from: "09:00", to: "09:00", until: "19:00", minutes: 0, full: 0, gaps: [], lanes: [] } }));
     expect(out).toContain("Not started");
     expect(out).not.toContain("0 of 0");
   });
@@ -331,6 +346,13 @@ describe("paper", () => {
     expect(of({ AAAX: skipped, BBBX: armStep({ price: 30 }) })).toBe("One arm skipped a buy in AAAX. No other step was reached.");
     expect(of({ AAAX: armStep(), BBBX: armStep({ price: 30 }) })).toBe("The price reached no arm's step.");
     expect(of({ AAAX: skipped, BBBX: armStep({ price: 38 }) })).toBe("One arm skipped a buy in AAAX.");
+    // An arm that bought one step and was refused the next did both.
+    const both = armStep({ ...skipped, bought: 1, price: null });
+    expect(page.armStep(both, 46).words).toBe("Bought 1, then skipped");
+    expect(of({ AAAX: both, BBBX: armStep({ price: 30 }) })).toBe(
+      "One arm bought AAAX. One arm skipped a buy in AAAX. No other step was reached.",
+    );
+    expect(page.armStep(armStep({ state: "not_traded", price: null, why: "arm_off" }), 46).more).toBe("this arm is off now");
     // A step the price did reach with nothing on record is said, never "not reached".
     expect(page.armStep(armStep(), 46).words).toBe("Reached");
     expect(page.armStep(armStep(), null).words).toBe("No price");
@@ -350,6 +372,21 @@ describe("paper", () => {
     const d = paper([arm("session"), old]);
     expect(page.shownArms(d).map((a) => a.arm)).toEqual(["session"]);
     expect(words(paperEl(d))).toContain("One lot a session 28 sessions, stopped 2");
+  });
+
+  it("draws no quote lane for a fund the loop did not read that session", () => {
+    const d = paper([arm("session")]);
+    const out = words(paperEl({ ...d, watch: { ...d.watch, quotes: { BBBX: [] } } }));
+    expect(out).toContain("BBBX quote");
+    expect(out).not.toContain("AAAX quote");
+    expect(out).toContain("a fresh quote for BBBX,");
+  });
+
+  it("ends the day where its hours do", () => {
+    const half = live({ half_day: true, watch: { ...live().watch, to: "17:00", until: "17:00" } });
+    const el = html(<page.LadderLiveDecisionsView res={wrap(half)} />);
+    expect(el).not.toContain("is-now");
+    expect(el).not.toContain("6 PM");
   });
 
   it("counts minutes with a quote for every fund, and says how many the loop checked", () => {

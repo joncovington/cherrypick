@@ -1,7 +1,7 @@
 /**
  * The ladder's decisions tab: whether a price reached a buy step with no lot bought, what the loop did, and
- * whether it was watching all day; live or paper. Every count, price and dollar is the module's (`cli
- * decisions`). The day's cards belong to the session in the header; a "since" card runs from the first order
+ * whether it was watching all day; live or paper. Every price, dollar and minute is the module's (`cli
+ * decisions`), and so is each skip and each order's ending; the page only counts those rows. The day's cards belong to the session in the header; a "since" card runs from the first order
  * to now. Read only.
  */
 import { useId, useState, type ReactNode } from "react";
@@ -236,11 +236,11 @@ export const mainLog = (log: readonly LadderLogEntry[]): LadderLogEntry[] =>
 const LOG_HELP = help("The log", [
   [
     "What it lists",
-    "Every buy and sale of the session, every order live sent or cancelled, and what kept it from buying. The newest is last.",
+    "Every buy and sale of the session, every order live sent or cancelled, and what kept it from buying. The newest is last. An order placed or cancelled more than once shows the first time and the last.",
   ],
   [
     "Left out here",
-    "Notes it writes every day whatever happened: orders cancelled when the hours end, and the lot cap live notes for the step past its last one. The full log has them.",
+    "Notes it writes every day whatever happened: orders cancelled when the hours end, a quote that came late, checks outside the buying hours, and the lot cap live notes for the step past its last one. The full log has them.",
   ],
 ]);
 
@@ -302,6 +302,7 @@ const WATCH_HELP = help("The loop through the day", [
     "A gap",
     "A stretch with no check, or one where the broker could not be read. Two checks more than two and a half minutes apart leave a gap between them.",
   ],
+  ["A half day", "The day's hours end at 5:00 PM, when extended trading does."],
 ]);
 
 interface LaneRow {
@@ -371,7 +372,7 @@ function checkLane(key: string, name: string, sub: string, w: { from: string; to
 }
 
 /** The line at now, only while the day's hours run. */
-const nowLine = (d: LadderDecisions | LadderLiveDecisions) => (isToday(d) && d.watch.to < d.hours.end ? d.watch.to : null);
+const nowLine = (d: LadderDecisions | LadderLiveDecisions) => (isToday(d) && d.watch.to < d.watch.until ? d.watch.to : null);
 
 function WatchLead({ d, children }: { d: LadderDecisions | LadderLiveDecisions; children: ReactNode }) {
   const w = d.watch;
@@ -437,7 +438,7 @@ function LiveWatchCard({ d }: { d: LadderLiveDecisions }) {
       </WatchLead>
       <Lanes
         lanes={[checkLane("checks", "Loop checks", "one per minute", d.watch, d.watch.gaps), ...lanes]}
-        hours={d.hours}
+        hours={{ start: d.hours.start, end: d.watch.until }}
         now={nowLine(d)}
       />
       <Legend
@@ -617,6 +618,13 @@ export function stepsSaid(d: Pick<LadderLiveDecisions, "funds">): string {
   return `${head}. ${bought === 0 ? "No lot was bought." : `A lot was bought at ${String(bought)} of them.`}`;
 }
 
+/** Why the shown session is not one a buy could be skipped in. */
+function notCounted(d: LadderLiveDecisions): string {
+  if (d.half_day) return "It buys nothing on a half day.";
+  if (d.since === null || d.date < d.since) return "Live had sent no order yet.";
+  return isToday(d) ? "No check has been able to place an order yet." : "No check in this session could place an order.";
+}
+
 function SkippedDayCard({ d }: { d: LadderLiveDecisions }) {
   const n = d.funds.flatMap((f) => f.steps).filter((s) => s.state === "skipped").length;
   const now = isToday(d) ? "bid now" : "last bid";
@@ -638,7 +646,11 @@ function SkippedDayCard({ d }: { d: LadderLiveDecisions }) {
         </>
       }
     >
-      {d.skips_known ? (
+      {d.skips_known && !d.counted ? (
+        <Lead value="Not counted" unit="">
+          {notCounted(d)} {stepsSaid(d)}
+        </Lead>
+      ) : d.skips_known ? (
         <Lead value={n} unit={n === 1 ? "buy skipped" : "buys skipped"}>
           {stepsSaid(d)}
         </Lead>
@@ -671,7 +683,7 @@ function SkippedDayCard({ d }: { d: LadderLiveDecisions }) {
 const SINCE_HELP = help("Buys skipped since live began", [
   [
     "Worked out",
-    "Live does not record whether the price was at a step. A skipped buy is worked out from its own steps and orders, and the prices the paper loop recorded about once a minute.",
+    "Live does not record whether the price was at a step. A skipped buy is worked out from its own steps and orders, and the prices the paper loop recorded about once a minute. A step it had no order at is priced by the rule as it is now.",
   ],
   ["The reason", "What live had recorded for that minute: a limit, a missed check, or a buy that rested there and did not fill."],
   ["The sessions counted", "Full sessions since live's first order in which the loop could place an order. Half days are left out."],
@@ -939,9 +951,13 @@ export function armStep(s: LadderArmStep, low: number | null): { words: string; 
     case "bought":
       return { words: s.bought > 1 ? `Bought ${String(s.bought)}` : "Bought", tone: "lc-pos", more: join(at12(s.at), holds) };
     case "skipped":
-      return { words: "Skipped", tone: "lc-warn", more: join(at12(s.at), s.why === null ? "" : reasonWords(s.why), holds) };
+      return {
+        words: s.bought > 0 ? `Bought ${String(s.bought)}, then skipped` : "Skipped",
+        tone: "lc-warn",
+        more: join(at12(s.at), s.why === null ? "" : reasonWords(s.why), holds),
+      };
     case "not_traded":
-      return { words: "Not traded", tone: "muted", more: "not one of its funds" };
+      return { words: "Not traded", tone: "muted", more: s.why === "arm_off" ? "this arm is off now" : "not one of its funds" };
     case "no_step":
       return { words: "No step", tone: "muted", more: holds };
     case "waiting": {
@@ -1068,9 +1084,9 @@ function ArmSkipsCard({ d }: { d: LadderDecisions }) {
 
 function PaperWatchCard({ d }: { d: LadderDecisions }) {
   const w = d.watch;
-  const quotes = d.funds.map((f) => [f.symbol, w.quotes[f.symbol] ?? []] as const);
+  const quotes = Object.entries(w.quotes);
   const gaps = foldGaps([...w.gaps, ...quotes.flatMap(([, g]) => g)]);
-  const funds = d.funds.length === 2 ? "both funds" : d.funds.length === 1 ? d.funds[0]!.symbol : "every fund";
+  const funds = quotes.length === 2 ? "both funds" : quotes.length === 1 ? quotes[0]![0] : "every fund";
   return (
     <Card
       title="The loop through the day"
@@ -1101,7 +1117,7 @@ function PaperWatchCard({ d }: { d: LadderDecisions }) {
             ),
           ),
         ]}
-        hours={d.hours}
+        hours={{ start: d.hours.start, end: w.until }}
         now={nowLine(d)}
       />
       <Legend

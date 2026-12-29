@@ -1791,14 +1791,16 @@ says "since" runs from live's first order, or each arm's first session, to now.
   half days left out. Paper journals its own, with the limit. Live does not, so the module works live's out from its
   steps and orders and the prices the paper loop recorded, takes the reason from what live noted for that minute, and
   the card says so. Only full sessions in which a check could place an order count; the others are named. A
-  rule whose steps move with each lot or close has none to work out, and reads "Not known".
+  rule whose steps move with each lot or close has none to work out, and reads "Not known"; a shown session that does
+  not count reads "Not counted", with why. A step refused and later bought is not skipped.
 - **Under Live**: the session's steps against its low, last close and bid, every skipped buy by reason, the log, the
   orders by how they ended (every order and refused cancel behind a link) and the alerts in the header.
 - **Paper**: every arm at its step on each fund, each row picking the arm whose log is read (live's paper twin until
   one is), and each arm's skipped buys by the limit that stopped them, never added across arms.
 - **The log** leaves out the notes written every day whatever happened; "Every entry" has them.
 - **The loop through the day**: the minutes checked in full, each missed stretch and why, and when each live order
-  rested. Paper counts a minute only when every fund had a fresh quote.
+  rested. Paper counts a minute only when every fund had a fresh quote. A half day's hours end at 17:00, with its
+  extended trading.
 
 Pinned by `packages/ladder/tests/test_decisions.py`, `server/test/ladder-day-bridge.test.ts` and
 `web/test/ladderDecisions.test.tsx`.

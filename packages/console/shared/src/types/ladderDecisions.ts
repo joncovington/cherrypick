@@ -34,6 +34,8 @@ export interface LadderWatchGap {
 export interface LadderWatch {
   from: string;
   to: string;
+  /** When the day's hours end: 17:00 on a half day, whose extended trading ends then. */
+  until: string;
   minutes: number;
   /** The minutes nothing was missed in. */
   full: number;
@@ -85,7 +87,7 @@ export interface LadderDecisions extends LadderDecisionsDay {
   funds: LadderFundLow[];
   arms: LadderDecisionsArm[];
   skipped: number;
-  /** `checked`: the minutes the loop ran, quotes or not. */
+  /** `checked`: the minutes the loop ran, quotes or not. `quotes` has only the funds it read that session. */
   watch: LadderWatch & { checked: number; quotes: Record<string, LadderWatchGap[]> };
 }
 
@@ -153,6 +155,8 @@ export interface LadderLiveDecisions extends LadderDecisionsDay {
   /** Newest first. */
   skips: LadderLiveSkip[];
   skip_sessions: number;
+  /** Whether the shown session is one of them. */
+  counted: boolean;
   /** Full sessions since `since` in which no check could place an order. */
   idle_sessions: string[];
   log: LadderLogEntry[];
