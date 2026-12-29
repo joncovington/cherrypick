@@ -507,9 +507,8 @@ def _apply_status(
     closed = _close_lot(conn, row, lot, rule, qty, avg, at)
     out["closed_lots"].append(lot["position_id"])
     word = "gross" if closed["net_pnl"] is None else "net"
-    log(
-        f"sold {lot['symbol']} {qty} at {avg:.4f} (lot {lot['position_id']}), {word} {closed[f'{word}_pnl']:.2f}"
-    )
+    money = closed[f"{word}_pnl"]
+    log(f"sold {lot['symbol']} {qty} at {avg:.4f} (lot {lot['position_id']}), {word} {money:.2f}")
 
 
 def _refine_fees(conn, broker, when: datetime, log) -> int:

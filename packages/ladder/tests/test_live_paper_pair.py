@@ -342,10 +342,10 @@ def test_a_buy_wanted_again_goes_out_under_a_new_id(pair):
 def test_a_sell_ended_on_an_earlier_day_goes_out_under_a_new_id(pair):
     pair.open_lot()
     pair.api.of(f"{SELL1}.t")["status"] = "expired"
-    pair.tick("20:00")
-    pair.tick("09:00", NEXT)
-    pair.tick("09:01", NEXT)
-    assert len(pair.api.resting("sell")) == 1 and len(set(pair.api.ids())) == len(pair.api.ids())
+    pair.tick("07:00", NEXT)  # before the ladder's day: the end is recorded and nothing is placed
+    assert pair.api.ids("sell") == [f"{SELL1}.t"]
+    pair.tick("09:00", "2026-11-25")
+    assert pair.api.resting("sell") == [f"{SELL1}.t.r1"]
     assert [o["client_id"] for o in pair.rows("ladder_orders", where="final = 0 AND side = 'sell'")] == (
         pair.api.resting("sell")
     )
