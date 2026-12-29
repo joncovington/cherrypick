@@ -45,9 +45,9 @@ import {
   whole,
 } from "./EarningsParts";
 
-const SPANS = ["week", "month", "year", "all"] as const;
+export const SPANS = ["week", "month", "year", "all"] as const;
 type Span = (typeof SPANS)[number];
-const spanRange = (s: Span, today: string): [string | null, string | null] =>
+export const spanRange = (s: Span, today: string): [string | null, string | null] =>
   s === "all" ? [null, null] : s === "year" ? [`${today.slice(0, 4)}-01-01`, today] : presetRange(s, today);
 
 /** Which span the address's dates are; null for a range picked by hand. */

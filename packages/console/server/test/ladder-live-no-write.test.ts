@@ -27,7 +27,8 @@ const TODAY_PARTS = read(path.join(WEB, "pages", "Ladder", "LadderParts.tsx"));
 // The open lots tab, live and paper, and the header every redrawn tab shares.
 const LOTS_PAGE = read(path.join(WEB, "pages", "Ladder", "LadderLots.tsx"));
 const HEAD_PARTS = read(path.join(WEB, "pages", "Ladder", "LadderHead.tsx"));
-const HISTORY_PAGE = read(path.join(WEB, "pages", "Ladder", "LadderLiveHistory.tsx"));
+// The history tab, live and paper.
+const HISTORY_PAGE = read(path.join(WEB, "pages", "Ladder", "LadderSold.tsx"));
 const LIGHTBOX = read(path.join(WEB, "lightbox", "manifests", "LadderLightbox.tsx"));
 const ROUTES = read(path.join(SRC, "routes", "modules.ts"));
 
@@ -83,6 +84,8 @@ describe("the ladder's live surface has no write path", () => {
   it("serves every live-ladder route as a GET", () => {
     const lines = ROUTES.split("\n").filter((l) => l.includes("/api/ladder/live"));
     expect(lines.length).toBeGreaterThanOrEqual(2);
+    // Each is written out on a line that registers it, so none can hide behind a name the next check cannot read.
+    for (const l of lines) expect(l, l).toMatch(/app\.\w+(<[^>]*>+)?\(/);
     for (const l of lines.filter((x) => /app\.(get|post|put|patch|delete)\(/.test(x))) {
       expect(l, l).toMatch(/app\.get\(/);
     }
@@ -135,6 +138,19 @@ describe("the ladder's live surface has no write path", () => {
       ],
       ["its parts", TODAY_PARTS, []],
       ["the open lots tab", LOTS_PAGE, [PICK_ARM]],
+      [
+        "the history tab",
+        HISTORY_PAGE,
+        [
+          PICK_ARM,
+          /<button type="button" aria-pressed=\{shown === null\} onClick=\{onAll\}>/,
+          /<DateRangePicker from=\{from\} to=\{to\} today=\{t\.date\} onChange=\{setRange\} \/>/,
+          // The fund filter, which only rewrites the page's own address.
+          /<select\s+className=\{[^}]*\{[^}]*\}`\}\s+aria-label="fund"\s+value=\{t\.fund \?\? ""\}\s+onChange=\{\(e\) => onFund\(e\.target\.value === "" \? null : e\.target\.value\)\}\s*>/,
+          /<button type="button" aria-expanded=\{open\} aria-controls=\{open \? id : undefined\} onClick=\{onToggle\}>/,
+          /<button key=\{a\.arm\} type="button" className="link-button" onClick=\{\(\) => onArm\(a\.arm\)\}>/,
+        ],
+      ],
       ["the shared header", HEAD_PARTS, [TOGGLE]],
     ];
     for (const [name, page, allowed] of pages) {
@@ -158,27 +174,6 @@ describe("the ladder's live surface has no write path", () => {
         /method:\s*["'](POST|PUT|PATCH|DELETE)/i,
       ])
         expect(bad.test(text), `${name} matches ${String(bad)}`).toBe(false);
-    }
-  });
-
-  it("holds the live history to the same line, with the row's expand toggle as its one handler", () => {
-    // The sold-lot table opens a row into the lot's trade card: a page-local toggle that sends nothing.
-    const src = code(HISTORY_PAGE).replace(/onClick:\s*\(\)\s*=>\s*setOpen\(open === r\.positionId \? null : r\.positionId\)/, "");
-    for (const bad of [
-      /<button/i,
-      /<form/i,
-      /<input/i,
-      /<select/i,
-      /<textarea/i,
-      /\bfetch\(/,
-      /useMutation/,
-      /postJson|putJson|deleteJson|sendJson/,
-      /\bonClick\b/,
-      /\bonSubmit\b/,
-      /\bonChange\b/,
-      /method:\s*["'](POST|PUT|PATCH|DELETE)/i,
-    ]) {
-      expect(bad.test(src), `the live history matches ${String(bad)}`).toBe(false);
     }
   });
 
@@ -207,6 +202,7 @@ describe("the ladder's live surface has no write path", () => {
       expect(bad.test(code(PAGE)), String(bad)).toBe(false);
       expect(bad.test(today), String(bad)).toBe(false);
       expect(bad.test(code(LOTS_PAGE).replace(/\barm(=\{| ===)/g, "")), String(bad)).toBe(false);
+      expect(bad.test(code(HISTORY_PAGE).replace(/\barm(=\{| ===)/g, "")), String(bad)).toBe(false);
       expect(bad.test(code(HEAD_PARTS)), String(bad)).toBe(false);
     }
   });

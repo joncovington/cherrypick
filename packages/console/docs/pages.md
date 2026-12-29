@@ -1724,14 +1724,20 @@ next and whether every fund's first step waits on a full limit. A practice run i
 record, never from what the config says now. Pinned by `server/test/ladder-day-bridge.test.ts` (the last
 tests run the module's own `cli day`), `web/test/ladderToday.test.tsx` and `web/test/ladderDay.test.tsx`.
 
-**The ladder's `history` tab** lists sold lots one row per lot (`LadderLotsBody` over `readLadderHistory`'s
-`lots`): a fill (fund, shares, buy time and price) sold at one time and price, with a chip for each arm
-that sold it and that arm's net. The ledger keeps a position per arm and the arms share fills, so an arm
-that sold the same buy at another time is a row of its own. An arm dropdown (all arms first, as on the other modules) keeps one arm's lots;
-the totals chip gives that arm's totals, and across all arms only the lot and arm-lot counts with "pick an
-arm for its totals", never a sum that would count a lot once per arm. A sale on an early-close session
-wears a ½ day chip, from the performance read's session calendar. On a phone each lot stacks, fund first.
-Pinned by `server/test/ladder-history-lots.test.ts` and `web/test/ladder.test.tsx`.
+**The ladder's `history` tab** (`pages/Ladder/LadderSold.tsx`) shows every lot sold, by the day it sold, paper
+(`GET /api/ladder/sold`) or live (`GET /api/ladder/live/sold`), through `services/ladderDayBridge.ts` from the
+module's `cli sold`; the module computes every figure. `from`, `to` and `fund` are in the address. Paper reads
+one arm, the one picked (shared with today and open lots), else live's paper twin: the net of its sold lots,
+its open lots at the bid after fees, and the two together: during the session the total the today tab gives,
+outside it at a newer overnight bid where there is one, which the card says with its time. A total with an
+unpriced open lot in it is n/r. A range shows only the lots sold in it: open lots belong to no past week, so
+there is no open side and no total. "All arms" (`?arms=all`) lists each pair of trades once with every arm that
+made it and its own net, and adds nothing up, since the arms share fills. Then how many days lots took to sell
+beside how old the open ones are, in calendar days. Each lot is a row with its costs in their own columns; a
+press opens it on the bids recorded while it was held, the buy's dot pulsing and then the sale's (`GET /api/ladder/sold/lot`, `/live/sold/lot`, from
+`cli sold-lot`), the prices it was bought and sold on, and its money. Live records no prices, so its bids are the
+paper loop's, and it splits the fee into the buy's and the sale's and marks a lot still on the schedule's fee.
+Pinned by `server/test/ladder-day-bridge.test.ts` and `web/test/ladderSold.test.tsx`.
 
 **The ladder's `open lots` tab** (`pages/Ladder/LadderLots.tsx`) shows what is held now and the room left,
 paper (`GET /api/ladder/held`) or live (`GET /api/ladder/live/held`), through
@@ -1762,7 +1768,7 @@ figures are the module's (`analytics.equity`); the page scales them and computes
 with no bid for an open lot breaks the solid line, never carries a price forward. Under Live the card
 draws the live book (`GET /api/ladder/live/equity` → `ladder equity --live`), its open lots marked at the
 paper loop's session bids on the same basis. The tab's header carries an arm picker (`ScopeSelect`, default all arms, shown
-on this tab and today, the only ladder tabs that take an arm): a picked arm is drawn alone, wide, on its
+on this tab; today, open lots and history take an arm from their own lists): a picked arm is drawn alone, wide, on its
 own scale, and the shared slide is narrowed to it through its `arm` prop. With all arms, the shared
 slide lists the arms (`ArmList`, by standing, history folded), each row opening the arm's page
 (`armLink`), in place of a pointer to those pages. Pinned by
@@ -1770,13 +1776,13 @@ slide lists the arms (`ArmList`, by standing, history folded), each row opening 
 
 **The ladder's Live mode** (the header's Paper/Live selector, `?mode=live`, as on MEIC, BWB and flies; paper
 is the default, and `/ladder/live` redirects to `/ladder/summary?mode=live`) shows the live
-path's readout and nothing else: `pages/Ladder/LadderLive.tsx` and `LadderLiveHistory.tsx` over
+path's readout and nothing else: `pages/Ladder/LadderLive.tsx` over
 `GET /api/ladder/live` -> `readers/ladderLive.ts` and `GET /api/ladder/live/status` ->
 `services/ladderLiveBridge.ts`. No control, no POST, no arm, disarm, halt or config: the one control the
 frame gained is the selector, which changes what is shown and nothing else, and arming stays on the Live
-page. The frame's badge (on every tab but today and open lots, which have their own header) is `LIVE` only when
+page. The frame's badge (on every tab but today, open lots and history, which have their own header) is `LIVE` only when
 the module's status says `live.dry_run` is exactly false, `DRY-RUN` otherwise and `MODE ?` when the status
-cannot be read, whatever the selector says; paper wears `PAPER`. The loop pill (on every tab but those two, where
+cannot be read, whatever the selector says; paper wears `PAPER`. The loop pill (on every tab but those three, where
 paper says only when its loop should be running and is not) follows the selector (the
 live loop's own last tick under Live). Seven tabs have a live read, and a card with no data is left out
 rather than drawn empty:
@@ -1787,10 +1793,7 @@ rather than drawn empty:
   reading in paper's by-arm columns over the live ledger, unrealised at the open lots' marks (the
   recorded bid, or off-session the overnight bid), gross. Where a held lot has no bid the arm reads
   "unmarked" and no total is drawn.
-- **history**: the sold live lots in the paper history's own columns and the same expandable trade card
-  (entry + exit = gross, fees, settlement and slippage each their own column, net last; the footer's
-  totals cover every sold lot, the rows the newest 200, and it counts the fees by source: `modeled` is
-  the schedule's, `broker` the broker's own rows). Nothing sold is one line.
+- **history**: described above.
 - **decisions**: the live loop's own journal, full width, or one line
   when it is empty. Paper's decisions are never shown under Live.
 - **performance** and **costs**: the shared slides over `live_trades.db` (`LIVE_LEDGER` in

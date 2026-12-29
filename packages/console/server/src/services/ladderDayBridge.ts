@@ -1,5 +1,5 @@
 import path from "node:path";
-import type { BridgedResult, LadderDay, LadderHeld, LadderLiveDay, LadderLiveHeld } from "@console/shared";
+import type { BridgedResult, LadderDay, LadderHeld, LadderLiveDay, LadderLiveHeld, LadderSold, LadderSoldPath } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { AsyncMemo } from "./asyncMemo.js";
 import { spawnModuleCliAsync, type SpawnedJson } from "./moduleCli.js";
@@ -83,4 +83,54 @@ export function readLadderHeld(config: ConsoleConfig, now = Date.now()): Promise
 
 export function readLadderLiveHeld(config: ConsoleConfig, now = Date.now()): Promise<BridgedResult<LadderLiveHeld>> {
   return read<LadderLiveHeld>(heldArgv(config, "live"), now);
+}
+
+export interface LadderSoldAsk {
+  from: string | null;
+  to: string | null;
+  fund: string | null;
+}
+
+/** What the sold read may be asked for, or undefined where any part is not one: nothing else reaches a process. */
+export function ladderSoldAsk(q: Record<string, unknown>): LadderSoldAsk | undefined {
+  const from = ladderDayDate(q["from"]);
+  const to = ladderDayDate(q["to"]);
+  const raw = q["fund"];
+  const fund = raw === undefined || raw === "" ? null : typeof raw === "string" && /^[A-Z]{1,6}$/.test(raw) ? raw : undefined;
+  return from === undefined || to === undefined || fund === undefined ? undefined : { from, to, fund };
+}
+
+/** A lot's id as the ledgers write one (`arm:FUND:date:n`), or null. */
+export function ladderLotId(raw: unknown): string | null {
+  return typeof raw === "string" && /^[A-Za-z0-9][\w.-]{0,39}:[A-Z]{1,6}:\d{4}-\d{2}-\d{2}:\d{1,4}$/.test(raw) ? raw : null;
+}
+
+function soldArgv(config: ConsoleConfig, mode: LadderDayMode, verb: string[]): string[] {
+  const out = ["-m", "cherrypick.ladder.cli", "--db", path.join(config.paths.ladderDir, "paper_trades.db"), ...verb];
+  if (mode === "live") out.push("--live", "--live-db", path.join(config.paths.ladderDir, "live_trades.db"));
+  return out;
+}
+
+/** `cli sold`: every sold lot, and what each arm's sold and open lots come to (`sold.py`). Read only. */
+export function readLadderSold(
+  config: ConsoleConfig,
+  mode: LadderDayMode,
+  ask: LadderSoldAsk,
+  now = Date.now(),
+): Promise<BridgedResult<LadderSold>> {
+  const verb = ["sold"];
+  if (ask.from !== null) verb.push("--from", ask.from);
+  if (ask.to !== null) verb.push("--to", ask.to);
+  if (ask.fund !== null) verb.push("--fund", ask.fund);
+  return read<LadderSold>(soldArgv(config, mode, verb), now);
+}
+
+/** `cli sold-lot`: the bids recorded while one sold lot was held. Read only. */
+export function readLadderSoldLot(
+  config: ConsoleConfig,
+  mode: LadderDayMode,
+  id: string,
+  now = Date.now(),
+): Promise<BridgedResult<LadderSoldPath>> {
+  return read<LadderSoldPath>(soldArgv(config, mode, ["sold-lot", "--id", id]), now);
 }

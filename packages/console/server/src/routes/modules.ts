@@ -1,5 +1,5 @@
 import { isoDate, parseDateRange } from "../readers/dateRange.js";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyReply } from "fastify";
 import { EARNINGS_REPORT_SORTS, isArmSettingModule, type TradingMode } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { readMeicForest, resolveMeicSession } from "../readers/meic.js";
@@ -61,7 +61,7 @@ import { readCurve, readCurveHistory, readCurveMeta, resolveCurveSession } from 
 import { readContangoMetrics, readCurveEquity, readPmccEquity } from "../services/navBridge.js";
 import { readContango, readContangoHistory } from "../readers/contango.js";
 import { readWeeklyput, readWeeklyputHistory, weeklyputDbPath } from "../readers/weeklyput.js";
-import { ladderDbPath, readLadder, readLadderHistory } from "../readers/ladder.js";
+import { ladderDbPath, readLadder } from "../readers/ladder.js";
 import {
   readLadderEquity,
   readLadderLiveEquity,
@@ -71,7 +71,17 @@ import {
 } from "../services/ladderBridge.js";
 import { ladderLiveDbPath, readLadderLive } from "../readers/ladderLive.js";
 import { readLadderLiveStatus } from "../services/ladderLiveBridge.js";
-import { ladderDayDate, readLadderDay, readLadderHeld, readLadderLiveDay, readLadderLiveHeld } from "../services/ladderDayBridge.js";
+import {
+  ladderDayDate,
+  ladderLotId,
+  ladderSoldAsk,
+  readLadderDay,
+  readLadderHeld,
+  readLadderLiveDay,
+  readLadderLiveHeld,
+  readLadderSold,
+  readLadderSoldLot,
+} from "../services/ladderDayBridge.js";
 import { readAutomations, readAutomationsHistory, readAutomationsPerformance } from "../readers/automations.js";
 import { readAutomationGroups } from "../services/automationsGroupsBridge.js";
 import { readAutomationsBuilder, readBuilderSchema } from "../services/automationsBuilderBridge.js";
@@ -552,16 +562,10 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
     const symbol = typeof q["symbol"] === "string" && /^[A-Z]{1,5}$/.test(q["symbol"]) ? q["symbol"] : null;
     return readWeeklyputHistory(config, { arm, symbol, range: parseDateRange(q) });
   });
-  // ladder (paper). The lots held, the sold lots, and the module's own next buy levels and per-arm
+  // ladder (paper). The lots held, and the module's own next buy levels and per-arm
   // summary and its book by session (`status`, `summary`, `equity`): the page never re-derives them.
   // Read-only; no order path.
   app.get("/api/ladder", async () => readLadder(config));
-  app.get("/api/ladder/history", async (req) => {
-    const q = (req.query ?? {}) as Record<string, unknown>;
-    const arm = typeof q["arm"] === "string" && q["arm"] !== "" && q["arm"].length <= 40 ? q["arm"] : null;
-    const symbol = typeof q["symbol"] === "string" && /^[A-Z]{1,5}$/.test(q["symbol"]) ? q["symbol"] : null;
-    return readLadderHistory(config, { arm, symbol, range: parseDateRange(q) });
-  });
   app.get("/api/ladder/status", async () => readLadderStatus(ladderDbPath(config)));
   app.get("/api/ladder/summary", async () => readLadderSummary(ladderDbPath(config)));
   app.get("/api/ladder/equity", async () => readLadderEquity(ladderDbPath(config)));
@@ -588,6 +592,22 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
   // What is held now and the room left (`cli held`, `held.py`), paper and live. Read only.
   app.get("/api/ladder/held", async () => readLadderHeld(config));
   app.get("/api/ladder/live/held", async () => readLadderLiveHeld(config));
+  // Every sold lot with what each arm's sold and open lots come to, and one lot's bids while it was held
+  // (`cli sold`, `cli sold-lot`, `sold.py`), paper and live. Read only.
+  const sold = async (mode: "paper" | "live", query: unknown, reply: FastifyReply) => {
+    const ask = ladderSoldAsk((query ?? {}) as Record<string, unknown>);
+    if (ask === undefined) return reply.code(400).send({ error: "from and to must be YYYY-MM-DD and fund a symbol" });
+    return readLadderSold(config, mode, ask);
+  };
+  const soldLot = async (mode: "paper" | "live", query: unknown, reply: FastifyReply) => {
+    const id = ladderLotId((query as { id?: unknown } | undefined)?.id);
+    if (id === null) return reply.code(400).send({ error: "id must be a lot's id" });
+    return readLadderSoldLot(config, mode, id);
+  };
+  app.get("/api/ladder/sold", async (req, reply) => sold("paper", req.query, reply));
+  app.get("/api/ladder/live/sold", async (req, reply) => sold("live", req.query, reply));
+  app.get("/api/ladder/sold/lot", async (req, reply) => soldLot("paper", req.query, reply));
+  app.get("/api/ladder/live/sold/lot", async (req, reply) => soldLot("live", req.query, reply));
   app.get("/api/weeklyput/status", async () => readWeeklyputStatus(weeklyputDbPath(config)));
   app.get("/api/weeklyput/cycles", async () => readWeeklyputCycles(weeklyputDbPath(config)));
   app.get("/api/weeklyput/summary", async () => readWeeklyputSummary(weeklyputDbPath(config)));

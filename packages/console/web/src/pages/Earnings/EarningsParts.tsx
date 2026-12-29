@@ -34,12 +34,20 @@ export const help = (title: string, parts: Array<[string, ReactNode]>): CardHelp
   ),
 });
 
-export type Row = { label: string; value: ReactNode; total?: boolean };
+export type Row = {
+  label: string;
+  value: ReactNode;
+  total?: boolean;
+  /** One part of the row above, already inside its figure. */
+  part?: boolean;
+  /** Where two rows can share a label. */
+  id?: string;
+};
 export function Rows({ rows }: { rows: Row[] }) {
   return (
     <dl className="lt-sums mt-sums">
       {rows.map((r) => (
-        <div key={r.label} className={r.total ? "is-total" : undefined}>
+        <div key={r.id ?? r.label} className={r.total ? "is-total" : r.part ? "is-part" : undefined}>
           <dt>{r.label}</dt>
           <dd>{r.value}</dd>
         </div>

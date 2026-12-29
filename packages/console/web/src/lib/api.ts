@@ -18,12 +18,13 @@ import type {
   ContangoHistory,
   ContangoPayload,
   LadderEquity,
-  LadderHistory,
   BridgedResult,
   LadderDay,
   LadderHeld,
   LadderLiveDay,
   LadderLiveHeld,
+  LadderSold,
+  LadderSoldPath,
   LadderLivePayload,
   LadderLiveStatus,
   LadderPayload,
@@ -1784,19 +1785,6 @@ export function useLadderEquity() {
   });
 }
 
-/** Sold lots over the date range (by the session they sold in), with totals over all of them. */
-export function useLadderHistory(filter: { arm: string | null; from: string | null; to: string | null }) {
-  const params = new URLSearchParams();
-  if (filter.arm !== null) params.set("arm", filter.arm);
-  rangeParams(params, filter);
-  return useQuery<LadderHistory>({
-    queryKey: ["ladder-history", filter],
-    queryFn: () => getJson<LadderHistory>(`/api/ladder/history?${params.toString()}`),
-    refetchInterval: 60_000,
-    placeholderData: (prev) => prev,
-  });
-}
-
 /** The ladder's live ledger (`live_trades.db`): open and sold lots, orders, the journal. Read only. */
 export function useLadderLive() {
   return useQuery<LadderLivePayload>({
@@ -1835,6 +1823,33 @@ export function useLadderLiveHeld() {
     queryFn: () => getJson<BridgedResult<LadderLiveHeld>>("/api/ladder/live/held"),
     staleTime: 20_000,
     refetchInterval: 30_000,
+  });
+}
+
+const soldBase = (mode: TradingMode) => (mode === "live" ? "/api/ladder/live/sold" : "/api/ladder/sold");
+
+/** Every sold lot, and what each arm's sold and open lots come to (`cli sold`), by the day sold. */
+export function useLadderSold(mode: TradingMode, ask: { from: string | null; to: string | null; fund: string | null }) {
+  const params = new URLSearchParams();
+  rangeParams(params, ask);
+  if (ask.fund !== null) params.set("fund", ask.fund);
+  const qs = params.toString();
+  return useQuery<BridgedResult<LadderSold>>({
+    queryKey: ["ladder-sold", mode, qs],
+    queryFn: () => getJson<BridgedResult<LadderSold>>(`${soldBase(mode)}${qs === "" ? "" : `?${qs}`}`),
+    staleTime: 20_000,
+    refetchInterval: 60_000,
+    // The last range stays up while the next is read; paper's never stands in for live's.
+    placeholderData: (prev, q) => (q?.queryKey[1] === mode ? prev : undefined),
+  });
+}
+
+/** The bids while one sold lot was held (`cli sold-lot`), read when its row opens. It never changes. */
+export function useLadderSoldLot(mode: TradingMode, id: string) {
+  return useQuery<BridgedResult<LadderSoldPath>>({
+    queryKey: ["ladder-sold-lot", mode, id],
+    queryFn: () => getJson<BridgedResult<LadderSoldPath>>(`${soldBase(mode)}/lot?id=${encodeURIComponent(id)}`),
+    staleTime: 600_000,
   });
 }
 

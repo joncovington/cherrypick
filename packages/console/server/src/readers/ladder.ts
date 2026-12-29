@@ -1,18 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
-import {
-  LADDER_HOSPITAL_DAYS,
-  type LadderArmDecl,
-  type LadderHistory,
-  type LadderHistoryRow,
-  type LadderLot,
-  type LadderOpenLot,
-  type LadderPayload,
-} from "@console/shared";
+import { LADDER_HOSPITAL_DAYS, type LadderArmDecl, type LadderHistoryRow, type LadderOpenLot, type LadderPayload } from "@console/shared";
 import { REPO_ROOT, type ConsoleConfig } from "../config.js";
-import { rangeClauses, type DateRange } from "./dateRange.js";
 import { hasTable, num, str, type DatabaseHandle, withReadOnlyDb } from "./db.js";
-import { EMPTY_TRADE_TOTALS, tradeTotals } from "./positionCash.js";
 
 /**
  * cherrypick-ladder's paper ledger (`packages/ladder`), read only: one lot a row in
@@ -117,72 +107,6 @@ export function ladderTradeCash(r: Record<string, unknown>): LadderHistoryRow {
     slippage: num(r["slippage"]),
     netPnl: num(r["net_pnl"]),
   };
-}
-
-const EMPTY_HISTORY = (filter: LadderHistoryFilter): LadderHistory => ({
-  rows: [],
-  lots: [],
-  counts: { lots: 0, armLots: 0 },
-  totals: filter.arm === null ? null : EMPTY_TRADE_TOTALS,
-});
-
-export interface LadderHistoryFilter {
-  arm: string | null;
-  symbol?: string | null;
-  range?: DateRange;
-}
-
-/** Sold lots, newest sale first. A lot's result belongs to the session it sold in, so the range
- *  bounds that, and the totals are over every lot the filter matches. */
-export function readLadderHistory(config: ConsoleConfig, filter: LadderHistoryFilter): LadderHistory {
-  const clauses = ["status = 'closed'"];
-  const params: string[] = [];
-  if (filter.arm !== null) {
-    clauses.push("arm = ?");
-    params.push(filter.arm);
-  }
-  if (filter.symbol != null) {
-    clauses.push("symbol = ?");
-    params.push(filter.symbol);
-  }
-  const range = rangeClauses("sell_session", filter.range);
-  clauses.push(...range.clauses);
-  params.push(...range.params);
-  return withReadOnlyDb<LadderHistory>(ladderDbPath(config), EMPTY_HISTORY(filter), (db) => {
-    if (!hasTable(db, "ladder_positions")) return EMPTY_HISTORY(filter);
-    const rows = db
-      .prepare<string[], Record<string, unknown>>(
-        `SELECT * FROM ladder_positions WHERE ${clauses.join(" AND ")} ORDER BY sell_time DESC, id DESC`,
-      )
-      .all(...params)
-      .map(ladderTradeCash);
-    const lots = ladderLots(rows);
-    return {
-      rows,
-      lots,
-      counts: { lots: lots.length, armLots: rows.length },
-      totals: filter.arm === null ? null : tradeTotals(rows),
-    };
-  });
-}
-
-/** Rows (newest sale first) folded into lots: one fill sold at one time and price, its arms in name order. */
-export function ladderLots(rows: LadderHistoryRow[]): LadderLot[] {
-  const byKey = new Map<string, LadderLot>();
-  const out: LadderLot[] = [];
-  for (const r of rows) {
-    // ladder_positions shares no fill id across arms (position_id is per arm), so a lot is its fill and its sale.
-    const key = [r.symbol, r.buyTime, r.buyPrice, r.quantity, r.sellTime, r.sellPrice].map(String).join("|");
-    let lot = byKey.get(key);
-    if (lot === undefined) {
-      lot = { key, row: r, holders: [] };
-      byKey.set(key, lot);
-      out.push(lot);
-    }
-    lot.holders.push({ arm: r.arm, positionId: r.positionId, netPnl: r.netPnl });
-  }
-  for (const l of out) l.holders.sort((a, b) => a.arm.localeCompare(b.arm));
-  return out;
 }
 
 /** The declared arms, then any arm the ledger holds lots for that the config no longer names. */

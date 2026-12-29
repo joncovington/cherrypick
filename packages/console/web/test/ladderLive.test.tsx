@@ -13,25 +13,17 @@ vi.mock("../src/lib/prefs", () => ({
 }));
 
 const { LadderLiveArms, LadderLiveDecisions, LadderNoLiveRead, LiveModeBadge, modeWords } = await import("../src/pages/Ladder/LadderLive");
-const { LadderLiveHistory } = await import("../src/pages/Ladder/LadderLiveHistory");
 const { LadderLightbox, liveModeSlides } = await import("../src/lightbox/manifests/LadderLightbox");
 const { Navigate } = await import("react-router-dom");
 const { ladderChains } = await import("../src/pages/Live/LiveTodayOrders");
 const { LADDER_SLIDES, NAV_DECL, resolveSlide } = await import("../src/lightbox/navGroups");
 
-/** The history tab under Live. */
-function LadderLive({ live, status }: { live: LadderLivePayload | undefined; status: LadderLiveStatus | undefined }) {
-  return (
-    <>
-      <LadderLiveHistory live={live} status={status} />
-    </>
-  );
-}
+/** A Live tab over the live ledger: the decisions. */
+const LadderLive = LadderLiveDecisions;
 
 /**
- * The ladder's Live mode (history, decisions, arms; today and open lots have their own tests). What is pinned: LIVE and dry-run are told apart and never merged; an absent
- * ledger is an honest empty state; a dead status is not a "ready" or a "not ready"; the money of a sold
- * lot adds up with its fee source beside it. Every number is invented.
+ * The ladder's Live mode (decisions and arms; today, open lots and history have their own tests). What is pinned: LIVE and dry-run are told apart and never merged; an absent
+ * ledger is an honest empty state; a dead status is not a "ready" or a "not ready". Every number is invented.
  */
 
 const html = (el: React.ReactElement) =>
@@ -180,8 +172,6 @@ const payload = (over: Partial<LadderLivePayload> = {}): LadderLivePayload => ({
   today: "2026-11-20",
   openLots: [open(), open({ positionId: "session:SOXL:2026-10-20:1", symbol: "SOXL", daysHeld: 31, hospital: true, sell: null })],
   closedLots: [sold],
-  closedTotals: { positions: 1, gross: 38.4, fees: 0.07, settlementFees: 0, slippage: 0, net: 38.33 },
-  feesBySource: { modeled: 0, broker: 1, unrecorded: 0 },
   orders: [
     {
       clientId: "ldr.s.TQQQ.20261120.1",
@@ -264,33 +254,12 @@ describe("the live ledger", () => {
     );
     expect(out).toContain("No live ledger on this machine yet.");
     expect(out).not.toContain("could not be read");
-    expect(out).not.toContain("sold live lots");
     expect(out).not.toContain("<h2>journal</h2>");
-    expect(out).not.toContain("<h2>orders</h2>");
   });
 
   it("says when the ledger could not be read", () => {
     const out = html(<LadderLive live={payload({ ledger: "failed", ledgerError: "file is not a database" })} status={status()} />);
     expect(out).toContain("The live ledger could not be read: file is not a database");
-  });
-
-  it("shows a dry-run machine's empty book as empty", () => {
-    const out = html(<LadderLive live={payload({ openLots: [], closedLots: [], orders: [] })} status={status()} />);
-    expect(out).toContain("No live lot has sold yet.");
-    // A card with nothing in it is left out, not drawn empty.
-    expect(out).not.toContain("sold live lots");
-    expect(out).not.toContain("no order recorded");
-  });
-
-  it("shows a sold lot adding up, with its fees' source in their own column", () => {
-    const out = html(<LadderLive live={payload()} status={status()} />);
-    expect(out).toContain("+$998.40");
-    expect(out).toContain("-$960.00");
-    expect(out).toContain("$38.40"); // gross
-    expect(out).toContain("$0.07"); // fees
-    expect(out).toContain("$38.33"); // net
-    expect(out).not.toContain("fees from"); // the paper history's own columns, with the source counted in the footer
-    expect(out).toContain("fees: 0 modeled, 1 from the broker"); // the footer counts the sources
   });
 });
 
