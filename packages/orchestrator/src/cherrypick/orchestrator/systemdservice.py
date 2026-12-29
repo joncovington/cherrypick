@@ -33,6 +33,7 @@ from typing import Any
 
 from . import winservice
 from .tasks import SUITE_TZ
+from .util import CREATE_NO_WINDOW
 
 # Well above any pass (a pass takes well under a second; the slowest stops a child or sends a
 # notification), and half the age at which the two-minute check calls a supervisor hung.
@@ -138,7 +139,9 @@ def _run(argv: list[str], timeout: float) -> subprocess.CompletedProcess | None:
     if hasattr(os, "getuid"):  # cron and `su` leave it out, and systemctl --user needs it
         env.setdefault("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
     try:
-        return subprocess.run(argv, capture_output=True, text=True, timeout=timeout, env=env)
+        return subprocess.run(
+            argv, capture_output=True, text=True, timeout=timeout, env=env, creationflags=CREATE_NO_WINDOW
+        )
     except (OSError, subprocess.SubprocessError):
         return None
 
