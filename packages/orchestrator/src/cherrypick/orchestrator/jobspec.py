@@ -1100,6 +1100,33 @@ def _disarm_cutoff(live_cfg: dict[str, Any]) -> str:
     return f"{min(total, 23 * 60 + 59) // 60:02d}:{min(total, 23 * 60 + 59) % 60:02d}"
 
 
+def live_fill_alerts_job(cfg: dict[str, Any], pythonw: str, launcher: str) -> JobSpec:
+    """LIVE order notices from the account alerts' inbox (`livefills.py`), up whenever that service is.
+    One process for the session, reading the inbox every `interval_seconds`. It reads this same spec to
+    know when its window has closed, so the two cannot disagree about when it should stop."""
+    aa = account_alerts_settings(cfg)
+    block = cfg.get("live_fill_alerts") or {}
+    if not block.get("enabled", True):
+        reason = "disabled in config (live_fill_alerts.enabled)"
+    else:
+        reason = "" if aa["enabled"] else f"account alerts off: {aa['reason']}"
+    every = max(1, int(block.get("interval_seconds", 15)))
+    return JobSpec(
+        id="live-fill-alerts",
+        argv=_run_py(pythonw, launcher, "live-fill-alerts", "--loop"),
+        kind=KIND_RESIDENT,
+        interval_seconds=every,
+        window_start=aa["start"],
+        window_end=aa["end"],
+        trading_days_only=True,
+        silence_file=str(cfgmod.resident_heartbeat_path("live-fill-alerts")),
+        silence_seconds=max(180, 4 * every),  # a slow interval is not silence
+        enabled=not reason,
+        enabled_reason=reason,
+        tags=("live",),
+    )
+
+
 def account_alerts_settings(cfg: dict[str, Any]) -> dict[str, Any]:
     """The `account_alerts` block resolved: which keyring service designates the account (the named
     `module`'s, else the first enabled module with a live loop and a keyring service; flies, bwb and
@@ -3007,31 +3034,7 @@ def derive_jobs(
                 tags=("live",),
             ),
         )
-    # LIVE order notices from that inbox (livefills.py): placed, filled and ended unfilled, seconds after
-    # the broker reports them instead of the trade notifier's minutes. On whenever the service is.
-    lfa = cfg.get("live_fill_alerts") or {}
-    lfa_on = bool(lfa.get("enabled", True)) and aa["enabled"]
-    add(
-        "live-fill-alerts",
-        lambda: JobSpec(
-            id="live-fill-alerts",
-            argv=_run_py(pythonw, launcher, "live-fill-alerts"),
-            kind=KIND_INTERVAL,
-            interval_seconds=int(lfa.get("interval_seconds", 15)),
-            window_start=aa["start"],
-            window_end=aa["end"],
-            trading_days_only=True,
-            enabled=lfa_on,
-            enabled_reason=""
-            if lfa_on
-            else (
-                "disabled in config (live_fill_alerts.enabled)"
-                if not lfa.get("enabled", True)
-                else f"account alerts off: {aa['reason']}"
-            ),
-            tags=("live",),
-        ),
-    )
+    add("live-fill-alerts", lambda: live_fill_alerts_job(cfg, pythonw, launcher))
     los = cfg.get("live_settle_overdue") or {}
     add(
         "settle-overdue-live",

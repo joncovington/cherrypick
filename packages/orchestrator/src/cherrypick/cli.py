@@ -2379,11 +2379,12 @@ def cmd_settle_overdue_live(cfg) -> None:
     _emit(livesettle.run(cfg))
 
 
-def cmd_live_fill_alerts(cfg) -> None:
-    """A LIVE fill alert within seconds, from the order-alert inboxes (orchestrator/livefills.py)."""
+def cmd_live_fill_alerts(cfg, *, loop: bool = False) -> None:
+    """A LIVE fill alert within seconds, from the order-alert inboxes (orchestrator/livefills.py): one
+    pass, or with `--loop` the supervisor's resident job until its window closes."""
     from cherrypick.orchestrator import livefills
 
-    _emit(livefills.run(cfg))
+    _emit(livefills.keep_reading() if loop else livefills.run(cfg))
 
 
 def cmd_notify_status(cfg, force: bool = False, close: bool = False) -> None:
@@ -3737,6 +3738,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="For dolt-sql: the SQL to run, through the running Dolt server (name the database as NAME)",
     )
     parser.add_argument(
+        "--loop",
+        action="store_true",
+        help="For live-fill-alerts: keep reading until the job's window closes (the supervisor's job)",
+    )
+    parser.add_argument(
         "--fresh",
         action="store_true",
         help="For pipeline: run every step again, ignoring the steps an earlier failed run today finished",
@@ -3955,7 +3961,7 @@ def main() -> None:
         "live-positions": lambda: cmd_live_positions(cfg),
         "service": lambda: cmd_service(cfg, args.name),
         "settle-overdue-live": lambda: cmd_settle_overdue_live(cfg),
-        "live-fill-alerts": lambda: cmd_live_fill_alerts(cfg),
+        "live-fill-alerts": lambda: cmd_live_fill_alerts(cfg, loop=args.loop),
         "notify-send": lambda: cmd_notify_send(args),
         "sent": lambda: cmd_sent(args),
         "run-earnings-entry": lambda: _run_earnings(cfg, "entry"),

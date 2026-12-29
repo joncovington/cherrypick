@@ -296,7 +296,11 @@ the state key `<name>:live`, every live event through `_LiveNotifier` (LIVE titl
 toast). A live ledger runs its schema's paper adapter unless `_LIVE_SCHEMAS` names one that adds to it:
 the ladder's reads the live journal as well (`alert`, `split` and `positions` rows and the breaker and
 invalid-limits `blocked` rows, filtered in SQL), each row once by id, seeded on first sight and for a
-state written before the alarms existed. `live-fill-alerts` announces the orders themselves.
+state written before the alarms existed. `live-fill-alerts` announces the orders themselves. It is one
+  resident process (`livefills.keep_reading`): it returns only when its window closes or it is switched
+  off, because the supervisor takes a clean exit inside the window as done for the day. A failed pass is
+  tried again, five in a row end the process so the supervisor's backoff applies, and a change to its own
+  code on disk makes it ask for a restart (`request_restart`) while it carries on.
 
 **Per-schema dispatch.** Each paper DB's schema is selected by `paper.trade_schema` (`meic_ic`,
 `earnings`, `fly_book`, …). The canonical set is `schemas.SCHEMAS`, and `tests/test_schema_registry.py`

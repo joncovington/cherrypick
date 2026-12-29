@@ -886,7 +886,7 @@
     "silence_seconds": 180
   },
   "live_fill_alerts": {
-    "_comment": "run.py live-fill-alerts, every interval_seconds while account_alerts runs: one LIVE notice per order and kind -- placed, filled (WARNING, with the desktop toast), ended unfilled -- to notify.trade_channels. An order no ledger has published is labelled 'a live loop' when it carries a suite identifier, else 'manual'.",
+    "_comment": "run.py live-fill-alerts --loop, one process up while account_alerts runs, reading every interval_seconds: one LIVE notice per order and kind -- placed, filled (WARNING, with the desktop toast), ended unfilled -- to notify.trade_channels. An order no ledger has published is labelled 'a live loop' when it carries a suite identifier, else 'manual'.",
     "enabled": true,
     "interval_seconds": 15
   },

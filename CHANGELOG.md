@@ -13,6 +13,10 @@ beyond the latest release.
 
 ### In detail
 
+- **Live order notices come from one process instead of a new one every 15 seconds.** `live-fill-alerts` stays up for
+  the session beside `account-alerts`, about 2,100 fewer program starts a trading day. It still reads every 15 seconds
+  (`live_fill_alerts.interval_seconds`) and sends the same notices. One cut short part way through a pass repeats at
+  most the notice it was sending. The supervisor restarts it if it dies or goes silent.
 - **The supervisor does far less work when nothing has changed.** It rebuilds its job table on a change or a new
   minute instead of every second, writes the job registry on a change or every 30 seconds, and looks for run and
   restart requests once a pass instead of once a job. Arming, disarming, config edits and requests still act at
