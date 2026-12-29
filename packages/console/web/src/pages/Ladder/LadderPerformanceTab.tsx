@@ -156,6 +156,9 @@ export function between(
 
 const readAt = (p: Pick<LadderPathPoint, "session" | "now">) => (p.now ? "now" : `${shortDay(p.session)} close`);
 
+/** A stretch of one session, twice over: a line of no length still draws its round end as a dot. */
+const ends = (r: number[]) => (r.length === 1 ? [r[0]!, r[0]!] : r);
+
 export function PathChart({ points, label }: { points: LadderPathPoint[]; label: string }) {
   const [over, setOver] = useState<number | null>(null);
   const n = points.length;
@@ -231,10 +234,22 @@ export function PathChart({ points, label }: { points: LadderPathPoint[]; label:
               />
             ))}
             {stretches(points.map((q) => ({ total: q.sold }))).map((r) => (
-              <polyline key={r[0]} className="lp-sold" points={r.map((i) => xy(i, points[i]!.sold!)).join(" ")} />
+              <polyline
+                key={r[0]}
+                className="lp-sold"
+                points={ends(r)
+                  .map((i) => xy(i, points[i]!.sold!))
+                  .join(" ")}
+              />
             ))}
             {runs.map((r) => (
-              <polyline key={r[0]} className="lp-total" points={r.map((i) => xy(i, points[i]!.total!)).join(" ")} />
+              <polyline
+                key={r[0]}
+                className="lp-total"
+                points={ends(r)
+                  .map((i) => xy(i, points[i]!.total!))
+                  .join(" ")}
+              />
             ))}
           </svg>
           <i className="rc-cursor" style={{ left: `${x(at)}%` }} />
@@ -364,7 +379,8 @@ function ArmRow({ a, on, last, onArm }: { a: LadderPerformanceArm; on: boolean; 
 }
 
 function Ahead({ t, placed }: { t: LadderPerformance; placed: LadderPerformanceArm[] }) {
-  const [first] = placed;
+  // Arms that tie share a place: the one named is the module's own, so it is never "level with" itself.
+  const first = placed.find((a) => a.arm === t.lead?.arm) ?? placed[0];
   if (first === undefined)
     return (
       <div className="ey-none">
@@ -548,7 +564,7 @@ export function FallLine({ b, axis, lowest, tall = false }: { b: LadderBook; axi
     <span className={`lp-fall ${tall ? "is-tall" : ""}`} role="img" aria-label={`below its best total at each close and now: ${said}`}>
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
         {stretches(b.points).map((r) => {
-          const at = r.map((i) => `${x(b.points[i]!).toFixed(2)},${y(b.points[i]!.below!).toFixed(2)}`);
+          const at = ends(r).map((i) => `${x(b.points[i]!).toFixed(2)},${y(b.points[i]!.below!).toFixed(2)}`);
           return (
             <g key={r[0]}>
               <polygon points={`${x(b.points[r[0]!]!).toFixed(2)},0 ${at.join(" ")} ${x(b.points[r.at(-1)!]!).toFixed(2)},0`} />
@@ -562,7 +578,7 @@ export function FallLine({ b, axis, lowest, tall = false }: { b: LadderBook; axi
 }
 
 const dayWords = (f: LadderFall) => (f.now ? "now" : f.session === null ? "" : shortDay(f.session));
-const onDay = (f: LadderFall) => (f.now ? "now" : `on the ${shortDay(f.session!)} close`);
+const onDay = (f: Pick<LadderFall, "session" | "now">) => (f.now ? "now" : `on the ${shortDay(f.session!)} close`);
 const below = (f: LadderFall | null) => (f === null || f.below_now === null ? NR : f.below_now === 0 ? "none" : <Cash v={f.below_now} />);
 const ageWords = (b: LadderBook) =>
   b.open.oldest_days === null ? "none open" : b.open.oldest_days === 0 ? "today" : plural(b.open.oldest_days, "day");
@@ -618,8 +634,9 @@ function Took({ t }: { t: LadderPerformance }) {
   const { twin, placed, rest } = listed(t.arms);
   const others = [...placed, ...rest];
   const axis = readings(t.arms);
-  const lowest = Math.min(0, ...others.map((a) => a.fall?.deepest ?? 0));
-  const worst = others.filter((a) => a.fall !== null && a.fall.deepest === lowest && lowest < 0);
+  // The scale every row shares, live's twin too.
+  const lowest = Math.min(0, ...t.arms.map((a) => a.fall?.deepest ?? 0));
+  const worst = t.deepest;
   const unpriced = Math.max(0, ...t.arms.map((a) => a.unpriced));
   return (
     <Card
@@ -642,14 +659,19 @@ function Took({ t }: { t: LadderPerformance }) {
         </>
       }
     >
-      {worst.length === 0 ? (
-        <Lead value={fmtUsdPlain(0)} unit="no arm stood below its best at a close" />
+      {worst === null ? (
+        <div className="ey-none">
+          <b>No fall to read yet</b>
+          <p>An arm has one once it has bought a lot and its open lots have a price.</p>
+        </div>
+      ) : worst.deepest === 0 ? (
+        <Lead value={fmtUsdPlain(0)} unit={`no arm stood below its best at a close${twin.length > 0 ? ", live's twin aside" : ""}`} />
       ) : (
         <Lead
-          value={<Cash v={lowest} />}
-          unit={`the deepest fall, ${armWords(worst[0]!.arm)}${worst.length > 1 ? ` and ${worst.length - 1} more` : ""}`}
+          value={<Cash v={worst.deepest} />}
+          unit={`the deepest fall, ${armWords(worst.arms[0]!)}${worst.arms.length > 1 ? ` and ${worst.arms.length - 1} more` : ""}`}
         >
-          {onDay(worst[0]!.fall!)}, open lots counted
+          {onDay(worst)}, open lots counted
         </Lead>
       )}
       <div className="lp-took-cols" aria-hidden="true">
@@ -664,7 +686,7 @@ function Took({ t }: { t: LadderPerformance }) {
       </div>
       <ul className="ey-rows lp-took">
         {twin.map((a) => (
-          <TookRow key={a.arm} a={a} axis={axis} lowest={lowest || (a.fall?.deepest ?? 0)} last />
+          <TookRow key={a.arm} a={a} axis={axis} lowest={lowest} last />
         ))}
         {others.map((a) => (
           <TookRow key={a.arm} a={a} axis={axis} lowest={lowest} last={false} />

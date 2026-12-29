@@ -120,6 +120,7 @@ const paper = (arms: LadderPerformanceArm[], over: Partial<LadderPerformance> = 
   mode: "paper",
   twin_arm: "live-shadow",
   lead: { arm: "session", next: "once", ahead: 16.84 },
+  deepest: { deepest: -34, session: "2026-12-14", now: false, arms: ["session", "once", "close-reset"] },
   arms,
   ...over,
 });
@@ -210,6 +211,12 @@ describe("every arm, sold and open", () => {
     expect(words(<PaperView t={paper([TWIN], { lead: null })} />)).toContain("No arm can be ranked over these days");
   });
 
+  it("names two different arms when the first place is shared", () => {
+    const tie = [arm("session", 1), arm("chain", 1)];
+    const said = words(<PaperView t={paper(tie, { lead: { arm: "chain", next: "session", ahead: 0 } })} />);
+    expect(said).toContain("From the last lot: the highest total Level with “Every session”.");
+  });
+
   it("walks from the gross to the total, and an open lot with no price leaves the total n/r", () => {
     expect(words(<PaperView t={paper(ARMS)} arm="session" />)).toMatch(
       /Gross on lots sold \+\$61\.00 Fees -\$1\.00 Settlement fees \$0\.00 Slippage \$0\.00 Net of lots sold \+\$60\.00 Open lots at the bid -\$20\.00 Buying and selling them, estimated -\$0\.50 Total, sold and open \+\$39\.50/,
@@ -289,18 +296,16 @@ describe("the days under the path", () => {
 });
 
 describe("falls and money tied up", () => {
-  it("leads with the deepest of the arms and its day, live's twin left out", () => {
-    const deep = { deepest: -91.5, session: "2026-12-15", now: true, below_now: -91.5 };
-    const said = words(
-      <PaperView
-        t={paper([
-          ...ARMS.slice(0, 2),
-          arm("live-shadow", null, { apart: "twin", fall: { ...deep, deepest: -999 } }),
-          arm("chain", 3, { fall: deep }),
-        ])}
-      />,
+  it("leads with the module's deepest fall, zero when none fell, and words when there is none to read", () => {
+    const deep = { deepest: -91.5, session: "2026-12-15", now: true, arms: ["chain"] };
+    expect(words(<PaperView t={paper(ARMS, { deepest: deep })} />)).toContain(
+      "-$91.50 the deepest fall, From the last lot now, open lots counted",
     );
-    expect(said).toContain("-$91.50 the deepest fall, From the last lot now, open lots counted");
+    const none = { ...deep, deepest: 0, session: null, now: false };
+    expect(words(<PaperView t={paper(ARMS, { deepest: none })} />)).toContain(
+      "$0.00 no arm stood below its best at a close, live's twin aside",
+    );
+    expect(words(<PaperView t={paper(ARMS, { deepest: null })} />)).toContain("No fall to read yet");
   });
 
   it("says each arm's limit, ages and money, and what was never recorded", () => {
@@ -323,6 +328,14 @@ describe("falls and money tied up", () => {
     ]);
     const out = html(<page.FallLine b={book({ points: POINTS.slice(2) })} axis={page.readings([{ points: POINTS }])} lowest={-34} />);
     expect(out).toContain('points="66.67,96.00 100.00,7.06"');
+  });
+
+  it("draws a stretch of one session as a dot, on the total's line and the fall's", () => {
+    const one = [pt("2026-12-10", 0, -8, -8)];
+    expect(html(<page.PathChart points={one} label="x" />)).toMatch(/class="lp-total" points="(50\.00,\S+) \1"/);
+    expect(html(<page.FallLine b={book({ points: one })} axis={["2026-12-10"]} lowest={-8} />)).toContain(
+      '<polyline points="50.00,96.00 50.00,96.00"',
+    );
   });
 
   it("counts the closes with no price", () => {

@@ -461,7 +461,8 @@ describe.skipIf(theirSold === null)("the sold bridge passes on what the module i
     const live = theirSold![10]!;
     const both = "at breaks date mode ok sessions since starts".split(" ");
     const ofBook = "fall open points room since sold tied_up total unpriced".split(" ");
-    expect(keys(paper)).toEqual([...both, "arms", "lead", "twin_arm"].sort());
+    expect(keys(paper)).toEqual([...both, "arms", "deepest", "lead", "twin_arm"].sort());
+    expect(keys(paper["deepest"])).toEqual(["arms", "deepest", "now", "session"]);
     const arm = armOf(paper);
     expect(keys(arm)).toEqual([...ofBook, "apart", "arm", "enabled", "rank", "rank_sold"].sort());
     expect(arm).toMatchObject({ since: "2026-11-24", total: 15.96, rank: 1, apart: null });

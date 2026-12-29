@@ -72,6 +72,15 @@ describe("decision journal routes", () => {
   });
 });
 
+describe("a malformed day on the ladder's performance", () => {
+  for (const url of ["/api/ladder/performance", "/api/ladder/live/performance"]) {
+    it(`${url} refuses it before the module is asked`, async () => {
+      const res = await app.inject({ method: "GET", url: `${url}?since=yesterday` });
+      expect([res.statusCode, res.json()]).toEqual([400, { error: "since must be YYYY-MM-DD" }]);
+    });
+  }
+});
+
 describe("a malformed automation name", () => {
   for (const route of ["reading", "entries", "conditions"]) {
     for (const name of ["", "A", "x", "has space", "-lead", "a".repeat(60)]) {

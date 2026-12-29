@@ -222,6 +222,30 @@ def test_an_arm_not_over_the_same_days_takes_no_place(seeded, cfg):  # noqa: F81
     assert {a["arm"] for a in late["arms"] if a["rank"]} == {"session", "chain"}
 
 
+def test_a_day_nothing_traded_or_one_to_come_counts_from_the_next_there_is(seeded, cfg):  # noqa: F811
+    _lot(seeded, "chain:1", "chain", "SOXL", 20, 39.0, MON, bid=39.0)
+    got = performance.paper_performance(cfg, seeded, since="2026-11-21")
+    assert got["sessions"] == 3 and _arm(got, "chain")["apart"] is None
+    ahead = performance.paper_performance(cfg, seeded, since="2027-01-04")
+    assert (ahead["since"], ahead["sessions"]) == (TODAY, 1)
+
+
+def test_the_deepest_fall_names_its_arms_and_never_the_twin(ledger, cfg):  # noqa: F811
+    assert performance.paper_performance(cfg, ledger)["deepest"] is None
+    _lot(ledger, "live-shadow:1", "live-shadow", "SOXL", 90, 40.0, WED)
+    _bids(ledger, BIDS)
+    _marked(ledger, 39.0)
+    assert performance.paper_performance(cfg, ledger)["deepest"] is None
+    for arm in ("once", "session"):
+        _seed(ledger, arm)
+    _marked(ledger, 39.0)
+    got = performance.paper_performance(cfg, ledger)
+    fall = _arm(got, "session")["fall"]
+    assert _arm(got, "live-shadow")["fall"]["deepest"] < fall["deepest"] < 0
+    assert (got["deepest"]["deepest"], got["deepest"]["session"]) == (fall["deepest"], fall["session"])
+    assert sorted(got["deepest"]["arms"]) == ["once", "session"]
+
+
 def test_a_reader_may_count_from_each_arms_first_day_and_each_rule_change(seeded, cfg):  # noqa: F811
     _lot(seeded, "chain:1", "chain", "SOXL", 20, 39.0, MON, bid=39.0)
     seeded.execute(
@@ -275,6 +299,19 @@ def test_live_beside_its_twin_is_the_arms_tabs_with_each_sides_fall(live, ledger
     # A later first day moves live's own book, never the comparison.
     late = performance.live_performance(cfg, live, ledger, since=MON)
     assert late["book"]["sold"]["lots"] == 0 and late["beside"]["live"]["sold"]["lots"] == 1
+
+
+def test_live_beside_its_twin_reads_the_same_funds_when_lives_own_do_not_resolve(live, ledger, cfg):  # noqa: F811
+    _pair(live, ledger)
+    # With no rule to follow there is no follower: live is read beside its own arm.
+    _seed(ledger)
+    _lot(ledger, "t:9", "session", "TQQQ", 5, 80.0, THU, bid=40.0)
+    _bids(ledger, {d: 40.0 for d in BIDS}, symbol="TQQQ")
+    broken = {**cfg, "live": {**cfg["live"], "symbols": ["SOXL", "TQQQ", "XYZ"]}}
+    want = arms.live_arms(broken, live, ledger)
+    got = performance.live_performance(broken, live, ledger)["beside"]
+    assert want["rule"] is None and got["twin_arm"] == "session"
+    assert got["twin"]["open"]["open"] == 2 and got["twin"]["total"] == want["beside"]["twin"]["total"]
 
 
 def test_the_twins_lot_on_a_fund_live_does_not_buy_is_not_in_its_fall(live, ledger, cfg):  # noqa: F811

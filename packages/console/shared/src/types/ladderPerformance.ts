@@ -78,6 +78,8 @@ export interface LadderPerformance extends PerformanceHead {
   twin_arm: string | null;
   /** The highest total and the next: null with fewer than two arms in the order. */
   lead: { arm: string; next: string; ahead: number } | null;
+  /** The furthest any arm but live's twin fell, and the arms that fell that far; null with none to read. */
+  deepest: (Pick<LadderFall, "deepest" | "session" | "now"> & { arms: string[] }) | null;
   arms: LadderPerformanceArm[];
 }
 

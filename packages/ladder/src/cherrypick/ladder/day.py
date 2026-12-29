@@ -402,8 +402,9 @@ def _open_row(lot: dict, day: str, bid: float | None) -> dict:
 
 
 def _book(lots: list[dict], day: str, bids: dict) -> dict:
-    """The arm's worth at `day`'s close, the way `performance._point` marks it: sold lots' net to date plus
-    what the open ones would net if sold at the session's last bid. None where a held lot has no bid."""
+    """The arm's worth at `day`'s close, the way `performance._point` marks it (but a lot split since is on
+    today's terms): sold lots' net to date plus what the open ones would net if sold at the session's last
+    bid. None where a held lot has no bid."""
     sold = [x for x in lots if x["status"] == "closed" and (x["sell_session"] or "") <= day]
     held = [x for x in _as_of_close(lots, day) if x["status"] == "open"]
     marks = [

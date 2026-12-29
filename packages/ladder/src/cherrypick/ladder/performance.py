@@ -132,13 +132,15 @@ def _window(config: dict, first: str | None, since: str | None, in_session: bool
     today = _et.today_iso()
     on = date.fromisoformat(today)
     base = paper_loop.defaults(config)
-    start = max(since or first or today, first or today)
+    start = min(max(since or first or today, first or today), today)
     clock_now = _et.now_et().strftime("%H:%M")
     trades = _cal.is_trading_day(on)
     over = trades and clock_now >= base["session_end"]
     closes = analytics._sessions(start, today) if start <= today else []
     return {
         "since": start,
+        # The first session counted: `start` itself, or the one after it where nothing traded that day.
+        "opens": closes[0] if closes else today,
         "today": today,
         "closes": [s for s in closes if s < today or over],
         "running": trades and not over and in_session and clock_now >= base["session_start"],
@@ -188,7 +190,7 @@ def _room(room: dict | None) -> dict | None:
     return None if room is None else {k: room[k] for k in ("lots", "dollars", "open")}
 
 
-def _apart(a: dict, twin: str | None, since: str) -> str | None:
+def _apart(a: dict, twin: str | None, opens: str) -> str | None:
     """Why an arm takes no place in the order, or None. Arms are placed only over the same days."""
     if a["arm"] == twin:
         return "twin"
@@ -196,7 +198,7 @@ def _apart(a: dict, twin: str | None, since: str) -> str | None:
         return "off"
     if a["since"] is None:
         return "not_begun"
-    if a["since"] > since:
+    if a["since"] > opens:
         return "late"
     return "no_price" if a["total"] is None or a["sold"]["net"] is None else None
 
@@ -205,6 +207,16 @@ def _places(rows: list[dict], key) -> dict[str, int]:
     """arm -> its place, best first; arms that made the same share one."""
     made = {a["arm"]: key(a) for a in rows}
     return {arm: 1 + sum(1 for w in made.values() if w > v) for arm, v in made.items()}
+
+
+def _deepest(rows: list[dict]) -> dict | None:
+    """The furthest any arm but live's twin fell, and the arms that fell that far. None with none to read."""
+    read = [a for a in rows if a["apart"] != "twin" and a["since"] is not None and a["fall"] is not None]
+    if not read:
+        return None
+    low = min(a["fall"]["deepest"] for a in read)
+    at = [a for a in read if a["fall"]["deepest"] == low]
+    return {"arms": [a["arm"] for a in at], **{k: at[0]["fall"][k] for k in ("deepest", "session", "now")}}
 
 
 def paper_performance(
@@ -231,7 +243,7 @@ def paper_performance(
         )
         row = {"arm": arm, "enabled": bool(a and a["enabled"]), "since": start, **book, **path}
         row["room"] = _room(a["room"] if a else None)
-        row["apart"] = _apart(row, now["twin_arm"], window["since"])
+        row["apart"] = _apart(row, now["twin_arm"], window["opens"])
         out.append(row)
     placed = [a for a in out if a["apart"] is None]
     by_total = _places(placed, lambda a: a["total"])
@@ -250,6 +262,7 @@ def paper_performance(
             "next": order[1]["arm"],
             "ahead": round(order[0]["total"] - order[1]["total"], 2) + 0.0,
         },
+        "deepest": _deepest(out),
         "arms": out,
     }
 
@@ -257,7 +270,8 @@ def paper_performance(
 def _beside(live, paper, config: dict, live_read: dict, marking: dict, bids: dict) -> dict | None:
     """The arms tab's comparison, with how far each side fell over those days and what lies between them."""
     p = day._live_params(config)
-    pair = arms._beside(live, paper, config, live_read, marking, p["funds"] if p else [])
+    funds = p["funds"] if p is not None else day.live_day(config, live, paper)["funds"]
+    pair = arms._beside(live, paper, config, live_read, marking, funds)
     if pair is None:
         return None
     window = _window(config, pair["from"], None, marking["in_session"])

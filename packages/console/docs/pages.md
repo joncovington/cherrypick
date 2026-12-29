@@ -1705,7 +1705,8 @@ answer, with the masked account beside it. "history test failed" always shows. A
   is a chip on the card. Arming stays on the Live page: nothing here arms or disarms.
 - **What is open, and what is it worth?** The lots held at the session's close at its last recorded bid,
   before fees; then sold net + open lots at the bid + the open lots' fees (buying and selling, by the fee
-  schedule) = the total, which is the performance tab's total for that session. Each fund's
+  schedule) = the total, which is the performance tab's total for that session (a live lot split since then
+  aside: this tab reads it on today's terms). Each fund's
   lots share one price scale: paid, bid and sell price. The count and dollars read against the limits only
   on the latest session, since the config holds today's limits. A lot with no bid makes the open lots, their
   fees and the total n/r.

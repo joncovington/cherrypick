@@ -29783,6 +29783,7 @@ span.ec-name {
 }
 .rc-area .lp-total {
   stroke: var(--accent);
+  stroke-linecap: round;
 }
 .rc-area .lp-sold {
   stroke: var(--text-muted);
@@ -29860,6 +29861,7 @@ span.ec-name {
 }
 .lp-fall polyline {
   fill: none;
+  stroke-linecap: round;
   stroke: var(--mt-neg);
   stroke-width: 1.25;
   vector-effect: non-scaling-stroke;
