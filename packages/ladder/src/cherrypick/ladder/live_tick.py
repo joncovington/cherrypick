@@ -209,6 +209,9 @@ class PaperAdapter(_Gated, _alpaca.AlpacaBroker):
         super().__init__(live_gates=self._unmet_for_all, hold_path=hold_path())
 
 
+NOT_DESIGNATED = "no designated account: run `python -m cherrypick.core.alpaca designate`"
+
+
 def paper_designated() -> str | None:
     """The Alpaca paper account `python -m cherrypick.core.alpaca designate` stored."""
     return _alpaca.designated_account()

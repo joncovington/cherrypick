@@ -56,7 +56,7 @@ def gates(config: dict, *, designated: str | None = None, when: datetime | None 
         if g.name in BUYS_ONLY:
             g = replace(g, blocks="new_buys")
         if g.name == "account.designated" and not g.ok:
-            g = replace(g, reason="no designated account: run `python -m cherrypick.core.alpaca designate`")
+            g = replace(g, reason=live_tick.NOT_DESIGNATED)
         out.append(g)
 
     def add(name: str, problem: str | None, fine: str, blocks: str = "new_buys") -> None:
