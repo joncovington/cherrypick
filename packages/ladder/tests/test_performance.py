@@ -93,6 +93,14 @@ def test_once_the_hours_are_over_the_last_close_is_the_reading_now(seeded, cfg, 
     assert [(p["session"], p["now"]) for p in a["points"]][-2:] == [(TODAY, False), (TODAY, True)]
 
 
+def test_a_session_under_way_has_its_point_though_nothing_moved_since_the_last_close(seeded, cfg):  # noqa: F811
+    _bids(seeded, {TODAY: BIDS[TUE]})
+    _marked(seeded, BIDS[TUE])
+    points = _arm(performance.paper_performance(cfg, seeded), "session")["points"]
+    assert [(p["session"], p["now"]) for p in points[-2:]] == [(TUE, False), (TODAY, True)]
+    assert points[-1]["total"] == points[-2]["total"]
+
+
 def test_before_the_open_the_reading_now_is_the_last_close(seeded, cfg, now):  # noqa: F811
     seeded.execute("DELETE FROM ladder_snapshots WHERE trade_date = ?", (TODAY,))
     _marked(seeded, BIDS[TUE])
