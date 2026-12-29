@@ -90,7 +90,7 @@ const FEES_HELP = help("Fees on lots sold", [
   ["Whose figure", "A fee starts as the fee schedule's estimate. The broker's own charge replaces it once its record can be read."],
   [
     "Buys and sales",
-    "Each side's fee is often under a cent, and a lot's fee is recorded to the cent. The buys are rounded once and the sales are the rest of the recorded fee, so a side can be a cent off and the two always add up.",
+    "Each side's fee is often under a cent, and a lot's fee is recorded to the cent. The buys are rounded once and the sales are the rest of the recorded fee, so the two always add up. The sales carry the rounding of every lot: up to about half a cent for each.",
   ],
 ]);
 
@@ -272,6 +272,11 @@ export function FillRow({ r }: { r: LadderFillPair }) {
   );
 }
 
+/** Two steps can be bought in one minute at one price, so a row's key holds its step. Exported for the tests. */
+export const fillKey = (r: LadderFillPair): string =>
+  `${r.symbol} ${r.bought_session} ${r.step} ${(r.live ?? r.twin)!.bought_time ?? ""} ${r.live === null}`;
+export const quoteKey = (l: LadderQuoteLot): string => `${l.symbol} ${l.bought_session} ${l.step} ${l.bought_time ?? ""}`;
+
 const FillRows = ({ lots }: { lots: LadderFillPair[] }) => (
   <>
     <div className="lx-fills-top" aria-hidden="true">
@@ -294,7 +299,7 @@ const FillRows = ({ lots }: { lots: LadderFillPair[] }) => (
     <PhoneCols />
     <ul className="ey-rows lx-fills">
       {lots.map((r) => (
-        <FillRow key={`${r.symbol} ${r.bought_session} ${(r.live ?? r.twin)!.bought_time ?? ""} ${r.live === null}`} r={r} />
+        <FillRow key={fillKey(r)} r={r} />
       ))}
     </ul>
   </>
@@ -311,7 +316,7 @@ const PhoneCols = () => (
 const FILLS_HELP = help("Live beside its paper twin, lot by lot", [
   [
     "The twin",
-    "A paper arm that follows live's rule, funds, lot size and limits. Lots are matched by fund, day and step, so a lot is set beside the one paper bought at the same step.",
+    "The paper arm that follows live's rule, funds, lot size and limits. Where none does, it is the arm live trades by, and a chip says the sizes differ. Lots are matched by fund, day and step, so a lot is set beside the one paper bought at the same step.",
   ],
   [
     "The same price",
@@ -323,7 +328,7 @@ const FILLS_HELP = help("Live beside its paper twin, lot by lot", [
   ],
   [
     "Why they can differ",
-    "Paper fills at the quote on record, read once a minute. Live fills at the broker the moment its price is met, and can get a better one at an open.",
+    "Paper fills at the quote on record, read once a minute. Live fills at the broker the moment its price is met, and can get a better one at an open. One side can also buy the same step later, after a limit or a halt held it back, or read another reference close.",
   ],
   ["Quote width", "The gap between bid and ask on the quote paper filled at. Live records no quote."],
 ]);
@@ -338,11 +343,10 @@ export function worthWords(f: Pick<LadderFills, "compared" | "same" | "worth">):
 }
 
 /** How many lots one side has alone, and which, in words. Exported for its tests. */
-export function oneSide(f: Pick<LadderFills, "live_only" | "twin_only" | "one_sold">): { n: number; said: string } {
+export function oneSide(f: Pick<LadderFills, "live_only" | "twin_only">): { n: number; said: string } {
   const lines: Array<[number, string]> = [
     [f.live_only, "bought by live only"],
     [f.twin_only, "bought by paper only"],
-    [f.one_sold, "sold on one side and still open on the other"],
   ];
   const some = lines.filter(([k]) => k > 0);
   return { n: some.reduce((s, [k]) => s + k, 0), said: some.map(([k, said]) => `${plural(k, "lot")} ${said}`).join("; ") };
@@ -353,6 +357,14 @@ function OneSideChip({ f }: { f: LadderFills }) {
   return n === 0 ? null : (
     <WarnChip label={`${plural(n, "lot")} on one side only`} title="Nothing to compare">
       <p>{said}. These fills are in no count here.</p>
+    </WarnChip>
+  );
+}
+
+function OneSoldChip({ n }: { n: number }) {
+  return n === 0 ? null : (
+    <WarnChip label={`${plural(n, "lot")} sold on one side`} title="Still open on the other">
+      <p>Both bought {n === 1 ? "it" : "them"}, so the buys are compared. The sales wait until both have sold.</p>
     </WarnChip>
   );
 }
@@ -381,16 +393,22 @@ export function FillsCard({ f }: { f: LadderFills | null }) {
           All lots
         </MoreButton>
       )}
-      <More to="/ladder/performance">Live and its twin, in total</More>
+      <More to="/ladder/performance">Live and its twin, by day sold</More>
       <More to="/ladder/decisions">Buys live skipped</More>
     </Foot>
   );
   if (f === null || f.lots.length === 0)
     return (
-      <Card title={title} collapseKey="ladder-costs-fills" className="lv-12 pf-cq" help={FILLS_HELP}>
+      <Card
+        title={title}
+        collapseKey="ladder-costs-fills"
+        className="lv-12 pf-cq"
+        help={FILLS_HELP}
+        warnings={f !== null && <EarlierChip f={f} />}
+      >
         <div className="ey-none">
           <b>Nothing to compare yet</b>
-          <p>It starts once live and its paper twin have both bought a lot.</p>
+          <p>It starts with the first lot live or its paper twin buys once both are running.</p>
         </div>
         {foot}
       </Card>
@@ -405,6 +423,7 @@ export function FillsCard({ f }: { f: LadderFills | null }) {
       warnings={
         <>
           <OneSideChip f={f} />
+          <OneSoldChip n={f.one_sold} />
           {f.split > 0 && (
             <WarnChip label={`${plural(f.split, "lot")} split`} title="Not on the same terms">
               <p>The fund split while live held it, so live&apos;s price and shares were restated. Its fills are not compared.</p>
@@ -498,6 +517,7 @@ export function shareWords(t: Pick<LadderCosts, "highest">, a: LadderCostsArm | 
 export function ArmFees({ t }: { t: LadderCosts }) {
   const arms = byArmOrder(t.arms);
   const twin = arms.find((a) => a.arm === t.twin_arm);
+  const unpriced = arms.filter((a) => a.open.unmarked > 0).length;
   const { chip, body } = useBreaks({ breaks: t.breaks, since: t.since ?? "" });
   return (
     <Card
@@ -507,7 +527,11 @@ export function ArmFees({ t }: { t: LadderCosts }) {
       help={ARMS_HELP}
       warnings={
         <>
-          <UnmarkedChip n={Math.max(0, ...arms.map((a) => a.open.unmarked))} />
+          {unpriced > 0 && (
+            <WarnChip label={`${plural(unpriced, "arm")} with a lot n/r`} title="No price">
+              <p>An open lot there has no bid on record, so the arm&apos;s open lots and total are n/r.</p>
+            </WarnChip>
+          )}
           {t.since !== null && <span className="chip">since {shortDay(t.since)}</span>}
           <WarnChip tone="plain" label="no sum across arms" title="Never added together">
             <p>Two arms often share the same buy and sale. Adding them would count one trade several times.</p>
@@ -574,7 +598,7 @@ const QuoteRows = ({ lots }: { lots: LadderQuoteLot[] }) => (
     <PhoneCols />
     <ul className="ey-rows lx-quotes">
       {lots.map((l) => (
-        <li key={`${l.symbol} ${l.bought_session} ${l.bought_time ?? ""} ${l.buy_price}`}>
+        <li key={quoteKey(l)}>
           <LotName symbol={l.symbol} bought={l.bought_session} s={l} />
           <Cell cls="lx-live is-buy" name="paid">
             {l.buy_price.toFixed(2)}

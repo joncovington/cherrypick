@@ -80,6 +80,7 @@ const arm = (name: string, over: Partial<LadderCostsArm> = {}): LadderCostsArm =
 const quoted = (over: Partial<LadderQuoteLot> = {}): LadderQuoteLot => ({
   symbol: "SEMX",
   bought_session: "2026-11-05",
+  step: 1,
   shares: 6,
   buy_price: 38,
   bought_time: "10:40",
@@ -114,6 +115,7 @@ const side = (over: Partial<LadderFillSide> = {}): LadderFillSide => ({
 const pair = (over: Partial<LadderFillPair> = {}): LadderFillPair => ({
   symbol: "SEMX",
   bought_session: "2026-11-05",
+  step: 1,
   live: side(),
   twin: side(),
   split: false,
@@ -253,19 +255,27 @@ describe("live's fills beside its twin's", () => {
   });
 
   it("says which side has a lot alone", () => {
-    expect(page.oneSide({ live_only: 1, twin_only: 0, one_sold: 2 })).toEqual({
+    expect(page.oneSide({ live_only: 1, twin_only: 2 })).toEqual({
       n: 3,
-      said: "1 lot bought by live only; 2 lots sold on one side and still open on the other",
+      said: "1 lot bought by live only; 2 lots bought by paper only",
     });
+    expect(page.oneSide({ live_only: 0, twin_only: 0 }).n).toBe(0);
   });
 
   it("names what was left out of the count", () => {
     const f = fills({ live_only: 1, one_sold: 1, split: 1, follows: false, earlier: { live: 0, twin: 2 } });
     const said = words(<page.FillsCard f={f} />);
-    for (const chip of ["2 lots on one side only", "1 lot split", "sizes differ", "2 earlier paper lots left out", "paper's quotes"])
+    for (const chip of [
+      "1 lot on one side only",
+      "1 lot sold on one side",
+      "1 lot split",
+      "sizes differ",
+      "2 earlier paper lots left out",
+      "paper's quotes",
+    ])
       expect(said).toContain(chip);
     const clean = words(<page.FillsCard f={fills()} />);
-    for (const chip of ["on one side only", "split", "sizes differ", "left out"]) expect(clean).not.toContain(chip);
+    for (const chip of ["on one side", "split", "sizes differ", "left out"]) expect(clean).not.toContain(chip);
   });
 
   it("lists six lots and offers the rest", () => {
@@ -278,7 +288,9 @@ describe("live's fills beside its twin's", () => {
 
   it("says there is nothing to compare before both have bought", () => {
     expect(words(<page.FillsCard f={null} />)).toContain("Nothing to compare yet");
-    expect(words(<page.FillsCard f={fills({ lots: [] })} />)).toContain("Nothing to compare yet");
+    const early = words(<page.FillsCard f={fills({ lots: [], earlier: { live: 0, twin: 2 } })} />);
+    expect(early).toContain("Nothing to compare yet");
+    expect(early).toContain("2 earlier paper lots left out");
   });
 });
 
@@ -304,6 +316,7 @@ describe("fees in each arm", () => {
   it("gives an arm with no gross no share, and one with an unpriced lot no total", () => {
     const said = words(<page.ArmFees t={paper({ arms: [arm("chain", { share_pct: null, total: null, open: open({ unmarked: 1 }) })] })} />);
     expect(said).toContain("no share");
+    expect(said).toContain("1 arm with a lot n/r");
     expect(said).toContain("Open lots, after fees n/r Total, sold and open n/r");
   });
 });
@@ -313,6 +326,12 @@ describe("the quote at each of the twin's fills", () => {
     const said = words(<page.QuotesCard t={paper()} />);
     expect(said).toContain("0.01 to 0.04 quote width per share");
     expect(said).toContain("SEMX, 6 shares bought Nov 5, 10:40 AM sold Nov 6, 1:05 PM paid 38.00 sold 39.52");
+  });
+
+  it("keeps two lots bought at one moment and price apart", () => {
+    expect(page.quoteKey(quoted({ step: 1 }))).not.toBe(page.quoteKey(quoted({ step: 2 })));
+    expect(page.fillKey(pair({ step: 1 }))).not.toBe(page.fillKey(pair({ step: 2 })));
+    expect(page.fillKey(pair({ live: null }))).not.toBe(page.fillKey(pair()));
   });
 
   it("names the arm where none follows live, and says so when it holds nothing", () => {

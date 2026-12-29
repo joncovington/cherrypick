@@ -1839,10 +1839,10 @@ live. Every dollar, share and gap is the module's.
 - **The quote at each of the twin's fills** (paper): what live's paper twin paid and sold at, and how wide the quote was.
 - **Fees on lots sold** (live): the same money for the live ledger, and its fees by who said them (the broker, or the
   fee schedule until the broker's record is read) and by side. A side is often under a cent, so the sales are the
-  recorded fee less the buys: rows and columns add up (owner's call).
+  recorded fee less the buys: rows and columns add up (owner's call), and the sales carry each lot's rounding.
 - **Live beside its paper twin, lot by lot** (live): lots matched by fund, day and step over the days both ran, how many
   fills were at the same price, and what the others were worth to live: its recorded cash less its shares at the twin's
-  price (owner's call). A lot or a sale only one side has, and a lot live restated for a split, is shown and not compared.
+  price (owner's call). A lot or a sale only one side has yet, and a lot live restated for a split, is shown and not compared.
 
 Pinned by `packages/ladder/tests/test_costs.py`, `server/test/ladder-day-bridge.test.ts` and `web/test/ladderCosts.test.tsx`.
 

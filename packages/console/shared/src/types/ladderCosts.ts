@@ -35,6 +35,8 @@ interface LadderFillWidths {
 export interface LadderQuoteLot extends LadderFillSide, LadderFillWidths {
   symbol: string;
   bought_session: string;
+  /** The day's first lot in the fund is 1. */
+  step: number;
 }
 
 export interface LadderCosts {
@@ -66,6 +68,7 @@ export interface LadderFillGap {
 export interface LadderFillPair extends LadderFillWidths {
   symbol: string;
   bought_session: string;
+  step: number;
   live: LadderFillSide | null;
   twin: LadderFillSide | null;
   /** Live restated the lot for a split, so its prices are not on the twin's terms. */
@@ -89,6 +92,7 @@ export interface LadderFills {
   width: LadderWidth | null;
   live_only: number;
   twin_only: number;
+  /** Bought by both and sold by one: the buys compare. Split lots are not among them. */
   one_sold: number;
   split: number;
   /** Lots bought before the first day both ran. */

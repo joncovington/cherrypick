@@ -8,7 +8,8 @@ and the days live and its twin are compared over are the arms tab's (`arms`). Th
 
 The two sides of a fee. The live ledger keeps each side to a hundredth of a cent and a lot's fee to the
 cent, so the two rounded on their own need not come to the fee. The buys are rounded once for each source and
-the sales are the rest of the recorded fee: every row and every column adds up to history's fee.
+the sales are the rest of the recorded fee: every row and every column adds up to history's fee. The sales so
+carry the rounding of every lot, up to about half a cent for each.
 
 A fill beside its twin. A live lot and the twin's are the same buy when fund, session and step agree, as
 `pair_compare` pairs them. Two fills are the same at the same price, live's being the average of its order.
@@ -129,6 +130,7 @@ def _beside_lot(live: dict | None, twin: dict | None, restated: bool) -> dict:
     out = {
         "symbol": either["symbol"],
         "bought_session": either["buy_session"],
+        "step": _step(either),
         "live": None if live is None else _fill(live),
         "twin": None if twin is None else _fill(twin),
         "split": restated,
@@ -157,15 +159,19 @@ def _fills(config: dict, live, paper, live_read: dict, marking: dict) -> dict | 
     funds = {*pair["funds"], *(x["symbol"] for x in _lots(live))}
     ours, theirs = _lots(live), [x for x in _lots(paper, pair["twin_arm"]) if x["symbol"] in funds]
     split = {p for p, _ in live_db.lot_splits(live)} if day._has_table(live, "ladder_lot_splits") else set()
-    waiting = {_key(x): x for x in theirs if x["buy_session"] >= cut}
-    rows = []
-    for x in ours:
+    # Newest first, as `ours` is, so taking both from the end pairs a step bought twice in the order it was.
+    waiting: dict[tuple, list[dict]] = {}
+    for x in theirs:
         if x["buy_session"] >= cut:
-            rows.append(
-                (x["buy_time"], _beside_lot(x, waiting.pop(_key(x), None), x["position_id"] in split))
-            )
-    rows += [(x["buy_time"], _beside_lot(None, x, False)) for x in waiting.values()]
-    out = [r for _, r in sorted(rows, key=lambda r: r[0], reverse=True)]
+            waiting.setdefault(_key(x), []).append(x)
+    rows = []
+    for x in reversed(ours):
+        if x["buy_session"] >= cut:
+            same = waiting.get(_key(x))
+            twin = same.pop() if same else None
+            rows.append((x["buy_time"], _beside_lot(x, twin, x["position_id"] in split)))
+    rows += [(x["buy_time"], _beside_lot(None, x, False)) for left in waiting.values() for x in left]
+    out = [r for _, r in sorted(rows, key=lambda r: (r[0], r[1]["step"]), reverse=True)]
     met = [r for r in out if r["live"] and r["twin"]]
     fills = [f for r in out for f in (r["buy"], r["sale"]) if f is not None]
     return {
@@ -180,9 +186,11 @@ def _fills(config: dict, live, paper, live_read: dict, marking: dict) -> dict | 
         "width": _widths(met),
         "live_only": sum(1 for r in out if r["twin"] is None),
         "twin_only": sum(1 for r in out if r["live"] is None),
-        # Sold on one side and still open on the other.
+        # Sold on one side and still open on the other: the buys compare, the sale has nothing to yet.
         "one_sold": sum(
-            1 for r in met if (r["live"]["sell_price"] is None) != (r["twin"]["sell_price"] is None)
+            1
+            for r in met
+            if not r["split"] and (r["live"]["sell_price"] is None) != (r["twin"]["sell_price"] is None)
         ),
         "split": sum(1 for r in met if r["split"]),
         "earlier": {
@@ -206,7 +214,13 @@ def paper_costs(config: dict, conn, *, quotes: dict | None = None, in_session: b
         or live_gates.DEFAULT_ARM
     )
     lots = [
-        {"symbol": x["symbol"], "bought_session": x["buy_session"], **_fill(x), **_quotes(x)}
+        {
+            "symbol": x["symbol"],
+            "bought_session": x["buy_session"],
+            "step": _step(x),
+            **_fill(x),
+            **_quotes(x),
+        }
         for x in _lots(conn, arm)
     ]
     return {

@@ -520,7 +520,7 @@ describe.skipIf(theirSold === null)("the sold bridge passes on what the module i
     );
     expect(fills).toMatchObject({ compared: 2, same: 2, worth: 0, width: null });
     const [lot] = fills["lots"] as Record<string, unknown>[];
-    expect(keys(lot)).toEqual("bought_session buy buy_width live sale sell_width split symbol twin worth".split(" "));
+    expect(keys(lot)).toEqual("bought_session buy buy_width live sale sell_width split step symbol twin worth".split(" "));
     expect(keys(lot!["live"])).toEqual("bought_time buy_price sell_price shares sold_session sold_time".split(" "));
     expect(lot!["buy"]).toEqual({ gap: 0, worth: 0 });
   });

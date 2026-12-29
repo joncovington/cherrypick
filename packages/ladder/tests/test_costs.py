@@ -174,6 +174,21 @@ def test_two_lots_of_one_session_meet_their_own_step(live, ledger, cfg):  # noqa
     assert (f["compared"], f["same"]) == (2, 2)
 
 
+def test_two_lots_bought_at_one_moment_are_told_apart_by_their_step(live, ledger, cfg):  # noqa: F811
+    _pair(live, ledger, WED, 1)
+    _pair(live, ledger, WED, 2)
+    assert [x["step"] for x in _fills(live, ledger, cfg)["lots"]] == [2, 1]
+    assert sorted(x["step"] for x in costs.paper_costs(cfg, ledger)["quotes"]["lots"]) == [1, 2]
+
+
+def test_a_twin_that_buys_one_step_twice_in_a_session_loses_neither_lot(live, ledger, cfg):  # noqa: F811
+    # A close-reset arm counts its steps from each close, so a session can hold two first steps.
+    _pair(live, ledger, WED, 1)
+    _lot(ledger, f"{TWIN}:SOXL:{WED}@close:1", TWIN, "SOXL", 7, 38.0, WED)
+    f = _fills(live, ledger, cfg)
+    assert (f["same"], f["twin_only"], len(f["lots"])) == (1, 1, 2)
+
+
 def test_a_lot_or_a_sale_only_one_side_has_is_counted_and_compared_with_nothing(live, ledger, cfg):  # noqa: F811
     _pair(live, ledger, WED, 1, sold_at=41.6)
     _lot(live, f"session:SOXL:{THU}:1", "session", "SOXL", 7, 39.0, THU)
@@ -211,12 +226,13 @@ def test_a_twin_lot_on_a_fund_live_never_trades_is_on_neither_side(live, ledger,
 
 
 def test_a_lot_restated_for_a_split_is_shown_and_not_compared(live, ledger, cfg):  # noqa: F811
-    mine, _ = _pair(live, ledger, WED, theirs=40.0)
+    mine, _ = _pair(live, ledger, WED, theirs=40.0, twin_sold_at=41.6)
     split = {"symbol": "SOXL", "ex_date": THU, "to_shares": 2, "for_shares": 1, "shares_before": 7}
     split |= {"shares_after": 14, "price_before": 40.0, "price_after": 20.0}
     live_db.apply_lot_split(live, mine, {"quantity": 14, "buy_price": 20.0}, split)
     f = _fills(live, ledger, cfg)
     assert (f["split"], f["compared"], f["worth"]) == (1, 0, 0.0) and f["lots"][0]["buy"] is None
+    assert f["one_sold"] == 0
 
 
 def test_there_is_no_comparison_until_live_has_started(live, ledger, cfg):  # noqa: F811
