@@ -836,6 +836,15 @@ def _armed(events: list[dict], day: str) -> dict:
     }
 
 
+def live_start(live) -> str | None:
+    """The session of live's first order at the broker, or of its first lot; None before either."""
+    first = live.execute("SELECT MIN(buy_session) FROM ladder_positions").fetchone()[0]
+    if _has_table(live, "ladder_orders"):
+        sent = live.execute("SELECT MIN(placed_session) FROM ladder_orders").fetchone()[0]
+        first = min((d for d in (first, sent) if d is not None), default=None)
+    return first
+
+
 def _live_params(config: dict) -> dict | None:
     """What live trades by, as one arm's params: `live.arm`'s rule under the live block's funds, size and
     limits (`paper_loop.follower_params`, the one place that joins them); None when they do not resolve."""
@@ -1087,4 +1096,4 @@ def live_day(config: dict, live, paper, day: str | None = None) -> dict:
     }
 
 
-__all__ = ["GAP_MINUTES", "paper_day", "live_day", "sessions"]
+__all__ = ["GAP_MINUTES", "paper_day", "live_day", "live_start", "sessions"]

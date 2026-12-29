@@ -9,7 +9,7 @@
 export type AttemptsModule = "meic" | "flies" | "pmcc" | "curve";
 
 /** Modules whose `*_decisions` journal the shared decisions reader (`readers/decisions.ts`) reads. */
-export type DecisionsModule = "curve" | "pmcc" | "bwb" | "contango" | "weeklyput" | "automations" | "ladder";
+export type DecisionsModule = "curve" | "pmcc" | "bwb" | "contango" | "weeklyput" | "automations";
 
 /** One arm's entry checks on one day, counted by outcome and by recorded reason, as the attempts read counts them. */
 export interface AttemptDay {

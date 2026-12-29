@@ -10,9 +10,11 @@ import {
   ladderSoldAsk,
   readLadderArms,
   readLadderDay,
+  readLadderDecisions,
   readLadderHeld,
   readLadderLiveArms,
   readLadderLiveDay,
+  readLadderLiveDecisions,
   readLadderLiveHeld,
   readLadderSold,
   readLadderSoldLot,
@@ -95,6 +97,22 @@ describe("the ladder day bridge", () => {
     expect((await readLadderArms(config, 1)).data?.mode).toBe("paper");
     expect((await readLadderLiveArms(config, 1)).data?.mode).toBe("live");
     expect(seen).toEqual([["arms"], ["arms", "--live", "--live-db", path.join("data", "ladder", "live_trades.db")]]);
+  });
+
+  it("asks for one session's decisions, or the latest, live with its own ledger", async () => {
+    const seen: string[][] = [];
+    setLadderDayCaller((a) => {
+      seen.push(a.slice(4));
+      return { ok: true, json: { ok: true, mode: a.includes("--live") ? "live" : "paper" }, error: null };
+    });
+    expect((await readLadderDecisions(config, null, 1)).data?.mode).toBe("paper");
+    expect((await readLadderDecisions(config, "2026-11-24", 1)).data?.mode).toBe("paper");
+    expect((await readLadderLiveDecisions(config, "2026-11-24", 1)).data?.mode).toBe("live");
+    expect(seen).toEqual([
+      ["decisions"],
+      ["decisions", "--date", "2026-11-24"],
+      ["decisions", "--date", "2026-11-24", "--live", "--live-db", path.join("data", "ladder", "live_trades.db")],
+    ]);
   });
 
   it("asks what was sold over a range and a fund, and one lot by its id, live with its own ledger", async () => {
@@ -346,7 +364,7 @@ function moduleSold(): Record<string, unknown>[] | null {
     "p.execute('INSERT INTO ladder_snapshots (ts, trade_date, symbol, kind, status, bid, ask) VALUES (?, ?, ?, ?, ?, 38, 38.02)', ('2026-11-24T14:40:00-05:00', '2026-11-24', 'SOXL', 'tick', 'ok'))",
     "p.commit(); l.commit(); p.close(); l.close()",
     "L = ['--live', '--live-db', live]",
-    "for i, argv in enumerate((['sold'], ['sold'] + L, ['sold', '--from', '2026-11-01'], ['sold-lot', '--id', ID], ['sold-lot', '--id', ID] + L, ['arms'], ['arms'] + L)):",
+    "for i, argv in enumerate((['sold'], ['sold'] + L, ['sold', '--from', '2026-11-01'], ['sold-lot', '--id', ID], ['sold-lot', '--id', ID] + L, ['arms'], ['arms'] + L, ['decisions', '--date', '2026-11-24'], ['decisions', '--date', '2026-11-24'] + L)):",
     "    if i: print('=====')",
     "    if cli.main(['--db', paper] + argv): raise SystemExit(1)",
   ].join("\n");
@@ -418,5 +436,45 @@ describe.skipIf(theirSold === null)("the sold bridge passes on what the module i
     expect(keys(beside)).toEqual(["follows", "from", "live", "twin", "twin_arm"]);
     expect(keys(beside["live"])).toEqual(["left_out", "open", "since", "sold", "total"]);
     expect(beside["live"]).toMatchObject({ total: 15.96, left_out: { days: [] } });
+  });
+
+  it("has every key the decisions tab reads, paper and live", () => {
+    const paper = theirSold![7]!;
+    const live = theirSold![8]!;
+    const both = ["date", "half_day", "hours", "mode", "ok", "sessions", "today", "watch"];
+    expect(keys(paper)).toEqual([...both, "arms", "funds", "live_arm", "skipped", "twin_arm"].sort());
+    const arm = armOf(paper);
+    expect(keys(arm)).toEqual("arm enabled log sessions since skips steps".split(" "));
+    expect(keys((arm["steps"] as Record<string, unknown>)["SOXL"])).toEqual("at bought cap held price state why".split(" "));
+    const LOG = "at checks code kind orders price routine shares side symbol to value".split(" ");
+    const [bought] = arm["log"] as Record<string, unknown>[];
+    expect(keys(bought)).toEqual(LOG);
+    expect(bought).toMatchObject({ kind: "bought", value: -400 });
+    expect(keys(paper["watch"])).toEqual("checked from full gaps minutes quotes to".split(" "));
+
+    expect(keys(live)).toEqual(
+      [
+        ...both,
+        "alerts",
+        "arm",
+        "dry_run",
+        "funds",
+        "idle_sessions",
+        "log",
+        "orders",
+        "since",
+        "skip_sessions",
+        "skips",
+        "skips_known",
+      ].sort(),
+    );
+    const fund = (live["funds"] as Record<string, unknown>[]).find((f) => f["symbol"] === "SOXL");
+    expect(keys(fund)).toEqual("bid low low_at ref_close steps symbol".split(" "));
+    expect(keys((fund!["steps"] as object[])[0])).toEqual("at price shares state step value why".split(" "));
+    expect(keys((live["log"] as object[])[0])).toEqual(LOG);
+    expect(keys(live["watch"])).toEqual("from full gaps lanes minutes to".split(" "));
+    expect(live["since"]).toBe("2026-11-24");
+    // The price recorded is over the lot's own level, so nothing was skipped.
+    expect(live["skips"]).toEqual([]);
   });
 });

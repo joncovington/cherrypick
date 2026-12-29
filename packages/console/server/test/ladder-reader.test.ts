@@ -7,7 +7,6 @@ import { LADDER_HOSPITAL_DAYS } from "@console/shared";
 import type { ConsoleConfig } from "../src/config.js";
 import { closePooledDbs } from "../src/readers/db.js";
 import { daysBetween, etDate, ladderTradeCash, readLadder } from "../src/readers/ladder.js";
-import { readDecisions } from "../src/readers/decisions.js";
 
 /**
  * The ladder's lots against a ledger built from the module's schema (`fixtures/ladder-ledger-schema.sql`,
@@ -234,11 +233,6 @@ describe("the ladder's open lots", () => {
     expect(p.lastIteration).toMatchObject({ phase: "session", status: "ok" });
     expect(p.lastIteration!.ageSeconds).toBeCloseTo(90, 0);
     expect(p.measurementBreaks).toEqual([{ date: "2026-11-13", key: "arms", note: "session arm added" }]);
-  });
-
-  it("reads the decision journal under the ladder's own session", () => {
-    const d = readDecisions(config, "ladder", null);
-    expect(JSON.stringify(d)).toContain("above_level");
   });
 });
 

@@ -12,18 +12,15 @@ vi.mock("../src/lib/prefs", () => ({
   getPref: () => undefined,
 }));
 
-const { LadderLiveDecisions, LadderNoLiveRead, LiveModeBadge, modeWords } = await import("../src/pages/Ladder/LadderLive");
+const { LadderNoLiveRead, LiveModeBadge } = await import("../src/pages/Ladder/LadderLive");
 const { LadderLightbox, liveModeSlides } = await import("../src/lightbox/manifests/LadderLightbox");
 const { Navigate } = await import("react-router-dom");
 const { ladderChains } = await import("../src/pages/Live/LiveTodayOrders");
 const { LADDER_SLIDES, NAV_DECL, resolveSlide } = await import("../src/lightbox/navGroups");
 
-/** A Live tab over the live ledger: the decisions. */
-const LadderLive = LadderLiveDecisions;
-
 /**
- * The ladder's Live mode (decisions and arms; today, open lots and history have their own tests). What is pinned: LIVE and dry-run are told apart and never merged; an absent
- * ledger is an honest empty state; a dead status is not a "ready" or a "not ready". Every number is invented.
+ * The ladder's Live mode around its tabs (the redrawn tabs have their own tests). What is pinned: LIVE and dry-run are
+ * told apart and never merged, and a dead status is neither. Every number is invented.
  */
 
 const html = (el: React.ReactElement) =>
@@ -177,20 +174,6 @@ const payload = (over: Partial<LadderLivePayload> = {}): LadderLivePayload => ({
 });
 
 describe("LIVE and dry-run are told apart", () => {
-  it("says dry-run, not live, and sends no suggestion that an order was placed", () => {
-    const out = html(<LadderLive live={payload()} status={status()} />);
-    expect(out).toContain("Dry-run, not live.");
-    expect(out).toContain("sends none until live.dry_run is set to false by hand");
-    expect(out).not.toContain("Live.</strong>");
-  });
-
-  it("says Live only on an explicit live mode", () => {
-    const out = html(<LadderLive live={payload()} status={status({ mode: "live" })} />);
-    expect(out).toContain("Live.");
-    expect(out).toContain("real orders");
-    expect(out).not.toContain("Dry-run, not live.");
-  });
-
   it("badges LIVE, DRY-RUN, and an unknown mode as none of those", () => {
     expect(html(<LiveModeBadge status={status({ mode: "live" })} />)).toContain(">LIVE<");
     const dry = html(<LiveModeBadge status={status()} />);
@@ -199,31 +182,7 @@ describe("LIVE and dry-run are told apart", () => {
     const dead = html(<LiveModeBadge status={status({ ok: false, error: "x", mode: null })} />);
     expect(dead).toContain("MODE ?");
     expect(dead).not.toContain(">LIVE<");
-    expect(modeWords(undefined).tone).toBe("unknown");
-  });
-
-  it("is never labelled paper", () => {
-    const out = html(<LadderLive live={payload()} status={status()} />);
-    expect(out.toLowerCase()).not.toContain("paper");
-  });
-});
-
-describe("the live ledger", () => {
-  it("is an honest empty state, not an error, where there is none", () => {
-    const out = html(
-      <LadderLive
-        live={payload({ ledger: "absent", openLots: [], closedLots: [], orders: [], journal: [], lastIteration: null })}
-        status={status()}
-      />,
-    );
-    expect(out).toContain("No live ledger on this machine yet.");
-    expect(out).not.toContain("could not be read");
-    expect(out).not.toContain("<h2>journal</h2>");
-  });
-
-  it("says when the ledger could not be read", () => {
-    const out = html(<LadderLive live={payload({ ledger: "failed", ledgerError: "file is not a database" })} status={status()} />);
-    expect(out).toContain("The live ledger could not be read: file is not a database");
+    expect(html(<LiveModeBadge status={undefined} />)).toContain("MODE ?");
   });
 });
 
@@ -283,18 +242,5 @@ describe("the tabs with no live read", () => {
     const out = html(<LadderNoLiveRead />);
     expect(out).toContain("No live read for this tab.");
     expect(out).not.toContain("<table");
-  });
-});
-
-describe("the decisions tab under Live", () => {
-  it("is the live loop's journal, full width, and one line when it is empty", () => {
-    const out = html(<LadderLiveDecisions live={payload()} status={status()} />);
-    expect(out).toContain("What did the live loop decide, and why?");
-    expect(out).toContain("lv-12");
-    expect(out).not.toContain("No live read for this tab.");
-    const empty = html(<LadderLiveDecisions live={payload({ journal: [] })} status={status()} />);
-    expect(empty).toContain("The live loop has journaled nothing.");
-    const absent = html(<LadderLiveDecisions live={payload({ ledger: "absent", journal: [] })} status={status()} />);
-    expect(absent).toContain("No live ledger on this machine yet.");
   });
 });

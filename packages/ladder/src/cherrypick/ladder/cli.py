@@ -20,6 +20,9 @@ read-only.
                room each arm's limits leave (--live: the live lots, working sells and loss limit)
     arms       how the arms differ: each one's rule, its levels now, what it waits for and what it has made
                (--live: live's rule and limits, beside its paper twin over the days both ran)
+    decisions  one session's log, whether the loop checked every minute, and the buys skipped: a price that
+               reached a step with no lot bought there (--date; --live: worked out from paper's prices,
+               with how each order ended and the alerts, since live's first order)
     sold       every lot sold, and what each arm's sold and open lots come to (--from and --to by the day
                sold, --fund, --live); a range of days leaves the open lots and the total out
     sold-lot   the bids recorded while one sold lot was held, and the lowest (--id, --live)
@@ -334,6 +337,17 @@ def cmd_arms(args) -> int:
     )
 
 
+def cmd_decisions(args) -> int:
+    from cherrypick.ladder import decisions
+
+    config = load_config(args.config)
+    return _read_ledger(
+        args,
+        lambda paper: decisions.paper_decisions(config, paper, args.date),
+        lambda live, paper: decisions.live_decisions(config, live, paper, args.date),
+    )
+
+
 def cmd_sold(args) -> int:
     from cherrypick.ladder import sold
 
@@ -440,6 +454,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--live", action="store_true", help="the live ledger's session instead of paper's")
     p.add_argument("--live-db", dest="live_db", help="the live ledger (default: live_trades.db)")
     p.set_defaults(fn=cmd_day)
+    p = sub.add_parser("decisions")
+    p.add_argument("--date", type=iso_date, help="the session, YYYY-MM-DD (default: the latest with data)")
+    p.add_argument("--live", action="store_true", help="the live ledger's session, and its skipped buys")
+    p.add_argument("--live-db", dest="live_db", help="the live ledger (default: live_trades.db)")
+    p.set_defaults(fn=cmd_decisions)
     sub.add_parser("arm-settings").set_defaults(fn=cmd_arm_settings)
     p = sub.add_parser("backfill")
     p.add_argument("--arm", required=True)

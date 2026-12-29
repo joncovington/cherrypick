@@ -59,6 +59,7 @@ python run.py shadow [--arm A] [--since YYYY-MM-DD]     # each armed day's live 
 python run.py day [--date YYYY-MM-DD] [--live]          # one session as what happened: fills, each arm's money, next buys
 python run.py held [--live]                              # every open lot now at the bid, and each arm's room to buy more
 python run.py arms [--live]                              # each arm's rule and levels, what it waits for, what it has made; live beside its twin
+python run.py decisions [--date YYYY-MM-DD] [--live]     # one session's log and missed minutes, and the buys skipped since the start
 python run.py sold [--from D] [--to D] [--fund F] [--live]  # every sold lot, and each arm's sold and open lots summed
 python run.py sold-lot --id LOT [--live]                 # the bids recorded while one sold lot was held
 python run.py backfill --arm A --date YYYY-MM-DD [--replace] [--dry-run]  # replay a late follower's latest session (writes)

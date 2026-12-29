@@ -3,9 +3,11 @@ import type {
   BridgedResult,
   LadderArms,
   LadderDay,
+  LadderDecisions,
   LadderHeld,
   LadderLiveArms,
   LadderLiveDay,
+  LadderLiveDecisions,
   LadderLiveHeld,
   LadderSold,
   LadderSoldPath,
@@ -104,6 +106,22 @@ export function readLadderArms(config: ConsoleConfig, now = Date.now()): Promise
 export function readLadderLiveArms(config: ConsoleConfig, now = Date.now()): Promise<BridgedResult<LadderLiveArms>> {
   return read<LadderLiveArms>(ledgerArgv(config, "live", ["arms"]), now);
 }
+
+/** `cli decisions`: one session's log, its missed minutes and the buys each arm skipped (`decisions.py`). Read only. */
+export function readLadderDecisions(config: ConsoleConfig, date: string | null, now = Date.now()): Promise<BridgedResult<LadderDecisions>> {
+  return read<LadderDecisions>(ledgerArgv(config, "paper", dated("decisions", date)), now);
+}
+
+/** `cli decisions --live`: live's session, and its skipped buys, orders and alerts since its first order. Read only. */
+export function readLadderLiveDecisions(
+  config: ConsoleConfig,
+  date: string | null,
+  now = Date.now(),
+): Promise<BridgedResult<LadderLiveDecisions>> {
+  return read<LadderLiveDecisions>(ledgerArgv(config, "live", dated("decisions", date)), now);
+}
+
+const dated = (verb: string, date: string | null): string[] => (date === null ? [verb] : [verb, "--date", date]);
 
 export interface LadderSoldAsk {
   from: string | null;

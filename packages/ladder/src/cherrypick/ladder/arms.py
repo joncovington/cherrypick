@@ -252,10 +252,7 @@ def _beside(live, paper, config: dict, live_read: dict, marking: dict, funds: li
     starts: live's first order at the broker, or its first lot, and the twin's first session. The funds are
     live's own and any other it holds or sold over those days, so none of its money is left out. `follows`
     says the twin takes live's sizes. None until live has sent an order and the twin has run."""
-    first = live.execute("SELECT MIN(buy_session) FROM ladder_positions").fetchone()[0]
-    if day._has_table(live, "ladder_orders"):
-        sent = live.execute("SELECT MIN(placed_session) FROM ladder_orders").fetchone()[0]
-        first = min((d for d in (first, sent) if d is not None), default=None)
+    first = day.live_start(live)
     follower = paper_loop.twin_arm(config)
     arm = follower or live_read["arm"]
     began = _since(paper, arm)

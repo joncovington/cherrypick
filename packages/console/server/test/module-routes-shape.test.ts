@@ -57,7 +57,7 @@ afterAll(async () => {
 });
 
 describe("decision journal routes", () => {
-  for (const module of ["curve", "pmcc", "contango", "weeklyput", "ladder", "automations"] as const) {
+  for (const module of ["curve", "pmcc", "contango", "weeklyput", "automations"] as const) {
     it(`/api/${module}/decisions is the reader's answer for ${module}, with no date`, async () => {
       const res = await app.inject({ method: "GET", url: `/api/${module}/decisions` });
       expect(res.statusCode).toBe(200);

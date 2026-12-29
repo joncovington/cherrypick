@@ -1781,6 +1781,28 @@ Arms are listed by buy rule, never ranked and never added.
 Pinned by `packages/ladder/tests/test_arms.py`, `server/test/ladder-day-bridge.test.ts` and
 `web/test/ladderArms.test.tsx`.
 
+**The ladder's `decisions` tab** (`pages/Ladder/LadderDecisionsTab.tsx`, its words in `ladderDecisionWords.ts`) shows
+whether a price reached a buy step with no lot bought, what the loop did, and whether it was watching all day, paper
+(`GET /api/ladder/decisions?date=`) or live (`GET /api/ladder/live/decisions?date=`), through
+`services/ladderDayBridge.ts` from the module's `cli decisions`. The header's stepper picks the session; a card that
+says "since" runs from live's first order, or each arm's first session, to now.
+
+- **A skipped buy** is a price that reached the next step with no lot bought there, once for each fund on each day,
+  half days left out. Paper journals its own, with the limit. Live does not, so the module works live's out from its
+  steps and orders and the prices the paper loop recorded, takes the reason from what live noted for that minute, and
+  the card says so. Only full sessions in which a check could place an order count; the others are named. A
+  rule whose steps move with each lot or close has none to work out, and reads "Not known".
+- **Under Live**: the session's steps against its low, last close and bid, every skipped buy by reason, the log, the
+  orders by how they ended (every order and refused cancel behind a link) and the alerts in the header.
+- **Paper**: every arm at its step on each fund, each row picking the arm whose log is read (live's paper twin until
+  one is), and each arm's skipped buys by the limit that stopped them, never added across arms.
+- **The log** leaves out the notes written every day whatever happened; "Every entry" has them.
+- **The loop through the day**: the minutes checked in full, each missed stretch and why, and when each live order
+  rested. Paper counts a minute only when every fund had a fresh quote.
+
+Pinned by `packages/ladder/tests/test_decisions.py`, `server/test/ladder-day-bridge.test.ts` and
+`web/test/ladderDecisions.test.tsx`.
+
 **The ladder's `performance` tab** opens with **realized and marked, by session**
 (`pages/Ladder/LadderEquityCard.tsx` over `GET /api/ladder/equity` → `services/ladderBridge.ts` →
 `ladder equity`), above the shared performance slide. One panel per arm on one shared scale: realized
@@ -1794,7 +1816,7 @@ figures are the module's (`analytics.equity`); the page scales them and computes
 with no bid for an open lot breaks the solid line, never carries a price forward. Under Live the card
 draws the live book (`GET /api/ladder/live/equity` → `ladder equity --live`), its open lots marked at the
 paper loop's session bids on the same basis. The tab's header carries an arm picker (`ScopeSelect`, default all arms, shown
-on this tab; today, open lots and history take an arm from their own lists): a picked arm is drawn alone, wide, on its
+on this tab; today, open lots, history and decisions take an arm from their own lists): a picked arm is drawn alone, wide, on its
 own scale, and the shared slide is narrowed to it through its `arm` prop. With all arms, the shared
 slide lists the arms (`ArmList`, by standing, history folded), each row opening the arm's page
 (`armLink`), in place of a pointer to those pages. Pinned by
@@ -1806,9 +1828,9 @@ path's readout and nothing else: `pages/Ladder/LadderLive.tsx` over
 `GET /api/ladder/live` -> `readers/ladderLive.ts` and `GET /api/ladder/live/status` ->
 `services/ladderLiveBridge.ts`. No control, no POST, no arm, disarm, halt or config: the one control the
 frame gained is the selector, which changes what is shown and nothing else, and arming stays on the Live
-page. The frame's badge (on every tab but today, open lots, history and arms, which have their own header) is `LIVE` only when
+page. The frame's badge (on every tab but today, open lots, history, arms and decisions, which have their own header) is `LIVE` only when
 the module's status says `live.dry_run` is exactly false, `DRY-RUN` otherwise and `MODE ?` when the status
-cannot be read, whatever the selector says; paper wears `PAPER`. The loop pill (on every tab but those four, where
+cannot be read, whatever the selector says; paper wears `PAPER`. The loop pill (on every tab but those five, where
 paper says only when its loop should be running and is not) follows the selector (the
 live loop's own last tick under Live). Seven tabs have a live read, and a card with no data is left out
 rather than drawn empty:
@@ -1817,16 +1839,15 @@ rather than drawn empty:
 - **open lots**: described above.
 - **arms**: described above.
 - **history**: described above.
-- **decisions**: the live loop's own journal, full width, or one line
-  when it is empty. Paper's decisions are never shown under Live.
+- **decisions**: described above.
 - **performance** and **costs**: the shared slides over `live_trades.db` (`LIVE_LEDGER` in
   `readers/performance.ts`, schema `ladder_lot` as paper), flagged "live ledger". Performance opens with
   the live book realized and marked by session, as paper's card.
 
 The changes tab shows one line, "No live read for this
 tab.", with a link to today, never the paper book's figures under a live label; help is the same in
-either mode. The ledger is absent on a machine that never ran the live loop, and then the tabs say "No
-live ledger on this machine yet."; a ledger that cannot be read says that. Accounts pass a masking step
+either mode. The ledger is absent on a machine that never ran the live loop, and then the tabs say live
+has not run on this machine; a ledger that cannot be read says that. Accounts pass a masking step
 in the reader whatever the ledger holds. Pinned by `server/test/ladder-live-reader.test.ts`,
 `ladder-live-bridge.test.ts` (the last test runs the module's own `--status`),
 `ladder-live-no-write.test.ts` and `web/test/ladderLive.test.tsx`.
