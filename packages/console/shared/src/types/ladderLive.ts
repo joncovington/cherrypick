@@ -1,5 +1,4 @@
 import type { LadderHistoryRow } from "./ladder.js";
-import type { TradeTotals } from "./modules.js";
 
 // ------------------------------------------------------------------- the ladder's live view
 // Read-only. The gates, the mode, the arm and the standing intents are the module's own
@@ -169,10 +168,6 @@ export interface LadderLivePayload {
   today: string;
   openLots: LadderLiveOpenLot[];
   closedLots: LadderLiveClosedLot[];
-  /** Every sold live lot, not only the page of rows: gross − fees − settlement − slippage = net. */
-  closedTotals: TradeTotals;
-  /** Sold lots whose fees are from the schedule, and from the broker's own rows. */
-  feesBySource: { modeled: number; broker: number; unrecorded: number };
   /** Working orders first, then the most recent ended ones. */
   orders: LadderLiveOrder[];
   journal: LadderLiveJournalRow[];

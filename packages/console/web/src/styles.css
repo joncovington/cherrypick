@@ -168,6 +168,7 @@
   --t-slide: 200ms; /* the tab underline */
   --t-flash: 650ms; /* a live value's flash; FLASH_MS in lib/useTickFlash.ts is the same number */
   --t-beam: 4s; /* one lap of the light round a running job's card */
+  --t-pulse: 3.6s; /* the first dot of a pair pulses, then the second */
   --r-bar: 2px; /* bars, swatches, ticks */
   --r-s: 4px; /* small controls */
   --r-m: 6px; /* controls and insets */
@@ -2411,6 +2412,49 @@ button.sc-c {
   }
 }
 
+/* Two outlines leave a chart's dot, and half a turn later two leave its pair (.is-second). They take the dot's
+   `color` and move by transform and opacity alone. */
+.pulse-dot::before,
+.pulse-dot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px currentColor;
+  pointer-events: none;
+  animation: pulse-out var(--t-pulse) ease-out infinite backwards;
+}
+
+.pulse-dot::after {
+  animation-delay: calc(var(--t-pulse) * 0.125);
+}
+
+.pulse-dot.is-second::before {
+  animation-delay: calc(var(--t-pulse) * 0.5);
+}
+
+.pulse-dot.is-second::after {
+  animation-delay: calc(var(--t-pulse) * 0.625);
+}
+
+@keyframes pulse-out {
+  0% {
+    transform: scale(1);
+    opacity: 0;
+  }
+
+  2% {
+    transform: scale(1.1);
+    opacity: 0.85;
+  }
+
+  45%,
+  100% {
+    transform: scale(3.6);
+    opacity: 0;
+  }
+}
+
 /* The card clips its text at its padding; the light sits on its border, a pixel further out. */
 .study-tile:has(> .beam) {
   position: relative;
@@ -2426,6 +2470,11 @@ button.sc-c {
 
 @media (prefers-reduced-motion: reduce) {
   .beam {
+    display: none;
+  }
+
+  .pulse-dot::before,
+  .pulse-dot::after {
     display: none;
   }
 
@@ -12597,7 +12646,7 @@ button.att-go {
 .mt-head .dp-button,
 .ct-card .review-session-select.ct-ending,
 .mt-day select.is-pick,
-.pf-plain .mt-pickers .review-session-select {
+.pf-plain :is(.mt-pickers, .mt-head) .review-session-select {
   appearance: none;
   field-sizing: content;
   width: auto;
@@ -20853,43 +20902,6 @@ button.sc-c:hover { border-color: var(--accent); }
 .er-selected b { color: var(--text); }
 .er-note { font-size: var(--fs-12); line-height: 1.5; margin: 0; }
 
-/* Ladder history (issue 1740): one row per lot, a chip per arm holding it with its net. */
-.lh-holders {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: var(--sp-4);
-}
-.lh-holder {
-  white-space: nowrap;
-}
-/* On a phone each lot stacks, fund first, its cells labelled in two columns (the approved mockup). */
-@media (max-width: 560px) {
-  .lh-lots .table-scroll { overflow-x: visible; }
-  .lh-lots .data-table thead { display: none; }
-  .lh-lots .data-table tr:not(.cal-detail-row) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: var(--sp-4) var(--sp-12);
-    padding: 8px 0;
-    border-bottom: 1px solid var(--border);
-  }
-  .lh-lots .data-table td { display: block; border: 0; padding: 0; text-align: left; white-space: normal; }
-  .lh-lots .data-table td.lh-c-lot,
-  .lh-lots .data-table td.lh-c-arms { grid-column: 1 / -1; }
-  .lh-lots .data-table td.lh-c-lot { font-weight: var(--fw-strong); }
-  .lh-lots .data-table td.lh-c-bought::before { content: "bought · fill"; }
-  .lh-lots .data-table td.lh-c-sold::before { content: "sold · fill"; }
-  .lh-lots .data-table td.lh-c-held::before { content: "held"; }
-  .lh-lots .data-table td.lh-c-arms::before { content: "arms holding it · net each"; }
-  .lh-lots .data-table td[class*="lh-c-"]:not(.lh-c-lot)::before {
-    display: block;
-    color: var(--text-muted);
-    font-size: var(--fs-11);
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-  }
-}
-
 /* MEIC report tab (pages/Meic/MeicTradeReport.tsx) */
 .tr-chart { width: 100%; height: auto; display: block; }
 .tr-band + .tr-band { margin-top: 18px; }
@@ -28523,5 +28535,270 @@ span.ec-name {
   .lo-arms.ly-arms > li > :nth-child(3) {
     justify-self: start;
     text-align: left;
+  }
+}
+
+/* Ladder > history: the arms with their totals, sold and open side by side, days held, and every sold lot. Rows
+   and the opened lot are Earnings history's (.eh-*); the arm rows are the today tab's (.ly-arms). */
+.ly-arms-cols.ls-arms-cols,
+.ls-arms.ly-arms > li {
+  grid-template-columns: minmax(0, 1fr) 56px 56px 136px;
+  gap: var(--sp-12);
+}
+.ls-arms-cols > :nth-child(2),
+.ls-arms.ly-arms > li > :nth-child(2) {
+  justify-self: end;
+  text-align: right;
+}
+.ls-arms.ly-arms > li > .ls-none {
+  grid-column: 2 / -1;
+}
+.ls-total .mt-sums {
+  margin: 0;
+}
+.ls-total .is-total dd {
+  font-size: var(--fs-28);
+  line-height: 36px;
+}
+.ls-two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-24);
+  margin: 24px 0 12px;
+}
+.ls-two > div {
+  min-width: 0;
+}
+.ls-two > div + div {
+  padding-left: 24px;
+  border-left: 1px solid var(--border-strong);
+}
+.ls-h {
+  margin: 0 0 4px;
+  font-size: var(--fs-13);
+  font-weight: var(--fw-strong);
+}
+.ls-total + .ls-h {
+  margin-top: 24px;
+}
+.ls-h + .mt-sums {
+  margin-top: 0;
+}
+.ls-flat {
+  margin: 8px 0;
+  font-size: var(--fs-12);
+}
+.ls-two .pf-more {
+  margin-top: 12px;
+}
+.lt-sums > .is-part dt {
+  padding-left: 16px;
+}
+.lt-sums > .is-part dd {
+  opacity: 0.7;
+}
+.ls-hold {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--sp-16);
+  align-items: center;
+}
+.ls-hold.is-one {
+  grid-template-columns: 96px minmax(0, 1fr);
+}
+.ls-hold.is-head {
+  padding-bottom: 8px;
+  font-size: var(--fs-12);
+  color: var(--text-muted);
+}
+.ls-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 28px;
+  gap: var(--sp-8);
+  align-items: center;
+}
+.ls-bar > i,
+.ls-bar > i > i {
+  display: block;
+  height: 6px;
+  border-radius: var(--r-pill);
+}
+.ls-bar > i {
+  background: var(--track);
+}
+.ls-bar > b {
+  text-align: right;
+}
+.ls-waits,
+.mt-legend i.ls-waits {
+  background: var(--warn);
+}
+.ls-cols,
+.ls-list > .ls-row {
+  display: grid;
+  grid-template-columns: 116px minmax(0, 1fr) minmax(0, 1fr) 64px repeat(7, 74px);
+  gap: var(--sp-8);
+  align-items: center;
+}
+.ls-cols {
+  margin-top: 0;
+}
+.ls-cols > :nth-child(n + 4),
+.ls-row > :nth-child(n + 4) {
+  text-align: right;
+}
+.ls-cols.is-all,
+.ls-list.is-all > .ls-row {
+  grid-template-columns: 96px 176px 176px 72px minmax(0, 1fr);
+  gap: var(--sp-12);
+}
+.ls-cols.is-all > :last-child {
+  text-align: left;
+}
+.ls-row .chip {
+  font-weight: 400;
+}
+/* The fee chip goes under the lot's name, never across the next column. */
+.ls-row > .eh-name > button {
+  flex-wrap: wrap;
+}
+.ls-row > .eh-name .chip {
+  margin-left: 18px;
+}
+.ls-when {
+  white-space: nowrap;
+}
+.ls-when small {
+  display: inline;
+}
+.ls-when b {
+  font-weight: 400;
+}
+.ls-row.is-open,
+.ls-list > .ls-opened {
+  margin: 0 -12px;
+  padding-inline: 12px;
+  background: color-mix(in srgb, var(--surface-hover) 60%, transparent);
+}
+.ls-list > .ls-opened {
+  padding-bottom: 24px;
+  border-top-color: transparent;
+}
+.ls-three > section > .mt-sums {
+  margin-top: 0;
+}
+.ls-three h4 .chip {
+  margin-left: 8px;
+  font-weight: 400;
+}
+.ls-three > section > .ey-legend + :is(.mt-sums, .lo-after) {
+  margin-top: 12px;
+}
+/* Clear of the buy dot's outlines at their widest. */
+.ls-path .eh-ys > span {
+  right: calc(100% + 16px);
+}
+.eh-end.ls-buy {
+  color: var(--text);
+  background: currentColor;
+}
+.eh-end.ls-sell {
+  color: var(--mt-pos);
+  background: currentColor;
+}
+.mt-legend i.eh-key.ls-buy {
+  background: var(--chart-grid-strong);
+}
+.ls-also {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-4) var(--sp-12);
+  margin-top: 12px;
+}
+.ls-who {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-6);
+  padding: 6px 0;
+}
+.ls-foot {
+  align-items: center;
+  font-size: var(--fs-12);
+}
+@container pfcard (max-width: 980px) {
+  .ls-cols,
+  .ls-list > .ls-row {
+    grid-template-columns: 104px minmax(0, 1fr) repeat(5, 68px);
+  }
+  .ls-cols > :nth-child(n + 4):not(.ey-wide),
+  .ls-row > :nth-child(n + 4):not(.ey-wide) {
+    text-align: right;
+  }
+  .ls-cols.is-all,
+  .ls-list.is-all > .ls-row {
+    grid-template-columns: 88px 168px minmax(0, 1fr);
+  }
+  .ls-cols.is-all > :last-child {
+    text-align: left;
+  }
+  .ls-three > section:last-child {
+    grid-column: auto;
+  }
+  .ls-three > section:first-child {
+    grid-column: 1 / -1;
+  }
+}
+@container pfcard (max-width: 560px) {
+  .ls-hold {
+    grid-template-columns: 84px minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--sp-8);
+  }
+  .ls-cols {
+    display: none;
+  }
+  .ls-list > .ls-row,
+  .ls-list.is-all > .ls-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 var(--sp-12);
+    padding-block: 6px;
+  }
+  .ls-row > .ls-sold {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    padding-left: 18px;
+    color: var(--text-muted);
+  }
+  .ls-row > .ls-sold::before {
+    content: "sold ";
+  }
+  .ls-row > b.ey-n {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .ls-row > .ls-who {
+    grid-column: 1 / -1;
+    padding-left: 18px;
+  }
+  .ls-three > section:first-child {
+    grid-column: auto;
+  }
+}
+@container pfcard (max-width: 440px) {
+  .ls-arms.ly-arms > li {
+    grid-template-columns: auto auto minmax(0, 1fr);
+    gap: 0 var(--sp-12);
+  }
+  .ls-arms.ly-arms > li > .ls-none {
+    grid-column: 1 / -1;
+    justify-self: start;
+    text-align: left;
+  }
+  .ls-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ls-two > div + div {
+    padding: 16px 0 0;
+    border-top: 1px solid var(--border-strong);
+    border-left: 0;
   }
 }

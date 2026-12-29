@@ -54,6 +54,8 @@ python run.py status | lots [--arm A] [--open|--closed] | summary [--arm A] [--l
 python run.py shadow [--arm A] [--since YYYY-MM-DD]     # each armed day's live buys (dry-run or placed) against paper's twin (the follower, else live.arm)
 python run.py day [--date YYYY-MM-DD] [--live]          # one session as what happened: fills, each arm's money, next buys
 python run.py held [--live]                              # every open lot now at the bid, and each arm's room to buy more
+python run.py sold [--from D] [--to D] [--fund F] [--live]  # every sold lot, and each arm's sold and open lots summed
+python run.py sold-lot --id LOT [--live]                 # the bids recorded while one sold lot was held
 python run.py backfill --arm A --date YYYY-MM-DD [--replace] [--dry-run]  # replay a late follower's latest session (writes)
 python -m cherrypick.ladder.live_loop --status         # the live gates, the arm, dry-run or live
 python -m cherrypick.ladder.live_loop --once           # one live tick; sends nothing while live.dry_run is true
