@@ -215,6 +215,13 @@ describe("live: buys skipped", () => {
     expect(page.shownSteps(steps.slice(0, 5), 37.4)[1]).toEqual([]);
   });
 
+  it("never says a step was not reached on a session with no price", () => {
+    const steps = [38, 36, 34, 32, 30].map((p, i) => step(i + 1, p));
+    const out = liveWords(live({ funds: [{ ...live().funds[0]!, low: null, bid: null, steps }] }));
+    expect(out).toContain("3–5 34.00 No price");
+    expect(out).not.toContain("Not reached");
+  });
+
   it("leaves out a price label that would touch another", () => {
     expect(page.labelled([100, 95, 80], (v) => v)).toEqual([100, 80]);
   });
@@ -292,13 +299,15 @@ describe("the loop through the day", () => {
   });
 
   it("says its count is a ceiling when trouble came and went", () => {
-    const scattered = [{ from: "10:00", to: "15:10", kind: "cash_unreadable", checks: 20 }];
+    const scattered = [{ from: "10:00", to: "15:10", kind: "cash_unreadable", symbol: null, checks: 20 }];
     const out = liveWords(live({ watch: { ...live().watch, full: 338, gaps, scattered } }));
     expect(out).toContain("338 of 340 minutes checked in full at most, 9:00 AM");
     expect(out).toContain(
       "10:00 AM – 3:10 PM Cash could not be read, so no new buys. On 20 checks in this time; which ones is not recorded.",
     );
     expect(liveWords(live())).not.toContain("at most");
+    const quote = { ...scattered[0]!, kind: "no_quote", symbol: "BBBX" };
+    expect(liveWords(live({ watch: { ...live().watch, gaps, scattered: [quote] } }))).toContain("BBBX: No fresh quote. On 20 checks");
   });
 
   it("draws the line at now only while the day runs", () => {

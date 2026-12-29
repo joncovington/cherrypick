@@ -348,7 +348,9 @@ def paper_decisions(config: dict, conn, day: str | None = None) -> dict:
         ended = None if a["enabled"] else max([last or "", *(x["buy_session"] for x in mine)])
         steps = {}
         for f in funds:
-            off = "arm_off" if arm not in params else "not_begun" if began and day < began else None
+            off = (
+                "arm_off" if arm not in params else "not_begun" if day < (began or _et.today_iso()) else None
+            )
             p = None
             if off is None and f in names:
                 p = _day._on_fund({arm: params[arm]}, names, f).get(arm)
@@ -908,8 +910,9 @@ def _blind(journal: list[dict], day: str, start: int, end: int) -> tuple[list[di
     """(the stretches live checked but could not read its positions, its cash or a fund's price, so it planned
     no buy; the notes of one that came and went). A note written on nearly every check is a stretch. Of one
     that came and went the journal keeps only the first minute, the last and how many checks, so those two
-    minutes are its stretches and the rest are known to be somewhere between."""
-    out, scattered = [], []
+    minutes are its stretches and the rest are known to be somewhere between. Live notes its positions or its
+    cash once for each fund, which is one trouble; a quote is a fund's own."""
+    out, scattered = [], {}
     for r in journal:
         kind = BLIND.get(_code(r["reason"]))
         if r["date"] != day or r["mode"] != "blocked" or kind is None:
@@ -919,12 +922,18 @@ def _blind(journal: list[dict], day: str, start: int, end: int) -> tuple[list[di
             continue
         spans = [(a, b)]
         if not _often(r, b - a):
-            spans = [(a, a + 1), (b - 1, b)]
+            # Today, the last minute is still running, and is not one of the day's yet.
+            spans = [(a, a + 1), *([(b - 1, b)] if _min(r["last"]) < end else [])]
             if int(r["n"] or 0) > 2:
-                scattered.append({"from": _clock(a), "to": _clock(b), "kind": kind, "checks": int(r["n"])})
+                of = _fund_of(r["symbol"]) if kind == "no_quote" else None
+                x, y, n = scattered.get((kind, of), (a, b, 0))
+                scattered[kind, of] = (min(x, a), max(y, b), max(n, int(r["n"])))
         for x, y in spans:
             out.append({"from": _clock(x), "to": _clock(y), "kind": kind, "minutes": y - x, "_a": x, "_b": y})
-    return out, scattered
+    return out, [
+        {"from": _clock(a), "to": _clock(b), "kind": kind, "symbol": of, "checks": n}
+        for (kind, of), (a, b, n) in scattered.items()
+    ]
 
 
 def _live_steps_of(f: str, day: str, held, rows, ahead: list, skips: list[dict]) -> list[dict]:

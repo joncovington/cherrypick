@@ -463,9 +463,10 @@ function LiveWatchCard({ d }: { d: LadderLiveDecisions }) {
               {d.watch.scattered.length > 0 && (
                 <ul className="ey-rows lc-gaps">
                   {d.watch.scattered.map((s) => (
-                    <li key={`${s.kind}${s.from}`}>
+                    <li key={`${s.kind}${s.symbol ?? ""}`}>
                       <span className="ey-n muted">{stretch(s)}</span>
                       <span>
+                        {s.symbol === null ? "" : `${s.symbol}: `}
                         {gapWords(s.kind)} <small>On {plural(s.checks, "check")} in this time; which ones is not recorded.</small>
                       </span>
                     </li>
@@ -616,7 +617,7 @@ function StepRows({ f, today }: { f: LiveFund; today: boolean }) {
             {rest[0]!.step}–{rest.at(-1)!.step}
           </span>
           <b className="ey-n">{p2(rest[0]!.price)}</b>
-          <span>Not reached</span>
+          <span>{f.low === null ? "No price" : "Not reached"}</span>
           <span className="muted">down to {p2(rest.at(-1)!.price)}</span>
         </li>
       )}

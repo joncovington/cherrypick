@@ -163,5 +163,8 @@ export interface LadderLiveDecisions extends LadderDecisionsDay {
   orders: LadderOrderRow[];
   alerts: LadderAlertRow[];
   /** `scattered`: trouble that came and went, whose minutes are known only as a count between two times. */
-  watch: LadderWatch & { lanes: LadderLane[]; scattered: Array<{ from: string; to: string; kind: string; checks: number }> };
+  watch: LadderWatch & {
+    lanes: LadderLane[];
+    scattered: Array<{ from: string; to: string; kind: string; symbol: string | null; checks: number }>;
+  };
 }

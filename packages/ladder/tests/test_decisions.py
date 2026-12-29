@@ -344,7 +344,9 @@ def test_a_broker_it_could_not_read_is_a_stretch_only_when_noted_on_nearly_every
         ("12:00", "12:01", "cash_unreadable"),
         ("17:20", "18:00", "positions_unreadable"),
     ]
-    assert w["scattered"] == [{"from": "10:00", "to": "12:01", "kind": "cash_unreadable", "checks": 3}]
+    assert w["scattered"] == [
+        {"from": "10:00", "to": "12:01", "kind": "cash_unreadable", "symbol": None, "checks": 3}
+    ]
     assert w["full"] == 705 - 42
 
 
@@ -681,3 +683,26 @@ def test_an_arm_has_no_step_before_its_record(ledger, cfg):
     _lot(ledger, "x", "session", "SOXL", 20, 37.2, TODAY)
     s = _arm(decisions.paper_decisions(cfg, ledger, BEFORE), "session")["steps"]["SOXL"]
     assert (s["state"], s["price"], s["why"]) == ("not_traded", None, "not_begun")
+    ledger.execute("DELETE FROM ladder_positions")  # and one with no record at all has none but today's
+    s = _arm(decisions.paper_decisions(cfg, ledger, BEFORE), "session")["steps"]["SOXL"]
+    assert s["why"] == "not_begun"
+
+
+def test_trouble_noted_for_each_fund_is_said_once_and_a_quotes_names_its_fund(live, ledger, cfg):
+    _checks(live, BEFORE, [("08:15", "19:59")])
+    for f, n in (("SOXL", 20), ("TQQQ", 19)):
+        _note(live, BEFORE, "blocked", "cash_unreadable", first="10:00", last="15:00", n=n, symbol=f)
+        _note(live, BEFORE, "blocked", "no_fresh_quote", first="10:00", last="15:00", n=n, symbol=f)
+    w = decisions.live_decisions(cfg, live, ledger, BEFORE)["watch"]
+    assert [(s["kind"], s["symbol"], s["checks"]) for s in w["scattered"]] == [
+        ("cash_unreadable", None, 20),
+        ("no_quote", "SOXL", 20),
+        ("no_quote", "TQQQ", 19),
+    ]
+
+
+def test_trouble_in_the_minute_still_running_draws_none_before_it(live, ledger, cfg):
+    _checks(live, TODAY, [("08:15", "14:40")])
+    _note(live, TODAY, "blocked", "cash_unreadable", first="10:00", last="14:40", n=9)
+    w = decisions.live_decisions(cfg, live, ledger, TODAY)["watch"]
+    assert [(g["from"], g["to"]) for g in w["gaps"]] == [("10:00", "10:01")]
