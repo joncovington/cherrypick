@@ -13,6 +13,9 @@ beyond the latest release.
 
 ### In detail
 
+- **A dividend tastytrade lists beside the real one is no longer applied twice.** Where it gives two amounts
+  for one date and Yahoo states just one of them, only that one adjusts prices. EWZ's 2026-12-15 was the only
+  case: its adjusted prices before that date were about 0.6% low, and `check-adjust` failed on it each morning.
 - **MEIC can run its live loop against an Alpaca paper account.** A paper pair, `live_accounts."alpaca.paper"`,
   trades one arm with simulated orders, in three stages (`dry_run`, `trial`, `on`). It needs no daily arm and
   no `enable_live_trading`. `live_loop --check` reads a session back and `pair-compare` sets it beside paper and
@@ -28,6 +31,9 @@ beyond the latest release.
   fund's price: what it cost, the bid, its sell price, the lowest it has been and, where the sell price falls with
   age, the next one. A last card shows how much more may be bought under each limit. `ladder held` prints the same.
   On this tab a lot with no bid is left out of the sums and named.
+- **The ladder's history tab is redrawn.** An arm's sold lots now stand beside its open ones, with one total for both,
+  and a card shows how long lots took to sell. Each lot opens on the price while it was held and how far down it
+  went. A week or month shows only what sold in it. `ladder sold` and `ladder sold-lot` print the same.
 - **The ladder's arms tab no longer counts a paper lot with no price as a full loss.** The arm's unrealized figure and
   its total read n/r until the lot has a bid, as live's already did. `ladder summary` gives both as null and
   counts the lots in `unmarked`.

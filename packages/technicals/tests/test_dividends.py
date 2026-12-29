@@ -143,6 +143,33 @@ def test_parts_that_do_not_sum_to_the_other_source_stay_apart():
     assert dividends.merge_parts(tasty, _d(("2024-12-04", 0.08269))) == tasty
 
 
+def test_yahoo_matching_one_same_day_entry_and_not_the_sum_drops_the_other():
+    """EWZ 2026-12-15: the fund declared one 0.968988; tastytrade also lists Dolt's 0.17318."""
+    tasty = _d(("2026-12-15", 0.173183), ("2026-12-15", 0.968988))
+    dolt = _d(("2026-12-15", 0.17318))
+    out, disputes = dividends.reconcile(dolt, tasty, [], _d(("2026-12-15", 0.969)))
+    assert out == [Dividend("2026-12-15", 0.968988)]
+    assert [(x["chose"], x["by"]) for x in disputes] == [("tastytrade", "yahoo")]
+
+
+def test_yahoo_matching_the_sum_keeps_every_same_day_entry():
+    """WRB 2026-12-14: a special 1.00 beside the regular 0.10, and Yahoo states 1.10. A part small
+    enough to leave both the sum and the other part near Yahoo's amount is kept too."""
+    tasty = _d(("2026-12-14", 0.1), ("2026-12-14", 1.0))
+    out, _ = dividends.reconcile(_d(("2026-12-14", 1.0)), tasty, [], _d(("2026-12-14", 1.1)))
+    assert sorted(x.amount for x in out) == [0.1, 1.0]
+    small = _d(("2026-12-14", 0.04), ("2026-12-14", 1.0))
+    assert dividends.drop_ruled_out(small, _d(("2026-12-14", 1.04))) == small
+
+
+def test_same_day_entries_stay_when_yahoo_has_no_event_or_matches_none():
+    tasty = _d(("2026-12-15", 0.173183), ("2026-12-15", 0.968988))
+    dolt = _d(("2026-12-15", 0.17318))
+    for third in ([], _d(("2026-12-15", 0.5))):
+        out, _ = dividends.reconcile(dolt, tasty, [], third)
+        assert sorted(x.amount for x in out) == [0.173183, 0.968988]
+
+
 def test_the_store_breaks_ties_with_yahoo_on_its_own_dates_basis():
     """Yahoo states HON's 1.19 as 1.248, restated through the 2026-06-29 spin-off it lists as a
     1907:2000 split; the store puts it back on its own date's basis before comparing."""

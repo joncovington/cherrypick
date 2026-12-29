@@ -41,7 +41,6 @@ describe("the live ledger's state", () => {
       journal: [],
       lastIteration: null,
     });
-    expect(p.closedTotals).toMatchObject({ positions: 0, net: 0 });
     expect(p.orphans).toEqual({ at: null, count: 0 });
   });
 
@@ -74,7 +73,6 @@ describe("the live ledger's state", () => {
     expect(p.openLots).toEqual([]);
     expect(p.closedLots).toEqual([]);
     expect(p.orders).toEqual([]);
-    expect(p.closedTotals.positions).toBe(0);
     expect(p.journal.map((j) => j.mode)).toEqual(["blocked", "dry_run"]); // newest first
   });
 
@@ -133,24 +131,12 @@ describe("open and sold live lots", () => {
     expect(p.closedLots[1]).toMatchObject({ feesSource: "modeled" });
   });
 
-  it("totals every sold lot with the same arithmetic as the rows, and counts the fee sources", () => {
-    populatedLiveLedger(dir).close();
-    const p = readLadderLive(config, NOW);
-    expect(p.closedTotals).toEqual({ positions: 2, gross: 56.4, fees: 0.11, settlementFees: 0, slippage: 0, net: 56.29 });
-    expect(p.closedTotals.gross - p.closedTotals.fees - p.closedTotals.settlementFees - p.closedTotals.slippage).toBeCloseTo(
-      p.closedTotals.net,
-      2,
-    );
-    expect(p.feesBySource).toEqual({ modeled: 1, broker: 1, unrecorded: 0 });
-  });
-
   it("shows a fee that was never recorded as n/r and not as zero", () => {
     const db = emptyLiveLedger(dir);
     soldLot(db, "session:TQQQ:2026-10-14:9", { fees: null, net_pnl: null, buy_fees: null, sell_fees: null, fees_source: null });
     db.close();
     const p = readLadderLive(config, NOW);
     expect(p.closedLots[0]).toMatchObject({ fees: null, netPnl: null, feesSource: null });
-    expect(p.feesBySource).toEqual({ modeled: 0, broker: 0, unrecorded: 1 });
   });
 
   it("lists working orders before ended ones, and leaves an open lot out of the sold table", () => {

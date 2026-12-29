@@ -18,6 +18,9 @@ read-only.
                the next buys (--date, default the latest; --live for the live ledger's session)
     held       every open lot now at its fund's bid, how far from its sale and how low it has been, and the
                room each arm's limits leave (--live: the live lots, working sells and loss limit)
+    sold       every lot sold, and what each arm's sold and open lots come to (--from and --to by the day
+               sold, --fund, --live); a range of days leaves the open lots and the total out
+    sold-lot   the bids recorded while one sold lot was held, and the lowest (--id, --live)
     arm-settings  each declared arm's settings in words, for the console's Compare › settings
     backfill   replay the latest session for a follower arm that joined late, from paper's recorded ticks
                (--arm, --date, --replace, --dry-run); writes the paper ledger, under the loop's lock,
@@ -270,15 +273,15 @@ def cmd_day(args) -> int:
         paper.close()
 
 
-def cmd_held(args) -> int:
-    from cherrypick.ladder import db, held, live_db
+def _read_ledger(args, of_paper, of_live) -> int:
+    """Print `of_paper(paper)`, or with `--live` `of_live(live, paper)`, `paper` None where it has no file.
+    Every ledger opens read only and is closed."""
+    from cherrypick.ladder import db, live_db
 
-    config = load_config(args.config)
     if not args.live:
         conn = db.connect_ro(args.db)
         try:
-            in_session, quotes = _overnight(config, conn)
-            return _print(held.paper_held(config, conn, quotes=quotes, in_session=in_session))
+            return _print(of_paper(conn))
         finally:
             conn.close()
     live_path = args.live_db or live_db.live_db_path()
@@ -288,12 +291,49 @@ def cmd_held(args) -> int:
     live = live_db.connect_ro(live_path)
     paper = db.connect_ro(paper_path) if pathlib.Path(paper_path).exists() else None
     try:
-        in_session, quotes = _overnight(config, live)
-        return _print(held.live_held(config, live, paper, quotes=quotes, in_session=in_session))
+        return _print(of_live(live, paper))
     finally:
         live.close()
         if paper is not None:
             paper.close()
+
+
+def _marking(config: dict, conn) -> dict:
+    in_session, quotes = _overnight(config, conn)
+    return {"in_session": in_session, "quotes": quotes}
+
+
+def cmd_held(args) -> int:
+    from cherrypick.ladder import held
+
+    config = load_config(args.config)
+    return _read_ledger(
+        args,
+        lambda paper: held.paper_held(config, paper, **_marking(config, paper)),
+        lambda live, paper: held.live_held(config, live, paper, **_marking(config, live)),
+    )
+
+
+def cmd_sold(args) -> int:
+    from cherrypick.ladder import sold
+
+    config = load_config(args.config)
+    asked = {"date_from": args.date_from, "date_to": args.date_to, "fund": args.fund}
+    return _read_ledger(
+        args,
+        lambda paper: sold.paper_sold(config, paper, **asked, **_marking(config, paper)),
+        lambda live, paper: sold.live_sold(config, live, paper, **asked, **_marking(config, live)),
+    )
+
+
+def cmd_sold_lot(args) -> int:
+    from cherrypick.ladder import sold
+
+    def answer(conn, prices) -> dict:
+        path = sold.lot_path(conn, args.id, prices=prices)
+        return {"ok": False, "error": "no such sold lot"} if path is None else {"ok": True, **path}
+
+    return _read_ledger(args, lambda paper: answer(paper, paper), answer)
 
 
 def cmd_check(args) -> int:
@@ -345,6 +385,18 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--live", action="store_true", help="the live ledger, marked at paper's recorded bids")
     p.add_argument("--live-db", dest="live_db", help="the live ledger (default: live_trades.db)")
     p.set_defaults(fn=cmd_held)
+    p = sub.add_parser("sold", help="every sold lot, and each arm's sold and open lots together")
+    p.add_argument("--from", dest="date_from", type=iso_date, help="the first day sold")
+    p.add_argument("--to", dest="date_to", type=iso_date, help="the last day sold")
+    p.add_argument("--fund")
+    p.add_argument("--live", action="store_true", help="the live ledger, marked at paper's recorded bids")
+    p.add_argument("--live-db", dest="live_db", help="the live ledger (default: live_trades.db)")
+    p.set_defaults(fn=cmd_sold)
+    p = sub.add_parser("sold-lot", help="the bids recorded while one sold lot was held")
+    p.add_argument("--id", required=True, help="the lot's position_id")
+    p.add_argument("--live", action="store_true", help="a lot of the live ledger, on paper's recorded bids")
+    p.add_argument("--live-db", dest="live_db", help="the live ledger (default: live_trades.db)")
+    p.set_defaults(fn=cmd_sold_lot)
     p = sub.add_parser("equity")
     p.add_argument("--arm")
     p.add_argument("--live", action="store_true", help="the live ledger, marked at paper's session bids")

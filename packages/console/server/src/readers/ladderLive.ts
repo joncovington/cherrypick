@@ -12,7 +12,6 @@ import type { ConsoleConfig } from "../config.js";
 import { hasTable, num, readOnlyDb, str, type DatabaseHandle } from "./db.js";
 import { daysBetween, etDate, ladderTradeCash } from "./ladder.js";
 import { readOrphans } from "./meicLive.js";
-import { EMPTY_TRADE_TOTALS, tradeTotals } from "./positionCash.js";
 
 /**
  * The ladder's LIVE ledger, `~/.cherrypick/data/ladder/live_trades.db`, read only (`packages/ladder`,
@@ -145,23 +144,11 @@ function all(db: DatabaseHandle, sql: string, ...params: unknown[]): Record<stri
   return db.prepare<unknown[], Record<string, unknown>>(sql).all(...params);
 }
 
-function feesBySource(rows: LadderLiveClosedLot[]): LadderLivePayload["feesBySource"] {
-  const out = { modeled: 0, broker: 0, unrecorded: 0 };
-  for (const r of rows) {
-    if (r.feesSource === "modeled") out.modeled += 1;
-    else if (r.feesSource === "broker") out.broker += 1;
-    else out.unrecorded += 1;
-  }
-  return out;
-}
-
 type Read = Omit<LadderLivePayload, "ledger" | "ledgerError" | "today" | "orphans">;
 
 const EMPTY: Read = {
   openLots: [],
   closedLots: [],
-  closedTotals: EMPTY_TRADE_TOTALS,
-  feesBySource: { modeled: 0, broker: 0, unrecorded: 0 },
   orders: [],
   journal: [],
   lastIteration: null,
@@ -174,7 +161,6 @@ function readLedger(db: DatabaseHandle, today: string, now: Date): Read {
   const openLots = hasLots
     ? all(db, "SELECT * FROM ladder_positions WHERE status = 'open' ORDER BY buy_time DESC, id DESC").map((r) => openLot(r, today, sells))
     : [];
-  // The totals and the rows come from one list, so the chip cannot disagree with the table.
   const sold = hasLots
     ? all(db, "SELECT * FROM ladder_positions WHERE status = 'closed' ORDER BY sell_time DESC, id DESC").map(closedLot)
     : [];
@@ -192,8 +178,6 @@ function readLedger(db: DatabaseHandle, today: string, now: Date): Read {
   return {
     openLots,
     closedLots: sold.slice(0, CLOSED_LIMIT),
-    closedTotals: tradeTotals(sold),
-    feesBySource: feesBySource(sold),
     orders,
     journal: hasTable(db, "ladder_decisions")
       ? all(db, `SELECT * FROM ladder_decisions ORDER BY id DESC LIMIT ${String(JOURNAL_LIMIT)}`).map(journalRow)

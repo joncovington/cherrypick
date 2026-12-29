@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { LadderArmSummary, LadderHistoryRow, LadderOpenLot, LadderPayload, LadderStatus, LadderSummary } from "@console/shared";
+import type { LadderArmSummary, LadderOpenLot, LadderPayload, LadderStatus, LadderSummary } from "@console/shared";
 
 vi.mock("../src/lib/prefs", () => ({
   useBoolPref: () => false,
@@ -12,8 +12,7 @@ vi.mock("../src/lib/prefs", () => ({
   getPref: () => undefined,
 }));
 
-const { LadderArms, LadderHelp, LadderLotsBody } = await import("../src/pages/Ladder/LadderPages");
-const { lotModel, whenEt } = await import("../src/pages/Ladder/ladderModels");
+const { LadderArms, LadderHelp } = await import("../src/pages/Ladder/LadderPages");
 const { LADDER_SLIDES } = await import("../src/lightbox/navGroups");
 const { isModuleVisible } = await import("../src/lib/visibility");
 
@@ -102,34 +101,6 @@ const arm = (over: Partial<LadderArmSummary> = {}): LadderArmSummary => ({
   ...over,
 });
 
-const sold: LadderHistoryRow = {
-  positionId: "session:TQQQ:2026-11-12:1",
-  arm: "session",
-  symbol: "TQQQ",
-  buySession: "2026-11-12",
-  buyTime: "2026-11-12T10:00:00-05:00",
-  buyPrice: 40,
-  buyLevel: 40.5,
-  refClose: 43,
-  sellSession: "2026-11-14",
-  sellTime: "2026-11-14T09:30:00-05:00",
-  sellPrice: 41.6,
-  targetPrice: 41.6,
-  exitReason: "target_gain",
-  holdDays: 2,
-  netPct: 3.99,
-  quantity: 20,
-  price: -40,
-  entryCash: -800,
-  exitCash: 832,
-  exitKind: "closed",
-  grossPnl: 32,
-  fees: 0.05,
-  settlementFees: 0,
-  slippage: 0,
-  netPnl: 31.95,
-};
-
 describe("ladder's arms tab", () => {
   const summary = (): LadderSummary => ({
     ok: true,
@@ -194,23 +165,6 @@ describe("ladder's help", () => {
   });
 });
 
-describe("ladder's models", () => {
-  it("writes a time on the ET clock from the offset the module wrote", () => {
-    expect(whenEt("2026-11-19", "2026-11-19T16:01:31-05:00")).toBe("11-19 16:01");
-    expect(whenEt("2026-11-19", "2026-11-19T21:01:31Z")).toBe("11-19 16:01");
-  });
-
-  it("draws a sold lot as the buy and the sale, with the costs apart", () => {
-    const m = lotModel(sold);
-    expect(m.legs[0]).toMatchObject({ buy: true, tag: "BUY", text: "20 TQQQ @ 40.00" });
-    expect(m.legs[0]!.quote).toContain("filled lower on a gap");
-    expect(m.cash).toBe(31.95);
-    expect(m.after.join(" ")).toContain("exit +$832.00");
-    expect(m.after.join(" ")).toContain("fees $0.05");
-    expect(m.side[0]).toBe("net +3.99% of cost");
-  });
-});
-
 describe("ladder's place in the console", () => {
   it("has a tab for each page the spec names", () => {
     expect(LADDER_SLIDES.map((s) => s.id)).toEqual([
@@ -236,67 +190,5 @@ describe("ladder's place in the console", () => {
     } as never;
     expect(isModuleVisible("ladder", off)).toBe(false);
     expect(isModuleVisible("ladder", undefined)).toBe(true);
-  });
-});
-
-describe("ladder's history, one row per lot (#1740)", () => {
-  const second = { ...sold, positionId: "decay:TQQQ:2026-11-12:1", arm: "decay", netPnl: 31.95 };
-  const lots = [
-    {
-      key: "k",
-      row: sold,
-      holders: [
-        { arm: "decay", positionId: second.positionId, netPnl: 31.95 },
-        { arm: "session", positionId: sold.positionId, netPnl: 31.95 },
-      ],
-    },
-  ];
-  const body = (over: Record<string, unknown> = {}) =>
-    html(
-      <LadderLotsBody
-        arms={["chain", "decay", "session"]}
-        arm={null}
-        onArm={() => undefined}
-        history={{ rows: [sold, second], lots, counts: { lots: 1, armLots: 2 }, totals: null }}
-        halfDays={new Set<string>()}
-        loading={false}
-        {...over}
-      />,
-    );
-
-  it("lists a lot once with a chip for each arm holding it and its net each", () => {
-    const out = body();
-    expect(out.match(/lh-holder"/g)?.length).toBe(2);
-    expect(out).toContain("decay");
-    expect(out).toContain("TQQQ ×20");
-  });
-
-  it("offers an arm dropdown, all arms first, like the other modules", () => {
-    const out = body();
-    expect(out).toContain("<select");
-    expect(out).toContain(">all arms<");
-    expect(out).toContain(">chain<");
-  });
-
-  it("totals no money across arms: counts and pick an arm, in the chip", () => {
-    const out = body();
-    expect(out).toContain("1 lot, 2 arm-lots");
-    expect(out).toContain("pick an arm for its totals");
-    expect(out).not.toContain("$31.95 net");
-  });
-
-  it("gives a picked arm's own totals", () => {
-    const t = { positions: 1, gross: 32, fees: 0.05, settlementFees: 0, slippage: 0, net: 31.95 };
-    const out = body({
-      arm: "session",
-      history: { rows: [sold], lots: [{ ...lots[0], holders: [lots[0]!.holders[1]!] }], counts: { lots: 1, armLots: 1 }, totals: t },
-    });
-    expect(out).not.toContain("pick an arm for its totals");
-    expect(out).toContain("$31.95");
-  });
-
-  it("marks a lot sold on a half day", () => {
-    expect(body({ halfDays: new Set(["2026-11-14"]) })).toContain("½ day");
-    expect(body()).not.toContain("½ day");
   });
 });

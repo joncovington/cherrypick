@@ -19,9 +19,9 @@ import { LadderEquityCard, equityOrder } from "../../pages/Ladder/LadderEquityCa
 import { PaperLiveBadge } from "../../components/shell/PaperLiveBadge";
 import { useEffect, useState } from "react";
 import { LoopPill, ScopeSelect } from "../../components/ScopeBar";
-import { LadderLiveHistory } from "../../pages/Ladder/LadderLiveHistory";
+import { LadderSoldHead, LadderSoldTab } from "../../pages/Ladder/LadderSold";
 import { LadderLiveArms, LadderLiveDecisions, LadderNoLiveRead, LiveModeBadge } from "../../pages/Ladder/LadderLive";
-import { LadderArms, LadderDecisions, LadderHelp, LadderHistory } from "../../pages/Ladder/LadderPages";
+import { LadderArms, LadderDecisions, LadderHelp } from "../../pages/Ladder/LadderPages";
 import { LadderLotsHead, LadderLotsTab } from "../../pages/Ladder/LadderLots";
 import { LadderTodayHead, LadderTodayTab } from "../../pages/Ladder/LadderToday";
 import { ModuleFrame } from "../ModuleFrame";
@@ -65,8 +65,8 @@ function LadderFrame({ slide }: { slide: string }) {
   const status = useLadderStatus();
   const summary = useLadderSummary();
   const equity = useLadderEquity();
-  // The arm picked on today (its rows) and performance (the header's picker): null, the default, is every
-  // arm on performance and live's paper twin on today. No other ladder tab takes an arm.
+  // The arm picked on today, open lots and history (its rows) and performance (the header's picker): null, the default, is every
+  // arm on performance and live's paper twin on the three. No other ladder tab takes an arm.
   const [arm, setArm] = useState<string | null>(null);
   const armOptions = equityOrder(data?.arms, equity.data);
   useEffect(() => {
@@ -98,7 +98,8 @@ function LadderFrame({ slide }: { slide: string }) {
     {
       id: "history",
       label: LABEL.history,
-      render: () => (onLive ? <LadderLiveHistory live={live.data} status={liveStatus.data} /> : <LadderHistory data={data} />),
+      head: () => <LadderSoldHead mode={mode} onMode={setMode} />,
+      render: () => <LadderSoldTab mode={mode} arm={arm} onArm={setArm} />,
     },
     {
       id: "arms",
