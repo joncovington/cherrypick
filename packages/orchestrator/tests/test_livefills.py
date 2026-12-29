@@ -211,6 +211,25 @@ def test_a_pass_with_nothing_new_writes_nothing(tmp_path, monkeypatch):
     _run(inbox, _Recorder())
 
 
+def test_each_push_shows_the_loop_is_alive(tmp_path, monkeypatch):
+    """Pushes can take seconds each: a burst of them must not read as silence."""
+    inbox = _setup(tmp_path, monkeypatch, [("A", "Live", {}), ("B", "Live", {})])
+    beats = []
+    livefills.run({}, notifier=_Recorder(), today=DAY, inbox=inbox, alive=lambda: beats.append(1))
+    assert len(beats) == 2
+
+
+def test_the_command_is_one_pass_unless_told_to_loop(monkeypatch):
+    from cherrypick import cli
+
+    ran = []
+    monkeypatch.setattr(livefills, "run", lambda cfg: ran.append("pass") or {})
+    monkeypatch.setattr(livefills, "keep_reading", lambda: ran.append("loop") or {})
+    cli.cmd_live_fill_alerts({}, loop=False)
+    cli.cmd_live_fill_alerts({}, loop=True)
+    assert ran == ["pass", "loop"]
+
+
 # --------------------------------------------------------------------------- the resident loop
 class _Loop:
     """`keep_reading` on a hand-driven clock, Monday 2026-11-02 from `start` ET."""
@@ -241,6 +260,7 @@ class _Loop:
 
     def sleep(self, seconds):
         self.slept.append(seconds)
+        assert len(self.slept) < 500, "the loop never stopped"
         self.t += seconds
 
     def go(self):
