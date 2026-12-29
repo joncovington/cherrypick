@@ -6,11 +6,20 @@
 may be reintroduced — `doctor` fails loudly (`cherrypick.core: not installed`).
 
 **Write side — the supervisor.** The daemon (`orchestrator/supervisor.py`), kept alive by the one OS
-anchor task `cherrypick-supervisor` → `ensure-supervisor`, derives every job from config each pass
+anchor task `cherrypick-supervisor` → `ensure-supervisor`, derives every job from config
 (`orchestrator/jobspec.py`: pure ET/DST-correct schedule math, per-job windows/catchup, tested with
 fake clocks) and spawns short-lived headless ticks, recording per-job state in
 `state/supervisor-jobs.json` and its heartbeat in `state/supervisor.last.json` (atomic writes). It is
 stdlib + local files only — no broker, network or AI.
+
+**A pass, about once a second, redoes only what changed.** The job table is built again when the suite
+config, an enabled module's own config or an arm record changes, and on each new minute (an arm's cutoff
+falls on one); anything else read from disk, such as a ledger that now holds a trade, may show up to a
+minute late. A table in which a job failed to derive is never kept. The registry is written as soon as
+anything in it changes, else every 30 seconds (`REGISTRY_REFRESH_SECONDS`), so an old `written_at` within
+that is normal; the heartbeat keeps its own 5 seconds. Run and restart requests are found by one listing
+of the state folder each pass. A new input to `derive_jobs` that must act within a second belongs in
+`Supervisor._table_key` (`test_supervisor_quiet_pass.py`; each guard was shown to fail).
 
 **A daily job that runs several times is one job with `JobSpec.times_et`** (`manage-eval`,
 `report-screener-measure`, `report-skate-quotes`, `universe-measure`, and `market-files` and

@@ -41,6 +41,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from cherrypick.core import home as _home
 from cherrypick.core import live as _live
 from cherrypick.core import looplock as _looplock
 from cherrypick.core import procs as _procs
@@ -92,6 +93,9 @@ _LAUNCHER = Path(__file__).resolve().parents[3] / "run.py"
 # How stale the heartbeat may be before ensure-supervisor treats the daemon as dead. The loop writes
 # it every HEARTBEAT_WRITE_SECONDS; 90s tolerates a slow pass or a paused clock without flapping.
 HEARTBEAT_WRITE_SECONDS = 5
+# The job registry is written at once when anything in it changed, and this often when nothing did, so its
+# `written_at` still says it is current.
+REGISTRY_REFRESH_SECONDS = 30
 STATE_WRITE_LOG_SECONDS = 300  # at most one "write skipped" line per this, however many skips
 HEARTBEAT_FRESH_SECONDS = 90
 
@@ -262,6 +266,17 @@ def consume_restart_request(job_id: str) -> dict | None:
     except (TypeError, ValueError, AttributeError):
         return None
     return req if fresh else None
+
+
+def pending_requests() -> set[str] | None:
+    """The names of the run and restart request files waiting in the state dir, from one listing, so a
+    pass opens a request only for a job that has one. None when the dir cannot be listed: every job is
+    then asked for its own files."""
+    try:
+        with os.scandir(cfgmod.STATE_DIR) as found:
+            return {e.name for e in found if e.name.startswith(("run-requested.", "restart-requested."))}
+    except OSError:
+        return None
 
 
 def lock_path() -> Path:
@@ -505,8 +520,48 @@ class Supervisor:
         self._dolt_checked = 0.0
         self._dolt_kicked = 0.0
         self._last_fixed_spawn = 0.0
+        self._table: tuple[Any, tuple[list[jobspec.JobSpec], dict[str, str]]] | None = None
+        self._registry_body: str | None = None  # what the registry file holds, less its stamp
+        self._registry_written = 0.0
 
     # ----------------------------------------------------------------- config / derivation
+    def _table_key(self, cfg: dict[str, Any], now: datetime) -> tuple:
+        """Everything a change of which must show in the job table at the next pass: the suite config,
+        each enabled module's own config, and every arm record it could have. The minute stands for the
+        rest: an arm's cutoff falls on a whole minute, and what is read from disk besides (a ledger that
+        now holds a trade, the console's build) may show up to a minute late."""
+
+        def stamp(path: Path) -> tuple[int, int] | None:
+            try:
+                st = path.stat()
+            except OSError:
+                return None
+            return st.st_mtime_ns, st.st_size
+
+        logins = cfgmod.broker_login_names(cfg)[1:]
+        files = []
+        for name in cfgmod.enabled_modules(cfg):
+            files.append(stamp(_home.config_path(name)))
+            files += [stamp(arm_record_path(k)) for k in (name, *(f"{name}.{login}" for login in logins))]
+        return self._cfg_mtime, now.strftime("%Y-%m-%d %H:%M"), tuple(files)
+
+    def _derive(self, cfg: dict[str, Any], now: datetime) -> tuple[list[jobspec.JobSpec], dict[str, str]]:
+        """The job table, built again only when `_table_key` changed. Never kept while a job failed to
+        derive (it is tried again each pass), or with a pinned config, which its owner may edit in place."""
+        key = None if self._cfg_pinned else self._table_key(cfg, now)
+        if key is not None and self._table is not None and self._table[0] == key:
+            return self._table[1]
+        # The key was read before the files it stands for, so a change in between is seen next pass.
+        table = jobspec.derive_jobs(
+            cfg,
+            pythonw=cfgmod.pythonw_exe(),
+            launcher=str(_LAUNCHER),
+            now=now,
+            arm_records=read_arm_records(cfg),
+        )
+        self._table = (key, table) if key is not None and not table[1] else None
+        return table
+
     def _load_cfg(self) -> dict[str, Any]:
         if self._cfg_pinned:
             return self._cfg or {}
@@ -990,13 +1045,7 @@ class Supervisor:
         tz = cfg.get("timezone", "America/New_York")
         now = now or timeutil.now_et(tz)
         holidays = self._holiday_set(now)
-        jobs, errors = jobspec.derive_jobs(
-            cfg,
-            pythonw=cfgmod.pythonw_exe(),
-            launcher=str(_LAUNCHER),
-            now=now,
-            arm_records=read_arm_records(cfg),
-        )
+        jobs, errors = self._derive(cfg, now)
         for jid, err in errors.items():
             if self._errors.get(jid) != err:
                 _log(f"{jid}: derivation failed, job disabled: {err}")
@@ -1006,6 +1055,7 @@ class Supervisor:
 
         started: list[str] = []
         held = _holds.all_holds()
+        asked = pending_requests()
         browser_busy = any(
             self._job_running(spec, self._state.setdefault(spec.id, {}))
             for spec in jobs
@@ -1044,8 +1094,10 @@ class Supervisor:
                 self._apply_hold(spec, st, held[spec.id])
                 continue
             st.pop("held", None)
-            self._apply_restart_request(spec, st)
-            self._apply_run_request(spec, st)
+            if asked is None or f"restart-requested.{spec.id}.json" in asked:
+                self._apply_restart_request(spec, st)
+            if asked is None or f"run-requested.{spec.id}.json" in asked:
+                self._apply_run_request(spec, st)
             if spec.kind == jobspec.KIND_RESIDENT:
                 # What this job's liveness is judged against, recorded so a reader does not have to
                 # re-derive the whole job table to find out. `heartbeat_seen` false means the module
@@ -1095,7 +1147,7 @@ class Supervisor:
     def _write_state_file(self, what: str, write) -> None:
         """One of the per-pass state writes, skipped rather than fatal when Windows refuses the
         replace past its retries (2026-10-09: the heartbeat's target held open for over 2 s killed the
-        daemon, the third such death in a day). Both files are rewritten on the next pass from the
+        daemon, the third such death in a day). A refused write is tried again on a later pass from the
         state in memory, so a skipped write loses nothing; one held for good leaves the heartbeat to
         go stale, which is what the anchor's wedged-supervisor check acts on."""
         try:
@@ -1364,6 +1416,10 @@ class Supervisor:
 
     # ----------------------------------------------------------------- state files
     def _write_registry(self, errors: dict[str, str]) -> None:
+        body = json.dumps([errors, self._state], default=str)
+        t = time.time()
+        if body == self._registry_body and 0 <= t - self._registry_written < REGISTRY_REFRESH_SECONDS:
+            return
         atomic_write_json(
             jobs_path(),
             {
@@ -1374,6 +1430,8 @@ class Supervisor:
                 "jobs": self._state,
             },
         )
+        # Only after a write that went through: a refused one is tried again next pass.
+        self._registry_body, self._registry_written = body, t
 
     def _write_heartbeat(self, now: datetime, job_count: int, force: bool = False) -> None:
         t = time.time()

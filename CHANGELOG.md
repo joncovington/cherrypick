@@ -13,6 +13,10 @@ beyond the latest release.
 
 ### In detail
 
+- **The supervisor does far less work when nothing has changed.** It rebuilds its job table on a change or a new
+  minute instead of every second, writes the job registry on a change or every 30 seconds, and looks for run and
+  restart requests once a pass instead of once a job. Arming, disarming, config edits and requests still act at
+  the next pass.
 - **The stock universe and the earnings moves join the evening data run.** `universe-daily`, `universe-watchlist`
   and `earnings-moves` are now steps of `evening-data`, so the sector fetch waits for the new candidate list and
   the earnings moves use that evening's liquidity verdict. With the universe on, the run starts at 18:00. A failed
