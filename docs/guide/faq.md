@@ -62,8 +62,9 @@ result.
 ### How do I stop everything right now?
 
 Raise the halt flag with the **Halt live entries** button on the console's Config page (see *Going
-live safely*). It stops any new live entry at once. Anything already open is still managed, stopped
-and closed, so nothing is left unwatched. It stops live risk only; paper keeps running. To stop the
+live safely*). No live loop starts a new entry from its next tick, within about a minute. An entry order
+already resting at your broker is cancelled by the ladder but left working by MEIC, unless you set
+`live.on_halt`. Anything already open is still managed, stopped and closed, so nothing is left unwatched. It stops live risk only; paper keeps running. To stop the
 whole suite, run `uninstall.cmd` or `./uninstall.sh`, which keeps your history and settings.
 
 ### Can I arm live trading without Claude Code?

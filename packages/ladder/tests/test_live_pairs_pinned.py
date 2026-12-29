@@ -171,6 +171,7 @@ def test_the_status_keys(world):  # noqa: F811
         "new_buys_allowed",
         "note",
         "ok",
+        "on_halt",
         "open_lots",
         "order_path",
         "orphaned_orders",

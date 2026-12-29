@@ -685,3 +685,53 @@ def test_a_stale_fund_still_cancels_a_resting_buy_it_no_longer_wants():
     p, _ = run(broker=b, ref_close={"TQQQ": 90.0}, stale_quotes={"TQQQ"})
     assert len(p.cancels) == resting and p.places == []
     assert "TQQQ: no_fresh_quote" in p.buys_blocked
+
+
+# --------------------------------------------------------------------------- live.on_halt
+KEEP = {"resting_entries": "keep"}
+
+
+def _resting(**live):
+    b = FakeBroker()
+    run(broker=b, live=live_block(max_open_lots=1, **live))
+    assert len(b.working) == 1
+    return b
+
+
+@pytest.mark.parametrize("shape", ["absent", "cancel"])
+def test_a_halt_cancels_a_resting_buy_without_the_key_and_with_cancel(shape):
+    live = live_block(max_open_lots=1)
+    if shape == "absent":
+        live.pop("on_halt")
+    p, _ = run(broker=_resting(), live=live, halted=True)
+    assert [c.reason for c in p.cancels] == ["halted"] and p.places == []
+
+
+def test_a_halt_told_to_keep_leaves_the_resting_buy_and_places_no_other():
+    b = _resting()
+    live = live_block(max_open_lots=3, on_halt=KEEP)  # room for two more buys
+    p, _ = run(broker=b, live=live, halted=True)
+    assert p.cancels == [] and p.places == [] and len(b.working) == 1
+    assert [(k.side, k.reason) for k in p.keeps] == [("buy", "halted")] and p.buys_blocked == ["halted"]
+
+
+@pytest.mark.parametrize(
+    "stop, state",
+    [
+        ("half_day_no_entries", {"when": at("09:00", "2026-11-27")}),
+        ("after_disarm_at", {"when": at("20:00")}),
+        ("drawdown_breaker", {"lots": [lot(shares=10, cost=93.0)], "marks": {"TQQQ": 1.0}}),
+        ("blocked", {"block_buys": {"TQQQ": "shortfall"}}),
+    ],
+)
+def test_keeping_buys_under_a_halt_never_outranks_another_stop(stop, state):
+    live = live_block(max_open_lots=1, on_halt=KEEP, max_open_dollars=1000, drawdown_breaker_frac=0.5)
+    p, _ = run(broker=_resting(), live=live, halted=True, **state)
+    assert [(c.side, c.reason) for c in p.cancels] == [("buy", stop)]
+
+
+@pytest.mark.parametrize("halted", [False, True])
+def test_a_halt_setting_that_does_not_read_places_no_buy(halted):
+    bad = {"resting_entries": "kep"}
+    p, _ = run(broker=_resting(), live=live_block(max_open_lots=3, on_halt=bad), halted=halted)
+    assert p.places == [] and len(p.cancels) == (1 if halted else 0)  # a halt falls back to `cancel`

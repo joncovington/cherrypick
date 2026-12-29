@@ -58,6 +58,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from cherrypick.core import calendar as _cal
+from cherrypick.core import live as _live
 from cherrypick.core.clock import ET, hhmm_to_min, minute_of_day
 from cherrypick.core.execution import order_id_of
 
@@ -340,8 +341,9 @@ def plan(
         held, marks, float(live["max_open_dollars"]), float(live["drawdown_breaker_frac"])
     )
     resting = [(w, p) for w, p in mine if p["side"] == "buy"]
+    keep_or_cancel, halt_problem = live_gates.halt_resting_entries({"live": live})
     stop = None
-    if halted:
+    if halted and keep_or_cancel == _live.HALT_CANCEL:
         stop = "halted"
     elif stop_buys:
         stop = stop_buys
@@ -356,6 +358,15 @@ def plan(
         out.buys_blocked.append(stop)
         for w, p in resting:
             out.actions.append(_cancel(w, p["symbol"], "buy", stop))
+        return out
+    if halted or halt_problem:
+        # `on_halt` keeps resting buys, or does not read: nothing new either way. What rests stays,
+        # but for a fund the broker cross-check blocks. Every other stop above still cancels.
+        why = "halted" if halted else "on_halt_invalid"
+        out.buys_blocked.append(why)
+        for w, p in resting:
+            act = _cancel if p["symbol"] in blocked else _keep
+            out.actions.append(act(w, p["symbol"], "buy", "blocked" if act is _cancel else why))
         return out
     if out.breaker["tripped"]:
         # A held fund with no mark is a missing quote, not a loss: no new buy, and the resting ones stay,

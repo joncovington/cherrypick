@@ -79,6 +79,8 @@ ships off and in dry-run, for iron condors only, one contract each. Full text:
 - **A limit, a missing arm or the halt flag stops entries, never management.** Only the live switch,
   its attestation, `modules.earnings.enabled` and the account stop everything, and a position held
   while one of those is unmet is `critical`.
+- **The halt cancels a resting entry** (`live.on_halt.resting_entries`, `cancel`); this version journals
+  the cancel. It never touches a close.
 - **The arm is per-day, or standing with `live.arm_persists` true** (guarded, ships false; only a
   literal `true` counts). A standing arm keeps the hours and ends when a person disarms it, a switch
   goes off, or `dry_run` goes false under an arm given in dry-run.

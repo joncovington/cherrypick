@@ -16,6 +16,8 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).parent))
 from test_live_scaffold import DAY, FakeBroker, _config, _entry_snapshot, _unrecorded_close  # noqa: E402
 
@@ -91,3 +93,83 @@ def test_the_master_switch_off_in_config_keeps_every_order_door_shut(monkeypatch
         out = asyncio.run(command(args))
         assert reached == [], command.__name__
         assert out["ok"] is False and "disabled" in out["error"], command.__name__
+
+
+# --------------------------------------------------------------------------- live.on_halt
+def _halted_tick(monkeypatch, tmp_path, broker=None, status=None, **live):
+    """One entry sent, then a halted tick. Returns the ledger, the broker and the entry's row."""
+    db_path = _ledger(tmp_path)
+    broker = broker or FakeBroker()
+    _tick(monkeypatch, tmp_path, db_path, _config(**live), broker)
+    assert len(broker.placed) == 1
+    if status:
+        broker._statuses = {"ORD1": status}
+    (tmp_path / "HALT").touch()
+    _tick(monkeypatch, tmp_path, db_path, _config(**live), broker)
+    return db_path, broker, live_loop._trade_row("LIVE-XSP-ORD1", db_path)
+
+
+@pytest.mark.parametrize("live", [{}, {"on_halt": {}}, {"on_halt": {"resting_entries": "keep"}}])
+def test_a_halt_leaves_meics_resting_entry_working(tmp_path, monkeypatch, live):
+    """Today's rule, and what a config without the key means."""
+    _, broker, row = _halted_tick(monkeypatch, tmp_path, **live)
+    assert broker.cancelled == [] and row["status"] == "pending"
+
+
+CANCEL = {"on_halt": {"resting_entries": "cancel"}}
+
+
+def test_a_halt_told_to_cancel_pulls_the_entry_and_the_broker_ends_it(tmp_path, monkeypatch):
+    db_path, broker, row = _halted_tick(monkeypatch, tmp_path, **CANCEL)
+    assert broker.cancelled == ["ORD1"] and row["status"] == "pending"  # not ended until the broker says so
+    broker._statuses = {"ORD1": {"status": "Cancelled"}}
+    _tick(monkeypatch, tmp_path, db_path, _config(**CANCEL), broker)
+    row = live_loop._trade_row("LIVE-XSP-ORD1", db_path)
+    assert row["status"] == "cancelled" and broker.cancelled == ["ORD1"] and len(broker.placed) == 1
+
+
+def test_a_fill_that_races_the_cancel_is_booked(tmp_path, monkeypatch):
+    db_path, broker, _ = _halted_tick(monkeypatch, tmp_path, **CANCEL)
+    broker._statuses = {"ORD1": {"status": "Filled", "price": "-1.37", "filled": True}}
+    _tick(monkeypatch, tmp_path, db_path, _config(**CANCEL), broker)
+    assert live_loop._trade_row("LIVE-XSP-ORD1", db_path)["status"] == "open"
+
+
+def test_a_refused_cancel_is_tried_again(tmp_path, monkeypatch):
+    class Refuses(FakeBroker):
+        def cancel(self, order_id):
+            super().cancel(order_id)
+            return {"ok": False, "error": "busy"}
+
+    db_path, broker, row = _halted_tick(monkeypatch, tmp_path, Refuses(), **CANCEL)
+    _tick(monkeypatch, tmp_path, db_path, _config(**CANCEL), broker)
+    assert broker.cancelled == ["ORD1", "ORD1"] and row["status"] == "pending"
+
+
+def test_an_order_already_being_cancelled_is_not_cancelled_again(tmp_path, monkeypatch):
+    asked = {"status": "Cancel Requested", "cancellable": False}
+    _, broker, row = _halted_tick(monkeypatch, tmp_path, status=asked, **CANCEL)
+    assert broker.cancelled == [] and row["status"] == "pending"
+
+
+def test_no_halt_no_cancel(tmp_path, monkeypatch):
+    db_path, broker = _ledger(tmp_path), FakeBroker()
+    for _ in range(2):
+        _tick(monkeypatch, tmp_path, db_path, _config(**CANCEL), broker)
+    assert broker.cancelled == []
+
+
+def test_a_halt_setting_that_does_not_read_opens_nothing(tmp_path, monkeypatch):
+    bad = _config(on_halt={"resting_entries": "kep"})
+    entry, broker = _tick(monkeypatch, tmp_path, _ledger(tmp_path), bad)
+    assert not broker.placed and any("on_halt_invalid" in b for b in entry["blocked"])
+
+
+def test_a_live_account_takes_the_halt_rule_from_live_unless_it_has_its_own():
+    cfg = {"live": {"on_halt": {"resting_entries": "cancel"}}, "live_accounts": {"margin": {"symbol": "XSP"}}}
+    view = live_loop._live_account.config_view(cfg, "margin")
+    assert view["live"]["on_halt"] == {"resting_entries": "cancel"}
+    cfg["live_accounts"]["margin"]["on_halt"] = {"resting_entries": "keep"}
+    assert live_loop._live_account.config_view(cfg, "margin")["live"]["on_halt"] == {
+        "resting_entries": "keep"
+    }

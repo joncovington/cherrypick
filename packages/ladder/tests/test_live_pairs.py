@@ -116,11 +116,11 @@ def test_two_pairs_on_the_one_stored_account_both_refuse():
 
 
 # --------------------------------------------------------------------------- nothing carried over
-def test_only_the_clock_and_the_splits_come_from_live():
+def test_only_the_clock_the_splits_and_the_halt_rule_come_from_live():
     cfg = pair_config()
     cfg["live"].update(session_start="09:00", disarm_at="19:00", splits=[{"fund": "TQQQ"}])
     view = live_account.config_view(cfg, PAIR)["live"]
-    assert set(view) - set(OWN) == {"session_start", "disarm_at", "splits", "dry_run"}
+    assert set(view) - set(OWN) == {"session_start", "disarm_at", "splits", "on_halt", "dry_run"}
     assert (view["session_start"], view["disarm_at"]) == ("09:00", "19:00")
     own = live_account.config_view(pair_config(session_start="10:00", splits=[]), PAIR)["live"]
     assert own["session_start"] == "10:00" and own["splits"] == []

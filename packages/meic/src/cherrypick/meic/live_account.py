@@ -6,7 +6,8 @@ level `live` block, as it always was. Each further login that trades has its own
 criteria and gate-0 attestation are written for it, never inherited from `live`, because a cap carried
 across from another account (another symbol's dollars, another account's size) is exactly the
 "widen it once armed" failure the guarded live config exists to stop. Only the timing keys, which are
-the same wall clock for every account, are taken from `live` when the entry leaves them out.
+the same wall clock for every account, and `on_halt` are taken from `live` when the entry leaves them
+out.
 
 A process names its live account once, at startup (`activate`): from then on
 - every live file is that account's (`paths.live_data_dir`, `paths.live_key`, `paths.live_log_name`);
@@ -36,9 +37,9 @@ from cherrypick.meic import paths as _paths
 
 _main_store = _credentials.store  # main's, whichever account this process then becomes
 
-# Keys an entry may leave out and take from `live`: the same clock for every account. Nothing that
-# sizes, selects or permits a trade is here.
-TIMING_KEYS = ("disarm_time", "disarm_grace_minutes", "entry_window_start", "entry_window_end")
+# Keys an entry may leave out and take from `live`: the same clock for every account, and what the halt
+# does to a resting entry. Nothing that sizes, selects or permits a trade is here.
+SHARED_KEYS = ("disarm_time", "disarm_grace_minutes", "entry_window_start", "entry_window_end", "on_halt")
 
 # Top-level keys a live account carries for itself. `account_deploy_limit_pct` is a PERCENT of this
 # account's own capacity, so main's figure is a safe default for it; anything in dollars is not.
@@ -145,7 +146,7 @@ def config_view(cfg: dict[str, Any], login: str | None) -> dict[str, Any]:
     view = copy.deepcopy(cfg)
     base = cfg.get("live") or {}
     live = {k: v for k, v in entry.items() if k not in ("enabled",) + ACCOUNT_TOP_KEYS}
-    for key in TIMING_KEYS:
+    for key in SHARED_KEYS:
         if key not in live and key in base:
             live[key] = base[key]
     view["live"] = _paper_live(login, live) if is_paper(login) else live
