@@ -18,7 +18,7 @@
   session, gross at the session's last bid. Arms trade the same fills, so nothing here adds arms together.
 - **book** (on each arm, on the live day and on paper's twin): what it is worth at the session's close:
   the lots sold to date and their net, the open lots gross at the session's last bid, both fills' fees
-  on them (`rules.money`, what a sale would book) and the total. It is `analytics.equity`'s `marked`
+  on them (`rules.money`, what a sale would book) and the total. It is the performance tab's `total`
   for that session. A held lot with no bid leaves the mark, the fees and the total None, counted in
   `unmarked`.
 - **steps** (on each arm and on the live day): per fund, the next two prices it buys at, each with what
@@ -402,7 +402,7 @@ def _open_row(lot: dict, day: str, bid: float | None) -> dict:
 
 
 def _book(lots: list[dict], day: str, bids: dict) -> dict:
-    """The arm's worth at `day`'s close, the way `analytics.equity` marks it: sold lots' net to date plus
+    """The arm's worth at `day`'s close, the way `performance._point` marks it: sold lots' net to date plus
     what the open ones would net if sold at the session's last bid. None where a held lot has no bid."""
     sold = [x for x in lots if x["status"] == "closed" and (x["sell_session"] or "") <= day]
     held = [x for x in _as_of_close(lots, day) if x["status"] == "open"]

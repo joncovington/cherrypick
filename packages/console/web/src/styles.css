@@ -17056,113 +17056,6 @@ svg.vol-curve text {
   stroke-width: 1;
 }
 
-/* The ladder's realized-and-marked panels (LadderEquityCard.tsx): one per arm, one shared scale.
-   Marked is the headline (accent, solid); realized recedes (muted, dashed, like the Builder's gross
-   line); the gap is the open lots, tinted by sign. */
-.ldr-eq-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-6) var(--sp-16);
-  font-size: var(--fs-12);
-  color: var(--text-muted);
-  margin: 0 0 0.5rem;
-}
-.ldr-eq-legend span {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-6);
-}
-.ldr-eq-key {
-  display: inline-block;
-  width: 18px;
-  height: 0;
-  border-top: 2px solid var(--accent);
-}
-.ldr-eq-key-realised {
-  border-top: 2px dashed var(--text-muted);
-}
-.ldr-eq-key-under,
-.ldr-eq-key-over {
-  height: 10px;
-  border: 0;
-  border-radius: var(--r-bar);
-  background: color-mix(in srgb, var(--neg) 28%, transparent);
-}
-.ldr-eq-key-over {
-  background: color-mix(in srgb, var(--pos) 22%, transparent);
-}
-.ldr-eq-grid-wrap {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
-  gap: var(--sp-12) var(--sp-16);
-}
-.ldr-eq-single {
-  max-width: 1100px;
-}
-.ldr-eq-panel {
-  margin: 0;
-  min-width: 0;
-}
-.ldr-eq-title {
-  font-family: var(--num-face);
-  font-size: var(--fs-13);
-  color: var(--text);
-  margin-bottom: 0.15rem;
-}
-.ldr-eq-svg {
-  display: block;
-  width: 100%;
-  height: auto;
-  overflow: visible;
-}
-.ldr-eq-grid {
-  stroke: var(--chart-grid-mid);
-  stroke-width: 1;
-}
-.ldr-eq-zero,
-.ldr-eq-cross {
-  stroke: var(--chart-grid-strong);
-  stroke-width: 1;
-}
-.ldr-eq-tick {
-  font-family: var(--num-face);
-  font-size: var(--fs-11);
-  fill: var(--text-muted);
-}
-.ldr-eq-under {
-  fill: color-mix(in srgb, var(--neg) 28%, transparent);
-}
-.ldr-eq-over {
-  fill: color-mix(in srgb, var(--pos) 22%, transparent);
-}
-.ldr-eq-realised {
-  stroke: var(--text-muted);
-  stroke-width: 1.5;
-  stroke-dasharray: 4 3;
-}
-.ldr-eq-marked {
-  stroke: var(--accent);
-  stroke-width: 2;
-  stroke-linejoin: round;
-}
-.ldr-eq-dot {
-  fill: var(--accent);
-  stroke: var(--surface);
-  stroke-width: 2;
-}
-.ldr-eq-dot-realised {
-  fill: var(--surface);
-  stroke: var(--text-muted);
-  stroke-width: 1.5;
-}
-.ldr-eq-end {
-  font-family: var(--num-face);
-  font-size: var(--fs-11);
-  fill: var(--text);
-}
-.ldr-eq-end-muted {
-  fill: var(--text-muted);
-}
 .builder-skips {
   display: grid;
   gap: var(--sp-8);
@@ -29815,5 +29708,251 @@ span.ec-name {
   .lc-list.is-orders > li > :last-child {
     grid-column: 2;
     text-align: left;
+  }
+}
+
+/* Ladder > performance: the arms in order beside the picked one's path, each arm's fall and money tied up, and
+   live beside its twin. The chart is MEIC performance's (.rc-*), the arm rows the today tab's (.ly-arms). */
+.lp-since {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-8) var(--sp-12);
+  align-items: center;
+  margin-bottom: 16px;
+  font-size: var(--fs-12);
+  color: var(--text-muted);
+}
+.mt-integrity-body + .lp-since {
+  margin-top: 16px;
+}
+.lp-since select {
+  max-width: 100%;
+}
+.lp-two {
+  display: grid;
+  grid-template-columns: minmax(0, 480px) minmax(0, 1fr);
+  gap: var(--sp-24);
+  margin: 20px 0 12px;
+}
+.lp-two.is-live {
+  grid-template-columns: minmax(0, 360px) minmax(0, 1fr);
+  margin-top: 0;
+}
+.lp-two > div {
+  min-width: 0;
+}
+.ly-arms-cols.lp-arms-cols,
+.lp-arms.ly-arms > li {
+  grid-template-columns: 16px minmax(0, 1fr) 96px 128px;
+  gap: var(--sp-12);
+}
+.lp-arms.ly-arms > li {
+  min-height: 52px;
+}
+.lp-arms.ly-arms button {
+  min-height: 0;
+}
+.lp-arms small,
+.lp-took small {
+  display: block;
+  font-size: var(--fs-11);
+  color: var(--text-muted);
+}
+.ey-rows > li.is-last-apart {
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--border-strong);
+}
+.lp-name {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-4) var(--sp-12);
+  align-items: baseline;
+  margin: 0 0 8px;
+}
+.lp-name strong {
+  font-size: var(--fs-18);
+}
+.lp-name small {
+  color: var(--text-muted);
+}
+.lp-area {
+  height: 220px;
+}
+.is-live .lp-area {
+  height: 300px;
+}
+.rc-area .lp-total {
+  stroke: var(--accent);
+}
+.rc-area .lp-sold {
+  stroke: var(--text-muted);
+  stroke-dasharray: 5 4;
+}
+.lp-area polygon.is-gain {
+  fill: color-mix(in srgb, var(--mt-pos) 24%, transparent);
+}
+.lp-dot,
+.mt-legend i.lp-key-total {
+  background: var(--accent);
+}
+.mt-legend i.lp-key-sold {
+  width: 14px;
+  height: 0;
+  border-top: 2px dashed var(--text-muted);
+  border-radius: 0;
+  background: none;
+}
+.mt-legend i:is(.lp-key-loss, .lp-key-fall) {
+  background: color-mix(in srgb, var(--mt-neg) 60%, transparent);
+}
+.mt-legend i.lp-key-gain {
+  background: color-mix(in srgb, var(--mt-pos) 60%, transparent);
+}
+.lp-bridge {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 var(--sp-24);
+  align-items: end;
+  margin-top: 12px;
+}
+.lp-took-cols,
+.lp-took > li {
+  display: grid;
+  grid-template-columns: 196px minmax(0, 1fr) 84px 80px 96px 64px 76px 76px;
+  gap: var(--sp-12);
+  align-items: center;
+}
+.lp-took-cols {
+  align-items: end;
+  margin-top: 20px;
+  padding-bottom: 8px;
+  font-size: var(--fs-12);
+  color: var(--text-muted);
+}
+.lp-took-cols > :nth-child(n + 3),
+.lp-took > li > .ey-n {
+  text-align: right;
+}
+.lp-took > li {
+  min-height: 48px;
+  padding: 4px 0;
+}
+.lp-took em {
+  display: none;
+  font-family: var(--text-face);
+  font-size: var(--fs-11);
+  font-style: normal;
+  color: var(--text-muted);
+}
+.lp-fall {
+  display: block;
+  min-width: 0;
+  height: 32px;
+}
+.lp-fall svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-top: 1px solid var(--border-strong);
+}
+.lp-fall polygon {
+  fill: color-mix(in srgb, var(--mt-neg) 28%, transparent);
+}
+.lp-fall polyline {
+  fill: none;
+  stroke: var(--mt-neg);
+  stroke-width: 1.25;
+  vector-effect: non-scaling-stroke;
+}
+.lp-fall.is-tall {
+  height: 152px;
+  margin-top: 20px;
+}
+.is-tall + .ey-x,
+.lr-meter + .ey-x {
+  margin-left: 0;
+}
+.lp-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 420px) minmax(0, 560px);
+  gap: var(--sp-24);
+}
+.lp-pair .lr-beside {
+  margin-top: 0;
+}
+@container pfcard (max-width: 1000px) {
+  .lp-two,
+  .lp-two.is-live,
+  .lp-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lp-took-cols,
+  .lp-took > li {
+    grid-template-columns: 132px minmax(0, 1fr) 64px 64px 60px 52px 60px 56px;
+    gap: var(--sp-8);
+  }
+  .lp-took > li > .ey-n {
+    font-size: var(--fs-11);
+  }
+}
+@container pfcard (max-width: 600px) {
+  .is-live .lp-area {
+    height: 220px;
+  }
+  .lp-bridge {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ly-arms-cols.lp-arms-cols,
+  .lp-took-cols {
+    display: none;
+  }
+  .lp-arms.ly-arms > li {
+    grid-template-columns: 16px minmax(0, 1fr) auto;
+    gap: 0 var(--sp-8);
+  }
+  .lp-arms.ly-arms > li > :first-child {
+    grid-column: 1;
+    grid-row: 1 / 3;
+  }
+  .lp-arms.ly-arms > li > :nth-child(2) {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    justify-self: start;
+    text-align: left;
+  }
+  .lp-arms.ly-arms > li > .lp-net {
+    grid-column: 3;
+    grid-row: 2;
+    font-size: var(--fs-11);
+  }
+  .lp-arms.ly-arms > li > b {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .lp-arms em {
+    display: inline;
+    font-weight: 400;
+    color: var(--text-muted);
+  }
+  .lp-took > li {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--sp-8) var(--sp-12);
+    align-items: start;
+    padding: 12px 0;
+  }
+  .lp-took > li > :nth-child(-n + 2) {
+    grid-column: 1 / -1;
+  }
+  .lp-took > li > .ey-n {
+    font-size: var(--fs-12);
+    text-align: left;
+  }
+  .lp-took em {
+    display: block;
+  }
+  .lp-pair .lr-beside-cols,
+  .lp-pair .lr-beside > .ey-rows > li {
+    grid-template-columns: minmax(0, 1fr) 80px 80px;
+    gap: var(--sp-8);
   }
 }

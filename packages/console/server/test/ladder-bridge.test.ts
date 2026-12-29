@@ -4,12 +4,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {
-  normaliseEquity,
   normaliseLiveSummary,
   normaliseStatus,
   normaliseSummary,
-  readLadderEquity,
-  readLadderLiveEquity,
   readLadderLiveSummary,
   readLadderStatus,
   readLadderSummary,
@@ -99,51 +96,6 @@ describe("ladderBridge reads", () => {
   });
 });
 
-/** What `cherrypick.ladder.cli equity` prints (analytics.equity), a gap session included. */
-const EQUITY = {
-  ok: true,
-  arms: {
-    chain: [
-      { session: "2026-11-19", realized: 262.99, unrealized: -62.17, marked: 200.82, open_lots: 2, open_cost: 1937.21, unmarked: 0 },
-      { session: "2026-11-20", realized: 300.19, unrealized: null, marked: null, open_lots: 6, open_cost: 5861.39, unmarked: 1 },
-    ],
-  },
-  breaks: [],
-};
-
-describe("ladder equity", () => {
-  it("keeps a session with no mark as null, never zero", () => {
-    const [a, b] = normaliseEquity(EQUITY).arms["chain"]!;
-    expect(a).toEqual({
-      session: "2026-11-19",
-      realised: 262.99,
-      unrealised: -62.17,
-      marked: 200.82,
-      openLots: 2,
-      openCost: 1937.21,
-      unmarked: 0,
-    });
-    expect(b).toMatchObject({ realised: 300.19, unrealised: null, marked: null, openLots: 6, unmarked: 1 });
-  });
-
-  it("asks the module's equity verb and folds a failure to not ok", async () => {
-    const seen: string[] = [];
-    setLadderCaller(async (db, verb) => {
-      seen.push(`${db}:${verb}`);
-      return { ok: true, json: EQUITY, error: null };
-    });
-    expect((await readLadderEquity("a.db")).arms["chain"]).toHaveLength(2);
-    expect(seen).toEqual(["a.db:equity"]);
-    setLadderCaller(async () => ({ ok: false, json: null, error: "ladder read unavailable" }));
-    expect(await readLadderEquity("a.db")).toEqual({ ok: false, error: "ladder read unavailable", arms: {} });
-  });
-
-  it("refuses a point without a session rather than drawing it", async () => {
-    setLadderCaller(async () => ({ ok: true, json: { arms: { chain: [{ realized: 1 }] } }, error: null }));
-    expect((await readLadderEquity("a.db")).ok).toBe(false);
-  });
-});
-
 /** What `cherrypick.ladder.cli summary --live` prints (analytics.live_summary): one held lot unmarked. */
 const LIVE_SUMMARY = {
   ok: true,
@@ -230,23 +182,6 @@ describe("the live summary", () => {
   });
 });
 
-describe("the live equity", () => {
-  it("asks equity --live over the live ledger beside the paper one, and passes a refusal on", async () => {
-    const seen: string[][] = [];
-    const point = { session: "2026-12-07", realised: 0, unrealised: -5.85, total: -5.85, open: 2, unmarked: 0 };
-    setLadderCaller(async (db, verb, extra = []) => {
-      seen.push([db, verb, ...extra]);
-      return { ok: true, json: { ok: true, mode: "live", arms: { session: [point] } }, error: null };
-    });
-    const out = await readLadderLiveEquity("/d/paper_trades.db", "/d/live_trades.db");
-    expect(out).toMatchObject({ ok: true, error: null });
-    expect(out.arms).toEqual(normaliseEquity({ arms: { session: [point] } }).arms);
-    expect(seen).toEqual([["/d/paper_trades.db", "equity", "--live", "--live-db", "/d/live_trades.db"]]);
-    setLadderCaller(async () => ({ ok: true, json: { ok: false, error: "no live ledger at x" }, error: null }));
-    expect(await readLadderLiveEquity("p", "l")).toEqual({ ok: false, error: "no live ledger at x", arms: {} });
-  });
-});
-
 // --------------------------------------------------------------------------- against the module itself
 const REPO = path.resolve(__dirname, "..", "..", "..", "..");
 
@@ -276,42 +211,6 @@ function moduleLiveSummary(): Record<string, unknown> | null {
     return null;
   }
 }
-
-/** `cli equity --live` from THIS checkout's source over empty ledgers, in a throwaway home. */
-function moduleLiveEquity(): Record<string, unknown> | null {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), "ladder-live-equity-"));
-  const script = [
-    "import os, sys",
-    "root, home = sys.argv[1], sys.argv[2]",
-    "sys.path.insert(0, os.path.join(root, 'packages', 'core'))",
-    "sys.path.insert(0, os.path.join(root, 'packages', 'ladder', 'src'))",
-    "from cherrypick.ladder import cli, db, live_db",
-    "paper, live = os.path.join(home, 'paper_trades.db'), os.path.join(home, 'live_trades.db')",
-    "db.connect(paper).close()",
-    "live_db.connect(live).close()",
-    "raise SystemExit(cli.main(['--db', paper, 'equity', '--live', '--live-db', live]))",
-  ].join("\n");
-  const out = spawnSync("python", ["-I", "-c", script, REPO, home], {
-    encoding: "utf-8",
-    timeout: 60_000,
-    env: { ...process.env, CHERRYPICK_HOME: home },
-  });
-  if (out.status !== 0 || typeof out.stdout !== "string") return null;
-  try {
-    return JSON.parse(out.stdout) as Record<string, unknown>;
-  } catch {
-    return null;
-  }
-}
-
-const theirEquity = moduleLiveEquity();
-
-describe.skipIf(theirEquity === null)("the live equity bridge passes on what the module itself prints", () => {
-  it("has every key the bridge reads", () => {
-    expect(theirEquity).toMatchObject({ ok: true, mode: "live", arms: {} });
-    expect(normaliseEquity(theirEquity!)).toEqual({ arms: {} });
-  });
-});
 
 const theirs = moduleLiveSummary();
 

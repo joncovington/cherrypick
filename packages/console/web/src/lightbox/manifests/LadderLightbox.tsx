@@ -4,25 +4,16 @@ import { Navigate, useParams } from "react-router-dom";
 import { ModeToggle } from "../../components/ModeToggle";
 import { useMode } from "../../lib/useMode";
 import { SharedCosts } from "../../components/costs/SharedCosts";
-import { PerformanceSlide } from "../../components/performance/PerformanceSlide";
-import {
-  useLadder,
-  useLadderEquity,
-  useLadderLive,
-  useLadderLiveStatus,
-  useLadderLiveEquity,
-  useLadderLiveSummary,
-  useLadderStatus,
-} from "../../lib/api";
-import { LadderEquityCard, equityOrder } from "../../pages/Ladder/LadderEquityCard";
+import { useLadder, useLadderLive, useLadderLiveStatus, useLadderStatus } from "../../lib/api";
 import { PaperLiveBadge } from "../../components/shell/PaperLiveBadge";
 import { useEffect, useState } from "react";
-import { LoopPill, ScopeSelect } from "../../components/ScopeBar";
+import { LoopPill } from "../../components/ScopeBar";
 import { LadderSoldHead, LadderSoldTab } from "../../pages/Ladder/LadderSold";
 import { LadderNoLiveRead, LiveModeBadge } from "../../pages/Ladder/LadderLive";
 import { LadderHelp } from "../../pages/Ladder/LadderPages";
 import { LadderArmsHead, LadderArmsTab } from "../../pages/Ladder/LadderArmsTab";
 import { LadderDecisionsHead, LadderDecisionsTab } from "../../pages/Ladder/LadderDecisionsTab";
+import { LadderPerformanceHead, LadderPerformanceTab } from "../../pages/Ladder/LadderPerformanceTab";
 import { LadderLotsHead, LadderLotsTab } from "../../pages/Ladder/LadderLots";
 import { LadderTodayHead, LadderTodayTab } from "../../pages/Ladder/LadderToday";
 import { ModuleFrame } from "../ModuleFrame";
@@ -63,18 +54,13 @@ function LadderFrame({ slide }: { slide: string }) {
   const armPage = useParams()["name"] ?? null;
   const { data } = useLadder();
   const status = useLadderStatus();
-  const equity = useLadderEquity();
-  // The arm picked on today, open lots, history and decisions (its rows) and performance (the header's picker): null, the
-  // default, is every arm on performance and live's paper twin on the four. No other ladder tab takes an arm.
+  // The arm picked on today, open lots, history, decisions and performance: null, the default, is live's paper twin.
   const [arm, setArm] = useState<string | null>(null);
-  const armOptions = equityOrder(data?.arms, equity.data);
   useEffect(() => {
-    if (arm !== null && data !== undefined && equity.data !== undefined && !armOptions.includes(arm)) setArm(null);
-  }, [arm, armOptions, data, equity.data]);
+    if (arm !== null && data !== undefined && !data.arms.some((a) => a.arm === arm)) setArm(null);
+  }, [arm, data]);
   const live = useLadderLive();
   const liveStatus = useLadderLiveStatus();
-  const liveSummary = useLadderLiveSummary();
-  const liveEquity = useLadderLiveEquity();
   // The pill follows the selector: live shows the LIVE loop's last tick (its own ledger), never the paper loop's.
   const onLive = mode === "live";
   const pillSource = onLive ? live.data : data;
@@ -115,27 +101,8 @@ function LadderFrame({ slide }: { slide: string }) {
     {
       id: "performance",
       label: LABEL.performance,
-      render: () =>
-        onLive ? (
-          // The live ledger's book by session, marked at the recorded bids, over its own reading.
-          <>
-            <div className="pf-layout">
-              <LadderEquityCard
-                equity={liveEquity.data}
-                order={equityOrder(liveSummary.data?.liveArm ? [{ arm: liveSummary.data.liveArm }] : [], liveEquity.data)}
-                live
-              />
-            </div>
-            <PerformanceSlide module="ladder" mode="live" armCards={false} />
-          </>
-        ) : (
-          <>
-            <div className="pf-layout">
-              <LadderEquityCard equity={equity.data} order={armOptions} arm={arm} />
-            </div>
-            <PerformanceSlide module="ladder" armCards={false} arm={arm} armLink={(a) => armHref("ladder", a)} />
-          </>
-        ),
+      head: () => <LadderPerformanceHead mode={mode} onMode={setMode} />,
+      render: () => <LadderPerformanceTab mode={mode} arm={arm} onArm={setArm} />,
     },
     { id: "costs", label: LABEL.costs, render: () => <SharedCosts module="ladder" mode={mode} /> },
     { id: "changes", label: LABEL.changes, render: () => <ChangesSlide module="ladder" /> },
@@ -149,14 +116,7 @@ function LadderFrame({ slide }: { slide: string }) {
       module="ladder"
       slide={slide}
       slides={shown}
-      headerControls={
-        <>
-          {!onLive && slide === "performance" && armPage === null && (
-            <ScopeSelect label="arm" value={arm} options={armOptions} onChange={setArm} allLabel="all arms" />
-          )}
-          <ModeToggle mode={mode} onChange={setMode} />
-        </>
-      }
+      headerControls={<ModeToggle mode={mode} onChange={setMode} />}
       badge={onLive ? <LiveModeBadge status={liveStatus.data} /> : <PaperLiveBadge mode="paper" />}
       loopPill={
         <LoopPill

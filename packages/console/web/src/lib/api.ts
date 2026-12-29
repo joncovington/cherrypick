@@ -17,7 +17,6 @@ import type {
   ContangoMetrics,
   ContangoHistory,
   ContangoPayload,
-  LadderEquity,
   BridgedResult,
   LadderDay,
   LadderDecisions,
@@ -33,7 +32,8 @@ import type {
   LadderLiveStatus,
   LadderPayload,
   LadderStatus,
-  LadderLiveSummary,
+  LadderLivePerformance,
+  LadderPerformance,
   WeeklyputCycles,
   WeeklyputHistory,
   WeeklyputPayload,
@@ -1748,37 +1748,6 @@ export function useLadderStatus() {
   });
 }
 
-/** The forward read per arm (`ladder summary`). */
-/** The live ledger's arms, held lots marked at paper's recorded bids (`summary --live`). */
-export function useLadderLiveSummary() {
-  return useQuery<LadderLiveSummary>({
-    queryKey: ["ladder-live-summary"],
-    queryFn: () => getJson<LadderLiveSummary>("/api/ladder/live/summary"),
-    staleTime: 20_000,
-    refetchInterval: 30_000,
-  });
-}
-
-/** The live book by session (`equity --live`): realised, and open lots at paper's session bids. */
-export function useLadderLiveEquity() {
-  return useQuery<LadderEquity>({
-    queryKey: ["ladder-live-equity"],
-    queryFn: () => getJson<LadderEquity>("/api/ladder/live/equity"),
-    staleTime: 30_000,
-    refetchInterval: 60_000,
-  });
-}
-
-/** Each arm by session (`ladder equity`): realised, and realised plus open lots at the bid. */
-export function useLadderEquity() {
-  return useQuery<LadderEquity>({
-    queryKey: ["ladder-equity"],
-    queryFn: () => getJson<LadderEquity>("/api/ladder/equity"),
-    staleTime: 30_000,
-    refetchInterval: 60_000,
-  });
-}
-
 /** The ladder's live ledger (`live_trades.db`): open and sold lots, orders, the journal. Read only. */
 export function useLadderLive() {
   return useQuery<LadderLivePayload>({
@@ -1847,6 +1816,32 @@ export function useLadderLiveArms() {
     queryFn: () => getJson<BridgedResult<LadderLiveArms>>("/api/ladder/live/arms"),
     staleTime: 20_000,
     refetchInterval: 30_000,
+  });
+}
+
+const counted = (since: string | null) => (since === null ? "" : `?since=${since}`);
+
+/** Each arm's path to its total, its falls and what it tied up, counted from `since` or its first day (`cli performance`). */
+export function useLadderPerformance(since: string | null) {
+  return useQuery<BridgedResult<LadderPerformance>>({
+    queryKey: ["ladder-performance", since],
+    queryFn: () => getJson<BridgedResult<LadderPerformance>>(`/api/ladder/performance${counted(since)}`),
+    staleTime: 20_000,
+    refetchInterval: 30_000,
+    // The last window stays up while the next is read.
+    placeholderData: (prev) => prev,
+  });
+}
+
+/** Live's own path, beside its paper twin (`cli performance --live`). */
+export function useLadderLivePerformance(since: string | null) {
+  return useQuery<BridgedResult<LadderLivePerformance>>({
+    queryKey: ["ladder-live-performance", since],
+    queryFn: () => getJson<BridgedResult<LadderLivePerformance>>(`/api/ladder/live/performance${counted(since)}`),
+    staleTime: 20_000,
+    refetchInterval: 30_000,
+    // The last window stays up while the next is read.
+    placeholderData: (prev) => prev,
   });
 }
 

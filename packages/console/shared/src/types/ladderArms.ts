@@ -115,5 +115,5 @@ export interface LadderLiveArms {
   lots: LadderHeldLot[];
   room: LadderHeldRoom | null;
   /** Null until live has sent an order and the twin has run. `follows`: the twin takes live's sizes. */
-  beside: { twin_arm: string; follows: boolean; from: string; live: LadderBesideSide; twin: LadderBesideSide } | null;
+  beside: { twin_arm: string; follows: boolean; from: string; funds: string[]; live: LadderBesideSide; twin: LadderBesideSide } | null;
 }

@@ -209,7 +209,7 @@ const cost = (v: number | null) => (v === null ? null : -v);
 const soldRows = (m: LadderSoldMoney): Row[] =>
   moneyRows({ ...m, fees: cost(m.fees), settlement: cost(m.settlement), slippage: cost(m.slippage) });
 
-function FeeChip({ a }: { a: LadderSoldArm }) {
+export function FeeChip({ a }: { a: Pick<LadderSoldArm, "sold"> }) {
   const n = a.sold.on_schedule_fee;
   return n === 0 ? null : (
     <WarnChip label={`${plural(n, "lot")} on the schedule fee`} title="Whose fee it is">

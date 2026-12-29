@@ -1705,7 +1705,7 @@ answer, with the masked account beside it. "history test failed" always shows. A
   is a chip on the card. Arming stays on the Live page: nothing here arms or disarms.
 - **What is open, and what is it worth?** The lots held at the session's close at its last recorded bid,
   before fees; then sold net + open lots at the bid + the open lots' fees (buying and selling, by the fee
-  schedule) = the total, which is `ladder equity`'s marked figure for that session. Each fund's
+  schedule) = the total, which is the performance tab's total for that session. Each fund's
   lots share one price scale: paid, bid and sell price. The count and dollars read against the limits only
   on the latest session, since the config holds today's limits. A lot with no bid makes the open lots, their
   fees and the total n/r.
@@ -1807,24 +1807,26 @@ says "since" runs from live's first order, or each arm's first session, to now.
 Pinned by `packages/ladder/tests/test_decisions.py`, `server/test/ladder-day-bridge.test.ts` and
 `web/test/ladderDecisions.test.tsx`.
 
-**The ladder's `performance` tab** opens with **realized and marked, by session**
-(`pages/Ladder/LadderEquityCard.tsx` over `GET /api/ladder/equity` → `services/ladderBridge.ts` →
-`ladder equity`), above the shared performance slide. One panel per arm on one shared scale: realized
-net dashed, marked (realized plus the open lots at what a sale at the session's last bid would net,
-fees included) solid, the gap between them shaded by sign. The card says so in its legend ("net, sale
-cost estimated"): it is a held lot's worth after fees, as in the totals on the today, history and arms tabs, while an open lot's own
-up or down there is gross at the bid, before the cost of selling (owner's call). Outside the loop's hours the open lots, history and arms tabs mark a
-fund the streamer quotes overnight at that fresher bid, which says so with its time (owner's call). The shared slide's cumulative line is
-closed lots only, which under a no-stop rule only climbs; this card is where the held lots show. The
-figures are the module's (`analytics.equity`); the page scales them and computes no money. A session
-with no bid for an open lot breaks the solid line, never carries a price forward. Under Live the card
-draws the live book (`GET /api/ladder/live/equity` → `ladder equity --live`), its open lots marked at the
-paper loop's session bids on the same basis. The tab's header carries an arm picker (`ScopeSelect`, default all arms, shown
-on this tab; today, open lots, history and decisions take an arm from their own lists): a picked arm is drawn alone, wide, on its
-own scale, and the shared slide is narrowed to it through its `arm` prop. With all arms, the shared
-slide lists the arms (`ArmList`, by standing, history folded), each row opening the arm's page
-(`armLink`), in place of a pointer to those pages. Pinned by
-`server/test/ladder-bridge.test.ts` and `web/test/ladderEquity.test.tsx`.
+**The ladder's `performance` tab** (`pages/Ladder/LadderPerformanceTab.tsx` over `GET /api/ladder/performance[?since=]` and
+`/api/ladder/live/performance` -> `services/ladderDayBridge.ts` -> `cli performance [--since] [--live]`,
+`performance.py`) reads each arm with its open lots counted. Every dollar, place and fall is the module's.
+
+- **Every arm, sold and open**: the arms by total, live's paper twin first and set apart, and the picked arm's path.
+  The total is the history tab's own, to the cent. An arm takes a place only over days it ran in full: one that
+  joined later, is switched off, never bought or has a lot with no price says so instead (owner's call). The path
+  is the lots sold plus the open ones at each session's last bid; a session with no bid for an open lot is a gap.
+  "Since" counts from a later day (an arm's first, or a rule change): the lots sold from it on, and every open lot.
+- **Deepest fall and money tied up**: the furthest the total stood under the best it had reached, at each
+  session's last price and now (owner's call), every arm drawn over the same days and dollars; what the lots open
+  at each close cost, on average and at most; the oldest open lot and how many are past 18 days.
+- **Live and its paper twin**: the arms tab's comparison, over the days both ran, with each side's deepest fall.
+  It keeps those days whatever "since" says, and is the same card in both modes.
+
+Under Live the tab is the live ledger as one book: its path, its deepest fall, and the money tied up against its
+ceiling. The arm picked is the one the today, open lots, history and decisions tabs share. No win rate or Sharpe
+ratio is shown: nothing is stopped out, so sold lots nearly always gain (owner's call). The session calendar still
+reads `/api/performance/ladder`. Pinned by `packages/ladder/tests/test_performance.py`,
+`server/test/ladder-day-bridge.test.ts` and `web/test/ladderPerformance.test.tsx`.
 
 **The ladder's Live mode** (the header's Paper/Live selector, `?mode=live`, as on MEIC, BWB and flies; paper
 is the default, and `/ladder/live` redirects to `/ladder/summary?mode=live`) shows the live
@@ -1832,9 +1834,9 @@ path's readout and nothing else: `pages/Ladder/LadderLive.tsx` over
 `GET /api/ladder/live` -> `readers/ladderLive.ts` and `GET /api/ladder/live/status` ->
 `services/ladderLiveBridge.ts`. No control, no POST, no arm, disarm, halt or config: the one control the
 frame gained is the selector, which changes what is shown and nothing else, and arming stays on the Live
-page. The frame's badge (on every tab but today, open lots, history, arms and decisions, which have their own header) is `LIVE` only when
+page. The frame's badge (on every tab but today, open lots, history, arms, decisions and performance, which have their own header) is `LIVE` only when
 the module's status says `live.dry_run` is exactly false, `DRY-RUN` otherwise and `MODE ?` when the status
-cannot be read, whatever the selector says; paper wears `PAPER`. The loop pill (on every tab but those five, where
+cannot be read, whatever the selector says; paper wears `PAPER`. The loop pill (on every tab but those six, where
 paper says only when its loop should be running and is not) follows the selector (the
 live loop's own last tick under Live). Seven tabs have a live read, and a card with no data is left out
 rather than drawn empty:
@@ -1844,9 +1846,9 @@ rather than drawn empty:
 - **arms**: described above.
 - **history**: described above.
 - **decisions**: described above.
-- **performance** and **costs**: the shared slides over `live_trades.db` (`LIVE_LEDGER` in
-  `readers/performance.ts`, schema `ladder_lot` as paper), flagged "live ledger". Performance opens with
-  the live book realized and marked by session, as paper's card.
+- **performance**: described above.
+- **costs**: the shared slide over `live_trades.db` (`LIVE_LEDGER` in
+  `readers/performance.ts`, schema `ladder_lot` as paper), flagged "live ledger".
 
 The changes tab shows one line, "No live read for this
 tab.", with a link to today, never the paper book's figures under a live label; help is the same in

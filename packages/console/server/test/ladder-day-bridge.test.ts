@@ -16,6 +16,8 @@ import {
   readLadderLiveDay,
   readLadderLiveDecisions,
   readLadderLiveHeld,
+  readLadderLivePerformance,
+  readLadderPerformance,
   readLadderSold,
   readLadderSoldLot,
   resetLadderDayCache,
@@ -97,6 +99,22 @@ describe("the ladder day bridge", () => {
     expect((await readLadderArms(config, 1)).data?.mode).toBe("paper");
     expect((await readLadderLiveArms(config, 1)).data?.mode).toBe("live");
     expect(seen).toEqual([["arms"], ["arms", "--live", "--live-db", path.join("data", "ladder", "live_trades.db")]]);
+  });
+
+  it("asks for each arm's path from its first day or a later one, live with its own ledger", async () => {
+    const seen: string[][] = [];
+    setLadderDayCaller((a) => {
+      seen.push(a.slice(4));
+      return { ok: true, json: { ok: true, mode: a.includes("--live") ? "live" : "paper" }, error: null };
+    });
+    expect((await readLadderPerformance(config, null, 1)).data?.mode).toBe("paper");
+    expect((await readLadderPerformance(config, "2026-11-24", 1)).data?.mode).toBe("paper");
+    expect((await readLadderLivePerformance(config, "2026-11-24", 1)).data?.mode).toBe("live");
+    expect(seen).toEqual([
+      ["performance"],
+      ["performance", "--since", "2026-11-24"],
+      ["performance", "--since", "2026-11-24", "--live", "--live-db", path.join("data", "ladder", "live_trades.db")],
+    ]);
   });
 
   it("asks for one session's decisions, or the latest, live with its own ledger", async () => {
@@ -364,7 +382,7 @@ function moduleSold(): Record<string, unknown>[] | null {
     "p.execute('INSERT INTO ladder_snapshots (ts, trade_date, symbol, kind, status, bid, ask) VALUES (?, ?, ?, ?, ?, 38, 38.02)', ('2026-11-24T14:40:00-05:00', '2026-11-24', 'SOXL', 'tick', 'ok'))",
     "p.commit(); l.commit(); p.close(); l.close()",
     "L = ['--live', '--live-db', live]",
-    "for i, argv in enumerate((['sold'], ['sold'] + L, ['sold', '--from', '2026-11-01'], ['sold-lot', '--id', ID], ['sold-lot', '--id', ID] + L, ['arms'], ['arms'] + L, ['decisions', '--date', '2026-11-24'], ['decisions', '--date', '2026-11-24'] + L)):",
+    "for i, argv in enumerate((['sold'], ['sold'] + L, ['sold', '--from', '2026-11-01'], ['sold-lot', '--id', ID], ['sold-lot', '--id', ID] + L, ['arms'], ['arms'] + L, ['decisions', '--date', '2026-11-24'], ['decisions', '--date', '2026-11-24'] + L, ['performance'], ['performance', '--since', '2026-11-24'] + L)):",
     "    if i: print('=====')",
     "    if cli.main(['--db', paper] + argv): raise SystemExit(1)",
   ].join("\n");
@@ -433,9 +451,37 @@ describe.skipIf(theirSold === null)("the sold bridge passes on what the module i
     expect(keys((paper["funds"] as object[])[0])).toEqual(["bid", "low", "symbol"]);
     expect(keys(live)).toEqual("arm beside date dry_run funds hours levels lots mode next_buys ok room rule session".split(" "));
     const beside = live["beside"] as Record<string, Record<string, unknown>>;
-    expect(keys(beside)).toEqual(["follows", "from", "live", "twin", "twin_arm"]);
+    expect(keys(beside)).toEqual(["follows", "from", "funds", "live", "twin", "twin_arm"]);
     expect(keys(beside["live"])).toEqual(["left_out", "open", "since", "sold", "total"]);
     expect(beside["live"]).toMatchObject({ total: 15.96, left_out: { days: [] } });
+  });
+
+  it("has every key the performance tab reads, paper and live", () => {
+    const paper = theirSold![9]!;
+    const live = theirSold![10]!;
+    const both = "at breaks date mode ok sessions since starts".split(" ");
+    const ofBook = "fall open points room since sold tied_up total unpriced".split(" ");
+    expect(keys(paper)).toEqual([...both, "arms", "lead", "twin_arm"].sort());
+    const arm = armOf(paper);
+    expect(keys(arm)).toEqual([...ofBook, "apart", "arm", "enabled", "rank", "rank_sold"].sort());
+    expect(arm).toMatchObject({ since: "2026-11-24", total: 15.96, rank: 1, apart: null });
+    const [point] = arm["points"] as Record<string, unknown>[];
+    expect(keys(point)).toEqual("below now open session sold total".split(" "));
+    // Bought at 40 that day and last quoted at 38: ten shares down 20, less the fees.
+    expect(point).toMatchObject({ session: "2026-11-24", sold: 0, now: false });
+    expect(point!["total"]).toBeLessThan(-20);
+    expect(keys(arm["fall"])).toEqual(["below_now", "deepest", "now", "session"]);
+    expect(arm["fall"]).toMatchObject({ session: "2026-11-24", below_now: 0 });
+    expect(keys(arm["tied_up"])).toEqual(["average", "most", "most_session", "now"]);
+    expect(keys(arm["room"])).toEqual(["dollars", "lots", "open"]);
+    expect(keys((paper["starts"] as object[])[0])).toEqual(["arms", "breaks", "date"]);
+
+    expect(keys(live)).toEqual([...both, "arm", "beside", "book", "first_buy"].sort());
+    expect(keys(live["book"])).toEqual(ofBook);
+    const beside = live["beside"] as Record<string, unknown>;
+    expect(keys(beside)).toEqual("apart follows from funds live twin twin_arm".split(" "));
+    expect(keys(beside["live"])).toEqual("fall left_out open since sold total".split(" "));
+    expect(beside).toMatchObject({ apart: 0 });
   });
 
   it("has every key the decisions tab reads, paper and live", () => {
