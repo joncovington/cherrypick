@@ -2351,6 +2351,13 @@ def jobspec_names() -> list[str]:
     return list(jobspec.PIPELINES)
 
 
+def cmd_broker_status(cfg) -> None:
+    """Ask a broker's status page when an outage is suspected (orchestrator/brokerstatus.py)."""
+    from cherrypick.orchestrator import brokerstatus
+
+    _emit(brokerstatus.run(cfg))
+
+
 def cmd_power_watch(cfg) -> None:
     """Notify every channel while this machine is on battery (orchestrator/powerwatch.py)."""
     from cherrypick.orchestrator import powerwatch
@@ -3426,6 +3433,7 @@ def build_parser() -> argparse.ArgumentParser:
             "time-spreads",
             "restart-console",
             "power-watch",
+            "broker-status",
             "live-positions",
             "settle-overdue-live",
             "live-fill-alerts",
@@ -3943,6 +3951,7 @@ def main() -> None:
         "notify-trades": lambda: cmd_notify_trades(cfg, dry_run=args.dry_run),
         "notify-status": lambda: cmd_notify_status(cfg, force=args.force, close=args.close),
         "power-watch": lambda: cmd_power_watch(cfg),
+        "broker-status": lambda: cmd_broker_status(cfg),
         "live-positions": lambda: cmd_live_positions(cfg),
         "service": lambda: cmd_service(cfg, args.name),
         "settle-overdue-live": lambda: cmd_settle_overdue_live(cfg),

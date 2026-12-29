@@ -7,7 +7,9 @@ import type { ConsoleConfig } from "../src/config.js";
 import {
   ladderDayDate,
   readLadderDay,
+  readLadderHeld,
   readLadderLiveDay,
+  readLadderLiveHeld,
   resetLadderDayCache,
   setLadderDayCaller,
 } from "../src/services/ladderDayBridge.js";
@@ -60,6 +62,21 @@ describe("the ladder day bridge", () => {
       "--live",
       "--live-db",
       path.join("data", "ladder", "live_trades.db"),
+    ]);
+  });
+
+  it("asks what is held with no date, live with its own ledger", async () => {
+    const seen: string[][] = [];
+    setLadderDayCaller((a) => {
+      seen.push(a);
+      return { ok: true, json: { ok: true, mode: a.includes("--live") ? "live" : "paper" }, error: null };
+    });
+    expect((await readLadderHeld(config, 1)).data?.mode).toBe("paper");
+    expect((await readLadderLiveHeld(config, 1)).data?.mode).toBe("live");
+    const paper = path.join("data", "ladder", "paper_trades.db");
+    expect(seen).toEqual([
+      ["-m", "cherrypick.ladder.cli", "--db", paper, "held"],
+      ["-m", "cherrypick.ladder.cli", "--db", paper, "held", "--live", "--live-db", path.join("data", "ladder", "live_trades.db")],
     ]);
   });
 
@@ -117,6 +134,7 @@ function moduleDay(): Record<string, unknown> | null {
 }
 
 const theirs = moduleDay();
+const BOOK = ["mark", "open", "open_fees", "open_value", "sold", "sold_net", "total", "unmarked"];
 
 describe.skipIf(theirs === null)("the bridge passes on what the module itself prints", () => {
   it("has every key the page reads", () => {
@@ -124,6 +142,9 @@ describe.skipIf(theirs === null)("the bridge passes on what the module itself pr
     for (const k of ["sessions", "hours", "live_arm", "loop", "funds", "fills", "skipped", "arms", "next_buys"])
       expect(theirs).toHaveProperty(k);
     expect(Object.keys(theirs!["sessions"] as object).sort()).toEqual(["all", "latest", "next", "prev"]);
+    const [arm] = theirs!["arms"] as Record<string, unknown>[];
+    for (const k of ["bought_value", "open_lots", "book", "steps", "once_done", "limits"]) expect(arm).toHaveProperty(k);
+    expect(Object.keys(arm!["book"] as object).sort()).toEqual(BOOK);
   });
 });
 
@@ -163,5 +184,99 @@ describe.skipIf(theirLive === null)("the live day bridge passes on what the modu
     expect(theirLive!["net"]).toHaveProperty("marked_change");
     expect(theirLive!["net"]).toHaveProperty("unmarked");
     expect(theirLive!["paper_twin"]).toHaveProperty("marked_change");
+    for (const k of ["book", "steps", "limits", "next_session"]) expect(theirLive).toHaveProperty(k);
+    expect(theirLive!["net"]).toHaveProperty("bought_value");
+    expect(Object.keys(theirLive!["book"] as object).sort()).toEqual(BOOK);
+    expect(theirLive!["paper_twin"]).toMatchObject({ same: { lots: true, prices: true } });
+  });
+});
+
+/** `cli held`, paper and live, from THIS checkout's source over ledgers with a lot, a working sell and a resting buy. */
+function moduleHeld(): [Record<string, unknown>, Record<string, unknown>] | null {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "ladder-held-"));
+  const script = [
+    "import os, sys",
+    "root, home = sys.argv[1], sys.argv[2]",
+    "for p in ('packages/core', 'packages/ladder/src'): sys.path.insert(0, os.path.join(root, *p.split('/')))",
+    "from cherrypick.ladder import cli, db, live_db",
+    "paper, live = os.path.join(home, 'paper_trades.db'), os.path.join(home, 'live_trades.db')",
+    "def lot(c):",
+    "    c.execute('INSERT INTO ladder_positions (position_id, arm, symbol, entry_rule, target_rule, quantity, buy_level, buy_price, buy_session, buy_time, status, target_price, entry_value) VALUES (?, ?, ?, ?, ?, 10, 40, 40, ?, ?, ?, 41.6, -400)', ('a', 'session', 'SOXL', 'session', 'fixed', '2026-11-24', '2026-11-24T10:12:00-05:00', 'open'))",
+    "p, l = db.connect(paper), live_db.connect(live)",
+    "lot(p); lot(l)",
+    "p.execute('UPDATE ladder_positions SET last_bid = 38, last_mark_time = ?, low_bid = 37, low_bid_time = ?', ('2026-11-25T14:40:00-05:00', '2026-11-25T09:51:00-05:00'))",
+    "for cid, side, lot_id in (('s', 'sell', 'a'), ('b', 'buy', None)):",
+    "    l.execute('INSERT INTO ladder_orders (client_id, side, symbol, lot_id, shares, limit_price, time_in_force, state, final, placed_session) VALUES (?, ?, ?, ?, 10, 41.6, ?, ?, 0, ?)', (cid, side, 'SOXL', lot_id, 'GTC', 'live', '2026-11-25'))",
+    "p.commit(); l.commit(); p.close(); l.close()",
+    "cli.main(['--db', paper, 'held'])",
+    "print('=====')",
+    "raise SystemExit(cli.main(['--db', paper, 'held', '--live', '--live-db', live]))",
+  ].join("\n");
+  const out = spawnSync("python", ["-I", "-c", script, REPO, home], {
+    encoding: "utf-8",
+    timeout: 60_000,
+    env: { ...process.env, CHERRYPICK_HOME: home },
+  });
+  if (out.status !== 0 || typeof out.stdout !== "string") return null;
+  try {
+    return out.stdout.split("=====").map((t) => JSON.parse(t) as Record<string, unknown>) as [
+      Record<string, unknown>,
+      Record<string, unknown>,
+    ];
+  } catch {
+    return null;
+  }
+}
+
+const theirHeld = moduleHeld();
+const HELD_BOOK = [
+  "cost",
+  "fees",
+  "in_loss",
+  "mark",
+  "nearest_pct",
+  "net",
+  "oldest_days",
+  "open",
+  "over_18",
+  "unmarked",
+  "unmarked_cost",
+  "worth",
+];
+
+describe.skipIf(theirHeld === null)("the held bridge passes on what the module itself prints", () => {
+  it("has every key the open lots tab reads", () => {
+    const [paper, live] = theirHeld!;
+    expect(Object.keys(paper).sort()).toEqual(["arms", "date", "mode", "ok", "twin_arm"]);
+    const arm = (paper["arms"] as Record<string, unknown>[]).find((a) => a["arm"] === "session");
+    expect(Object.keys(arm!).sort()).toEqual(["arm", "book", "enabled", "entry", "funds", "room"]);
+    expect(Object.keys(arm!["book"] as object).sort()).toEqual(HELD_BOOK);
+    expect(Object.keys(arm!["room"] as object).sort()).toEqual([
+      "binds",
+      "dollars",
+      "lots",
+      "more",
+      "open",
+      "per_fund",
+      "resting_buys",
+      "resting_dollars",
+      "taken",
+      "used_dollars",
+    ]);
+    const LOT =
+      "bid bought_session bought_time cost days fees low mark next_target old position_id price shares stage symbol target to_go_pct worth";
+    const [fund] = arm!["funds"] as Record<string, unknown>[];
+    expect(fund).toMatchObject({ symbol: "SOXL", bid: 38, source: "session", bid_date: "2026-11-25", bid_time: "14:40", open: 1 });
+    const [lot] = fund!["lots"] as Record<string, unknown>[];
+    expect(Object.keys(lot!).sort()).toEqual(LOT.split(" "));
+    expect(lot).toMatchObject({ bought_time: "10:12", low: { price: 37, date: "2026-11-25", time: "09:51" }, mark: -20 });
+    const [liveLot] = (live["funds"] as Array<{ lots: Record<string, unknown>[] }>)[0]!.lots;
+    expect(Object.keys(liveLot!).sort()).toEqual([...LOT.split(" "), "apart", "sell"].sort());
+    expect(liveLot!["sell"]).toEqual({ limit: 41.6, tif: "GTC" });
+    const [f] = (live["room"] as { per_fund: object[] }).per_fund;
+    expect(Object.keys(f!).sort()).toEqual(["lot_dollars", "lots", "open", "symbol", "taken"]);
+    expect(Object.keys(live["loss"] as object).sort()).toEqual(["down", "limit", "past"]);
+    for (const k of ["arm", "dry_run", "book", "funds", "room", "loss"]) expect(live).toHaveProperty(k);
+    expect(Object.keys(live["book"] as object).sort()).toEqual(HELD_BOOK);
   });
 });

@@ -13,6 +13,9 @@ These are the only outside connections it makes.
 - **Your broker, tastytrade.** The suite signs in with your login to stream prices and to read your
   positions, balances and orders. Live loops send orders here, and only here. This is the one place your
   account details go.
+- **Your broker's status page.** Only when an outage is suspected (quotes stopped, or a live loop cannot
+  reach the broker), the suite reads the broker's public status page, with no login and nothing about you
+  or the suite in the request. Turn it off with `broker_status.enabled`.
 - **The GitHub release check.** The console asks GitHub which release is newest, at most every six hours,
   so the status bar can show a "new version available" chip. The request carries none of your data: a
   generic name and nothing else. To turn it off, set `"update_check": false` in

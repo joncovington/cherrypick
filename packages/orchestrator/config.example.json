@@ -910,6 +910,12 @@
     "critical_percent": 20,
     "critical_minutes": 30
   },
+  "broker_status": {
+    "_comment": "run.py broker-status, every 60 s (every 5 min outside 08:00-20:30 ET on trading days, and all day on others): for each broker in brokers, when the streamer is alerting (tastytrade's) or a live loop cannot reach that broker, read its public status page at most every poll_minutes, notify once when it reports a problem, again when the page changes and once when it clears. With nothing suspected it makes no request. brokers: names core knows the page of (tastytrade, alpaca), or {\"name\": ..., \"url\": ...} for another page that serves the same /api/v2/summary.json document over https. The watchdog adds the last reading to its own alerts. It only tells: nothing restarts, holds or trades on it.",
+    "enabled": true,
+    "poll_minutes": 5,
+    "brokers": ["tastytrade"]
+  },
   "backtest": {
     "_comment": "The nightly vendor fetch for packages/backtest (job backtest-fetch, `python -m cherrypick.backtest fetch --cadence <fetch_cadence> --recent <fetch_recent_sessions>`). OFF by default: it needs a vendor subscription, the key in the keyring (python -m cherrypick.backtest key set) and ~/.cherrypick/config/backtest.json enabled, plus the vendor library (pip install -e \"packages/backtest[thetadata]\"). Trading days only at fetch_at (ET); complete sessions are skipped, so a missed night is picked up by the next. While it runs it holds the vendor account's only session: do not log in with the key elsewhere then. Job backtest-inventory (`python -m cherrypick.backtest inventory`, every inventory_interval_minutes) counts each store that changed for the Backtest page's Data tab, which never counts on its own; it follows fetch unless `inventory` is set true or false.",
     "fetch": false,

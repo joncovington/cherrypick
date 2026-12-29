@@ -207,21 +207,6 @@ def restate(lot: dict, factor: float | None) -> dict:
     return out
 
 
-def breaker_state(lots: list[dict], marks: dict, budget: float, frac: float) -> dict:
-    """The open lots' unrealized result against the budget. Fails closed: a lot with no mark trips it."""
-    if not lots:
-        return {"tripped": False, "unrealized": 0.0, "limit": round(-frac * budget, 2)}
-    missing = sorted({lot["symbol"] for lot in lots if not marks.get(lot["symbol"])})
-    unrealized = round(
-        sum((float(marks.get(lot["symbol"]) or lot["cost"]) - lot["cost"]) * lot["shares"] for lot in lots), 2
-    )
-    limit = round(-frac * budget, 2)
-    out = {"tripped": unrealized <= limit, "unrealized": unrealized, "limit": limit}
-    if missing:
-        out.update(tripped=True, reason="no_mark", missing=missing)
-    return out
-
-
 class _Occupancy:
     """Lots and dollars held or resting, by fund, in all and by group, and what one more would do."""
 
@@ -315,7 +300,7 @@ def plan(
     _plan_sells(out, live, rule, held, [(w, p) for w, p in mine if p["side"] == "sell"], today, ended)
 
     # ----- buys
-    out.breaker = breaker_state(
+    out.breaker = rules.breaker_state(
         held, marks, float(live["max_open_dollars"]), float(live["drawdown_breaker_frac"])
     )
     resting = [(w, p) for w, p in mine if p["side"] == "buy"]
