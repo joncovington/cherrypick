@@ -1478,8 +1478,8 @@ export interface MeicForest {
   /** The day's symbols by the condors of the arms a pooled figure adds up, most first: control and the
    *  advisor arms (`meicSetApartGroup`) can hold most of a symbol no other arm traded. */
   armSymbols: string[];
-  /** Strikes free again because every side of their condor stopped, and no other condor of the arm
-   *  holds them: what the occupancy map leaves off (`heldSql`), so the two agree. */
+  /** Strikes free again because both sides of their condor stopped, and no other condor or working entry
+   *  of the arm has them. The occupancy map (`heldSql`) shows none of them as held. */
   releasedStrikes: Array<{ arm: string; strike: number; right: "P" | "C"; at: string | null }>;
   /** The spot marker (`forestSpot`): the stream cache's last trade on today's session, the settlement
    *  print on a past one, the last entry's spot only when neither is there. */
@@ -1853,11 +1853,15 @@ export function readMeicForest(
     };
     const keyOf = (r: Record<string, unknown>, strike: number, right: string) => `${str(r["arm"]) ?? "?"}|${right}|${strike}`;
     const taken = new Set(
-      rows.filter((r) => Number(r["holds"]) === 1).flatMap((r) => strikesOf(r).map(([k, right]) => keyOf(r, k, right))),
+      rows
+        .filter((r) => Number(r["holds"]) === 1 || str(r["status"]) === "pending")
+        .flatMap((r) => strikesOf(r).map(([k, right]) => keyOf(r, k, right))),
     );
     const released: MeicForest["releasedStrikes"] = [];
     for (const r of rows) {
-      if (str(r["status"]) !== "stopped" || Number(r["holds"]) === 1) continue;
+      // `stopped` is also how one side stopped and the other expired or closed ends. A condor stopped whole
+      // records neither side's cost.
+      if (str(r["status"]) !== "stopped" || Number(r["holds"]) === 1 || sidesStopped(r) === 1) continue;
       for (const [strike, right] of strikesOf(r)) {
         const key = keyOf(r, strike, right);
         if (taken.has(key)) continue;

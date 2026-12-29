@@ -100,12 +100,18 @@ describe("a condor with one side stopped", () => {
     add.run("half", day, "a", 7500, 7620, null, 4, "partial");
     // Another arm's hold frees or keeps nothing of arm a's.
     add.run("other", day, "b", 7480, 7600, null, null, "open");
+    // One side stopped and the other expired: it ends `stopped`, and only half of it came off at a stop.
+    add.run("one-side", day, "a", 7420, 7690, 4, null, "stopped");
+    // Stopped as a whole, which records neither side's cost.
+    add.run("whole", day, "a", 7300, 7800, null, null, "stopped");
+    // A working entry has its strikes at MEIC's entry checks.
+    add.run("working", day, "a", 7300, 7850, null, null, "pending");
     // Neither of these came off at a stop.
     add.run("expired", day, "a", 7400, 7700, null, null, "expired");
     add.run("cancelled", day, "a", 7410, 7710, null, null, "cancelled");
     db.close();
     const freed = readMeicForest(config, "paper", day).releasedStrikes.map((s) => `${s.arm} ${s.right}${s.strike}`);
-    expect(freed.sort()).toEqual(["a C7600", "a C7610"]);
+    expect(freed.sort()).toEqual(["a C7600", "a C7610", "a C7800", "a C7810"]);
     // The strike map leaves off exactly what is free.
     const map = readOccupancy(config, "meic", "paper", day).legs.map((l) => `${l.arm} ${l.right}${l.strike}`);
     expect(map.filter((l) => freed.includes(l))).toEqual([]);
