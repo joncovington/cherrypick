@@ -13,6 +13,11 @@ beyond the latest release.
 
 ### In detail
 
+- **A dividend listed twice is applied once.** Dolt could list one payout on two nearby dates, or tastytrade
+  list it in parts, and we applied it twice. Parts stated on today's share basis were not restated either.
+  Adjusted prices change for 63 names since 2011, each before its payout: SIRI's before February 2022 were 35% low,
+  EC's before June 2024 about 5% low for each of three payouts, TTE's before July 2026 about 1% low, and COKE's
+  2024 and TPL's 2020 special dividends were barely counted.
 - **On Linux the supervisor can run as a systemd service.** `run.py service prepare` writes a user service and
   prints the four commands that switch to it, with no root. It starts at boot, comes back within a minute after a
   crash, and is restarted when it hangs. Restarting it never stops the jobs it started. Off by default

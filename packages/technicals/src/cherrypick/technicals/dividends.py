@@ -42,7 +42,8 @@ an event Yahoo decided; it still flags any split, and any amount our two sources
   split-adjusted amount under-adjusts every bar before it (BKNG 27% of prices agreeing, AVGO 77%,
   FAST, WSM, WMT, IBKR, APH). It is not every name -- the sector funds' are on their own basis --
   so an amount is restated only where Dolt confirms it: a Dolt entry for the same event equal to
-  tastytrade's times the splits after it, within `BASIS_TOL`.
+  tastytrade's times the splits after it, within `BASIS_TOL`, or equal to that of a payout's same-date
+  parts together (TPL's 2022-06-07 23.00 is listed as 0.3333 and 2.2222, before two 3-for-1s).
 - **An exact repeat inside one source is one event.** Tastytrade lists EWZ's 2025-12-30
   distribution twice; both copies were applied.
 - **One payout listed in parts is one event** (2026-10-27, `merge_parts`). Tastytrade gives GFI's
@@ -56,6 +57,19 @@ an event Yahoo decided; it still flags any split, and any amount our two sources
   sum, the others were not paid. EWZ declared one 0.968988 for 2026-12-15; tastytrade lists 0.173183
   beside it, Dolt only the 0.17318, and both were applied. Of the eight same-date sets in Yahoo's
   year, EWZ's is the only one it breaks: on the other seven (FMX, FRO, GFI, WRB) it states the sum.
+- **One payout Dolt lists on two dates is one event** (`reconcile`). Dolt keeps both dates of a payout
+  whose ex-date moved (nine names on 2018-12-05 and -06, around the market's day of mourning; TTE's
+  2026-06-30 and 07-01), and both were applied. A Dolt entry left over within `PAIR_DAYS` of a paired
+  event is dropped where it states either side's amount within `BASIS_TOL`. One stating another
+  amount (UBS's 2020-05-06 0.73 beside 0.3521) may be a payout tastytrade lacks, and is kept.
+- **One payout tastytrade states at two precisions is one event** (`merge_repeats`): EMBJ's 2006-06-23
+  is 0.279171 and 0.2792. Near-equal amounts are not enough, since BBD's two share-class payouts can
+  be 0.1% apart: Dolt must state about the one amount or, where it has no event, one entry must be
+  the other rounded.
+
+**An event pairs with the closest amount** within `PAIR_DAYS`, then the closest date. Pairing with the
+first let a small same-date entry take the real payout's Dolt amount, and the real one was applied twice
+(PPG 1988-05-04).
 """
 
 from __future__ import annotations
@@ -63,6 +77,7 @@ from __future__ import annotations
 import math
 import statistics
 from datetime import date
+from decimal import Decimal
 
 from .adjust import Dividend, Split
 
@@ -109,8 +124,9 @@ def own_basis(dolt: list[Dividend], tasty: list[Dividend], splits: list[Split]) 
     for t in tasty:
         f = _later_split_factor(t.ex_date, splits)
         if f != 1.0:
-            match = next((d for d in dolt if d.amount > 0 and _days(d.ex_date, t.ex_date) <= PAIR_DAYS), None)
-            if match is not None and abs(t.amount * f / match.amount - 1.0) <= BASIS_TOL:
+            near = [d.amount for d in dolt if d.amount > 0 and _days(d.ex_date, t.ex_date) <= PAIR_DAYS]
+            whole = sum(x.amount for x in tasty if x.ex_date == t.ex_date)
+            if any(_same(t.amount * f, a) or _same(whole * f, a) for a in near):
                 t = Dividend(t.ex_date, t.amount * f)
         out.append(t)
     return out
@@ -124,6 +140,51 @@ def _third_pick(d: Dividend, t: Dividend, third: list[Dividend]) -> Dividend | N
         return None
     pick = min((t, d), key=lambda x: abs(math.log(x.amount / near[0])))
     return pick if abs(math.log(pick.amount / near[0])) <= math.log(1 + THIRD_TOL) else None
+
+
+def _same(a: float, b: float) -> bool:
+    return abs(a / b - 1.0) <= BASIS_TOL
+
+
+def _decimals(amount: float) -> int:
+    return max(0, -Decimal(repr(amount)).as_tuple().exponent)
+
+
+def merge_repeats(mine: list[Dividend], other: list[Dividend]) -> list[Dividend]:
+    """`mine` with one payout stated twice on a date, at two precisions, kept once: the more precise
+    entry (see the module note)."""
+    out: list[Dividend] = []
+    for d in sorted(mine, key=lambda x: (x.ex_date, -_decimals(x.amount))):
+        stated = [o.amount for o in other if o.amount > 0 and _days(o.ex_date, d.ex_date) <= PAIR_DAYS]
+
+        def repeats(kept: Dividend, d: Dividend = d, stated: list[float] = stated) -> bool:
+            if kept.ex_date != d.ex_date or not _same(d.amount, kept.amount):
+                return False
+            if stated:
+                return any(_same(kept.amount, s) for s in stated)
+            return round(kept.amount, _decimals(d.amount)) == d.amount
+
+        if not any(repeats(k) for k in out):
+            out.append(d)
+    return sorted(out, key=lambda x: (x.ex_date, x.amount))
+
+
+def _pair(dolt: list[Dividend], tasty: list[Dividend]) -> dict[int, int]:
+    """{tasty index: dolt index}: each event with the closest amount within PAIR_DAYS, then the
+    closest date, the best matches taken first."""
+    near = sorted(
+        (abs(math.log(t.amount / d.amount)), _days(d.ex_date, t.ex_date), i, j)
+        for i, t in enumerate(tasty)
+        for j, d in enumerate(dolt)
+        if _days(d.ex_date, t.ex_date) <= PAIR_DAYS
+    )
+    match: dict[int, int] = {}
+    taken: set[int] = set()
+    for _, _, i, j in near:
+        if i not in match and j not in taken:
+            match[i] = j
+            taken.add(j)
+    return match
 
 
 def merge_parts(mine: list[Dividend], other: list[Dividend]) -> list[Dividend]:
@@ -174,21 +235,24 @@ def reconcile(
     dolt = sorted(dict.fromkeys(d for d in dolt if d.amount > 0), key=lambda d: d.ex_date)
     tasty = sorted(dict.fromkeys(d for d in tasty if d.amount > 0), key=lambda d: d.ex_date)
     tasty = own_basis(dolt, tasty, list(splits))
+    tasty = merge_repeats(tasty, dolt)
     tasty, dolt = merge_parts(tasty, dolt), merge_parts(dolt, tasty)
     tasty = drop_ruled_out(tasty, list(third))
-    used: set[int] = set()
-    pairs: list[tuple[Dividend | None, Dividend | None]] = []
-    for t in tasty:
-        match = next(
-            (i for i, d in enumerate(dolt) if i not in used and _days(d.ex_date, t.ex_date) <= PAIR_DAYS),
-            None,
+    match = _pair(dolt, tasty)
+    pairs: list[tuple[Dividend | None, Dividend | None]] = [
+        (dolt[match[i]] if i in match else None, t) for i, t in enumerate(tasty)
+    ]
+    both = [(d, t) for d, t in pairs if d is not None]
+    for j, d in enumerate(dolt):
+        if j in match.values():
+            continue
+        repeat = any(
+            _days(d.ex_date, t.ex_date) <= PAIR_DAYS
+            and (_same(d.amount, t.amount) or _same(d.amount, p.amount))
+            for p, t in both
         )
-        if match is None:
-            pairs.append((None, t))
-        else:
-            used.add(match)
-            pairs.append((dolt[match], t))
-    pairs += [(d, None) for i, d in enumerate(dolt) if i not in used]
+        if not repeat:
+            pairs.append((d, None))
 
     every = [x for pair in pairs for x in pair if x is not None]
     out: list[Dividend] = []
