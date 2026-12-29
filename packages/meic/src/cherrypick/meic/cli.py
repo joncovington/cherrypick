@@ -20,6 +20,8 @@ Subcommands (all read-only):
                        that touched either, for the console's changes tab (`changes`)
     arm-guide          what each arm sets, asks and is read against, and why the ones that stopped
                        did, for the console's help tab (`guide`)
+    pair-compare       a paper pair's condors beside paper's live-shadow and the main live account's
+                       (`pair_compare`)
 
 This module was the last in the suite without a CLI, which is why two of the verbs above name
 questions that had been asked repeatedly and never run: `settlement-audit` (asked on five separate
@@ -241,6 +243,16 @@ def cmd_check(args) -> int:
     )
 
 
+def cmd_pair_compare(args) -> int:
+    """A paper pair's condors beside paper's live-shadow and the main live account's. Writes nothing."""
+    from cherrypick.meic import live_account, pair_compare, paper
+
+    try:
+        return _emit(pair_compare.compare(paper.load_base_config(), args.login, args.since))
+    except live_account.LiveAccountError as exc:
+        return _emit({"ok": False, "error": str(exc)})
+
+
 def _add_scope(parser, *, symbol=True) -> None:
     parser.add_argument("--start", help="ISO date, inclusive")
     parser.add_argument("--end", help="ISO date, inclusive")
@@ -351,6 +363,11 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("arm-guide", help="what each arm sets, asks and is read against, for the help tab")
     p.add_argument("--session", help="as of this ISO date; default today")
     p.set_defaults(func=cmd_arm_guide)
+
+    p = sub.add_parser("pair-compare", help="a paper pair's condors beside paper's and the live account's")
+    p.add_argument("--login", required=True, help="the pair's account name, as in alpaca.paper")
+    p.add_argument("--since", help="ISO date; never earlier than the pair's start_date")
+    p.set_defaults(func=cmd_pair_compare)
 
     return ap
 

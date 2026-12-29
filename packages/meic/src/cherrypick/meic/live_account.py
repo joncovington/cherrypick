@@ -86,6 +86,33 @@ def is_paper(login: str | None) -> bool:
     return "." in str(login or "")
 
 
+def on_paper() -> bool:
+    """Whether THIS process trades a paper pair: the one answer behind the adapter it is given, its
+    freedom from the daily arm and from `enable_live_trading`, and its simulated fees."""
+    return is_paper(_paths.live_login())
+
+
+def use_stage(stage: str) -> None:
+    """Work on one stage's ledger of the paper pair this process is."""
+    from cherrypick.meic import db as _db
+
+    _paths.set_live_stage(stage)
+    _db._DB_PATH = str(_paths.live_db_path())
+
+
+def _paper_live(login: str, live: dict[str, Any]) -> dict[str, Any]:
+    """A paper pair's block with its stage settled. `stage` alone says whether orders are sent, so a
+    second key that also says so is refused, and so is a stage nobody defined."""
+    if "dry_run" in live:
+        raise LiveAccountError(f"live_accounts.{login}: a paper pair has `stage`, not `dry_run`")
+    stage = live.get("stage", "dry_run")
+    if stage not in _paths.STAGES:
+        raise LiveAccountError(
+            f"live_accounts.{login}: stage {stage!r} is not one of {', '.join(_paths.STAGES)}"
+        )
+    return {**live, "stage": stage, "dry_run": stage == "dry_run"}
+
+
 def entries(cfg: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """`live_accounts` as {key: entry}, valid keys only (`main` is the `live` block, never an entry)."""
     raw = cfg.get("live_accounts")
@@ -121,7 +148,7 @@ def config_view(cfg: dict[str, Any], login: str | None) -> dict[str, Any]:
     for key in TIMING_KEYS:
         if key not in live and key in base:
             live[key] = base[key]
-    view["live"] = live
+    view["live"] = _paper_live(login, live) if is_paper(login) else live
     for key in ACCOUNT_TOP_KEYS:
         if key in entry:
             view[key] = entry[key]

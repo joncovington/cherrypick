@@ -15,7 +15,9 @@ what it may write. The package's own CLAUDE.md holds the detail.
   loop is armed per day by `/live-meic-start` or, from a terminal, `live_loop --arm --confirm YES`
   (the supervisor's `meic-live` job while that day's arm
   record is valid, self-disarming at 17:00) and sized from the config's `live` block, which may name
-  one arm (`live.arm`).
+  one arm (`live.arm`). A paper pair (`live_accounts."alpaca.paper"`; none ships) runs the same loop
+  against Alpaca's paper address with no arm record, as the job `meic-live.alpaca.paper`: simulated
+  orders only, and no live total, alert or page reads it.
 - **packages/earnings** — earnings-play trading module (defined-risk strategies). Paper by
   default; the supervisor's `earnings-paper` job runs it (no agent session). Its live path
   (`live_loop.py`) takes one contract of each iron condor picked from the paper arm

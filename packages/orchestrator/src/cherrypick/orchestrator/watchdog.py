@@ -2934,6 +2934,8 @@ def _check_duplicate_processes(cfg: dict[str, Any]) -> list[Finding]:
     each loop's lock, ports -- checked against the one thing that cannot be wrong about it: the OS
     process list (2026-10-01). Two copies of anything with `--live` in its argv could double an order,
     so that is CRITICAL; any other duplicate is a WARN."""
+    from cherrypick.core.auth import accountnames as _names
+
     from . import supervisor
 
     processes = _list_processes()
@@ -2947,7 +2949,8 @@ def _check_duplicate_processes(cfg: dict[str, Any]) -> list[Finding]:
         arm_records=supervisor.read_arm_records(cfg),
     )
     signatures = {spec.id: _norm_cmd(" ".join(str(a) for a in spec.argv[1:])) for spec in jobs}
-    live = {spec.id for spec in jobs if "--live" in spec.argv}
+    # A paper pair's tick has the flag too, and no real order behind it: a second copy is a WARN.
+    live = {spec.id for spec in jobs if "--live" in spec.argv and not _names.is_paper_key(spec.id)}
     enabled = {spec.id for spec in jobs if spec.enabled}
     dupes = _duplicate_groups(processes, signatures, enabled)
     if not dupes:

@@ -59,7 +59,7 @@ async def place_order(
         # A refusal that names the identifier means an order already carries it: raise, so the
         # adapter's read-back finds that order instead of the caller hearing "not placed".
         if exc.status in REFUSED and "client_order_id" not in str(exc):
-            return {"ok": False, "error": "rejected by Alpaca", "problems": [str(exc)], **base}
+            return {"ok": False, "error": f"rejected by Alpaca: {exc}", "problems": [str(exc)], **base}
         raise
     if not isinstance(answer, dict) or not answer.get("id"):
         raise AlpacaError("the submit's answer names no order")

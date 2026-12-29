@@ -443,6 +443,9 @@ _ADDED_TRADE_COLUMNS = {
     # every live close was booked at its limit. NULL on paper rows and on sides never closed live.
     "put_exit_fill_source": "TEXT",
     "call_exit_fill_source": "TEXT",
+    # Whose figure `fees` is, where it is neither this module's model nor the broker's own record:
+    # 'modeled_alpaca' on a paper pair's closed row (`paper_pair.record_fees`). NULL everywhere else.
+    "fees_source": "TEXT",
     # The stop-limit order resting at the broker for each side of a LIVE IC (2026-11-02,
     # `live_loop._tend_resting_stops`), and what the broker last said of it: 'working', 'filled',
     # 'cancelled', 'rejected', 'expired', or 'failed' (the placement itself failed). It protects the

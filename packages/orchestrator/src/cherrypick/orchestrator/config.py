@@ -312,6 +312,34 @@ def live_accounts(cfg: dict[str, Any], module: str, module_doc: dict[str, Any] |
     return sorted(out)
 
 
+def paper_pairs(cfg: dict[str, Any], module: str, module_doc: dict[str, Any] | None = None) -> list[str]:
+    """The paper pairs a module runs: the `live_accounts` entries keyed by an Alpaca account name the suite
+    config defines (`broker.accounts`), that are enabled or have traded in any stage's ledger, so one
+    switched off while it holds is still settled. Never in `live_accounts`: every reader of that list
+    reads real money."""
+    from cherrypick.core.auth import accountnames as _names
+
+    if module_doc is None:
+        try:
+            module_doc = json.loads(_home.config_path(module).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return []
+    raw = module_doc.get("live_accounts") if isinstance(module_doc, dict) else None
+    out = []
+    for name, entry in raw.items() if isinstance(raw, dict) else []:
+        if not isinstance(entry, dict) or not _names.is_paper_key(f"{module}.{name}"):
+            continue
+        try:
+            _names.account(name, cfg)
+        except _names.AccountNameError:
+            continue
+        base = _home.data_dir(module) / name
+        ledgers = [base / stage / f"{module}_trades.db" for stage in ("", "trial", "dry_run")]
+        if entry.get("enabled") is True or any(_ledger_holds_trades(db) for db in ledgers):
+            out.append(name)
+    return sorted(out)
+
+
 def _ledger_holds_trades(ledger: Path) -> bool:
     """Whether a live ledger holds a book to manage: a row in one of its `*_trades` tables. A
     ledger with only its schema and blocked entry attempts never traded, so it is not a book. One
