@@ -20,7 +20,9 @@ import type {
   LadderEquity,
   BridgedResult,
   LadderDay,
+  LadderArms,
   LadderHeld,
+  LadderLiveArms,
   LadderLiveDay,
   LadderLiveHeld,
   LadderSold,
@@ -29,7 +31,6 @@ import type {
   LadderLiveStatus,
   LadderPayload,
   LadderStatus,
-  LadderSummary,
   LadderLiveSummary,
   WeeklyputCycles,
   WeeklyputHistory,
@@ -1766,15 +1767,6 @@ export function useLadderLiveEquity() {
   });
 }
 
-export function useLadderSummary() {
-  return useQuery<LadderSummary>({
-    queryKey: ["ladder-summary"],
-    queryFn: () => getJson<LadderSummary>("/api/ladder/summary"),
-    staleTime: 20_000,
-    refetchInterval: 30_000,
-  });
-}
-
 /** Each arm by session (`ladder equity`): realised, and realised plus open lots at the bid. */
 export function useLadderEquity() {
   return useQuery<LadderEquity>({
@@ -1811,6 +1803,26 @@ export function useLadderHeld() {
   return useQuery<BridgedResult<LadderHeld>>({
     queryKey: ["ladder-held"],
     queryFn: () => getJson<BridgedResult<LadderHeld>>("/api/ladder/held"),
+    staleTime: 20_000,
+    refetchInterval: 30_000,
+  });
+}
+
+/** Each arm's rule, its levels now, what it waits for and what it has made (`cli arms`). */
+export function useLadderArms() {
+  return useQuery<BridgedResult<LadderArms>>({
+    queryKey: ["ladder-arms"],
+    queryFn: () => getJson<BridgedResult<LadderArms>>("/api/ladder/arms"),
+    staleTime: 20_000,
+    refetchInterval: 30_000,
+  });
+}
+
+/** Live's rule, levels and limits, beside its paper twin (`cli arms --live`). */
+export function useLadderLiveArms() {
+  return useQuery<BridgedResult<LadderLiveArms>>({
+    queryKey: ["ladder-live-arms"],
+    queryFn: () => getJson<BridgedResult<LadderLiveArms>>("/api/ladder/live/arms"),
     staleTime: 20_000,
     refetchInterval: 30_000,
   });

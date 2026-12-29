@@ -465,7 +465,7 @@ const ROOM_HELP = help("Room left", [
 ]);
 
 /** `full` where the limit stops buying: a buy still resting fills the bar but stops nothing. */
-function Meter({
+export function Meter({
   label,
   used,
   of,
@@ -502,7 +502,7 @@ export function roomWords(room: LadderHeldRoom, live: boolean): string {
   return live ? "No buy is resting now." : `This arm can still buy ${room.more} more.`;
 }
 
-const lotSize = (room: LadderHeldRoom): string => {
+export const lotSize = (room: LadderHeldRoom): string => {
   const sizes = [...new Set(room.per_fund.map((f) => f.lot_dollars))];
   return sizes.length === 1 ? fmtUsdPlain(sizes[0]!) : room.per_fund.map((f) => `${f.symbol} ${fmtUsdPlain(f.lot_dollars)}`).join(", ");
 };
@@ -687,7 +687,7 @@ export function LadderPaperLots({
 }
 
 /** Whether live is armed, in a chip; a status that did not answer is unknown, never armed or not. */
-function ArmedChip({ status }: { status: LadderLiveStatus | undefined }) {
+export function ArmedChip({ status }: { status: LadderLiveStatus | undefined }) {
   if (status === undefined) return null;
   if (!status.ok || status.armedToday === null) return <span className="chip chip-warn">arm not known</span>;
   if (!status.armedToday) return <span className="chip">not armed</span>;

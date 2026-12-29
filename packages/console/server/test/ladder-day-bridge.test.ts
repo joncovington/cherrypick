@@ -8,8 +8,10 @@ import {
   ladderDayDate,
   ladderLotId,
   ladderSoldAsk,
+  readLadderArms,
   readLadderDay,
   readLadderHeld,
+  readLadderLiveArms,
   readLadderLiveDay,
   readLadderLiveHeld,
   readLadderSold,
@@ -82,6 +84,17 @@ describe("the ladder day bridge", () => {
       ["-m", "cherrypick.ladder.cli", "--db", paper, "held"],
       ["-m", "cherrypick.ladder.cli", "--db", paper, "held", "--live", "--live-db", path.join("data", "ladder", "live_trades.db")],
     ]);
+  });
+
+  it("asks how the arms differ, live with its own ledger", async () => {
+    const seen: string[][] = [];
+    setLadderDayCaller((a) => {
+      seen.push(a.slice(4));
+      return { ok: true, json: { ok: true, mode: a.includes("--live") ? "live" : "paper" }, error: null };
+    });
+    expect((await readLadderArms(config, 1)).data?.mode).toBe("paper");
+    expect((await readLadderLiveArms(config, 1)).data?.mode).toBe("live");
+    expect(seen).toEqual([["arms"], ["arms", "--live", "--live-db", path.join("data", "ladder", "live_trades.db")]]);
   });
 
   it("asks what was sold over a range and a fund, and one lot by its id, live with its own ledger", async () => {
@@ -333,7 +346,7 @@ function moduleSold(): Record<string, unknown>[] | null {
     "p.execute('INSERT INTO ladder_snapshots (ts, trade_date, symbol, kind, status, bid, ask) VALUES (?, ?, ?, ?, ?, 38, 38.02)', ('2026-11-24T14:40:00-05:00', '2026-11-24', 'SOXL', 'tick', 'ok'))",
     "p.commit(); l.commit(); p.close(); l.close()",
     "L = ['--live', '--live-db', live]",
-    "for i, argv in enumerate((['sold'], ['sold'] + L, ['sold', '--from', '2026-11-01'], ['sold-lot', '--id', ID], ['sold-lot', '--id', ID] + L)):",
+    "for i, argv in enumerate((['sold'], ['sold'] + L, ['sold', '--from', '2026-11-01'], ['sold-lot', '--id', ID], ['sold-lot', '--id', ID] + L, ['arms'], ['arms'] + L)):",
     "    if i: print('=====')",
     "    if cli.main(['--db', paper] + argv): raise SystemExit(1)",
   ].join("\n");
@@ -386,5 +399,24 @@ describe.skipIf(theirSold === null)("the sold bridge passes on what the module i
       expect(p["low"]).toMatchObject({ price: 38, date: "2026-11-24", mark: -20 });
       expect((p["points"] as object[])[0]).toMatchObject({ date: "2026-11-24", bid: 38 });
     }
+  });
+
+  it("has every key the arms tab reads, paper and live", () => {
+    const paper = theirSold![5]!;
+    const live = theirSold![6]!;
+    expect(keys(paper)).toEqual("arms date funds hours live_arm live_funds mode ok session twin_arm".split(" "));
+    const arm = armOf(paper);
+    expect(keys(arm)).toEqual("arm enabled held levels next_buys next_sale open room rule since sold stages total".split(" "));
+    expect(arm).toMatchObject({ since: "2026-11-24", sold: { net: 15.96 }, total: 15.96, stages: { gain: 0, breakeven: 0, floor: 0 } });
+    expect(keys(arm["rule"])).toEqual(["drop", "entry", "target"]);
+    expect(keys((arm["rule"] as Record<string, unknown>)["target"])).toEqual("breakeven_days floor gain hold_days rule".split(" "));
+    const [levels] = Object.values(arm["levels"] as Record<string, unknown>);
+    expect(keys(levels)).toEqual(["from_last_lot", "start", "steps"]);
+    expect(keys((paper["funds"] as object[])[0])).toEqual(["bid", "low", "symbol"]);
+    expect(keys(live)).toEqual("arm beside date dry_run funds hours levels lots mode next_buys ok room rule session".split(" "));
+    const beside = live["beside"] as Record<string, Record<string, unknown>>;
+    expect(keys(beside)).toEqual(["follows", "from", "live", "twin", "twin_arm"]);
+    expect(keys(beside["live"])).toEqual(["left_out", "open", "since", "sold", "total"]);
+    expect(beside["live"]).toMatchObject({ total: 15.96, left_out: { days: [] } });
   });
 });

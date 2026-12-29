@@ -29,6 +29,8 @@ const LOTS_PAGE = read(path.join(WEB, "pages", "Ladder", "LadderLots.tsx"));
 const HEAD_PARTS = read(path.join(WEB, "pages", "Ladder", "LadderHead.tsx"));
 // The history tab, live and paper.
 const HISTORY_PAGE = read(path.join(WEB, "pages", "Ladder", "LadderSold.tsx"));
+// The arms tab, live and paper.
+const ARMS_PAGE = read(path.join(WEB, "pages", "Ladder", "LadderArmsTab.tsx"));
 const LIGHTBOX = read(path.join(WEB, "lightbox", "manifests", "LadderLightbox.tsx"));
 const ROUTES = read(path.join(SRC, "routes", "modules.ts"));
 
@@ -151,6 +153,7 @@ describe("the ladder's live surface has no write path", () => {
           /<button key=\{a\.arm\} type="button" className="link-button" onClick=\{\(\) => onArm\(a\.arm\)\}>/,
         ],
       ],
+      ["the arms tab", ARMS_PAGE, []],
       ["the shared header", HEAD_PARTS, [TOGGLE]],
     ];
     for (const [name, page, allowed] of pages) {
@@ -195,6 +198,7 @@ describe("the ladder's live surface has no write path", () => {
 
   it("says where arming is done and never offers it", () => {
     expect(TODAY_PAGE).toContain("Nothing on this page arms or disarms.");
+    expect(ARMS_PAGE).toContain("Nothing on this page arms or disarms.");
     expect(TODAY_PAGE).toContain('to="/live"');
     // There `arm={...}` names the paper arm a card reads, and `arm ===` compares one.
     const today = code(TODAY_PAGE).replace(/\barm(=\{| ===)/g, "");
@@ -203,6 +207,7 @@ describe("the ladder's live surface has no write path", () => {
       expect(bad.test(today), String(bad)).toBe(false);
       expect(bad.test(code(LOTS_PAGE).replace(/\barm(=\{| ===)/g, "")), String(bad)).toBe(false);
       expect(bad.test(code(HISTORY_PAGE).replace(/\barm(=\{| ===)/g, "")), String(bad)).toBe(false);
+      expect(bad.test(code(ARMS_PAGE).replace(/\barm(=\{| ===)/g, "")), String(bad)).toBe(false);
       expect(bad.test(code(HEAD_PARTS)), String(bad)).toBe(false);
     }
   });

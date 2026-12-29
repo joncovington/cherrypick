@@ -1754,15 +1754,41 @@ shown and set apart. Live records no prices, so its
 marks and lows are the paper loop's. A live lot with no working sell says so, unless the loop is a dry run.
 Pinned by `server/test/ladder-day-bridge.test.ts` and `web/test/ladderOpenLots.test.tsx`.
 
+**The ladder's `arms` tab** (`pages/Ladder/LadderArmsTab.tsx`) shows how the arms differ, paper (`GET
+/api/ladder/arms`) or live (`GET /api/ladder/live/arms`), through `services/ladderDayBridge.ts` from the module's
+`cli arms`. That read puts together the today, open lots and history reads, so a figure here is the figure there.
+Arms are listed by buy rule, never ranked and never added.
+
+- **How do the arms differ?** (paper) One row per buy rule: the price it starts from, every level down to its cap,
+  and which the lowest ask has reached since those levels started (the session, the close an `Every close` arm
+  prices from, or the last lot bought). Arms fold into one row only when their rule, step and start agree. Each row
+  draws one fund: one where the rule prices from a lot, else live's. Then the sell rules, fixed and falling, drawn
+  against days held. Every percentage and day is the arm's own, from the read.
+- **What does each hold, and what has it made?** (paper) Lots held of the places it has, net of sold lots, open lots at the
+  bid, their fees and the total, which is the history tab's. A bar puts sold and open on either side of zero. An
+  arm holding a lot with no bid has no total. An arm switched off stays while its lots are on record.
+- **What is each waiting for?** (paper) Each fund's next buy and how far under the bid it is, or what stops it, and the nearest
+  sale. Bids are as on the open lots tab, an overnight one named with its time. Once a session is over and its
+  close has posted, the levels are the next session's; a loop that has not run lately (live unarmed) still
+  shows the session ahead, from the closes the paper loop recorded.
+- **Under Live**: the rule with each step's state, the limits and whether a person has armed it (from `live_loop
+  --status`; a failed read is "not known"), what each lot sells at, and live beside its paper twin. The two are
+  counted from the later of their first days, live's being its first order at the broker, by the day a lot
+  sold, on the funds live buys, holds or sold over those days; sales before that are left out and named, and a lot
+  still open counts whenever it was bought. With no arm following live's sizes the twin is `live.arm`'s own, and
+  the card says its sizes differ. Nothing here arms or disarms.
+
+Pinned by `packages/ladder/tests/test_arms.py`, `server/test/ladder-day-bridge.test.ts` and
+`web/test/ladderArms.test.tsx`.
+
 **The ladder's `performance` tab** opens with **realized and marked, by session**
 (`pages/Ladder/LadderEquityCard.tsx` over `GET /api/ladder/equity` → `services/ladderBridge.ts` →
 `ladder equity`), above the shared performance slide. One panel per arm on one shared scale: realized
 net dashed, marked (realized plus the open lots at what a sale at the session's last bid would net,
 fees included) solid, the gap between them shaded by sign. The card says so in its legend ("net, sale
-cost estimated"): it is the one place the held lots are valued net, while the today tab, its strip, the
-open lots and the arms list mark gross at the bid, before the cost of selling (owner's call). The arms list
-takes its marks from the module's `summary` (an arm holding a lot with no bid reads n/r there, paper or live); outside the loop's hours a fund the streamer quotes overnight is marked at that fresher bid,
-which says so with its time (owner's call). The shared slide's cumulative line is
+cost estimated"): it is a held lot's worth after fees, as in the totals on the today, history and arms tabs, while an open lot's own
+up or down there is gross at the bid, before the cost of selling (owner's call). Outside the loop's hours the open lots, history and arms tabs mark a
+fund the streamer quotes overnight at that fresher bid, which says so with its time (owner's call). The shared slide's cumulative line is
 closed lots only, which under a no-stop rule only climbs; this card is where the held lots show. The
 figures are the module's (`analytics.equity`); the page scales them and computes no money. A session
 with no bid for an open lot breaks the solid line, never carries a price forward. Under Live the card
@@ -1780,19 +1806,16 @@ path's readout and nothing else: `pages/Ladder/LadderLive.tsx` over
 `GET /api/ladder/live` -> `readers/ladderLive.ts` and `GET /api/ladder/live/status` ->
 `services/ladderLiveBridge.ts`. No control, no POST, no arm, disarm, halt or config: the one control the
 frame gained is the selector, which changes what is shown and nothing else, and arming stays on the Live
-page. The frame's badge (on every tab but today, open lots and history, which have their own header) is `LIVE` only when
+page. The frame's badge (on every tab but today, open lots, history and arms, which have their own header) is `LIVE` only when
 the module's status says `live.dry_run` is exactly false, `DRY-RUN` otherwise and `MODE ?` when the status
-cannot be read, whatever the selector says; paper wears `PAPER`. The loop pill (on every tab but those three, where
+cannot be read, whatever the selector says; paper wears `PAPER`. The loop pill (on every tab but those four, where
 paper says only when its loop should be running and is not) follows the selector (the
 live loop's own last tick under Live). Seven tabs have a live read, and a card with no data is left out
 rather than drawn empty:
 
 - **today**: described above.
 - **open lots**: described above.
-- **arms**: the live arm's declared row (`live.arm`, named by the module before its first lot) and its
-  reading in paper's by-arm columns over the live ledger, unrealised at the open lots' marks (the
-  recorded bid, or off-session the overnight bid), gross. Where a held lot has no bid the arm reads
-  "unmarked" and no total is drawn.
+- **arms**: described above.
 - **history**: described above.
 - **decisions**: the live loop's own journal, full width, or one line
   when it is empty. Paper's decisions are never shown under Live.

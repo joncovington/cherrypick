@@ -42,6 +42,10 @@ beyond the latest release.
 - **The ladder's history tab is redrawn.** An arm's sold lots now stand beside its open ones, with one total for both,
   and a card shows how long lots took to sell. Each lot opens on the price while it was held and how far down it
   went. A week or month shows only what sold in it. `ladder sold` and `ladder sold-lot` print the same.
+- **The ladder's arms tab is redrawn.** Arms are grouped by what makes them buy, with today's levels and the ones
+  the price has reached, then when each sells, what each holds and has made, sold and open together, and what each
+  waits for. Live shows its rule, its limits and its total beside its paper twin's over the days both ran. `ladder arms`
+  prints the same.
 - **The ladder's arms tab no longer counts a paper lot with no price as a full loss.** The arm's unrealized figure and
   its total read n/r until the lot has a bid, as live's already did. `ladder summary` gives both as null and
   counts the lots in `unmarked`.
