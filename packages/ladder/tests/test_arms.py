@@ -167,6 +167,18 @@ def test_live_unarmed_for_days_still_shows_the_session_ahead(live, ledger, cfg, 
     assert got["levels"]["SOXL"]["steps"][0]["reached"] is False
 
 
+@pytest.mark.parametrize("on", ["2026-11-26", "2026-11-28"])  # Thanksgiving, then a Saturday
+def test_a_day_with_no_session_shows_the_next_ones_levels(live, ledger, cfg, now, monkeypatch, on):
+    _pair(live, ledger)
+    _stopped(live)
+    monkeypatch.setattr(day.provider, "reference_close", lambda *a: 50.0)
+    now("14:40", on)
+    ahead = {"2026-11-26": "2026-11-27", "2026-11-28": "2026-11-30"}[on]
+    paper, own = arms.paper_arms(cfg, ledger), arms.live_arms(cfg, live, ledger)
+    assert paper["session"]["date"] == own["session"]["date"] == ahead
+    assert _arm(paper, "session")["levels"]["SOXL"]["start"] == own["levels"]["SOXL"]["start"] == 50.0
+
+
 def test_a_late_read_keeps_today_until_its_close_posts(live, ledger, cfg, now):
     _pair(live, ledger)
     _stopped(live)

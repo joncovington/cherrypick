@@ -141,11 +141,11 @@ def _session(read: dict, paper, config: dict, funds: list[str]) -> tuple[dict, d
         return (of(nxt["date"]), nxt["ref_closes"]) if nxt is not None and late else (of(read["date"]), None)
     ahead = _cal.next_trading_day(today)
     runs = _cal.is_trading_day(today)
+    last = _cal.previous_trading_day(today).isoformat()
     if late or not runs:
-        refs = day._next_refs(paper, config, funds, today.isoformat(), ahead.isoformat())
+        refs = day._next_refs(paper, config, funds, today.isoformat() if runs else last, ahead.isoformat())
         if not runs or any(v is not None for v in refs.values()):
             return of(ahead.isoformat()), refs
-    last = _cal.previous_trading_day(today).isoformat()
     return of(today.isoformat()), day._next_refs(paper, config, funds, last, today.isoformat())
 
 

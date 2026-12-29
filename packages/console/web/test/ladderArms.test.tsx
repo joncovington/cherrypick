@@ -214,7 +214,7 @@ describe("holdings and results", () => {
     const bare = row("once", { total: null, open: open({ unmarked: 1, mark: null, fees: null, net: null }) });
     expect(words(show(paper([row("session"), bare])))).toContain("1 of 1 arm with priced open lots is down");
     const none = words(show(paper([bare])));
-    expect(none).toContain("no open lot has a bid on record");
+    expect(none).toContain("every arm with open lots holds one with no bid on record");
     expect(none).not.toContain("0 of 0");
   });
 
@@ -404,7 +404,10 @@ describe("live beside its paper twin", () => {
   });
 
   it("has nothing to compare before live's first order", () => {
-    expect(words(showLive(live({ beside: null })))).toContain("Nothing to compare yet");
+    const none = words(showLive(live({ beside: null })));
+    expect(none).toContain("Nothing to compare yet");
+    expect(none).not.toContain("sizes differ");
+    expect(html(showLive(live({ beside: null })))).not.toContain("and sizes");
   });
 });
 

@@ -375,6 +375,7 @@ const SELL_HELP = help("When they sell", [
   ["Each lot on its own", "A lot is sold when the bid reaches its own sell price. Lots are never averaged together."],
   ["Falling", "The sell price steps down as the lot ages, so an old lot is let go for less, in the end at a loss."],
   ["No stop", "No arm sells because a price fell. A lot that has not reached its price stays open."],
+  ["The count", "Each arm keeps its own lots, so a lot two arms both bought is counted in each."],
 ]);
 
 function SellCard({ t }: { t: LadderArms }) {
@@ -528,8 +529,8 @@ function DownLead({ rows }: { rows: readonly LadderArmsRow[] }) {
   const priced = holding.filter((a) => a.open!.unmarked === 0 && a.open!.mark !== null);
   if (priced.length === 0)
     return (
-      <Lead value="n/r" unit="no open lot has a bid on record">
-        So no arm has a total.
+      <Lead value="n/r" unit="every arm with open lots holds one with no bid on record">
+        So those arms have no total.
       </Lead>
     );
   const down = priced.filter((a) => a.open!.mark! < 0).length;
@@ -1135,13 +1136,16 @@ function LiveLotsCard({ t }: { t: LadderLiveArms }) {
   );
 }
 
-const besideHelp = (follows: boolean) =>
+/** `follows` is null before there is a comparison: whether the twin takes live's sizes is not known yet. */
+const besideHelp = (follows: boolean | null) =>
   help("Live beside its paper twin", [
     [
       "The twin",
       follows
         ? "A paper arm that follows live's rule, funds, lot size and limits. It is a comparison, not more money."
-        : "The paper arm with live's rule. It takes its own lot size and limits, so its dollars are not live's. It is a comparison, not more money.",
+        : follows === null
+          ? "A paper arm with live's rule. It is a comparison, not more money."
+          : "The paper arm with live's rule. It takes its own lot size and limits, so its dollars are not live's. It is a comparison, not more money.",
     ],
     [
       "The same days",
@@ -1169,10 +1173,10 @@ function leftOut(who: string, s: LadderBesideSide): ReactNode {
 
 function BesideCard({ t }: { t: LadderLiveArms }) {
   const title = "Live beside its paper twin";
-  const follows = t.beside?.follows ?? true;
+  const follows = t.beside?.follows ?? null;
   const chips = (
     <>
-      {!follows && (
+      {follows === false && (
         <WarnChip label="sizes differ" title="Not live's lot size">
           <p>No paper arm follows live&apos;s sizes, so this one buys its own. Compare the lots, not the dollars.</p>
         </WarnChip>
