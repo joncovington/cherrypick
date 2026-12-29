@@ -337,22 +337,22 @@ export function worthWords(f: Pick<LadderFills, "compared" | "same" | "worth">):
   return `${which} came to ${fmtUsd(Math.abs(f.worth)).replace("+", "")} ${f.worth > 0 ? "more" : "less"} for live than at paper's prices.`;
 }
 
-function OneSideChip({ f }: { f: LadderFills }) {
+/** How many lots one side has alone, and which, in words. Exported for its tests. */
+export function oneSide(f: Pick<LadderFills, "live_only" | "twin_only" | "one_sold">): { n: number; said: string } {
   const lines: Array<[number, string]> = [
     [f.live_only, "bought by live only"],
     [f.twin_only, "bought by paper only"],
     [f.one_sold, "sold on one side and still open on the other"],
   ];
-  const n = lines.reduce((s, [k]) => s + k, 0);
+  const some = lines.filter(([k]) => k > 0);
+  return { n: some.reduce((s, [k]) => s + k, 0), said: some.map(([k, said]) => `${plural(k, "lot")} ${said}`).join("; ") };
+}
+
+function OneSideChip({ f }: { f: LadderFills }) {
+  const { n, said } = oneSide(f);
   return n === 0 ? null : (
     <WarnChip label={`${plural(n, "lot")} on one side only`} title="Nothing to compare">
-      <p>
-        {lines
-          .filter(([k]) => k > 0)
-          .map(([k, said]) => `${plural(k, "lot")} ${said}`)
-          .join("; ")}
-        . These fills are in no count here.
-      </p>
+      <p>{said}. These fills are in no count here.</p>
     </WarnChip>
   );
 }

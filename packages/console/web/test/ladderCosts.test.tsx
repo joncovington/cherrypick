@@ -226,7 +226,8 @@ describe("live's fills beside its twin's", () => {
     const said = row(r);
     expect(said).toContain("paid, live 38.02 +0.02 paid, paper 38.00 sold, live 39.52 sold, paper 39.52 Nov 9");
     expect(said).toContain("worth to live -$0.12");
-    expect(row(pair())).not.toContain("Nov 9");
+    // Sold the same day, so the day is not said twice.
+    expect(row(pair())).toContain("sold, paper 39.52 quote width");
   });
 
   it("writes a price to the cent, and an order's average as far as it goes", () => {
@@ -249,6 +250,13 @@ describe("live's fills beside its twin's", () => {
     );
     expect(row(pair({ split: true }))).toContain("split since, not compared");
     expect(row(pair({ buy_width: null }))).toContain("quote width at the buy n/r");
+  });
+
+  it("says which side has a lot alone", () => {
+    expect(page.oneSide({ live_only: 1, twin_only: 0, one_sold: 2 })).toEqual({
+      n: 3,
+      said: "1 lot bought by live only; 2 lots sold on one side and still open on the other",
+    });
   });
 
   it("names what was left out of the count", () => {

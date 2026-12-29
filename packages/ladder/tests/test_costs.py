@@ -197,6 +197,13 @@ def test_the_twins_lots_from_before_live_started_are_left_out_and_counted(live, 
     assert f["from"] == arms.live_arms(cfg, live, ledger)["beside"]["from"]
 
 
+def test_lives_lots_from_before_its_twin_ran_are_left_out_and_counted(live, ledger, cfg):  # noqa: F811
+    _lot(live, f"session:SOXL:{TUE}:1", "session", "SOXL", 7, 41.0, TUE)
+    _pair(live, ledger, WED)
+    f = _fills(live, ledger, cfg)
+    assert f["from"] == WED and f["earlier"] == {"live": 1, "twin": 0} and f["live_only"] == 0
+
+
 def test_a_twin_lot_on_a_fund_live_never_trades_is_on_neither_side(live, ledger, cfg):  # noqa: F811
     _pair(live, ledger, WED)
     _lot(ledger, f"{TWIN}:QLD:{WED}:1", TWIN, "QLD", 7, 41.0, WED)
