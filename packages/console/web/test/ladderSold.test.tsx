@@ -127,6 +127,7 @@ describe("what the lots add up to", () => {
   it("opens on live's paper twin and sets the open lots beside the sold ones, down to one total", () => {
     const out = words(body(payload()));
     expect(out).toContain("Net of 1 lot sold +$15.96");
+    expect(out).toContain("Gross +$16.00 Fees -$0.04 Settlement fees $0.00 Slippage $0.00 Net +$15.96");
     expect(out).toContain("2 open lots, after fees -$40.05");
     expect(out).toContain("Total, sold and open -$24.09");
     expect(out).toContain("Up or down at the bid -$40.00");

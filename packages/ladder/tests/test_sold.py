@@ -75,6 +75,17 @@ def test_the_rows_add_up_to_the_arm_and_each_row_adds_up_across(ledger, cfg):
     assert (a["open"]["bands"], a["open"]["oldest_days"]) == ([1, 0, 0, 0], 0)
 
 
+def test_the_day_bands_take_both_their_ends():
+    assert sold._bands([0, 1, 4, 5, 18, 19, 400, None]) == [1, 2, 2, 2]
+
+
+def test_only_a_schedule_fee_is_counted_as_one(live, ledger, cfg):
+    for pid, source in (("a", "broker"), ("b", "broker"), ("c", "modeled")):
+        _lot(live, pid, "session", "SOXL", 10, 40.0, "2026-11-20")
+        _sell(live, pid, 41.6, "2026-11-23", buy_fees=0.01, sell_fees=0.02, fees_source=source)
+    assert sold.live_sold(cfg, live, ledger)["arms"][0]["sold"]["on_schedule_fee"] == 1
+
+
 def test_the_total_is_the_today_tabs_total_and_the_open_side_is_the_open_lots_tabs(ledger, cfg):
     _seed(ledger)
     a = _arm(sold.paper_sold(cfg, ledger), "session")
