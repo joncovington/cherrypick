@@ -1500,9 +1500,13 @@ def _live_ledgers(data_dir) -> list[tuple[str, Any, Any]]:
         ("earnings", data_dir("earnings") / "earnings_trades.db", _ledger_positions_earnings),
         ("earnings", data_dir("earnings") / "live_trades.db", _ledger_positions_earnings_live),
     ]
+    from cherrypick.core.auth import accountnames as _names
+
     meic = data_dir("meic")
     if meic.is_dir():
         for sub in sorted(p for p in meic.iterdir() if p.is_dir() and (p / "meic_trades.db").exists()):
+            if _names.is_paper_key(f"meic.{sub.name}"):
+                continue  # simulated trades: no position of any account manage reads
             out.insert(1, (f"meic.{sub.name}", sub / "meic_trades.db", _ledger_positions_meic))
     return out
 

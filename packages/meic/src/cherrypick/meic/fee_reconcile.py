@@ -406,6 +406,11 @@ def main(argv=None) -> int:
     # That account's ledger, designation and broker session (`live_account`); main unchanged.
     from cherrypick.meic import live_account
 
+    if live_account.is_paper(args.login):  # its fees are a schedule's: tastytrade has no record of them
+        print(
+            json.dumps({"ok": False, "error": f"{args.login} is a paper account; there are no fees to read"})
+        )
+        return 1
     live_account.activate(args.login)
     symbol = args.symbol.strip().upper() if args.symbol else None
     conn = _core_db.connect(args.db or _paths.live_db_path(), pragmas=("journal_mode=WAL", "foreign_keys=ON"))

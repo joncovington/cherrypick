@@ -142,10 +142,16 @@ def readiness(config: dict, *, designated: str | None) -> list[str]:
     disabled = _live_account.enabled_problem(config)
     if disabled:
         unmet.append(disabled)
+    shared = _live_account.shared_account_problem(config)
+    if shared:
+        unmet.append(shared)
     if not designated:
         login = (config.get("_live_account") or {}).get("login")
         where = f" --login {login}" if login else ""
-        unmet.append(f"no designated account -- run `cherrypick account --module meic{where} --set <last4>`")
+        how = f"cherrypick account --module meic{where} --set <last4>"
+        if _live_account.is_paper(login):
+            how = "python -m cherrypick.core.alpaca designate"
+        unmet.append(f"no designated account -- run `{how}`")
     return unmet
 
 
@@ -883,14 +889,17 @@ def same_index_elsewhere(config: dict) -> list[str]:
     """The OTHER live accounts in MEIC's config (main's `live` and each enabled `live_accounts`
     entry) whose symbol is on this account's index, as `<login>:<symbol>`. Reads the config file, not
     the broker. A warning at arming, never a block: whether to run one bet in two accounts is a
-    decision, not an error."""
+    decision, not an error. A paper pair is no second bet, and is neither warned nor warned about."""
+    if _live_account.is_paper(_paths.live_login()):
+        return []
     mine = str(_live_cfg(config).get("symbol") or "").upper()
     if not mine:
         return []
     base = paper.load_base_config()
     accounts = {_paths.MAIN_LOGIN: (base.get("live") or {}, True)}
     for login, entry in _live_account.entries(base).items():
-        accounts[login] = (entry, entry.get("enabled") is True)
+        if not _live_account.is_paper(login):
+            accounts[login] = (entry, entry.get("enabled") is True)
     out = []
     for login, (live, enabled) in accounts.items():
         symbol = str(live.get("symbol") or "").upper()
@@ -2031,13 +2040,24 @@ def _record_attempt(config: dict, snapshot: dict, db_path: str, symbol: str, ent
 
 
 def make_broker(config: dict, designated: str | None) -> _execution.Broker:
-    """The live submission seam: `cherrypick.core.execution.Broker` with this module's session,
+    """The live submission seam, chosen by the account this process trades and nothing in the config: a
+    paper pair's is `cherrypick.core.alpaca.AlpacaBroker`, with main's login behind it for prices only.
+    Every other account's is `cherrypick.core.execution.Broker` with this module's session,
     designated account, readiness gates (re-checked on every live submit), serializer and deploy
     cap injected. Replaced (2026-09-17) an adapter that shelled out to `tt.py execute_trade` and
     scraped the last JSON line of its stdout."""
     from cherrypick.meic import tt as _tt
     from cherrypick.meic.session import get_session
 
+    if _live_account.is_paper(_paths.live_login()):
+        from cherrypick.core import alpaca as _alpaca
+
+        return _alpaca.AlpacaBroker(
+            designated_account=lambda: designated,
+            market_data=_alpaca.MarketData(get_session),
+            live_gates=lambda: readiness(config, designated=designated),
+            hold_path=_hold_path(),
+        )
     return _execution.Broker(
         get_session=get_session,
         designated_account=lambda: designated,
@@ -2230,7 +2250,7 @@ def main(argv=None) -> int:
     ap.add_argument(
         "--login",
         default=None,
-        help="the live account on another broker login (live_accounts.<login>); absent = the main one",
+        help="another live account (live_accounts.<login>, or a paper pair's name); absent = the main one",
     )
     args = ap.parse_args(argv)
 

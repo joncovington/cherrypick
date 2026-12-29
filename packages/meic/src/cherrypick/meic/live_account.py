@@ -17,6 +17,13 @@ A process names its live account once, at startup (`activate`): from then on
   `_live_account` recording which one, so `readiness` can require the entry's own `enabled`.
 
 Main's process never calls any of this beyond `activate(None)`, which changes nothing.
+
+**A paper pair** is an entry keyed by an Alpaca account name (`live_accounts."alpaca.paper"`, `--login
+alpaca.paper`; names: `core.auth.accountnames`, defined in the suite config's `broker.accounts`). Its
+orders go through `core.alpaca.AlpacaBroker`; its quotes and settlement print still come from the main
+tastytrade login, through an object that cannot place an order. A tastytrade account is always keyed by
+its login, never by its `tastytrade.*` name: the settlement, fee and watchdog jobs find it by login, so
+one under another spelling would trade unwatched, and is refused.
 """
 
 from __future__ import annotations
@@ -24,7 +31,10 @@ from __future__ import annotations
 import copy
 from typing import Any
 
+from cherrypick.meic import credentials as _credentials
 from cherrypick.meic import paths as _paths
+
+_main_store = _credentials.store  # main's, whichever account this process then becomes
 
 # Keys an entry may leave out and take from `live`: the same clock for every account. Nothing that
 # sizes, selects or permits a trade is here.
@@ -39,18 +49,45 @@ class LiveAccountError(ValueError):
     pass
 
 
+def _suite_config() -> dict[str, Any]:
+    """The suite config, for `broker.accounts`; {} when it cannot be read, which names no account."""
+    import json
+
+    from cherrypick.core import home as _home
+
+    try:
+        doc = json.loads(_home.config_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return doc if isinstance(doc, dict) else {}
+
+
 def login_name(name: str | None) -> str:
+    """The key of a live account: a login name, or a paper pair's account name (the one kind with a
+    dot in it)."""
+    from cherrypick.core.auth import accountnames as _names
     from cherrypick.core.auth import logins as _logins
 
     try:
-        return _logins.check_login_name(name)
-    except _logins.LoginNameError as exc:
+        if name is None or "." not in str(name):
+            return _logins.check_login_name(name)
+        found = _names.account(str(name), _suite_config())
+    except (_logins.LoginNameError, _names.AccountNameError) as exc:
         raise LiveAccountError(str(exc)) from exc
+    if not found.paper:
+        block = "the `live` block" if found.login == _paths.MAIN_LOGIN else f"live_accounts.{found.login}"
+        raise LiveAccountError(f"{name} trades under its login's own key: {block}")
+    return found.name
+
+
+def is_paper(login: str | None) -> bool:
+    """Whether a live account's key is a paper pair's. A login name can hold no dot, and `login_name`
+    lets no other dotted name through."""
+    return "." in str(login or "")
 
 
 def entries(cfg: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    """`live_accounts` as {login: entry}, valid login names only (`main` is the `live` block, never
-    an entry)."""
+    """`live_accounts` as {key: entry}, valid keys only (`main` is the `live` block, never an entry)."""
     raw = cfg.get("live_accounts")
     out: dict[str, dict[str, Any]] = {}
     for name, entry in raw.items() if isinstance(raw, dict) else []:
@@ -76,6 +113,8 @@ def config_view(cfg: dict[str, Any], login: str | None) -> dict[str, Any]:
     entry = entries(cfg).get(login)
     if entry is None:
         raise LiveAccountError(f"no live_accounts.{login} entry in MEIC's config")
+    if "stage" in entry and not is_paper(login):
+        raise LiveAccountError(f"live_accounts.{login}: `stage` is a paper pair's key; this account is real")
     view = copy.deepcopy(cfg)
     base = cfg.get("live") or {}
     live = {k: v for k, v in entry.items() if k not in ("enabled",) + ACCOUNT_TOP_KEYS}
@@ -117,6 +156,19 @@ def activate(login: str | None) -> str:
     from cherrypick.meic import db as _db
     from cherrypick.meic import session as _session
 
+    _db._DB_PATH = str(_paths.live_db_path())
+    if is_paper(login):
+        # The designation is the Alpaca account's. The session stays main's: it serves prices, through
+        # `market_data`, and nothing on this process's order path is handed it.
+        from cherrypick.core import alpaca as _alpaca
+
+        _creds.store = SimpleNamespace(
+            designated_account=_alpaca.designated_account,
+            get_secret=_creds.store.get_secret,
+            secrets_present=_creds.store.secrets_present,
+            service_name=_creds.store.service_name,
+        )
+        return login
     secrets = _logins.login_store(login)
     designation = designation_store(login)
     # The loop reads `_creds.store.designated_account()`; the order path's other reads stay on the
@@ -131,8 +183,31 @@ def activate(login: str | None) -> str:
     _session._manager = manager
     _session.get_session = manager.get_session
     _session.reset_session = manager.reset_session
-    _db._DB_PATH = str(_paths.live_db_path())
     return login
+
+
+def shared_account_problem(cfg: dict[str, Any]) -> str | None:
+    """Why this account's pair and another of MEIC's may not both run, or None: they are designated to
+    one broker account, where their positions would net and each would manage the other's. Read only
+    when another entry is enabled, so an install with one live account reads nothing more."""
+    from cherrypick.core import alpaca as _alpaca
+
+    mine = _paths.live_login()
+    others = [k for k, e in entries(cfg).items() if e.get("enabled") is True and k != mine]
+    if mine != _paths.MAIN_LOGIN:
+        others.append(_paths.MAIN_LOGIN)
+    if not others or (mine != _paths.MAIN_LOGIN and not (cfg.get("_live_account") or {}).get("enabled")):
+        return None
+
+    def number(key: str) -> tuple[bool, str | None]:
+        if is_paper(key):
+            return True, _alpaca.designated_account()
+        store = _main_store if key == _paths.MAIN_LOGIN else designation_store(key)
+        return False, store.designated_account()
+
+    ours = number(mine)
+    same = sorted(k for k in others if ours[1] and number(k) == ours)
+    return f"the same broker account is also traded by: {', '.join(same)}" if same else None
 
 
 def enabled_problem(cfg: dict[str, Any]) -> str | None:

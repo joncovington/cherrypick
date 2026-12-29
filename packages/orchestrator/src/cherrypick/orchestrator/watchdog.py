@@ -3383,9 +3383,12 @@ def _check_kill_latches() -> list[Finding]:
     """A live arm its written kill criteria blocked (B1, `core.killcriteria`). CRITICAL for as long as
     the latch stands: the arm opens nothing until a person reviews it and clears the latch."""
     from cherrypick.core import killcriteria as _kill
+    from cherrypick.core.auth import accountnames as _names
 
     findings = []
     for path in sorted((core_home.state_dir() / "kill").glob("*.json")):
+        if _names.is_paper_key(path.stem):
+            continue  # a paper pair's: it blocks that pair alone, and its own status says so
         held = _kill.latched(path.stem) or {}
         findings.append(
             Finding(
