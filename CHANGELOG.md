@@ -13,6 +13,10 @@ beyond the latest release.
 
 ### In detail
 
+- **On Linux the supervisor can run as a systemd service.** `run.py service prepare` writes a user service and
+  prints the four commands that switch to it, with no root. It starts at boot, comes back within a minute after a
+  crash, and is restarted when it hangs. Restarting it never stops the jobs it started. Off by default
+  (`service.enabled`); without it Linux keeps its crontab entry, unchanged.
 - **Live order notices come from one process instead of a new one every 15 seconds.** `live-fill-alerts` stays up for
   the session beside `account-alerts`, about 2,100 fewer program starts a trading day. It still reads every 15 seconds
   (`live_fill_alerts.interval_seconds`) and sends the same notices. One cut short part way through a pass repeats at

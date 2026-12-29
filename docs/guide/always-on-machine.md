@@ -174,6 +174,9 @@ installer. The supervisor and its jobs are the same. That backend is newer and
 less proven than the Windows one, so check `python packages/orchestrator/run.py status` after your first
 trading session and report anything odd.
 
+- **On Linux you can run it as a systemd service instead.** It starts at boot, and comes back faster after
+  a crash or a hang. It is off until you choose it:
+  [INSTALL.md](../../INSTALL.md#optional-on-linux-run-as-a-systemd-service) has the four commands.
 - **Run the installer from the shell you normally use.** Cron gives a job almost no environment, so each
   entry carries that shell's `PATH` and the time zone `America/New_York`. If you later install Node, Dolt
   or Claude somewhere new, run `./install.sh` again to refresh the entries.

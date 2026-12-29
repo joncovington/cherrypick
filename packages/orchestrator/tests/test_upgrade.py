@@ -422,7 +422,7 @@ def test_force_window_never_waives_the_live_checks(world):
 
 def test_service_mode_refuses(world, monkeypatch):
     monkeypatch.setattr(upgrade, "_service_on", lambda cfg: True)
-    assert any("Windows service" in r for r in refusal(world))
+    assert any("runs as a service" in r for r in refusal(world))
 
 
 def test_low_disk_space_refuses(world):

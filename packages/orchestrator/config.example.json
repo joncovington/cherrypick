@@ -896,7 +896,7 @@
     "interval_seconds": 3600
   },
   "service": {
-    "_comment": "OPTIONAL Windows-service mode (run.py service): the supervisor as a WinSW v2 service, so the suite runs with nobody logged on. Off by default -- the default posture is auto-logon plus the logged-on anchor task. To use: download WinSW-x64.exe (v2.x, github.com/winsw/winsw/releases), set winsw_exe to its path and enabled to true, run `run.py service prepare`, then the printed commands in an administrator prompt. The service runs as you (Credential Manager stays readable); its password is asked for at install and stored by Windows, never in a file.",
+    "_comment": "OPTIONAL service mode (run.py service): the supervisor as a service, so the suite runs with nobody logged on. Off by default. LINUX: a systemd user service; set enabled to true, run `run.py service prepare`, then the commands it prints. It uses id, stop_timeout_seconds and the first of restart_delays_seconds; the other keys are for Windows. WINDOWS: a WinSW v2 service; the default posture there is auto-logon plus the logged-on anchor task. To use: download WinSW-x64.exe (v2.x, github.com/winsw/winsw/releases), set winsw_exe to its path and enabled to true, run `run.py service prepare`, then the printed commands in an administrator prompt. The service runs as you (Credential Manager stays readable); its password is asked for at install and stored by Windows, never in a file.",
     "enabled": false,
     "id": "cherrypick-supervisor-svc",
     "winsw_exe": null,

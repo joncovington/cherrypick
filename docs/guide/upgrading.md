@@ -63,8 +63,9 @@ All reasons are listed together, and nothing has changed when you see them.
 - **Not enough free disk.** A ZIP install needs room for a second copy with its own environment.
 - **A checkout with uncommitted changes**, a development checkout past its tag (those update with git),
   or a ZIP whose new folder already exists.
-- **The Windows service is installed.** The service restarts a stopped supervisor, so the script cannot
-  stop the suite. Stop the service first (`run.py service status` prints the steps) and run it again.
+- **The supervisor runs as a service** (Windows or systemd). The service starts it again, so the script
+  cannot stop the suite. Remove the service first (`run.py service uninstall` prints the steps) and run it
+  again. Set the service up again after the upgrade.
 - **The target has no manifest**, which means it predates this tooling (see below).
 
 ## Rolling back

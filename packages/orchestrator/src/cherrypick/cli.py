@@ -331,6 +331,8 @@ def cmd_install(cfg, force: bool = False) -> None:
         if results["windows_update"].get("status") == "warn":
             print(f"WARNING: {results['windows_update']['detail']}", file=sys.stderr)
 
+    results.update(_service_boot_start(cfg, True))  # `uninstall` turned it off
+
     # Start the supervisor now rather than waiting for the anchor's first fire.
     if supersnap.supervisor_alive():
         results["supervisor"] = {"ok": True, "detail": "already running"}
@@ -465,6 +467,9 @@ def cmd_uninstall(cfg) -> None:
     # 1. The anchor goes first — deleting it after stopping the supervisor would leave a window
     # where the next probe fire restarts what we're stopping (the old dolt-keep-alive hazard).
     results["anchor_task"] = tasks.delete(supersnap.ANCHOR_TASK)
+
+    # A Linux service would bring the suite back at the next boot.
+    results.update(_service_boot_start(cfg, False))
 
     # 2. Stop the supervisor: polite stop file, ≤10s wait, then terminate.
     pid = (read_json(supervisor.heartbeat_path()) or {}).get("pid")
@@ -1425,11 +1430,12 @@ def _named(cfg, name: str | None):
 
 def _via_supervisor(cfg) -> bool:
     """Whether a daemon action must be handed to the supervisor (`daemonreq`): under the Windows
-    service the daemons run in session 0, where the desktop cannot stop them. Only while that
-    supervisor is alive to take the request; with none, the caller acts directly, as before."""
-    from cherrypick.orchestrator import supersnap, winservice
+    service the daemons run in session 0, where the desktop cannot stop them, and under the Linux one
+    a daemon started from a login session could end with it. Only while that supervisor is alive to
+    take the request; with none, the caller acts directly."""
+    from cherrypick.orchestrator import servicemode, supersnap
 
-    return bool(winservice.settings(cfg).get("enabled")) and supersnap.supervisor_alive()
+    return bool(servicemode.settings(cfg).get("enabled")) and supersnap.supervisor_alive()
 
 
 def _daemon_action(cfg, verb: str, name: str, direct: bool) -> dict:
@@ -1616,14 +1622,22 @@ def cmd_supervise(cfg, stop: bool = False, restart: bool = False) -> None:
 
 
 def _service_mode(cfg) -> dict | None:
-    """The service's settings when the optional Windows-service mode is on AND the service is
-    installed (`run.py service`), else None -- the default, logged-on-anchor posture."""
-    from cherrypick.orchestrator import winservice
+    """The service's settings when the optional service mode is on AND the service is installed
+    (`run.py service`), else None -- the default, where the anchor starts the supervisor itself."""
+    from cherrypick.orchestrator import servicemode
 
-    s = winservice.settings(cfg or {})
-    if not s["enabled"] or os.name != "nt":
-        return None
-    return s if winservice.query(s["id"]).get("installed") else None
+    return servicemode.installed(cfg)
+
+
+def _service_boot_start(cfg, on: bool) -> dict:
+    """Turn the Linux service's start at boot on or off, as a report entry; {} where there is none. The
+    Windows service needs an administrator for that, so `service uninstall` prints it instead."""
+    from cherrypick.orchestrator import servicemode
+
+    service, backend = _service_mode(cfg), servicemode.backend()
+    if not service or not hasattr(backend, "set_boot_start"):
+        return {}
+    return {"service": backend.set_boot_start(service["id"], on)}
 
 
 # How long the anchor lets a stopped service restart itself before starting a supervisor outside
@@ -1637,13 +1651,14 @@ def _start_supervisor(cfg, state: dict | None = None) -> bool:
     detached spawn there would be a rival the service cannot see), else the detached daemon."""
     service = _service_mode(cfg)
     if service:
-        from cherrypick.orchestrator import winservice
+        from cherrypick.orchestrator import servicemode
 
-        if winservice.start(service["id"]):
+        backend = servicemode.backend()
+        if backend.start(service["id"]):
             return True
         # `sc start` is refused without administrator rights even when the service is already up --
         # a fallback then would start a rival beside it (2026-10-08). Running or starting is started.
-        if winservice.query(service["id"]).get("state") in ("RUNNING", "START_PENDING"):
+        if backend.query(service["id"]).get("state") in ("RUNNING", "START_PENDING"):
             return True
         if state is not None:  # the anchor: give the service its own restart first
             import time as _time
@@ -1662,10 +1677,9 @@ def _start_supervisor(cfg, state: dict | None = None) -> bool:
                 "CRITICAL",
                 "service.start_failed",
                 "Supervisor service would not start -- running it the usual way",
-                f"`sc start {service['id']}` failed, so the supervisor was started outside the service "
-                f"({'started' if started else 'that failed too'}). Windows' System event log (Service "
-                "Control Manager, 7000/7038) says why -- most often the service account's password. "
-                "`run.py service status` and `run.py doctor` show the state.",
+                f"The service {service['id']} did not start, so the supervisor was started outside it "
+                f"({'started' if started else 'that failed too'}). "
+                + backend.START_FAILED_HELP.replace("{id}", service["id"]),
             )
         except Exception:
             pass
@@ -1674,17 +1688,20 @@ def _start_supervisor(cfg, state: dict | None = None) -> bool:
 
 
 def cmd_service(cfg, action: str | None) -> None:
-    """OPTIONAL Windows-service mode (orchestrator/winservice.py): prepare | status | uninstall."""
-    from cherrypick.orchestrator import supersnap, winservice
+    """OPTIONAL service mode (orchestrator/servicemode.py): prepare | status | uninstall."""
+    from cherrypick.orchestrator import servicemode, supersnap
 
-    if action == "prepare":
-        out = winservice.prepare(
+    backend = servicemode.backend()
+    if backend is None:
+        out = {"ok": False, "error": "no service mode on this system; its crontab entry runs the supervisor"}
+    elif action == "prepare":
+        out = backend.prepare(
             cfg, launcher=str(_LAUNCHER), workdir=str(_LAUNCHER.parents[2]), anchor_task=supersnap.ANCHOR_TASK
         )
     elif action == "uninstall":
-        out = winservice.uninstall(cfg, anchor_task=supersnap.ANCHOR_TASK)
+        out = backend.uninstall(cfg, anchor_task=supersnap.ANCHOR_TASK)
     elif action in (None, "status"):
-        out = winservice.status(cfg)
+        out = backend.status(cfg)
     else:
         out = {"ok": False, "error": f"unknown service action {action!r}: prepare | status | uninstall"}
     _emit(out)

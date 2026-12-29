@@ -43,7 +43,7 @@ def test_reconcile_pushes_one_plain_line_not_the_report():
 
 def test_the_start_announcement_says_what_matters():
     info = {
-        "service": True,
+        "service": "Windows service",
         "uptime_s": 140,
         "previous": "crashed (PermissionError)",
         "code": "c8516825",
