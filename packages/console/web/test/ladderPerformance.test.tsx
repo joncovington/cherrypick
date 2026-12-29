@@ -299,13 +299,13 @@ describe("falls and money tied up", () => {
   it("leads with the module's deepest fall, zero when none fell, and words when there is none to read", () => {
     const deep = { deepest: -91.5, session: "2026-12-15", now: true, arms: ["chain"] };
     expect(words(<PaperView t={paper(ARMS, { deepest: deep })} />)).toContain(
-      "-$91.50 the deepest fall, From the last lot now, open lots counted",
+      "-$91.50 the deepest fall, From the last lot now, open lots counted; live's twin aside",
     );
     const none = { ...deep, deepest: 0, session: null, now: false };
     expect(words(<PaperView t={paper(ARMS, { deepest: none })} />)).toContain(
       "$0.00 no arm stood below its best at a close, live's twin aside",
     );
-    expect(words(<PaperView t={paper(ARMS, { deepest: null })} />)).toContain("No fall to read yet");
+    expect(words(<PaperView t={paper(ARMS, { deepest: null })} />)).toContain("No arm has a fall to read yet, live's twin aside");
   });
 
   it("says each arm's limit, ages and money, and what was never recorded", () => {

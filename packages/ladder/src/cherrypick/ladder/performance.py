@@ -136,7 +136,7 @@ def _window(config: dict, first: str | None, since: str | None, in_session: bool
     clock_now = _et.now_et().strftime("%H:%M")
     trades = _cal.is_trading_day(on)
     over = trades and clock_now >= base["session_end"]
-    closes = analytics._sessions(start, today) if start <= today else []
+    closes = analytics._sessions(start, today)
     return {
         "since": start,
         # The first session counted: `start` itself, or the one after it where nothing traded that day.

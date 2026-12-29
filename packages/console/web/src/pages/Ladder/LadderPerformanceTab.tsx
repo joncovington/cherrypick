@@ -661,7 +661,7 @@ function Took({ t }: { t: LadderPerformance }) {
     >
       {worst === null ? (
         <div className="ey-none">
-          <b>No fall to read yet</b>
+          <b>No arm has a fall to read yet{twin.length > 0 && ", live's twin aside"}</b>
           <p>An arm has one once it has bought a lot and its open lots have a price.</p>
         </div>
       ) : worst.deepest === 0 ? (
@@ -671,7 +671,7 @@ function Took({ t }: { t: LadderPerformance }) {
           value={<Cash v={worst.deepest} />}
           unit={`the deepest fall, ${armWords(worst.arms[0]!)}${worst.arms.length > 1 ? ` and ${worst.arms.length - 1} more` : ""}`}
         >
-          {onDay(worst)}, open lots counted
+          {onDay(worst)}, open lots counted{twin.length > 0 && "; live's twin aside"}
         </Lead>
       )}
       <div className="lp-took-cols" aria-hidden="true">

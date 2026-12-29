@@ -1818,7 +1818,8 @@ Pinned by `packages/ladder/tests/test_decisions.py`, `server/test/ladder-day-bri
   is the lots sold plus the open ones at each session's last bid; a session with no bid for an open lot is a gap.
   "Since" counts from a later day (an arm's first, or a rule change): the lots sold from it on, and every open lot.
 - **Deepest fall and money tied up**: the furthest the total stood under the best it had reached, at each
-  session's last price and now (owner's call), every arm drawn over the same days and dollars; what the lots open
+  session's last price and now (owner's call), every arm drawn over the same days and dollars, and
+  the deepest named, live's twin aside; what the lots open
   at each close cost, on average and at most; the oldest open lot and how many are past 18 days.
 - **Live and its paper twin**: the arms tab's comparison, over the days both ran, with each side's deepest fall.
   It keeps those days whatever "since" says, and is the same card in both modes.

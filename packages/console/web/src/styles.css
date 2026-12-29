@@ -29787,7 +29787,9 @@ span.ec-name {
 }
 .rc-area .lp-sold {
   stroke: var(--text-muted);
-  stroke-dasharray: 5 4;
+  /* Round ends add to each dash and draw a lone session as a dot. */
+  stroke-linecap: round;
+  stroke-dasharray: 3.5 5.5;
 }
 .lp-area polygon.is-gain {
   fill: color-mix(in srgb, var(--mt-pos) 24%, transparent);
