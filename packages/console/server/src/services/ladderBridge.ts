@@ -69,7 +69,8 @@ function armSummary(a: Json): LadderArmSummary {
     netPnl: num(a["net_pnl"]) ?? 0,
     grossPnl: num(a["gross_pnl"]) ?? 0,
     fees: num(a["fees"]) ?? 0,
-    unrealisedAtBid: num(a["unrealised_at_bid"]) ?? 0,
+    unrealisedAtBid: num(a["unrealised_at_bid"]),
+    unmarked: num(a["unmarked"]) ?? 0,
     soldWithin18d: num(a["sold_within_18d"]) ?? 0,
     inHospital: num(a["in_hospital"]) ?? 0,
     medianHoldDays: num(a["median_hold_days"]),
@@ -193,12 +194,7 @@ export async function readLadderLiveEquity(paperDb: string, liveDb: string): Pro
 export function normaliseLiveSummary(j: Json): Omit<LadderLiveSummary, "ok" | "error"> {
   return {
     liveArm: str(j["live_arm"]),
-    arms: Object.fromEntries(
-      Object.entries(obj(j["arms"])).map(([arm, raw]) => {
-        const a = obj(raw);
-        return [arm, { ...armSummary(a), unrealisedAtBid: num(a["unrealised_at_bid"]), unmarked: num(a["unmarked"]) ?? 0 }];
-      }),
-    ),
+    arms: Object.fromEntries(Object.entries(obj(j["arms"])).map(([arm, a]) => [arm, armSummary(obj(a))])),
     openLots: lotMarks(j),
   };
 }

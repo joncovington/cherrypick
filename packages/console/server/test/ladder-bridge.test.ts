@@ -73,6 +73,8 @@ describe("ladderBridge normalisation", () => {
     const a = normaliseSummary(SUMMARY).arms["chain"]!;
     expect(a).toMatchObject({ lots: 8, closed: 6, open: 2, netPnl: 262.99, unrealisedAtBid: -62.05, soldWithin18d: 6, inHospital: 0 });
     expect(a.symbols).toEqual(["SOXL", "TQQQ"]);
+    const blind = normaliseSummary({ arms: { chain: { ...SUMMARY.arms.chain, unrealised_at_bid: null, unmarked: 1 } } }).arms["chain"]!;
+    expect(blind).toMatchObject({ unrealisedAtBid: null, unmarked: 1 });
     expect(a.medianHoldDays).toBe(1);
   });
 });

@@ -28,9 +28,9 @@ import { CardWait } from "../../components/CardWait";
  * that a nested book reads as one lumpy line and the structure that produced it
  * is invisible.
  *
- * **Stops change the shape mid-day.** A stopped side releases its strikes, and
- * those are marked on the axis — otherwise this chart and the strike-occupancy
- * map disagree about what the book still holds, and neither gets trusted.
+ * **Stops change the shape mid-day.** A condor with both sides stopped releases
+ * its strikes, and those are marked on the axis. With one side stopped it frees
+ * nothing, as MEIC's entry checks and the strike-occupancy map count it.
  *
  * Payoff at EXPIRY, not a mark: nothing here is quoted intraday, and the label
  * says so, the same discipline the flies forest keeps.
@@ -403,7 +403,7 @@ export function MeicForestCard({ mode, scope }: { mode: TradingMode; scope: Meic
         <HelpSection title="What is drawn">
           <p>
             Expiry payoff, not an intraday mark: nothing here is quoted live. Faint lines are the individual condors behind each arm's
-            aggregate; dashed ticks on the axis are strikes a stop has released back for re-entry.
+            aggregate; dashed ticks on the axis are strikes free again, both sides of their condor having stopped.
             {halfOpen > 0 && (
               <>
                 {" "}

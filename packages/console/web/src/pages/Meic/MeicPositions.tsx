@@ -46,6 +46,8 @@ import { Cash, Cost, Fig, Foot, More, Pick, condors, useMeicHref, type MeicHeadP
 
 const NR = <span className="muted">n/r</span>;
 const dollars = (v: number) => `$${Math.round(v).toLocaleString("en-US")}`;
+/** The table opens on the first of these, which the pager must offer: a select whose value is no option shows another. */
+const CONDOR_PAGES = [25, 50, 100, 200] as const;
 const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export function useMeicOpen(mode: TradingMode, scope: MeicScope, ready: boolean) {
@@ -661,7 +663,7 @@ export function CondorsCard({
 }) {
   const [shown, setShown] = useState<Shown>("All");
   const [opened, setOpened] = useState<string | null>(initiallyOpen);
-  const { page, setOffset, setLimit, setSort } = usePage([b.mode, b.tradeDate, arm, shown], 25);
+  const { page, setOffset, setLimit, setSort } = usePage([b.mode, b.tradeDate, arm, shown], CONDOR_PAGES[0]);
   const by = (page.sort as PositionSort | undefined) ?? "near";
   const dir = page.dir ?? "asc";
   const list = useMemo(
@@ -750,7 +752,16 @@ export function CondorsCard({
               </li>
             ))}
           </ul>
-          {list.length > 25 && <Pager offset={offset} limit={page.limit} total={list.length} onOffset={setOffset} onLimit={setLimit} />}
+          {list.length > CONDOR_PAGES[0] && (
+            <Pager
+              offset={offset}
+              limit={page.limit}
+              total={list.length}
+              pageSizes={CONDOR_PAGES}
+              onOffset={setOffset}
+              onLimit={setLimit}
+            />
+          )}
         </>
       }
     />

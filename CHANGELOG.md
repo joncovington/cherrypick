@@ -20,8 +20,13 @@ beyond the latest release.
 - **The ladder's open lots tab is redrawn.** Pick an arm to read its lots, or read live's. Each lot is drawn on its
   fund's price: what it cost, the bid, its sell price, the lowest it has been and, where the sell price falls with
   age, the next one. A last card shows how much more may be bought under each limit. `ladder held` prints the same.
-  On this tab a lot with no bid is
-  left out of the sums and named; the arms tab still counts it as a full loss.
+  On this tab a lot with no bid is left out of the sums and named.
+- **The ladder's arms tab no longer counts a paper lot with no price as a full loss.** The arm's unrealized figure and
+  its total read n/r until the lot has a bid, as live's already did. `ladder summary` gives both as null and
+  counts the lots in `unmarked`.
+- **MEIC's positions tab names the page size it uses.** It showed 25 condors and said "50 / page".
+- **MEIC's forest data frees a strike only once both sides of its condor have stopped**, the rule MEIC's entry checks
+  and the strike map use, and never one another condor of the arm still holds.
 - **The suite says whether an outage is the broker's.** When the streamer is alerting or a live loop cannot
   reach the broker, a new job, `broker-status`, reads that broker's public status page and tells you once when
   it reports a problem, again when it changes and once when it clears. The watchdog's own alerts quote it.
