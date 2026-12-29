@@ -34,6 +34,7 @@ export function FrameChrome({
   session,
   headerControls,
   trailing,
+  head,
 }: {
   module: ModuleId;
   slideLabel: string;
@@ -44,6 +45,8 @@ export function FrameChrome({
   session?: string | null;
   headerControls?: ReactNode;
   trailing?: ReactNode;
+  /** A header of the slide's own, in place of every chip and control here. */
+  head?: ReactNode;
 }) {
   return (
     <div className="mf-sub">
@@ -65,14 +68,18 @@ export function FrameChrome({
           </>
         )}
       </span>
-      <ExperimentalChip id={module} />
-      {badge}
-      {loopPill}
-      {session != null && <span className="muted">session {session}</span>}
-      <div className="mf-controls">
-        {headerControls}
-        {trailing}
-      </div>
+      {head ?? (
+        <>
+          <ExperimentalChip id={module} />
+          {badge}
+          {loopPill}
+          {session != null && <span className="muted">session {session}</span>}
+          <div className="mf-controls">
+            {headerControls}
+            {trailing}
+          </div>
+        </>
+      )}
     </div>
   );
 }
@@ -155,6 +162,7 @@ export function ModuleFrame({
         module={module}
         slideLabel={active?.label ?? activeId}
         leaf={leaf}
+        head={active?.head?.()}
         badge={badge}
         loopPill={own ? undefined : loopPill}
         session={own ? null : session}

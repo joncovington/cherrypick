@@ -239,6 +239,9 @@ QUIET_CADENCE = {
     "trade-notify": (300, ("09:00", "17:00")),
     # The script keeps its own 15-min repeat; this only bounds how late a first alert can be.
     "power-watch": (300, ("08:30", "17:00")),
+    # It asks the status page only while the watchdog's own files suggest an outage, and off hours the
+    # watchdog writes those every 10 min.
+    "broker-status": (300, ("08:00", "20:30")),
     # ensure-dolt: the 05:30 pull and the 06:30 scan are inside the active window.
     "dolt": (900, ("05:00", "17:00")),
 }
@@ -2885,6 +2888,24 @@ def derive_jobs(
             **_quiet("power-watch"),
             enabled=bool(pw["enabled"]),
             enabled_reason="" if pw["enabled"] else "disabled in config (power_watch.enabled)",
+        ),
+    )
+    from . import brokerstatus as _brokerstatus
+
+    bs = _brokerstatus.settings(cfg)
+    add(
+        "broker-status",
+        lambda: JobSpec(
+            id="broker-status",
+            # Its own job because the watchdog tick stays off the network. Reads local files, and
+            # a configured broker's public status page only while they suggest an outage. Every day:
+            # tastytrade's maintenance starts on Sundays.
+            argv=_run_py(pythonw, launcher, "broker-status"),
+            kind=KIND_INTERVAL,
+            interval_seconds=60,
+            **_quiet("broker-status"),
+            enabled=bool(bs["enabled"]),
+            enabled_reason="" if bs["enabled"] else "disabled in config (broker_status.enabled)",
         ),
     )
     from . import livepositions as _livepositions

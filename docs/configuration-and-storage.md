@@ -193,6 +193,7 @@ effect on the next pass, with no `install` step and no scheduled task to registe
 | `live_fill_alerts` | **on**, while `account_alerts` runs | `live-fill-alerts` |
 | `live_settle_overdue` | **on**, hourly | `settle-overdue-live` |
 | `power_watch` | **on** | `power-watch` |
+| `broker_status` | **on** | `broker-status` |
 | `research_queue` | **on**, every 300 s | `research-queue-vendor`, `research-queue-local` (one per `local_slots`), `research-auto-queue` (every 5 min), `library-requeue` (hourly), `fullset-refresh` (06:00 ET, trading days); `research-retests` (monthly) **off** |
 | `reminders` | **on**, every 900 s | `reminders` |
 | module `paper.fee_reconcile_at` | on (MEIC; flies and bwb are retired) | `<module>-fee-reconcile` 09:25 ET |

@@ -21,7 +21,9 @@ import type {
   LadderHistory,
   BridgedResult,
   LadderDay,
+  LadderHeld,
   LadderLiveDay,
+  LadderLiveHeld,
   LadderLivePayload,
   LadderLiveStatus,
   LadderPayload,
@@ -1811,6 +1813,26 @@ export function useLadderDay(date: string | null) {
   return useQuery<BridgedResult<LadderDay>>({
     queryKey: ["ladder-day", date],
     queryFn: () => getJson<BridgedResult<LadderDay>>(`/api/ladder/day${date === null ? "" : `?date=${date}`}`),
+    staleTime: 20_000,
+    refetchInterval: 30_000,
+  });
+}
+
+/** Every open lot now and each arm's room (`cli held`). */
+export function useLadderHeld() {
+  return useQuery<BridgedResult<LadderHeld>>({
+    queryKey: ["ladder-held"],
+    queryFn: () => getJson<BridgedResult<LadderHeld>>("/api/ladder/held"),
+    staleTime: 20_000,
+    refetchInterval: 30_000,
+  });
+}
+
+/** The live ledger's open lots and live's room (`cli held --live`). */
+export function useLadderLiveHeld() {
+  return useQuery<BridgedResult<LadderLiveHeld>>({
+    queryKey: ["ladder-live-held"],
+    queryFn: () => getJson<BridgedResult<LadderLiveHeld>>("/api/ladder/live/held"),
     staleTime: 20_000,
     refetchInterval: 30_000,
   });

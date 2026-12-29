@@ -20,15 +20,10 @@ import { PaperLiveBadge } from "../../components/shell/PaperLiveBadge";
 import { useEffect, useState } from "react";
 import { LoopPill, ScopeSelect } from "../../components/ScopeBar";
 import { LadderLiveHistory } from "../../pages/Ladder/LadderLiveHistory";
-import {
-  LadderLiveArms,
-  LadderLiveDecisions,
-  LadderLiveLots,
-  LadderLiveToday,
-  LadderNoLiveRead,
-  LiveModeBadge,
-} from "../../pages/Ladder/LadderLive";
-import { LadderArms, LadderDecisions, LadderHelp, LadderHistory, LadderPositions, LadderToday } from "../../pages/Ladder/LadderPages";
+import { LadderLiveArms, LadderLiveDecisions, LadderNoLiveRead, LiveModeBadge } from "../../pages/Ladder/LadderLive";
+import { LadderArms, LadderDecisions, LadderHelp, LadderHistory } from "../../pages/Ladder/LadderPages";
+import { LadderLotsHead, LadderLotsTab } from "../../pages/Ladder/LadderLots";
+import { LadderTodayHead, LadderTodayTab } from "../../pages/Ladder/LadderToday";
 import { ModuleFrame } from "../ModuleFrame";
 import { LADDER_SLIDES, type LadderSlideId } from "../navGroups";
 import type { SlideDef } from "../types";
@@ -70,9 +65,8 @@ function LadderFrame({ slide }: { slide: string }) {
   const status = useLadderStatus();
   const summary = useLadderSummary();
   const equity = useLadderEquity();
-  // The arm picker on today and performance: null (the default) is every arm. On performance it narrows
-  // the realized-and-marked card and the shared slide beneath it; on today it picks the arm the strip and
-  // the session calendar lead with (the live arm when none is picked). No other ladder tab takes an arm.
+  // The arm picked on today (its rows) and performance (the header's picker): null, the default, is every
+  // arm on performance and live's paper twin on today. No other ladder tab takes an arm.
   const [arm, setArm] = useState<string | null>(null);
   const armOptions = equityOrder(data?.arms, equity.data);
   useEffect(() => {
@@ -92,22 +86,14 @@ function LadderFrame({ slide }: { slide: string }) {
     {
       id: "summary",
       label: LABEL.summary,
-      render: () =>
-        onLive ? (
-          <LadderLiveToday live={live.data} status={liveStatus.data} />
-        ) : (
-          <LadderToday data={data} arm={arm} live={live.data} liveStatus={liveStatus.data} />
-        ),
+      head: () => <LadderTodayHead mode={mode} onMode={setMode} arm={arm} />,
+      render: () => <LadderTodayTab mode={mode} arm={arm} onArm={setArm} />,
     },
     {
       id: "positions",
       label: LABEL.positions,
-      render: () =>
-        onLive ? (
-          <LadderLiveLots live={live.data} status={liveStatus.data} marks={liveSummary.data} />
-        ) : (
-          <LadderPositions data={data} summary={summary.data} />
-        ),
+      head: () => <LadderLotsHead mode={mode} onMode={setMode} />,
+      render: () => <LadderLotsTab mode={mode} arm={arm} onArm={setArm} />,
     },
     {
       id: "history",
@@ -170,7 +156,7 @@ function LadderFrame({ slide }: { slide: string }) {
       slides={shown}
       headerControls={
         <>
-          {!onLive && (slide === "performance" || slide === "summary") && armPage === null && (
+          {!onLive && slide === "performance" && armPage === null && (
             <ScopeSelect label="arm" value={arm} options={armOptions} onChange={setArm} allLabel="all arms" />
           )}
           <ModeToggle mode={mode} onChange={setMode} />

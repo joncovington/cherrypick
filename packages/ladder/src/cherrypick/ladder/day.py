@@ -16,6 +16,14 @@
   break dates; none before it), then the live arm: the lots bought and sold, the realized money of
   the lots sold (gross, fees, net), the lots open at the close and their marked change over the
   session, gross at the session's last bid. Arms trade the same fills, so nothing here adds arms together.
+- **book** (on each arm, on the live day and on paper's twin): what it is worth at the session's close:
+  the lots sold to date and their net, the open lots gross at the session's last bid, both fills' fees
+  on them (`rules.money`, what a sale would book) and the total. It is `analytics.equity`'s `marked`
+  for that session. A held lot with no bid leaves the mark, the fees and the total None, counted in
+  `unmarked`.
+- **steps** (on each arm and on the live day): per fund, the next two prices it buys at, each with what
+  keeps it from buying there (`waits`: a cap that only a sale frees, a lot too small, a half day), counting
+  the steps before it as bought. On the live day a step with a working buy at the broker is `resting`.
 - **next_buys**: where each arm would buy next at the session's close, by the module's own
   `rules.buy_level` and `paper_loop.chain_anchor`, folded by level; an arm at a cap has none.
 - **next_session**: the next session's levels the same way, from the book at this close, once its
@@ -42,7 +50,7 @@ from cherrypick.core import clock as _et
 from cherrypick.core import live as _live
 from cherrypick.core.clock import hhmm_to_min
 
-from cherrypick.ladder import analytics, db, live_gates, paper_loop, provider, rules, stream_request
+from cherrypick.ladder import analytics, db, live_db, live_gates, paper_loop, provider, rules, stream_request
 
 GAP_MINUTES = 5  # a stretch with no recorded tick longer than this, inside the hours, is a gap
 PATH_MINUTES = 5  # the price path's bucket
@@ -358,19 +366,144 @@ def _arm_rows(
             "open_at_close": len(held),
             "marked_change": None if unmarked else _round(change),
             "unmarked": unmarked,
-            "open_lots": [
-                {
-                    "position_id": lot["position_id"],
-                    "symbol": lot["symbol"],
-                    "shares": lot["quantity"],
-                    "cost": lot["buy_price"],
-                    "bought_session": lot["buy_session"],
-                    "bid": bids.get((day, lot["symbol"])),
-                }
-                for lot in held
-            ],
+            # What the session's buys cost, sold since or not: cash out, so negative.
+            "bought_value": _round(
+                sum(lot["entry_value"] or 0.0 for lot in lots if lot["buy_session"] == day)
+            ),
+            "open_lots": [_open_row(lot, day, bids.get((day, lot["symbol"]))) for lot in held],
+            "book": _book(lots, day, bids),
         }
     return out
+
+
+def _target_then(lot: dict, day: str) -> float | None:
+    """The lot's sell price on `day`. A `decay` target steps down with age and the ledger keeps only the
+    latest, so a past day's is worked again from the rule; it is the stored one otherwise."""
+    if lot["target_rule"] != "decay" or day >= _et.today_iso():
+        return lot["target_price"]
+    age = rules.age_days(date.fromisoformat(lot["buy_session"]), date.fromisoformat(day))
+    return rules.target("decay", cost=lot["buy_price"], shares=lot["quantity"], age=age)
+
+
+def _open_row(lot: dict, day: str, bid: float | None) -> dict:
+    return {
+        "position_id": lot["position_id"],
+        "symbol": lot["symbol"],
+        "shares": lot["quantity"],
+        "cost": lot["buy_price"],
+        "bought_session": lot["buy_session"],
+        "bought_time": _hm(lot["buy_time"]),
+        "days": rules.age_days(date.fromisoformat(lot["buy_session"]), date.fromisoformat(day)),
+        "target": _target_then(lot, day),
+        "bid": bid,
+        # Gross at the bid, before any fee; None with no bid.
+        "mark": None if bid is None else rules.money(lot["quantity"], lot["buy_price"], bid)["gross_pnl"],
+    }
+
+
+def _book(lots: list[dict], day: str, bids: dict) -> dict:
+    """The arm's worth at `day`'s close, the way `analytics.equity` marks it: sold lots' net to date plus
+    what the open ones would net if sold at the session's last bid. None where a held lot has no bid."""
+    sold = [x for x in lots if x["status"] == "closed" and (x["sell_session"] or "") <= day]
+    held = [x for x in _as_of_close(lots, day) if x["status"] == "open"]
+    marks = [
+        rules.money(x["quantity"], x["buy_price"], bids[(day, x["symbol"])])
+        for x in held
+        if bids.get((day, x["symbol"])) is not None
+    ]
+    unmarked = len(held) - len(marks)
+    net = _round(sum(x["net_pnl"] or 0.0 for x in sold))
+    mark = None if unmarked else _round(sum(m["gross_pnl"] for m in marks))
+    fees = None if unmarked else _round(-sum(m["fees"] for m in marks))
+    return {
+        "sold": len(sold),
+        "sold_net": net,
+        "open": len(held),
+        "open_value": _round(sum(x["entry_value"] or 0.0 for x in held)),
+        "mark": mark,
+        "open_fees": fees,
+        "total": None if mark is None or fees is None else _round(net + mark + fees),
+        "unmarked": unmarked,
+    }
+
+
+def _entry_state(
+    p: dict, lots: list[dict], symbol: str, day: str, refs: dict, windows: dict | None
+) -> tuple[float | None, float | None, int]:
+    """(reference close, chain's last lot, levels bought) that price an arm's next buy on a fund."""
+    anchor = paper_loop.chain_anchor(lots) if p["entry"] == "chain" else None
+    if p["entry"] == "close_reset":
+        ref, window = (windows or {}).get(symbol, (None, None))
+        return ref, anchor, sum(1 for lot in lots if _window_of(lot) == window) if window else 0
+    return refs.get(symbol), anchor, sum(1 for lot in lots if lot["buy_session"] == day)
+
+
+#: How many of an arm's coming buys the page lists per fund.
+STEPS_AHEAD = 2
+
+
+def _full(p: dict, symbol: str, held: list[tuple[str, float]], shares: int, price: float) -> str | None:
+    """Which of the arm's limits one more lot would break, given `held` as (fund, cost), in the paper
+    loop's own order (`paper_loop.run_once`); the group and dollar limits are live's and its follower's."""
+    if sum(1 for s, _ in held if s == symbol) >= int(p["max_open_lots"]):
+        return "name_cap_full"
+    if len(held) >= int(p["max_open_lots_total"]):
+        return "arm_cap_full"
+    for members in (p.get("correlated_groups") or {}).values():
+        if symbol in members and sum(1 for s, _ in held if s in members) >= int(p["max_open_lots_per_group"]):
+            return "group_cap_full"
+    if shares < int(p["min_shares"]):
+        return "lot_too_small"
+    ceiling = p.get("max_open_dollars")
+    if ceiling is not None and sum(c for _, c in held) + shares * price > float(ceiling) + 1e-9:
+        return "dollar_ceiling"
+    return None
+
+
+def _steps(
+    p: dict,
+    lots: list[dict],
+    symbol: str,
+    day: str,
+    refs: dict[str, float | None],
+    *,
+    as_of: str | None = None,
+    windows: dict | None = None,
+) -> list[dict]:
+    """The next `STEPS_AHEAD` prices one arm buys `symbol` at in session `day`, from its book at the close
+    of `as_of` (`day` by default): {price, shares, waits}. A step's `waits` counts the steps before it as
+    bought. `once` has one step a session, and none once it has bought."""
+    at_close = _as_of_close(lots, as_of or day)
+    mine = [x for x in at_close if x["symbol"] == symbol]
+    held = [(x["symbol"], x["quantity"] * x["buy_price"]) for x in at_close if x["status"] == "open"]
+    ref, anchor, bought = _entry_state(p, mine, symbol, day, refs, windows)
+    if p["entry"] == "once" and bought:
+        return []
+    half_day = _cal.is_early_close(date.fromisoformat(day))
+    out: list[dict] = []
+    for k in range(1 if p["entry"] == "once" else STEPS_AHEAD):
+        price = rules.buy_level(
+            p["entry"], ref_close=ref, last_buy=anchor, drop=float(p["drop"]), bought_today=bought + k
+        )
+        if price is None:
+            break
+        shares = rules.lot_shares(float(p["lot_dollars"]), price)
+        waits = paper_loop.HALF_DAY_REASON if half_day else _full(p, symbol, held, shares, price)
+        out.append({"price": price, "shares": shares, "waits": waits})
+        held.append((symbol, shares * price))
+        if p["entry"] == "chain":
+            anchor = price
+    return out
+
+
+def _limits(p: dict, per_fund: list[int]) -> dict:
+    """The most lots an arm can hold open, and its dollar ceiling where it has one (live's, and its
+    follower's). `per_fund` is each fund's own cap."""
+    lots = min(int(p["max_open_lots_total"]), sum(per_fund))
+    if "correlated_groups" in p:
+        reach = live_gates.reachable_dollars({**p, "symbols": p["funds"]})
+        lots = lots if reach is None else round(reach / float(p["lot_dollars"]))
+    return {"lots": lots, "dollars": p.get("max_open_dollars")}
 
 
 def _next_buys(
@@ -396,13 +529,7 @@ def _next_buys(
             lots = [lot for lot in at_close if lot["symbol"] == symbol]
             all_open = [lot for lot in at_close if lot["status"] == "open"]
             held = sum(1 for lot in lots if lot["status"] == "open")
-            anchor = paper_loop.chain_anchor(lots) if p["entry"] == "chain" else None
-            ref = refs.get(symbol)
-            if p["entry"] == "close_reset":
-                ref, window = (windows or {}).get(symbol, (None, None))
-                bought_today = sum(1 for lot in lots if _window_of(lot) == window) if window else 0
-            else:
-                bought_today = sum(1 for lot in lots if lot["buy_session"] == day)
+            ref, anchor, bought_today = _entry_state(p, lots, symbol, day, refs, windows)
             if p["entry"] == "once" and bought_today:
                 key = (None, "once_done", None)
             elif held >= int(p["max_open_lots"]):
@@ -467,6 +594,15 @@ def _on_fund(params: dict[str, dict], names: dict[str, dict], symbol: str) -> di
     }
 
 
+def _arm_limits(params: dict[str, dict], names: dict[str, dict], arm: str) -> dict | None:
+    """An enabled arm's limits as the config sets them now; None for one it no longer runs."""
+    p = params.get(arm)
+    if p is None:
+        return None
+    funds = p["funds"] if "follows" in p else list(names)
+    return _limits(p, [int(paper_loop.name_params(p, names.get(f, {}))["max_open_lots"]) for f in funds])
+
+
 def _twin_from(conn, twin: str | None) -> str | None:
     """The session `twin` joined: the first `arms` break that lists it (`paper_loop._note_followers`),
     or None when it never ticked."""
@@ -527,6 +663,11 @@ def paper_day(config: dict, conn, day: str | None = None) -> dict:
     for symbol in traded:
         per = _on_fund(params, names, symbol)
         next_buys.update(_next_buys(lots_by_arm, per, [symbol], day, refs, windows=windows))
+    steps: dict[str, dict[str, list[dict]]] = {a: {} for a in params}
+    ahead: dict[str, dict[str, list[dict]]] = {a: {} for a in params}
+    for symbol in traded:
+        for arm, p in _on_fund(params, names, symbol).items():
+            steps[arm][symbol] = _steps(p, lots_by_arm.get(arm, []), symbol, day, refs, windows=windows)
     next_refs: dict[str, float | None] = {}
     try:  # the next session is an extra: a read that fails here leaves it out, never the day
         nxt = _cal.next_trading_day(date.fromisoformat(day)).isoformat()
@@ -537,6 +678,10 @@ def paper_day(config: dict, conn, day: str | None = None) -> dict:
                 following.update(
                     _next_buys(lots_by_arm, per, [symbol], nxt, next_refs, as_of=day, windows=windows)
                 )
+                for arm, p in per.items():
+                    ahead[arm][symbol] = _steps(
+                        p, lots_by_arm.get(arm, []), symbol, nxt, next_refs, as_of=day, windows=windows
+                    )
     except Exception:  # noqa: BLE001
         following = {}
     ticks = conn.execute(
@@ -547,6 +692,11 @@ def paper_day(config: dict, conn, day: str | None = None) -> dict:
         "mode": "paper",
         "date": day,
         "sessions": _stepper(all_days, day),
+        # As on the live read: whether the loop should be running today at all.
+        "today": {
+            "date": _et.today_iso(),
+            "session": _cal.is_trading_day(date.fromisoformat(_et.today_iso())),
+        },
         "hours": {"start": base["session_start"], "end": base["session_end"]},
         "live_arm": live_arm,
         # The follower the page leads with, from the session it joined; null before it, or with none.
@@ -562,7 +712,17 @@ def paper_day(config: dict, conn, day: str | None = None) -> dict:
         # Each arm's own drop, so the page words the level it worked ("7% under") from the config.
         "drops": {arm: float(p["drop"]) for arm, p in params.items()},
         "arms": [
-            arm_rows[a] | {"live": a == live_arm, "twin": a == twin, "enabled": a in params} for a in order
+            arm_rows[a]
+            | {
+                "live": a == live_arm,
+                "twin": a == twin,
+                "enabled": a in params,
+                # A one-lot-a-session arm that has bought: its steps are empty until the next session.
+                "once_done": a in params and params[a]["entry"] == "once" and arm_rows[a]["bought"] > 0,
+                "steps": steps.get(a, {}),
+                "limits": _arm_limits(params, names, a),
+            }
+            for a in order
         ],
         "next_buys": next_buys,
         # The next session's levels once its reference close (this session's posted close) is known;
@@ -574,6 +734,7 @@ def paper_day(config: dict, conn, day: str | None = None) -> dict:
                 "half_day": _cal.is_early_close(date.fromisoformat(nxt)),
                 "ref_closes": {s: v for s, v in next_refs.items() if v is not None},
                 "buys": following,
+                "steps": ahead,
             }
             if following
             else None
@@ -642,15 +803,106 @@ def _intent(reason: str, detail: str | None, first: str, last: str, n: int) -> d
     }
 
 
-def _armed(events: list[dict]) -> dict:
-    arms = [e for e in events if e.get("event") == "arm"]
-    disarms = [e for e in events if e.get("event") == "disarm"]
+def _armed(events: list[dict], day: str) -> dict:
+    """The arm `day` ran under, from ladder's whole arm journal (oldest first): the one given for it, or a
+    standing one given earlier and not ended before it. More than one reads from the first one's start to
+    the last one's end."""
+
+    def end_of(i: int) -> dict | None:
+        given = events[i].get("armed_for")
+        return next(
+            (e for e in events[i + 1 :] if e.get("event") == "disarm" and e.get("record_date") == given), None
+        )
+
+    def covers(e: dict, end: dict | None) -> bool:
+        given = e.get("armed_for") or ""
+        if given == day:
+            return True
+        return bool(e.get("persists")) and "" < given < day and (end is None or (end.get("at") or "") >= day)
+
+    arms = [(e, end_of(i)) for i, e in enumerate(events) if e.get("event") == "arm"]
+    arms = [(e, end) for e, end in arms if covers(e, end)]
+    first, end = (arms[0][0], arms[-1][1] or {}) if arms else ({}, {})
     return {
-        "armed_at": _hm(arms[0].get("at")) if arms else None,
-        "armed_by": arms[0].get("actor") if arms else None,
-        "disarmed_at": _hm(disarms[-1].get("at")) if disarms else None,
-        "disarmed_by": disarms[-1].get("actor") if disarms else None,
-        "disarm_reason": disarms[-1].get("reason") if disarms else None,
+        "armed_at": _hm(first.get("at")),
+        # A standing arm is given on one day and can end on another, neither of them this session.
+        "armed_on": (first.get("at") or "")[:10] or None,
+        "armed_by": first.get("actor"),
+        "disarmed_at": _hm(end.get("at")),
+        "disarmed_on": (end.get("at") or "")[:10] or None,
+        "disarmed_by": end.get("actor"),
+        "disarm_reason": end.get("reason"),
+    }
+
+
+def _live_params(config: dict) -> dict | None:
+    """What live trades by, as one arm's params: `live.arm`'s rule under the live block's funds, size and
+    limits (`paper_loop.follower_params`, the one place that joins them); None when they do not resolve."""
+    try:
+        return paper_loop.follower_params(config, "live", {})
+    except ValueError:
+        return None
+
+
+def _live_steps(config: dict, live, lots: list[dict], funds: dict, orders: list[dict], day: str) -> dict:
+    """Live's next buys: the steps from the reference close it latched for the session (paper's recorded
+    one where it latched none), each marked `resting` where a working buy at that price is at the broker;
+    and its limits."""
+    p = _live_params(config)
+    if p is None:
+        return {"steps": {}, "limits": None, "params": None}
+    latched = _has_table(live, "ladder_reference_latches")
+    refs = {
+        f: (live_db.reference_latch(live, f, day) if latched else None)
+        or (funds.get(f) or {}).get("ref_close")
+        for f in p["funds"]
+    }
+    working = {
+        (o["symbol"], round(o["limit_price"], 2)) for o in orders if o["working"] and o["side"] == "buy"
+    }
+    steps = {
+        f: [{**s, "resting": (f, s["price"]) in working} for s in _steps(p, lots, f, day, refs)]
+        for f in p["funds"]
+    }
+    return {"steps": steps, "limits": _limits(p, [int(p["max_open_lots"])] * len(p["funds"])), "params": p}
+
+
+def _live_next(config: dict, paper, p: dict, lots: list[dict], day: str) -> dict | None:
+    """The next session's live steps, from this close; None until the close posts, or on a failed read."""
+    try:
+        nxt = _cal.next_trading_day(date.fromisoformat(day)).isoformat()
+        refs = {f: v for f, v in _next_refs(paper, config, p["funds"], day, nxt).items() if v is not None}
+        if not refs:
+            return None
+        return {
+            "date": nxt,
+            "half_day": _cal.is_early_close(date.fromisoformat(nxt)),
+            "ref_closes": refs,
+            "steps": {f: _steps(p, lots, f, nxt, refs, as_of=day) for f in refs},
+        }
+    except Exception:  # noqa: BLE001 - the next session is an extra: its failure never costs the day
+        return None
+
+
+def _same(mine: list[dict], theirs: list[dict], day: str) -> dict:
+    """Whether live and its twin bought, sold and hold the same lots (fund and shares), and at the same
+    prices. Two lots of one session are matched by what they are, never by their ids."""
+
+    def shape(rows: list[dict], priced: bool) -> list[list[tuple]]:
+        def of(x: dict, price) -> tuple:
+            return (x["symbol"], x["quantity"], round(price or 0.0, 2) if priced else None)
+
+        return [
+            sorted(of(x, x["buy_price"]) for x in rows if x["buy_session"] == day),
+            sorted(
+                of(x, x["sell_price"]) for x in rows if x["status"] == "closed" and x["sell_session"] == day
+            ),
+            sorted(of(x, x["buy_price"]) for x in _as_of_close(rows, day) if x["status"] == "open"),
+        ]
+
+    return {
+        "lots": shape(mine, False) == shape(theirs, False),
+        "prices": shape(mine, True) == shape(theirs, True),
     }
 
 
@@ -712,7 +964,7 @@ def live_day(config: dict, live, paper, day: str | None = None) -> dict:
             dict(r)
             for r in live.execute(
                 "SELECT client_id, side, symbol, shares, limit_price, time_in_force, state, filled_shares, "
-                "fill_price, placed_at, ended_session FROM ladder_orders "
+                "fill_price, placed_at, ended_session, final != 1 AS working FROM ladder_orders "
                 "WHERE placed_session = ? OR ended_session = ? ORDER BY id",
                 (day, day),
             )
@@ -758,11 +1010,14 @@ def live_day(config: dict, live, paper, day: str | None = None) -> dict:
         )
         if r["symbol"] in pilot
     ]
-    twin_marked = _arm_rows({twin_arm: twin_lots}, day, bids, prev_day)[twin_arm]["marked_change"]
+    twin_row = _arm_rows({twin_arm: twin_lots}, day, bids, prev_day)[twin_arm]
+    # The book needs every live lot, sold ones included; `lots` above holds the session's own.
+    every = [dict(r) for r in live.execute("SELECT * FROM ladder_positions ORDER BY buy_time, id")]
     base = paper_loop.defaults(config)
     fund_days = (
         {f: _fund_day(paper, f, day, base) for f in pilot} if _has_table(paper, "ladder_snapshots") else {}
     )
+    ahead = _live_steps(config, live, every, fund_days, orders, day)
     return {
         "ok": True,
         "mode": "live",
@@ -779,7 +1034,7 @@ def live_day(config: dict, live, paper, day: str | None = None) -> dict:
             "start": str(block.get("session_start") or paper_loop.defaults(config)["session_start"]),
             "end": str(block.get("disarm_at") or "20:00"),
         },
-        "armed": _armed(_live.arm_events("ladder", date=day)),
+        "armed": _armed(_live.arm_events("ladder"), day),
         "intents": intents,
         "blocked": blocked,
         "alerts": alerts,
@@ -800,7 +1055,14 @@ def live_day(config: dict, live, paper, day: str | None = None) -> dict:
             # Gross at the paper loop's recorded bids; None (with `unmarked`) where a held lot has none.
             "marked_change": mine["marked_change"],
             "unmarked": mine["unmarked"],
+            "bought_value": mine["bought_value"],
         },
+        "book": _book(every, day, bids),
+        "steps": ahead["steps"],
+        "limits": ahead["limits"],
+        "next_session": (
+            None if ahead["params"] is None else _live_next(config, paper, ahead["params"], every, day)
+        ),
         "open_lots": mine["open_lots"],
         # Each live fund through the session, from the paper loop's snapshots: the chart's path.
         "fund_days": fund_days,
@@ -810,7 +1072,9 @@ def live_day(config: dict, live, paper, day: str | None = None) -> dict:
             "bought": sum(1 for t in twin if t["buy_session"] == day),
             "sold": sum(1 for t in twin if t["sell_session"] == day),
             "net_pnl": _round(sum(t["net_pnl"] or 0.0 for t in twin if t["sell_session"] == day)),
-            "marked_change": twin_marked,
+            "marked_change": twin_row["marked_change"],
+            "book": twin_row["book"],
+            "same": _same(every, twin_lots, day),
         },
         # The positions cross-check only: what the page says about the broker. Cash stays in --status.
         "checks": {"positions": checks.get("positions")} if checks.get("date") == day else None,

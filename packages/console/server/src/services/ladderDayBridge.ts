@@ -1,5 +1,5 @@
 import path from "node:path";
-import type { BridgedResult, LadderDay, LadderLiveDay } from "@console/shared";
+import type { BridgedResult, LadderDay, LadderHeld, LadderLiveDay, LadderLiveHeld } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { AsyncMemo } from "./asyncMemo.js";
 import { spawnModuleCliAsync, type SpawnedJson } from "./moduleCli.js";
@@ -52,8 +52,7 @@ export function ladderDayDate(raw: unknown): string | null | undefined {
   return typeof raw === "string" && DATE.test(raw) ? raw : undefined;
 }
 
-async function read<T>(config: ConsoleConfig, mode: LadderDayMode, date: string | null, now: number): Promise<BridgedResult<T>> {
-  const a = argv(config, mode, date);
+async function read<T>(a: string[], now: number): Promise<BridgedResult<T>> {
   const res = await cache.get(a.join("\u0000"), TTL_MS, now, () => caller(a));
   if (!res.ok || res.json === null) return { ok: false, data: null, error: res.error ?? UNAVAILABLE };
   if (res.json["ok"] !== true) {
@@ -64,9 +63,24 @@ async function read<T>(config: ConsoleConfig, mode: LadderDayMode, date: string 
 }
 
 export function readLadderDay(config: ConsoleConfig, date: string | null, now = Date.now()): Promise<BridgedResult<LadderDay>> {
-  return read<LadderDay>(config, "paper", date, now);
+  return read<LadderDay>(argv(config, "paper", date), now);
 }
 
 export function readLadderLiveDay(config: ConsoleConfig, date: string | null, now = Date.now()): Promise<BridgedResult<LadderLiveDay>> {
-  return read<LadderLiveDay>(config, "live", date, now);
+  return read<LadderLiveDay>(argv(config, "live", date), now);
+}
+
+/** `cli held`: every open lot now, at the bid, and the room each arm has left (`held.py`). Read only. */
+function heldArgv(config: ConsoleConfig, mode: LadderDayMode): string[] {
+  const out = ["-m", "cherrypick.ladder.cli", "--db", path.join(config.paths.ladderDir, "paper_trades.db"), "held"];
+  if (mode === "live") out.push("--live", "--live-db", path.join(config.paths.ladderDir, "live_trades.db"));
+  return out;
+}
+
+export function readLadderHeld(config: ConsoleConfig, now = Date.now()): Promise<BridgedResult<LadderHeld>> {
+  return read<LadderHeld>(heldArgv(config, "paper"), now);
+}
+
+export function readLadderLiveHeld(config: ConsoleConfig, now = Date.now()): Promise<BridgedResult<LadderLiveHeld>> {
+  return read<LadderLiveHeld>(heldArgv(config, "live"), now);
 }
