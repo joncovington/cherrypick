@@ -62,6 +62,10 @@ beyond the latest release.
   Beside it stand how far each arm fell below its best, the money it tied up, and live next to its paper twin. The
   arm picked there carries over from the other tabs. `ladder performance` prints the same and replaces
   `ladder equity`.
+- **The ladder's costs tab is redrawn.** It shows what fees took from each arm, with its open lots counted, and live's
+  fees by buy and sale. Live's fills stand beside its paper twin's lot by lot, with how many were at the same price and
+  what the others were worth. `ladder costs` prints the same. Links on the performance tab's Live view keep to Live,
+  and its Paper view link works.
 - **The ladder's arms tab no longer counts a paper lot with no price as a full loss.** The arm's unrealized figure and
   its total read n/r until the lot has a bid, as live's already did. `ladder summary` gives both as null and
   counts the lots in `unmarked`.

@@ -1830,15 +1830,31 @@ ratio is shown: nothing is stopped out, so sold lots nearly always gain (owner's
 reads `/api/performance/ladder`. Pinned by `packages/ladder/tests/test_performance.py`,
 `server/test/ladder-day-bridge.test.ts` and `web/test/ladderPerformance.test.tsx`.
 
+**The ladder's `costs` tab** (`pages/Ladder/LadderCostsTab.tsx` over `GET /api/ladder/costs` and `/api/ladder/live/costs`
+-> `services/ladderDayBridge.ts` -> `cli costs [--live]`, `costs.py`) asks what fees took and whether paper fills like
+live. Every dollar, share and gap is the module's.
+
+- **Fees in each arm** (paper): each arm's money from gross to its total, sold and open, as the history tab has it, with
+  the fees as a share of the gross. An arm whose sold lots made no gross has no share. Nothing is summed across arms.
+- **The quote at each of the twin's fills** (paper): what live's paper twin paid and sold at, and how wide the quote was.
+- **Fees on lots sold** (live): the same money for the live ledger, and its fees by who said them (the broker, or the
+  fee schedule until the broker's record is read) and by side. A side is often under a cent, so the sales are the
+  recorded fee less the buys: rows and columns add up (owner's call).
+- **Live beside its paper twin, lot by lot** (live): lots matched by fund, day and step over the days both ran, how many
+  fills were at the same price, and what the others were worth to live: its recorded cash less its shares at the twin's
+  price (owner's call). A lot or a sale only one side has, and a lot live restated for a split, is shown and not compared.
+
+Pinned by `packages/ladder/tests/test_costs.py`, `server/test/ladder-day-bridge.test.ts` and `web/test/ladderCosts.test.tsx`.
+
 **The ladder's Live mode** (the header's Paper/Live selector, `?mode=live`, as on MEIC, BWB and flies; paper
 is the default, and `/ladder/live` redirects to `/ladder/summary?mode=live`) shows the live
 path's readout and nothing else: `pages/Ladder/LadderLive.tsx` over
 `GET /api/ladder/live` -> `readers/ladderLive.ts` and `GET /api/ladder/live/status` ->
 `services/ladderLiveBridge.ts`. No control, no POST, no arm, disarm, halt or config: the one control the
 frame gained is the selector, which changes what is shown and nothing else, and arming stays on the Live
-page. The frame's badge (on every tab but today, open lots, history, arms, decisions and performance, which have their own header) is `LIVE` only when
+page. The frame's badge (on every tab but today, open lots, history, arms, decisions, performance and costs, which have their own header) is `LIVE` only when
 the module's status says `live.dry_run` is exactly false, `DRY-RUN` otherwise and `MODE ?` when the status
-cannot be read, whatever the selector says; paper wears `PAPER`. The loop pill (on every tab but those six, where
+cannot be read, whatever the selector says; paper wears `PAPER`. The loop pill (on every tab but those seven, where
 paper says only when its loop should be running and is not) follows the selector (the
 live loop's own last tick under Live). Seven tabs have a live read, and a card with no data is left out
 rather than drawn empty:
@@ -1849,8 +1865,7 @@ rather than drawn empty:
 - **history**: described above.
 - **decisions**: described above.
 - **performance**: described above.
-- **costs**: the shared slide over `live_trades.db` (`LIVE_LEDGER` in
-  `readers/performance.ts`, schema `ladder_lot` as paper), flagged "live ledger".
+- **costs**: described above.
 
 The changes tab shows one line, "No live read for this
 tab.", with a link to today, never the paper book's figures under a live label; help is the same in

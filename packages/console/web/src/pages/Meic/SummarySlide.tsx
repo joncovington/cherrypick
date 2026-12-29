@@ -187,10 +187,10 @@ export function Pick<F extends string>({
 }
 
 /** A link to another MEIC page that stays on the ledger the address names: without it a card on the live
- *  ledger opened the paper one. */
+ *  ledger opened the paper one. A link that states its own ledger keeps it. */
 export function useMeicHref(): (to: string) => string {
   const mode = useSearchParams()[0].get("mode");
-  return (to) => (mode === null ? to : `${to}?mode=${mode}`);
+  return (to) => (mode === null || to.includes("mode=") ? to : `${to}?mode=${mode}`);
 }
 
 export function More({ to, n, onClick, children }: { to: string; n?: number; onClick?: () => void; children: ReactNode }) {

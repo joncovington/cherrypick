@@ -70,10 +70,12 @@ import {
   ladderLotId,
   ladderSoldAsk,
   readLadderArms,
+  readLadderCosts,
   readLadderDay,
   readLadderDecisions,
   readLadderHeld,
   readLadderLiveArms,
+  readLadderLiveCosts,
   readLadderLiveDay,
   readLadderLiveDecisions,
   readLadderLiveHeld,
@@ -612,6 +614,9 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
     if (since === undefined) return reply.code(400).send({ error: "since must be YYYY-MM-DD" });
     return readLadderLivePerformance(config, since);
   });
+  // What fees took, and live's fills beside its paper twin's (`cli costs`, `costs.py`), paper and live.
+  app.get("/api/ladder/costs", async () => readLadderCosts(config));
+  app.get("/api/ladder/live/costs", async () => readLadderLiveCosts(config));
   // Every sold lot with what each arm's sold and open lots come to, and one lot's bids while it was held
   // (`cli sold`, `cli sold-lot`, `sold.py`), paper and live. Read only.
   const sold = async (mode: "paper" | "live", query: unknown, reply: FastifyReply) => {
