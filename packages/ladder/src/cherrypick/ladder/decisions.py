@@ -33,6 +33,9 @@ from cherrypick.ladder import day as _day
 AT_STEP = ("name_cap_full", "arm_cap_full", "group_cap_full", "dollar_ceiling", "lot_too_small")
 #: Live's notes that say nothing about the day: the plan's step past the cap, and the end of the buying hours.
 ROUTINE = ("name_cap_full", "after_disarm_at", "before_session_start", "no_fresh_quote")
+#: The entry rules whose steps are fixed for a session, so that a skipped buy can be worked out: `chain`'s
+#: move with each lot, `close_reset`'s with each close.
+FIXED_STEPS = ("session", "once")
 #: Checks this many minutes apart or closer are one after the other: the loops run about once a minute.
 CHECK_MINUTES = 2.5
 #: How long a live fill can take to reach the ledger before a reached step counts as skipped.
@@ -224,7 +227,8 @@ def _paper_skips(conn, lots: list[dict]) -> list[dict]:
 
 def _next_step(a: dict, f: str, p: dict | None, lots: list[dict], skips: list[dict], off: str | None) -> dict:
     """What the arm did at its step on one fund: skipped it, bought it, or never had the price reach it. `off`
-    is `arm_off` for an arm that no longer runs, whose steps on a past session are not worked out."""
+    says why its steps that session are not worked out: `arm_off` for an arm that no longer runs, `not_begun`
+    for a session before its record."""
     held = sum(1 for x in a["open_lots"] if x["symbol"] == f)
     out = {
         "state": "waiting",
@@ -344,14 +348,17 @@ def paper_decisions(config: dict, conn, day: str | None = None) -> dict:
         ended = None if a["enabled"] else max([last or "", *(x["buy_session"] for x in mine)])
         steps = {}
         for f in funds:
-            p = _day._on_fund({arm: params[arm]}, names, f).get(arm) if arm in params and f in names else None
+            off = "arm_off" if arm not in params else "not_begun" if began and day < began else None
+            p = None
+            if off is None and f in names:
+                p = _day._on_fund({arm: params[arm]}, names, f).get(arm)
             steps[f] = _next_step(
                 a,
                 f,
                 p,
                 [x for x in mine if x["symbol"] == f and x["buy_session"] == day],
                 [s for s in skips if (s["arm"], s["symbol"], s["date"]) == (arm, f, day)],
-                None if arm in params else "arm_off",
+                off,
             )
         ours = [s for s in skips if s["arm"] == arm]
         out.append(
@@ -456,9 +463,10 @@ def _end(o: dict, sent: dict, end: int) -> str:
         return "filled"
     if int(o["filled_shares"] or 0) > 0:
         return "part_filled"
-    if any(r["last"] >= placed for r in sent.get("cancel_refused") or []) and o["state"] != "cancelled":
-        return "cancel_refused"
     rows = [r for r in sent.get("cancel") or [] if r["last"] >= placed]
+    refused = max((r["last"] for r in sent.get("cancel_refused") or []), default="")
+    if refused >= max([placed, *(r["last"] for r in rows)]) and refused and o["state"] != "cancelled":
+        return "cancel_refused"
     if rows:
         return CANCEL_ENDS.get(_cancel_reason(rows[-1], placed, end), "other")
     return "other" if (o["cancel_requested_at"] or "") > placed else "broker"
@@ -594,8 +602,7 @@ def _live_skips(
             elif on < today:
                 idle.append(on)
         d = _cal.next_trading_day(d)
-    # Every step is one of a session's, so a rule that chains from lot to lot has none to work out.
-    if p is None or paper is None or p["entry"] not in rules.STEP_RULES or p["entry"] == "close_reset":
+    if p is None or paper is None or p["entry"] not in FIXED_STEPS:
         return [], days, idle
     out = []
     for on in days:
@@ -620,7 +627,7 @@ def _live_skips(
             low = min(ask for _, ask in ticks)
             hours_of = {"session_start": hours["start"], "session_end": hours["end"]}
             ref = _ref(live, f, on, _day._fund_day(paper, f, on, hours_of))
-            for n in range(1, 25):
+            for n in range(1, 2 if p["entry"] == "once" else 25):
                 price = _live_step(p, f, on, n, rows, lots, ref)
                 if price is None or low > price:
                     break
@@ -817,11 +824,12 @@ def live_decisions(config: dict, live, paper, day: str | None = None) -> dict:
     )
     start, end = _window(read["hours"], day)
     checks = _stretches(_checks(live, day, start, end), start, end)
-    blind = _blind(journal, day, start, end)
-    # Live's funds, then any it bought or had an order on that session that the config has dropped since.
-    used = {o["symbol"] for o in rows if o["placed_session"] == day and o["side"] == "buy"}
-    used |= {x["symbol"] for x in held if x["buy_session"] == day}
-    funds = [*read["funds"], *sorted(used - set(read["funds"]))]
+    blind, scattered = _blind(journal, day, start, end)
+    # The funds live traded that session, the config's first; today's config too, while the day has no record.
+    traded = _day_funds(live, rows, journal, held).get(day, set())
+    if not traded or day == _et.today_iso():
+        traded = traded | set(read["funds"])
+    funds = [f for f in read["funds"] if f in traded] + sorted(traded - set(read["funds"]))
     base = {"session_start": read["hours"]["start"], "session_end": read["hours"]["end"]}
     fund_days = {f: read["fund_days"].get(f) or _day._fund_day(paper, f, day, base) for f in funds}
     refs = {f: _ref(live, f, day, fund_days[f]) for f in funds}
@@ -856,8 +864,7 @@ def live_decisions(config: dict, live, paper, day: str | None = None) -> dict:
             }
             for f in funds
         ],
-        # Whether a skipped buy can be worked out at all: only for a rule with steps in a session.
-        "skips_known": p is not None and p["entry"] in rules.STEP_RULES and p["entry"] != "close_reset",
+        "skips_known": p is not None and p["entry"] in FIXED_STEPS,
         "skips": skips[::-1],
         "skip_sessions": len(days),
         "counted": day in days,  # whether the shown session is one of them
@@ -883,6 +890,7 @@ def live_decisions(config: dict, live, paper, day: str | None = None) -> dict:
             **_watch([checks, blind], start, end),
             "until": _clock(_last_minute(read["hours"], day)),
             "gaps": _public(sorted([*checks, *blind], key=lambda r: r["_a"])),
+            "scattered": scattered,
             "lanes": _lanes(rows, held, day, start, end),
         },
     }
@@ -896,23 +904,32 @@ BLIND = {
 }
 
 
-def _blind(journal: list[dict], day: str, start: int, end: int) -> list[dict]:
-    """The stretches live checked but could not read its positions, its cash or a fund's price, so it planned
-    no buy: a note written on nearly every check."""
-    out = []
+def _blind(journal: list[dict], day: str, start: int, end: int) -> tuple[list[dict], list[dict]]:
+    """(the stretches live checked but could not read its positions, its cash or a fund's price, so it planned
+    no buy; the notes of one that came and went). A note written on nearly every check is a stretch. Of one
+    that came and went the journal keeps only the first minute, the last and how many checks, so those two
+    minutes are its stretches and the rest are known to be somewhere between."""
+    out, scattered = [], []
     for r in journal:
         kind = BLIND.get(_code(r["reason"]))
         if r["date"] != day or r["mode"] != "blocked" or kind is None:
             continue
         a, b = max(start, int(_min(r["first"]))), min(end, int(_min(r["last"])) + 1)
-        if b > a and _often(r, b - a):
-            out.append({"from": _clock(a), "to": _clock(b), "kind": kind, "minutes": b - a, "_a": a, "_b": b})
-    return out
+        if b <= a:
+            continue
+        spans = [(a, b)]
+        if not _often(r, b - a):
+            spans = [(a, a + 1), (b - 1, b)]
+            if int(r["n"] or 0) > 2:
+                scattered.append({"from": _clock(a), "to": _clock(b), "kind": kind, "checks": int(r["n"])})
+        for x, y in spans:
+            out.append({"from": _clock(x), "to": _clock(y), "kind": kind, "minutes": y - x, "_a": x, "_b": y})
+    return out, scattered
 
 
 def _live_steps_of(f: str, day: str, held, rows, ahead: list, skips: list[dict]) -> list[dict]:
     """The day's steps on one fund: each bought, then a skipped one, then those the price did not reach, each
-    at its last order's price and with what keeps a buy from resting there now (`ahead`)."""
+    at its last order's price and with what keeps a buy from resting there at the close, or now (`ahead`)."""
     out: dict[int, dict] = {}
     for x in held:
         n = _lot_step(x)

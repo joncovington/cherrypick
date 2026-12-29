@@ -216,8 +216,10 @@ export const lowReached = (low: number | null, price: number | null): boolean =>
 export function stepWords(s: LadderLiveStep, low: number | null, steps: readonly LadderLiveStep[], today: boolean): [string, string] {
   if (s.state === "bought") return [`at ${at12(s.at)}`, `${plural(s.shares ?? 0, "share")}, ${fmtCash(s.value)}`];
   if (s.state === "skipped") return [`at ${at12(s.at)}`, s.why === null ? "" : reasonWords(s.why)];
-  // What keeps a buy from resting there: a lot cap, once a lot has been bought.
-  if (!lowReached(low, s.price)) return ["Not reached", s.why === null ? "" : waitWords(s.why)[0]];
+  // What keeps a buy from resting there: a lot cap, once a lot has been bought. On a past day only a half day still says it.
+  const waits = s.why !== null && (today || s.why === "half_day_no_entries") ? waitWords(s.why)[0] : "";
+  if (low === null) return ["No price", waits];
+  if (!lowReached(low, s.price)) return ["Not reached", waits];
   const before = steps.find((x) => x.state === "skipped" && x.step < s.step);
   if (before !== undefined) return ["Reached", `after step ${String(before.step)} was skipped`];
   return ["Reached", today ? "no fill on record yet" : "no lot on record"];

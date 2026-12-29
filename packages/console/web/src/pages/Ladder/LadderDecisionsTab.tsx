@@ -302,6 +302,11 @@ const WATCH_HELP = help("The loop through the day", [
     "A gap",
     "A stretch with no check, or one where the broker could not be read. Two checks more than two and a half minutes apart leave a gap between them.",
   ],
+  [
+    "Trouble that came and went",
+    "Live records its first minute, its last and how many checks it was on, not which ones. The two minutes are drawn, and the count is then the most that can have been checked in full.",
+  ],
+  ["When an order rested", "An order placed more than twice in a day shows its first stretch and its last."],
   ["A half day", "The day's hours end at 5:00 PM, when extended trading does."],
 ]);
 
@@ -434,7 +439,7 @@ function LiveWatchCard({ d }: { d: LadderLiveDecisions }) {
       warnings={<GapsChip gaps={gaps} />}
     >
       <WatchLead d={d}>
-        minutes checked in full, {clock12(d.watch.from)} to {clock12(d.watch.to)}
+        minutes checked in full{d.watch.scattered.length > 0 ? " at most" : ""}, {clock12(d.watch.from)} to {clock12(d.watch.to)}
       </WatchLead>
       <Lanes
         lanes={[checkLane("checks", "Loop checks", "one per minute", d.watch, d.watch.gaps), ...lanes]}
@@ -455,6 +460,18 @@ function LiveWatchCard({ d }: { d: LadderLiveDecisions }) {
             <section>
               <h4>Missed</h4>
               <GapRows gaps={gaps} />
+              {d.watch.scattered.length > 0 && (
+                <ul className="ey-rows lc-gaps">
+                  {d.watch.scattered.map((s) => (
+                    <li key={`${s.kind}${s.from}`}>
+                      <span className="ey-n muted">{stretch(s)}</span>
+                      <span>
+                        {gapWords(s.kind)} <small>On {plural(s.checks, "check")} in this time; which ones is not recorded.</small>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </section>
           )}
           {stops.length > 0 && (
@@ -942,6 +959,8 @@ export function shownArms(d: Pick<LadderDecisions, "arms">): LadderDecisionsArm[
   return byArmOrder(d.arms.filter((a) => a.enabled || a.log.length > 0));
 }
 
+const NOT_TRADED: Record<string, string> = { arm_off: "this arm is off now", not_begun: "no record of this arm yet" };
+
 /** One arm at its step on one fund: its state in words, its tone, and what stands beside it. Exported for its tests. */
 export function armStep(s: LadderArmStep, low: number | null): { words: string; tone: string; more: string } {
   const hold = holdWords(s);
@@ -957,7 +976,7 @@ export function armStep(s: LadderArmStep, low: number | null): { words: string; 
         more: join(at12(s.at), s.why === null ? "" : reasonWords(s.why), holds),
       };
     case "not_traded":
-      return { words: "Not traded", tone: "muted", more: s.why === "arm_off" ? "this arm is off now" : "not one of its funds" };
+      return { words: "Not traded", tone: "muted", more: NOT_TRADED[s.why ?? ""] ?? "not one of its funds" };
     case "no_step":
       return { words: "No step", tone: "muted", more: holds };
     case "waiting": {

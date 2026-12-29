@@ -108,7 +108,7 @@ const live = (over: Partial<LadderLiveDecisions> = {}): LadderLiveDecisions => (
   log: [entry({})],
   orders: [order({ end: "filled", fill_price: 37.6 }), order(), order({ end: "cancel_refused" }), order({ side: "sell", end: "resting" })],
   alerts: [],
-  watch: { from: "09:00", to: "14:40", until: "19:00", minutes: 340, full: 340, gaps: [], lanes: [] },
+  watch: { from: "09:00", to: "14:40", until: "19:00", minutes: 340, full: 340, gaps: [], lanes: [], scattered: [] },
   ...over,
 });
 const armStep = (over: Partial<LadderArmStep> = {}): LadderArmStep => ({
@@ -189,6 +189,8 @@ describe("live: buys skipped", () => {
   it("says a full fund rests no buy at a step still ahead", () => {
     const s = step(2, 35.34, { why: "name_cap_full" });
     expect(say.stepWords(s, 37.4, [s], true)).toEqual(["Not reached", "waits for a sale"]);
+    expect(say.stepWords(s, 37.4, [s], false)).toEqual(["Not reached", ""]);
+    expect(say.stepWords(step(2, 35.34), null, [], false)[0]).toBe("No price");
   });
 
   it("names the sessions it left out because live could not buy in them", () => {
@@ -289,6 +291,16 @@ describe("the loop through the day", () => {
     expect(out).toContain("11:00 AM – 11:07 AM The broker could not be read, so nothing was placed or cancelled. Cash could not be read");
   });
 
+  it("says its count is a ceiling when trouble came and went", () => {
+    const scattered = [{ from: "10:00", to: "15:10", kind: "cash_unreadable", checks: 20 }];
+    const out = liveWords(live({ watch: { ...live().watch, full: 338, gaps, scattered } }));
+    expect(out).toContain("338 of 340 minutes checked in full at most, 9:00 AM");
+    expect(out).toContain(
+      "10:00 AM – 3:10 PM Cash could not be read, so no new buys. On 20 checks in this time; which ones is not recorded.",
+    );
+    expect(liveWords(live())).not.toContain("at most");
+  });
+
   it("draws the line at now only while the day runs", () => {
     expect(html(<page.LadderLiveDecisionsView res={wrap(live())} />)).toContain("is-now");
     expect(html(<page.LadderLiveDecisionsView res={wrap(live({ watch: { ...live().watch, to: "19:00" } }))} />)).not.toContain("is-now");
@@ -304,7 +316,9 @@ describe("the loop through the day", () => {
   });
 
   it("has not started before the day's hours", () => {
-    const out = liveWords(live({ watch: { from: "09:00", to: "09:00", until: "19:00", minutes: 0, full: 0, gaps: [], lanes: [] } }));
+    const out = liveWords(
+      live({ watch: { from: "09:00", to: "09:00", until: "19:00", minutes: 0, full: 0, gaps: [], lanes: [], scattered: [] } }),
+    );
     expect(out).toContain("Not started");
     expect(out).not.toContain("0 of 0");
   });
@@ -353,6 +367,7 @@ describe("paper", () => {
       "One arm bought AAAX. One arm skipped a buy in AAAX. No other step was reached.",
     );
     expect(page.armStep(armStep({ state: "not_traded", price: null, why: "arm_off" }), 46).more).toBe("this arm is off now");
+    expect(page.armStep(armStep({ state: "not_traded", price: null, why: "not_begun" }), 46).more).toBe("no record of this arm yet");
     // A step the price did reach with nothing on record is said, never "not reached".
     expect(page.armStep(armStep(), 46).words).toBe("Reached");
     expect(page.armStep(armStep(), null).words).toBe("No price");

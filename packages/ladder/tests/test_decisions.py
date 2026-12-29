@@ -340,9 +340,12 @@ def test_a_broker_it_could_not_read_is_a_stretch_only_when_noted_on_nearly_every
     _note(live, BEFORE, "blocked", "cash_unreadable", first="10:00", last="12:00", n=3)
     w = decisions.live_decisions(cfg, live, ledger, BEFORE)["watch"]
     assert [(g["from"], g["to"], g["kind"]) for g in w["gaps"]] == [
-        ("17:20", "18:00", "positions_unreadable")
+        ("10:00", "10:01", "cash_unreadable"),
+        ("12:00", "12:01", "cash_unreadable"),
+        ("17:20", "18:00", "positions_unreadable"),
     ]
-    assert w["full"] == 705 - 40
+    assert w["scattered"] == [{"from": "10:00", "to": "12:01", "kind": "cash_unreadable", "checks": 3}]
+    assert w["full"] == 705 - 42
 
 
 def test_a_lane_is_when_orders_rested_joined_across_steps(live, ledger, cfg):
@@ -565,10 +568,11 @@ def test_a_fund_added_since_has_no_skip_on_a_day_live_did_not_trade_it(live, led
     live_db.save_reference_latch(live, "SOXL", BEFORE, 40.0, STAMP.format(d=BEFORE, t="08:15"))
     _reached(ledger)
     _tick(ledger, BEFORE, "11:00", 70.0, symbol="TQQQ", ref=80.0)
-    cfg["live"] = {**LIVE, "symbols": ["SOXL", "TQQQ"]}
-    assert [s["symbol"] for s in _skips(cfg, live, ledger)] == ["SOXL"]
-    cfg["live"] = {**LIVE, "symbols": ["TQQQ"]}  # and one removed keeps its own
-    assert [s["symbol"] for s in _skips(cfg, live, ledger)] == ["SOXL"]
+    for funds in (["SOXL", "TQQQ"], ["TQQQ"]):  # one added, then the old one removed
+        cfg["live"] = {**LIVE, "symbols": funds}
+        got = decisions.live_decisions(cfg, live, ledger, BEFORE)
+        assert [s["symbol"] for s in got["skips"]] == ["SOXL"]
+        assert [(f["symbol"], f["steps"][0]["state"]) for f in got["funds"]] == [("SOXL", "skipped")]
 
 
 def test_the_shown_session_says_whether_live_could_buy_in_it(live, ledger, cfg):
@@ -652,3 +656,28 @@ def test_a_fund_the_loop_did_not_read_has_no_quotes_to_miss(ledger, cfg):
     _checks(ledger, BEFORE, [("08:15", "19:59")], phase="session")
     _tick(ledger, BEFORE, "08:15", 37.0, symbol="SOXL")
     assert list(decisions.paper_decisions(cfg, ledger, BEFORE)["watch"]["quotes"]) == ["SOXL"]
+
+
+def test_one_lot_a_session_has_one_step_to_skip(live, ledger, cfg):
+    cfg["live"] = {**LIVE, "arm": "once"}
+    _began(live)
+    _checks(live, BEFORE, [("08:15", "19:59")])
+    _reached(ledger, bid=30.0)
+    got = decisions.live_decisions(cfg, live, ledger, BEFORE)
+    assert got["skips_known"] is True and [(s["step"], s["price"]) for s in got["skips"]] == [(1, 37.2)]
+    _lot(live, f"once:SOXL:{BEFORE}:1", "once", "SOXL", 5, 37.2, BEFORE)
+    assert _skips(cfg, live, ledger) == []
+
+
+def test_a_cancel_taken_after_one_refused_is_the_ending(live, ledger, cfg):
+    cid = _buy(live, BEFORE, 1, 37.2, state="expired", final=1, cancelled="16:00")
+    _note(live, BEFORE, "refused", f"cancel buy SOXL {cid} failed", first="15:59", why="blocked")
+    _note(live, BEFORE, "order", f"cancel buy SOXL {cid}", first="16:00", why="blocked")
+    assert decisions.live_decisions(cfg, live, ledger, BEFORE)["orders"][0]["end"] == "stopped"
+
+
+def test_an_arm_has_no_step_before_its_record(ledger, cfg):
+    _reached(ledger)
+    _lot(ledger, "x", "session", "SOXL", 20, 37.2, TODAY)
+    s = _arm(decisions.paper_decisions(cfg, ledger, BEFORE), "session")["steps"]["SOXL"]
+    assert (s["state"], s["price"], s["why"]) == ("not_traded", None, "not_begun")

@@ -473,7 +473,7 @@ describe.skipIf(theirSold === null)("the sold bridge passes on what the module i
     expect(keys(fund)).toEqual("bid low low_at ref_close steps symbol".split(" "));
     expect(keys((fund!["steps"] as object[])[0])).toEqual("at price shares state step value why".split(" "));
     expect(keys((live["log"] as object[])[0])).toEqual(LOG);
-    expect(keys(live["watch"])).toEqual("from full gaps lanes minutes to until".split(" "));
+    expect(keys(live["watch"])).toEqual("from full gaps lanes minutes scattered to until".split(" "));
     expect(live["since"]).toBe("2026-11-24");
     // The price recorded is over the lot's own level, so nothing was skipped.
     expect(live["skips"]).toEqual([]);

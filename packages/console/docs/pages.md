@@ -1796,10 +1796,12 @@ says "since" runs from live's first order, or each arm's first session, to now.
 - **Under Live**: the session's steps against its low, last close and bid, every skipped buy by reason, the log, the
   orders by how they ended (every order and refused cancel behind a link) and the alerts in the header.
 - **Paper**: every arm at its step on each fund, each row picking the arm whose log is read (live's paper twin until
-  one is), and each arm's skipped buys by the limit that stopped them, never added across arms.
+  one is), and each arm's skipped buys by the limit that stopped them, a card that adds nothing across arms (the day's own count is
+  every arm's).
 - **The log** leaves out the notes written every day whatever happened; "Every entry" has them.
 - **The loop through the day**: the minutes checked in full, each missed stretch and why, and when each live order
-  rested. Paper counts a minute only when every fund had a fresh quote. A half day's hours end at 17:00, with its
+  rested. Trouble that came and went is a count between two times, since live's journal keeps no more, and the minutes
+  then read "at most". Paper counts a minute only when every fund had a fresh quote. A half day's hours end at 17:00, with its
   extended trading.
 
 Pinned by `packages/ladder/tests/test_decisions.py`, `server/test/ladder-day-bridge.test.ts` and
