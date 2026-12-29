@@ -169,6 +169,7 @@ class AlpacaHarness:
         self.cancelled: list[str] = []
         self.orders: dict[str, dict] = {}
         self.held: list[dict] = []
+        self.account: dict = {}  # laid over the account the fake answers with
         self.reads_fail = False
         self.submit_raises: str | None = None
         self.submit_answer: tuple[int, dict] | None = None  # an answer in place of accepting
@@ -223,6 +224,7 @@ class AlpacaHarness:
                 "multiplier": "2",
                 "equity": "100000",
                 "daytrade_count": 1,
+                **self.account,
             }
         if (method, path) == ("POST", "/v2/orders"):
             return self._submit(sent)

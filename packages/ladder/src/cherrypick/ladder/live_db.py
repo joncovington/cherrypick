@@ -32,10 +32,10 @@ import os
 import sqlite3
 
 from cherrypick.core import db as _core_db
-from cherrypick.core import home as _home
 from cherrypick.core import ledgerstore as _ledgerstore
 
 from cherrypick.ladder import db as _paper
+from cherrypick.ladder import live_account
 
 _ORDERS_SCHEMA = """
 CREATE TABLE IF NOT EXISTS ladder_orders (
@@ -123,7 +123,8 @@ FINAL_STATES = frozenset({"filled", "cancelled", "rejected", "expired", "removed
 
 
 def live_db_path() -> str:
-    return os.path.join(str(_home.home()), "data", "ladder", "live_trades.db")
+    """This process's live ledger: the real account's, or a paper pair's for its stage."""
+    return os.path.join(live_account.data_dir(), "live_trades.db")
 
 
 def connect(db_path: str | None = None) -> sqlite3.Connection:

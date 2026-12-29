@@ -42,7 +42,7 @@ from cherrypick.core import redact as _redact
 from cherrypick.core.clock import minute_of_day, now_et, now_iso
 
 from cherrypick.ladder import cli as climod
-from cherrypick.ladder import live_db, live_gates, paper_loop, stream_request
+from cherrypick.ladder import live_account, live_db, live_gates, paper_loop, stream_request
 
 MODULE = "ladder"
 ARMED_BY = "live-ladder-start"
@@ -56,7 +56,7 @@ _logger = logging.getLogger("ladder_live_loop")
 
 
 def log_file():
-    return _home.logs_dir("ladder") / "ladder_live.log"
+    return _home.logs_dir("ladder") / live_account.log_name()
 
 
 def _log(message: str) -> None:
@@ -218,9 +218,18 @@ def run_once(config: dict, **kwargs) -> dict:
     return live_tick.run_once(config, **kwargs)
 
 
+def pair_refusal() -> dict | None:
+    """Why no command runs for a paper pair, or None for the real account. The supervisor makes a job from
+    any enabled pair, and the only tick here is the real account's, which ends that account's arm."""
+    if not live_account.on_paper():
+        return None
+    return {"ok": False, "error": f"{live_account.name()}: a ladder paper pair's tick is not built"}
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="cherrypick-ladder live loop: arm, status and one tick")
     ap.add_argument("--config")
+    ap.add_argument("--login", metavar="NAME", help="a paper pair in live_accounts (alpaca.paper)")
     ap.add_argument("--once", action="store_true", help="one tick; sends nothing while live.dry_run is true")
     ap.add_argument("--status", action="store_true", help="one JSON readiness object")
     ap.add_argument(
@@ -242,6 +251,13 @@ def main(argv=None) -> int:
         print(json.dumps(payload, indent=2, default=str))
         return 0 if payload.get("ok", True) else 1
 
+    try:
+        live_account.activate(args.login)
+    except live_account.LiveAccountError as exc:
+        return out({"ok": False, "error": str(exc)})
+    refused = pair_refusal()
+    if refused:
+        return out(refused)
     if args.arm or args.install_task:
         config = climod.load_config(args.config)
         return out(
