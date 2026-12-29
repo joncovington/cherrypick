@@ -106,6 +106,29 @@ def fill_state(status: dict | None, *, fallback_price: float | None = None) -> t
 
 
 # --------------------------------------------------------------------------- the adapter
+def run_on_loop(coro, *, timeout: float | None = None):
+    """Drive a coroutine on the one process-wide loop (`Broker._shared_loop`: see its docstring for
+    why there is one).
+
+    Every call has a deadline (`timeout`, else `CALL_TIMEOUT_SECONDS`; 2026-11-02): past it the
+    coroutine is cancelled and `BrokerCallTimeout` raised."""
+    if Broker._shared_loop is None:
+        Broker._shared_loop = asyncio.new_event_loop()
+    if timeout is None:
+        timeout = CALL_TIMEOUT_SECONDS
+
+    async def bounded():
+        started = asyncio.get_running_loop().time()
+        try:
+            return await asyncio.wait_for(coro, timeout)
+        except TimeoutError as exc:
+            if asyncio.get_running_loop().time() - started < timeout:
+                raise  # the call's own timeout (a REST read's), not this deadline
+            raise BrokerCallTimeout(f"broker call did not finish within {timeout:g} s") from exc
+
+    return Broker._shared_loop.run_until_complete(bounded())
+
+
 class Broker:
     """The real submission seam over core.broker, holding ONE session/account for its lifetime
     (a per-call session build was ~1 OAuth handshake per broker op). All calls run on one event
@@ -131,6 +154,10 @@ class Broker:
     """
 
     _shared_loop: asyncio.AbstractEventLoop | None = None
+
+    #: The broker functions this adapter drives (`core.broker`'s names and row shapes). Another broker
+    #: supplies its own (`alpaca/seam.py`) and keeps the hold, the recovery and the health record.
+    _seam: Any = _broker
 
     def __init__(
         self,
@@ -177,30 +204,15 @@ class Broker:
     def run(self, coro, *, _counts_as_contact: bool = True, timeout: float | None = None):
         """Drive a coroutine on the process-wide loop. Public so a module can run its OWN
         broker-side coroutine (a REST quote refresh, a settlement-print fetch) on the same loop
-        the cached session is bound to, without a second adapter.
+        the cached session is bound to, without a second adapter."""
+        return self._call(coro, _counts_as_contact=_counts_as_contact, timeout=timeout)
 
-        Every call has a deadline (`timeout`, else `CALL_TIMEOUT_SECONDS`; 2026-11-02): past it the
-        coroutine is cancelled and
-        `BrokerCallTimeout` raised, recorded as a failed contact like any other raise. Callers
-        already treat a raise as "no answer", and a timed-out submit is recovered by its identifier
-        (`place`), whose read-back has the same deadline."""
-        cls = type(self)
-        if cls._shared_loop is None:
-            cls._shared_loop = asyncio.new_event_loop()
-        if timeout is None:
-            timeout = CALL_TIMEOUT_SECONDS
-
-        async def bounded():
-            started = asyncio.get_running_loop().time()
-            try:
-                return await asyncio.wait_for(coro, timeout)
-            except TimeoutError as exc:
-                if asyncio.get_running_loop().time() - started < timeout:
-                    raise  # the call's own timeout (a REST read's), not this deadline
-                raise BrokerCallTimeout(f"broker call did not finish within {timeout:g} s") from exc
-
+    def _call(self, coro, *, _counts_as_contact: bool = True, timeout: float | None = None):
+        """`run_on_loop`, with the outcome recorded as broker contact. Callers already treat a raise as
+        "no answer", and a timed-out submit is recovered by its identifier (`place`), whose read-back
+        has the same deadline."""
         try:
-            out = cls._shared_loop.run_until_complete(bounded())
+            out = run_on_loop(coro, timeout=timeout)
         except Exception as exc:
             self._note_contact(exc)
             raise
@@ -271,7 +283,7 @@ class Broker:
         try:
             # Its failure is recorded; its success is not proof of health -- an account lookup that
             # works while every orders call fails would otherwise clear the streak each tick.
-            account = self.run(_broker.resolve_account(session, designated), _counts_as_contact=False)
+            account = self._call(self._seam.resolve_account(session, designated), _counts_as_contact=False)
         except Exception:
             self._reset()
             raise
@@ -374,9 +386,9 @@ class Broker:
         spec = {**spec, "external_identifier": ext}
         try:
             self._ensure()
-            order = _broker.build_order(spec)
-            result = self.run(
-                _broker.place_order(
+            order = self._seam.build_order(spec)
+            result = self._call(
+                self._seam.place_order(
                     self._account,
                     self._session,
                     order,
@@ -428,14 +440,20 @@ class Broker:
         read that itself fails is `(None, False)`, never a phantom absence."""
         try:
             self._ensure()
-            orders = self.run(_broker.orders_today(self._account, self._session))
+            return self._find_submitted([external_identifier]).get(external_identifier), True
         except Exception:  # noqa: BLE001
             self._reset()
             return None, False
-        for o in orders:
-            if o.get("external_identifier") == external_identifier and o.get("order_id") is not None:
-                return o, True
-        return None, True
+
+    def _find_submitted(self, identifiers: list[str]) -> dict[str, dict]:
+        """`{identifier: order row}` for those of `identifiers` the broker has an order for, terminal
+        ones included. Raises when it cannot be read: absent is a claim a resubmission rests on."""
+        orders = self._call(self._seam.orders_today(self._account, self._session))
+        return {
+            o["external_identifier"]: o
+            for o in orders
+            if o.get("external_identifier") in identifiers and o.get("order_id") is not None
+        }
 
     def _resolve_held(self) -> dict | None:
         """Resolve every held identity against one read of today's orders. Returns the refusal
@@ -443,7 +461,7 @@ class Broker:
         if self._unresolved:
             try:
                 self._ensure()
-                orders = self.run(_broker.orders_today(self._account, self._session))
+                by_ext = self._find_submitted(list(self._unresolved))
             except Exception as exc:  # noqa: BLE001
                 self._reset()
                 return {
@@ -455,7 +473,6 @@ class Broker:
                     ),
                     "unresolved": sorted(self._unresolved),
                 }
-            by_ext = {o.get("external_identifier"): o for o in orders if o.get("order_id") is not None}
             for ext in list(self._unresolved):
                 found = by_ext.get(ext)
                 if found is not None:
@@ -494,7 +511,7 @@ class Broker:
         Raises on failure: its caller blocks entries on an unreadable status, never assumes one."""
         try:
             self._ensure()
-            return self.run(_broker.trading_status(self._account, self._session))
+            return self._call(self._seam.trading_status(self._account, self._session))
         except Exception:
             self._reset()
             raise
@@ -503,7 +520,7 @@ class Broker:
         """Every order placed today, terminal ones included, each with its external identifier."""
         try:
             self._ensure()
-            return self.run(_broker.orders_today(self._account, self._session))
+            return self._call(self._seam.orders_today(self._account, self._session))
         except Exception:
             self._reset()
             raise
@@ -519,9 +536,9 @@ class Broker:
                 return {"ok": False, "error": "live submission gated", "unmet_gates": list(unmet)}
         try:
             self._ensure()
-            order = _broker.build_order(spec)
-            return self.run(
-                _broker.replace_order(
+            order = self._seam.build_order(spec)
+            return self._call(
+                self._seam.replace_order(
                     self._account,
                     self._session,
                     order_id,
@@ -539,7 +556,7 @@ class Broker:
     def status(self, order_id: str) -> dict:
         try:
             self._ensure()
-            return self.run(_broker.order_status(self._account, self._session, order_id))
+            return self._call(self._seam.order_status(self._account, self._session, order_id))
         except Exception as exc:  # noqa: BLE001
             self._reset()
             return {"order_id": order_id, "status": None, "error": f"{type(exc).__name__}: {exc}"}
@@ -547,7 +564,7 @@ class Broker:
     def cancel(self, order_id: str) -> dict:
         try:
             self._ensure()
-            return self.run(_broker.cancel_order(self._account, self._session, order_id))
+            return self._call(self._seam.cancel_order(self._account, self._session, order_id))
         except Exception as exc:  # noqa: BLE001
             self._reset()
             return {"ok": False, "order_id": order_id, "error": f"{type(exc).__name__}: {exc}"}
@@ -568,9 +585,9 @@ class Broker:
         empty = {"options": {}, "indices": {}}
         try:
             self._ensure()
-            return self.run(
+            return self._call(
                 asyncio.wait_for(
-                    _broker.rest_quotes(
+                    self._seam.rest_quotes(
                         self._session,
                         options=list(options),
                         indices=list(indices),
@@ -597,7 +614,7 @@ class Broker:
         return value this method must never invent."""
         try:
             self._ensure()
-            return self.run(_broker.working_orders(self._account, self._session))
+            return self._call(self._seam.working_orders(self._account, self._session))
         except Exception:
             self._reset()
             raise
@@ -609,8 +626,10 @@ class Broker:
         optimization, not a dependency."""
         try:
             self._ensure()
-            return self.run(
-                _broker.wait_for_order_alerts(self._session, self._account, set(order_ids), timeout_seconds),
+            return self._call(
+                self._seam.wait_for_order_alerts(
+                    self._session, self._account, set(order_ids), timeout_seconds
+                ),
                 timeout=timeout_seconds + CALL_TIMEOUT_SECONDS,  # listening IS the call; bound past it
             )
         except Exception:  # noqa: BLE001
@@ -623,7 +642,7 @@ class Broker:
         means the account holds nothing, which is a claim a caller may act on."""
         try:
             self._ensure()
-            return self.run(_broker.positions(self._account, self._session))
+            return self._call(self._seam.positions(self._account, self._session))
         except Exception:  # noqa: BLE001 -- fail-closed, see docstring
             self._reset()
             return None
@@ -633,7 +652,7 @@ class Broker:
         they could not be read. Fails closed like `positions`: None is unknown, never no cash."""
         try:
             self._ensure()
-            return self.run(_broker.cash_funds(self._account, self._session))
+            return self._call(self._seam.cash_funds(self._account, self._session))
         except Exception:  # noqa: BLE001 -- fail-closed, see docstring
             self._reset()
             return None
@@ -645,8 +664,8 @@ class Broker:
         try:
             self._ensure()
             d = date.fromisoformat(trade_date)
-            transactions = self.run(
-                _broker.transaction_history(
+            transactions = self._call(
+                self._seam.transaction_history(
                     self._account, self._session, start_date=d, underlying_symbol=symbol
                 )
             )

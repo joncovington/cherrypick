@@ -236,3 +236,8 @@ cherrypick.core.excursions price`, which the orchestrator's `excursions-meic` jo
 cherrypick.core.attribution price`, which the `attribution-meic` job runs nightly in a time budget
 (a first backfill takes several nights; each run resumes). Both read the ledgers and the quote
 history read-only and place nothing; a store is the only thing either writes.
+
+Core holds the two adapters a live order can go through, and runs neither: `cherrypick.core.execution`
+over `core.broker` (tastytrade), and `cherrypick.core.alpaca` (Alpaca's paper address only, no real
+money). No module uses the second. Its command line reads the paper account, and writes only the key and
+the designated account number, to the keyring service `cherrypick-alpaca`.

@@ -50,6 +50,12 @@ def _nothing(*_args, **_kwargs):
     return None
 
 
+def _urllib_redirect():
+    import urllib.request
+
+    return urllib.request.HTTPRedirectHandler.redirect_request
+
+
 def _always_false(*_args, **_kwargs):
     return False
 
@@ -627,10 +633,38 @@ REPLACEMENTS = {
     "manage_unpriced_is_fine": _manage_unpriced_is_fine,
     "no_words": lambda: "",
     "any_adapted_batch": lambda: _any_adapted_batch,
+    "urllib_redirect": _urllib_redirect,
 }
 
 
 MUTANTS: tuple[Mutant, ...] = (
+    Mutant(
+        id="alpaca-host-pin",
+        breaks="the Alpaca adapter calls whatever address it is given, the live one included",
+        package="core",
+        tests=("tests/test_alpaca_client.py::test_only_the_paper_host",),
+        module="cherrypick.core.alpaca.client",
+        attr="check_url",
+        replacement="nothing",
+    ),
+    Mutant(
+        id="alpaca-no-redirect",
+        breaks="the Alpaca adapter follows a redirect, carrying the key to another host",
+        package="core",
+        tests=("tests/test_alpaca_client.py::test_a_redirect_is_not_followed",),
+        module="cherrypick.core.alpaca.client",
+        attr="NoRedirect.redirect_request",
+        replacement="urllib_redirect",
+    ),
+    Mutant(
+        id="alpaca-call-list",
+        breaks="the Alpaca adapter sends any call, the bulk cancel and a liquidation among them",
+        package="core",
+        tests=("tests/test_alpaca_client.py::test_only_listed_calls_are_sent",),
+        module="cherrypick.core.alpaca.client",
+        attr="check_call",
+        replacement="nothing",
+    ),
     Mutant(
         id="kill-scores-estimated-fee",
         breaks="the live kill check scores a net standing on an estimated fee",

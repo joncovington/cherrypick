@@ -22,6 +22,7 @@ FORBIDDEN_IMPORTS = {
     "tastytrade",
     "keyring",
     "cherrypick.core.auth",
+    "cherrypick.core.alpaca",
     "cherrypick.core.broker",
     "cherrypick.core.execution",  # the live adapter over broker; the same fence
     # the first-party doors to the same socket and SDK: each reaches DXLink or the broker session

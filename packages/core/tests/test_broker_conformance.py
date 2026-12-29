@@ -40,8 +40,8 @@ def test_an_identity_is_minted_when_the_caller_gives_none(venue):
 
 
 def test_a_dry_run_submits_nothing(venue):
-    out = venue.adapter().place(condor_spec(), live=False)
-    assert out["ok"] is True and out["dry_run"] is True
+    out = venue.adapter().place(condor_spec(external_identifier="meic-1"), live=False)
+    assert out["ok"] is True and out["dry_run"] is True and out["external_identifier"] == "meic-1"
     assert venue.submitted == []
 
 

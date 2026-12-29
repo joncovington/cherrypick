@@ -56,8 +56,12 @@ These are the only outside connections it makes.
 - **ThetaData.** If you subscribe for backtests, the suite fetches quote history from them with your own
   key.
 - **Alpaca.** If you store an Alpaca key, the research fetch (`scripts/fetch_minute_bars.py`) downloads
-  stock minute bars with it. Each request names the symbols and dates wanted and nothing else. The suite
-  never trades through Alpaca. See [research-and-backtests.md](research-and-backtests.md#stock-minute-bars-from-alpaca).
+  stock minute bars with it. Each request names the symbols and dates wanted and nothing else. See
+  [research-and-backtests.md](research-and-backtests.md#stock-minute-bars-from-alpaca).
+  `python -m cherrypick.core.alpaca` stores the key (`key set`), stores which account it may trade
+  (`designate`) and reads that account (`status`). It talks to Alpaca's paper trading address,
+  `https://paper-api.alpaca.markets`, and refuses any other. Simulated orders can go there once a trading
+  module uses it; none does, so nothing sends any.
 - **A remote for your settings.** The opt-in config backup keeps a git history of `config.json` and
   `config/*.json`. Only if you give it a remote and turn pushing on does anything leave the machine. Those
   files hold settings, never passwords, but they do hold your choices; use a private remote.
@@ -123,7 +127,8 @@ There are three separate things to remove. Do them in this order.
    - `meicagent` and `earningsagent`: a module's own login, if you ever entered one for a module (also
      `fliesagent` and `bwbagent` for the retired modules);
    - `cherrypick-thetadata`: the ThetaData key, if you set one;
-   - `cherrypick-alpaca`: the Alpaca key ID and secret, if you set them.
+   - `cherrypick-alpaca`: the Alpaca key ID and secret, and the designated paper account's number, if
+     you set them.
 
    In Windows Credential Manager, open the Windows credentials list and remove the entries that name those
    services. On macOS, search Keychain Access for `cherrypick`. On Linux, use your keyring app (such as

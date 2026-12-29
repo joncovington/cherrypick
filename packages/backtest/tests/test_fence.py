@@ -39,6 +39,7 @@ NEVER = {
     "anthropic",
     "openai",
     "tastytrade",
+    "cherrypick.core.alpaca",
     "cherrypick.core.broker",
     "cherrypick.core.execution",
     "cherrypick.core.dxfeed",

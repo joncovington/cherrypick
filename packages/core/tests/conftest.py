@@ -31,6 +31,17 @@ def managed_home(tmp_path, monkeypatch):
     return home
 
 
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    """Autouse: a test that would reach the network fails instead, whatever keys this machine holds."""
+
+    def refuse(*_args, **_kwargs):
+        raise AssertionError("a core test tried to open a network connection")
+
+    monkeypatch.setattr("socket.create_connection", refuse)
+    monkeypatch.setattr("socket.getaddrinfo", refuse)
+
+
 @pytest.fixture
 def mem_keyring(monkeypatch):
     """Patch keyring's password functions with an in-memory dict keyed by (service, entry)."""
