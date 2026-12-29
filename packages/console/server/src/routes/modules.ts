@@ -75,8 +75,10 @@ import {
   ladderDayDate,
   ladderLotId,
   ladderSoldAsk,
+  readLadderArms,
   readLadderDay,
   readLadderHeld,
+  readLadderLiveArms,
   readLadderLiveDay,
   readLadderLiveHeld,
   readLadderSold,
@@ -592,6 +594,9 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
   // What is held now and the room left (`cli held`, `held.py`), paper and live. Read only.
   app.get("/api/ladder/held", async () => readLadderHeld(config));
   app.get("/api/ladder/live/held", async () => readLadderLiveHeld(config));
+  // How the arms differ and what each has made, for the arms tab (`cli arms`).
+  app.get("/api/ladder/arms", async () => readLadderArms(config));
+  app.get("/api/ladder/live/arms", async () => readLadderLiveArms(config));
   // Every sold lot with what each arm's sold and open lots come to, and one lot's bids while it was held
   // (`cli sold`, `cli sold-lot`, `sold.py`), paper and live. Read only.
   const sold = async (mode: "paper" | "live", query: unknown, reply: FastifyReply) => {

@@ -469,8 +469,9 @@ def _steps(
     *,
     as_of: str | None = None,
     windows: dict | None = None,
+    ahead: int = STEPS_AHEAD,
 ) -> list[dict]:
-    """The next `STEPS_AHEAD` prices one arm buys `symbol` at in session `day`, from its book at the close
+    """The next `ahead` prices one arm buys `symbol` at in session `day`, from its book at the close
     of `as_of` (`day` by default): {price, shares, waits}. A step's `waits` counts the steps before it as
     bought. `once` has one step a session, and none once it has bought."""
     at_close = _as_of_close(lots, as_of or day)
@@ -481,7 +482,7 @@ def _steps(
         return []
     half_day = _cal.is_early_close(date.fromisoformat(day))
     out: list[dict] = []
-    for k in range(1 if p["entry"] == "once" else STEPS_AHEAD):
+    for k in range(1 if p["entry"] == "once" else ahead):
         price = rules.buy_level(
             p["entry"], ref_close=ref, last_buy=anchor, drop=float(p["drop"]), bought_today=bought + k
         )
@@ -844,6 +845,16 @@ def _live_params(config: dict) -> dict | None:
         return None
 
 
+def _live_refs(live, p: dict, funds: dict, day: str) -> dict[str, float | None]:
+    """Each live fund's reference close for `day`: the one live latched, else the one paper recorded."""
+    latched = _has_table(live, "ladder_reference_latches")
+    return {
+        f: (live_db.reference_latch(live, f, day) if latched else None)
+        or (funds.get(f) or {}).get("ref_close")
+        for f in p["funds"]
+    }
+
+
 def _live_steps(config: dict, live, lots: list[dict], funds: dict, orders: list[dict], day: str) -> dict:
     """Live's next buys: the steps from the reference close it latched for the session (paper's recorded
     one where it latched none), each marked `resting` where a working buy at that price is at the broker;
@@ -851,12 +862,7 @@ def _live_steps(config: dict, live, lots: list[dict], funds: dict, orders: list[
     p = _live_params(config)
     if p is None:
         return {"steps": {}, "limits": None, "params": None}
-    latched = _has_table(live, "ladder_reference_latches")
-    refs = {
-        f: (live_db.reference_latch(live, f, day) if latched else None)
-        or (funds.get(f) or {}).get("ref_close")
-        for f in p["funds"]
-    }
+    refs = _live_refs(live, p, funds, day)
     working = {
         (o["symbol"], round(o["limit_price"], 2)) for o in orders if o["working"] and o["side"] == "buy"
     }

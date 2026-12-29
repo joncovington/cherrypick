@@ -1,5 +1,15 @@
 import path from "node:path";
-import type { BridgedResult, LadderDay, LadderHeld, LadderLiveDay, LadderLiveHeld, LadderSold, LadderSoldPath } from "@console/shared";
+import type {
+  BridgedResult,
+  LadderArms,
+  LadderDay,
+  LadderHeld,
+  LadderLiveArms,
+  LadderLiveDay,
+  LadderLiveHeld,
+  LadderSold,
+  LadderSoldPath,
+} from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { AsyncMemo } from "./asyncMemo.js";
 import { spawnModuleCliAsync, type SpawnedJson } from "./moduleCli.js";
@@ -85,6 +95,16 @@ export function readLadderLiveHeld(config: ConsoleConfig, now = Date.now()): Pro
   return read<LadderLiveHeld>(heldArgv(config, "live"), now);
 }
 
+/** `cli arms`: each arm's rule, its levels now, what it waits for and what it has made (`arms.py`). Read only. */
+export function readLadderArms(config: ConsoleConfig, now = Date.now()): Promise<BridgedResult<LadderArms>> {
+  return read<LadderArms>(ledgerArgv(config, "paper", ["arms"]), now);
+}
+
+/** `cli arms --live`: live's rule, levels and limits, beside its paper twin. Read only: nothing here arms. */
+export function readLadderLiveArms(config: ConsoleConfig, now = Date.now()): Promise<BridgedResult<LadderLiveArms>> {
+  return read<LadderLiveArms>(ledgerArgv(config, "live", ["arms"]), now);
+}
+
 export interface LadderSoldAsk {
   from: string | null;
   to: string | null;
@@ -105,7 +125,7 @@ export function ladderLotId(raw: unknown): string | null {
   return typeof raw === "string" && /^[A-Za-z0-9][\w.-]{0,39}:[A-Z]{1,6}:\d{4}-\d{2}-\d{2}:\d{1,4}$/.test(raw) ? raw : null;
 }
 
-function soldArgv(config: ConsoleConfig, mode: LadderDayMode, verb: string[]): string[] {
+function ledgerArgv(config: ConsoleConfig, mode: LadderDayMode, verb: string[]): string[] {
   const out = ["-m", "cherrypick.ladder.cli", "--db", path.join(config.paths.ladderDir, "paper_trades.db"), ...verb];
   if (mode === "live") out.push("--live", "--live-db", path.join(config.paths.ladderDir, "live_trades.db"));
   return out;
@@ -122,7 +142,7 @@ export function readLadderSold(
   if (ask.from !== null) verb.push("--from", ask.from);
   if (ask.to !== null) verb.push("--to", ask.to);
   if (ask.fund !== null) verb.push("--fund", ask.fund);
-  return read<LadderSold>(soldArgv(config, mode, verb), now);
+  return read<LadderSold>(ledgerArgv(config, mode, verb), now);
 }
 
 /** `cli sold-lot`: the bids recorded while one sold lot was held. Read only. */
@@ -132,5 +152,5 @@ export function readLadderSoldLot(
   id: string,
   now = Date.now(),
 ): Promise<BridgedResult<LadderSoldPath>> {
-  return read<LadderSoldPath>(soldArgv(config, mode, ["sold-lot", "--id", id]), now);
+  return read<LadderSoldPath>(ledgerArgv(config, mode, ["sold-lot", "--id", id]), now);
 }

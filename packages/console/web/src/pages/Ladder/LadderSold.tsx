@@ -454,7 +454,7 @@ function PathChart({ path, l }: { path: LadderSoldPath; l: LadderSoldLot }) {
   );
 }
 
-const stampOf = (day: string, time: string | null) => `${shortDay(day)}${time === null ? "" : `, ${clock12(time)}`}`;
+export const stampOf = (day: string, time: string | null) => `${shortDay(day)}${time === null ? "" : `, ${clock12(time)}`}`;
 
 export function LotDetail({
   l,

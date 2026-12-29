@@ -16,6 +16,8 @@ read-only.
                the next buys (--date, default the latest; --live for the live ledger's session)
     held       every open lot now at its fund's bid, how far from its sale and how low it has been, and the
                room each arm's limits leave (--live: the live lots, working sells and loss limit)
+    arms       how the arms differ: each one's rule, its levels now, what it waits for and what it has made
+               (--live: live's rule and limits, beside its paper twin over the days both ran)
     sold       every lot sold, and what each arm's sold and open lots come to (--from and --to by the day
                sold, --fund, --live); a range of days leaves the open lots and the total out
     sold-lot   the bids recorded while one sold lot was held, and the lowest (--id, --live)
@@ -65,10 +67,11 @@ def cmd_lots(args) -> int:
     return _print({"ok": True, "lots": db.positions(conn, args.arm, status=status, limit=args.limit)})
 
 
-def _overnight(config: dict, conn) -> tuple[bool, dict[str, dict]]:
+def _overnight(config: dict, conn, also: tuple[str, ...] = ()) -> tuple[bool, dict[str, dict]]:
     """(in_session, {fund: {bid, at}}) for `summary`'s marks. In the paper loop's session the loop's
-    own record is the mark, so no quote is read. Off-session, each held fund's usable quote from the
-    stream cache at `analytics.OVERNIGHT_MAX_QUOTE_AGE_SECONDS`, its `at` the quote's time in ET.
+    own record is the mark, so no quote is read. Off-session, each held fund's usable quote (and
+    each fund's in `also`) from the stream cache at `analytics.OVERNIGHT_MAX_QUOTE_AGE_SECONDS`, its
+    `at` the quote's time in ET.
     Read only: the cache opens `?mode=ro`, and nothing here trades or gates on it."""
     import time
     from datetime import datetime
@@ -83,7 +86,7 @@ def _overnight(config: dict, conn) -> tuple[bool, dict[str, dict]]:
     path = provider.stream_cache_path(config)
     funds = [r[0] for r in conn.execute("SELECT DISTINCT symbol FROM ladder_positions WHERE status = 'open'")]
     out = {}
-    for fund in funds:
+    for fund in dict.fromkeys([*funds, *also]):
         q = provider.quote(path, fund, max_quote_age_seconds=analytics.OVERNIGHT_MAX_QUOTE_AGE_SECONDS)
         if q is not None:
             at = datetime.fromtimestamp(time.time() - q["age_seconds"], ET).isoformat(timespec="seconds")
@@ -302,6 +305,23 @@ def cmd_held(args) -> int:
     )
 
 
+def cmd_arms(args) -> int:
+    from cherrypick.ladder import arms, stream_request
+
+    config = load_config(args.config)
+
+    def marking(conn) -> dict:
+        # Every fund's bid, held or not: the next buy is measured from it.
+        in_session, quotes = _overnight(config, conn, tuple(stream_request.names(config)))
+        return {"in_session": in_session, "quotes": quotes}
+
+    return _read_ledger(
+        args,
+        lambda paper: arms.paper_arms(config, paper, **marking(paper)),
+        lambda live, paper: arms.live_arms(config, live, paper, **marking(live)),
+    )
+
+
 def cmd_sold(args) -> int:
     from cherrypick.ladder import sold
 
@@ -369,6 +389,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--live", action="store_true", help="the live ledger, marked at paper's recorded bids")
     p.add_argument("--live-db", dest="live_db", help="the live ledger (default: live_trades.db)")
     p.set_defaults(fn=cmd_held)
+    p = sub.add_parser("arms", help="each arm's rule, its levels now, what it waits for and what it has made")
+    p.add_argument("--live", action="store_true", help="live's rule and limits, beside its paper twin")
+    p.add_argument("--live-db", dest="live_db", help="the live ledger (default: live_trades.db)")
+    p.set_defaults(fn=cmd_arms)
     p = sub.add_parser("sold", help="every sold lot, and each arm's sold and open lots together")
     p.add_argument("--from", dest="date_from", type=iso_date, help="the first day sold")
     p.add_argument("--to", dest="date_to", type=iso_date, help="the last day sold")

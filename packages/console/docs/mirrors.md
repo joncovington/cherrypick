@@ -114,7 +114,7 @@ a mirror with a test against the module itself. These are the current ones.
   is refused before a process starts. `cli held [--live]` (`held.py`) goes the same way: every open lot now at
   `summary`'s marks, by arm and fund, and the room each arm's limits leave. So do `cli sold [--from] [--to] [--fund] [--live]`
   and `cli sold-lot --id` (`sold.py`): every sold lot with each arm's sold and open sums, and one lot's bids while
-  held; a date, fund or lot id of another shape is refused before a process starts. `server/test/ladder-day-bridge.test.ts` pins the argv and the folds
+  held; and `cli arms [--live]` (`arms.py`): each arm's rule and levels, what it waits for and has made, and live beside its twin; a date, fund or lot id of another shape is refused before a process starts. `server/test/ladder-day-bridge.test.ts` pins the argv and the folds
   and, last, runs the module's own `cli day` (this checkout's source, an empty home), skipping visibly when
   Python cannot.
 - **The ladder's live summary is bridged** (`services/ladderBridge.ts`, `readLadderLiveSummary`): `cli

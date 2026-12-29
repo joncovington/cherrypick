@@ -242,7 +242,7 @@ Detail moved out of CLAUDE.md's Data rules. The rules there outrank it.
   `services/ladderLiveBridge.ts` (the gates, mode, arm, halt flag, held submissions and the last tick's
   checks are the module's own; no gate is re-derived) and `live_trades.db` through `readers/ladderLive.ts`
   (open and sold lots, orders, the journal: the decisions tab under Live is that journal), its open
-  lots tab reads the module's `cli held --live`, its history tab `cli sold --live`, its arms tab `cli summary --live` (held lots at the paper loop's latest recorded bid,
+  lots tab reads the module's `cli held --live`, its history tab `cli sold --live`, its arms tab `cli arms --live` (all three with held lots at the paper loop's latest recorded bid,
   or off the loop's hours the fund's overnight bid when fresher, gross, unmarked where none), its performance
   tab opens with the live book by session from `cli equity --live` (marked at paper's session bids), above
   the shared slides over `live_trades.db` (`LIVE_LEDGER`), as does costs, and its today tab reads the session from the module's own

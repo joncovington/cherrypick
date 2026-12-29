@@ -13,15 +13,15 @@ import {
   useLadderLiveEquity,
   useLadderLiveSummary,
   useLadderStatus,
-  useLadderSummary,
 } from "../../lib/api";
 import { LadderEquityCard, equityOrder } from "../../pages/Ladder/LadderEquityCard";
 import { PaperLiveBadge } from "../../components/shell/PaperLiveBadge";
 import { useEffect, useState } from "react";
 import { LoopPill, ScopeSelect } from "../../components/ScopeBar";
 import { LadderSoldHead, LadderSoldTab } from "../../pages/Ladder/LadderSold";
-import { LadderLiveArms, LadderLiveDecisions, LadderNoLiveRead, LiveModeBadge } from "../../pages/Ladder/LadderLive";
-import { LadderArms, LadderDecisions, LadderHelp } from "../../pages/Ladder/LadderPages";
+import { LadderLiveDecisions, LadderNoLiveRead, LiveModeBadge } from "../../pages/Ladder/LadderLive";
+import { LadderDecisions, LadderHelp } from "../../pages/Ladder/LadderPages";
+import { LadderArmsHead, LadderArmsTab } from "../../pages/Ladder/LadderArmsTab";
 import { LadderLotsHead, LadderLotsTab } from "../../pages/Ladder/LadderLots";
 import { LadderTodayHead, LadderTodayTab } from "../../pages/Ladder/LadderToday";
 import { ModuleFrame } from "../ModuleFrame";
@@ -35,8 +35,7 @@ const LIVE_WITHIN_SECONDS = 300;
 
 /**
  * ladder (the share dip ladder on leveraged index funds: a paper book, and a live view that only reads), on the module frame. The ledger read
- * (`/api/ladder`) feeds the lots and the loop's last tick; the module's own CLI answers (`status`,
- * `summary`) feed the next buy levels and the per-arm figures. The loop gates its own hours, so an idle
+ * (`/api/ladder`) feeds the loop's last tick; the module's own CLI answers feed each tab. The loop gates its own hours, so an idle
  * loop pill overnight is the design.
  *
  * Paper by default, with the live path behind the page's paper/live selector (`?mode=live`), as on the
@@ -63,7 +62,6 @@ function LadderFrame({ slide }: { slide: string }) {
   const armPage = useParams()["name"] ?? null;
   const { data } = useLadder();
   const status = useLadderStatus();
-  const summary = useLadderSummary();
   const equity = useLadderEquity();
   // The arm picked on today, open lots and history (its rows) and performance (the header's picker): null, the default, is every
   // arm on performance and live's paper twin on the three. No other ladder tab takes an arm.
@@ -104,14 +102,8 @@ function LadderFrame({ slide }: { slide: string }) {
     {
       id: "arms",
       label: LABEL.arms,
-      render: () =>
-        armPage !== null ? (
-          <ModuleArmPage module="ladder" name={armPage} />
-        ) : onLive ? (
-          <LadderLiveArms summary={liveSummary.data} decl={data?.arms} />
-        ) : (
-          <LadderArms summary={summary.data} status={status.data} decl={data?.arms} />
-        ),
+      ...(armPage === null && { head: () => <LadderArmsHead mode={mode} onMode={setMode} /> }),
+      render: () => (armPage !== null ? <ModuleArmPage module="ladder" name={armPage} /> : <LadderArmsTab mode={mode} />),
     },
     {
       id: "decisions",
