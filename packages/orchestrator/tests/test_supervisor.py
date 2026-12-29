@@ -1255,7 +1255,6 @@ def test_the_suites_own_dolt_readers_are_gated():
     by_id = {j.id: j for j in derive(cfg, pipelines=True)[0]}
     # The late earnings-calendar pass stays a job of its own; its evening pass is a pipeline step.
     for job_id in (
-        "earnings-moves",
         "earnings-entry",
         "pmcc-earnings-refresh",
         "technicals-earnings-calendar",
@@ -1265,7 +1264,7 @@ def test_the_suites_own_dolt_readers_are_gated():
     steps = {s.id: s for j in by_id.values() for s in j.steps}
     for step_id in (
         "earnings-dolt-pull", "technicals-land", "technicals-history", "technicals-fundamentals",
-        "technicals-earnings-calendar",
+        "technicals-earnings-calendar", "earnings-moves",
     ):  # fmt: skip
         assert jobspec.argv_reads_dolt(steps[step_id].argv), step_id
     assert not jobspec.argv_reads_dolt(steps["technicals-dollar-volume"].argv)

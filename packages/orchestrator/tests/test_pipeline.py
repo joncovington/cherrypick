@@ -57,7 +57,31 @@ def test_a_pipeline_starts_with_its_first_step_and_catches_up_for_its_longest():
         assert job.catchup_minutes == max(s.catchup_minutes for s in live)
         assert job.enabled
     assert by_id["morning-data"].at_et == flat["earnings-dolt-pull"].at_et == "05:30"
-    assert by_id["evening-data"].at_et == flat["technicals-dollar-volume"].at_et
+    # With the universe on, its rebuild opens the evening; off (as shipped), the dollar volume does.
+    assert by_id["evening-data"].at_et == flat["universe-daily"].at_et == "18:00"
+    off = _cfg()
+    off["market_report"]["universe"] = False
+    shipped = {j.id: j for j in derive(off, pipelines=True)[0]}["evening-data"]
+    assert shipped.at_et == flat["technicals-dollar-volume"].at_et
+
+
+def test_the_evening_runs_a_reader_after_the_step_that_writes_what_it_reads():
+    """The sector fetch reads the candidates the universe rebuild writes, the watchlist mirrors the
+    members it writes, and the earnings moves leave out the names the liquidity verdict holds illiquid."""
+    order = [m[0] for m in jobspec.PIPELINES["evening-data"]]
+    for writer, reader in (
+        ("universe-daily", "technicals-sectors"),
+        ("universe-daily", "universe-watchlist"),
+        ("technicals-liquidity", "earnings-moves"),
+    ):
+        assert order.index(writer) < order.index(reader)
+
+
+def test_the_watchlist_sync_keeps_its_own_switch_inside_the_pipeline():
+    cfg = _cfg()  # the universe on, the watchlist's own switch absent
+    steps = {s.id: s for j in derive(cfg, pipelines=True)[0] if j.id == "evening-data" for s in j.steps}
+    assert steps["universe-daily"].enabled and not steps["universe-watchlist"].enabled
+    assert "market_report.universe_watchlist" in steps["universe-watchlist"].enabled_reason
 
 
 def test_the_steps_that_stop_the_run_are_the_ones_a_later_step_reads():

@@ -375,6 +375,10 @@ PIPELINES: dict[str, tuple[tuple[str, bool, str | None], ...]] = {
         ("technicals-adjust-check", True, None),
     ),
     EVENING_PIPELINE: (
+        # The stock universe: its rebuild writes the candidates the sector fetch reads and the members
+        # the broker watchlist mirrors. A failed rebuild leaves the last good files, which both read.
+        ("universe-daily", True, None),
+        ("universe-watchlist", True, None),
         # Inputs of the security list. Fetches keep the last good file on failure.
         ("technicals-dollar-volume", True, None),
         ("technicals-sectors", True, None),
@@ -385,6 +389,8 @@ PIPELINES: dict[str, tuple[tuple[str, bool, str | None], ...]] = {
         ("technicals-securities", False, None),
         ("technicals-iv-rank", False, None),
         ("technicals-liquidity", True, None),
+        # Leaves out the names tonight's verdict holds illiquid; the next morning's pack reads its file.
+        ("earnings-moves", True, None),
         ("technicals-earnings-calendar", False, "first"),
         ("report-earnings-strikes", True, None),
         # The calendar names' past reports for the console's earnings rows: reads the calendar just built.

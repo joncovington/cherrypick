@@ -13,6 +13,10 @@ beyond the latest release.
 
 ### In detail
 
+- **The stock universe and the earnings moves join the evening data run.** `universe-daily`, `universe-watchlist`
+  and `earnings-moves` are now steps of `evening-data`, so the sector fetch waits for the new candidate list and
+  the earnings moves use that evening's liquidity verdict. With the universe on, the run starts at 18:00. A failed
+  watchlist sync is now tried again with the rest of the run, up to twice. Their switches and times are unchanged.
 - **A dividend tastytrade lists beside the real one is no longer applied twice.** Where it gives two amounts
   for one date and Yahoo states just one of them, only that one adjusts prices. EWZ's 2026-12-15 was the only
   case: its adjusted prices before that date were about 0.6% low, and `check-adjust` failed on it each morning.
