@@ -10,6 +10,55 @@ export interface LadderChangeRule extends LadderRule {
   size: { lot_dollars: number; min_shares: number; max_open_lots: number; max_open_lots_total: number };
 }
 
+/** One lot as it stood at the row's `to`. */
+export interface LadderLotSide {
+  shares: number;
+  paid: number;
+  /** The day it sold; null for one still open at that close. */
+  sold: string | null;
+  sold_price: number | null;
+  /** Where its target stood when it sold; null for an open one. */
+  stage: "gain" | "breakeven" | "floor" | null;
+  /** Sold over its target: the price was already past it. */
+  above: boolean;
+  /** Net for a sold lot; for an open one its change at the bid, before `fees`. */
+  value: number;
+  fees: number | null;
+}
+
+/** One buy of either arm that the other did not make, or that came out differently. */
+export interface LadderLotApart {
+  symbol: string;
+  bought: string;
+  time: string | null;
+  own: LadderLotSide | null;
+  against: LadderLotSide | null;
+  diff: number;
+}
+
+export interface LadderLotsApart {
+  differ: number;
+  /** The day the first of them was bought. */
+  first: string | null;
+  /** Lots that came out the same on both sides. */
+  alike: { sold: number; open: number };
+  /** The gap's three parts: lots sold, open lots at the bid, and the open lots' fees. */
+  sold: number;
+  open: number;
+  fees: number;
+  /** What the rows after the ones a card shows come to. */
+  more: { lots: number; diff: number };
+  /** Every one, those that made most of the gap first. */
+  rows: LadderLotApart[];
+}
+
+/** Lots sold at a falling target's lower step, lots waiting there, and the first day another can get there. */
+export interface LadderStepReached {
+  sold: number;
+  waiting: number;
+  next: string | null;
+}
+
 export interface LadderChange {
   arm: string;
   against: string;
@@ -33,6 +82,10 @@ export interface LadderChange {
   to_go: number | null;
   /** Counted lots a falling target has reached; null where the change is another rule. */
   used: number | null;
+  /** What a falling target has done; null where the change is another rule, or before both have run. */
+  reached: { breakeven: LadderStepReached; floor: LadderStepReached } | null;
+  /** The lots behind the gap, as of `to`; null before there is one. */
+  lots: LadderLotsApart | null;
   state: LadderChangeState;
   /** Lots bought before `since`, on neither side of the gap. */
   left_out: { own: number; against: number };

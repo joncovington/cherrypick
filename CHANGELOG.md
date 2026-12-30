@@ -77,8 +77,9 @@ beyond the latest release.
   and its Paper view link works.
 - **The ladder's changes tab is redrawn.** An arm that changes a rule of another stands beside it, and is called
   ahead or behind only after 10 shared sessions with a clear range. Open lots count, and only lots bought since both
-  ran. Below are the two rules line by line, how the gap settled, and each rule change on record. Live
-  says which rule it trades and what changed there. `ladder changes` prints the same.
+  ran. Below are the two rules line by line, how the gap settled, each rule change on record, the lots that made
+  the gap, and whether each new rule has done anything yet. Live says which rule it trades and what changed there.
+  `ladder changes` prints the same.
 - **The ladder's arms tab no longer counts a paper lot with no price as a full loss.** The arm's unrealized figure and
   its total read n/r until the lot has a bid, as live's already did. `ladder summary` gives both as null and
   counts the lots in `unmarked`.

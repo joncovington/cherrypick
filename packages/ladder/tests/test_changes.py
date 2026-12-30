@@ -223,7 +223,141 @@ def test_a_lot_uses_the_falling_target_once_it_is_held_past_day_30(ledger, cfg, 
     if sold_on is not None:
         _sell(ledger, pid, 41.6, (end - timedelta(days=sold_on)).isoformat())
     lots = performance._lots(ledger)
-    assert changes._used(lots, DAYS[-1]) == used
+    got = changes._reached(lots, DAYS[-1])
+    assert sum(x["sold"] + x["waiting"] for x in got.values()) == used
+
+
+def _adds_up(r):
+    """The lots shown and the rest, then the three sums, come to the row's own gap."""
+    got = r["lots"]
+    shown = got["rows"][: got["differ"] - got["more"]["lots"]]
+    assert round(sum(x["diff"] for x in shown) + got["more"]["diff"], 2) == round(
+        got["sold"] + got["open"], 2
+    )
+    assert round(got["sold"] + got["open"] + got["fees"], 2) == r["gap"]
+    return got
+
+
+def test_the_lots_that_differ_add_up_to_the_gap(both, cfg):  # noqa: F811
+    _buy(both, "session", DAYS[3], 41.0)
+    _sell(both, f"session:SOXL:{DAYS[3]}:1", 42.64, DAYS[8])
+    for n in range(7):
+        _buy(both, "session", DAYS[9 + n], 39.0 + n / 2)
+    _buy(both, "once", DAYS[4], 43.0)
+    r = _read(both, cfg, "once")
+    got = _adds_up(r)
+    assert (got["differ"], got["alike"], got["first"]) == (9, {"sold": 0, "open": 1}, DAYS[3])
+    assert got["more"]["lots"] == 9 - changes.LOTS_SHOWN and got["fees"] > 0
+    sizes = [abs(x["diff"]) for x in got["rows"]]
+    assert sizes == sorted(sizes, reverse=True)
+    (won,) = [x for x in got["rows"] if x["bought"] == DAYS[3]]
+    assert (won["own"], won["against"]["value"]) == (None, _net(20, 41.0, 42.64))
+    assert (won["against"]["fees"], won["against"]["sold"], won["diff"]) == (
+        None,
+        DAYS[8],
+        -won["against"]["value"],
+    )
+    (held,) = [x for x in got["rows"] if x["bought"] == DAYS[4]]
+    last = 40.0 + ((len(DAYS) - 1) % 3)
+    # An open lot is at the bid, its fees apart.
+    assert held["own"]["value"] == round(20 * (last - 43.0), 2) and held["own"]["fees"] < 0
+
+
+def test_a_lot_sold_or_bought_since_the_last_close_is_as_it_stood_then(both, cfg):  # noqa: F811
+    before = _read(both, cfg, "once")
+    _sell(both, f"session:SOXL:{FIRST}:1", 41.6, TODAY)
+    _buy(both, "session", TODAY, 41.0)
+    r = _read(both, cfg, "once")
+    assert (_adds_up(r), r["gap"]) == (before["lots"], before["gap"])
+    assert r["lots"]["alike"] == {"sold": 0, "open": 1}
+
+
+def test_lots_bought_on_one_tick_are_one_buy_though_their_prices_differ(both, cfg):  # noqa: F811
+    _buy(both, "once", DAYS[5], 40.6)
+    _buy(both, "session", DAYS[5], 40.5)
+    _buy(both, "session", DAYS[5], 40.6, n=2)
+    got = _adds_up(_read(both, cfg, "once"))
+    # The same price first: what is left stands beside nothing.
+    assert got["alike"]["open"] == 2
+    assert [(x["own"], x["against"]["paid"]) for x in got["rows"]] == [(None, 40.5)]
+    _buy(both, "once", DAYS[7], 40.7, qty=10)
+    _buy(both, "session", DAYS[7], 40.8)
+    got = _adds_up(_read(both, cfg, "once"))
+    (met,) = [x for x in got["rows"] if x["bought"] == DAYS[7]]
+    assert (met["own"]["paid"], met["against"]["paid"], met["own"]["shares"]) == (40.7, 40.8, 10)
+    # One tick later is another buy, and so is another fund on the same one.
+    both.execute(
+        "UPDATE ladder_positions SET buy_time = ? WHERE buy_price = 40.7", (f"{DAYS[7]}T10:01:00-05:00",)
+    )
+    got = _adds_up(_read(both, cfg, "once"))
+    assert len([x for x in got["rows"] if x["bought"] == DAYS[7]]) == 2
+
+
+def test_a_lot_both_hold_is_alike_though_one_target_has_fallen(ledger, cfg):  # noqa: F811
+    early = _days("2026-10-05", "2026-10-23")
+    _bids(ledger)
+    _bids(ledger, days=early)
+    _buy(ledger, "session", early[0])
+    _buy(ledger, "session-decay", early[0], rule="decay")
+    r = _read(ledger, cfg, "session-decay")
+    assert (r["reached"]["breakeven"]["waiting"], r["lots"]["differ"], r["lots"]["alike"]["open"]) == (
+        1,
+        0,
+        1,
+    )
+    for arm in ("session", "session-decay"):
+        _sell(ledger, f"{arm}:SOXL:{early[0]}:1", 42.0, DAYS[-2])
+    ledger.execute("UPDATE ladder_positions SET target_price = 40.01 WHERE arm = 'session-decay'")
+    assert _read(ledger, cfg, "session-decay")["lots"]["alike"] == {"sold": 1, "open": 0}
+    # The same day at another price is another trade.
+    _sell(ledger, f"session:SOXL:{early[0]}:1", 41.6, DAYS[-2])
+    assert _read(ledger, cfg, "session-decay")["lots"]["differ"] == 1
+
+
+@pytest.mark.parametrize(("lots", "hidden"), [(5, 0), (6, 0), (7, 2)])
+def test_one_lot_over_what_a_card_lists_is_listed_too(both, cfg, lots, hidden):  # noqa: F811
+    for n in range(lots):
+        _buy(both, "session", DAYS[1 + n], 39.0)
+    assert _adds_up(_read(both, cfg, "once"))["more"]["lots"] == hidden
+
+
+def test_a_lot_says_at_which_step_it_sold_and_whether_over_it(ledger, cfg):  # noqa: F811
+    _bids(ledger)
+    _buy(ledger, "session", FIRST)
+    pid = _buy(ledger, "session-decay", FIRST, rule="decay")
+    _sell(ledger, pid, 43.0, DAYS[6])
+    own = _read(ledger, cfg, "session-decay")["lots"]["rows"][0]["own"]
+    assert (own["stage"], own["above"], own["sold_price"]) == ("gain", True, 43.0)
+    _sell(ledger, pid, 41.6, DAYS[6])
+    own = _read(ledger, cfg, "session-decay")["lots"]["rows"][0]["own"]
+    assert own["above"] is False
+
+
+def test_what_a_falling_target_has_done_and_when_its_next_step_can_come(ledger, cfg):  # noqa: F811
+    end = date.fromisoformat(DAYS[-1])
+    ago = lambda n: (end - timedelta(days=n)).isoformat()  # noqa: E731
+    _buy(ledger, "session-decay", ago(121), rule="decay")
+    _buy(ledger, "session-decay", ago(120), rule="decay")
+    _sell(ledger, _buy(ledger, "session-decay", ago(60), rule="decay"), 40.1, ago(29))
+    _buy(ledger, "session-decay", ago(4), rule="decay")
+    # Sold after the close the row is as of, so still waiting there.
+    _sell(ledger, _buy(ledger, "session-decay", ago(40), rule="decay"), 40.1, TODAY)
+    got = changes._reached(performance._lots(ledger), DAYS[-1])
+    # Day 31 of a lot bought Nov 20 is Dec 21; day 121 of one bought Jul 27 is Nov 25.
+    assert got == {
+        "breakeven": {"sold": 1, "waiting": 2, "next": "2026-12-21"},
+        "floor": {"sold": 0, "waiting": 1, "next": "2026-11-25"},
+    }
+    # A step that falls on a closed day is taken the session after.
+    assert changes._session_after("2026-10-27", 30) == "2026-11-27"
+
+
+def test_only_a_falling_target_against_a_fixed_one_has_steps(both, cfg):  # noqa: F811
+    _buy(both, "session-decay", FIRST, rule="decay")
+    assert _read(both, cfg, "once")["reached"] is None
+    r = _read(both, cfg, "session-decay")
+    assert r["used"] == 0 and r["reached"]["breakeven"]["next"] == "2026-11-27"
+    assert _read(both, cfg, "chain")["lots"] is None
 
 
 def test_a_rule_change_restarts_the_pairs_it_touched(both, cfg):  # noqa: F811

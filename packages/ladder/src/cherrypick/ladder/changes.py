@@ -21,14 +21,19 @@ sessions add up to the gap between the two totals. Everything is as of the last 
 reading does not move while one is under way. A session where a held fund has no bid on either side has no
 total: the next one that has carries both, and until one does the figures stay as of the row's own `to`.
 
+**Which lots made it** (`_apart`): the same lots, each as it stood at that same close, so they add up to the
+gap; one bought or sold since is not yet so. Arms share the loop's ticks, so a lot of one and a lot of the
+other are one buy when both bought the fund on the same tick (`_match`), whatever their levels.
+
 Arms share fills, so nothing is summed across them.
 """
 
 from __future__ import annotations
 
 import re
-from datetime import date
+from datetime import date, timedelta
 
+from cherrypick.core import calendar as _cal
 from cherrypick.core import changes as _changes
 from cherrypick.core import clock as _et
 from cherrypick.core import stats as _stats
@@ -37,6 +42,8 @@ from cherrypick.ladder import analytics, arms, day, db, live_gates, paper_loop, 
 
 #: Fewer sessions than this draw no range on the chart: two points always look certain.
 PATH_FROM = 3
+#: The lots a card lists before the rest, the ones that made most of the gap first.
+LOTS_SHOWN = 5
 #: Rule changes that restart no count: an arm joining changes no other arm, and no arm had bought on a half
 #: day when half days were closed to buys.
 NOT_A_RESTART = frozenset({"arms", "arm_added", "half_day_no_entries"})
@@ -126,15 +133,122 @@ def _path(days: list[str], diffs: list[float]) -> list[list]:
     return out
 
 
-def _used(mine: list[dict], asof: str) -> int:
-    """How many of the lots a falling target has reached: held past the days it stays at the full gain."""
-    end = date.fromisoformat(asof)
-    held = (
-        ((date.fromisoformat(x["sell_session"]) if x["sell_session"] else end), x["buy_session"])
-        for x in mine
-        if x["buy_session"] <= asof
+def _stage(lot: dict, to: str) -> str:
+    """Where a lot's target stood when it sold, or at the session `to` while it was held."""
+    end = lot["sell_session"] if performance._sold_by(lot, to) else to
+    age = rules.age_days(date.fromisoformat(lot["buy_session"]), date.fromisoformat(end))
+    return rules.target_stage(lot["target_rule"], age)
+
+
+def _reached(mine: list[dict], to: str) -> dict:
+    """What a falling target has done by `to`: at each lower step the lots sold and the lots waiting, and the
+    first session the oldest lot still short of it can get there."""
+    lots = [(x, performance._sold_by(x, to), _stage(x, to)) for x in mine if x["buy_session"] <= to]
+    order = ("gain", "breakeven", "floor")
+    out = {}
+    for step, days in (("breakeven", rules.DECAY_HOLD_DAYS), ("floor", rules.DECAY_BREAKEVEN_DAYS)):
+        short = [x["buy_session"] for x, sold, at in lots if not sold and order.index(at) < order.index(step)]
+        out[step] = {
+            "sold": sum(1 for _, sold, at in lots if sold and at == step),
+            "waiting": sum(1 for _, sold, at in lots if not sold and at == step),
+            "next": _session_after(min(short), days) if short else None,
+        }
+    return out
+
+
+def _session_after(bought: str, days: int) -> str:
+    """The first session a lot is held for more than `days` calendar days."""
+    d = date.fromisoformat(bought) + timedelta(days=days + 1)
+    while not _cal.is_trading_day(d):
+        d += timedelta(days=1)
+    return d.isoformat()
+
+
+def _match(mine: list[dict], theirs: list[dict]) -> list[tuple[dict | None, dict | None]]:
+    """The two arms' lots side by side: one buy where both bought the fund on the same tick, the same price
+    and size first where a tick filled several, and the rest beside nothing."""
+    out: list[tuple[dict | None, dict | None]] = []
+    for of in (("symbol", "buy_time", "buy_price", "quantity"), ("symbol", "buy_time")):
+        waiting: dict[tuple, list[dict]] = {}
+        for y in theirs:
+            waiting.setdefault(tuple(y[k] for k in of), []).append(y)
+        alone = []
+        for x in mine:
+            same = waiting.get(tuple(x[k] for k in of))
+            if same:
+                out.append((x, same.pop(0)))
+            else:
+                alone.append(x)
+        mine, theirs = alone, [y for ys in waiting.values() for y in ys]
+    return out + [(x, None) for x in mine] + [(None, y) for y in theirs]
+
+
+def _side(lot: dict | None, to: str, bids: dict) -> dict | None:
+    """One lot as it stood at a close: net once sold, else its change at the bid with the fees apart."""
+    if lot is None:
+        return None
+    sold = performance._sold_by(lot, to)
+    at_bid = None if sold else rules.money(lot["quantity"], lot["buy_price"], bids[(to, lot["symbol"])])
+    return {
+        "shares": lot["quantity"],
+        "paid": lot["buy_price"],
+        "sold": lot["sell_session"] if sold else None,
+        "sold_price": lot["sell_price"] if sold else None,
+        "stage": _stage(lot, to) if sold else None,
+        # The price had already passed the target when the loop met it: sold at the bid, over the target.
+        "above": sold and lot["target_price"] is not None and lot["sell_price"] > lot["target_price"],
+        # Signed cash: net for a sold lot, before fees for an open one.
+        "value": lot["net_pnl"] if sold else at_bid["gross_pnl"],
+        "fees": None if sold else -at_bid["fees"],
+    }
+
+
+def _alike(own: dict | None, other: dict | None) -> bool:
+    """Whether both arms made one trade: the same buy, and the same sale or none yet. The target each had set
+    is the rule, not the trade: two arms can hold one lot with different targets, or sell it to one bid."""
+    return bool(own and other) and all(
+        own[k] == other[k] for k in ("shares", "paid", "sold", "sold_price", "value")
     )
-    return sum(1 for to, on in held if (min(to, end) - date.fromisoformat(on)).days > rules.DECAY_HOLD_DAYS)
+
+
+def _apart(mine: list[dict], theirs: list[dict], to: str, bids: dict) -> dict:
+    """The lots the two arms do not share, those that made most of the gap first, and the sums that add up to
+    it: the gap on lots sold, on open lots at the bid, and in the open lots' fees."""
+    rows, alike = [], {"sold": 0, "open": 0}
+    sums = {"sold": 0.0, "open": 0.0, "fees": 0.0}
+    held = ([x for x in lots if x["buy_session"] <= to] for lots in (mine, theirs))
+    for x, y in _match(*held):
+        own, other = _side(x, to, bids), _side(y, to, bids)
+        for side, sign in ((own, 1), (other, -1)):
+            if side is not None:
+                sums["open" if side["sold"] is None else "sold"] += sign * side["value"]
+                sums["fees"] += sign * (side["fees"] or 0.0)
+        if _alike(own, other):
+            alike["open" if own["sold"] is None else "sold"] += 1
+            continue
+        either = x or y
+        diff = (own["value"] if own else 0.0) - (other["value"] if other else 0.0)
+        rows.append(
+            {
+                "symbol": either["symbol"],
+                "bought": either["buy_session"],
+                "time": day._hm(either["buy_time"]),
+                "own": own,
+                "against": other,
+                "diff": _r(diff),
+            }
+        )
+    rows.sort(key=lambda r: (-abs(r["diff"]), r["bought"], r["time"] or "", r["symbol"]))
+    # One lot left over is shown, not counted in a line as long as its own.
+    rest = rows[LOTS_SHOWN:] if len(rows) > LOTS_SHOWN + 1 else []
+    return {
+        "differ": len(rows),
+        "first": min((r["bought"] for r in rows), default=None),
+        "alike": alike,
+        **{k: _r(v) for k, v in sums.items()},
+        "more": {"lots": len(rest), "diff": _r(sum(r["diff"] for r in rest))},
+        "rows": rows,
+    }
 
 
 def _state(read: dict, same: bool, used: int | None) -> str:
@@ -171,16 +285,19 @@ def _pair(arm: str, other: str, params: dict, lots: list[dict], bids: dict, bega
     vs = _stats.paired_comparison(m["own"], m["other"], fill=None)
     read = _changes.reading(vs)
     diffs = _stats.paired_diffs(m["own"], m["other"], fill=None)[1]
+    to = m["days"][-1] if m["days"] else None
+    falls = a["target"] == "decay" and b["target"] != "decay"
+    reached = _reached(mine, to) if falls and to else None
     used = None
-    if differs == ["target"] and a["target"] == "decay":
-        used = _used(mine, days[-1]) if days else 0
+    if differs == ["target"] and falls:
+        used = sum(x["sold"] + x["waiting"] for x in reached.values()) if reached else 0
     enough = vs["sessions"] >= _changes.MIN_SESSIONS
     return {
         **out,
         "sessions": vs["sessions"],
         "unpriced": m["unpriced"],
         # The last session both had a price for: every figure here is as of its close.
-        "to": m["days"][-1] if m["days"] else None,
+        "to": to,
         "total": None if not m["days"] else {"own": _r(m["totals"][0]), "against": _r(m["totals"][1])},
         "gap": None if not m["days"] else _r(m["totals"][0] - m["totals"][1]),
         "mean": vs["mean_diff"] if enough else None,
@@ -188,6 +305,9 @@ def _pair(arm: str, other: str, params: dict, lots: list[dict], bids: dict, bega
         "direction": read["direction"],
         "to_go": read["sessions_to_decision"],
         "used": used,
+        # What the falling target has done; None where the other arm's falls too or neither does.
+        "reached": reached,
+        "lots": None if to is None else _apart(mine, theirs, to, bids),
         "state": _state(read, not any(diffs), used),
         "left_out": {
             side: sum(1 for x in lots if x["arm"] == who and start is not None and x["buy_session"] < start)

@@ -1,7 +1,15 @@
 import { describe, it, expect, vi } from "vitest";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
-import type { LadderChange, LadderChangeRule, LadderChanges, LadderLiveChanges, LadderRuleChange } from "@console/shared";
+import type {
+  LadderChange,
+  LadderChangeRule,
+  LadderChanges,
+  LadderLiveChanges,
+  LadderLotApart,
+  LadderLotSide,
+  LadderRuleChange,
+} from "@console/shared";
 
 vi.mock("../src/lib/prefs", () => ({
   useBoolPref: () => false,
@@ -57,6 +65,8 @@ const change = (over: Partial<LadderChange> = {}): LadderChange => ({
   direction: "better",
   to_go: null,
   used: null,
+  reached: null,
+  lots: null,
   state: "ready",
   left_out: { own: 0, against: 0 },
   path: [
@@ -266,6 +276,121 @@ describe("the rule log", () => {
   it("marks only a change that restarts a count", () => {
     expect(words(<page.RuleChanges rules={[log({})]} live={false} />)).not.toContain("restarts the count");
     expect(words(<page.RuleChanges rules={[log({ restarts: true })]} live={false} />)).toContain("restarts the count");
+  });
+});
+
+const lotSide = (over: Partial<LadderLotSide> = {}): LadderLotSide => ({
+  shares: 25,
+  paid: 40.45,
+  sold: "2026-11-20",
+  sold_price: 42.07,
+  stage: "gain",
+  above: false,
+  value: 40.46,
+  fees: null,
+  ...over,
+});
+const held = lotSide({ sold: null, sold_price: null, stage: null, value: -12.5, fees: -0.04 });
+const apart = (over: Partial<LadderLotApart> = {}): LadderLotApart => ({
+  symbol: "SEMX",
+  bought: "2026-11-19",
+  time: "15:55",
+  own: lotSide(),
+  against: null,
+  diff: 40.46,
+  ...over,
+});
+const lots = (over: Partial<NonNullable<LadderChange["lots"]>> = {}): NonNullable<LadderChange["lots"]> => ({
+  differ: 3,
+  first: "2026-11-04",
+  alike: { sold: 12, open: 1 },
+  sold: 71.23,
+  open: -11.19,
+  fees: -0.04,
+  more: { lots: 1, diff: 32.08 },
+  rows: [apart(), apart({ symbol: "TRIQ", own: null, against: held, diff: 12.5 }), apart({ symbol: "HIDN", diff: 32.08 })],
+  ...over,
+});
+
+describe("the lots behind a gap", () => {
+  const target = rule("session").target;
+
+  it("says what became of a lot, and nothing of a sale for one still open", () => {
+    expect(page.lotWords(lotSide(), target)).toBe("paid 40.45, sold at 4% up, Nov 20");
+    expect(page.lotWords(lotSide({ stage: "breakeven" }), falls)).toBe("paid 40.45, sold at breakeven, Nov 20");
+    expect(page.lotWords(lotSide({ stage: "floor" }), falls)).toBe("paid 40.45, sold at 95% of cost, Nov 20");
+    expect(page.lotWords(lotSide({ above: true }), target)).toBe("paid 40.45, sold over its target, Nov 20");
+    expect(page.lotWords(held, target, true)).toBe("25 shares, paid 40.45, still open");
+  });
+
+  it("lists the module's first rows, what the rest come to, and the sums as they were sent", () => {
+    const out = words(<page.LotsApart c={change({ lots: lots() })} />);
+    expect(out).toContain("One lot a session: the 3 lots that differ");
+    expect(out).toContain(
+      "SEMX Nov 19, 3:55 PM Every session not bought $0.00 One lot a session paid 40.45, sold at 4% up, Nov 20 +$40.46 +$40.46",
+    );
+    expect(out).toContain("TRIQ");
+    expect(out).not.toContain("HIDN");
+    expect(out).toMatch(/1 more lot\. See all 3 › \+\$32\.08/);
+    expect(out).toContain("12 lots both sold alike, 1 both still hold $0.00");
+    expect(out).toMatch(/Gap on lots sold, net \+\$71\.23 Gap on open lots, at the bid -\$11\.19/);
+    expect(out).toMatch(/fees, estimated -\$0\.04 Total, sold and open \+\$60\.00/);
+    expect(out).toContain("to Dec 9's close");
+  });
+
+  it("names the shares only where the two sizes differ", () => {
+    const at = (shares: number) =>
+      words(
+        <page.LotsApart
+          c={change({ lots: lots({ rows: [apart({ against: lotSide({ shares }) })], more: { lots: 0, diff: 0 }, differ: 1 }) })}
+        />,
+      );
+    expect(at(25)).not.toContain("25 shares");
+    expect(at(10)).toContain("10 shares, paid 40.45");
+    expect(at(25)).toContain("the one lot that differs");
+    expect(at(25)).not.toContain("See all");
+  });
+
+  it("says when both made the same trades, and when there is nothing to compare", () => {
+    const none = lots({ differ: 0, first: null, rows: [], more: { lots: 0, diff: 0 } });
+    expect(words(<page.LotsApart c={change({ gap: 0, lots: none })} />)).toContain(
+      "Both arms made the same trades 12 lots both sold alike, 1 both still hold, so there is no gap.",
+    );
+    expect(words(<page.LotsApart c={change({ gap: null, lots: null })} />)).toContain("Nothing to set side by side yet");
+    expect(page.alikeWords({ sold: 0, open: 2 })).toBe("2 lots both still hold");
+    expect(page.alikeWords({ sold: 1, open: 0 })).toBe("1 lot both sold alike");
+    expect(page.alikeWords({ sold: 0, open: 0 })).toBe("No lot came out the same");
+  });
+});
+
+describe("what each rule has done", () => {
+  const step = (sold: number, waiting: number, next: string | null) => ({ sold, waiting, next });
+  const falling = (breakeven = step(0, 0, null), floor = step(0, 0, null)) => ({ ...unused, reached: { breakeven, floor } });
+
+  it("counts the lots a falling target sold or holds at breakeven, or says when one can first get there", () => {
+    expect(page.doneWords(falling(step(4, 1, null)))).toBe("4 sold at breakeven, 1 waiting there");
+    expect(page.doneWords(falling(step(0, 2, null)))).toBe("2 waiting at breakeven");
+    expect(page.doneWords(falling(step(3, 0, "2026-12-28")))).toBe("3 sold at breakeven");
+    expect(page.doneWords(falling(step(0, 0, "2026-12-28")))).toBe("no lot past day 30 yet, Dec 28 at the earliest");
+    expect(page.doneWords(falling())).toBe("no lot past day 30 yet");
+  });
+
+  it("counts the lots another way to buy made differ", () => {
+    expect(page.doneWords(change({ lots: lots() }))).toBe("3 lots differ since Nov 2, the first bought Nov 4");
+    expect(page.doneWords(change({ lots: lots({ differ: 1 }) }))).toBe("1 lot differs since Nov 2, bought Nov 4");
+    expect(page.doneWords(change({ lots: lots({ differ: 0, first: null }) }))).toBe("no lot differs yet");
+    expect(page.doneWords(change())).toBe("no lot to compare yet");
+  });
+
+  it("calls the last step untried until a lot gets there, and names the arm once one has", () => {
+    const at = (...changes: LadderChange[]) => words(<page.RulesDone t={tab({ changes })} />);
+    const untried = at(falling(undefined, step(0, 0, "2027-03-05")), { ...falling(undefined, step(0, 0, "2027-03-03")), arm: "decay" });
+    expect(untried).toContain("95% step: Mar 3 at the earliest");
+    expect(untried).toContain("Sells at 95% of cost, from day 121 no lot yet");
+    const tried = at(falling(step(2, 0, null), step(1, 1, "2027-03-05")));
+    expect(tried).toMatch(/from day 121 [^:]+: 1 sold there, 1 waiting there/);
+    expect(tried).not.toContain("at the earliest");
+    expect(at(change({ lots: lots() }))).not.toContain("95%");
   });
 });
 

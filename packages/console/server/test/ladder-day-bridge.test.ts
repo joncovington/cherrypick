@@ -544,7 +544,7 @@ describe.skipIf(theirSold === null)("the sold bridge passes on what the module i
     expect(keys(paper)).toEqual("changes date min_sessions mode ok rules to".split(" "));
     const [c] = paper["changes"] as Record<string, Record<string, unknown>>[];
     expect(keys(c)).toEqual(
-      "against arm differs direction gap left_out mean path range restarted rules sessions since state to to_go total unpriced used".split(
+      "against arm differs direction gap left_out lots mean path range reached restarted rules sessions since state to to_go total unpriced used".split(
         " ",
       ),
     );
