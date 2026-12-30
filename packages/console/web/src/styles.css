@@ -30374,6 +30374,9 @@ span.ec-name {
   .ldc-cols {
     display: none;
   }
+  .ey-rows.ldc-list {
+    margin-top: 16px;
+  }
   .ldc-row,
   .ldc-axis {
     grid-template-columns: minmax(0, 1fr) minmax(0, 220px) 92px;

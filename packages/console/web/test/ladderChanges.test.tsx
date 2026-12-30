@@ -117,7 +117,7 @@ describe("what a change reads as", () => {
     ]);
   });
 
-  it("says why, and that a gap before the falling target acts is not the change's", () => {
+  it("says why, and where a gap comes from before the falling target acts", () => {
     expect(page.whyWords(unused, 10)).toBe(
       "No lot counted here has been held past day 30. The gap comes from which lots each arm had room for.",
     );

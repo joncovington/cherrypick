@@ -1857,7 +1857,8 @@ is ahead of the one it changes a rule of, and which rules changed. Every dollar,
 - **The picked change** (paper; the arm carries over from the other tabs): the two rules line by line, and the average
   gap with its range as sessions add up. A session with no price for a held fund is carried into the next with one.
 - **Rule changes** (paper and live): each day a rule or limit changed or an arm joined, from the loop's own record, and
-  whether it restarts a count. Live's list starts at its first order: what was written down before is how it started. No new lots on a half day restarts none (owner's call).
+  whether it restarts a count. No new lots on a half day restarts none (owner's call).
+  Live's list starts at its first order: what was written down before is how it started.
 - **Is live money testing a change?** (live): always no, with the rule live trades, the rule its lots were bought by, its
   funds and its limits.
 
