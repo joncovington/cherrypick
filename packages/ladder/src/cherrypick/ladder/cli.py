@@ -13,6 +13,9 @@ read-only.
                session bids, beside its paper twin); a session with no bid is a gap
     costs      what fees took from each arm, and the quote at each fill of live's paper twin (--live: the
                live ledger's fees by source and side, and its fills beside the twin's, lot by lot)
+    changes    each arm against the one it changes a rule of, over the lots bought since both ran, with the
+               gap per session and its range to the last session over, and the rules changed on record
+               (--live: what live trades by, and what changed on its own record)
     shadow     each armed day's live buys (dry-run or placed) against paper's arm that day (--arm, --since,
                --live-db); both ledgers read only
     pair-compare  a paper pair's lots (--login, its `on` stage) beside the real ladder's and paper's twin,
@@ -351,6 +354,17 @@ def cmd_costs(args) -> int:
     )
 
 
+def cmd_changes(args) -> int:
+    from cherrypick.ladder import changes
+
+    config = load_config(args.config)
+    return _read_ledger(
+        args,
+        lambda paper: changes.paper_changes(config, paper),
+        lambda live, _paper: changes.live_changes(config, live),
+    )
+
+
 def cmd_decisions(args) -> int:
     from cherrypick.ladder import decisions
 
@@ -458,6 +472,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--live", action="store_true", help="the live ledger, its fills beside the paper twin's")
     p.add_argument("--live-db", dest="live_db", help="the live ledger (default: live_trades.db)")
     p.set_defaults(fn=cmd_costs)
+    p = sub.add_parser("changes", help="each arm against the one it changes a rule of, and rules changed")
+    p.add_argument("--live", action="store_true", help="what live trades by, and what changed on its record")
+    p.add_argument("--live-db", dest="live_db", help="the live ledger (default: live_trades.db)")
+    p.set_defaults(fn=cmd_changes)
     p = sub.add_parser("shadow")
     p.add_argument("--arm", help="the paper arm to compare (default: live.arm)")
     p.add_argument("--since", type=iso_date, help="first day, YYYY-MM-DD")

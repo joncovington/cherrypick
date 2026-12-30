@@ -31,7 +31,7 @@ A page the suite has switched off is not shown (see *What is off is not shown* b
 | BWB | `/bwb` | today, positions, history, decisions, arms, entry vol, live vs paper, performance, analysis, help | Retired; ships off. |
 | Earnings | `/earnings` | today, positions, history, decisions, screening, performance, costs, report, changes, help | Active; shows the paper record only. |
 | Automations | `/automations` | today, builder, groups, positions, history, decisions, entries, vs backtest, performance, costs, changes, help (12 tabs) | Paper only. The automations are whatever the ledger names; the Builder writes them (a saved one is tested from Backtest › library's Hand-built tab, which its Test it link opens, and shows its readiness chips), and `groups` (every group › one group › one automation, staged in the save bar) switches, budgets and groups them; an automation's own page retires it. |
-| Ladder | `/ladder` | today, open lots, history, arms, decisions, performance, costs, changes, help (9 tabs) | Experimental. Paper by default; the header's Paper/Live selector (`?mode=live`) swaps today, open lots, history, arms, decisions, performance and costs for the live path's read, which only reads and ships in dry-run and off. Not a tested edge; the help tab says so. |
+| Ladder | `/ladder` | today, open lots, history, arms, decisions, performance, costs, changes, help (9 tabs) | Experimental. Paper by default; the header's Paper/Live selector (`?mode=live`) swaps today, open lots, history, arms, decisions, performance, costs and changes for the live path's read, which only reads and ships in dry-run and off. Not a tested edge; the help tab says so. |
 | Experiments | `/experiments` | experiments | The comparison page for the paper-only experiments and the retired modules below. |
 | PMCC | `/pmcc` | today, by arm, positions, tracker, history, decisions, arms, performance, costs, help | Retired; ships off. |
 | Calendars | `/calendars` | today, plan, positions, history, decisions, arms, policies, performance, analysis, changes, help | Retired; ships off. |
@@ -1846,17 +1846,35 @@ live. Every dollar, share and gap is the module's.
 
 Pinned by `packages/ladder/tests/test_costs.py`, `server/test/ladder-day-bridge.test.ts` and `web/test/ladderCosts.test.tsx`.
 
+**The ladder's `changes` tab** (`pages/Ladder/LadderChangesTab.tsx` over `GET /api/ladder/changes` and
+`/api/ladder/live/changes` -> `services/ladderDayBridge.ts` -> `cli changes [--live]`, `changes.py`) asks whether any arm
+is ahead of the one it changes a rule of, and which rules changed. Every dollar, range and reading is the module's.
+
+- **Every change under test** (paper): each running arm beside the arm it differs from by a rule, worked out from the two
+  arms' rules. Both sides count only lots bought since the later of the two began (the day it joined, or its first lot), or since a rule change that restarts
+  the count, sold and open, after fees (owner's call), to the last session that is over. The gap per session has the
+  suite's 95% range and is read from 10 sessions. A falling target no lot has reached reads "not used yet".
+- **The picked change** (paper; the arm carries over from the other tabs): the two rules line by line, and the average
+  gap with its range as sessions add up. A session with no price for a held fund is carried into the next with one.
+- **Rule changes** (paper and live): each day a rule or limit changed or an arm joined, from the loop's own record, and
+  whether it restarts a count. No new lots on a half day restarts none (owner's call).
+  Live's list starts at its first order: what was written down before is how it started.
+- **Is live money testing a change?** (live): always no, with the rule live trades, the rule its lots were bought by, its
+  funds and its limits.
+
+Pinned by `packages/ladder/tests/test_changes.py`, `server/test/ladder-day-bridge.test.ts` and `web/test/ladderChanges.test.tsx`.
+
 **The ladder's Live mode** (the header's Paper/Live selector, `?mode=live`, as on MEIC, BWB and flies; paper
 is the default, and `/ladder/live` redirects to `/ladder/summary?mode=live`) shows the live
 path's readout and nothing else: `pages/Ladder/LadderLive.tsx` over
 `GET /api/ladder/live` -> `readers/ladderLive.ts` and `GET /api/ladder/live/status` ->
 `services/ladderLiveBridge.ts`. No control, no POST, no arm, disarm, halt or config: the one control the
 frame gained is the selector, which changes what is shown and nothing else, and arming stays on the Live
-page. The frame's badge (on every tab but today, open lots, history, arms, decisions, performance and costs, which have their own header) is `LIVE` only when
+page. The frame's badge (on the help tab, the one with no header of its own) is `LIVE` only when
 the module's status says `live.dry_run` is exactly false, `DRY-RUN` otherwise and `MODE ?` when the status
-cannot be read, whatever the selector says; paper wears `PAPER`. The loop pill (on every tab but those seven, where
+cannot be read, whatever the selector says; paper wears `PAPER`. The loop pill (on the other tabs
 paper says only when its loop should be running and is not) follows the selector (the
-live loop's own last tick under Live). Seven tabs have a live read, and a card with no data is left out
+live loop's own last tick under Live). Eight tabs have a live read, and a card with no data is left out
 rather than drawn empty:
 
 - **today**: described above.
@@ -1866,10 +1884,9 @@ rather than drawn empty:
 - **decisions**: described above.
 - **performance**: described above.
 - **costs**: described above.
+- **changes**: described above.
 
-The changes tab shows one line, "No live read for this
-tab.", with a link to today, never the paper book's figures under a live label; help is the same in
-either mode. The ledger is absent on a machine that never ran the live loop, and then the tabs say live
+Help is the same in either mode. The ledger is absent on a machine that never ran the live loop, and then the tabs say live
 has not run on this machine; a ledger that cannot be read says that. Accounts pass a masking step
 in the reader whatever the ledger holds. Pinned by `server/test/ladder-live-reader.test.ts`,
 `ladder-live-bridge.test.ts` (the last test runs the module's own `--status`),

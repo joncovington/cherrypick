@@ -1,4 +1,3 @@
-import { ChangesSlide } from "../../components/changes/ChangesSlide";
 import { ModuleArmPage, armHref } from "../../components/armpage/ModuleArmPage";
 import { Navigate, useParams } from "react-router-dom";
 import { ModeToggle } from "../../components/ModeToggle";
@@ -8,9 +7,10 @@ import { PaperLiveBadge } from "../../components/shell/PaperLiveBadge";
 import { useEffect, useState } from "react";
 import { LoopPill } from "../../components/ScopeBar";
 import { LadderSoldHead, LadderSoldTab } from "../../pages/Ladder/LadderSold";
-import { LadderNoLiveRead, LiveModeBadge } from "../../pages/Ladder/LadderLive";
+import { LiveModeBadge } from "../../pages/Ladder/LadderLive";
 import { LadderHelp } from "../../pages/Ladder/LadderPages";
 import { LadderArmsHead, LadderArmsTab } from "../../pages/Ladder/LadderArmsTab";
+import { LadderChangesHead, LadderChangesTab } from "../../pages/Ladder/LadderChangesTab";
 import { LadderCostsHead, LadderCostsTab } from "../../pages/Ladder/LadderCostsTab";
 import { LadderDecisionsHead, LadderDecisionsTab } from "../../pages/Ladder/LadderDecisionsTab";
 import { LadderPerformanceHead, LadderPerformanceTab } from "../../pages/Ladder/LadderPerformanceTab";
@@ -31,21 +31,12 @@ const LIVE_WITHIN_SECONDS = 300;
  * loop pill overnight is the design.
  *
  * Paper by default, with the live path behind the page's paper/live selector (`?mode=live`), as on the
- * other modules that have one. Live swaps the today, open lots, history, arms, decisions, performance and costs
- * tabs for the live loop's own cards and ledger, and the tabs with no live read for one line; the selector changes what is shown
- * and nothing else. The old `live` tab is today in live mode.
+ * other modules that have one. Live swaps every tab but help, which is the same in either mode, for the live loop's own cards and ledger;
+ * the selector changes what is shown and nothing else. The old `live` tab is today in live mode.
  */
 export function LadderLightbox({ slide }: { slide: string }) {
   if (slide === "live") return <Navigate to="/ladder/summary?mode=live" replace />;
   return <LadderFrame slide={slide} />;
-}
-
-/** The tabs that have a live read (help is the same page in either mode); every other tab says it has none. */
-const LIVE_TABS = new Set<string>(["summary", "positions", "history", "arms", "decisions", "performance", "costs", "guide"]);
-
-/** Under Live, a tab with no live read is one line, never the paper book's figures under a live label. */
-export function liveModeSlides<T extends SlideDef>(slides: T[]): T[] {
-  return slides.map((s) => (LIVE_TABS.has(s.id) ? s : { ...s, render: () => <LadderNoLiveRead /> }));
 }
 
 function LadderFrame({ slide }: { slide: string }) {
@@ -54,7 +45,7 @@ function LadderFrame({ slide }: { slide: string }) {
   const armPage = useParams()["name"] ?? null;
   const { data } = useLadder();
   const status = useLadderStatus();
-  // The arm picked on today, open lots, history, decisions and performance: null, the default, is live's paper twin.
+  // The arm picked on today, open lots, history, decisions, performance and changes: null, the default, is live's paper twin.
   const [arm, setArm] = useState<string | null>(null);
   useEffect(() => {
     if (arm !== null && data !== undefined && !data.arms.some((a) => a.arm === arm)) setArm(null);
@@ -110,17 +101,20 @@ function LadderFrame({ slide }: { slide: string }) {
       head: () => <LadderCostsHead mode={mode} onMode={setMode} />,
       render: () => <LadderCostsTab mode={mode} />,
     },
-    { id: "changes", label: LABEL.changes, render: () => <ChangesSlide module="ladder" /> },
+    {
+      id: "changes",
+      label: LABEL.changes,
+      head: () => <LadderChangesHead mode={mode} onMode={setMode} />,
+      render: () => <LadderChangesTab mode={mode} arm={arm} onArm={setArm} />,
+    },
     { id: "guide", label: LABEL.guide, render: () => <LadderHelp status={status.data} /> },
   ];
-
-  const shown = onLive ? liveModeSlides(slides) : slides;
 
   return (
     <ModuleFrame
       module="ladder"
       slide={slide}
-      slides={shown}
+      slides={slides}
       headerControls={<ModeToggle mode={mode} onChange={setMode} />}
       badge={onLive ? <LiveModeBadge status={liveStatus.data} /> : <PaperLiveBadge mode="paper" />}
       loopPill={

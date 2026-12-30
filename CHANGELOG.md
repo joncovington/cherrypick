@@ -75,6 +75,10 @@ beyond the latest release.
   fees by buy and sale. Live's fills stand beside its paper twin's lot by lot, with how many were at the same price and
   what the others were worth. `ladder costs` prints the same. Links on the performance tab's Live view keep to Live,
   and its Paper view link works.
+- **The ladder's changes tab is redrawn.** An arm that changes a rule of another stands beside it, and is called
+  ahead or behind only after 10 shared sessions with a clear range. Open lots count, and only lots bought since both
+  ran. Below are the two rules line by line, how the gap settled, and each rule change on record. Live
+  says which rule it trades and what changed there. `ladder changes` prints the same.
 - **The ladder's arms tab no longer counts a paper lot with no price as a full loss.** The arm's unrealized figure and
   its total read n/r until the lot has a bid, as live's already did. `ladder summary` gives both as null and
   counts the lots in `unmarked`.

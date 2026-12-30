@@ -19,11 +19,13 @@ import type {
   ContangoPayload,
   BridgedResult,
   LadderDay,
+  LadderChanges,
   LadderCosts,
   LadderDecisions,
   LadderArms,
   LadderHeld,
   LadderLiveArms,
+  LadderLiveChanges,
   LadderLiveCosts,
   LadderLiveDay,
   LadderLiveDecisions,
@@ -1864,6 +1866,26 @@ export function useLadderLiveCosts() {
     queryFn: () => getJson<BridgedResult<LadderLiveCosts>>("/api/ladder/live/costs"),
     staleTime: 20_000,
     refetchInterval: 30_000,
+  });
+}
+
+/** Each arm against the one it changes a rule of, to the last session over, and the rules changed (`cli changes`). */
+export function useLadderChanges() {
+  return useQuery<BridgedResult<LadderChanges>>({
+    queryKey: ["ladder-changes"],
+    queryFn: () => getJson<BridgedResult<LadderChanges>>("/api/ladder/changes"),
+    staleTime: 60_000,
+    refetchInterval: 120_000,
+  });
+}
+
+/** What live trades by, and what changed on its own record (`cli changes --live`). */
+export function useLadderLiveChanges() {
+  return useQuery<BridgedResult<LadderLiveChanges>>({
+    queryKey: ["ladder-live-changes"],
+    queryFn: () => getJson<BridgedResult<LadderLiveChanges>>("/api/ladder/live/changes"),
+    staleTime: 60_000,
+    refetchInterval: 120_000,
   });
 }
 

@@ -13,6 +13,11 @@ const ARMS: Record<string, string> = {
 /** The arm in plain words; one the console has no words for keeps its config name. */
 export const armWords = (arm: string): string => ARMS[arm] ?? arm;
 
+const ENTRIES: Record<string, string> = { session: "session", once: "once", chain: "chain", close_reset: "close-reset" };
+/** A buy rule and its target in the arms' own words: "Every session, target falls". */
+export const ruleName = (entry: string, target: string): string =>
+  `${armWords(ENTRIES[entry] ?? entry)}${target === "decay" ? ", target falls" : ""}`;
+
 const ORDER = Object.keys(ARMS);
 
 /** Live's twin first, then by rule; an arm with no words of its own goes last, in the order it came. */

@@ -1,0 +1,334 @@
+"""The ladder's changes under test: each paper arm beside the one arm it changes a rule of, and the rules
+that changed while the record ran. `cli changes` for paper, `cli changes --live` for the live ledger.
+
+Read only. `core.changes` reads arms against a control the ladder has none of, on sold trades alone. A lot
+here is sold only at a gain or by a falling target, so an arm's losses are all in what it still holds: the
+gap has to count open lots. The interval and the reading are still core's (`stats.paired_comparison`,
+`changes.reading`): ten shared sessions at the least, then a 95% range clear of zero.
+
+**Whom an arm is read against** (`against_of`) comes from its own two rules: a falling target against the
+arm with the same buys and a fixed one, any other buy rule against the `session` arm with its target. A
+follower is live's twin and no change.
+
+**What is counted** (`_book`): the lots bought from the pair's start on, on both sides, and nothing older. The
+start is the later of the two arms' first days (the day it joined, where the record has it, or its first
+lot), or a rule change since that touched either. A lot the other
+arm already held is one the newer arm could never have bought, so its gain says nothing about the change.
+
+**One gap.** An arm's total at a session's close is `performance`'s: sold net, plus what the open lots would
+net at that close's last bid. A session's gap is what one arm's total moved less what the other's did, so the
+sessions add up to the gap between the two totals. Everything is as of the last session that is over, so a
+reading does not move while one is under way. A session where a held fund has no bid on either side has no
+total: the next one that has carries both, and until one does the figures stay as of the row's own `to`.
+
+Arms share fills, so nothing is summed across them.
+"""
+
+from __future__ import annotations
+
+import re
+from datetime import date
+
+from cherrypick.core import changes as _changes
+from cherrypick.core import clock as _et
+from cherrypick.core import stats as _stats
+
+from cherrypick.ladder import analytics, arms, day, db, live_gates, paper_loop, performance, rules
+
+#: Fewer sessions than this draw no range on the chart: two points always look certain.
+PATH_FROM = 3
+#: Rule changes that restart no count: an arm joining changes no other arm, and no arm had bought on a half
+#: day when half days were closed to buys.
+NOT_A_RESTART = frozenset({"arms", "arm_added", "half_day_no_entries"})
+_SIZE = ("lot_dollars", "min_shares", "max_open_lots", "max_open_lots_total")
+_LIVE_LIMITS = (
+    "lot_dollars",
+    "max_open_lots",
+    "max_open_lots_total",
+    "max_open_lots_per_group",
+    "max_open_dollars",
+)
+
+
+def _kind(key: str) -> tuple[str, str | None]:
+    """A journal key's kind, and the one arm it names (`arm_added:decay`), if it names one."""
+    kind, _, arm = str(key).partition(":")
+    return kind, arm or None
+
+
+def touches(brk: dict, arm: str) -> bool:
+    """Whether a rule change restarts an arm's count: one naming an arm is that arm's alone, any other is
+    every arm's."""
+    kind, named = _kind(brk["key"])
+    return kind not in NOT_A_RESTART and named in (None, arm)
+
+
+def against_of(arm: str, params: dict[str, dict]) -> str | None:
+    """The running arm this one changes a rule of, or None for one that changes nothing."""
+    p = params[arm]
+    if "follows" in p:
+        return None
+    rows = [(a, q) for a, q in params.items() if "follows" not in q]
+    at = [a for a, _ in rows].index(arm)
+    entry, target = p["entry"], p["target"]
+    # The same two rules: another setting differs, and the arm listed first is the one it is tried against.
+    wanted = [(rows[:at], entry, target)]
+    if target != "fixed":
+        wanted.append((rows, entry, "fixed"))
+    if entry != "session":
+        wanted += [(rows, "session", target), (rows, "session", "fixed")]
+    for among, e, t in wanted:
+        found = next((a for a, q in among if a != arm and (q["entry"], q["target"]) == (e, t)), None)
+        if found is not None:
+            return found
+    return None
+
+
+def _rule(p: dict) -> dict:
+    return {**arms._rule(p), "size": {k: p[k] for k in _SIZE}}
+
+
+def _differs(a: dict, b: dict) -> list[str]:
+    """Which of the rules two arms do not share."""
+    keys = {"entry": ("entry",), "drop": ("drop",), "target": ("target",), "gain": ("gain",), "size": _SIZE}
+    return [name for name, of in keys.items() if any(a[k] != b[k] for k in of)]
+
+
+def _book(lots: list[dict], arm: str, since: str) -> list[dict]:
+    """The one rule for what a comparison counts: the arm's lots bought from `since` on."""
+    return [x for x in lots if x["arm"] == arm and x["buy_session"] >= since]
+
+
+def _moves(mine: list[dict], theirs: list[dict], closes: list[str], bids: dict) -> dict:
+    """Each session's move in the two totals, over the sessions where both have one."""
+    days, own, other, last, unpriced = [], {}, {}, (0.0, 0.0), 0
+    for s in closes:
+        now = tuple(performance._point(x, s, bids, {})["total"] for x in (mine, theirs))
+        if None in now:
+            unpriced += 1
+            continue
+        own[s], other[s] = round(now[0] - last[0], 2), round(now[1] - last[1], 2)
+        days.append(s)
+        last = now
+    return {"days": days, "own": own, "other": other, "totals": last, "unpriced": unpriced}
+
+
+def _r(x: float) -> float:
+    return round(x, 2) + 0.0
+
+
+def _path(days: list[str], diffs: list[float]) -> list[list]:
+    """`[session, mean, low, high]` as sessions add up, the last one the row's own figures."""
+    out = []
+    for n in range(PATH_FROM, len(diffs) + 1):
+        low, high = _stats.bootstrap_ci(diffs[:n])
+        out.append([days[n - 1], _r(sum(diffs[:n]) / n), _r(low), _r(high)])
+    return out
+
+
+def _used(mine: list[dict], asof: str) -> int:
+    """How many of the lots a falling target has reached: held past the days it stays at the full gain."""
+    end = date.fromisoformat(asof)
+    held = (
+        ((date.fromisoformat(x["sell_session"]) if x["sell_session"] else end), x["buy_session"])
+        for x in mine
+        if x["buy_session"] <= asof
+    )
+    return sum(1 for to, on in held if (min(to, end) - date.fromisoformat(on)).days > rules.DECAY_HOLD_DAYS)
+
+
+def _state(read: dict, same: bool, used: int | None) -> str:
+    """The row's one word. A rule no lot has reached yet made none of its gap, so it is not read as one."""
+    if used == 0:
+        return "unused"
+    if read["sessions"] < _changes.MIN_SESSIONS:
+        return "short"
+    if same:
+        return "same"
+    return {"ready": "ready", "leaning": "leaning"}.get(read["reading"], "cant")
+
+
+def _pair(arm: str, other: str, params: dict, lots: list[dict], bids: dict, began: dict, log, closes) -> dict:
+    """One change: the two arms from the pair's start to the last session that is over."""
+    a, b = params[arm], params[other]
+    differs = _differs(a, b)
+    out = {
+        "arm": arm,
+        "against": other,
+        "since": None,
+        "restarted": False,
+        "differs": differs,
+        "rules": {"own": _rule(a), "against": _rule(b)},
+    }
+    start = None if None in (began.get(arm), began.get(other)) else max(began[arm], began[other])
+    if start is not None:
+        again = [x["break_date"] for x in log if touches(x, arm) or touches(x, other)]
+        out["restarted"] = max(again, default=start) > start
+        start = out["since"] = max([start, *again])
+    days = [] if start is None else [d for d in closes if d >= start]
+    mine, theirs = (_book(lots, x, start or "9999") for x in (arm, other))
+    m = _moves(mine, theirs, days, bids)
+    vs = _stats.paired_comparison(m["own"], m["other"], fill=None)
+    read = _changes.reading(vs)
+    diffs = _stats.paired_diffs(m["own"], m["other"], fill=None)[1]
+    used = None
+    if differs == ["target"] and a["target"] == "decay":
+        used = _used(mine, days[-1]) if days else 0
+    enough = vs["sessions"] >= _changes.MIN_SESSIONS
+    return {
+        **out,
+        "sessions": vs["sessions"],
+        "unpriced": m["unpriced"],
+        # The last session both had a price for: every figure here is as of its close.
+        "to": m["days"][-1] if m["days"] else None,
+        "total": None if not m["days"] else {"own": _r(m["totals"][0]), "against": _r(m["totals"][1])},
+        "gap": None if not m["days"] else _r(m["totals"][0] - m["totals"][1]),
+        "mean": vs["mean_diff"] if enough else None,
+        "range": vs["ci"] if enough else None,
+        "direction": read["direction"],
+        "to_go": read["sessions_to_decision"],
+        "used": used,
+        "state": _state(read, not any(diffs), used),
+        "left_out": {
+            side: sum(1 for x in lots if x["arm"] == who and start is not None and x["buy_session"] < start)
+            for side, who in (("own", arm), ("against", other))
+        },
+        "path": _path(m["days"], diffs),
+    }
+
+
+def _limits(text: str | None) -> dict[str, float] | None:
+    """The figures of a `live_limits` row (`lot_dollars 1500; max_open_lots 2; ...`)."""
+    found = re.findall(r"([a-z_]+) (\d+(?:\.\d+)?)(?:;|$)", text or "")
+    return {k: float(v) for k, v in found} or None
+
+
+def _joined(brk: dict) -> list[str]:
+    """The arms a journal row says joined, if it is one that does."""
+    kind, named = _kind(brk["key"])
+    if kind == "arm_added" and named:
+        return [named]
+    if kind != "arms":
+        return []
+    old, new = ({x.strip() for x in (brk[k] or "").split(",")} for k in ("old_value", "new_value"))
+    return [x.strip() for x in (brk["new_value"] or "").split(",") if x.strip() in new - old - {""}]
+
+
+def _log(breaks: list[dict], closes: list[str]) -> list[dict]:
+    """The rule changes on record, newest first, each with whom it reached and the sessions over since."""
+    out = []
+    for b in breaks:
+        kind, named = _kind(b["key"])
+        joined = _joined(b)
+        out.append(
+            {
+                "date": b["break_date"],
+                "kind": "joined" if joined else "limits" if kind == "live_limits" else "rule",
+                "key": b["key"],
+                # Empty for a change that reached every arm.
+                "arms": joined or ([named] if named else []),
+                "restarts": kind not in NOT_A_RESTART,
+                "was": b["old_value"],
+                "now": b["new_value"],
+                "limits": {"was": _limits(b["old_value"]), "now": _limits(b["new_value"])}
+                if kind == "live_limits"
+                else None,
+                "note": b["note"],
+                "sessions": sum(1 for d in closes if d >= b["break_date"]),
+            }
+        )
+    return out[::-1]
+
+
+def _breaks(conn) -> list[dict]:
+    return db.measurement_breaks(conn) if day._has_table(conn, "measurement_breaks") else []
+
+
+def _start(first: str, arms_: list[str], closes: list[str], limits: dict | None = None) -> dict:
+    return {
+        "date": first,
+        "kind": "start",
+        "key": "start",
+        "arms": arms_,
+        "restarts": False,
+        "was": None,
+        "now": None,
+        "limits": None if limits is None else {"was": None, "now": limits},
+        "note": None,
+        "sessions": len(closes),
+    }
+
+
+ORDER = {s: i for i, s in enumerate(("ready", "leaning", "cant", "same", "unused", "short"))}
+
+
+def paper_changes(config: dict, conn) -> dict:
+    """Every running arm that changes a rule of another, the readable ones first, and the rules changed."""
+    params = paper_loop.arms(config)
+    lots, bids = performance._lots(conn), analytics._session_bids(conn)
+    names = [*params, *sorted({x["arm"] for x in lots} - set(params))]
+    began = {a: d for a in names if (d := arms._since(conn, a)) is not None}
+    breaks = [b for b in _breaks(conn) if b["break_date"] <= _et.today_iso()]
+    for b in breaks:
+        # `arms._since` knows a join by its `arms` row; an `arm_added` row says the same. An arm that waits
+        # days for its first level was running, and not buying is what its rule did.
+        for a in _joined(b):
+            began[a] = min(began.get(a, b["break_date"]), b["break_date"])
+    first = min(began.values(), default=None)
+    closes = performance._window(config, first, None, False)["closes"] if first else []
+    pairs = [(a, other) for a in params if (other := against_of(a, params)) is not None]
+    rows = [_pair(a, other, params, lots, bids, began, breaks, closes) for a, other in pairs]
+    log = _log(breaks, closes)
+    if first is not None:
+        log.append(_start(first, [a for a, d in began.items() if d == first], closes))
+    return {
+        "ok": True,
+        "mode": "paper",
+        "date": _et.today_iso(),
+        "to": closes[-1] if closes else None,
+        "min_sessions": _changes.MIN_SESSIONS,
+        "changes": sorted(rows, key=lambda r: ORDER[r["state"]]),
+        "rules": log,
+    }
+
+
+def live_changes(config: dict, live) -> dict:
+    """What live trades by, the rules its lots were bought under, and the changes on its own record."""
+    p = day._live_params(config)
+    first = day.live_start(live)
+    closes = performance._window(config, first, None, False)["closes"] if first else []
+    breaks = [b for b in _breaks(live) if b["break_date"] <= _et.today_iso()]
+    now = None if p is None else {k: float(p[k]) for k in _LIVE_LIMITS if p.get(k) is not None}
+    # Nothing traded by a rule before the first order, and a row with no old value says what was so when the
+    # loop began to write it down: up to that order both are how live started, and no change.
+    log = []
+    if first is not None:
+        since = [
+            b for b in breaks if b["break_date"] > first or (b["break_date"] == first and b["old_value"])
+        ]
+        sized = [b for b in since if b["key"] == "live_limits" and b["old_value"]]
+        until = [b for b in breaks if b["key"] == "live_limits" and b not in since]
+        began = _limits(until[-1]["new_value"]) if until else _limits(sized[0]["old_value"]) if sized else now
+        log = [r for r in _log(since, closes) if r["kind"] != "limits" or r["limits"]["was"] is not None]
+        log.append(_start(first, [], closes, began))
+    return {
+        "ok": True,
+        "mode": "live",
+        "date": _et.today_iso(),
+        "to": closes[-1] if closes else None,
+        "since": first,
+        "arm": str(live_gates.live_block(config).get("arm") or "").strip() or None,
+        "funds": [] if p is None else p["funds"],
+        "limits": now,
+        "bought_by": [
+            {"entry": r[0], "target": r[1], "lots": r[2]}
+            for r in live.execute(
+                "SELECT entry_rule, target_rule, COUNT(*) FROM ladder_positions "
+                "GROUP BY entry_rule, target_rule ORDER BY MIN(buy_time)"
+            )
+        ],
+        "rules": log,
+    }
+
+
+__all__ = ["against_of", "live_changes", "paper_changes", "touches"]

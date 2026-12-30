@@ -37,6 +37,8 @@ const DECISIONS_PAGE = read(path.join(WEB, "pages", "Ladder", "LadderDecisionsTa
 const PERFORMANCE_PAGE = read(path.join(WEB, "pages", "Ladder", "LadderPerformanceTab.tsx"));
 // The costs tab, live and paper.
 const COSTS_PAGE = read(path.join(WEB, "pages", "Ladder", "LadderCostsTab.tsx"));
+// The changes tab, live and paper.
+const CHANGES_PAGE = read(path.join(WEB, "pages", "Ladder", "LadderChangesTab.tsx"));
 const LIGHTBOX = read(path.join(WEB, "lightbox", "manifests", "LadderLightbox.tsx"));
 const ROUTES = read(path.join(SRC, "routes", "modules.ts"));
 
@@ -181,6 +183,8 @@ describe("the ladder's live surface has no write path", () => {
       ],
       // It opens the decisions tab's own dialogs and has no control of its own.
       ["the costs tab", COSTS_PAGE, []],
+      // Pick the change to read.
+      ["the changes tab", CHANGES_PAGE, [/<button type="button" className="ldc-row" aria-pressed=\{on\} onClick=\{onPick\}>/]],
       ["the shared header", HEAD_PARTS, [TOGGLE]],
     ];
     for (const [name, page, allowed] of pages) {
