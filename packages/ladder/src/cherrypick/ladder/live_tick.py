@@ -1257,6 +1257,11 @@ def end_standing_arm_on_gate_off(off: list[str], log=_log) -> bool:
     return bool(live_loop.uninstall_task(actor="ladder-tick", reason="gate_off").get("ok"))
 
 
+#: Gates on new buys that `orders.plan` answers itself, for every account: it decides whether a resting
+#: buy stays, which a plain "no new buy" cannot say.
+PLANNER_READS = frozenset({"halt.flag", "live.on_halt", "session.half_day"})
+
+
 def run_once(
     config: dict,
     *,
@@ -1330,10 +1335,10 @@ def run_once(
         gate_when = when
     armed_ok = live_gates.ready(gates) and in_window
     halted = not next(g.ok for g in gates if g.name == "halt.flag")
-    # What stops a paper pair's buys and nothing else; the planner reads the halt and a half day itself.
+    # What stops a paper pair's buys and nothing else; the planner reads `PLANNER_READS` itself.
     stop_buys = "; ".join(
         g.name for g in live_gates.unmet(gates)
-        if exempt and g.blocks == "new_buys" and g.name not in ("halt.flag", "session.half_day")
+        if exempt and g.blocks == "new_buys" and g.name not in PLANNER_READS
     )  # fmt: skip
     dry = dry_run(config)
 

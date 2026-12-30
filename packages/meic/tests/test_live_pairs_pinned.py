@@ -210,6 +210,7 @@ STATUS_KEYS = [
     "max_open_bp_dollars",
     "max_structures_per_day",
     "ok",
+    "on_halt",
     "open_ics",
     "open_positions",
     "orphaned_orders",

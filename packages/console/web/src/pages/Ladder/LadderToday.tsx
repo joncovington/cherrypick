@@ -689,7 +689,11 @@ const READY_HELP = help("Is live ready to trade?", [
 ]);
 
 /** What stops new buys and nothing else, in a few words: the module's own reason is a sentence about both. */
-const STOP_WORDS: Record<string, string> = { "session.half_day": "a half day", "halt.flag": "the halt flag is up" };
+const STOP_WORDS: Record<string, string> = {
+  "session.half_day": "a half day",
+  "halt.flag": "the halt flag is up",
+  "live.on_halt": "the halt setting doesn't read",
+};
 
 const GATE_WORDS: Record<string, string> = {
   "live.enabled": "Live trading is switched on",
@@ -698,6 +702,7 @@ const GATE_WORDS: Record<string, string> = {
   "arm.record": "Armed",
   "account.designated": "An account is chosen",
   "halt.flag": "No halt flag",
+  "live.on_halt": "What a halt does to a resting buy is set",
   "session.half_day": "Not a half day",
   "live.arm": "The rule it follows is a running paper arm",
   "live.symbols": "The funds are valid",

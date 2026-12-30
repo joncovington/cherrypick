@@ -182,6 +182,11 @@ def test_a_key_inside_the_resting_stop_is_guarded_with_it(home):
     assert out["ok"] is False and out["code"] == "guarded" and "/live/resting_stop" in out["error"]
 
 
+@pytest.mark.parametrize("target", ["meic", "ladder", "earnings"])
+def test_what_a_halt_does_to_a_resting_entry_is_guarded(target):
+    assert "/live/on_halt" in configedit.GUARDED[target]
+
+
 # --------------------------------------------------------------------------- the live arm's registry profile
 @pytest.mark.parametrize("arm", ["pm-200", "alt-arm"])  # the main account's live.arm, and another login's
 def test_a_live_arms_profile_is_guarded(home, arm):

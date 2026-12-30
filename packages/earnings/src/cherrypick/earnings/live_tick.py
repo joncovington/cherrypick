@@ -534,15 +534,22 @@ def past_cutoff(t: Tick) -> bool:
     return end is None or t.minute >= end
 
 
-def cancel_entries(t: Tick) -> None:
-    """At the cutoff, journal the cancel of each entry still working. This version sends no cancel."""
+def cancels_on_halt(t: Tick, gates: list[live_gates.Gate]) -> bool:
+    """The halt is up and `live.on_halt` has it pull a resting entry."""
+    halted = any(g.name == "halt.flag" and not g.ok for g in gates)
+    return halted and live_gates.halt_resting_entries(t.config)[0] == _live.HALT_CANCEL
+
+
+def cancel_entries(t: Tick, reason: str) -> None:
+    """At the cutoff or under a halt, journal the cancel of each entry still working. This version sends
+    no cancel."""
     for o in live_db.working_orders(t.conn, "entry"):
         t.decide(
             "cancel_entry",
             once=True,
             symbol=o["symbol"],
             twin_order_id=o["twin_order_id"],
-            reason="entry_cutoff",
+            reason=reason,
             detail={"client_id": o["client_id"]},
         )
 
@@ -732,7 +739,9 @@ def _tick(t: Tick, gates: list[live_gates.Gate], started: float) -> dict:
         for trade in trades:
             manage(t, trade)
     if past_cutoff(t):
-        cancel_entries(t)
+        cancel_entries(t, "entry_cutoff")
+    elif cancels_on_halt(t, gates):
+        cancel_entries(t, "halted")
     entered = entries(t, gates)
     live_db.save_iteration(
         t.conn,

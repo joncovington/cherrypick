@@ -5,8 +5,9 @@ it `live_accounts` may hold **paper pairs**, keyed by an Alpaca account name (`a
 are `cherrypick.core.auth.accountnames`, defined in the suite config's `broker.accounts`). A pair is a
 FULL live block of its own: its arm, funds, sizes, caps and attestation are written for it and never
 taken from `live`, because a cap carried across is how one account trades another's size. Only what is
-the same for every account comes from `live` when the pair leaves it out (`SHARED_KEYS`): the clock, and
-the splits of the funds. A second REAL account is not built, and its name is refused.
+the same for every account comes from `live` when the pair leaves it out (`SHARED_KEYS`): the clock,
+the splits of the funds and what the halt does to a resting buy. A second REAL account is not built, and
+its name is refused.
 
 `stage` says whether a pair's orders are sent (`STAGES`), so a pair that also carries `dry_run` or
 `arm_persists` is refused. A pair has no arm record: the one in the state folder is the real account's.
@@ -27,7 +28,7 @@ from cherrypick.core.auth import accountnames as _names
 
 MODULE = "ladder"
 STAGES = ("dry_run", "trial", "on")
-SHARED_KEYS = ("session_start", "disarm_at", "splits")
+SHARED_KEYS = ("session_start", "disarm_at", "splits", "on_halt")
 
 _name: str | None = None
 _stage: str | None = None

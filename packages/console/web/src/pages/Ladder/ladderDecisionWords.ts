@@ -28,6 +28,7 @@ const REASONS: Record<string, string> = {
   breaker_no_mark: "No price for a held lot",
   drawdown_breaker: "Open lots past the loss limit",
   halted: "The halt flag was up",
+  on_halt_invalid: "The halt setting didn't read",
   half_day_no_entries: "Half day, no buys",
   after_disarm_at: "Buying hours over",
   before_session_start: "Before buying hours",

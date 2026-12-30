@@ -36,7 +36,7 @@ Config edits the suite's settings from the browser. Its tabs follow the groups o
 
 ### What you see
 
-At the top of every Config tab, above the settings, is the halt control: a banner reading either "Live entries permitted" or "Live entries halted", with a row of chips beneath it, one per module, that says why the module is or is not live. Only meic, flies, bwb and ladder have a live path (the ladder's order path ships in dry-run and sends nothing until `live.dry_run` is set to false by hand). Each of those shows `live enabled`, `live switch off`, or `unknown` when its switch cannot be read, plus `module off` when the module itself is switched off, and flies shows whether it is armed today. Every other module shows `paper only · no live path`: it places no order whatever its config says. If such a module's config switches live on anyway, it shows `switch on · no live path` as a warning.
+At the top of every Config tab, above the settings, is the halt control: a banner reading either "Live entries permitted" or "Live entries halted", with a row of chips beneath it, one per module, that says why the module is or is not live. Only meic, flies, bwb, ladder and earnings have a live path (the ladder's ships in dry-run and sends nothing until `live.dry_run` is set to false by hand; earnings' sends no order yet). Each of those shows `live enabled`, `live switch off`, or `unknown` when its switch cannot be read, plus `module off` when the module itself is switched off, and flies shows whether it is armed today. Every other module shows `paper only · no live path`: it places no order whatever its config says. If such a module's config switches live on anyway, it shows `switch on · no live path` as a warning.
 
 Below that are the settings for the tab you are on.
 
@@ -50,7 +50,7 @@ Below that are the settings for the tab you are on.
 
 ### The halt toggle
 
-The halt flag stops **new live entries** everywhere. Every live loop checks the same flag file within a tick. Positions that are already open keep following their normal exit rules, so halting does not close anything. It is one click, because a stop that takes two steps arrives late. It does not go through the config editor; it writes a flag file, so it still works if the config model cannot be read.
+The halt flag stops **new live entries** everywhere. Every live loop checks the same flag file within a tick. An entry order already resting at the broker is cancelled or kept as the module's `live.on_halt` says (MEIC keeps, the ladder cancels; see [Going live safely](going-live.md#the-halt-flag)). Positions that are already open keep following their normal exit rules, so halting does not close anything. It is one click, because a stop that takes two steps arrives late. It does not go through the config editor; it writes a flag file, so it still works if the config model cannot be read.
 
 Clearing the halt takes more: choose "Resume live entries...", then type `RESUME LIVE` exactly and press "Clear the halt". The friction is deliberate, since this is the direction that lets money move. Clearing it arms nothing on its own. Each module's live gate and its per-day arm still decide whether it trades, and you arm a live loop from its own start command. Config cannot arm live trading, in either direction.
 

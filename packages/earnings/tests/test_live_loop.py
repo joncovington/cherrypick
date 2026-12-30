@@ -221,3 +221,12 @@ def test_status_says_whether_an_arm_given_now_would_stand(capsys, tmp_path):
         _, doc, _ = run(capsys, tmp_path, "--arm", "--confirm", "YES", cfg=config(**over))
         assert doc["standing"] is said is (over == {"arm_persists": True})
         live_loop.disarm()
+
+
+def test_a_halt_setting_that_does_not_read_refuses_the_arm_and_blocks_entries(capsys, tmp_path):
+    cfg = config(on_halt={"resting_entries": "kep"})
+    code, doc, _ = run(capsys, tmp_path, "--arm", "--confirm", "YES", cfg=cfg)
+    assert code == 1 and doc["unmet_gates"] == ["live.on_halt"] and live_loop.arm_date() is None
+    gates = live_loop.gates_now(cfg)
+    assert "live.on_halt" in [g.name for g in live_gates.entry_blockers(gates)]
+    assert "live.on_halt" not in [g.name for g in live_gates.blockers(gates)]

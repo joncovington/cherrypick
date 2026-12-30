@@ -13,6 +13,10 @@ beyond the latest release.
 
 ### In detail
 
+- **What a halt does to a resting entry order is now a setting, one per module.** `live.on_halt.resting_entries` is
+  `cancel` or `keep`. Nothing changes unless you set it: MEIC keeps its resting entry, the ladder cancels its resting
+  buys, and a config without the key behaves the same. A halt still never touches a stop, a sell or a close. Set
+  by hand; the Config page cannot write it.
 - **On Linux the supervisor can run as a systemd service.** `run.py service prepare` writes a user service and
   prints the four commands that switch to it, with no root. It starts at boot, comes back within a minute after a
   crash, and is restarted when it hangs. Restarting it never stops the jobs it started. Off by default

@@ -180,8 +180,9 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
   the gates that block everything; the orphan sweep; declared splits; the reconcile; then, only armed
   and inside `session_start`..`disarm_at`, the positions cross-check, settled cash, the plan and the
   executor. A broker read that fails is unknown, never zero: it ends the tick or stops new buys.
-- **Sells are never cancelled** by the disarm, the halt flag or the breaker; those cancel resting buys
-  and place none. A partly sold lot is alerted and planned nothing until a person looks.
+- **Sells are never cancelled** by the disarm, the halt flag or the breaker. The session-end disarm, the
+  breaker and, unless `live.on_halt` says `keep`, the halt cancel resting buys and place none. A disarm by
+  hand stops the tick, so it cancels nothing: resting buys stay until the session ends. A partly sold lot is alerted and planned nothing until a person looks.
 - **Nothing is adopted silently.** Splits come only from `live.splits`; broker shares above the ledger
   are the person's and never adopted; a shortfall or suspected split stops that fund's buys. In a cash
   account new buys spend only settled cash (`core.live.cash.settled_cash`). Orders without an `ldr.`

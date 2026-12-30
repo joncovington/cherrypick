@@ -165,6 +165,7 @@ def test_status_masks_the_account_and_makes_no_broker_call(capsys, suite, write_
         "arm.record",
         "account.designated",
         "halt.flag",
+        "live.on_halt",
         "session.half_day",
         "live.arm",
         "live.symbols",
@@ -426,3 +427,21 @@ def test_disarm_works_while_halted_and_leaves_the_flag(capsys, suite, write_conf
     flag = _raise_halt()
     assert run(capsys, "--disarm")[0] == 0
     assert not armed_file().exists() and flag.exists()
+
+
+@pytest.mark.parametrize("flags", [("--arm", "--confirm", "YES"), ("--install-task",)])
+def test_arm_refuses_a_halt_setting_that_does_not_read(capsys, suite, write_config, flags):
+    path = write_config(live_config(on_halt={"resting_entries": "kep"}))
+    code, out = run(capsys, "--config", path, *flags)
+    assert code == 1 and "live.on_halt" in out and not armed_file().exists()
+
+
+def test_status_names_the_halt_rule_and_a_bad_one(capsys, suite, write_config):
+    _, out = run(
+        capsys, "--config", write_config(live_config(on_halt={"resting_entries": "keep"})), "--status"
+    )
+    assert parse(out)["on_halt"] == {"resting_entries": "keep", "problem": None}
+    _, out = run(capsys, "--config", write_config(live_config(on_halt={"resting_entries": 1})), "--status")
+    doc = parse(out)
+    assert doc["on_halt"]["problem"] and "live.on_halt" in doc["unmet_gates"]
+    assert doc["new_buys_allowed"] is False

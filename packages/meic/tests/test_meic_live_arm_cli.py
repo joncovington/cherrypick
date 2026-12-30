@@ -114,3 +114,11 @@ def test_disarm_works_while_halted_and_leaves_the_flag(armable, capsys):
         assert live_loop.arm_stamp_date() is None and flag.exists()
     finally:
         flag.unlink(missing_ok=True)
+
+
+@pytest.mark.parametrize("flags", [("--arm", "--confirm", "YES"), ("--install-task",)])
+def test_arm_refuses_a_halt_setting_that_does_not_read(armable, monkeypatch, capsys, flags):
+    bad = _config(on_halt={"resting_entries": "kep"})
+    monkeypatch.setattr(paper, "load_base_config", lambda: bad)
+    assert live_loop.main(list(flags)) == 1
+    assert "live.on_halt" in capsys.readouterr().out and live_loop.arm_stamp_date() is None

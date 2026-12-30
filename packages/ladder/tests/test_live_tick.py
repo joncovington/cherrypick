@@ -1366,3 +1366,18 @@ def test_the_gate_journals_its_boundary_once(world):
     sql = "SELECT break_date, key FROM measurement_breaks WHERE key = 'stale_quote_gate'"
     rows = list(world.conn.execute(sql))
     assert [tuple(r) for r in rows] == [(DAY, "stale_quote_gate")]
+
+
+@pytest.mark.parametrize("rule, cancels", [(None, 1), ("cancel", 1), ("keep", 0)])
+def test_the_tick_applies_on_halt_to_a_resting_buy(world, rule, cancels):
+    cfg = live_config(dry_run=False)
+    cfg["live"].pop("on_halt", None)
+    if rule:
+        cfg["live"]["on_halt"] = {"resting_entries": rule}
+    tick(world, cfg, "09:00")
+    assert len(world.broker.placed("buy")) == 1
+    _home.halt_flag_path().parent.mkdir(parents=True, exist_ok=True)
+    _home.halt_flag_path().touch()
+    tick(world, cfg, "09:01")
+    assert len([c for c in world.broker.calls if c[0] == "cancel"]) == cancels
+    assert len(world.broker.placed("buy")) == 1

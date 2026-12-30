@@ -147,6 +147,7 @@ editor shows the block and refuses to write it.
 | `max_positions` | `null` | Open positions and working entries together. |
 | `floor_share` | `null` | The lowest credit an entry may take, as a share of the paper twin's (above 0, up to 1). |
 | `kill` | `null` | `hand_limit_dollars`, the drawdown that stops new entries, and `written`, the date it was set. |
+| `on_halt` | `{"resting_entries": "cancel"}` | What the halt flag does to an entry resting at the broker: `cancel` or `keep`. While no order is sent, the cancel is journaled only. Any other value blocks entries and arming. |
 | `select_at` | `15:45` | When the day's paper entries are read, once (ET). |
 | `entry_cutoff` | `15:57` | Nothing enters from here on. |
 | `disarm_at` | `16:00` | A per-day arm ends. A standing arm stops allowing entries until the next trading day. |

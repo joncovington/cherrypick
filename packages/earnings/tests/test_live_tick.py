@@ -618,3 +618,34 @@ def test_no_call_site_can_send_an_order():
 )
 def test_the_scan_catches_a_live_send(line):
     assert live_sends(line) == [1]
+
+
+@pytest.mark.parametrize(
+    "rule, due", [(None, [("BBB", "halted")]), ("cancel", [("BBB", "halted")]), ("keep", [])]
+)
+def test_a_halt_calls_for_the_cancel_of_a_working_entry_unless_told_to_keep_it(broker, paper, rule, due):
+    arm()
+    cfg = config()
+    cfg["live"].pop("on_halt", None)
+    if rule:
+        cfg["live"]["on_halt"] = {"resting_entries": rule}
+    order = {
+        "client_id": "ern.e.BBB.20270114.0.300",
+        "broker_order_id": "9",
+        "side": "entry",
+        "symbol": "BBB",
+        "session_date": DAY,
+        "limit_price": 3.0,
+        "worst_case": 700.0,
+        "state": "live",
+    }
+    conn = live_db.connect()
+    live_db.save_order(conn, order)
+    conn.close()
+    broker.states["9"] = {"status": "Live"}
+    tick(broker, "15:46", cfg=cfg, paper=paper)
+    assert reasons("cancel_entry") == []  # no halt, no cancel
+    home.halt_flag_path().parent.mkdir(parents=True, exist_ok=True)
+    home.halt_flag_path().touch()
+    tick(broker, "15:47", cfg=cfg, paper=paper)
+    assert reasons("cancel_entry") == due and broker.placed == []

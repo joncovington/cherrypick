@@ -47,6 +47,9 @@ __all__ = [
     "CONFIRM_WORD",
     "quarter_end_warning",
     "QUARTER_END_REASON",
+    "HALT_CANCEL",
+    "HALT_KEEP",
+    "halt_resting_entries",
 ]
 
 # The refusal every live loop records on the last trading day of a quarter, when it takes no new
@@ -252,6 +255,33 @@ def halt_refusal() -> str | None:
         "the halt flag is up -- arming never clears it. Clear it first with the typed RESUME LIVE "
         "(the console's Config page or the settings tool), then arm again"
     )
+
+
+HALT_CANCEL, HALT_KEEP = "cancel", "keep"
+
+
+def halt_resting_entries(live: dict | None, *, default: str = HALT_CANCEL) -> tuple[str, str | None]:
+    """(what the halt does to an entry order already resting at the broker, what is wrong with the
+    setting or None). Read from ``live.on_halt.resting_entries``: ``cancel`` pulls it on the next tick,
+    ``keep`` leaves it to fill or expire.
+
+    ``cancel`` is the suite's rule. A module whose rule differs passes its own ``default``, and that is
+    what an absent key means there, so a config written before the key existed changes nothing. A value
+    that does not read keeps the default and comes back as a problem: the module then opens nothing and
+    refuses to arm. The setting covers orders that OPEN a position and nothing else. The halt always
+    stops new entries, and never touches a stop, a sell or a close; neither is configurable."""
+    block = (live or {}).get("on_halt")
+    if block is None:
+        return default, None
+    if not isinstance(block, dict):
+        return default, "live.on_halt must be an object with `resting_entries`"
+    unknown = sorted(k for k in block if k != "resting_entries" and not str(k).startswith("_"))
+    if unknown:
+        return default, f"live.on_halt has an unknown key: {', '.join(unknown)}"
+    value = block.get("resting_entries", default)
+    if value not in (HALT_CANCEL, HALT_KEEP):
+        return default, f'live.on_halt.resting_entries must be "cancel" or "keep", not {value!r}'
+    return value, None
 
 
 def arm(
