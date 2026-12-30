@@ -106,6 +106,10 @@
     "_max_open_dollars_note": "Ceiling on open lots plus resting buys together, in dollars; at least one lot. The live.limits gate says so when the lot caps can never hold this much open (the ceiling then cannot bind); it still passes.",
     "drawdown_breaker_frac": 0.5,
     "_drawdown_breaker_frac_note": "New buys stop once the open lots' mark is down this share of the dollar budget (max_open_dollars). It blocks new buys only; held lots keep their resting sells. A held lot is marked at its fund's bid, or at one up to 15 minutes old before the streamer's own session; with no bid that fresh the breaker trips.",
+    "on_halt": {
+      "resting_entries": "cancel"
+    },
+    "_on_halt_note": "What the halt flag does to a buy already resting at the broker. cancel (what a missing key means): the next tick cancels it. keep: it stays until it fills or the session ends. Either way a halt places no new buy and leaves every sell alone, and a half day, the breaker and disarm_at still cancel resting buys. Any other value blocks arming and new buys. Guarded: the Config page cannot write it.",
     "session_start": "08:15",
     "_session_start_note": "ET. The first minute a live loop may act (extended hours, as paper trades).",
     "disarm_at": "20:00",

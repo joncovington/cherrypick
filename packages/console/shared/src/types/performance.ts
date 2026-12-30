@@ -314,7 +314,7 @@ export interface ModulePerformanceResult {
   era: { key: "current" | "ALL"; from: string | null; note: string | null; moduleEra: string | null };
   nRecords: number;
   groups: ModulePerformanceGroup[];
-  /** Every group together (`core.metrics.money`), so a costs tab totals nothing itself. */
+  /** Every group together (`core.metrics.money`), so a page totals nothing itself. */
   money?: GroupMoney | null;
   /** Realized exit reasons per tag, or `{unavailable}` for a module with no single exit-reason
    * concept (flies) -- `readers/exitReasons.ts`, read directly (a query, not `metricsBridge`). */

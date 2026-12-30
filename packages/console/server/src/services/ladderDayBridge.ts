@@ -2,10 +2,12 @@ import path from "node:path";
 import type {
   BridgedResult,
   LadderArms,
+  LadderCosts,
   LadderDay,
   LadderDecisions,
   LadderHeld,
   LadderLiveArms,
+  LadderLiveCosts,
   LadderLiveDay,
   LadderLiveDecisions,
   LadderLiveHeld,
@@ -141,6 +143,16 @@ export function readLadderLivePerformance(
   now = Date.now(),
 ): Promise<BridgedResult<LadderLivePerformance>> {
   return read<LadderLivePerformance>(ledgerArgv(config, "live", since(from)), now);
+}
+
+/** `cli costs`: what fees took from each arm, and the quote at each of the twin's fills (`costs.py`). Read only. */
+export function readLadderCosts(config: ConsoleConfig, now = Date.now()): Promise<BridgedResult<LadderCosts>> {
+  return read<LadderCosts>(ledgerArgv(config, "paper", ["costs"]), now);
+}
+
+/** `cli costs --live`: live's fees by source and side, and its fills beside its paper twin's. Read only. */
+export function readLadderLiveCosts(config: ConsoleConfig, now = Date.now()): Promise<BridgedResult<LadderLiveCosts>> {
+  return read<LadderLiveCosts>(ledgerArgv(config, "live", ["costs"]), now);
 }
 
 const dated = (verb: string, date: string | null): string[] => (date === null ? [verb] : [verb, "--date", date]);

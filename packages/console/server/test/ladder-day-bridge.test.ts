@@ -12,6 +12,8 @@ import {
   readLadderDay,
   readLadderDecisions,
   readLadderHeld,
+  readLadderCosts,
+  readLadderLiveCosts,
   readLadderLiveArms,
   readLadderLiveDay,
   readLadderLiveDecisions,
@@ -115,6 +117,17 @@ describe("the ladder day bridge", () => {
       ["performance", "--since", "2026-11-24"],
       ["performance", "--since", "2026-11-24", "--live", "--live-db", path.join("data", "ladder", "live_trades.db")],
     ]);
+  });
+
+  it("asks what fees took, live with its own ledger", async () => {
+    const seen: string[][] = [];
+    setLadderDayCaller((a) => {
+      seen.push(a.slice(4));
+      return { ok: true, json: { ok: true, mode: a.includes("--live") ? "live" : "paper" }, error: null };
+    });
+    expect((await readLadderCosts(config, 1)).data?.mode).toBe("paper");
+    expect((await readLadderLiveCosts(config, 1)).data?.mode).toBe("live");
+    expect(seen).toEqual([["costs"], ["costs", "--live", "--live-db", path.join("data", "ladder", "live_trades.db")]]);
   });
 
   it("asks for one session's decisions, or the latest, live with its own ledger", async () => {
@@ -382,7 +395,7 @@ function moduleSold(): Record<string, unknown>[] | null {
     "p.execute('INSERT INTO ladder_snapshots (ts, trade_date, symbol, kind, status, bid, ask) VALUES (?, ?, ?, ?, ?, 38, 38.02)', ('2026-11-24T14:40:00-05:00', '2026-11-24', 'SOXL', 'tick', 'ok'))",
     "p.commit(); l.commit(); p.close(); l.close()",
     "L = ['--live', '--live-db', live]",
-    "for i, argv in enumerate((['sold'], ['sold'] + L, ['sold', '--from', '2026-11-01'], ['sold-lot', '--id', ID], ['sold-lot', '--id', ID] + L, ['arms'], ['arms'] + L, ['decisions', '--date', '2026-11-24'], ['decisions', '--date', '2026-11-24'] + L, ['performance'], ['performance', '--since', '2026-11-24'] + L)):",
+    "for i, argv in enumerate((['sold'], ['sold'] + L, ['sold', '--from', '2026-11-01'], ['sold-lot', '--id', ID], ['sold-lot', '--id', ID] + L, ['arms'], ['arms'] + L, ['decisions', '--date', '2026-11-24'], ['decisions', '--date', '2026-11-24'] + L, ['performance'], ['performance', '--since', '2026-11-24'] + L, ['costs'], ['costs'] + L)):",
     "    if i: print('=====')",
     "    if cli.main(['--db', paper] + argv): raise SystemExit(1)",
   ].join("\n");
@@ -483,6 +496,33 @@ describe.skipIf(theirSold === null)("the sold bridge passes on what the module i
     expect(keys(beside)).toEqual("apart follows from funds live twin twin_arm".split(" "));
     expect(keys(beside["live"])).toEqual("fall left_out open since sold total".split(" "));
     expect(beside).toMatchObject({ apart: 0 });
+  });
+
+  it("has every key the costs tab reads, paper and live", () => {
+    const paper = theirSold![11]!;
+    const live = theirSold![12]!;
+    expect(keys(paper)).toEqual("arms breaks date highest mode ok quotes since twin_arm".split(" "));
+    expect(keys(armOf(paper))).toEqual("arm enabled open share_pct since sold total".split(" "));
+    expect(armOf(paper)).toMatchObject({ share_pct: 0.25, sold: { gross: 16, fees: -0.04, net: 15.96 } });
+    expect(keys(paper["highest"])).toEqual(["arms", "share_pct"]);
+    expect(keys(paper["quotes"])).toEqual(["arm", "lots", "width"]);
+
+    expect(keys(live)).toEqual("arm breaks date fees fills mode ok open share_pct since sold total".split(" "));
+    const fees = live["fees"] as Record<string, unknown>;
+    expect(fees).toEqual({
+      sources: [{ source: "broker", lots: 1, buys: -0.01, sales: -0.03, both: -0.04 }],
+      all: { lots: 1, buys: -0.01, sales: -0.03, both: -0.04 },
+      each: { buys: -0.01, sales: -0.03, both: -0.04 },
+    });
+    const fills = live["fills"] as Record<string, unknown>;
+    expect(keys(fills)).toEqual(
+      "buys compared earlier follows from live_only lots one_sold sales same split twin_arm twin_only width worth".split(" "),
+    );
+    expect(fills).toMatchObject({ compared: 2, same: 2, worth: 0, width: null });
+    const [lot] = fills["lots"] as Record<string, unknown>[];
+    expect(keys(lot)).toEqual("bought_session buy buy_width live sale sell_width split step symbol twin worth".split(" "));
+    expect(keys(lot!["live"])).toEqual("bought_time buy_price sell_price shares sold_session sold_time".split(" "));
+    expect(lot!["buy"]).toEqual({ gap: 0, worth: 0 });
   });
 
   it("has every key the decisions tab reads, paper and live", () => {

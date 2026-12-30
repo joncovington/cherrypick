@@ -607,3 +607,19 @@ def test_check_names_a_dry_run_order_that_was_not_built(pair, monkeypatch):
 def test_check_is_a_pair_s_alone(pair):
     code, said = pair.ask("--check", login=None)
     assert code == 1 and "--login" in said["error"]
+
+
+def test_a_pair_takes_the_halt_rule_from_live_unless_it_has_its_own():
+    from cherrypick.ladder import live_account as la
+
+    base = {"live": {"on_halt": {"resting_entries": "keep"}}, "live_accounts": {"alpaca.paper": {}}}
+    assert la.config_view(base, "alpaca.paper")["live"]["on_halt"] == {"resting_entries": "keep"}
+    base["live_accounts"]["alpaca.paper"]["on_halt"] = {"resting_entries": "cancel"}
+    assert la.config_view(base, "alpaca.paper")["live"]["on_halt"] == {"resting_entries": "cancel"}
+
+
+def test_a_halt_setting_that_does_not_read_stops_the_pairs_buys_and_cancels_none(pair):
+    pair.tick("09:00", max_open_lots=1)
+    assert pair.api.resting("buy") == [f"{BUY1}.t"]
+    pair.tick("09:01", max_open_lots=2, on_halt={"resting_entries": "kep"})
+    assert pair.api.resting("buy") == [f"{BUY1}.t"] and pair.api.ids("buy") == [f"{BUY1}.t"]

@@ -69,6 +69,7 @@ GUARDED: dict[str, dict[str, str]] = {
         "/delta_target_vix_elevated": "where a live entry's strikes sit — hand-edit deliberately, never here",
         "/delta_target_vix_high": "where a live entry's strikes sit — hand-edit deliberately, never here",
         "/delta_target_vix_crisis": "where a live entry's strikes sit — hand-edit deliberately, never here",
+        "/live/on_halt": "what a halt does to a resting entry — hand-edit deliberately, never from here",
         "/live/resting_stop": "a live stop resting at the broker — hand-edit deliberately, never from here",
     },
     # flies carried only the switch, the attestation and the two loss caps until 2026-09-23, while
@@ -103,6 +104,7 @@ GUARDED: dict[str, dict[str, str]] = {
         "/live/max_open_lots_per_group": "live group cap — hand-edit deliberately, never from here",
         "/live/max_open_dollars": "live dollar ceiling — hand-edit deliberately, never from here",
         "/live/drawdown_breaker_frac": "live buy breaker — hand-edit deliberately, never from here",
+        "/live/on_halt": "what a halt does to a resting buy — hand-edit deliberately, never from here",
         "/live_accounts": "paper pairs, with their stage and limits — written by hand, never here",
     },
     # earnings' live path ships off and in dry-run. The whole block is guarded: its times decide which
@@ -118,6 +120,7 @@ GUARDED: dict[str, dict[str, str]] = {
         "/live/max_positions": "live position cap — hand-edit deliberately, never from here",
         "/live/floor_share": "the lowest credit a live entry takes — hand-edit deliberately, never here",
         "/live/kill": "the kill criteria — dated and written by hand, never here",
+        "/live/on_halt": "what a halt does to a resting entry — hand-edit deliberately, never from here",
         "/live/select_at": "when live picks from the paper scan — hand-edit deliberately, never from here",
         "/live/entry_cutoff": "when live entries stop — hand-edit deliberately, never from here",
         "/live/disarm_at": "when the arm ends for the day — hand-edit deliberately, never from here",

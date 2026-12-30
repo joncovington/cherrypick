@@ -271,7 +271,17 @@ def entry_blockers(config: dict, db_path: str, day: str, *, halt_present: bool) 
         blockers.append("halt_flag_present")
     if daily_loss_tripped(db_path, day, (config.get("live") or {}).get("daily_loss_halt_dollars")):
         blockers.append("daily_loss_breaker")
+    problem = halt_resting_entries(config)[1]
+    if problem:
+        blockers.append(f"on_halt_invalid ({problem})")
     return blockers
+
+
+def halt_resting_entries(config: dict) -> tuple[str, str | None]:
+    """What the halt does to an entry still resting at the broker (`live.on_halt.resting_entries`), and
+    what is wrong with the setting. MEIC's own rule is `keep`: the order may fill under a halt, and the
+    condor is then managed as any other."""
+    return _live.halt_resting_entries(_live_cfg(config), default=_live.HALT_KEEP)
 
 
 EXECUTION_MODE = "live"
@@ -479,6 +489,8 @@ def arm_verdict(status: dict) -> dict:
             "the halt flag is up: arming never clears it. Clear it first with the typed RESUME LIVE "
             "(the console's Config page or the settings tool)"
         )
+    if (status.get("on_halt") or {}).get("problem"):
+        blockers.append(status["on_halt"]["problem"])
     if status.get("dry_run"):
         warnings.append(
             "live.dry_run is true: new entries are preflighted and none is sent (a held book is still managed)"
@@ -871,6 +883,7 @@ def run_status(config: dict, *, designated: str | None) -> dict:
         else not open_rows and not [t for t in pending if t["trade_date"] == today],
         "ledger_unreadable": unreadable,
         "halt_flag": os.path.exists(halt_flag_path()),
+        "on_halt": dict(zip(("resting_entries", "problem"), halt_resting_entries(config), strict=True)),
         # No ledger yet is no loss yet: a readout of a live account that has never traded says so
         # (the tick's own check still fails closed on a missing ledger, which it creates first).
         "breaker_tripped": os.path.exists(db_path)
@@ -1761,13 +1774,22 @@ def exit_fill_price(
 
 
 def _confirm_fills(
-    symbol: str, snapshot: dict, db_path: str, broker, *, log, params: dict | None = None
+    symbol: str,
+    snapshot: dict,
+    db_path: str,
+    broker,
+    *,
+    log,
+    params: dict | None = None,
+    cancel_entries: bool = False,
 ) -> dict:
     """Ask the broker about every order this ledger is still waiting on, and record the answer.
 
     Entries: a `pending` row with an entry order id becomes `open` at the ACTUAL net credit once
     filled (`fill_confirmed_at` stamped), or `cancelled` with zero P&L if the order died -- the
-    slot it held is freed either way.
+    slot it held is freed either way. With `cancel_entries` (the halt is up and `live.on_halt` says
+    `cancel`) one still working is cancelled at the broker. Its row stays `pending` until the broker
+    says how the order ended, so a fill that raced the cancel is booked and managed.
 
     Closes (2026-09-17): a side whose close order FILLED has its stashed exit decision applied
     now, through `paper._apply_exit_decision`, with the actual fill price -- the first moment the
@@ -1780,6 +1802,7 @@ def _confirm_fills(
         "entries_confirmed": 0,
         "entries_unrecorded": 0,
         "entries_cancelled": 0,
+        "entry_cancels_sent": 0,
         "closes_filled": 0,
         "closes_dead": 0,
         "closes_repriced": 0,
@@ -1849,6 +1872,17 @@ def _confirm_fills(
                 )
                 log(f"entry {state.upper()} {ic_order_id} -- never established, slot freed")
                 counts["entries_cancelled"] += 1
+            elif cancel_entries and status.get("cancellable") is False:
+                log(
+                    f"halt: resting entry {ic_order_id} takes no cancel now ({status.get('status')}); next tick"
+                )
+            elif cancel_entries:
+                sent = broker.cancel(entry_oid) if hasattr(broker, "cancel") else {"ok": False}
+                if sent.get("ok"):
+                    log(f"halt: resting entry {ic_order_id} cancelled; confirmed on the next tick")
+                    counts["entry_cancels_sent"] += 1
+                else:
+                    log(f"halt: resting entry {ic_order_id} not cancelled ({sent.get('error')}); next tick")
             continue
         for side in _closing_sides(trade):
             oid = trade[f"{side}_stop_order_id"]
@@ -1923,10 +1957,12 @@ def run_once(
     log=print,
     entry_block: list[str] | None = None,
     settle_price=None,
+    halted: bool = False,
 ) -> dict:
     """One live iteration for the pinned `live.symbol`. `broker` is the injected submission
     seam -- an object with `place(spec, live) -> {ok, response?, error?}`. It trades
-    `paper.live_params`: `live.arm` (the top level when unset) with the live block's overrides."""
+    `paper.live_params`: `live.arm` (the top level when unset) with the live block's overrides.
+    `halted` only decides what becomes of a resting entry; `entry_block` is what stops a new one."""
     symbol = (config.get("live") or {}).get("symbol")
     params = paper.live_params(config)
     # Stabilization trigger verdicts (2026-10-31): when the live arm opts into the stabilization
@@ -1962,7 +1998,14 @@ def run_once(
     # resting stop the broker filled is handed to `_confirm_fills` as the side's close first, so it
     # is booked this tick and the side is never evaluated as still open.
     resting = _poll_resting_stops(symbol, snapshot["date"], db_path, broker, log=log) if live else {}
-    fills = _confirm_fills(symbol, snapshot, db_path, broker, log=log, params=params) if live else {}
+    cancel_entries = halted and halt_resting_entries(config)[0] == _live.HALT_CANCEL
+    fills = (
+        _confirm_fills(
+            symbol, snapshot, db_path, broker, log=log, params=params, cancel_entries=cancel_entries
+        )
+        if live
+        else {}
+    )
     manage = _manage_open_trades(
         symbol, snapshot, params, db_path, broker, live=live, log=log, settle_price=settle_price
     )
@@ -2478,13 +2521,16 @@ def _tick(
         manage_only["error"] = f"no snapshot: {err}"
     _ensure_live_schema(db_path)
     # The halt flag and the daily-loss breaker stop NEW ICs only; open ones are still managed.
-    blockers = entry_blockers(cfg, db_path, snapshot["date"], halt_present=os.path.exists(halt_flag_path()))
+    halted = os.path.exists(halt_flag_path())
+    blockers = entry_blockers(cfg, db_path, snapshot["date"], halt_present=halted)
     if not_armed:
         blockers = [*blockers, f"not_armed ({not_armed})"]
     blockers += extra_block or []
     if manage_only is not None:
         blockers = [*blockers, f"manage_only ({manage_only['error']})"]
-    summary = run_once(cfg, snapshot, db_path, broker, live=live, entry_block=blockers, log=_tick_log)
+    summary = run_once(
+        cfg, snapshot, db_path, broker, live=live, entry_block=blockers, log=_tick_log, halted=halted
+    )
     # A manage-only tick that priced every held leg did its job; one that could not is still a
     # failure the watchdog must see -- those sides were not managed.
     ok = manage_only is None or manage_only["unpriced"] == []

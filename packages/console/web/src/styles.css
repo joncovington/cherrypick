@@ -29963,3 +29963,249 @@ span.ec-name {
     gap: var(--sp-8);
   }
 }
+
+/* The ladder's costs tab: the fee rows, each lot's fills beside its twin's, and the money by arm. */
+.lx-two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-24);
+}
+.lx-two .pa-lead {
+  margin-bottom: 20px;
+}
+.lx-sides-cols,
+.lx-sides > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 72px 72px 72px;
+  gap: var(--sp-12);
+  align-items: center;
+}
+.lx-sides-cols,
+.lx-fills-cols,
+.lx-quotes-cols,
+.lx-arms-cols,
+.lx-phone-cols {
+  padding-bottom: 8px;
+  font-size: var(--fs-12);
+  color: var(--text-muted);
+}
+.lx-sides-cols > :nth-child(n + 2),
+.lx-sides b,
+.lx-fills-cols > :nth-child(n + 2),
+.lx-quotes-cols > :nth-child(n + 2),
+.lx-arms-cols > :nth-child(n + 2),
+.lx-phone-cols > :nth-child(n + 2),
+.lx-fills .ey-n,
+.lx-quotes .ey-n,
+.lx-arms .ey-n {
+  text-align: right;
+}
+.ey-rows.lx-sides > .is-sum {
+  border-top-color: var(--border-strong);
+}
+.lx-cq {
+  container: pfcard / inline-size;
+}
+.lx-cq > .ey-rows {
+  padding: 0;
+}
+.lx-cq > .lx-fills-top,
+.lx-cq > .lx-quotes-cols {
+  margin-top: 0;
+}
+.help-box.is-wide {
+  width: min(960px, 100%);
+}
+.lx-fills-top,
+.lx-fills-cols,
+.lx-fills > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(6, 72px) 96px;
+  gap: var(--sp-12);
+  align-items: center;
+}
+.lx-fills-top {
+  margin-top: 24px;
+  font-size: var(--fs-12);
+}
+.lx-fills-top > :nth-child(n + 2):nth-child(-n + 4) {
+  grid-column: span 2;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+  text-align: center;
+}
+.lx-fills-cols {
+  padding-top: 4px;
+}
+.lx-quotes-cols,
+.lx-quotes > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(4, 104px);
+  gap: var(--sp-12);
+  align-items: center;
+}
+.lx-quotes-cols,
+.lx-arms-cols {
+  margin-top: 24px;
+}
+.lx-fills > li,
+.lx-quotes > li {
+  padding: 8px 0;
+}
+.lx-name > b,
+.lx-name > small,
+.lx-fills .ey-n > small,
+.lx-arms small {
+  display: block;
+}
+.lx-name > small,
+.lx-fills .ey-n > small,
+.lx-arms small {
+  font-size: var(--fs-11);
+  color: var(--text-muted);
+}
+.lx-name > small.is-warn,
+.lx-fills .lx-live.is-off > small {
+  color: var(--warn);
+}
+.lx-name > b,
+.lx-live {
+  color: var(--text);
+}
+.lx-twin,
+.lx-width {
+  color: var(--text-muted);
+}
+.lx-l,
+.lx-phone-cols,
+.lx-arms em {
+  display: none;
+  font-family: var(--text-face);
+  font-style: normal;
+}
+.lx-arms-cols,
+.lx-arms > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 40px 84px 60px 72px 64px 84px 88px 88px;
+  gap: var(--sp-12);
+  align-items: center;
+  padding-inline: 8px;
+}
+.lx-arms-cols {
+  align-items: end;
+}
+.lx-arms > li {
+  min-height: 48px;
+}
+.lx-arms .is-strong {
+  font-weight: var(--fw-strong);
+}
+.lx-arms > .is-twin {
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+@container pfcard (max-width: 1000px) {
+  .lx-fills-top,
+  .lx-fills-cols,
+  .lx-fills > li {
+    grid-template-columns: minmax(0, 1fr) repeat(6, 52px) 64px;
+    gap: var(--sp-8);
+  }
+  .lx-quotes-cols,
+  .lx-quotes > li {
+    grid-template-columns: minmax(0, 1fr) repeat(4, 84px);
+  }
+  .lx-arms-cols {
+    display: none;
+  }
+  .lx-arms {
+    margin-top: 16px;
+  }
+  .lx-arms > li {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--sp-8) var(--sp-12);
+    align-items: start;
+    padding: 12px 8px;
+  }
+  .lx-arms > li > :first-child {
+    grid-column: 1 / -1;
+  }
+  .lx-arms .ey-n {
+    text-align: left;
+  }
+  .lx-arms em {
+    display: block;
+    font-size: var(--fs-11);
+    font-weight: 400;
+    color: var(--text-muted);
+  }
+}
+@container pfcard (max-width: 640px) {
+  .lx-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container pfcard (max-width: 560px) {
+  .lx-sides-cols,
+  .lx-sides > li {
+    grid-template-columns: minmax(0, 1fr) 52px 52px 52px;
+    gap: var(--sp-8);
+  }
+  .lx-arms > li {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .lx-fills-top,
+  .lx-fills-cols,
+  .lx-quotes-cols {
+    display: none;
+  }
+  .lx-phone-cols,
+  .lx-fills > li,
+  .lx-quotes > li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 68px 68px;
+    gap: var(--sp-2) var(--sp-12);
+    align-items: start;
+  }
+  .lx-phone-cols {
+    margin-top: 16px;
+  }
+  .lx-fills > li,
+  .lx-quotes > li {
+    padding: 12px 0;
+  }
+  .lx-name {
+    grid-column: 1 / -1;
+    margin-bottom: 4px;
+  }
+  .lx-l {
+    display: block;
+    grid-column: 1;
+    font-size: var(--fs-12);
+    color: var(--text-muted);
+  }
+  .lx-l.is-live,
+  .lx-live {
+    grid-row: 2;
+  }
+  .lx-l.is-twin,
+  .lx-twin {
+    grid-row: 3;
+  }
+  .lx-l.is-width,
+  .lx-width {
+    grid-row: 4;
+  }
+  .lx-l.is-worth,
+  .lx-worth {
+    grid-row: 5;
+  }
+  .ey-n.is-buy {
+    grid-column: 2;
+  }
+  .ey-n.is-sale {
+    grid-column: 3;
+  }
+  .ey-n.lx-worth {
+    grid-column: 2 / -1;
+  }
+}

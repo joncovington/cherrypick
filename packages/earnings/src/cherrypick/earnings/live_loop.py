@@ -164,6 +164,9 @@ def status(config: dict, *, designated: str | None = None, when=None) -> dict:
         "standing_reason": live_gates.standing_reason(config, record),
         "account": _redact.mask_account(account) if account else None,
         "halt_flag": os.path.exists(_home.halt_flag_path()),
+        "on_halt": dict(
+            zip(("resting_entries", "problem"), live_gates.halt_resting_entries(config), strict=True)
+        ),
         "kill": {"state": kill.get("state"), "reasons": kill.get("reasons") or []},
         "open_positions": None if unknown else len(held["trades"]),
         "positions": [_position(t) for t in held["trades"]],
@@ -212,6 +215,9 @@ def arm(config: dict) -> dict:
             "was armed. Copy the `live` block of modules.earnings from "
             "packages/orchestrator/config.example.json into your suite config",
         }
+    problem = live_gates.halt_resting_entries(config)[1]
+    if problem:
+        return {"ok": False, "error": f"nothing was armed: {problem}", "unmet_gates": ["live.on_halt"]}
     persists = live_gates.next_arm_stands(config)
     out = _live.arm(
         MODULE,

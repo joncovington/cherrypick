@@ -179,6 +179,9 @@ def status(config: dict, *, designated: str | None = None, when=None) -> dict:
         "standing_reason": live_gates.standing_reason(config, record),
         "account": _redact.mask_account(account) if account else None,
         "halt_flag": os.path.exists(halt_flag_path()),
+        "on_halt": dict(
+            zip(("resting_entries", "problem"), live_gates.halt_resting_entries(config), strict=True)
+        ),
         "ready": live_gates.ready(gates),
         "new_buys_allowed": live_gates.new_buys_allowed(gates),
         "unmet_gates": [g.name for g in live_gates.unmet(gates)],
@@ -200,7 +203,7 @@ ARM_KEYS = frozenset(
 def install_task(config: dict | None = None) -> dict:
     """Arm: the arm record and nothing else, for today, or standing while `live.arm_persists` is a
     literal true (the record is stamped `persists` and the `dry_run` it was given under). Refuses,
-    writing nothing, unless the three config gates hold. Under a live supervisor only
+    writing nothing, unless the three config gates hold and `live.on_halt` reads. Under a live supervisor only
     (`cherrypick.core.live.arm`)."""
     config = config if config is not None else climod.load_config()
     unmet = live_gates.config_unmet(config, module_enabled=_live.suite_module_enabled(MODULE))
@@ -211,6 +214,9 @@ def install_task(config: dict | None = None) -> dict:
             + "; ".join(f"{g.name}: {g.reason}" for g in unmet),
             "unmet_gates": [g.name for g in unmet],
         }
+    problem = live_gates.halt_resting_entries(config)[1]
+    if problem:
+        return {"ok": False, "error": f"nothing was armed: {problem}", "unmet_gates": ["live.on_halt"]}
     from cherrypick.ladder import live_tick
 
     dry = live_tick.dry_run(config)

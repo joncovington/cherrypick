@@ -133,6 +133,9 @@ decisions per symbol, one shared account-wide risk budget.
   which `--status` and the watchdog read.
 - **A blown-out quote holds the loop's own stop for one tick** (`stop_blowout_multiple`, paper's rule),
   never a force-close, a settlement or a resting stop.
+- **A halt leaves a resting entry working** (`live.on_halt.resting_entries`, `keep`, and a missing key
+  means it). `cancel` sends the cancel and leaves the row `pending` until the broker says how the order
+  ended, so a fill that raced it is booked. Neither touches a stop or a close.
 - **Resting stops (`live.resting_stop`) ship off.** Switching them on is a measurement boundary against
   live-shadow. A side's resting stop is cancelled and confirmed before the loop closes it, so a side
   never has two closes.

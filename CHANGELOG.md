@@ -18,6 +18,10 @@ beyond the latest release.
   Adjusted prices change for 63 names since 2011, each before its payout: SIRI's before February 2022 were 35% low,
   EC's before June 2024 about 5% low for each of three payouts, TTE's before July 2026 about 1% low, and COKE's
   2024 and TPL's 2020 special dividends were barely counted.
+- **What a halt does to a resting entry order is now a setting, one per module.** `live.on_halt.resting_entries` is
+  `cancel` or `keep`. Nothing changes unless you set it: MEIC keeps its resting entry, the ladder cancels its resting
+  buys, and a config without the key behaves the same. A halt still never touches a stop, a sell or a close. Set
+  by hand; the Config page cannot write it.
 - **On Linux the supervisor can run as a systemd service.** `run.py service prepare` writes a user service and
   prints the four commands that switch to it, with no root. It starts at boot, comes back within a minute after a
   crash, and is restarted when it hangs. Restarting it never stops the jobs it started. Off by default
@@ -67,6 +71,10 @@ beyond the latest release.
   Beside it stand how far each arm fell below its best, the money it tied up, and live next to its paper twin. The
   arm picked there carries over from the other tabs. `ladder performance` prints the same and replaces
   `ladder equity`.
+- **The ladder's costs tab is redrawn.** It shows what fees took from each arm, with its open lots counted, and live's
+  fees by buy and sale. Live's fills stand beside its paper twin's lot by lot, with how many were at the same price and
+  what the others were worth. `ladder costs` prints the same. Links on the performance tab's Live view keep to Live,
+  and its Paper view link works.
 - **The ladder's arms tab no longer counts a paper lot with no price as a full loss.** The arm's unrealized figure and
   its total read n/r until the lot has a bid, as live's already did. `ladder summary` gives both as null and
   counts the lots in `unmarked`.

@@ -113,6 +113,12 @@ def kill_problem(config: dict) -> str | None:
     return None
 
 
+def halt_resting_entries(config: dict) -> tuple[str, str | None]:
+    """What the halt does to a resting entry (`live.on_halt.resting_entries`), and what is wrong with the
+    setting. Earnings keeps the suite's rule, `cancel`."""
+    return _live.halt_resting_entries(live_block(config))
+
+
 def half_day(today: str) -> bool:
     try:
         return bool(_cal.is_early_close(date.fromisoformat(today)))
@@ -243,6 +249,12 @@ def evaluate(
             "halt.flag",
             "the halt flag is set: no new entry, what is held is still managed" if halted else None,
             "no halt flag",
+            "entries",
+        ),
+        _gate(
+            "live.on_halt",
+            halt_resting_entries(config)[1],
+            f"a halt will {halt_resting_entries(config)[0]} a resting entry",
             "entries",
         ),
         _gate(

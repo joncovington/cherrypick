@@ -90,11 +90,8 @@ Detail moved out of CLAUDE.md's Data rules. The rules there outrank it.
   `shapeRegimeCuts`; `pages/Automations/AutomationConditions.tsx` words each underlying's label).
   The document's `modeled` counts pass through as `modelled`, the card's flag (`TodayConditionsCard`'s
   `flag`).
-- **The shared costs tab** (`components/costs/SharedCosts.tsx`; ladder) renders
-  `core.metrics.money` from the performance read, per arm and the module's own line: it sums
-  nothing. Its cost drag column shows only where core gives a premium. Ladder and
-  weeklyput are in `PERFORMANCE_MODULE_SCHEMA`, so the shared performance and analysis slides,
-  Compare and the P&L calendar read them too.
+- **Ladder and weeklyput are in `PERFORMANCE_MODULE_SCHEMA`, so the shared performance and analysis slides,
+  Compare and the P&L calendar read them.**
 - **The Builder's form reads the module's schema and "Today, live"; neither writes.** The Builder
   is Automations' `builder` tab (`/builder` redirects there; `g u` is its tab chord,
   `navLinks.TAB_SHORTCUTS`). The form's choices are `cli builder-schema`
@@ -244,8 +241,7 @@ Detail moved out of CLAUDE.md's Data rules. The rules there outrank it.
   (open and sold lots, orders, the journal), its open
   lots tab reads the module's `cli held --live`, its history tab `cli sold --live`, its decisions tab `cli decisions --live`, its arms tab `cli arms --live` (the lots, history and arms tabs with held lots at the paper loop's latest recorded bid,
   or off the loop's hours the fund's overnight bid when fresher, gross, unmarked where none), its performance
-  tab `cli performance --live` (marked at paper's session bids), its costs tab the shared slide over
-  `live_trades.db` (`LIVE_LEDGER`), and its today tab reads the session from the module's own
+  tab `cli performance --live` (marked at paper's session bids), its costs tab `cli costs --live`, and its today tab reads the session from the module's own
   `cli day --live` (`services/ladderDayBridge.ts`, read only). It has no write path of any kind: the live
   bridge's one verb is `--status`, the stores open read only, the routes are GETs, and the pages have no
   control: the day stepper is two links and a date that opens the session calendar (`ladder-live-no-write.test.ts`). Arming is the `/live-ladder-start` command. A status it cannot read is

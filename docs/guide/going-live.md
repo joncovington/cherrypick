@@ -193,7 +193,7 @@ MEIC can trade a live account on that login too, beside the main one. Add an ent
 `live_accounts` in `~/.cherrypick/config/meic.json`, by hand: it is a full live block of its own
 (symbol, arm, `gate0_confirmed`, `max_open_bp_dollars`, `wing_widths_by_symbol`,
 `max_structures_per_day`, `daily_loss_halt_dollars`, `kill`, `resting_stop`). Nothing that sizes or
-permits a trade is copied from the main `live` block; only `disarm_time` and the entry window are.
+permits a trade is copied from the main `live` block; only `disarm_time`, the entry window and `on_halt` are.
 The Config page cannot add, change or remove one.
 
 It trades only when all of these hold: `enable_live_trading`, the entry's own `enabled`, its gate-0
@@ -351,6 +351,22 @@ Its presence is the signal; its contents are ignored. Every live loop checks it 
   click), or by creating the file yourself.
 - **It stops new entries only.** A condor already open keeps its stops and is force-closed and settled
   by the usual rules. Halting closes nothing.
+- **An entry order already resting at the broker** follows the module's `live.on_halt.resting_entries`,
+  read on the loop's next tick:
+
+  | Module | Shipped | What a halt does to a resting entry |
+  | --- | --- | --- |
+  | MEIC | `keep` | It stays until it fills or the day ends. A fill is managed as usual. Cancel it in your broker if you don't want it. |
+  | Ladder | `cancel` | Its resting buys are cancelled. |
+  | Earnings | `cancel` | It sends no real order yet, so there is nothing to cancel. |
+
+  Set it by hand in the module's config: `cancel` or `keep`. No value makes a halt touch a stop, a sell or
+  a close, or lets a new entry through. A value that doesn't read blocks arming and new entries. The retired
+  flies and bwb don't read it, and a halt cancels nothing of theirs.
+- **It acts only through a running loop.** With the supervisor down, the loop disarmed or the broker
+  unreadable, the flag cancels nothing, so check your broker. To stop the ladder, raise the halt and wait
+  for its buys to show as cancelled before you disarm: disarming by hand leaves them resting until the
+  session ends.
 - **Clear it** with "Resume live entries..." on the Config page: type `RESUME LIVE` exactly. That
   typed step is the only way to clear it: arming refuses while it is up. Clearing it does not arm
   anything; the locks above still decide whether the loop trades.
@@ -418,7 +434,7 @@ command takes an actor argument.
 | You want to | Do this | What happens to what you hold |
 | --- | --- | --- |
 | Stop new condors for today | `/live-meic-start --stop`, or `python -m cherrypick.meic.live_loop --disarm` | Open condors are still managed until the disarm cutoff. A resting entry order at the broker is **not** cancelled; a fill on it is still confirmed and managed, or you can cancel it in your broker. |
-| Stop new condors everywhere, at once | The halt flag | The same: open condors keep their stops. |
+| Stop new condors everywhere | The halt flag | The same: open condors keep their stops. A resting entry is left too, unless `live.on_halt` says `cancel`. |
 | Stop every module and service | `uninstall.cmd` or `./uninstall.sh` | The suite stops managing. Anything open at the broker stays open, so close it yourself first. |
 
 A condor still held after the cutoff is settled by the hourly `settle-overdue-live` job at that day's

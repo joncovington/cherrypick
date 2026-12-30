@@ -19,10 +19,12 @@ import type {
   ContangoPayload,
   BridgedResult,
   LadderDay,
+  LadderCosts,
   LadderDecisions,
   LadderArms,
   LadderHeld,
   LadderLiveArms,
+  LadderLiveCosts,
   LadderLiveDay,
   LadderLiveDecisions,
   LadderLiveHeld,
@@ -1842,6 +1844,26 @@ export function useLadderLivePerformance(since: string | null) {
     refetchInterval: 30_000,
     // The last window stays up while the next is read.
     placeholderData: (prev) => prev,
+  });
+}
+
+/** What fees took from each arm, and the quote at each of the twin's fills (`cli costs`). */
+export function useLadderCosts() {
+  return useQuery<BridgedResult<LadderCosts>>({
+    queryKey: ["ladder-costs"],
+    queryFn: () => getJson<BridgedResult<LadderCosts>>("/api/ladder/costs"),
+    staleTime: 20_000,
+    refetchInterval: 30_000,
+  });
+}
+
+/** Live's fees by source and side, and its fills beside its paper twin's (`cli costs --live`). */
+export function useLadderLiveCosts() {
+  return useQuery<BridgedResult<LadderLiveCosts>>({
+    queryKey: ["ladder-live-costs"],
+    queryFn: () => getJson<BridgedResult<LadderLiveCosts>>("/api/ladder/live/costs"),
+    staleTime: 20_000,
+    refetchInterval: 30_000,
   });
 }
 

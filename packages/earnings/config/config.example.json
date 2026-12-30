@@ -11,6 +11,7 @@
     "max_positions": null,
     "floor_share": null,
     "kill": null,
+    "on_halt": {"resting_entries": "cancel"},
     "select_at": "15:45",
     "entry_cutoff": "15:57",
     "disarm_at": "16:00"

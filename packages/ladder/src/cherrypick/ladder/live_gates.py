@@ -226,6 +226,12 @@ def _early_close(today: str) -> bool:
         return False
 
 
+def halt_resting_entries(config: dict) -> tuple[str, str | None]:
+    """What the halt does to a resting buy (`live.on_halt.resting_entries`), and what is wrong with the
+    setting. The ladder keeps the suite's rule, `cancel`."""
+    return _live.halt_resting_entries(live_block(config))
+
+
 def _add(gates: list[Gate], name: str, ok: bool, ok_reason: str, bad_reason: str, blocks: str = "all"):
     gates.append(Gate(name, bool(ok), ok_reason if ok else bad_reason, blocks))
 
@@ -302,6 +308,14 @@ def evaluate(
         not halted,
         "no halt flag",
         "the halt flag is set: no new buy; held lots keep their resting sells",
+        blocks="new_buys",
+    )
+    problem = halt_resting_entries(config)[1]
+    add(
+        "live.on_halt",
+        problem is None,
+        f"a halt will {halt_resting_entries(config)[0]} resting buys",
+        f"{problem}; no new buy",
         blocks="new_buys",
     )
     add(

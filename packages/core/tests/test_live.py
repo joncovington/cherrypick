@@ -248,3 +248,32 @@ def test_disarm_works_while_halted_and_leaves_the_flag():
     out = live.disarm("bwb", actor="test")
     assert out["arm_record_removed"] is True
     assert not live.arm_record_path("bwb").exists() and flag.exists()
+
+
+# --------------------------------------------------------------------------- live.on_halt
+@pytest.mark.parametrize("default", [live.HALT_CANCEL, live.HALT_KEEP])
+@pytest.mark.parametrize("block", [None, {}, {"on_halt": None}, {"on_halt": {}}, {"on_halt": {"_note": "x"}}])
+def test_an_absent_halt_setting_is_the_modules_own_rule(block, default):
+    assert live.halt_resting_entries(block, default=default) == (default, None)
+
+
+def test_the_suites_halt_rule_is_cancel():
+    assert live.halt_resting_entries({}) == ("cancel", None)
+
+
+@pytest.mark.parametrize("value", ["cancel", "keep"])
+@pytest.mark.parametrize("default", ["cancel", "keep"])
+def test_a_written_halt_setting_wins_over_the_default(value, default):
+    block = {"on_halt": {"resting_entries": value}}
+    assert live.halt_resting_entries(block, default=default) == (value, None)
+
+
+@pytest.mark.parametrize(
+    "block",
+    ["cancel", True, [], {"resting_entries": "Cancel"}, {"resting_entries": True}, {"resting_entries": None},
+     {"resting_entries": ["keep"]}, {"resting_entry": "cancel"}],
+)  # fmt: skip
+@pytest.mark.parametrize("default", ["cancel", "keep"])
+def test_a_halt_setting_that_does_not_read_keeps_the_default_and_says_so(block, default):
+    rule, problem = live.halt_resting_entries({"on_halt": block}, default=default)
+    assert rule == default and "live.on_halt" in problem
