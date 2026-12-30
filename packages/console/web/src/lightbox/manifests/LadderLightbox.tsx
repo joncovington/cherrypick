@@ -3,7 +3,6 @@ import { ModuleArmPage, armHref } from "../../components/armpage/ModuleArmPage";
 import { Navigate, useParams } from "react-router-dom";
 import { ModeToggle } from "../../components/ModeToggle";
 import { useMode } from "../../lib/useMode";
-import { SharedCosts } from "../../components/costs/SharedCosts";
 import { useLadder, useLadderLive, useLadderLiveStatus, useLadderStatus } from "../../lib/api";
 import { PaperLiveBadge } from "../../components/shell/PaperLiveBadge";
 import { useEffect, useState } from "react";
@@ -12,6 +11,7 @@ import { LadderSoldHead, LadderSoldTab } from "../../pages/Ladder/LadderSold";
 import { LadderNoLiveRead, LiveModeBadge } from "../../pages/Ladder/LadderLive";
 import { LadderHelp } from "../../pages/Ladder/LadderPages";
 import { LadderArmsHead, LadderArmsTab } from "../../pages/Ladder/LadderArmsTab";
+import { LadderCostsHead, LadderCostsTab } from "../../pages/Ladder/LadderCostsTab";
 import { LadderDecisionsHead, LadderDecisionsTab } from "../../pages/Ladder/LadderDecisionsTab";
 import { LadderPerformanceHead, LadderPerformanceTab } from "../../pages/Ladder/LadderPerformanceTab";
 import { LadderLotsHead, LadderLotsTab } from "../../pages/Ladder/LadderLots";
@@ -104,7 +104,12 @@ function LadderFrame({ slide }: { slide: string }) {
       head: () => <LadderPerformanceHead mode={mode} onMode={setMode} />,
       render: () => <LadderPerformanceTab mode={mode} arm={arm} onArm={setArm} />,
     },
-    { id: "costs", label: LABEL.costs, render: () => <SharedCosts module="ladder" mode={mode} /> },
+    {
+      id: "costs",
+      label: LABEL.costs,
+      head: () => <LadderCostsHead mode={mode} onMode={setMode} />,
+      render: () => <LadderCostsTab mode={mode} />,
+    },
     { id: "changes", label: LABEL.changes, render: () => <ChangesSlide module="ladder" /> },
     { id: "guide", label: LABEL.guide, render: () => <LadderHelp status={status.data} /> },
   ];

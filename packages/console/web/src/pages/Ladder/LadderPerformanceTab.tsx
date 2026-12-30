@@ -98,7 +98,7 @@ function Since({ w, onSince, more }: { w: Window; onSince: (since: string | null
 }
 
 /** The changes on record inside the days counted: the two sides of one are not the same rule. */
-function useBreaks(w: Window) {
+export function useBreaks(w: Pick<Window, "breaks" | "since">) {
   const [open, setOpen] = useState(false);
   const inside = w.breaks.filter((b) => b.break_date > w.since);
   const shown = inside.map((b) => ({ date: b.break_date, key: b.key, note: b.note }));
@@ -710,7 +710,7 @@ export function PairCard({ res, absent, live }: { res: BridgedResult<LadderLiveP
   const foot = (
     <Foot>
       <More to="/ladder/costs?mode=live">Fills lot by lot, in costs</More>
-      {live ? <More to="/ladder/performance">Paper view</More> : <More to="/ladder/performance?mode=live">Live view</More>}
+      {live ? <More to="/ladder/performance?mode=paper">Paper view</More> : <More to="/ladder/performance?mode=live">Live view</More>}
     </Foot>
   );
   const frame = (body: ReactNode, chips?: ReactNode) => (

@@ -11,6 +11,8 @@ read-only.
     performance  each arm's path to its total, sold and open, a session at a time, how far below its best
                it fell and what it tied up (--since a day; --live: the live ledger, marked at paper's
                session bids, beside its paper twin); a session with no bid is a gap
+    costs      what fees took from each arm, and the quote at each fill of live's paper twin (--live: the
+               live ledger's fees by source and side, and its fills beside the twin's, lot by lot)
     shadow     each armed day's live buys (dry-run or placed) against paper's arm that day (--arm, --since,
                --live-db); both ledgers read only
     pair-compare  a paper pair's lots (--login, its `on` stage) beside the real ladder's and paper's twin,
@@ -332,6 +334,23 @@ def cmd_performance(args) -> int:
     )
 
 
+def cmd_costs(args) -> int:
+    from cherrypick.ladder import costs, stream_request
+
+    config = load_config(args.config)
+
+    def marking(conn) -> dict:
+        # Every fund's bid: the twin can hold a fund live does not.
+        in_session, quotes = _overnight(config, conn, tuple(stream_request.names(config)))
+        return {"in_session": in_session, "quotes": quotes}
+
+    return _read_ledger(
+        args,
+        lambda paper: costs.paper_costs(config, paper, **marking(paper)),
+        lambda live, paper: costs.live_costs(config, live, paper, **marking(live)),
+    )
+
+
 def cmd_decisions(args) -> int:
     from cherrypick.ladder import decisions
 
@@ -435,6 +454,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--live", action="store_true", help="the live ledger, beside its paper twin")
     p.add_argument("--live-db", dest="live_db", help="the live ledger (default: live_trades.db)")
     p.set_defaults(fn=cmd_performance)
+    p = sub.add_parser("costs", help="what fees took, and whether paper fills like live")
+    p.add_argument("--live", action="store_true", help="the live ledger, its fills beside the paper twin's")
+    p.add_argument("--live-db", dest="live_db", help="the live ledger (default: live_trades.db)")
+    p.set_defaults(fn=cmd_costs)
     p = sub.add_parser("shadow")
     p.add_argument("--arm", help="the paper arm to compare (default: live.arm)")
     p.add_argument("--since", type=iso_date, help="first day, YYYY-MM-DD")

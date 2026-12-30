@@ -109,7 +109,7 @@ function LiveControls({ date }: { date: string | null }) {
 
 /* ---------------------------------------------------------------- the dialogs */
 
-const MoreButton = ({ n, onOpen, children }: { n: number; onOpen: () => void; children: ReactNode }) => (
+export const MoreButton = ({ n, onOpen, children }: { n: number; onOpen: () => void; children: ReactNode }) => (
   <button type="button" className="pf-more" aria-haspopup="dialog" onClick={onOpen}>
     {children} <span className="pf-more-k">{n}</span> <span aria-hidden="true">›</span>
   </button>
@@ -120,10 +120,23 @@ const ChipButton = ({ tone, onOpen, children }: { tone: "warn" | "bad"; onOpen: 
   </button>
 );
 
-function ListDialog({ kick, title, onClose, children }: { kick: string; title: string; onClose: () => void; children: ReactNode }) {
+export function ListDialog({
+  kick,
+  title,
+  wide = false,
+  onClose,
+  children,
+}: {
+  kick: string;
+  title: string;
+  /** For a table of figures. */
+  wide?: boolean;
+  onClose: () => void;
+  children: ReactNode;
+}) {
   const id = useId();
   return (
-    <ModalShell wrap="help-wrap" scrim="help-scrim" className="help-box" labelledBy={id} onClose={onClose}>
+    <ModalShell wrap="help-wrap" scrim="help-scrim" className={wide ? "help-box is-wide" : "help-box"} labelledBy={id} onClose={onClose}>
       <div className="help-head">
         <div>
           <div className="help-kick">Ladder · {kick}</div>
