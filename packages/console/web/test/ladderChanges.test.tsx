@@ -282,6 +282,7 @@ describe("the rule log", () => {
 const lotSide = (over: Partial<LadderLotSide> = {}): LadderLotSide => ({
   shares: 25,
   paid: 40.45,
+  open: false,
   sold: "2026-11-20",
   sold_price: 42.07,
   stage: "gain",
@@ -290,7 +291,7 @@ const lotSide = (over: Partial<LadderLotSide> = {}): LadderLotSide => ({
   fees: null,
   ...over,
 });
-const held = lotSide({ sold: null, sold_price: null, stage: null, value: -12.5, fees: -0.04 });
+const held = lotSide({ open: true, sold: null, sold_price: null, stage: null, value: -12.5, fees: -0.04 });
 const apart = (over: Partial<LadderLotApart> = {}): LadderLotApart => ({
   symbol: "SEMX",
   bought: "2026-11-19",
@@ -320,6 +321,7 @@ describe("the lots behind a gap", () => {
     expect(page.lotWords(lotSide({ stage: "breakeven" }), falls)).toBe("paid 40.45, sold at breakeven, Nov 20");
     expect(page.lotWords(lotSide({ stage: "floor" }), falls)).toBe("paid 40.45, sold at 95% of cost, Nov 20");
     expect(page.lotWords(lotSide({ above: true }), target)).toBe("paid 40.45, sold over its target, Nov 20");
+    expect(page.lotWords(lotSide({ sold: null, stage: null }), target)).toBe("paid 40.45, sold, day n/r");
     expect(page.lotWords(held, target, true)).toBe("25 shares, paid 40.45, still open");
   });
 
@@ -388,6 +390,12 @@ describe("what each rule has done", () => {
     expect(page.doneWords(change({ lots: lots({ differ: 1 }) }))).toBe("1 lot differs since Nov 2, bought Nov 4");
     expect(page.doneWords(change({ lots: lots({ differ: 0, first: null }) }))).toBe("no lot differs yet");
     expect(page.doneWords(change())).toBe("no lot to compare yet");
+  });
+
+  it("names the close a row stands at when it is not the latest", () => {
+    const at = (to: string) => words(<page.RulesDone t={tab({ changes: [change({ to, lots: lots() })] })} />);
+    expect(at("2026-12-08")).toContain("the first bought Nov 4, as of Dec 8's close");
+    expect(at("2026-12-09")).not.toContain("as of");
   });
 
   it("calls the last step untried until a lot gets there, and names the arm once one has", () => {

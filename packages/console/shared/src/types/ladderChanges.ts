@@ -14,10 +14,11 @@ export interface LadderChangeRule extends LadderRule {
 export interface LadderLotSide {
   shares: number;
   paid: number;
-  /** The day it sold; null for one still open at that close. */
+  open: boolean;
+  /** The day it sold; null for an open one, or a sale with no day on record. */
   sold: string | null;
   sold_price: number | null;
-  /** Where its target stood when it sold; null for an open one. */
+  /** Where its target stood when it sold; null where `sold` is. */
   stage: "gain" | "breakeven" | "floor" | null;
   /** Sold over its target: the price was already past it. */
   above: boolean;
@@ -48,7 +49,7 @@ export interface LadderLotsApart {
   fees: number;
   /** What the rows after the ones a card shows come to. */
   more: { lots: number; diff: number };
-  /** Every one, those that made most of the gap first. */
+  /** Every one, the biggest differences first. */
   rows: LadderLotApart[];
 }
 

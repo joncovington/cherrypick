@@ -42,7 +42,7 @@ from cherrypick.ladder import analytics, arms, day, db, live_gates, paper_loop, 
 
 #: Fewer sessions than this draw no range on the chart: two points always look certain.
 PATH_FROM = 3
-#: The lots a card lists before the rest, the ones that made most of the gap first.
+#: The lots a card lists before the rest, the biggest differences first.
 LOTS_SHOWN = 5
 #: Rule changes that restart no count: an arm joining changes no other arm, and no arm had bought on a half
 #: day when half days were closed to buys.
@@ -133,9 +133,12 @@ def _path(days: list[str], diffs: list[float]) -> list[list]:
     return out
 
 
-def _stage(lot: dict, to: str) -> str:
-    """Where a lot's target stood when it sold, or at the session `to` while it was held."""
-    end = (lot["sell_session"] if performance._sold_by(lot, to) else None) or to
+def _stage(lot: dict, to: str) -> str | None:
+    """Where a lot's target stood when it sold, or at the session `to` while it was held. None for a sale
+    with no day on record."""
+    end = lot["sell_session"] if performance._sold_by(lot, to) else to
+    if end is None:
+        return None
     age = rules.age_days(date.fromisoformat(lot["buy_session"]), date.fromisoformat(end))
     return rules.target_stage(lot["target_rule"], age)
 
@@ -192,6 +195,7 @@ def _side(lot: dict | None, to: str, bids: dict) -> dict | None:
     return {
         "shares": lot["quantity"],
         "paid": lot["buy_price"],
+        "open": not sold,
         "sold": lot["sell_session"] if sold else None,
         "sold_price": lot["sell_price"] if sold else None,
         "stage": _stage(lot, to) if sold else None,
@@ -206,11 +210,13 @@ def _side(lot: dict | None, to: str, bids: dict) -> dict | None:
 def _alike(own: dict | None, other: dict | None) -> bool:
     """Whether both arms made one trade: the same buy, and the same sale or none yet. The target each had set
     is the rule, not the trade: two arms can hold one lot with different targets, or sell it to one bid."""
-    return bool(own and other) and all(own[k] == other[k] for k in ("shares", "paid", "sold", "value"))
+    return bool(own and other) and all(
+        own[k] == other[k] for k in ("shares", "paid", "open", "sold", "value")
+    )
 
 
 def _apart(mine: list[dict], theirs: list[dict], to: str, bids: dict) -> dict:
-    """The lots the two arms do not share, those that made most of the gap first, and the sums that add up to
+    """The lots the two arms do not share, the biggest differences first, and the sums that add up to
     it: the gap on lots sold, on open lots at the bid, and in the open lots' fees."""
     rows, alike = [], {"sold": 0, "open": 0}
     sums = {"sold": 0.0, "open": 0.0, "fees": 0.0}
@@ -219,10 +225,10 @@ def _apart(mine: list[dict], theirs: list[dict], to: str, bids: dict) -> dict:
         own, other = _side(x, to, bids), _side(y, to, bids)
         for side, sign in ((own, 1), (other, -1)):
             if side is not None:
-                sums["open" if side["sold"] is None else "sold"] += sign * side["value"]
+                sums["open" if side["open"] else "sold"] += sign * side["value"]
                 sums["fees"] += sign * (side["fees"] or 0.0)
         if _alike(own, other):
-            alike["open" if own["sold"] is None else "sold"] += 1
+            alike["open" if own["open"] else "sold"] += 1
             continue
         either = x or y
         diff = (own["value"] if own else 0.0) - (other["value"] if other else 0.0)

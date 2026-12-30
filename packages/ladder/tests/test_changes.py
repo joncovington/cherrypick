@@ -390,6 +390,12 @@ def test_a_sale_missing_its_price_or_day_does_not_stop_the_read(ledger, cfg):  #
     r = _read(ledger, cfg, "session-decay")
     assert _adds_up(r)["differ"] == 2
     assert [x["own"]["above"] for x in r["lots"]["rows"] if x["own"]] == [False, False]
+    # With no day it is still a sale: never open, and at no step.
+    (undated,) = [x["own"] for x in r["lots"]["rows"] if x["own"] and x["own"]["sold"] is None]
+    assert (undated["open"], undated["stage"], undated["fees"]) == (False, None, None)
+    late = [x for x in performance._lots(ledger) if x["arm"] == "session-decay" and not x["sell_session"]]
+    got = changes._reached(late, "2027-03-31")
+    assert late and [(x["sold"], x["waiting"]) for x in got.values()] == [(0, 0), (0, 0)]
 
 
 def test_only_a_falling_target_against_a_fixed_one_has_steps(both, cfg):  # noqa: F811

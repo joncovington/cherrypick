@@ -576,7 +576,8 @@ const LOTS_HELP = help("The lots that differ", [
 /** "paid 40.45, sold at 4% up, Dec 22", or that it was still open. */
 export function lotWords(s: LadderLotSide, target: LadderChangeRule["target"], shares = false): string {
   const paid = `${shares ? `${plural(s.shares, "share")}, ` : ""}paid ${priceWords(s.paid)}`;
-  if (s.sold === null) return `${paid}, still open`;
+  if (s.open) return `${paid}, still open`;
+  if (s.sold === null) return `${paid}, sold, day n/r`;
   const step = { gain: `at ${pct(target.gain)} up`, breakeven: "at breakeven", floor: `at ${pct(target.floor ?? 0)} of cost` }[
     s.stage ?? "gain"
   ];
@@ -672,7 +673,9 @@ export function LotsApart({ c }: { c: LadderChange }) {
       {none || c.gap === null ? (
         <div className="ey-none">
           <b>Nothing to set side by side yet</b>
-          <p>Lots are listed once one of the arms has bought one and a session has closed with a price.</p>
+          <p>
+            Only lots bought since both arms began, or since a rule last changed, are listed. There is none yet with a price at a close.
+          </p>
         </div>
       ) : t.differ === 0 ? (
         <div className="ey-none">
@@ -778,7 +781,10 @@ export function RulesDone({ t }: { t: LadderChanges }) {
         {t.changes.map((c) => (
           <li key={c.arm}>
             <b>{armWords(c.arm)}</b>
-            <span>{doneWords(c)}</span>
+            <span>
+              {doneWords(c)}
+              {c.to !== null && c.to !== t.to && `, as of ${shortDay(c.to)}'s close`}
+            </span>
           </li>
         ))}
         {floor !== undefined && (
