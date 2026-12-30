@@ -261,6 +261,7 @@ def test_the_lots_that_differ_add_up_to_the_gap(both, cfg):  # noqa: F811
     last = 40.0 + ((len(DAYS) - 1) % 3)
     # An open lot is at the bid, its fees apart.
     assert held["own"]["value"] == round(20 * (last - 43.0), 2) and held["own"]["fees"] < 0
+    assert (held["own"]["sold"], held["own"]["stage"], held["own"]["above"]) == (None, None, False)
 
 
 def test_a_lot_sold_or_bought_since_the_last_close_is_as_it_stood_then(both, cfg):  # noqa: F811
@@ -305,6 +306,7 @@ def test_a_lot_both_hold_is_alike_though_one_target_has_fallen(ledger, cfg):  # 
         0,
         1,
     )
+    assert r["used"] == 1
     for arm in ("session", "session-decay"):
         _sell(ledger, f"{arm}:SOXL:{early[0]}:1", 42.0, DAYS[-2])
     ledger.execute("UPDATE ladder_positions SET target_price = 40.01 WHERE arm = 'session-decay'")
@@ -342,14 +344,40 @@ def test_what_a_falling_target_has_done_and_when_its_next_step_can_come(ledger, 
     _buy(ledger, "session-decay", ago(4), rule="decay")
     # Sold after the close the row is as of, so still waiting there.
     _sell(ledger, _buy(ledger, "session-decay", ago(40), rule="decay"), 40.1, TODAY)
+    # Neither one sold early nor one bought since says when the next step can come.
+    _sell(ledger, _buy(ledger, "session-decay", ago(9), rule="decay"), 41.6, ago(7))
+    _buy(ledger, "session-decay", TODAY, rule="decay")
     got = changes._reached(performance._lots(ledger), DAYS[-1])
     # Day 31 of a lot bought Nov 20 is Dec 21; day 121 of one bought Jul 27 is Nov 25.
     assert got == {
         "breakeven": {"sold": 1, "waiting": 2, "next": "2026-12-21"},
         "floor": {"sold": 0, "waiting": 1, "next": "2026-11-25"},
     }
+    # Bought since that close: not held at it.
+    late = [x for x in performance._lots(ledger) if x["buy_session"] == TODAY]
+    assert late and changes._reached(late, DAYS[-1])["breakeven"]["next"] is None
     # A step that falls on a closed day is taken the session after.
     assert changes._session_after("2026-10-27", 30) == "2026-11-27"
+
+
+def test_the_lots_left_out_of_the_count_are_not_listed(both, cfg):  # noqa: F811
+    _buy(both, "session", DAYS[2], 43.0)
+    _buy(both, "chain", DAYS[8], 41.0)
+    r = _read(both, cfg, "chain")
+    assert r["left_out"]["against"] == 2 and _adds_up(r)["differ"] == 1
+    assert r["lots"]["alike"] == {"sold": 0, "open": 0}
+
+
+def test_two_falling_targets_are_told_apart_by_their_lots_alone(ledger, cfg):  # noqa: F811
+    cfg = {
+        **cfg,
+        "arms": {a: v for a, v in cfg["arms"].items() if a in ("session", "session-decay", "decay")},
+    }
+    _bids(ledger)
+    for arm in ("session", "session-decay", "decay"):
+        _buy(ledger, arm, FIRST, rule="fixed" if arm == "session" else "decay")
+    r = _read(ledger, cfg, "decay")
+    assert (r["against"], r["reached"], r["lots"]["differ"]) == ("session-decay", None, 0)
 
 
 def test_only_a_falling_target_against_a_fixed_one_has_steps(both, cfg):  # noqa: F811

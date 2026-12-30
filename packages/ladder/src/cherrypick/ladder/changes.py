@@ -206,9 +206,7 @@ def _side(lot: dict | None, to: str, bids: dict) -> dict | None:
 def _alike(own: dict | None, other: dict | None) -> bool:
     """Whether both arms made one trade: the same buy, and the same sale or none yet. The target each had set
     is the rule, not the trade: two arms can hold one lot with different targets, or sell it to one bid."""
-    return bool(own and other) and all(
-        own[k] == other[k] for k in ("shares", "paid", "sold", "sold_price", "value")
-    )
+    return bool(own and other) and all(own[k] == other[k] for k in ("shares", "paid", "sold", "value"))
 
 
 def _apart(mine: list[dict], theirs: list[dict], to: str, bids: dict) -> dict:
