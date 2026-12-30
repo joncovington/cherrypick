@@ -2,11 +2,13 @@ import path from "node:path";
 import type {
   BridgedResult,
   LadderArms,
+  LadderChanges,
   LadderCosts,
   LadderDay,
   LadderDecisions,
   LadderHeld,
   LadderLiveArms,
+  LadderLiveChanges,
   LadderLiveCosts,
   LadderLiveDay,
   LadderLiveDecisions,
@@ -143,6 +145,16 @@ export function readLadderLivePerformance(
   now = Date.now(),
 ): Promise<BridgedResult<LadderLivePerformance>> {
   return read<LadderLivePerformance>(ledgerArgv(config, "live", since(from)), now);
+}
+
+/** `cli changes`: each arm against the one it changes a rule of, and the rules changed (`changes.py`). Read only. */
+export function readLadderChanges(config: ConsoleConfig, now = Date.now()): Promise<BridgedResult<LadderChanges>> {
+  return read<LadderChanges>(ledgerArgv(config, "paper", ["changes"]), now);
+}
+
+/** `cli changes --live`: what live trades by, and what changed on its own record. Read only. */
+export function readLadderLiveChanges(config: ConsoleConfig, now = Date.now()): Promise<BridgedResult<LadderLiveChanges>> {
+  return read<LadderLiveChanges>(ledgerArgv(config, "live", ["changes"]), now);
 }
 
 /** `cli costs`: what fees took from each arm, and the quote at each of the twin's fills (`costs.py`). Read only. */

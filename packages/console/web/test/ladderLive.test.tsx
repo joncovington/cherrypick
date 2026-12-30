@@ -12,8 +12,8 @@ vi.mock("../src/lib/prefs", () => ({
   getPref: () => undefined,
 }));
 
-const { LadderNoLiveRead, LiveModeBadge } = await import("../src/pages/Ladder/LadderLive");
-const { LadderLightbox, liveModeSlides } = await import("../src/lightbox/manifests/LadderLightbox");
+const { LiveModeBadge } = await import("../src/pages/Ladder/LadderLive");
+const { LadderLightbox } = await import("../src/lightbox/manifests/LadderLightbox");
 const { Navigate } = await import("react-router-dom");
 const { ladderChains } = await import("../src/pages/Live/LiveTodayOrders");
 const { LADDER_SLIDES, NAV_DECL, resolveSlide } = await import("../src/lightbox/navGroups");
@@ -215,32 +215,5 @@ describe("the ladder's place on the Live page and in the tabs", () => {
     expect(chains[0]!.steps.map((s) => s.role)).toEqual(["open", "working"]);
     expect(chains[2]!.steps.map((s) => s.cash)).toEqual([-960, 998.4]);
     expect(chains[0]!.netLabel).toBe("held, unmarked");
-  });
-});
-
-describe("the tabs with no live read", () => {
-  const tab = (id: string) => ({ id, label: id, render: () => <p>PAPER FIGURES</p> });
-  const slides = ["summary", "positions", "history", "arms", "decisions", "performance", "costs", "changes", "guide"].map(tab);
-
-  it("shows one line and a link to today, never the paper figures", () => {
-    const shown = liveModeSlides(slides);
-    for (const id of ["changes"]) {
-      const out = html(shown.find((s) => s.id === id)!.render());
-      expect(out, id).toContain("No live read for this tab.");
-      expect(out, id).toContain('href="/ladder/summary?mode=live"');
-      expect(out, id).not.toContain("PAPER FIGURES");
-    }
-  });
-
-  it("leaves the tabs that have a live read, and help, as they are", () => {
-    const shown = liveModeSlides(slides);
-    for (const id of ["summary", "positions", "history", "arms", "decisions", "performance", "costs", "guide"])
-      expect(html(shown.find((s) => s.id === id)!.render()), id).toContain("PAPER FIGURES");
-  });
-
-  it("is one line", () => {
-    const out = html(<LadderNoLiveRead />);
-    expect(out).toContain("No live read for this tab.");
-    expect(out).not.toContain("<table");
   });
 });

@@ -337,10 +337,23 @@ const ONE_HELP: CardHelpContent = {
   ),
 };
 
-function PathOf({ c, colour, needed }: { c: MeicChange; colour: string; needed: number }) {
+/** The mean gap and its 95% range as sessions add up. `per` is what the gap is counted by. */
+export function PathOf({
+  c,
+  colour,
+  needed,
+  per = "condor",
+  none = "the chart starts once both have closed a condor in four sessions",
+}: {
+  c: Pick<MeicChange, "path" | "sessions" | "gap">;
+  colour: string;
+  needed: number;
+  per?: string;
+  none?: string;
+}) {
   const [over, setOver] = useState<number | null>(null);
   const { path } = c;
-  if (path.length < 2) return <p className="ts-empty">the chart starts once both have closed a condor in four sessions</p>;
+  if (path.length < 2) return <p className="ts-empty">{none}</p>;
   const from = c.sessions - path.length + 1;
   const ticks = pathScale(path);
   const [lo, hi] = [ticks[0]!, ticks[ticks.length - 1]!];
@@ -362,7 +375,7 @@ function PathOf({ c, colour, needed }: { c: MeicChange; colour: string; needed: 
           {shortDay(now[0])}, session {from + at}
         </b>
         <span>
-          gap per condor{" "}
+          gap per {per}{" "}
           <b>
             <Cash v={now[1]} />
           </b>
@@ -385,7 +398,7 @@ function PathOf({ c, colour, needed }: { c: MeicChange; colour: string; needed: 
         <div
           className="rc-area cg-area"
           role="img"
-          aria-label={`average gap per condor over ${count(c.sessions, "session")}, now ${fmtUsd(c.gap ?? 0)}`}
+          aria-label={`average gap per ${per} over ${count(c.sessions, "session")}, now ${fmtUsd(c.gap ?? 0)}`}
           onPointerMove={move}
           onPointerDown={move}
           onPointerLeave={(e) => e.pointerType === "mouse" && setOver(null)}

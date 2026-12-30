@@ -70,11 +70,13 @@ import {
   ladderLotId,
   ladderSoldAsk,
   readLadderArms,
+  readLadderChanges,
   readLadderCosts,
   readLadderDay,
   readLadderDecisions,
   readLadderHeld,
   readLadderLiveArms,
+  readLadderLiveChanges,
   readLadderLiveCosts,
   readLadderLiveDay,
   readLadderLiveDecisions,
@@ -617,6 +619,9 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
   // What fees took, and live's fills beside its paper twin's (`cli costs`, `costs.py`), paper and live.
   app.get("/api/ladder/costs", async () => readLadderCosts(config));
   app.get("/api/ladder/live/costs", async () => readLadderLiveCosts(config));
+  // Each arm against the one it changes a rule of, and the rules changed on record (`cli changes`, `changes.py`).
+  app.get("/api/ladder/changes", async () => readLadderChanges(config));
+  app.get("/api/ladder/live/changes", async () => readLadderLiveChanges(config));
   // Every sold lot with what each arm's sold and open lots come to, and one lot's bids while it was held
   // (`cli sold`, `cli sold-lot`, `sold.py`), paper and live. Read only.
   const sold = async (mode: "paper" | "live", query: unknown, reply: FastifyReply) => {

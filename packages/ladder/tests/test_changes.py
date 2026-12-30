@@ -1,0 +1,282 @@
+"""changes: each arm beside the one it changes a rule of, counted over the same lots and sessions."""
+
+import json
+from datetime import date, timedelta
+
+import pytest
+from cherrypick.core import calendar as _cal
+from test_arms import cfg as arms_cfg  # noqa: F401
+from test_arms import live, no_cache, now  # noqa: F401 - the arms tab's own fixtures
+from test_day import _tick
+from test_held import _lot
+from test_sold import _sell
+
+from cherrypick.ladder import changes, cli, db, paper_loop, performance, rules, sold
+
+FIRST = "2026-10-26"
+TODAY = "2026-11-25"
+
+
+def _days(first=FIRST, last="2026-11-24"):
+    d, out = date.fromisoformat(first), []
+    while d.isoformat() <= last:
+        if _cal.is_trading_day(d):
+            out.append(d.isoformat())
+        d += timedelta(days=1)
+    return out
+
+
+DAYS = _days()
+
+
+def _net(shares, buy, at):
+    return rules.money(shares, buy, at)["net_pnl"]
+
+
+def _bids(conn, at=lambda i: 40.0 + (i % 3), days=DAYS):
+    for i, d in enumerate(days):
+        if at(i) is not None:
+            _tick(conn, d, "19:59", at(i), symbol="SOXL", ref=40.0)
+
+
+def _buy(conn, arm, on, price=40.0, *, n=1, qty=20, **kw):
+    pid = f"{arm}:SOXL:{on}:{n}"
+    _lot(conn, pid, arm, "SOXL", qty, price, on, **kw)
+    return pid
+
+
+def _row(out, arm):
+    return next(r for r in out["changes"] if r["arm"] == arm)
+
+
+def _read(ledger, cfg, arm):  # noqa: F811
+    return _row(changes.paper_changes(cfg, ledger), arm)
+
+
+def _brk(conn, on, key, old=None, new=None):
+    db.record_measurement_break(conn, break_date=on, key=key, old_value=old, new_value=new, note="n")
+
+
+@pytest.fixture
+def cfg(arms_cfg):  # noqa: F811
+    """The arms tab's config with the arm that buys as `session` does and sells on a falling target."""
+    more = {"session-decay": {"entry": "session", "target": "decay"}}
+    return {**arms_cfg, "arms": {**arms_cfg["arms"], **more}}
+
+
+@pytest.fixture
+def both(ledger):
+    """`once` and `session` from the first day, a lot each, and a bid at every close."""
+    _bids(ledger)
+    for arm in ("once", "session"):
+        _buy(ledger, arm, FIRST)
+    return ledger
+
+
+def test_an_arm_is_read_against_the_one_it_changes_a_rule_of(cfg):  # noqa: F811
+    params = paper_loop.arms(cfg)
+    assert {a: changes.against_of(a, params) for a in params} == {
+        "chain": "session",
+        "once": "session",
+        "decay": "once",
+        "session": None,
+        "session-decay": "session",
+        "live-shadow": None,
+        "close-reset": "session",
+    }
+
+
+def test_two_arms_with_the_same_rules_are_read_one_way_only(cfg):  # noqa: F811
+    more = {**cfg, "arms": {**cfg["arms"], "small": {"entry": "session", "target": "fixed", "drop": 0.05}}}
+    params = paper_loop.arms(more)
+    assert changes.against_of("small", params) == "session" and changes.against_of("session", params) is None
+    assert changes._differs(params["small"], params["session"]) == ["drop"]
+
+
+def test_the_sessions_add_up_to_the_gap_between_the_two_totals(both, cfg):  # noqa: F811
+    _buy(both, "session", DAYS[3], 41.0)
+    _sell(both, f"session:SOXL:{DAYS[3]}:1", 42.64, DAYS[8])
+    r = _read(both, cfg, "once")
+    last = 40.0 + ((len(DAYS) - 1) % 3)
+    own, against = _net(20, 40.0, last), round(_net(20, 40.0, last) + _net(20, 41.0, 42.64), 2)
+    assert r["total"] == {"own": own, "against": against} and r["gap"] == round(own - against, 2)
+    assert r["sessions"] == len(DAYS) and r["mean"] == round(r["gap"] / len(DAYS), 2)
+    assert r["path"][-1] == [DAYS[-1], r["mean"], *r["range"]]
+    assert len(r["path"]) == len(DAYS) - 2 and r["direction"] == "worse"
+
+
+def test_with_one_start_the_totals_are_the_performance_tabs(both, cfg, now):  # noqa: F811
+    now("20:30", DAYS[-1])
+    _buy(both, "session", DAYS[3], 41.0)
+    at_close = 40.0 + ((len(DAYS) - 1) % 3)
+    stamp = f"{DAYS[-1]}T19:59:00-05:00"
+    both.execute("UPDATE ladder_positions SET last_bid = ?, last_mark_time = ?", (at_close, stamp))
+    r = _read(both, cfg, "once")
+    points = {
+        a["arm"]: a["points"][-1]["total"]
+        for a in performance.paper_performance(cfg, both, in_session=False)["arms"]
+        if a["points"]
+    }
+    assert r["total"] == {"own": points["once"], "against": points["session"]}
+
+
+def test_an_open_loss_counts_though_nothing_was_sold(ledger, cfg):  # noqa: F811
+    _bids(ledger, lambda i: 40.0 - i / 2)
+    _buy(ledger, "session", FIRST)
+    _buy(ledger, "once", FIRST, qty=5)
+    r = _read(ledger, cfg, "once")
+    assert sold.paper_sold(cfg, ledger)["lots"] == [] and r["gap"] > 0 and r["state"] == "ready"
+
+
+def test_lots_the_other_arm_already_held_are_left_out_and_counted(both, cfg):  # noqa: F811
+    start = DAYS[8]
+    _buy(both, "chain", start, 41.0)
+    _buy(both, "session", start, 41.0, n=2)
+    r = _read(both, cfg, "chain")
+    # The two bought the same lot on the day the newer arm began: nothing older makes a gap.
+    assert (r["since"], r["gap"], r["left_out"]) == (start, 0.0, {"own": 0, "against": 1})
+    assert r["sessions"] == len(DAYS) - 8
+
+
+def test_a_session_under_way_is_not_counted(both, cfg, now):  # noqa: F811
+    _tick(both, TODAY, "14:39", 90.0, symbol="SOXL", ref=40.0)
+    before = _read(both, cfg, "once")
+    assert before["path"][-1][0] == DAYS[-1]
+    now("20:30")
+    assert _read(both, cfg, "once")["path"][-1][0] == TODAY
+
+
+def test_a_session_with_no_bid_is_carried_into_the_next(both, cfg):  # noqa: F811
+    _buy(both, "session", DAYS[2], 44.0)
+    whole = _read(both, cfg, "once")
+    both.execute("DELETE FROM ladder_snapshots WHERE trade_date = ?", (DAYS[5],))
+    r = _read(both, cfg, "once")
+    assert (r["unpriced"], r["sessions"]) == (1, whole["sessions"] - 1)
+    assert (r["gap"], r["total"]) == (whole["gap"], whole["total"])
+    assert r["mean"] == round(r["gap"] / r["sessions"], 2)
+
+
+def test_under_ten_sessions_there_is_no_reading(both, cfg):  # noqa: F811
+    for n, state in ((9, "short"), (10, "same")):
+        both.execute("DELETE FROM ladder_positions WHERE arm = 'chain'")
+        both.execute("DELETE FROM ladder_positions WHERE position_id LIKE '%:7'")
+        _buy(both, "chain", DAYS[-n], 41.0)
+        _buy(both, "session", DAYS[-n], 41.0, n=7)
+        r = _read(both, cfg, "chain")
+        assert (r["sessions"], r["state"], r["range"] is None, r["mean"] is None) == (
+            n,
+            state,
+            n < 10,
+            n < 10,
+        )
+
+
+def test_a_falling_target_no_lot_has_reached_is_not_read(ledger, cfg):  # noqa: F811
+    _bids(ledger, lambda i: 40.0 - i / 10)
+    _buy(ledger, "session", DAYS[0])
+    _buy(ledger, "session-decay", DAYS[0], rule="decay", qty=5)
+    r = _read(ledger, cfg, "session-decay")
+    assert (date.fromisoformat(DAYS[-1]) - date.fromisoformat(DAYS[0])).days == 29
+    assert (r["used"], r["state"], r["gap"] != 0) == (0, "unused", True)
+
+
+@pytest.mark.parametrize(
+    ("bought", "sold_on", "used"), [(31, None, 1), (30, None, 0), (40, 12, 0), (40, 5, 1), (30, -1, 0)]
+)
+def test_a_lot_uses_the_falling_target_once_it_is_held_past_day_30(ledger, cfg, bought, sold_on, used):  # noqa: F811
+    end = date.fromisoformat(DAYS[-1])
+    pid = _buy(ledger, "session-decay", (end - timedelta(days=bought)).isoformat(), rule="decay")
+    if sold_on is not None:
+        _sell(ledger, pid, 41.6, (end - timedelta(days=sold_on)).isoformat())
+    lots = performance._lots(ledger)
+    assert changes._used(lots, DAYS[-1]) == used
+
+
+def test_a_rule_change_restarts_the_pairs_it_touched(both, cfg):  # noqa: F811
+    _buy(both, "chain", FIRST)
+    for key in ("half_day_no_entries", "arms", "arm_added:chain"):
+        _brk(both, DAYS[4], key, "a", "a, chain")
+    assert (_read(both, cfg, "chain")["since"], _read(both, cfg, "chain")["restarted"]) == (FIRST, False)
+    _brk(both, DAYS[6], "close_source:chain")
+    assert (_read(both, cfg, "chain")["since"], _read(both, cfg, "chain")["restarted"]) == (DAYS[6], True)
+    assert _read(both, cfg, "once")["since"] == FIRST
+    _brk(both, DAYS[7], "tick_cadence")
+    assert _read(both, cfg, "once")["since"] == DAYS[7] == _read(both, cfg, "chain")["since"]
+    # A change to the other arm restarts it too, and one still to come restarts nothing.
+    _brk(both, DAYS[9], "buy_rule:session")
+    _brk(both, "2026-12-01", "tick_cadence_2")
+    assert _read(both, cfg, "once")["since"] == DAYS[9]
+
+
+def test_an_arm_with_no_lot_yet_is_listed_with_no_figure(both, cfg):  # noqa: F811
+    r = _read(both, cfg, "chain")
+    assert (r["since"], r["sessions"], r["gap"], r["total"], r["path"]) == (None, 0, None, None, [])
+    assert r["state"] == "short" and _read(both, cfg, "session-decay")["state"] == "unused"
+
+
+def test_an_empty_ledger_reads_nothing(ledger, cfg):  # noqa: F811
+    out = changes.paper_changes(cfg, ledger)
+    assert (out["to"], out["rules"]) == (None, []) and all(r["gap"] is None for r in out["changes"])
+
+
+def test_the_readable_changes_come_first(ledger, cfg):  # noqa: F811
+    _bids(ledger, lambda i: 40.0 - i / 2)
+    _buy(ledger, "session", FIRST)
+    _buy(ledger, "once", FIRST, qty=5)
+    _buy(ledger, "chain", DAYS[-3], qty=5)
+    out = [(r["arm"], r["state"]) for r in changes.paper_changes(cfg, ledger)["changes"]]
+    assert out[0] == ("once", "ready") and {s for _, s in out[-2:]} == {"short"}
+
+
+def test_the_rules_log_says_whom_each_change_reached(both, cfg):  # noqa: F811
+    _brk(both, DAYS[2], "arm_added:chain", "once,session", "once,session,chain")
+    _brk(both, DAYS[4], "half_day_no_entries", "bought", "not bought")
+    _brk(both, DAYS[6], "close_source:close-reset", "last trade", "the close")
+    got = changes.paper_changes(cfg, both)["rules"]
+    assert [(r["date"], r["kind"], r["arms"], r["restarts"], r["sessions"]) for r in got] == [
+        (DAYS[6], "rule", ["close-reset"], True, len(DAYS) - 6),
+        (DAYS[4], "rule", [], False, len(DAYS) - 4),
+        (DAYS[2], "joined", ["chain"], False, len(DAYS) - 2),
+        (FIRST, "start", ["once", "session"], False, len(DAYS)),
+    ]
+
+
+def test_live_says_its_rule_its_limits_then_and_now_and_what_its_lots_were_bought_by(live, cfg):  # noqa: F811
+    _buy(live, "session", DAYS[10])
+    _brk(
+        live,
+        DAYS[12],
+        "live_limits",
+        "lot_dollars 250; max_open_lots 2",
+        "lot_dollars 275.5; max_open_lots 3",
+    )
+    got = changes.live_changes(cfg, live)
+    assert (got["arm"], got["since"]) == (cfg["live"]["arm"], DAYS[10])
+    assert got["limits"]["lot_dollars"] == float(cfg["live"]["lot_dollars"])
+    assert got["bought_by"] == [{"entry": "session", "target": "fixed", "lots": 1}]
+    was, now_ = {"lot_dollars": 250.0, "max_open_lots": 2.0}, {"lot_dollars": 275.5, "max_open_lots": 3.0}
+    assert [(r["kind"], r["limits"]) for r in got["rules"]] == [
+        ("limits", {"was": was, "now": now_}),
+        ("start", {"was": None, "now": was}),
+    ]
+
+
+def test_a_live_ledgers_first_limits_are_its_start_and_no_change(live, cfg):  # noqa: F811
+    _buy(live, "session", DAYS[10])
+    _brk(live, DAYS[10], "live_limits", None, "lot_dollars 250")
+    got = changes.live_changes(cfg, live)["rules"]
+    assert [(r["kind"], r["limits"]["now"]) for r in got] == [("start", {"lot_dollars": 250.0})]
+
+
+def test_live_before_its_first_order_has_a_rule_and_no_record(live, cfg):  # noqa: F811
+    got = changes.live_changes(cfg, live)
+    assert (got["since"], got["to"], got["bought_by"], got["rules"]) == (None, None, [], [])
+
+
+def test_the_verb_reads_either_ledger(tmp_path, capsys, both, live, cfg, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(cli, "load_config", lambda *a: cfg)
+    path = ["--db", both.execute("PRAGMA database_list").fetchone()[2]]
+    assert cli.main([*path, "changes"]) == 0
+    assert len(json.loads(capsys.readouterr().out)["changes"]) == 5
+    assert cli.main([*path, "changes", "--live", "--live-db", str(tmp_path / "live_trades.db")]) == 0
+    assert json.loads(capsys.readouterr().out)["mode"] == "live"

@@ -9,12 +9,14 @@ import {
   ladderLotId,
   ladderSoldAsk,
   readLadderArms,
+  readLadderChanges,
   readLadderDay,
   readLadderDecisions,
   readLadderHeld,
   readLadderCosts,
   readLadderLiveCosts,
   readLadderLiveArms,
+  readLadderLiveChanges,
   readLadderLiveDay,
   readLadderLiveDecisions,
   readLadderLiveHeld,
@@ -128,6 +130,17 @@ describe("the ladder day bridge", () => {
     expect((await readLadderCosts(config, 1)).data?.mode).toBe("paper");
     expect((await readLadderLiveCosts(config, 1)).data?.mode).toBe("live");
     expect(seen).toEqual([["costs"], ["costs", "--live", "--live-db", path.join("data", "ladder", "live_trades.db")]]);
+  });
+
+  it("asks which changes are ahead, live with its own ledger", async () => {
+    const seen: string[][] = [];
+    setLadderDayCaller((a) => {
+      seen.push(a.slice(4));
+      return { ok: true, json: { ok: true, mode: a.includes("--live") ? "live" : "paper" }, error: null };
+    });
+    expect((await readLadderChanges(config, 1)).data?.mode).toBe("paper");
+    expect((await readLadderLiveChanges(config, 1)).data?.mode).toBe("live");
+    expect(seen).toEqual([["changes"], ["changes", "--live", "--live-db", path.join("data", "ladder", "live_trades.db")]]);
   });
 
   it("asks for one session's decisions, or the latest, live with its own ledger", async () => {
@@ -395,7 +408,7 @@ function moduleSold(): Record<string, unknown>[] | null {
     "p.execute('INSERT INTO ladder_snapshots (ts, trade_date, symbol, kind, status, bid, ask) VALUES (?, ?, ?, ?, ?, 38, 38.02)', ('2026-11-24T14:40:00-05:00', '2026-11-24', 'SOXL', 'tick', 'ok'))",
     "p.commit(); l.commit(); p.close(); l.close()",
     "L = ['--live', '--live-db', live]",
-    "for i, argv in enumerate((['sold'], ['sold'] + L, ['sold', '--from', '2026-11-01'], ['sold-lot', '--id', ID], ['sold-lot', '--id', ID] + L, ['arms'], ['arms'] + L, ['decisions', '--date', '2026-11-24'], ['decisions', '--date', '2026-11-24'] + L, ['performance'], ['performance', '--since', '2026-11-24'] + L, ['costs'], ['costs'] + L)):",
+    "for i, argv in enumerate((['sold'], ['sold'] + L, ['sold', '--from', '2026-11-01'], ['sold-lot', '--id', ID], ['sold-lot', '--id', ID] + L, ['arms'], ['arms'] + L, ['decisions', '--date', '2026-11-24'], ['decisions', '--date', '2026-11-24'] + L, ['performance'], ['performance', '--since', '2026-11-24'] + L, ['costs'], ['costs'] + L, ['changes'], ['changes'] + L)):",
     "    if i: print('=====')",
     "    if cli.main(['--db', paper] + argv): raise SystemExit(1)",
   ].join("\n");
@@ -523,6 +536,30 @@ describe.skipIf(theirSold === null)("the sold bridge passes on what the module i
     expect(keys(lot)).toEqual("bought_session buy buy_width live sale sell_width split step symbol twin worth".split(" "));
     expect(keys(lot!["live"])).toEqual("bought_time buy_price sell_price shares sold_session sold_time".split(" "));
     expect(lot!["buy"]).toEqual({ gap: 0, worth: 0 });
+  });
+
+  it("has every key the changes tab reads, paper and live", () => {
+    const paper = theirSold![13]!;
+    const live = theirSold![14]!;
+    expect(keys(paper)).toEqual("changes date min_sessions mode ok rules to".split(" "));
+    const [c] = paper["changes"] as Record<string, Record<string, unknown>>[];
+    expect(keys(c)).toEqual(
+      "against arm differs direction gap left_out mean path range restarted rules sessions since state to_go total unpriced used".split(
+        " ",
+      ),
+    );
+    expect(keys(c!["left_out"])).toEqual(["against", "own"]);
+    expect(keys(c!["rules"])).toEqual(["against", "own"]);
+    expect(keys(c!["rules"]!["own"])).toEqual(["drop", "entry", "size", "target"]);
+    expect(keys((c!["rules"]!["own"] as Record<string, unknown>)["size"])).toEqual(
+      "lot_dollars max_open_lots max_open_lots_total min_shares".split(" "),
+    );
+    const RULE = "arms date key kind limits note now restarts sessions was".split(" ");
+    for (const r of paper["rules"] as object[]) expect(keys(r)).toEqual(RULE);
+
+    expect(keys(live)).toEqual("arm bought_by date funds limits mode ok rules since to".split(" "));
+    expect(live["bought_by"]).toEqual([{ entry: "session", target: "fixed", lots: 1 }]);
+    for (const r of live["rules"] as object[]) expect(keys(r)).toEqual(RULE);
   });
 
   it("has every key the decisions tab reads, paper and live", () => {
