@@ -135,7 +135,7 @@ def _path(days: list[str], diffs: list[float]) -> list[list]:
 
 def _stage(lot: dict, to: str) -> str:
     """Where a lot's target stood when it sold, or at the session `to` while it was held."""
-    end = lot["sell_session"] if performance._sold_by(lot, to) else to
+    end = (lot["sell_session"] if performance._sold_by(lot, to) else None) or to
     age = rules.age_days(date.fromisoformat(lot["buy_session"]), date.fromisoformat(end))
     return rules.target_stage(lot["target_rule"], age)
 
@@ -196,7 +196,7 @@ def _side(lot: dict | None, to: str, bids: dict) -> dict | None:
         "sold_price": lot["sell_price"] if sold else None,
         "stage": _stage(lot, to) if sold else None,
         # The price had already passed the target when the loop met it: sold at the bid, over the target.
-        "above": sold and lot["target_price"] is not None and lot["sell_price"] > lot["target_price"],
+        "above": sold and None not in (at := (lot["sell_price"], lot["target_price"])) and at[0] > at[1],
         # Signed cash: net for a sold lot, before fees for an open one.
         "value": lot["net_pnl"] if sold else at_bid["gross_pnl"],
         "fees": None if sold else -at_bid["fees"],

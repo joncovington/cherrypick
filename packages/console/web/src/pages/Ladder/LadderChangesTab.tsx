@@ -564,8 +564,11 @@ export function RuleChanges({ rules, live }: { rules: LadderRuleChange[]; live: 
 /* ---------------------------------------------------------------- the lots behind the gap */
 
 const LOTS_HELP = help("The lots that differ", [
-  ["What is listed", "Each buy only one of the two made, or that came out differently. Those that made most of the gap are first."],
-  ["One buy", "Both arms read the same price each minute. Two lots stand side by side when both arms bought the fund in the same minute."],
+  ["What is listed", "Each buy only one of the two made, or that came out differently. The biggest differences are first."],
+  [
+    "One buy",
+    "Every arm reads the same price at the same moment, about once a minute. Two lots stand side by side when both arms bought the fund at one reading.",
+  ],
   ["The figures", "A sold lot is net, after fees. An open one is at the fund's bid, before fees, and its fees have a line below."],
   ["Adding up", "The lots, the ones both arms share and the open lots' fees come to the difference in the first card."],
 ]);
@@ -635,6 +638,7 @@ export function alikeWords(a: { sold: number; open: number }): string {
 export function LotsApart({ c }: { c: LadderChange }) {
   const [all, setAll] = useState(false);
   const t = c.lots;
+  const none = t === null || t.differ + t.alike.sold + t.alike.open === 0;
   const name = armWords(c.arm);
   const sum = (label: ReactNode, v: number, cls = "") => (
     <li className={`ldc-sum ${cls}`}>
@@ -647,9 +651,11 @@ export function LotsApart({ c }: { c: LadderChange }) {
   return (
     <Card
       title={
-        t === null || t.differ === 0
-          ? `${name}: no lot differs`
-          : `${name}: ${t.differ === 1 ? "the one lot that differs" : `the ${String(t.differ)} lots that differ`}`
+        none
+          ? `${name}: its lots`
+          : t.differ === 0
+            ? `${name}: no lot differs`
+            : `${name}: ${t.differ === 1 ? "the one lot that differs" : `the ${String(t.differ)} lots that differ`}`
       }
       collapseKey="ladder-changes-lots"
       className="lv-12 pf-cq"
@@ -663,10 +669,10 @@ export function LotsApart({ c }: { c: LadderChange }) {
         </>
       }
     >
-      {t === null || c.gap === null ? (
+      {none || c.gap === null ? (
         <div className="ey-none">
           <b>Nothing to set side by side yet</b>
-          <p>Lots are listed once both arms have run for a session with a price.</p>
+          <p>Lots are listed once one of the arms has bought one and a session has closed with a price.</p>
         </div>
       ) : t.differ === 0 ? (
         <div className="ey-none">
@@ -726,10 +732,12 @@ const stepWords = (s: { sold: number; waiting: number }, at: string) =>
 /** What a change has done so far, in one line. */
 export function doneWords(c: Pick<LadderChange, "since" | "reached" | "lots" | "rules">): string {
   if (c.reached !== null) {
-    const { breakeven } = c.reached;
-    return stepWords(breakeven, "at breakeven") || `no lot past day ${String(c.rules.own.target.hold_days)} yet${earliest(breakeven.next)}`;
+    const { breakeven, floor } = c.reached;
+    const { hold_days, floor: least } = c.rules.own.target;
+    const said = [stepWords(breakeven, "at breakeven"), stepWords(floor, `at ${pct(least ?? 0)} of cost`)].filter((x) => x !== "");
+    return said.join("; ") || `no lot past day ${String(hold_days)} yet${earliest(breakeven.next)}`;
   }
-  if (c.lots === null) return "no lot to compare yet";
+  if (c.lots === null || c.lots.differ + c.lots.alike.sold + c.lots.alike.open === 0) return "no lot to compare yet";
   if (c.lots.first === null) return "no lot differs yet";
   const since = c.since === null ? "" : ` since ${shortDay(c.since)}`;
   return c.lots.differ === 1
@@ -753,14 +761,17 @@ export function RulesDone({ t }: { t: LadderChanges }) {
       className="lv-12 pf-cq"
       help={DONE_HELP}
       warnings={
-        floor !== undefined && done.length === 0 && next !== undefined ? (
-          <WarnChip tone="plain" label={`${pct(floor.floor ?? 0)} step: ${shortDay(next)} at the earliest`} title="Not tried yet">
-            <p>
-              No open lot can reach day {(floor.breakeven_days ?? 0) + 1} before then. Until one does, that half of the falling target is
-              untried.
-            </p>
-          </WarnChip>
-        ) : undefined
+        <>
+          {floor !== undefined && done.length === 0 && next !== undefined && (
+            <WarnChip tone="plain" label={`${pct(floor.floor ?? 0)} step: ${shortDay(next)} at the earliest`} title="Not tried yet">
+              <p>
+                No open lot can reach day {(floor.breakeven_days ?? 0) + 1} before then. Until one does, that half of the falling target is
+                untried.
+              </p>
+            </WarnChip>
+          )}
+          {t.to !== null && <span className="chip">to {shortDay(t.to)}&apos;s close</span>}
+        </>
       }
     >
       <ul className="ey-rows ldc-done">

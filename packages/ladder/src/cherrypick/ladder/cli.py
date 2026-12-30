@@ -14,7 +14,8 @@ read-only.
     costs      what fees took from each arm, and the quote at each fill of live's paper twin (--live: the
                live ledger's fees by source and side, and its fills beside the twin's, lot by lot)
     changes    each arm against the one it changes a rule of, over the lots bought since both ran, with the
-               gap per session and its range to the last session over, and the rules changed on record
+               gap per session and its range to the last session over, the lots behind the gap, what a
+               falling target has done, and the rules changed on record
                (--live: what live trades by, and what changed on its own record)
     shadow     each armed day's live buys (dry-run or placed) against paper's arm that day (--arm, --since,
                --live-db); both ledgers read only

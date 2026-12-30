@@ -357,6 +357,11 @@ describe("the lots behind a gap", () => {
       "Both arms made the same trades 12 lots both sold alike, 1 both still hold, so there is no gap.",
     );
     expect(words(<page.LotsApart c={change({ gap: null, lots: null })} />)).toContain("Nothing to set side by side yet");
+    expect(words(<page.LotsApart c={change({ gap: null, lots: null })} />)).not.toContain("no lot differs");
+    const empty = change({ gap: 0, lots: { ...none, alike: { sold: 0, open: 0 } } });
+    expect(words(<page.LotsApart c={empty} />)).toContain("Nothing to set side by side yet");
+    expect(words(<page.LotsApart c={empty} />)).not.toContain("same trades");
+    expect(page.doneWords(empty)).toBe("no lot to compare yet");
     expect(page.alikeWords({ sold: 0, open: 2 })).toBe("2 lots both still hold");
     expect(page.alikeWords({ sold: 1, open: 0 })).toBe("1 lot both sold alike");
     expect(page.alikeWords({ sold: 0, open: 0 })).toBe("No lot came out the same");
@@ -373,6 +378,9 @@ describe("what each rule has done", () => {
     expect(page.doneWords(falling(step(3, 0, "2026-12-28")))).toBe("3 sold at breakeven");
     expect(page.doneWords(falling(step(0, 0, "2026-12-28")))).toBe("no lot past day 30 yet, Dec 28 at the earliest");
     expect(page.doneWords(falling())).toBe("no lot past day 30 yet");
+    // Past day 120 is past day 30 too.
+    expect(page.doneWords(falling(step(0, 0, "2027-01-04"), step(0, 1, null)))).toBe("1 waiting at 95% of cost");
+    expect(page.doneWords(falling(step(2, 0, null), step(1, 0, null)))).toBe("2 sold at breakeven; 1 sold at 95% of cost");
   });
 
   it("counts the lots another way to buy made differ", () => {

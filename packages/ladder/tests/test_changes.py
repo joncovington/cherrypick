@@ -380,6 +380,18 @@ def test_two_falling_targets_are_told_apart_by_their_lots_alone(ledger, cfg):  #
     assert (r["against"], r["reached"], r["lots"]["differ"]) == ("session-decay", None, 0)
 
 
+def test_a_sale_missing_its_price_or_day_does_not_stop_the_read(ledger, cfg):  # noqa: F811
+    _bids(ledger)
+    _buy(ledger, "session", FIRST)
+    for n, col in ((1, "sell_price"), (2, "sell_session")):
+        pid = _buy(ledger, "session-decay", FIRST, rule="decay", n=n)
+        _sell(ledger, pid, 41.6, DAYS[4])
+        ledger.execute(f"UPDATE ladder_positions SET {col} = NULL WHERE position_id = ?", (pid,))
+    r = _read(ledger, cfg, "session-decay")
+    assert _adds_up(r)["differ"] == 2
+    assert [x["own"]["above"] for x in r["lots"]["rows"] if x["own"]] == [False, False]
+
+
 def test_only_a_falling_target_against_a_fixed_one_has_steps(both, cfg):  # noqa: F811
     _buy(both, "session-decay", FIRST, rule="decay")
     assert _read(both, cfg, "once")["reached"] is None
