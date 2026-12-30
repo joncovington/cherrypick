@@ -350,6 +350,20 @@ export function ruleLines({ rules: { own, against } }: Pick<LadderChange, "rules
   ];
 }
 
+/** Why the lots bought before the pair's first day are on neither side. */
+export function LeftOut({ c }: { c: Pick<LadderChange, "since" | "restarted" | "left_out"> }) {
+  const one = c.left_out.own + c.left_out.against === 1;
+  const since = shortDay(c.since ?? "");
+  return c.restarted ? (
+    <p>Bought before {since}, when a rule last changed for one of the two. Lots from before it are on neither side.</p>
+  ) : (
+    <p>
+      Bought before {since}, the first day on record for both. The newer arm could not have bought{" "}
+      {one ? "it, so it is" : "them, so they are"} on neither side.
+    </p>
+  );
+}
+
 export function OneChange({ c, least }: { c: LadderChange; least: number }) {
   const left = c.left_out.own + c.left_out.against;
   const n = c.differs.length;
@@ -381,11 +395,7 @@ export function OneChange({ c, least }: { c: LadderChange; least: number }) {
               label={`${plural(left, "earlier lot")} left out`}
               title={c.restarted ? "Bought before a rule changed" : "Bought before both ran"}
             >
-              <p>
-                {c.restarted
-                  ? `Bought before ${shortDay(c.since)}, when a rule last changed for one of the two. Lots from before it are on neither side.`
-                  : `Bought before ${shortDay(c.since)}, the first day on record for both. The newer arm could not have bought ${left === 1 ? "it, so it is" : "them, so they are"} on neither side.`}
-              </p>
+              <LeftOut c={c} />
             </WarnChip>
           )}
         </>
@@ -429,7 +439,7 @@ export function OneChange({ c, least }: { c: LadderChange; least: number }) {
 
 /* ---------------------------------------------------------------- the rules changed */
 
-/** "$250 per lot, $600 in all, 2 open, 1 per fund": every limit the loop writes down, so a change to one shows. */
+/** "$1,500 per lot, $4,600 in all, 3 open, 1 per fund": every limit the loop writes down, so a change to one shows. */
 export function limitWords(l: LadderLimits): string {
   const parts = [
     l.lot_dollars === undefined ? null : `${money(l.lot_dollars)} per lot`,

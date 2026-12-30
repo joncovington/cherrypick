@@ -198,7 +198,7 @@ def _pair(arm: str, other: str, params: dict, lots: list[dict], bids: dict, bega
 
 
 def _limits(text: str | None) -> dict[str, float] | None:
-    """The figures of a `live_limits` row (`lot_dollars 250; max_open_lots 2; ...`)."""
+    """The figures of a `live_limits` row (`lot_dollars 1500; max_open_lots 2; ...`)."""
     found = re.findall(r"([a-z_]+) (\d+(?:\.\d+)?)(?:;|$)", text or "")
     return {k: float(v) for k, v in found} or None
 
@@ -268,14 +268,14 @@ def paper_changes(config: dict, conn) -> dict:
     lots, bids = performance._lots(conn), analytics._session_bids(conn)
     names = [*params, *sorted({x["arm"] for x in lots} - set(params))]
     began = {a: d for a in names if (d := arms._since(conn, a)) is not None}
-    first = min(began.values(), default=None)
-    closes = performance._window(config, first, None, False)["closes"] if first else []
     breaks = [b for b in _breaks(conn) if b["break_date"] <= _et.today_iso()]
     for b in breaks:
         # `arms._since` knows a join by its `arms` row; an `arm_added` row says the same. An arm that waits
         # days for its first level was running, and not buying is what its rule did.
         for a in _joined(b):
             began[a] = min(began.get(a, b["break_date"]), b["break_date"])
+    first = min(began.values(), default=None)
+    closes = performance._window(config, first, None, False)["closes"] if first else []
     pairs = [(a, other) for a in params if (other := against_of(a, params)) is not None]
     rows = [_pair(a, other, params, lots, bids, began, breaks, closes) for a, other in pairs]
     log = _log(breaks, closes)

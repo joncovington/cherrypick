@@ -281,14 +281,24 @@ def test_live_says_its_rule_its_limits_then_and_now_and_what_its_lots_were_bough
         live,
         DAYS[12],
         "live_limits",
-        "lot_dollars 250; max_open_lots 2",
-        "lot_dollars 275.5; max_open_lots 3",
+        "lot_dollars 1500; max_open_lots 5; max_open_lots_per_group 7",
+        "lot_dollars 1700.5; max_open_lots 6",
     )
     got = changes.live_changes(cfg, live)
     assert (got["arm"], got["since"]) == (cfg["live"]["arm"], DAYS[10])
-    assert got["limits"]["lot_dollars"] == float(cfg["live"]["lot_dollars"])
+    keys = {
+        "lot_dollars",
+        "max_open_lots",
+        "max_open_lots_total",
+        "max_open_lots_per_group",
+        "max_open_dollars",
+    }
+    assert got["limits"] == {k: float(cfg["live"][k]) for k in keys if k in cfg["live"]}
     assert got["bought_by"] == [{"entry": "session", "target": "fixed", "lots": 1}]
-    was, now_ = {"lot_dollars": 250.0, "max_open_lots": 2.0}, {"lot_dollars": 275.5, "max_open_lots": 3.0}
+    was, now_ = (
+        {"lot_dollars": 1500.0, "max_open_lots": 5.0, "max_open_lots_per_group": 7.0},
+        {"lot_dollars": 1700.5, "max_open_lots": 6.0},
+    )
     assert [(r["kind"], r["limits"]) for r in got["rules"]] == [
         ("limits", {"was": was, "now": now_}),
         ("start", {"was": None, "now": was}),
@@ -296,36 +306,36 @@ def test_live_says_its_rule_its_limits_then_and_now_and_what_its_lots_were_bough
 
 
 def test_what_live_wrote_down_before_its_first_order_is_how_it_started(live, cfg):  # noqa: F811
-    _brk(live, DAYS[4], "live_limits", None, "lot_dollars 250")
+    _brk(live, DAYS[4], "live_limits", None, "lot_dollars 1500")
     _brk(live, DAYS[4], "stale_quote_gate", None, "no_fresh_quote over 600s")
     # A loop that has sent no order has a journal and no record yet.
     assert changes.live_changes(cfg, live)["rules"] == []
-    _brk(live, DAYS[6], "live_limits", "lot_dollars 250", "lot_dollars 275")
+    _brk(live, DAYS[6], "live_limits", "lot_dollars 1500", "lot_dollars 1700")
     _buy(live, "session", DAYS[10])
     got = changes.live_changes(cfg, live)["rules"]
-    assert [(r["kind"], r["limits"]["now"]) for r in got] == [("start", {"lot_dollars": 275.0})]
+    assert [(r["kind"], r["limits"]["now"]) for r in got] == [("start", {"lot_dollars": 1700.0})]
     # One written for the first time after that order did change what live does.
     _brk(live, DAYS[12], "other_gate", None, "on")
     # Limits with no old value are the first ones seen, whenever that was.
-    _brk(live, DAYS[13], "live_limits", None, "lot_dollars 275")
+    _brk(live, DAYS[13], "live_limits", None, "lot_dollars 1700")
     assert [r["key"] for r in changes.live_changes(cfg, live)["rules"]] == ["other_gate", "start"]
 
 
 def test_limits_changed_on_the_day_of_the_first_order_are_a_change(live, cfg):  # noqa: F811
     _buy(live, "session", DAYS[10])
-    _brk(live, DAYS[10], "live_limits", "lot_dollars 250", "lot_dollars 275")
+    _brk(live, DAYS[10], "live_limits", "lot_dollars 1500", "lot_dollars 1700")
     got = changes.live_changes(cfg, live)["rules"]
     assert [(r["kind"], r["limits"]["now"]["lot_dollars"]) for r in got] == [
-        ("limits", 275.0),
-        ("start", 250.0),
+        ("limits", 1700.0),
+        ("start", 1500.0),
     ]
 
 
 def test_a_live_ledgers_first_limits_are_its_start_and_no_change(live, cfg):  # noqa: F811
     _buy(live, "session", DAYS[10])
-    _brk(live, DAYS[10], "live_limits", None, "lot_dollars 250")
+    _brk(live, DAYS[10], "live_limits", None, "lot_dollars 1500")
     got = changes.live_changes(cfg, live)["rules"]
-    assert [(r["kind"], r["limits"]["now"]) for r in got] == [("start", {"lot_dollars": 250.0})]
+    assert [(r["kind"], r["limits"]["now"]) for r in got] == [("start", {"lot_dollars": 1500.0})]
 
 
 def test_live_before_its_first_order_has_a_rule_and_no_record(live, cfg):  # noqa: F811

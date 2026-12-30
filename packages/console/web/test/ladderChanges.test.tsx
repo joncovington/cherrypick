@@ -28,7 +28,8 @@ const words = (el: React.ReactElement) =>
   html(el)
     .replace(/<[^>]+>/g, " ")
     .replace(/&#x27;/g, "'")
-    .replace(/\s+/g, " ");
+    .replace(/\s+/g, " ")
+    .trim();
 
 const rule = (entry: string, over: Partial<LadderChangeRule> = {}): LadderChangeRule => ({
   entry,
@@ -220,6 +221,16 @@ describe("the picked change", () => {
   });
 });
 
+describe("the lots left out", () => {
+  it("says why: a rule changed, or the newer arm was not running yet", () => {
+    const card = (restarted: boolean) => words(<page.LeftOut c={change({ restarted, left_out: { own: 0, against: 1 } })} />);
+    expect(card(false)).toBe(
+      "Bought before Nov 2, the first day on record for both. The newer arm could not have bought it, so it is on neither side.",
+    );
+    expect(card(true)).toBe("Bought before Nov 2, when a rule last changed for one of the two. Lots from before it are on neither side.");
+  });
+});
+
 describe("the rule log", () => {
   const say = (over: Partial<LadderRuleChange>, live = false) => page.ruleChangeWords(log(over), live);
 
@@ -229,19 +240,19 @@ describe("the rule log", () => {
     expect(say({ kind: "start", arms: ["session", "once"] })).toMatchObject({ title: "The record starts", now: "2 paper arms" });
     expect(say({ key: "stale_quote_gate", now: "no_fresh_quote over 600s" }).now).toBe("no quote for 10 minutes, no new buy");
     const limits = {
-      was: { lot_dollars: 200, max_open_dollars: 400 },
-      now: { lot_dollars: 250, max_open_dollars: 600, max_open_lots_total: 2 },
+      was: { lot_dollars: 1100, max_open_dollars: 2300 },
+      now: { lot_dollars: 1500, max_open_dollars: 4600, max_open_lots_total: 3 },
     };
     expect(say({ kind: "limits", key: "live_limits", limits }, true)).toEqual({
       title: "Live lots made bigger",
-      now: "$250 per lot, $600 in all, 2 open",
-      was: "$200 per lot, $400 in all",
+      now: "$1,500 per lot, $4,600 in all, 3 open",
+      was: "$1,100 per lot, $2,300 in all",
     });
   });
 
   it("shows every limit the loop writes down, so no change reads as none", () => {
-    const at = (n: number) => page.limitWords({ lot_dollars: 250, max_open_lots: n, max_open_lots_per_group: 3 });
-    expect([at(1), at(2)]).toEqual(["$250 per lot, 1 per fund, 3 per group", "$250 per lot, 2 per fund, 3 per group"]);
+    const at = (n: number) => page.limitWords({ lot_dollars: 1500, max_open_lots: n, max_open_lots_per_group: 3 });
+    expect([at(1), at(2)]).toEqual(["$1,500 per lot, 1 per fund, 3 per group", "$1,500 per lot, 2 per fund, 3 per group"]);
   });
 
   it("shows a change it has no words for as recorded", () => {
@@ -267,7 +278,7 @@ describe("live", () => {
     since: "2026-12-01",
     arm: "session",
     funds: ["SEMX"],
-    limits: { lot_dollars: 250, max_open_lots_total: 2 },
+    limits: { lot_dollars: 1500, max_open_lots_total: 3 },
     bought_by: [{ entry: "session", target: "fixed", lots: 4 }],
     rules: [log({ kind: "start", key: "start" })],
   };
@@ -286,7 +297,7 @@ describe("live", () => {
     const out = words(<page.LadderLiveChangesView res={ok(live)} absent={false} />);
     expect(out).toContain("No live trades one rule");
     expect(out).toContain("Every session, all 4 lots");
-    expect(out).toContain("$250 per lot, 2 open");
+    expect(out).toContain("$1,500 per lot, 3 open");
     expect(out).toContain("Which live rules changed since Dec 1?");
     expect(page.boughtWords([...live.bought_by, { entry: "once", target: "decay", lots: 1 }])).toMatch(/4 lots; .*1 lot$/);
     expect(page.boughtWords([])).toBe("no lot yet");
