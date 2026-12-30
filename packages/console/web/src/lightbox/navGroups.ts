@@ -252,8 +252,8 @@ export type WeeklyputSlideId = (typeof WEEKLYPUT_SLIDES)[number]["id"];
  * previous close and every arm's next buy level; `positions` the lots held, the old ones flagged as
  * the group's "hospital"; `history` the sold lots as the trades they were; `arms` each arm's lots,
  * net and open lots in the group's terms; `performance` and `costs` the shared reads of its sold lots.
- * The frame's paper/live selector (`?mode=live`) swaps `summary`, `positions` and `history` for the live
- * loop's gates, mode and own ledger (read only); the other tabs have no live read and say so. The old
+ * The frame's paper/live selector (`?mode=live`) swaps every tab but help for the live loop's gates, mode
+ * and own ledger (read only). The old
  * `live` tab is `summary` in live mode (the lightbox redirects it). No regime tab: the module keeps no
  * daily series.
  */

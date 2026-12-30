@@ -74,8 +74,8 @@ export function whyWords(c: LadderChange, least: number): string {
     case "same":
       return "Both have stood at the same total at every close.";
     case "unused":
-      return `No lot has been held past day ${String(c.rules.own.target.hold_days)}, so the change has sold nothing yet.${
-        c.gap ? " This gap comes from which lots each arm had room for." : ""
+      return `No lot counted here has been held past day ${String(c.rules.own.target.hold_days)}, so ${
+        c.gap ? "the change made none of this gap. It comes from which lots each arm had room for." : "the change has done nothing yet."
       }`;
     case "short":
       return c.since === null ? "One of the two has bought no lot yet." : `It is read after ${plural(least - c.sessions, "more session")}.`;
@@ -112,7 +112,7 @@ export function changeWords(c: Pick<LadderChange, "differs" | "rules">): string 
     gain: () => `sells at ${pct(own.target.gain)} over cost, not ${pct(against.target.gain)}`,
     size: () => "other lot sizes or limits",
   };
-  return c.differs.length === 0 ? "no rule differs" : c.differs.map((k) => says[k]()).join("; ");
+  return c.differs.length === 0 ? "another setting differs" : c.differs.map((k) => says[k]()).join("; ");
 }
 
 /* ---------------------------------------------------------------- every change */
@@ -232,8 +232,8 @@ export function EveryChange({ t, picked, onPick }: { t: LadderChanges; picked: s
           {unused.length > 0 && (
             <WarnChip label={`${String(unused.length)} not used yet`} title="No lot is old enough">
               <p>
-                {unused.map((c) => armWords(c.arm)).join(" and ")}: no lot has been held long enough for the falling target to act. Any gap
-                there is not the change&apos;s.
+                {unused.map((c) => armWords(c.arm)).join(" and ")}: no lot counted has been held long enough for the falling target to act.
+                Any gap there is not the change&apos;s.
               </p>
             </WarnChip>
           )}
@@ -305,8 +305,9 @@ const fixed = (r: LadderChangeRule) => `${pct(r.target.gain)} over cost`;
 
 /** The two rules as lines: what it is, the other arm's, this arm's, and whether they differ. */
 export function ruleLines({ rules: { own, against } }: Pick<LadderChange, "rules">): Array<[string, string, string]> {
+  const least = own.size.min_shares !== against.size.min_shares;
   const size = ({ size: s }: LadderChangeRule) =>
-    `${money(s.lot_dollars)}, ${String(s.max_open_lots)} per fund, ${String(s.max_open_lots_total)} in all`;
+    `${money(s.lot_dollars)}, ${String(s.max_open_lots)} per fund, ${String(s.max_open_lots_total)} in all${least ? `, at least ${plural(s.min_shares, "share")}` : ""}`;
   const falls = [own, against].map((r) => r.target).find((x) => x.hold_days !== null);
   const buys: Array<[string, string, string]> = [
     ["Where it buys", buysWords(against), buysWords(own)],
@@ -337,7 +338,10 @@ export function OneChange({ c, least }: { c: LadderChange; least: number }) {
         <>
           {c.unpriced > 0 && (
             <WarnChip label={`${plural(c.unpriced, "session")} n/r`} title="No price at a close">
-              <p>An open lot had no price at that close. The next session carries its move, so the gap still adds up.</p>
+              <p>
+                An open lot had no price at that close. The next one with a price carries its move, so the gap still adds up. These figures
+                are as of {c.to === null ? "no close yet" : `${shortDay(c.to)}'s close`}.
+              </p>
             </WarnChip>
           )}
           {n > 1 && (
@@ -347,10 +351,15 @@ export function OneChange({ c, least }: { c: LadderChange; least: number }) {
           )}
           {n === 1 && <span className="chip">one rule differs</span>}
           {left > 0 && c.since !== null && (
-            <WarnChip tone="plain" label={`${plural(left, "earlier lot")} left out`} title="Bought before both ran">
+            <WarnChip
+              tone="plain"
+              label={`${plural(left, "earlier lot")} left out`}
+              title={c.restarted ? "Bought before a rule changed" : "Bought before both ran"}
+            >
               <p>
-                Bought before {shortDay(c.since)}, {c.restarted ? "when a rule last changed for one of the two" : "the first day both ran"}.
-                The other arm could not have bought {left === 1 ? "it" : "them"}, so {left === 1 ? "it is" : "they are"} on neither side.
+                {c.restarted
+                  ? `Bought before ${shortDay(c.since)}, when a rule last changed for one of the two. Lots bought under other rules are on neither side.`
+                  : `Bought before ${shortDay(c.since)}, the first day on record for both. The newer arm could not have bought ${left === 1 ? "it, so it is" : "them, so they are"} on neither side.`}
               </p>
             </WarnChip>
           )}
@@ -395,12 +404,14 @@ export function OneChange({ c, least }: { c: LadderChange; least: number }) {
 
 /* ---------------------------------------------------------------- the rules changed */
 
-/** "$250 per lot, $600 in all, 2 open". */
+/** "$250 per lot, $600 in all, 2 open, 1 per fund": every limit the loop writes down, so a change to one shows. */
 export function limitWords(l: LadderLimits): string {
   const parts = [
     l.lot_dollars === undefined ? null : `${money(l.lot_dollars)} per lot`,
     l.max_open_dollars === undefined ? null : `${money(l.max_open_dollars)} in all`,
     l.max_open_lots_total === undefined ? null : `${String(l.max_open_lots_total)} open`,
+    l.max_open_lots === undefined ? null : `${String(l.max_open_lots)} per fund`,
+    l.max_open_lots_per_group === undefined ? null : `${String(l.max_open_lots_per_group)} per group`,
   ];
   return parts.filter((x) => x !== null).join(", ");
 }
@@ -412,7 +423,11 @@ export function ruleChangeWords(r: LadderRuleChange, live: boolean): { title: st
     return { title: "The record starts", now: plural(r.arms.length, "paper arm"), was: null };
   }
   if (r.kind === "joined")
-    return { title: `${r.arms.map(armWords).join(" and ")} joins`, now: "the other arms keep their rules", was: null };
+    return {
+      title: `${r.arms.map(armWords).join(" and ")} ${r.arms.length === 1 ? "joins" : "join"}`,
+      now: "the other arms keep their rules",
+      was: null,
+    };
   if (r.limits !== null) {
     const [was, now] = [r.limits.was?.lot_dollars, r.limits.now?.lot_dollars];
     const title =
@@ -524,7 +539,7 @@ export function boughtWords(by: LadderLiveChanges["bought_by"]): string {
 export function LiveTest({ t }: { t: LadderLiveChanges }) {
   return (
     <Card title="Is live money testing a change?" collapseKey="ladder-changes-live" className="lv-12 pf-cq" help={LIVE_HELP}>
-      <div className="lx-two">
+      <div className="lx-two ldc-live">
         <Lead value="No" unit="live trades one rule">
           Changes are tried on paper.
         </Lead>

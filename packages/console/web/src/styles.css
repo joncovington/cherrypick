@@ -30307,6 +30307,10 @@ span.ec-name {
   grid-template-columns: minmax(0, 480px) minmax(0, 1fr);
   gap: var(--sp-24);
 }
+.ldc-live .lt-sums dd {
+  white-space: normal;
+  text-align: right;
+}
 .ldc-rule-cols,
 .ey-rows.ldc-rules > li {
   display: grid;

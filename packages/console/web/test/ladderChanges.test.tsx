@@ -11,6 +11,15 @@ vi.mock("../src/lib/prefs", () => ({
   getPref: () => undefined,
 }));
 
+let paperRead: unknown;
+let liveRead: unknown;
+vi.mock("../src/lib/api", async (orig) => ({
+  ...(await orig<typeof import("../src/lib/api")>()),
+  useLadderChanges: () => ({ data: paperRead }),
+  useLadderLiveChanges: () => ({ data: liveRead }),
+  useLadderLive: () => ({ data: { ledger: "ok" } }),
+}));
+
 const page = await import("../src/pages/Ladder/LadderChangesTab");
 
 /** The changes tab, paper and live: every figure, day and limit here is invented. */
@@ -39,6 +48,7 @@ const change = (over: Partial<LadderChange> = {}): LadderChange => ({
   rules: { own: rule("once"), against: rule("session") },
   sessions: 12,
   unpriced: 0,
+  to: "2026-12-09",
   total: { own: 120, against: 60 },
   gap: 60,
   mean: 5,
@@ -108,9 +118,11 @@ describe("what a change reads as", () => {
 
   it("says why, and that a gap before the falling target acts is not the change's", () => {
     expect(page.whyWords(unused, 10)).toBe(
-      "No lot has been held past day 30, so the change has sold nothing yet. This gap comes from which lots each arm had room for.",
+      "No lot counted here has been held past day 30, so the change made none of this gap. It comes from which lots each arm had room for.",
     );
-    expect(page.whyWords({ ...unused, gap: 0 }, 10)).toBe("No lot has been held past day 30, so the change has sold nothing yet.");
+    expect(page.whyWords({ ...unused, gap: 0 }, 10)).toBe(
+      "No lot counted here has been held past day 30, so the change has done nothing yet.",
+    );
     expect(page.whyWords(short, 10)).toBe("It is read after 3 more sessions.");
     expect(page.whyWords({ ...short, since: null }, 10)).toBe("One of the two has bought no lot yet.");
     expect(page.whyWords(change({ state: "leaning", to_go: 1 }), 10)).toContain("About 1 more session would settle it");
@@ -122,7 +134,7 @@ describe("what a change reads as", () => {
     expect(page.changeWords(change({ differs: ["drop"], rules: { own: rule("session", { drop: 0.05 }), against: rule("session") } }))).toBe(
       "buys at 5% steps, not 7%",
     );
-    expect(page.changeWords(change({ differs: [] }))).toBe("no rule differs");
+    expect(page.changeWords(change({ differs: [] }))).toBe("another setting differs");
   });
 });
 
@@ -182,6 +194,16 @@ describe("the picked change", () => {
     expect(out.match(/>the same</g)).toHaveLength(2);
   });
 
+  it("shows the fewest shares only where the two differ on it", () => {
+    const five = rule("session", { size: { ...rule("session").size, min_shares: 5 } });
+    const [, size] = page.ruleLines(change({ differs: ["size"], rules: { own: five, against: rule("session") } }));
+    expect(size).toEqual([
+      "Lots and size",
+      "$1,000, 3 per fund, 6 in all, at least 3 shares",
+      "$1,000, 3 per fund, 6 in all, at least 5 shares",
+    ]);
+  });
+
   it("counts by the session, and says what was left out and what had no price", () => {
     const out = words(<page.OneChange c={change({ left_out: { own: 1, against: 2 }, unpriced: 1 })} least={10} />);
     expect(out).toContain("gap per session +$5.00");
@@ -209,6 +231,11 @@ describe("the rule log", () => {
       now: "$250 per lot, $600 in all, 2 open",
       was: "$200 per lot, $400 in all",
     });
+  });
+
+  it("shows every limit the loop writes down, so no change reads as none", () => {
+    const at = (n: number) => page.limitWords({ lot_dollars: 250, max_open_lots: n, max_open_lots_per_group: 3 });
+    expect([at(1), at(2)]).toEqual(["$250 per lot, 1 per fund, 3 per group", "$250 per lot, 2 per fund, 3 per group"]);
   });
 
   it("shows a change it has no words for as recorded", () => {
@@ -239,6 +266,15 @@ describe("live", () => {
     rules: [log({ kind: "start", key: "start" })],
   };
   const ok = <T,>(data: T) => ({ ok: true, error: null, data });
+
+  it("draws the read the mode names, and never the other's", () => {
+    [paperRead, liveRead] = [ok(tab()), ok(live)];
+    const at = (mode: "paper" | "live") => words(<page.LadderChangesTab mode={mode} arm={null} onArm={() => undefined} />);
+    expect(at("live")).toContain("Is anything being tested with real money?");
+    expect(at("live")).not.toContain("Every change under test");
+    expect(at("paper")).toContain("Every change under test");
+    expect(at("paper")).not.toContain("SEMX");
+  });
 
   it("says nothing is tested with real money, and by which rule its lots were bought", () => {
     const out = words(<page.LadderLiveChangesView res={ok(live)} absent={false} />);

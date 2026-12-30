@@ -21,6 +21,8 @@ export interface LadderChange {
   sessions: number;
   /** Sessions with no price for a held fund: the next one carries them. */
   unpriced: number;
+  /** The last session both had a price for: the row's figures are as of its close. */
+  to: string | null;
   /** Sold net plus open lots after fees, on the lots bought from `since`, at the last session that is over. */
   total: { own: number; against: number } | null;
   gap: number | null;
@@ -29,7 +31,7 @@ export interface LadderChange {
   range: [number, number] | null;
   direction: "better" | "worse" | "even" | null;
   to_go: number | null;
-  /** Lots a falling target has reached; null where the change is another rule. */
+  /** Counted lots a falling target has reached; null where the change is another rule. */
   used: number | null;
   state: LadderChangeState;
   /** Lots bought before `since`, on neither side of the gap. */
@@ -38,7 +40,9 @@ export interface LadderChange {
   path: Array<[string, number, number, number]>;
 }
 
-export type LadderLimits = Partial<Record<"lot_dollars" | "max_open_lots" | "max_open_lots_total" | "max_open_dollars", number>>;
+export type LadderLimits = Partial<
+  Record<"lot_dollars" | "max_open_lots" | "max_open_lots_total" | "max_open_lots_per_group" | "max_open_dollars", number>
+>;
 
 export interface LadderRuleChange {
   date: string;

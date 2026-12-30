@@ -1851,11 +1851,11 @@ Pinned by `packages/ladder/tests/test_costs.py`, `server/test/ladder-day-bridge.
 is ahead of the one it changes a rule of, and which rules changed. Every dollar, range and reading is the module's.
 
 - **Every change under test** (paper): each running arm beside the arm it differs from by a rule, worked out from the two
-  arms' rules. Both sides count only lots bought since the later of the two began, or since a rule change that restarts
+  arms' rules. Both sides count only lots bought since the later of the two began (the day it joined, or its first lot), or since a rule change that restarts
   the count, sold and open, after fees (owner's call), to the last session that is over. The gap per session has the
   suite's 95% range and is read from 10 sessions. A falling target no lot has reached reads "not used yet".
 - **The picked change** (paper; the arm carries over from the other tabs): the two rules line by line, and the average
-  gap with its range as sessions add up. A session with no price for a held fund is carried into the next.
+  gap with its range as sessions add up. A session with no price for a held fund is carried into the next with one.
 - **Rule changes** (paper and live): each day a rule or limit changed or an arm joined, from the loop's own record, and
   whether it restarts a count. No new lots on a half day restarts none (owner's call).
 - **Is live money testing a change?** (live): always no, with the rule live trades, the rule its lots were bought by, its

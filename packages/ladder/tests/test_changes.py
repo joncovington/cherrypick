@@ -138,6 +138,39 @@ def test_lots_the_other_arm_already_held_are_left_out_and_counted(both, cfg):  #
     assert r["sessions"] == len(DAYS) - 8
 
 
+def test_an_arm_counts_from_the_day_it_joined_not_its_first_lot(both, cfg):  # noqa: F811
+    _brk(both, DAYS[4], "arm_added:chain", "once,session", "once,session,chain")
+    _buy(both, "session", DAYS[6], 41.0)
+    _buy(both, "chain", DAYS[12], 38.0)
+    r = _read(both, cfg, "chain")
+    # The lot `session` bought while `chain` waited is the rule at work, so it counts.
+    assert (r["since"], r["left_out"]["against"], r["sessions"]) == (DAYS[4], 1, len(DAYS) - 4)
+    last = 40.0 + ((len(DAYS) - 1) % 3)
+    assert r["total"] == {"own": _net(20, 38.0, last), "against": _net(20, 41.0, last)}
+
+
+def test_a_gap_that_is_not_clear_is_called_so(ledger, cfg):  # noqa: F811
+    _bids(ledger, lambda i: 40.0 + 3 * (i % 2))
+    _buy(ledger, "session", FIRST)
+    _buy(ledger, "once", FIRST, qty=5)
+    r = _read(ledger, cfg, "once")
+    assert r["range"][0] < 0 < r["range"][1] and r["state"] in ("cant", "leaning")
+    read = {"sessions": 12, "reading": "leaning"}
+    assert [changes._state({**read, "reading": x}, False, None) for x in ("leaning", "ready", "early")] == [
+        "leaning",
+        "ready",
+        "cant",
+    ]
+
+
+def test_with_no_bid_at_the_last_close_the_figures_stay_as_of_the_one_before(both, cfg):  # noqa: F811
+    assert _read(both, cfg, "once")["to"] == DAYS[-1]
+    _buy(both, "session", DAYS[2], 44.0)
+    both.execute("DELETE FROM ladder_snapshots WHERE trade_date = ?", (DAYS[-1],))
+    r = _read(both, cfg, "once")
+    assert (r["to"], r["unpriced"], r["path"][-1][0]) == (DAYS[-2], 1, DAYS[-2])
+
+
 def test_a_session_under_way_is_not_counted(both, cfg, now):  # noqa: F811
     _tick(both, TODAY, "14:39", 90.0, symbol="SOXL", ref=40.0)
     before = _read(both, cfg, "once")
@@ -259,6 +292,22 @@ def test_live_says_its_rule_its_limits_then_and_now_and_what_its_lots_were_bough
         ("limits", {"was": was, "now": now_}),
         ("start", {"was": None, "now": was}),
     ]
+
+
+def test_what_live_wrote_down_before_its_first_order_is_how_it_started(live, cfg):  # noqa: F811
+    _brk(live, DAYS[4], "live_limits", None, "lot_dollars 250")
+    _brk(live, DAYS[4], "stale_quote_gate", None, "no_fresh_quote over 600s")
+    # A loop that has sent no order has a journal and no record yet.
+    assert changes.live_changes(cfg, live)["rules"] == []
+    _brk(live, DAYS[6], "live_limits", "lot_dollars 250", "lot_dollars 275")
+    _buy(live, "session", DAYS[10])
+    got = changes.live_changes(cfg, live)["rules"]
+    assert [(r["kind"], r["limits"]["now"]) for r in got] == [("start", {"lot_dollars": 275.0})]
+    # One written for the first time after that order did change what live does.
+    _brk(live, DAYS[12], "other_gate", None, "on")
+    # Limits with no old value are the first ones seen, whenever that was.
+    _brk(live, DAYS[13], "live_limits", None, "lot_dollars 275")
+    assert [r["key"] for r in changes.live_changes(cfg, live)["rules"]] == ["other_gate", "start"]
 
 
 def test_a_live_ledgers_first_limits_are_its_start_and_no_change(live, cfg):  # noqa: F811

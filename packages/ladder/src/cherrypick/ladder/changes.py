@@ -11,14 +11,15 @@ arm with the same buys and a fixed one, any other buy rule against the `session`
 follower is live's twin and no change.
 
 **What is counted** (`_book`): the lots bought from the pair's start on, on both sides, and nothing older. The
-start is the later of the two arms' first days, or a rule change since that touched either. A lot the other
+start is the later of the two arms' first days (the day it joined, where the record has it, or its first
+lot), or a rule change since that touched either. A lot the other
 arm already held is one the newer arm could never have bought, so its gain says nothing about the change.
 
 **One gap.** An arm's total at a session's close is `performance`'s: sold net, plus what the open lots would
 net at that close's last bid. A session's gap is what one arm's total moved less what the other's did, so the
 sessions add up to the gap between the two totals. Everything is as of the last session that is over, so a
 reading does not move while one is under way. A session where a held fund has no bid on either side has no
-total: the next one that has carries both.
+total: the next one that has carries both, and until one does the figures stay as of the row's own `to`.
 
 Arms share fills, so nothing is summed across them.
 """
@@ -40,7 +41,13 @@ PATH_FROM = 3
 #: day when half days were closed to buys.
 NOT_A_RESTART = frozenset({"arms", "arm_added", "half_day_no_entries"})
 _SIZE = ("lot_dollars", "min_shares", "max_open_lots", "max_open_lots_total")
-_LIVE_LIMITS = ("lot_dollars", "max_open_lots", "max_open_lots_total", "max_open_dollars")
+_LIVE_LIMITS = (
+    "lot_dollars",
+    "max_open_lots",
+    "max_open_lots_total",
+    "max_open_lots_per_group",
+    "max_open_dollars",
+)
 
 
 def _kind(key: str) -> tuple[str, str | None]:
@@ -172,6 +179,8 @@ def _pair(arm: str, other: str, params: dict, lots: list[dict], bids: dict, bega
         **out,
         "sessions": vs["sessions"],
         "unpriced": m["unpriced"],
+        # The last session both had a price for: every figure here is as of its close.
+        "to": m["days"][-1] if m["days"] else None,
         "total": None if not m["days"] else {"own": _r(m["totals"][0]), "against": _r(m["totals"][1])},
         "gap": None if not m["days"] else _r(m["totals"][0] - m["totals"][1]),
         "mean": vs["mean_diff"] if enough else None,
@@ -194,15 +203,20 @@ def _limits(text: str | None) -> dict[str, float] | None:
     return {k: float(v) for k, v in found} or None
 
 
+def _joined(brk: dict) -> list[str]:
+    """The arms a journal row says joined, if it is one that does."""
+    if _kind(brk["key"])[0] not in ("arms", "arm_added"):
+        return []
+    old, new = ({x.strip() for x in (brk[k] or "").split(",")} for k in ("old_value", "new_value"))
+    return [x.strip() for x in (brk["new_value"] or "").split(",") if x.strip() in new - old - {""}]
+
+
 def _log(breaks: list[dict], closes: list[str]) -> list[dict]:
     """The rule changes on record, newest first, each with whom it reached and the sessions over since."""
     out = []
     for b in breaks:
         kind, named = _kind(b["key"])
-        joined = None
-        if kind in ("arms", "arm_added"):
-            old = {x.strip() for x in re.split(",", b["old_value"] or "")}
-            joined = [x for x in (y.strip() for y in (b["new_value"] or "").split(",")) if x and x not in old]
+        joined = _joined(b)
         out.append(
             {
                 "date": b["break_date"],
@@ -254,6 +268,11 @@ def paper_changes(config: dict, conn) -> dict:
     first = min(began.values(), default=None)
     closes = performance._window(config, first, None, False)["closes"] if first else []
     breaks = [b for b in _breaks(conn) if b["break_date"] <= _et.today_iso()]
+    for b in breaks:
+        # `arms._since` knows a join by its `arms` row; an `arm_added` row says the same. An arm that waits
+        # days for its first level was running, and not buying is what its rule did.
+        for a in _joined(b):
+            began[a] = min(began.get(a, b["break_date"]), b["break_date"])
     pairs = [(a, other) for a in params if (other := against_of(a, params)) is not None]
     rows = [_pair(a, other, params, lots, bids, began, breaks, closes) for a, other in pairs]
     log = _log(breaks, closes)
@@ -276,13 +295,19 @@ def live_changes(config: dict, live) -> dict:
     first = day.live_start(live)
     closes = performance._window(config, first, None, False)["closes"] if first else []
     breaks = [b for b in _breaks(live) if b["break_date"] <= _et.today_iso()]
-    log = _log(breaks, closes)
-    sized = [_limits(b["old_value"]) or _limits(b["new_value"]) for b in breaks if b["key"] == "live_limits"]
     now = None if p is None else {k: float(p[k]) for k in _LIVE_LIMITS if p.get(k) is not None}
+    # Nothing traded by a rule before the first order, and a row with no old value says what was so when the
+    # loop began to write it down: up to that order both are how live started, and no change.
+    log = []
     if first is not None:
-        # A ledger's own first limits row says what it started with; it is no change.
-        log = [r for r in log if r["kind"] != "limits" or r["limits"]["was"] is not None]
-        log.append(_start(first, [], closes, sized[0] if sized else now))
+        since = [
+            b for b in breaks if b["break_date"] > first or (b["break_date"] == first and b["old_value"])
+        ]
+        sized = [b for b in since if b["key"] == "live_limits" and b["old_value"]]
+        until = [b for b in breaks if b["key"] == "live_limits" and b not in since]
+        began = _limits(until[-1]["new_value"]) if until else _limits(sized[0]["old_value"]) if sized else now
+        log = [r for r in _log(since, closes) if r["kind"] != "limits" or r["limits"]["was"] is not None]
+        log.append(_start(first, [], closes, began))
     return {
         "ok": True,
         "mode": "live",
