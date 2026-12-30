@@ -573,7 +573,7 @@ const LOTS_HELP = help("The lots that differ", [
   ["Adding up", "The lots, the ones both arms share and the open lots' fees come to the difference in the first card."],
 ]);
 
-/** "paid 40.45, sold at 4% up, Dec 22", or that it was still open. */
+/** "paid 33.15, sold at 4% up, Nov 12", or that it was still open. */
 export function lotWords(s: LadderLotSide, target: LadderChangeRule["target"], shares = false): string {
   const paid = `${shares ? `${plural(s.shares, "share")}, ` : ""}paid ${priceWords(s.paid)}`;
   if (s.open) return `${paid}, still open`;

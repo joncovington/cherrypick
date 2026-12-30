@@ -382,7 +382,7 @@ def test_two_falling_targets_are_told_apart_by_their_lots_alone(ledger, cfg):  #
 
 def test_a_sale_missing_its_price_or_day_does_not_stop_the_read(ledger, cfg):  # noqa: F811
     _bids(ledger)
-    _buy(ledger, "session", FIRST)
+    _buy(ledger, "session", FIRST, 39.0)
     for n, col in ((1, "sell_price"), (2, "sell_session")):
         pid = _buy(ledger, "session-decay", FIRST, rule="decay", n=n)
         _sell(ledger, pid, 41.6, DAYS[4])
@@ -393,6 +393,8 @@ def test_a_sale_missing_its_price_or_day_does_not_stop_the_read(ledger, cfg):  #
     # With no day it is still a sale: never open, and at no step.
     (undated,) = [x["own"] for x in r["lots"]["rows"] if x["own"] and x["own"]["sold"] is None]
     assert (undated["open"], undated["stage"], undated["fees"]) == (False, None, None)
+    # `session`'s one open lot is all there is in the open side of the gap.
+    assert r["lots"]["open"] == -round(20 * (40.0 + (len(DAYS) - 1) % 3 - 39.0), 2)
     late = [x for x in performance._lots(ledger) if x["arm"] == "session-decay" and not x["sell_session"]]
     got = changes._reached(late, "2027-03-31")
     assert late and [(x["sold"], x["waiting"]) for x in got.values()] == [(0, 0), (0, 0)]

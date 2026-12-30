@@ -281,24 +281,24 @@ describe("the rule log", () => {
 
 const lotSide = (over: Partial<LadderLotSide> = {}): LadderLotSide => ({
   shares: 25,
-  paid: 40.45,
+  paid: 33.15,
   open: false,
-  sold: "2026-11-20",
-  sold_price: 42.07,
+  sold: "2026-11-12",
+  sold_price: 34.48,
   stage: "gain",
   above: false,
-  value: 40.46,
+  value: 33.21,
   fees: null,
   ...over,
 });
 const held = lotSide({ open: true, sold: null, sold_price: null, stage: null, value: -12.5, fees: -0.04 });
 const apart = (over: Partial<LadderLotApart> = {}): LadderLotApart => ({
   symbol: "SEMX",
-  bought: "2026-11-19",
+  bought: "2026-11-10",
   time: "15:55",
   own: lotSide(),
   against: null,
-  diff: 40.46,
+  diff: 33.21,
   ...over,
 });
 const lots = (over: Partial<NonNullable<LadderChange["lots"]>> = {}): NonNullable<LadderChange["lots"]> => ({
@@ -317,19 +317,19 @@ describe("the lots behind a gap", () => {
   const target = rule("session").target;
 
   it("says what became of a lot, and nothing of a sale for one still open", () => {
-    expect(page.lotWords(lotSide(), target)).toBe("paid 40.45, sold at 4% up, Nov 20");
-    expect(page.lotWords(lotSide({ stage: "breakeven" }), falls)).toBe("paid 40.45, sold at breakeven, Nov 20");
-    expect(page.lotWords(lotSide({ stage: "floor" }), falls)).toBe("paid 40.45, sold at 95% of cost, Nov 20");
-    expect(page.lotWords(lotSide({ above: true }), target)).toBe("paid 40.45, sold over its target, Nov 20");
-    expect(page.lotWords(lotSide({ sold: null, stage: null }), target)).toBe("paid 40.45, sold, day n/r");
-    expect(page.lotWords(held, target, true)).toBe("25 shares, paid 40.45, still open");
+    expect(page.lotWords(lotSide(), target)).toBe("paid 33.15, sold at 4% up, Nov 12");
+    expect(page.lotWords(lotSide({ stage: "breakeven" }), falls)).toBe("paid 33.15, sold at breakeven, Nov 12");
+    expect(page.lotWords(lotSide({ stage: "floor" }), falls)).toBe("paid 33.15, sold at 95% of cost, Nov 12");
+    expect(page.lotWords(lotSide({ above: true }), target)).toBe("paid 33.15, sold over its target, Nov 12");
+    expect(page.lotWords(lotSide({ sold: null, stage: null }), target)).toBe("paid 33.15, sold, day n/r");
+    expect(page.lotWords(held, target, true)).toBe("25 shares, paid 33.15, still open");
   });
 
   it("lists the module's first rows, what the rest come to, and the sums as they were sent", () => {
     const out = words(<page.LotsApart c={change({ lots: lots() })} />);
     expect(out).toContain("One lot a session: the 3 lots that differ");
     expect(out).toContain(
-      "SEMX Nov 19, 3:55 PM Every session not bought $0.00 One lot a session paid 40.45, sold at 4% up, Nov 20 +$40.46 +$40.46",
+      "SEMX Nov 10, 3:55 PM Every session not bought $0.00 One lot a session paid 33.15, sold at 4% up, Nov 12 +$33.21 +$33.21",
     );
     expect(out).toContain("TRIQ");
     expect(out).not.toContain("HIDN");
@@ -348,7 +348,7 @@ describe("the lots behind a gap", () => {
         />,
       );
     expect(at(25)).not.toContain("25 shares");
-    expect(at(10)).toContain("10 shares, paid 40.45");
+    expect(at(10)).toContain("10 shares, paid 33.15");
     expect(at(25)).toContain("the one lot that differs");
     expect(at(25)).not.toContain("See all");
   });

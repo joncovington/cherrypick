@@ -191,6 +191,7 @@ def _side(lot: dict | None, to: str, bids: dict) -> dict | None:
     if lot is None:
         return None
     sold = performance._sold_by(lot, to)
+    prices = (lot["sell_price"], lot["target_price"])
     at_bid = None if sold else rules.money(lot["quantity"], lot["buy_price"], bids[(to, lot["symbol"])])
     return {
         "shares": lot["quantity"],
@@ -200,7 +201,7 @@ def _side(lot: dict | None, to: str, bids: dict) -> dict | None:
         "sold_price": lot["sell_price"] if sold else None,
         "stage": _stage(lot, to) if sold else None,
         # The price had already passed the target when the loop met it: sold at the bid, over the target.
-        "above": sold and None not in (at := (lot["sell_price"], lot["target_price"])) and at[0] > at[1],
+        "above": sold and None not in prices and prices[0] > prices[1],
         # Signed cash: net for a sold lot, before fees for an open one.
         "value": lot["net_pnl"] if sold else at_bid["gross_pnl"],
         "fees": None if sold else -at_bid["fees"],
