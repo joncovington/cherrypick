@@ -631,10 +631,15 @@ between refreshes); `dividends.reconcile` merges: same event within three days, 
 either side, tastytrade's amount when within 3x, and a gross outlier on either side losing to the
 name's usual payout (the median within two years, never all history). 36 of 40 then match at 99%+.
 **Tastytrade states some names' pre-split history on today's share basis** (AAPL, BKNG, AVGO, WMT,
-not the sector funds), so an amount is restated by its later splits only where Dolt confirms it;
+not the sector funds), so an amount is restated by its later splits only where Dolt confirms it, or
+confirms the sum of a payout's same-date parts (TPL, COKE);
 exact repeats inside one source are one event, and same-date parts that sum to the other source's
 amount are one payout (GFI). Where Yahoo's amount for the date matches one same-date entry and not
-their sum, the others are dropped (`dividends.drop_ruled_out`: EWZ's 2026-12-15). **Yahoo breaks a large tie**: a pair more than 1.2x apart
+their sum, the others are dropped (`dividends.drop_ruled_out`: EWZ's 2026-12-15). An event pairs with the
+closest amount within three days. A Dolt entry left over beside a paired event is a repeat, and is dropped,
+where it states either side's amount within 2% (TTE's 2026-07-01 beside 06-30); one stating another amount
+is kept, since it may be a payout tastytrade lacks. One payout tastytrade states at two precisions is one
+event (`merge_repeats`). **Yahoo breaks a large tie**: a pair more than 1.2x apart
 takes the side Yahoo's amount for the event (`store.yahoo_dividends`, a year of it, put back on its
 own date's basis through Yahoo's split list) is within 5% of -- a special payout (CME's annual
 variable, ITUB's extraordinary) or a whole history on another basis (HON's tastytrade amounts are

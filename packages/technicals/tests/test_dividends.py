@@ -170,6 +170,78 @@ def test_same_day_entries_stay_when_yahoo_has_no_event_or_matches_none():
         assert sorted(x.amount for x in out) == [0.173183, 0.968988]
 
 
+def test_one_payout_dolt_lists_on_two_dates_is_applied_once():
+    """GRMN's 2017-12-14 (Dolt also has the 13th) and TTE's 2026-06-30 (Dolt also has 07-01)."""
+    for repeat, ex in (("2017-12-13", "2017-12-14"), ("2026-07-01", "2026-06-30")):
+        out, disputes = dividends.reconcile(_d((repeat, 0.51), (ex, 0.51)), _d((ex, 0.51)))
+        assert out == [Dividend(ex, 0.51)] and disputes == []
+
+
+def test_a_repeat_of_the_dolt_amount_the_pair_did_not_take_is_dropped_too():
+    """BBD 2016-03-02: Dolt states 0.005 on two days, tastytrade 0.0025 once."""
+    dolt = _d(("2016-03-02", 0.005), ("2016-03-03", 0.005))
+    assert dividends.reconcile(dolt, _d(("2016-03-02", 0.0025)))[0] == [Dividend("2016-03-02", 0.0025)]
+
+
+def test_a_second_dolt_amount_nothing_repeats_is_kept():
+    """UBS 2020-05-05: 0.3521, and Dolt's 0.73 a day later. Unclear, so left as it was."""
+    dolt = _d(("2020-05-05", 0.3521), ("2020-05-06", 0.73))
+    out, _ = dividends.reconcile(dolt, _d(("2020-05-05", 0.3521)))
+    assert [x.amount for x in out] == [0.3521, 0.73]
+
+
+def test_two_real_payouts_days_apart_in_both_sources_both_stay():
+    rows = _d(("2020-05-05", 0.2), ("2020-05-07", 0.2))
+    assert dividends.reconcile(rows, rows)[0] == rows
+
+
+def test_a_repeat_only_dolt_lists_is_left_alone():
+    """With no tastytrade event to say there was one payout, nothing is dropped."""
+    rows = _d(("2020-05-05", 0.2), ("2020-05-07", 0.2))
+    assert dividends.reconcile(rows, [])[0] == rows
+
+
+def test_an_event_pairs_with_the_closest_amount_not_the_first():
+    """PPG 1988-05-04: tastytrade's 0.0125 took Dolt's 0.075, and its own 0.075 was applied beside it."""
+    tasty = _d(("1988-05-04", 0.0125), ("1988-05-04", 0.075))
+    out, disputes = dividends.reconcile(_d(("1988-05-04", 0.075)), tasty)
+    assert sorted(x.amount for x in out) == [0.0125, 0.075] and disputes == []
+
+
+def test_one_payout_stated_twice_at_two_precisions_is_one_event():
+    """EMBJ 2006-06-23, which Dolt lacks; PBR 2006-11-01, where Dolt states about the one amount."""
+    embj = _d(("2006-06-23", 0.279171), ("2006-06-23", 0.2792))
+    assert dividends.reconcile([], embj)[0] == [Dividend("2006-06-23", 0.279171)]
+    pbr = _d(("2006-11-01", 0.4686), ("2006-11-01", 0.468604))
+    assert dividends.reconcile(_d(("2006-11-01", 0.4675)), pbr)[0] == [Dividend("2006-11-01", 0.468604)]
+
+
+def test_two_near_equal_payouts_the_other_source_states_as_one_larger_amount_both_stay():
+    """BBD 2006-06-29: two share-class payouts, one of which happens to be the other rounded."""
+    bbd = _d(("2006-06-29", 0.00161), ("2006-06-29", 0.001611669))
+    assert len(dividends.reconcile(_d(("2006-06-29", 0.00403)), bbd)[0]) == 2
+
+
+def test_near_equal_payouts_neither_a_rounding_of_the_other_both_stay():
+    """EMBJ 2012-06-26, which Dolt lacks: unclear, so left as it was."""
+    bbd = _d(("2012-06-26", 0.176539), ("2012-06-26", 0.176773))
+    assert len(dividends.reconcile([], bbd)[0]) == 2
+
+
+def test_parts_on_todays_share_basis_are_restated_by_their_sum():
+    """TPL 2022-06-07: Dolt's 23.00 is tastytrade's 0.3333 and 2.2222 before two later 3-for-1s."""
+    splits = [Split("2024-03-27", 3, 1), Split("2025-12-23", 3, 1)]
+    tasty = _d(("2022-06-07", 3 / 9), ("2022-06-07", 20 / 9))
+    out, disputes = dividends.reconcile(_d(("2022-06-07", 23.0)), tasty, splits)
+    assert [round(x.amount, 6) for x in out] == [23.0] and disputes == []
+
+
+def test_parts_whose_restated_sum_dolt_does_not_state_keep_their_amounts():
+    splits = [Split("2024-03-27", 3, 1)]
+    tasty = _d(("2022-06-07", 0.3), ("2022-06-07", 0.5))
+    assert dividends.own_basis(_d(("2022-06-07", 9.0)), tasty, splits) == tasty
+
+
 def test_the_store_breaks_ties_with_yahoo_on_its_own_dates_basis():
     """Yahoo states HON's 1.19 as 1.248, restated through the 2026-06-29 spin-off it lists as a
     1907:2000 split; the store puts it back on its own date's basis before comparing."""
