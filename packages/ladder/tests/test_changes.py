@@ -138,8 +138,9 @@ def test_lots_the_other_arm_already_held_are_left_out_and_counted(both, cfg):  #
     assert r["sessions"] == len(DAYS) - 8
 
 
-def test_an_arm_counts_from_the_day_it_joined_not_its_first_lot(both, cfg):  # noqa: F811
-    _brk(both, DAYS[4], "arm_added:chain", "once,session", "once,session,chain")
+@pytest.mark.parametrize("roster", [("once,session", "once,session,chain"), (None, None)])
+def test_an_arm_counts_from_the_day_it_joined_not_its_first_lot(both, cfg, roster):  # noqa: F811
+    _brk(both, DAYS[4], "arm_added:chain", *roster)
     _buy(both, "session", DAYS[6], 41.0)
     _buy(both, "chain", DAYS[12], 38.0)
     r = _read(both, cfg, "chain")
@@ -308,6 +309,16 @@ def test_what_live_wrote_down_before_its_first_order_is_how_it_started(live, cfg
     # Limits with no old value are the first ones seen, whenever that was.
     _brk(live, DAYS[13], "live_limits", None, "lot_dollars 275")
     assert [r["key"] for r in changes.live_changes(cfg, live)["rules"]] == ["other_gate", "start"]
+
+
+def test_limits_changed_on_the_day_of_the_first_order_are_a_change(live, cfg):  # noqa: F811
+    _buy(live, "session", DAYS[10])
+    _brk(live, DAYS[10], "live_limits", "lot_dollars 250", "lot_dollars 275")
+    got = changes.live_changes(cfg, live)["rules"]
+    assert [(r["kind"], r["limits"]["now"]["lot_dollars"]) for r in got] == [
+        ("limits", 275.0),
+        ("start", 250.0),
+    ]
 
 
 def test_a_live_ledgers_first_limits_are_its_start_and_no_change(live, cfg):  # noqa: F811

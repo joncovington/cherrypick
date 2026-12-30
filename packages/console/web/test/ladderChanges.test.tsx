@@ -118,11 +118,9 @@ describe("what a change reads as", () => {
 
   it("says why, and that a gap before the falling target acts is not the change's", () => {
     expect(page.whyWords(unused, 10)).toBe(
-      "No lot counted here has been held past day 30, so the change made none of this gap. It comes from which lots each arm had room for.",
+      "No lot counted here has been held past day 30. The gap comes from which lots each arm had room for.",
     );
-    expect(page.whyWords({ ...unused, gap: 0 }, 10)).toBe(
-      "No lot counted here has been held past day 30, so the change has done nothing yet.",
-    );
+    expect(page.whyWords({ ...unused, gap: 0 }, 10)).toBe("No lot counted here has been held past day 30. There is nothing to read yet.");
     expect(page.whyWords(short, 10)).toBe("It is read after 3 more sessions.");
     expect(page.whyWords({ ...short, since: null }, 10)).toBe("One of the two has bought no lot yet.");
     expect(page.whyWords(change({ state: "leaning", to_go: 1 }), 10)).toContain("About 1 more session would settle it");
@@ -144,6 +142,14 @@ describe("every change under test", () => {
     expect(out).toContain("1 of 3 has a clear gap so far 1 not used yet, 1 short of sessions");
     expect(out).toContain("this change +$120.00 Every session +$60.00 Difference +$60.00 +$5.00 per session ahead of Every session");
     expect(out).toContain("to Dec 9's close");
+  });
+
+  it("says which close a row is as of when the last one had no price", () => {
+    const late = change({ to: "2026-12-08", unpriced: 1 });
+    expect(words(<page.EveryChange t={tab({ changes: [late] })} picked={null} onPick={() => undefined} />)).toContain(
+      "as of Dec 8's close",
+    );
+    expect(words(<page.EveryChange t={tab()} picked={null} onPick={() => undefined} />)).not.toContain("as of");
   });
 
   it("draws no bar under ten sessions, and n/r where nothing was ever counted", () => {

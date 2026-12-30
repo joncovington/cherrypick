@@ -205,7 +205,10 @@ def _limits(text: str | None) -> dict[str, float] | None:
 
 def _joined(brk: dict) -> list[str]:
     """The arms a journal row says joined, if it is one that does."""
-    if _kind(brk["key"])[0] not in ("arms", "arm_added"):
+    kind, named = _kind(brk["key"])
+    if kind == "arm_added" and named:
+        return [named]
+    if kind != "arms":
         return []
     old, new = ({x.strip() for x in (brk[k] or "").split(",")} for k in ("old_value", "new_value"))
     return [x.strip() for x in (brk["new_value"] or "").split(",") if x.strip() in new - old - {""}]

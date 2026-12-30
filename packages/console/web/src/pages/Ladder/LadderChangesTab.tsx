@@ -74,8 +74,8 @@ export function whyWords(c: LadderChange, least: number): string {
     case "same":
       return "Both have stood at the same total at every close.";
     case "unused":
-      return `No lot counted here has been held past day ${String(c.rules.own.target.hold_days)}, so ${
-        c.gap ? "the change made none of this gap. It comes from which lots each arm had room for." : "the change has done nothing yet."
+      return `No lot counted here has been held past day ${String(c.rules.own.target.hold_days)}. ${
+        c.gap ? "The gap comes from which lots each arm had room for." : "There is nothing to read yet."
       }`;
     case "short":
       return c.since === null ? "One of the two has bought no lot yet." : `It is read after ${plural(least - c.sessions, "more session")}.`;
@@ -160,12 +160,29 @@ function GapBar({ c, axis }: { c: LadderChange; axis: number }) {
   );
 }
 
-const underWords = (c: LadderChange) =>
+/** How long the two have been compared, and the close a row's figures are as of when it is not the latest. */
+const underWords = (c: LadderChange, to: string | null) =>
   c.since === null
     ? "no lot yet"
-    : `${plural(c.sessions, "session")} since ${shortDay(c.since)}${c.state === "leaning" && c.to_go ? `, about ${String(c.to_go)} more` : ""}`;
+    : `${plural(c.sessions, "session")} since ${shortDay(c.since)}${c.state === "leaning" && c.to_go ? `, about ${String(c.to_go)} more` : ""}${
+        c.to !== null && c.to !== to ? `, as of ${shortDay(c.to)}'s close` : ""
+      }`;
 
-function ChangeRow({ c, axis, least, on, onPick }: { c: LadderChange; axis: number; least: number; on: boolean; onPick: () => void }) {
+function ChangeRow({
+  c,
+  to,
+  axis,
+  least,
+  on,
+  onPick,
+}: {
+  c: LadderChange;
+  to: string | null;
+  axis: number;
+  least: number;
+  on: boolean;
+  onPick: () => void;
+}) {
   const { word, tone } = stateWords(c, least);
   return (
     <li>
@@ -194,7 +211,7 @@ function ChangeRow({ c, axis, least, on, onPick }: { c: LadderChange; axis: numb
         <GapBar c={c} axis={axis} />
         <span className="ldc-word">
           <span className={tone === "" ? "chip" : `chip chip-${tone}`}>{word}</span>
-          <small>{underWords(c)}</small>
+          <small>{underWords(c, to)}</small>
         </span>
       </button>
     </li>
@@ -233,7 +250,7 @@ export function EveryChange({ t, picked, onPick }: { t: LadderChanges; picked: s
             <WarnChip label={`${String(unused.length)} not used yet`} title="No lot is old enough">
               <p>
                 {unused.map((c) => armWords(c.arm)).join(" and ")}: no lot counted has been held long enough for the falling target to act.
-                Any gap there is not the change&apos;s.
+                A gap there comes from which lots each arm had room for.
               </p>
             </WarnChip>
           )}
@@ -266,7 +283,15 @@ export function EveryChange({ t, picked, onPick }: { t: LadderChanges; picked: s
           </div>
           <ul className="ey-rows ldc-list">
             {t.changes.map((c) => (
-              <ChangeRow key={c.arm} c={c} axis={axis} least={t.min_sessions} on={c.arm === picked} onPick={() => onPick(c.arm)} />
+              <ChangeRow
+                key={c.arm}
+                c={c}
+                to={t.to}
+                axis={axis}
+                least={t.min_sessions}
+                on={c.arm === picked}
+                onPick={() => onPick(c.arm)}
+              />
             ))}
           </ul>
           <div className="ldc-axis">
@@ -358,7 +383,7 @@ export function OneChange({ c, least }: { c: LadderChange; least: number }) {
             >
               <p>
                 {c.restarted
-                  ? `Bought before ${shortDay(c.since)}, when a rule last changed for one of the two. Lots bought under other rules are on neither side.`
+                  ? `Bought before ${shortDay(c.since)}, when a rule last changed for one of the two. Lots from before it are on neither side.`
                   : `Bought before ${shortDay(c.since)}, the first day on record for both. The newer arm could not have bought ${left === 1 ? "it, so it is" : "them, so they are"} on neither side.`}
               </p>
             </WarnChip>
