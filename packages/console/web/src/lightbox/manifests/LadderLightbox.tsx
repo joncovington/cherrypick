@@ -1,4 +1,3 @@
-import { ModuleArmPage, armHref } from "../../components/armpage/ModuleArmPage";
 import { Navigate, useParams } from "react-router-dom";
 import { ModeToggle } from "../../components/ModeToggle";
 import { useMode } from "../../lib/useMode";
@@ -9,6 +8,8 @@ import { LoopPill } from "../../components/ScopeBar";
 import { LadderSoldHead, LadderSoldTab } from "../../pages/Ladder/LadderSold";
 import { LiveModeBadge } from "../../pages/Ladder/LadderLive";
 import { LadderHelp, LadderHelpHead } from "../../pages/Ladder/LadderHelp";
+import { armWords } from "../../lib/ladderWords";
+import { LadderArmHead, LadderArmPage } from "../../pages/Ladder/LadderArmPage";
 import { LadderArmsHead, LadderArmsTab } from "../../pages/Ladder/LadderArmsTab";
 import { LadderChangesHead, LadderChangesTab } from "../../pages/Ladder/LadderChangesTab";
 import { LadderCostsHead, LadderCostsTab } from "../../pages/Ladder/LadderCostsTab";
@@ -49,6 +50,10 @@ function LadderFrame({ slide }: { slide: string }) {
   useEffect(() => {
     if (arm !== null && data !== undefined && !data.arms.some((a) => a.arm === arm)) setArm(null);
   }, [arm, data]);
+  // An arm's own page picks its arm, so a tab opened from there opens on it.
+  useEffect(() => {
+    if (armPage !== null) setArm(armPage);
+  }, [armPage]);
   const live = useLadderLive();
   const liveStatus = useLadderLiveStatus();
   // The pill follows the selector: live shows the LIVE loop's last tick (its own ledger), never the paper loop's.
@@ -79,8 +84,8 @@ function LadderFrame({ slide }: { slide: string }) {
     {
       id: "arms",
       label: LABEL.arms,
-      ...(armPage === null && { head: () => <LadderArmsHead mode={mode} onMode={setMode} /> }),
-      render: () => (armPage !== null ? <ModuleArmPage module="ladder" name={armPage} /> : <LadderArmsTab mode={mode} />),
+      head: () => (armPage !== null ? <LadderArmHead name={armPage} /> : <LadderArmsHead mode={mode} onMode={setMode} />),
+      render: () => (armPage !== null ? <LadderArmPage key={armPage} name={armPage} /> : <LadderArmsTab mode={mode} />),
     },
     {
       id: "decisions",
@@ -119,6 +124,7 @@ function LadderFrame({ slide }: { slide: string }) {
       module="ladder"
       slide={slide}
       slides={slides}
+      leaf={armPage === null ? undefined : { name: armWords(armPage), back: "/ladder/arms?mode=paper" }}
       headerControls={<ModeToggle mode={mode} onChange={setMode} />}
       badge={onLive ? <LiveModeBadge status={liveStatus.data} /> : <PaperLiveBadge mode="paper" />}
       loopPill={

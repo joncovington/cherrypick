@@ -1870,6 +1870,25 @@ is ahead of the one it changes a rule of, and which rules changed. Every dollar,
 
 Pinned by `packages/ladder/tests/test_changes.py`, `server/test/ladder-day-bridge.test.ts` and `web/test/ladderChanges.test.tsx`.
 
+**A ladder arm's page** (`/ladder/arm/<name>`, `pages/Ladder/LadderArmPage.tsx`, words in `ladderArmWords.ts`) is paper only,
+with no Paper/Live switch, whatever side the console opens on. It adds no read: `cli arms` (which carries each arm's
+open lots), `cli performance`, `cli changes`, `cli decisions` and `cli costs`, and live's performance on its twin's page
+alone. Opening it picks its arm, so a ladder tab opened from there opens on it.
+
+- **What is its rule?** The arm, the day to count from (its own first day at the earliest) and where it buys, when it
+  sells and its room. The day picked reaches its record and its days to sell, and both carry it as a chip.
+- **What has it made?** The performance tab's own figures: gross to total with every cost, the path and how far it
+  stood below its best. `per_lot` (net of the lots sold over their number) and the arm's own `sessions` are the module's.
+- **What does it hold?** Each fund as a ladder: a rung for every sale, the bid and the next buy, placed by the
+  module's percent from the bid, every fund on one scale. Labels move apart; rungs never do. No buy is drawn while a
+  limit stops it, and the line under the ladder says which.
+- **Is its one change helping?** For an arm that changes a rule of another: the changes tab's reading, range and gap,
+  and the lots behind it. An arm others are measured against lists them. Live's twin shows the performance tab's pair.
+- **How long do its lots take, and what did it miss?** Days held, buys skipped by limit, and the rule changes that touched it.
+- **Where is the rest?** The other tabs with one figure each, always over the arm's whole record.
+
+Pinned by `web/test/ladderArmPage.test.tsx`.
+
 **Ladder help** (`pages/Ladder/LadderHelp.tsx`, words in `ladderHelpWords.ts`; `/api/ladder/guide` ->
 `services/ladderDayBridge.ts` -> `cli guide`, `guide.py`) is the same in Paper and Live. It says what the rule does and what
 its tests found, works one made-up week, gives the day's clock and how paper reads a fill, lists what can stop a live buy,

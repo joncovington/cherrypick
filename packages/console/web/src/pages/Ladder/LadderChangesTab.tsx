@@ -50,7 +50,7 @@ const Layout = ({ children }: { children: ReactNode }) => (
   <div className="pf-layout pf-plain pa-layout mt-layout ey-layout">{children}</div>
 );
 
-const pct = (v: number) => `${String(Math.round(v * 1000) / 10)}%`;
+export const pct = (v: number) => `${String(Math.round(v * 1000) / 10)}%`;
 /** "$1,000", "$250.50": a setting, so never signed. */
 const money = (v: number) => `$${v.toLocaleString("en-US", { minimumFractionDigits: v % 1 === 0 ? 0 : 2, maximumFractionDigits: 2 })}`;
 
@@ -139,7 +139,7 @@ const EVERY_HELP = help("Every change under test", [
   ["Several at once", "With several changes under test, one can look clear by luck."],
 ]);
 
-function GapBar({ c, axis }: { c: LadderChange; axis: number }) {
+export function GapBar({ c, axis }: { c: LadderChange; axis: number }) {
   if (c.range === null || c.mean === null) return <span className="ldc-none">no gap until 10 sessions</span>;
   const [lo, hi] = c.range;
   const at = (v: number) => 50 + (v / axis) * 50;
@@ -611,7 +611,7 @@ function LotRow({ r, c }: { r: LadderLotApart; c: LadderChange }) {
   );
 }
 
-const LotRows = ({ c, rows, children }: { c: LadderChange; rows: LadderLotApart[]; children?: ReactNode }) => (
+export const LotRows = ({ c, rows, children }: { c: LadderChange; rows: LadderLotApart[]; children?: ReactNode }) => (
   <>
     <div className="ldc-lot-cols" aria-hidden="true">
       <span>Lot bought</span>

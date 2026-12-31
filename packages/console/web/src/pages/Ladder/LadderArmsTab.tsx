@@ -744,7 +744,7 @@ export function nearestBuy(t: Pick<LadderArms, "arms">): Nearest | null {
 }
 
 /** The bids behind the distances: one chip, each fund's own in its card. */
-function BidChip({ funds, today }: { funds: readonly LadderArmsFund[]; today: string }) {
+export function BidChip({ funds, today }: { funds: readonly LadderArmsFund[]; today: string }) {
   const bids = funds.flatMap((f) => (f.bid === null ? [] : [{ symbol: f.symbol, ...f.bid }]));
   const newest = [...bids].sort((a, b) => `${a.date ?? ""}${a.time ?? ""}`.localeCompare(`${b.date ?? ""}${b.time ?? ""}`)).at(-1);
   if (newest === undefined || newest.date === null)
