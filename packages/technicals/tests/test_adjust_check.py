@@ -144,6 +144,31 @@ def test_a_split_on_the_newest_session_is_seen_the_morning_after(days):
     assert step["date"] == split_day and step["window"] == 1
 
 
+@pytest.mark.parametrize("at", [2, 3, 4, 40, 76, 77, 78])
+@pytest.mark.parametrize("ratio", [1.067, 1 / 1.067])
+def test_a_small_step_near_either_end_is_dated_where_the_ratio_moved(days, at, ratio):
+    """Two sessions from an end the step itself is unreadable, and shows one session further in."""
+    theirs = [b.close for b in _raw(days)]
+    ours = [c * ratio if i < at else c for i, c in enumerate(theirs)]
+    (step,) = adjust_check.steps(days, ours, theirs, adjust_check.TOLERANCE)
+    assert step["date"] == days[at]
+    assert step["size"] == pytest.approx(ratio, rel=1e-6)
+
+
+def test_a_known_step_stays_known_as_it_reaches_the_start_of_yahoos_year(days, monkeypatch):
+    """CMCSA's 2026-01-05 spin-off read as an undeclared step on 01-06, the day it was third in the
+    overlap. Declared for one date, it excuses no other."""
+    spin = days[2]
+    bars = _raw(days)
+    truth = {b.date: b.close / 1.067 if b.date < spin else b.close for b in bars}
+    _land("AAA", bars, yahoo_closes=truth, yahoo_splits=[(spin, 1067.0, 1000.0)])
+    monkeypatch.setattr(adjust_check, "KNOWN_STEPS", {("AAA", spin): "a spin-off"})
+    result = adjust_check.check(names=["AAA"])
+    assert result["disagree"] == 0 and result["known"]["AAA"][0]["date"] == spin
+    monkeypatch.setattr(adjust_check, "KNOWN_STEPS", {("AAA", days[3]): "a spin-off"})
+    assert adjust_check.check(names=["AAA"])["disagree"] == 1
+
+
 def test_a_dividend_we_lack_fails_and_one_only_we_apply_is_yahoos_gap(days):
     bars = _raw(days)
     div = adjust.Dividend(days[45], 1.0)
