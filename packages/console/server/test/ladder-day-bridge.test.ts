@@ -466,7 +466,9 @@ describe.skipIf(theirSold === null)("the sold bridge passes on what the module i
     }
     const arm = armOf(paper!);
     expect(keys(arm)).toEqual(["arm", "enabled", "open", "sold", "total"]);
-    expect(keys(arm["sold"])).toEqual("bands entry exit fees gross longest_days lots net on_schedule_fee settlement slippage".split(" "));
+    expect(keys(arm["sold"])).toEqual(
+      "bands entry exit fees gross longest_days lots net on_schedule_fee per_lot settlement slippage".split(" "),
+    );
     expect(keys(arm["open"])).toEqual("bands cost fees mark net oldest_days open overnight unmarked unmarked_cost worth".split(" "));
     expect((live!["lots"] as object[])[0]).toMatchObject({ buy_fees: -0.01, sell_fees: -0.03, fees_source: "broker" });
   });
@@ -488,7 +490,7 @@ describe.skipIf(theirSold === null)("the sold bridge passes on what the module i
     const live = theirSold![6]!;
     expect(keys(paper)).toEqual("arms date funds hours live_arm live_funds mode ok session twin_arm".split(" "));
     const arm = armOf(paper);
-    expect(keys(arm)).toEqual("arm enabled held levels next_buys next_sale open room rule since sold stages total".split(" "));
+    expect(keys(arm)).toEqual("arm enabled held levels lots next_buys next_sale open room rule since sold stages total".split(" "));
     expect(arm).toMatchObject({ since: "2026-11-24", sold: { net: 15.96 }, total: 15.96, stages: { gain: 0, breakeven: 0, floor: 0 } });
     expect(keys(arm["rule"])).toEqual(["drop", "entry", "target"]);
     expect(keys((arm["rule"] as Record<string, unknown>)["target"])).toEqual("breakeven_days floor gain hold_days rule".split(" "));
@@ -506,7 +508,7 @@ describe.skipIf(theirSold === null)("the sold bridge passes on what the module i
     const paper = theirSold![9]!;
     const live = theirSold![10]!;
     const both = "at breaks date mode ok sessions since starts".split(" ");
-    const ofBook = "fall open points room since sold tied_up total unpriced".split(" ");
+    const ofBook = "fall open points room sessions since sold tied_up total unpriced".split(" ");
     expect(keys(paper)).toEqual([...both, "arms", "deepest", "lead", "twin_arm"].sort());
     expect(keys(paper["deepest"])).toEqual(["arms", "deepest", "now", "session"]);
     const arm = armOf(paper);

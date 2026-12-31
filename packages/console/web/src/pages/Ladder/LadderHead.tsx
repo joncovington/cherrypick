@@ -20,7 +20,8 @@ export function LadderHead({
   title: string;
   help: CardHelpContent;
   mode: TradingMode;
-  onMode: (m: TradingMode) => void;
+  /** Left out on a page that reads one ledger only: no switch is drawn. */
+  onMode?: (m: TradingMode) => void;
   children?: ReactNode;
 }) {
   return (
@@ -28,7 +29,7 @@ export function LadderHead({
       <span className="pf-plain">
         <CardHelpButton cardTitle={title} help={help} />
       </span>
-      <ModeToggle mode={mode} onChange={onMode} underlined />
+      {onMode !== undefined && <ModeToggle mode={mode} onChange={onMode} underlined />}
       <div className="mf-controls ly-head">
         {children}
         {mode === "live" ? <LiveHeadChips /> : <PaperHeadChips />}

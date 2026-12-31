@@ -56,7 +56,7 @@ const Layout = ({ children }: { children: ReactNode }) => (
   <div className="pf-layout pf-plain pa-layout mt-layout ey-layout">{children}</div>
 );
 
-const dollars = (v: number) => fmtUsdPlain(Math.round(v)).replace(/\.00$/, "");
+export const dollars = (v: number) => fmtUsdPlain(Math.round(v)).replace(/\.00$/, "");
 const tied = (v: number | null) => (v === null ? NR : dollars(v));
 
 /* ---------------------------------------------------------------- the days counted */
@@ -109,7 +109,7 @@ export function useBreaks(w: Pick<Window, "breaks" | "since">) {
   };
 }
 
-function UnpricedChip({ n, whose }: { n: number; whose?: string }) {
+export function UnpricedChip({ n, whose }: { n: number; whose?: string }) {
   return n === 0 ? null : (
     <WarnChip label={`${plural(n, "session")} n/r`} title="No price that session">
       <p>
@@ -275,11 +275,11 @@ export function PathChart({ points, label }: { points: LadderPathPoint[]; label:
   );
 }
 
-const pathLabel = (who: string, b: LadderBook) =>
+export const pathLabel = (who: string, b: LadderBook) =>
   `${who}: total, sold and open, against lots sold alone, by session; ${b.total === null ? "no total now" : `${fmtUsd(b.total)} now`}`;
 
 /** From the gross of the lots sold to the total, each cost on its own line; both halves add up. */
-function bridge({ sold, open, total }: Pick<LadderBook, "sold" | "open" | "total">): [Row[], Row[]] {
+export function bridge({ sold, open, total }: Pick<LadderBook, "sold" | "open" | "total">): [Row[], Row[]] {
   const part = open.unmarked > 0;
   return [
     [
@@ -297,7 +297,7 @@ function bridge({ sold, open, total }: Pick<LadderBook, "sold" | "open" | "total
   ];
 }
 
-function NoPrice({ b }: { b: Pick<LadderBook, "open"> }) {
+export function NoPrice({ b }: { b: Pick<LadderBook, "open"> }) {
   const n = b.open.unmarked;
   return n === 0 ? null : (
     <WarnChip label={`${plural(n, "open lot")} n/r`} title="No price">
@@ -309,7 +309,7 @@ function NoPrice({ b }: { b: Pick<LadderBook, "open"> }) {
   );
 }
 
-const TOTAL_HELP: Array<[string, ReactNode]> = [
+export const TOTAL_HELP: Array<[string, ReactNode]> = [
   [
     "Total, sold and open",
     "What the sold lots made plus what the open lots would make sold at the bid now, all after fees. It is the history tab's own total.",
@@ -330,7 +330,7 @@ export function pathArm(t: LadderPerformance, picked: string | null): LadderPerf
 }
 
 /** Why an arm has no place, after its lots. */
-const apartWords = (a: LadderPerformanceArm): string =>
+export const apartWords = (a: LadderPerformanceArm): string =>
   a.apart === "late"
     ? `from ${shortDay(a.since!)}`
     : a.apart === "off"
@@ -516,7 +516,7 @@ function EveryArm({
 
 /* ---------------------------------------------------------------- falls and money */
 
-const FALL_HELP: Array<[string, ReactNode]> = [
+export const FALL_HELP: Array<[string, ReactNode]> = [
   [
     "Deepest fall",
     "The furthest the total dropped below the best it had reached before. It counts the open lots, so it is what holding on through it took.",
@@ -526,12 +526,12 @@ const FALL_HELP: Array<[string, ReactNode]> = [
     "At each session's last price, up to 8 PM, and at the newest price now. A dip inside a session and back is not seen, so the real low was deeper.",
   ],
 ];
-const TIED_HELP: Array<[string, ReactNode]> = [
+export const TIED_HELP: Array<[string, ReactNode]> = [
   ["Money tied up", "What the lots open at each close cost. A lot bought and sold inside one session is not counted."],
   [`Over ${LADDER_HOSPITAL_DAYS} days`, "The mark of the group whose rule this is. Nothing acts on it."],
 ];
 
-const CLOSES = (
+export const CLOSES = (
   <WarnChip label="session closes and now" title="The real low was deeper">
     <p>The fall is read at each session&apos;s last price and at the newest one. A dip inside a session and back is not seen.</p>
   </WarnChip>
@@ -577,7 +577,7 @@ export function FallLine({ b, axis, lowest, tall = false }: { b: LadderBook; axi
   );
 }
 
-const dayWords = (f: LadderFall) => (f.now ? "now" : f.session === null ? "" : shortDay(f.session));
+export const dayWords = (f: LadderFall) => (f.now ? "now" : f.session === null ? "" : shortDay(f.session));
 const onDay = (f: Pick<LadderFall, "session" | "now">) => (f.now ? "now" : `on the ${shortDay(f.session!)} close`);
 const below = (f: LadderFall | null) => (f === null || f.below_now === null ? NR : f.below_now === 0 ? "none" : <Cash v={f.below_now} />);
 const ageWords = (b: LadderBook) =>
@@ -1060,7 +1060,7 @@ export function LadderPerformanceTab({ mode, arm, onArm }: { mode: TradingMode; 
   return mode === "live" ? <LiveTab /> : <PaperTab arm={arm} onArm={onArm} />;
 }
 
-const useLiveAbsent = () => useLadderLive().data?.ledger === "absent";
+export const useLiveAbsent = () => useLadderLive().data?.ledger === "absent";
 
 function PaperTab({ arm, onArm }: { arm: string | null; onArm: (arm: string) => void }) {
   const [since, setSince] = useState<string | null>(null);

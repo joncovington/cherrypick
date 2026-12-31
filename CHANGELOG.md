@@ -87,6 +87,10 @@ beyond the latest release.
   ran. Below are the two rules line by line, how the gap settled, each rule change on record, the lots that made
   the gap, and whether each new rule has done anything yet. Live says which rule it trades and what changed there.
   `ladder changes` prints the same.
+- **A ladder arm has its own redrawn page.** It shows the arm's rule, its record with open lots counted, a ladder of the
+  prices it sells and buys at by distance from the bid, whether its one change helps, how long its lots take to sell
+  and the buys it missed. Live's paper twin shows live beside it instead. `ladder sold` and `ladder performance` now
+  give the net per lot sold.
 - **The ladder's help tab is redrawn.** It reads the rule and live's limits from your settings, takes each study's
   verdict from the register, works one made-up falling week, and lists what can stop a live buy. `ladder guide` prints the same.
 - **The ladder's arms tab no longer counts a paper lot with no price as a full loss.** The arm's unrealized figure and

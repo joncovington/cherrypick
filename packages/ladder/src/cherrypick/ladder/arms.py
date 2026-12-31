@@ -216,6 +216,7 @@ def paper_arms(config: dict, conn, *, quotes: dict | None = None, in_session: bo
                 "held": {
                     s: sum(1 for r in rows if r["symbol"] == s) for s in sorted({r["symbol"] for r in rows})
                 },
+                "lots": rows,
                 "sold": m["sold"],
                 "open": m["open"],
                 "total": m["total"],

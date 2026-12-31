@@ -328,7 +328,24 @@ function NoTotal() {
 
 const BANDS = ["Same day", "1 to 4 days", `5 to ${LADDER_HOSPITAL_DAYS} days`, `Over ${LADDER_HOSPITAL_DAYS} days`];
 
-function HoldCard({ a, className }: { a: LadderSoldArm; className: string }) {
+/** How long an arm's lots took to sell. The arm's own page gives it a title, a lead and its own links. */
+export function HoldCard({
+  a,
+  className,
+  title = "How long lots took to sell",
+  collapseKey = "ladder-history-hold",
+  lead,
+  chips,
+  foot,
+}: {
+  a: Pick<LadderSoldArm, "sold" | "open">;
+  className: string;
+  title?: string;
+  collapseKey?: string;
+  lead?: ReactNode;
+  chips?: ReactNode;
+  foot?: ReactNode;
+}) {
   const { sold, open } = a;
   const most = Math.max(1, ...sold.bands, ...(open?.bands ?? []));
   const bar = (n: number, cls: string) => (
@@ -342,17 +359,23 @@ function HoldCard({ a, className }: { a: LadderSoldArm; className: string }) {
   const days = (n: number | null) => (n === null ? NR : n === 0 ? "same day" : plural(n, "day"));
   return (
     <Card
-      title="How long lots took to sell"
-      collapseKey="ladder-history-hold"
+      title={title}
+      collapseKey={collapseKey}
       className={`${className} pf-cq`}
-      help={help("How long lots took to sell", [
+      help={help(title, [
         ["Days held", "Calendar days from the day bought, weekends included. Same day means bought and sold on one date."],
         ["Sold", "How long each sold lot was held, from its buy to its sale."],
         ["Still open", "How old each open lot is now. It has not sold, so its days are still counting."],
         [`Over ${LADDER_HOSPITAL_DAYS} days`, "The mark of the group whose rule this is. Nothing acts on it."],
       ])}
-      warnings={<span className="chip">calendar days</span>}
+      warnings={
+        <>
+          {chips}
+          <span className="chip">calendar days</span>
+        </>
+      }
     >
+      {lead}
       <div className={`ls-hold is-head ${open === null ? "is-one" : ""}`} aria-hidden="true">
         <span>Days held</span>
         <span>Sold, {fmtCount(sold.lots)}</span>
@@ -376,6 +399,7 @@ function HoldCard({ a, className }: { a: LadderSoldArm; className: string }) {
           ...(open === null ? [] : [{ label: "Oldest still open", value: open.open === 0 ? "none open" : days(open.oldest_days) }]),
         ]}
       />
+      {foot}
     </Card>
   );
 }
