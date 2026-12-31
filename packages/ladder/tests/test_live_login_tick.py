@@ -142,7 +142,7 @@ def records() -> dict[str, dict]:
 @pytest.mark.parametrize("ending", ["disarm_at", "stale", "went_live", "marked", "gate_off", "persists_off"])
 def test_its_arm_ends_without_touching_main_s(margin, ending):
     arm("ladder", persists=True, dry_run=False)
-    before = _live.arm_record_path("ladder").read_bytes()
+    before, events = _live.arm_record_path("ladder").read_bytes(), _live.arm_events("ladder")
     cfg, hhmm, standing = config(), "09:01", {"persists": True, "dry_run": False}
     tick(margin)
     if ending == "disarm_at":
@@ -164,7 +164,7 @@ def test_its_arm_ends_without_touching_main_s(margin, ending):
     assert _live.arm_record_path("ladder").read_bytes() == before
     if ending in ("disarm_at", "marked", "gate_off", "persists_off"):
         assert margin.broker.cancelled() == [BUY1, BUY2]
-    assert not [e for e in _live.arm_events("ladder") if e["event"] == "disarm"]
+    assert _live.arm_events("ladder") == events
 
 
 def test_main_s_tick_never_touches_its_arm(margin):
@@ -319,6 +319,52 @@ def test_a_buy_main_places_between_two_ticks_cancels_one_that_no_longer_fits(mar
     main_buy(shares=3, price=90.0)
     tick(margin, cfg, "09:01")
     assert margin.broker.cancelled() == [BUY2]
+
+
+def resting_buy(symbol, n, price) -> dict:
+    eid = orders.buy_id(symbol, DAY, n, 3, price)
+    return {"external_identifier": eid, "order_id": eid, "status": "Live"}
+
+
+@pytest.mark.parametrize("room", [540, 539])
+def test_a_buy_kept_without_a_reference_counts_against_the_total(room):
+    """SOXL has no reference close, so its buy stays. TQQQ's is still wanted and goes when both do not fit."""
+    live = {**view(config())["live"], "symbols": ["TQQQ", "SOXL"], "max_open_lots": 1}
+    live = {**live, "lot_dollars": 280, "max_open_dollars": 1000, "max_open_lots_total": 2}
+    working = [resting_buy("SOXL", 1, 87.0), resting_buy("TQQQ", 1, 93.0)]
+    limits = {"max_open_dollars": room, "max_open_lots_per_group": 6, "correlated_groups": {}}
+    plan = orders.plan(
+        live, orders.arm_rule(view(config())), when=at("09:00", DAY), armed=True,
+        ref_close={"TQQQ": 100.0}, lots=[], working=working, marks={"TQQQ": 95.0, "SOXL": 90.0},
+        together={"limits": limits, "rows": []},
+    )  # fmt: skip
+    gone = [a.external_identifier for a in plan.actions if a.kind == "cancel"]
+    assert gone == ([] if room == 540 else [working[1]["external_identifier"]])
+
+
+def test_a_ledger_being_written_is_read_as_it_was(margin):
+    """Main's tick may hold its ledger open for writing in the same minute."""
+    main_lot("TQQQ")
+    conn = main_ledger()
+    conn.execute("BEGIN IMMEDIATE")
+    conn.execute("UPDATE ladder_positions SET quantity = 99")
+    other = other_accounts.read(view(config()))
+    assert other["unreadable"] == [] and [r["shares"] for r in other["rows"]] == [3]
+    conn.rollback()
+
+
+def test_a_ledger_that_reads_again_gets_its_buys_back(margin):
+    """The ladder's own cancel does not lose the level for the day."""
+    tick(margin)
+    path = _home.home() / "data" / "ladder" / "live_trades.db"
+    path.write_text("not a database", encoding="utf-8")
+    tick(margin, hhmm="09:01")
+    assert margin.broker.cancelled() == [BUY1, BUY2]
+    path.write_bytes(b"")
+    main_ledger().close()
+    tick(margin, hhmm="09:02")
+    tick(margin, hhmm="09:03")
+    assert margin.broker.placed() == [BUY1, BUY2, BUY1, BUY2]
 
 
 @pytest.mark.parametrize("ledger", ["main", "ira2"])

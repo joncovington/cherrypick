@@ -104,6 +104,22 @@ def test_each_live_account_is_its_own_job_arm_and_fee_reconcile():
     assert jobs["meic-fee-reconcile"].argv[-1] == "--apply"
 
 
+@pytest.mark.parametrize("armed", ["ladder", "ladder.margin"])
+def test_a_ladder_login_s_job_follows_its_own_arm(armed):
+    """Main's arm ending must not leave the login's resting buys untended, nor main's arm start it."""
+    live = {"task_name": "x", "tick_argv": ["-m", "cherrypick.ladder.live_loop", "--once"]}
+    suite = {**SUITE, "modules": {"ladder": {**SUITE["modules"]["meic"], "live": live}}}
+    jobs, errors = jobspec.derive_jobs(
+        suite, pythonw="pythonw", launcher="run.py", now=NOW, pipelines=False,
+        arm_records={armed: {"date": "2026-11-11"}}, live_accounts={"ladder": ["margin"]},
+    )  # fmt: skip
+    jobs = {j.id: j for j in jobs}
+    login = jobs["ladder-live.margin"]
+    assert login.argv == ("pythonw", *live["tick_argv"], "--login", "margin")
+    assert jobs["ladder-live"].enabled is (armed == "ladder")
+    assert login.enabled is (armed == "ladder.margin")
+
+
 def test_the_supervisor_reads_each_live_account_s_arm_record(tmp_path, monkeypatch):
     monkeypatch.setattr(cfgmod, "STATE_DIR", tmp_path)
     monkeypatch.setattr(cfgmod, "live_accounts", lambda cfg, name, doc=None: ["margin"])

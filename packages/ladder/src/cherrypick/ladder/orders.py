@@ -494,6 +494,12 @@ def plan(
     want = {d["id"] for d in desired}
     # Funds whose reference is missing keep what rests; every other resting buy must be wanted.
     no_ref = {s for s in symbols if not ref_close.get(s) and s not in blocked}
+    if together is not None:
+        # Only the buys that would stay count here: one the plan is dropping anyway takes no room.
+        staying = [
+            (w, p) for w, p in resting if id_base(w["external_identifier"]) in want or p["symbol"] in no_ref
+        ]
+        evict = _evicted(others(), held, staying, blocked, symbols)
     occ = _Occupancy(live, others())
     for lot in held:
         occ.add(lot["symbol"], lot["shares"], lot["cost"])
@@ -505,9 +511,7 @@ def plan(
         occ.add(p["symbol"], p["shares"], p["price"])
         if (eid in want and eid not in seen) or p["symbol"] in no_ref:
             seen.add(eid)
-            # With a reference the plan above has already held the buy to the total.
-            gone = evict if p["symbol"] in no_ref else {}
-            out.actions.append(_keep_unless_due(w, p["symbol"], "resting", part_due, gone))
+            out.actions.append(_keep_unless_due(w, p["symbol"], "resting", part_due, evict))
             if cash_left is not None:
                 cash_left -= float(p["shares"]) * float(p["price"])
         else:

@@ -161,10 +161,10 @@ the change is refused too, and the message says why. The console's account step 
 
 ## A second tastytrade login
 
-The designation, and every live order, stay on the login you connected first. Another tastytrade
+The main live account of each module stays on the login you connected first. Another tastytrade
 login (one holding a margin account, say) can be added so the suite reads its accounts too: positions,
 balances, reconcile, manage's evaluation, the console's Live pages and the order alerts. Nothing
-trades it.
+trades it until you give MEIC or the ladder an account there, below.
 
 ```bash
 python packages/orchestrator/run.py connect --login margin
