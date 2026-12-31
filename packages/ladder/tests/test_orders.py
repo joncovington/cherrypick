@@ -735,3 +735,79 @@ def test_a_halt_setting_that_does_not_read_places_no_buy(halted):
     bad = {"resting_entries": "kep"}
     p, _ = run(broker=_resting(), live=live_block(max_open_lots=3, on_halt=bad), halted=halted)
     assert p.places == [] and len(p.cancels) == (1 if halted else 0)  # a halt falls back to `cancel`
+
+
+# --------------------------------------------------------------------------- a part-filled buy
+def resting_buys(live=None, n=2):
+    """`n` buys resting. Returns the broker, its live block and the first buy's id."""
+    live = live or live_block(max_open_lots=n)
+    b = FakeBroker()
+    run(broker=b, live=live)
+    b.calls.clear()
+    return b, live, b.working[0]["external_identifier"]
+
+
+def actions(p, eid):
+    return [(a.kind, a.reason) for a in p.actions if a.external_identifier == eid]
+
+
+@pytest.mark.parametrize("due", [False, True])
+@pytest.mark.parametrize("pending", [False, True])
+@pytest.mark.parametrize("ref", [100.0, 98.0])
+def test_a_part_filled_buys_level_is_not_bought_again(due, pending, ref):
+    b, live, first = resting_buys()
+    if pending:
+        b.working[0]["status"] = "Cancel Requested"
+    # Room under every cap, so no cap can be what holds the level back.
+    live = {**live, "max_open_lots": 6, "max_open_lots_total": 9, "max_open_lots_per_group": 9}
+    p, _ = run(broker=b, live=live, ref_close={"TQQQ": ref}, part_filled=[first],
+               part_due=[first] if due else [])  # fmt: skip
+    levels = [orders.parse_id(a.external_identifier)["n"] for a in p.places]
+    assert levels and 1 not in levels
+
+
+def test_the_rest_of_a_due_buy_is_cancelled_and_one_not_due_is_kept():
+    b, live, first = resting_buys()
+    p, _ = run(broker=b, live=live, part_filled=[first])
+    assert actions(p, first) == [("keep", "resting")]
+    p, _ = run(broker=b, live=live, part_filled=[first], part_due=[first])
+    assert actions(p, first) == [("cancel", "part_filled")] and len(p.cancels) == 1
+
+
+def test_a_sells_id_among_the_due_cancels_nothing():
+    b = FakeBroker()
+    run(broker=b, live=live_block(max_open_lots=1), lots=[lot()])
+    [sell] = [w["external_identifier"] for w in b.working]
+    p, _ = run(broker=b, live=live_block(max_open_lots=1), lots=[lot()], part_filled=[sell], part_due=[sell])
+    assert p.cancels == [] and actions(p, sell) == [("keep", "resting")]
+
+
+KEEPS = {"on_halt": {"resting_entries": "keep"}}
+
+
+@pytest.mark.parametrize(
+    "over, state, why",
+    [
+        (KEEPS, {"halted": True}, "part_filled"),
+        ({"on_halt": {"resting_entries": "nonsense"}}, {}, "part_filled"),
+        ({}, {"marks": {}}, "part_filled"),
+        ({}, {"stale_quotes": ["TQQQ"]}, "part_filled"),
+        ({}, {"ref_close": {}}, "part_filled"),
+        ({"on_halt": {"resting_entries": "cancel"}}, {"halted": True}, "halted"),
+        ({}, {"stop_buys": "pair.stage"}, "pair.stage"),
+        ({}, {"marks": {"TQQQ": 1.0}}, "drawdown_breaker"),
+        ({}, {"when": at("20:00")}, "after_disarm_at"),
+        ({}, {"when": at("09:00", "2026-11-27")}, "half_day_no_entries"),
+        ({}, {"block_buys": {"TQQQ": "positions_shortfall"}}, "blocked"),
+        (KEEPS, {"halted": True, "block_buys": {"TQQQ": "positions_shortfall"}}, "blocked"),
+    ],
+)
+def test_a_due_buy_is_cancelled_once_wherever_a_plan_is_made(over, state, why):
+    live = live_block(max_open_lots=2, max_open_dollars=2000, drawdown_breaker_frac=0.3)
+    b = FakeBroker()
+    held = [lot(shares=10, cost=93.0)]
+    run(broker=b, live=live, lots=held)
+    [first] = [w["external_identifier"] for w in b.working if ".b." in w["external_identifier"]]
+    p, _ = run(broker=b, live={**live, **over}, lots=held, part_filled=[first], part_due=[first], **state)
+    assert actions(p, first) == [("cancel", why)]
+    assert all(a.side == "buy" for a in p.cancels) and [a for a in p.places if a.side == "buy"] == []

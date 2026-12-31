@@ -277,7 +277,7 @@ def live_held(config: dict, live, paper, *, quotes: dict | None = None, in_sessi
     working = [
         dict(r)
         for r in live.execute(
-            "SELECT side, symbol, lot_id, shares - COALESCE(filled_shares, 0) AS shares, limit_price, "
+            "SELECT side, symbol, lot_id, shares, limit_price, "
             "time_in_force FROM ladder_orders WHERE final != 1 ORDER BY id"
         )
     ]

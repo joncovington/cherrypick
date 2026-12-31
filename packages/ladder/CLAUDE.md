@@ -182,7 +182,8 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
   executor. A broker read that fails is unknown, never zero: it ends the tick or stops new buys.
 - **Sells are never cancelled** by the disarm, the halt flag or the breaker. The session-end disarm, the
   breaker and, unless `live.on_halt` says `keep`, the halt cancel resting buys and place none. A disarm by
-  hand stops the tick, so it cancels nothing: resting buys stay until the session ends. A partly sold lot is alerted and planned nothing until a person looks.
+  hand stops the tick, so it cancels nothing: resting buys stay until the session ends. A buy part-filled and still working has its rest cancelled after
+  `PART_FILL_WAIT_SECONDS`, so its shares become a smaller lot with a sell; its level is not bought again that session. A partly sold lot is alerted and planned nothing until a person looks.
 - **Nothing is adopted silently.** Splits come only from `live.splits`; broker shares above the ledger
   are the person's and never adopted; a shortfall or suspected split stops that fund's buys. In a cash
   account new buys spend only settled cash (`core.live.cash.settled_cash`). Orders without an `ldr.`
@@ -213,4 +214,4 @@ to a declared boundary with a `measurement_breaks` row. The live tick journals a
 `live_limits` row in the live ledger dated the session it first sees it (`live_tick.note_limits_break`);
 a second edit the same day is recorded the next day, one row per date and key.
 Its first tick with the stale-quote gate journals one `stale_quote_gate` row the same way
-(`live_tick.note_stale_gate_break`).
+(`live_tick.note_stale_gate_break`), and its first with the part-fill cancel one `part_fill_cancel` row.

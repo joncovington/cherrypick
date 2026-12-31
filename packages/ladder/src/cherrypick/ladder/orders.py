@@ -41,6 +41,11 @@ for a caller whose lots are not yet restated.
 **Blocked funds** (`block_buys`, the positions cross-check) take no new buy and lose their resting
 buys; their sells are planned as ever.
 
+**Part-filled buys** (`part_filled`, resting buys with some shares bought) hold their level: no other buy
+goes out at it, so the missing shares are never chased. One that has waited long enough (`part_due`) is
+cancelled wherever a plan is made, also where buys are otherwise kept, so its shares become a lot and get
+their sell.
+
 **Stale funds** (`stale_quotes`: no quote inside the overnight bound the breaker's mark uses) take no
 new buy (`no_fresh_quote`). A resting buy the plan still wants stays, so a quote that comes and goes
 does not cancel and re-place it; one it no longer wants is cancelled as ever. Sells are planned as ever.
@@ -276,6 +281,8 @@ def plan(
     block_buys: dict[str, str] | None = None,
     cash_limit: float | None = None,
     stale_quotes: Iterable[str] = (),
+    part_filled: Iterable[str] = (),
+    part_due: Iterable[str] = (),
     stop_buys: str | None = None,
     hold_sells: Iterable[str] = (),
     used_ids: Iterable[str] | None = None,
@@ -292,6 +299,8 @@ def plan(
     (`cherrypick.core.live.cash`; None in a margin account): the buys kept resting count against it
     first, and a new buy it cannot pay for waits (`settled_cash_short`). Resting buys stay.
     `stale_quotes` are funds with no fresh quote: no new buy; wanted resting buys stay.
+    `part_filled` are the client ids of resting buys with some shares filled, and `part_due` those of
+    them to cancel now; an id that is not a resting buy's does nothing.
 
     A paper pair alone passes the last four. `stop_buys` is a reason to cancel every resting buy and place
     none, as the halt does. `hold_sells` are funds that get no NEW sell, because the broker holds fewer
@@ -341,6 +350,7 @@ def plan(
         held, marks, float(live["max_open_dollars"]), float(live["drawdown_breaker_frac"])
     )
     resting = [(w, p) for w, p in mine if p["side"] == "buy"]
+    part_filled, part_due = set(part_filled), set(part_due)
     keep_or_cancel, halt_problem = live_gates.halt_resting_entries({"live": live})
     stop = None
     if halted and keep_or_cancel == _live.HALT_CANCEL:
@@ -365,15 +375,17 @@ def plan(
         why = "halted" if halted else "on_halt_invalid"
         out.buys_blocked.append(why)
         for w, p in resting:
-            act = _cancel if p["symbol"] in blocked else _keep
-            out.actions.append(act(w, p["symbol"], "buy", "blocked" if act is _cancel else why))
+            if p["symbol"] in blocked:
+                out.actions.append(_cancel(w, p["symbol"], "buy", "blocked"))
+            else:
+                out.actions.append(_keep_unless_due(w, p["symbol"], why, part_due))
         return out
     if out.breaker["tripped"]:
         # A held fund with no mark is a missing quote, not a loss: no new buy, and the resting ones stay,
         # so a quote that comes and goes does not cancel and re-place them every few minutes.
         out.buys_blocked.append("breaker_no_mark")
         for w, p in resting:
-            out.actions.append(_keep(w, p["symbol"], "buy", "breaker_no_mark"))
+            out.actions.append(_keep_unless_due(w, p["symbol"], "breaker_no_mark", part_due))
         return out
     if now_min < start_min:
         out.buys_blocked.append("before_session_start")
@@ -438,13 +450,14 @@ def plan(
     for lot in held:
         occ.add(lot["symbol"], lot["shares"], lot["cost"])
     seen: set[str] = set()
+    held_back = held_levels(resting, part_filled, today)
     cash_left = None if cash_limit is None else float(cash_limit)
     for w, p in resting:
         eid = id_base(w["external_identifier"])
         occ.add(p["symbol"], p["shares"], p["price"])
         if (eid in want and eid not in seen) or p["symbol"] in no_ref:
             seen.add(eid)
-            out.actions.append(_keep(w, p["symbol"], "buy", "resting"))
+            out.actions.append(_keep_unless_due(w, p["symbol"], "resting", part_due))
             if cash_left is not None:
                 cash_left -= float(p["shares"]) * float(p["price"])
         else:
@@ -452,7 +465,7 @@ def plan(
                 _cancel(w, p["symbol"], "buy", "blocked" if p["symbol"] in blocked else "not_wanted")
             )
     for d in desired:
-        if d["id"] in seen:
+        if d["id"] in seen or (d["symbol"], d["n"]) in held_back:
             continue
         if d["symbol"] in stale:
             # No fresh quote: what rests and is still wanted stays (above); nothing new is placed.
@@ -490,6 +503,23 @@ def plan(
 
 def _keep(w: dict, symbol: str, side: str, reason: str, lot: str | None = None) -> Action:
     return Action("keep", side, symbol, reason, str(w.get("external_identifier")), w.get("order_id"), lot=lot)
+
+
+def held_levels(resting: list, part_filled: set[str], today) -> set[tuple[str, int]]:
+    """(fund, level number) of each part-filled buy of today's: no other buy goes out there, whatever
+    price the level has moved to. Once its order ends, the lot it became counts as bought instead."""
+    return {
+        (p["symbol"], p["n"])
+        for w, p in resting
+        if w["external_identifier"] in part_filled and p["session"] == today.strftime("%Y%m%d")
+    }
+
+
+def _keep_unless_due(w: dict, symbol: str, reason: str, due: set[str]) -> Action:
+    """Keep a resting buy, or cancel the rest of a part-filled one that has waited long enough."""
+    if w["external_identifier"] in due:
+        return _cancel(w, symbol, "buy", "part_filled")
+    return _keep(w, symbol, "buy", reason)
 
 
 #: Broker states in which a cancel was already asked for and the broker will take no other. An Ext
