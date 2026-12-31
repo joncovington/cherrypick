@@ -8,7 +8,7 @@ broker.
     --arm --confirm YES   print DISCLAIMER.md; write the arm record on exactly YES, only while
                           live.enabled, live.gate0_confirmed and modules.ladder.enabled hold
     --install-task        the same arm without the prompt (/live-ladder-start calls it after its YES)
-    --disarm              remove the arm record
+    --disarm              stop buying now; the next tick cancels the resting buys and ends the arm
     --status              one JSON object: every gate, the masked account, armed today and whether
                           the arm stands, dry-run or live, anything held after an uncertain submit;
                           no broker call
@@ -28,6 +28,11 @@ The arm is per day unless `live.arm_persists` is a literal true when it is given
   when a person switches off `live.enabled`, the attestation or the module (`live_gates.switched_off`;
   a read that fails only blocks the tick), or when it was given in dry-run and `live.dry_run` is
   now false, so real orders always follow a fresh YES.
+
+**A disarm cancels what rests.** `--disarm` marks the record `disarming` rather than removing it, because
+the tick that would cancel a resting buy, or record one that fills, runs only while the record is there.
+The mark blocks every new buy at once. The tick (`live_tick`) cancels the resting buys whatever
+`live.on_halt` says, and removes the record when the broker shows none left.
 """
 
 from __future__ import annotations
@@ -37,11 +42,12 @@ import json
 import logging
 import os
 
+from cherrypick.core import calendar as _cal
 from cherrypick.core import home as _home
 from cherrypick.core import live as _live
 from cherrypick.core import logs as _logs
 from cherrypick.core import redact as _redact
-from cherrypick.core.clock import minute_of_day, now_et, now_iso
+from cherrypick.core.clock import hhmm_to_min, minute_of_day, now_et, now_iso
 
 from cherrypick.ladder import cli as climod
 from cherrypick.ladder import live_account, live_db, live_gates, paper_loop, stream_request
@@ -114,6 +120,7 @@ def gates_now(config: dict, *, designated: str | None = None, when=None) -> list
         armed_for=(record or {}).get("date"),
         standing=live_gates.standing_arm(config, record),
         went_live=live_gates.dry_run_went_live(config, record),
+        disarming=_live.disarming(record) is not None,
         today=when.date().isoformat(),
         now_min=minute_of_day(when),
         designated=designated if designated is not None else _designated(),
@@ -142,6 +149,32 @@ def book_counts() -> tuple[int | None, int | None]:
             conn.close()
     except Exception:  # noqa: BLE001 -- a status note must say "unknown", never break the status
         return None, None
+
+
+def resting_buys() -> int | None:
+    """How many buys the live ledger holds open at the broker, from the file alone; None when it cannot
+    be read, which is never taken as none."""
+    path = live_db.live_db_path()
+    if not os.path.exists(path):
+        return 0
+    try:
+        conn = live_db.connect_ro(path)
+        try:
+            if not conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'ladder_orders'").fetchone():
+                return 0
+            return sum(1 for r in live_db.open_orders(conn) if r["side"] == "buy")
+        finally:
+            conn.close()
+    except Exception:  # noqa: BLE001 -- an unreadable ledger is unknown, never empty
+        return None
+
+
+def _disarm_status(record: dict | None) -> dict | None:
+    """The disarm under way, for `--status`: since when, why, and the buys still resting."""
+    mark = _live.disarming(record)
+    if mark is None:
+        return None
+    return {"at": mark.get("at"), "reason": mark.get("reason"), "resting_buys": resting_buys()}
 
 
 def status(config: dict, *, designated: str | None = None, when=None) -> dict:
@@ -177,6 +210,7 @@ def status(config: dict, *, designated: str | None = None, when=None) -> dict:
         "arm_persists": live_gates.arm_persists(config),
         "standing": standing,
         "standing_reason": live_gates.standing_reason(config, record),
+        "disarming": _disarm_status(record),
         "account": _redact.mask_account(account) if account else None,
         "halt_flag": os.path.exists(halt_flag_path()),
         "on_halt": dict(
@@ -196,7 +230,7 @@ def status(config: dict, *, designated: str | None = None, when=None) -> dict:
 
 #: What `--status` says of an arm, which a paper pair does not have.
 ARM_KEYS = frozenset(
-    {"armed_today", "armed_for", "armed_since", "arm_persists", "standing", "standing_reason"}
+    {"armed_today", "armed_for", "armed_since", "arm_persists", "standing", "standing_reason", "disarming"}
 )
 
 
@@ -233,10 +267,90 @@ def install_task(config: dict | None = None) -> dict:
     return out
 
 
-def uninstall_task(*, actor: str = "live-loop-disarm", reason: str | None = None) -> dict:
-    """Disarm. The arm journal (`core.live.arm_events`) records who did it: `live-loop-disarm` is the
-    command, the tick names itself (`ladder-tick`) and says why."""
+DISARM_ACTOR = "live-loop-disarm"
+LAST_TICK_MINUTES = 30  # the supervisor's `disarm_grace_minutes`: ticks go on this long past `disarm_at`
+
+
+def uninstall_task(*, actor: str = DISARM_ACTOR, reason: str | None = None) -> dict:
+    """Remove the arm record. The arm journal (`core.live.arm_events`) records who did it:
+    `live-loop-disarm` is the command, the tick names itself (`ladder-tick`) and says why."""
     return _live.disarm(MODULE, actor=actor, reason=reason)
+
+
+def finish_disarm() -> bool:
+    """Remove a record that is still marked `disarming`, journaled as whoever asked for it. A record armed
+    again since the mark has none, so it is left alone."""
+    mark = _live.disarming(arm_record())
+    if mark is None:
+        return False
+    return bool(uninstall_task(actor=mark.get("actor") or DISARM_ACTOR, reason=mark.get("reason")).get("ok"))
+
+
+def _tick_will_come(config: dict, record: dict, when) -> bool:
+    """Whether the supervisor will run a tick on this record that can finish a disarm. No job is derived
+    for a module switched off, or for a per-day record of another day or past its last tick."""
+    if suite_switch() is False:
+        return False
+    if record.get("persists") is True:
+        return True
+    last = live_gates.disarm_minute(config) + LAST_TICK_MINUTES
+    return record.get("date") == when.date().isoformat() and minute_of_day(when) < last
+
+
+def _buying_hours(config: dict, when) -> bool:
+    live = live_gates.live_block(config)
+    start = hhmm_to_min(live.get("session_start") or live_gates.DEFAULT_SESSION_START, 8 * 60 + 15)
+    if not _cal.is_trading_day(when.date()):
+        return False
+    return start <= minute_of_day(when) < live_gates.disarm_minute(config)
+
+
+def disarm(config: dict | None, *, when=None) -> dict:
+    """`--disarm`: stop buying now, and end the arm once no ladder buy rests at the broker.
+
+    This never reaches the broker. It marks the record (`core.live.mark_disarming`), which blocks every
+    new buy at once, and the next tick cancels what rests, rests the sell of a buy that filled on the
+    way out, and removes the record. The record is removed here instead when nothing can be resting
+    (dry-run, or outside buying hours with no buy in the ledger) or no tick will come to finish it.
+    `config` None is a config that could not be read: the mark is still right, since it only stops buys."""
+    from cherrypick.ladder import live_tick
+
+    when = when or now_et()
+    record = arm_record()
+    if record is None:
+        return uninstall_task()
+    left = resting_buys()
+    dry = config is not None and live_tick.dry_run(config)
+    idle = config is not None and left == 0 and not _buying_hours(config, when)
+    coming = _tick_will_come(config or {}, record, when)
+    marked = False
+    if coming and not dry and not idle:
+        marked = _live.mark_disarming(MODULE, at=when.isoformat(), actor=DISARM_ACTOR)
+    if not marked:
+        out = uninstall_task()
+        if left != 0:
+            out["warning"] = (
+                f"{'an unknown number of' if left is None else left} ladder buy(s) may still rest at the "
+                "broker and nothing will cancel them: check it"
+            )
+            out["detail"] += "; " + out["warning"]
+        return out
+    detail = (
+        f"disarming: no new buys; {'?' if left is None else left} resting buy(s) to cancel, then the arm ends"
+    )
+    if not _cal.is_trading_day(when.date()):
+        detail += "; no tick runs until the next trading day"
+    if not _live.supervisor_heartbeat_fresh():
+        detail += (
+            "; the supervisor is not running, so nothing cancels them until it is back: check the broker"
+        )
+    return {
+        "ok": True,
+        "arm_record_removed": False,
+        "disarming": True,
+        "resting_buys": left,
+        "detail": detail,
+    }
 
 
 def run_once(config: dict, **kwargs) -> dict:
@@ -285,7 +399,13 @@ def main(argv=None) -> int:
         action="store_true",
         help="the same arm, the agent path (/live-ladder-start calls it after its own YES)",
     )
-    ap.add_argument("--disarm", "--uninstall-task", dest="disarm", action="store_true", help="disarm now")
+    ap.add_argument(
+        "--disarm",
+        "--uninstall-task",
+        dest="disarm",
+        action="store_true",
+        help="stop buying now, cancel the resting buys on the next tick, then end the arm",
+    )
     args = ap.parse_args(argv)
 
     def out(payload) -> int:
@@ -312,7 +432,11 @@ def main(argv=None) -> int:
             )
         )
     if args.disarm:
-        return out(uninstall_task())
+        try:
+            config = climod.load_config(args.config)
+        except Exception:  # noqa: BLE001 -- a config that does not read must never stop a disarm
+            config = None
+        return out(disarm(config))
     config = climod.load_config(args.config)
     if args.status:
         return out(status(config))

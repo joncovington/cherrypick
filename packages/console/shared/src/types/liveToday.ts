@@ -25,6 +25,9 @@ export interface LiveTodayArm {
    *  a person switches it off. The disarm time then ends each session's entries, not the arm. Absent on
    *  the other loops. */
   standing?: boolean;
+  /** A disarm asked for and not finished (the ladder's record marked `disarming`): it buys nothing new, and
+   *  the arm ends once the broker shows none of these buys. Null when none is under way. */
+  disarming?: { restingBuys: number | null } | null;
   /** The module's live master switch (`enable_live_trading` or `live.enabled`); null = unreadable, never "off". */
   liveEnabled: boolean | null;
   /** The configured live arm (`live.arm`), where the module has one. */

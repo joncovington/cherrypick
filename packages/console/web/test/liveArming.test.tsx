@@ -180,6 +180,20 @@ describe("the strip's model", () => {
     expect(perDay).toMatchObject({ title: "Armed for today", standing: false });
     expect(perDay.sub).toContain("Disarms itself");
   });
+  it("a ladder being switched off says what is left to cancel, and the switch waits", () => {
+    const base = loop("ladder");
+    const ending = (restingBuys: number | null) =>
+      loop("ladder", { arm: { ...base.arm, armed: true, standing: true, disarming: { restingBuys } } });
+    const m = stripModel(ending(2), sw("ladder"), null, false);
+    expect(m).toMatchObject({ state: "disarming", on: false, title: "Switching off…" });
+    expect(m.sub).toContain("2 resting buys to cancel");
+    expect(stripModel(ending(1), sw("ladder"), null, true).sub).toContain("1 resting buy to cancel");
+    expect(stripModel(ending(null), sw("ladder"), null, false).sub).toContain("Resting buys to cancel");
+    const out = clean(renderToString(<ArmStrip l={ending(2)} sw={sw("ladder")} attempt={null} halted={false} />));
+    expect(out).toContain('aria-label="Switching off ladder"');
+    expect(out).toContain('aria-disabled="true"');
+    expect(disarmNote("ladder")).toContain("cancels its resting buys");
+  });
   it("a standing earnings arm says its entries end, and what it trades", () => {
     const arm = { ...loop("earnings").arm, armed: true, standing: true, arm: "filtered:iron_condor", symbol: null, disarmTime: "16:00" };
     const m = stripModel(loop("earnings", { arm }), sw("earnings"), null, false);

@@ -76,7 +76,8 @@ for the day, and `--status` shows where you stand. See [Going live safely](going
 ### Does disarming close my positions?
 
 No. Disarming stops new entries for the rest of the day. Anything already open is still managed and
-closed by its own rules, so nothing is left unwatched.
+closed by its own rules, so nothing is left unwatched. The ladder is the exception: its open lots keep their
+sells at the broker, but a sale is not recorded until you arm it again.
 
 ### What happens if my computer crashes mid-trade?
 
