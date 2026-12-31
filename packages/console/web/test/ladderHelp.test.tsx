@@ -315,7 +315,7 @@ describe("what can stop a live buy", () => {
     const out = words(<page.StopsCard g={guide()} />);
     expect(out).toContain("Disarming by hand cancels nothing: a waiting buy stays at the broker for the day and can still fill.");
     expect(out).toContain("No new buy, halt or not");
-    expect(out).toContain("No order is sent, sells included, until that is settled.");
+    expect(out).toContain("No order is sent, sells included, until that is settled. It can need a person.");
   });
 
   it("reads n/r for each limit when live's settings do not read", () => {

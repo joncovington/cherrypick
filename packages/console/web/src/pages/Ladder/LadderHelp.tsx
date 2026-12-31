@@ -98,7 +98,7 @@ function GuideTo({ to, children }: { to: GuidePath; children: ReactNode }) {
 
 const WHAT_HELP = help("What it does", [
   ["Rounding", "Buys round down to the cent and sales round up."],
-  ["No posted close", "No buy until the close before has posted."],
+  ["No posted close", "No new step until the close before has posted."],
   ["Days", "Calendar days from the day bought. The breakeven is after fees."],
   ["Paper and live", "A rule is the same in both, but “Every close” runs in paper only."],
 ]);
@@ -508,7 +508,7 @@ const STOPS_HELP = help("What can stop a live buy", [
   ["Buys only", "The halt flag and the loss limit stop buys only."],
   [
     "Disarming by hand",
-    "The loop stops placing and cancelling. Orders already at the broker stay, and a lot bought then gets no sell until live is armed again.",
+    "The loop stops placing and cancelling. Orders already at the broker stay, and a lot bought then gets no sell until live is armed again and inside its hours.",
   ],
   ["A switch turned off", "The loop stops touching the account: check your orders at the broker."],
 ]);

@@ -31,7 +31,7 @@ A page the suite has switched off is not shown (see *What is off is not shown* b
 | BWB | `/bwb` | today, positions, history, decisions, arms, entry vol, live vs paper, performance, analysis, help | Retired; ships off. |
 | Earnings | `/earnings` | today, positions, history, decisions, screening, performance, costs, report, changes, help | Active; shows the paper record only. |
 | Automations | `/automations` | today, builder, groups, positions, history, decisions, entries, vs backtest, performance, costs, changes, help (12 tabs) | Paper only. The automations are whatever the ledger names; the Builder writes them (a saved one is tested from Backtest › library's Hand-built tab, which its Test it link opens, and shows its readiness chips), and `groups` (every group › one group › one automation, staged in the save bar) switches, budgets and groups them; an automation's own page retires it. |
-| Ladder | `/ladder` | today, open lots, history, arms, decisions, performance, costs, changes, help (9 tabs) | Experimental. Paper by default; the header's Paper/Live selector (`?mode=live`) swaps today, open lots, history, arms, decisions, performance, costs and changes for the live path's read, which only reads and ships in dry-run and off. Not a tested edge; the help tab says so. |
+| Ladder | `/ladder` | today, open lots, history, arms, decisions, performance, costs, changes, help (9 tabs) | Experimental. Paper by default; the header's Paper/Live selector (`?mode=live`) swaps today, open lots, history, arms, decisions, performance, costs and changes for the live path's read, which only reads and ships in dry-run and off. Not a tested edge; the help tab lists the verdicts. |
 | Experiments | `/experiments` | experiments | The comparison page for the paper-only experiments and the retired modules below. |
 | PMCC | `/pmcc` | today, by arm, positions, tracker, history, decisions, arms, performance, costs, help | Retired; ships off. |
 | Calendars | `/calendars` | today, plan, positions, history, decisions, arms, policies, performance, analysis, changes, help | Retired; ships off. |
@@ -1880,7 +1880,7 @@ sets paper beside live, and links every tab by its question.
 - **Verdicts are the local register's** (`/api/backtest/studies`). The lead counts only the tests of the rule itself: a pass
   on a change to it (items 27, 96 and 135) never reads as an edge. The other ladder studies open in a dialog.
 - **The week's money is the module's**, at the rule's own drop and gain and the default lot size whatever the settings say.
-- **The stop list says what each stop does to a buy already waiting.** The page test fails when the decisions tab has words
+- **The stop list covers the settings and what a tick can meet.** The page test fails when the decisions tab has words
   for a reason not to buy that this list leaves out.
 
 Pinned by `packages/ladder/tests/test_guide.py`, `server/test/ladder-day-bridge.test.ts` and `web/test/ladderHelp.test.tsx`.

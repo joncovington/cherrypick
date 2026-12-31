@@ -193,7 +193,8 @@ export function stops(live: LadderGuideLive | null, freshMinutes: number): Stop[
     { what: "Halt flag", means: halt, codes: ["halted"] },
     {
       what: "Halt setting not valid",
-      means: "The setting for what a halt does to a waiting buy does not read. No new buy, halt or not; a waiting one stays until a halt.",
+      means:
+        "The setting for what a halt does to a waiting buy does not read. No new buy, halt or not; a halt still cancels a waiting one.",
       codes: ["on_halt_invalid"],
     },
     { what: "Half day", means: "The market closes early. Waiting buys are cancelled.", codes: ["half_day_no_entries"] },
@@ -259,7 +260,8 @@ export function stops(live: LadderGuideLive | null, freshMinutes: number): Stop[
     { what: "Broker not answering", means: "Nothing is placed until its orders can be read.", codes: ["broker_unread"] },
     {
       what: "Order left unsure",
-      means: "The broker never said whether an order went in. No order is sent, sells included, until that is settled.",
+      means:
+        "The broker never said whether an order went in. No order is sent, sells included, until that is settled. It can need a person.",
       codes: [],
     },
   ];
