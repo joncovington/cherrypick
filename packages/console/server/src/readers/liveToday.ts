@@ -20,7 +20,8 @@
  * are net, MEIC's sums `ic_trades.pnl`, which is GROSS (before fees) on that ledger, so its figure
  * says so (`figureKind`). That is the loop's rule, mirrored, not restated here.
  *
- * The suite line totals each loop's realised net for today. All three state it the same way --
+ * The suite line totals each loop's realised net for today: every live loop in every real account, and
+ * never a paper pair's (`furtherLiveAccounts` leaves those out). All of them state it the same way --
  * resolved positions at the broker's fills, less trading fees and settlement, slippage never
  * charged again -- so those sum. Since 2026-11-07 the marks sum too (`suite.unrealised`): each
  * loop's is unrealised net of fees to date (a fly's `mark_pnl`, a BWB's unrealised net, MEIC's

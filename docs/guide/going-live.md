@@ -245,7 +245,7 @@ ladder buy already resting there is not cancelled when your cash falls. The halt
 
 In the console the second account has its own card on the Live page, named `ladder.margin`, with its masked
 account and its own arm switch. On the ladder's pages in live mode, pick the login beside paper and live; every
-live tab then reads that account. Only the Live page's `Net today, all loops` takes in both. In the terminal,
+live tab then reads that account. The Live page's `Net today, all loops` counts every real account, so it takes in both. In the terminal,
 `python -m cherrypick.ladder.cli summary --live --login margin` reads it.
 
 ### Practising on an Alpaca paper account

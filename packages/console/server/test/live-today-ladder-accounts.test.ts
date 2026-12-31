@@ -2,16 +2,18 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import Database from "better-sqlite3";
 import Fastify, { type FastifyInstance } from "fastify";
 import type { LiveTodayPayload } from "@console/shared";
 import type { ConsoleConfig } from "../src/config.js";
+import { readLiveToday } from "../src/readers/liveToday.js";
 import { closePooledDbs } from "../src/readers/db.js";
 import { readSystemHealth } from "../src/readers/system.js";
 import { registerLiveRoutes } from "../src/routes/live.js";
 import { resetLadderLiveMarksCache, setLadderCaller } from "../src/services/ladderBridge.js";
 import { resetLadderLiveStatusCache, setLadderLiveCaller } from "../src/services/ladderLiveBridge.js";
 import { resetMeicStatusCache, setMeicStatusCaller } from "../src/services/meicStatusBridge.js";
-import { emptyLiveLedger, openLot, populatedLiveLedger } from "./ladderLiveFixture.js";
+import { emptyLiveLedger, openLot, populatedLiveLedger, soldLot } from "./ladderLiveFixture.js";
 
 /**
  * The Live page with the ladder in two real accounts: a card each, with its own account, arm, posture, folder
@@ -140,6 +142,35 @@ describe("the ladder's cards on the Live page", () => {
     expect(asked).toHaveLength(2);
     expect(asked.filter((a) => a.includes("--login margin"))).toHaveLength(1);
     expect(asked.find((a) => a.includes("--login margin"))).toContain(path.join("margin", "live_trades.db"));
+  });
+
+  it("counts every real account in the net of all loops, and never a paper one", () => {
+    const paper = { enabled: true, symbols: ["TQQQ"], symbol: "XSP" };
+    const at = new Date("2026-10-15T16:00:00Z");
+    const suite = () => readLiveToday(config, at).suite;
+    writeJson("config/ladder.json", { live: LIVE });
+    const main = suite();
+    expect(main.net).not.toBeNull();
+
+    const other = emptyLiveLedger(path.join(ladderDir, "alpaca.paper"));
+    soldLot(other, "session:TQQQ:2026-10-14:7");
+    other.close();
+    const second = new Database(path.join(ladderDir, "margin", "live_trades.db"));
+    soldLot(second, "session:TQQQ:2026-10-14:8");
+    second.close();
+    writeJson("config/ladder.json", { live: LIVE, live_accounts: { margin: { enabled: true, symbols: ["TQQQ"] }, "alpaca.paper": paper } });
+    writeJson("config/meic.json", { live_accounts: { "alpaca.paper": paper } });
+    // Listed as a login too, which it never should be: a paper account stays out all the same.
+    writeJson("config.json", {
+      modules: { ladder: { enabled: true } },
+      broker: { logins: [{ name: "margin" }, { name: "alpaca.paper" }] },
+    });
+
+    const both = suite();
+    expect(both.net! - main.net!).toBeCloseTo(38.33, 2);
+    expect(both.trades! - main.trades!).toBe(1);
+    expect(both.summed).toContain("ladder.margin");
+    expect(readLiveToday(config, at).loops.filter((l) => l.loop.includes("paper"))).toEqual([]);
   });
 
   it("is one card with no account named when the config names no other", async () => {

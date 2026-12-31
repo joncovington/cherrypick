@@ -523,7 +523,8 @@ const NET_HELP: CardHelpContent = {
       <HelpWarn title="Realised, not marked">
         <p>
           Gross less fees less settlement, over the positions resolved today, at the broker&apos;s fills. The worst case is each loop&apos;s
-          own measure (hover for which) and is not added across loops. A trade by hand is stated beside the total and never in it.
+          own measure (hover for which) and is not added across loops. Every live loop counts, in every real account; a paper account never
+          does. A trade by hand is stated beside the total and never in it.
         </p>
       </HelpWarn>
       <HelpSection title="Open at mark">

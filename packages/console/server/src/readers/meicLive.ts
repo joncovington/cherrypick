@@ -114,7 +114,11 @@ export function meicLiveAccounts(config: ConsoleConfig): string[] {
   return furtherLiveAccounts(config, "meic", (login) => meicLiveDbPath(config, login));
 }
 
-/** A module's live accounts beyond the main one: the logins its own config names under `live_accounts`
+/** Whether a live account name is a paper pair's (`cherrypick.core.auth.accountnames.is_paper_key`): its
+ *  trades are simulated, so it is never a live account here, whatever else the config says of it. */
+const isPaperAccount = (name: string): boolean => name.startsWith("alpaca.");
+
+/** A module's live accounts beyond the main one, paper pairs left out: the logins its own config names under `live_accounts`
  *  that `broker.logins` lists too, and that are enabled or already have a ledger (`ledgerOf`). */
 export function furtherLiveAccounts(config: ConsoleConfig, module: string, ledgerOf: (login: string) => string): string[] {
   const doc = readJson(path.join(config.paths.cherrypick, "config", `${module}.json`)) ?? {};
@@ -129,7 +133,7 @@ export function furtherLiveAccounts(config: ConsoleConfig, module: string, ledge
   if (typeof raw !== "object" || raw === null) return [];
   return Object.entries(raw as Record<string, unknown>)
     .filter(([login, entry]) => {
-      if (!known.has(login) || typeof entry !== "object" || entry === null) return false;
+      if (isPaperAccount(login) || !known.has(login) || typeof entry !== "object" || entry === null) return false;
       if ((entry as Record<string, unknown>)["enabled"] === true) return true;
       const ledger = ledgerOf(login);
       return fs.existsSync(ledger) && fs.statSync(ledger).size > 0;
