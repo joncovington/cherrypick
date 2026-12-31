@@ -229,7 +229,7 @@ Then choose its account, check it and arm it. It needs its own `YES`; the main a
 
 ```bash
 python packages/orchestrator/run.py account --module ladder --login margin --set 7777
-python packages/ladder/run.py check
+python -m cherrypick.ladder.cli check
 python -m cherrypick.ladder.live_loop --status --login margin
 python -m cherrypick.ladder.live_loop --arm --confirm YES --login margin
 ```
