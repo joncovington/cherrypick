@@ -5,6 +5,7 @@ import path from "node:path";
 import Database from "better-sqlite3";
 import type { ConsoleConfig } from "../src/config.js";
 import { occToStreamer, readManageLive, sessionClosed } from "../src/readers/manageLive.js";
+import { markCondors } from "../src/readers/meicMark.js";
 
 /**
  * Live marks re-price the newest evaluation's legs from the stream cache and judge nothing. The
@@ -53,7 +54,8 @@ function evalDoc(): Record<string, unknown> {
   };
 }
 
-function cache(quotes: Array<[string, number, number, number]>, greeks: Array<[string, number, number]>): void {
+/** Quotes as [symbol, bid, ask, age s]; greeks as [symbol, delta, theta, age s (5 when left out)]. */
+function cache(quotes: Array<[string, number, number, number]>, greeks: Array<[string, number, number, number?]>, now = NOW): void {
   const db = new Database(path.join(tmp, "stream_cache.db"));
   db.exec(
     "CREATE TABLE stream_quotes (symbol TEXT PRIMARY KEY, bid REAL, ask REAL, mid REAL, bid_size REAL, ask_size REAL, updated_at REAL NOT NULL)",
@@ -61,10 +63,11 @@ function cache(quotes: Array<[string, number, number, number]>, greeks: Array<[s
   db.exec(
     "CREATE TABLE stream_greeks (symbol TEXT PRIMARY KEY, delta REAL, gamma REAL, theta REAL, vega REAL, rho REAL, iv REAL, price REAL, updated_at REAL NOT NULL)",
   );
+  db.exec("CREATE TABLE stream_trades (symbol TEXT PRIMARY KEY, last REAL, updated_at REAL NOT NULL)");
   const q = db.prepare("INSERT INTO stream_quotes VALUES (?, ?, ?, ?, 1, 1, ?)");
-  for (const [s, bid, ask, ageS] of quotes) q.run(s, bid, ask, (bid + ask) / 2, NOW / 1000 - ageS);
+  for (const [s, bid, ask, ageS] of quotes) q.run(s, bid, ask, (bid + ask) / 2, now / 1000 - ageS);
   const g = db.prepare("INSERT INTO stream_greeks VALUES (?, ?, 0, ?, 0, 0, 0, 0, ?)");
-  for (const [s, delta, theta] of greeks) g.run(s, delta, theta, NOW / 1000 - 5);
+  for (const [s, delta, theta, ageS = 5] of greeks) g.run(s, delta, theta, now / 1000 - ageS);
   db.close();
 }
 
@@ -236,6 +239,65 @@ describe("readManageLive", () => {
     // Moved since the evaluation: (60−141) + (−100+197) + (−200+500) + (130−122) = 324; on 10,000.
     expect(a.netLiqEstimate).toBeCloseTo(10_324);
     expect(a.legsMarked).toBe(4);
+  });
+
+  describe("a leg whose quote has not changed", () => {
+    // 11:00 ET on a Thursday, 90 minutes into the session.
+    const OPEN = Date.parse("2026-11-05T16:00:00Z");
+    const KO = ".KO261120P87.5";
+    const read = (quoteAgeS: number, greekAgeS: number | null, now = OPEN, bid = 1.0, ask = 1.2) => {
+      cache([[KO, bid, ask, quoteAgeS]], greekAgeS === null ? [] : [[KO, -0.3, -0.02, greekAgeS]], now);
+      const live = readManageLive(config, now);
+      return { live, value: live.trades.find((t) => t.tradeId === "KO")!.value };
+    };
+
+    it("is live while its greeks still update, and is named with its quote's true age", () => {
+      const { live, value } = read(1_600, 5);
+      expect(value).toBeCloseTo(110);
+      expect(live.accounts[0]!.legsMarked).toBe(1);
+      expect(live.accounts[0]!.quietLegs).toEqual([{ contract: "KO 261120P00087500", quotedAt: OPEN - 1_600_000 }]);
+      expect(live.oldestQuoteAt).toBe(OPEN - 1_600_000);
+    });
+
+    it("is not live once its greeks have stopped too, or when it has none", () => {
+      expect(read(1_600, 600).value).toBeNull();
+      fs.rmSync(path.join(tmp, "stream_cache.db"));
+      expect(read(1_600, null).value).toBeNull();
+    });
+
+    it("is not live on a quote from before today's open, or on a crossed one", () => {
+      expect(read(91 * 60, 5).value).toBeNull();
+      fs.rmSync(path.join(tmp, "stream_cache.db"));
+      expect(read(1_600, 5, OPEN, 1.2, 1.0).value).toBeNull();
+      fs.rmSync(path.join(tmp, "stream_cache.db"));
+      // 09:32 ET: the last quote is yesterday's close and the greeks have just ticked.
+      expect(read(17 * 3600, 1, Date.parse("2026-11-05T14:32:00Z")).value).toBeNull();
+    });
+
+    it("names no leg while every quote is under two minutes old", () => {
+      const { live, value } = read(60, 5);
+      expect(value).toBeCloseTo(110);
+      expect(live.accounts[0]!.quietLegs).toEqual([]);
+    });
+
+    it("stays unmarked for a MEIC condor, which keeps the two-minute rule", () => {
+      const symbols = [".XYZ261105P100", ".XYZ261105P90", ".XYZ261105C120", ".XYZ261105C130"] as [string, string, string, string];
+      const legs = new Map([[1, { symbols, stopped: { put: null, call: null }, scale: 100 }]]);
+      const greeks = symbols.map((s): [string, number, number] => [s, 0.1, -0.1]);
+      cache(
+        symbols.map((s) => [s, 1.0, 1.2, 5]),
+        greeks,
+        OPEN,
+      );
+      expect(markCondors(config, legs, OPEN).size).toBe(1);
+      fs.rmSync(path.join(tmp, "stream_cache.db"));
+      cache(
+        symbols.map((s, i) => [s, 1.0, 1.2, i === 0 ? 600 : 5]),
+        greeks,
+        OPEN,
+      );
+      expect(markCondors(config, legs, OPEN).size).toBe(0);
+    });
   });
 
   it("is an empty payload when there is no evaluation or no cache", () => {

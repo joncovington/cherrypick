@@ -1531,6 +1531,10 @@ export interface ManageLiveAccount {
   legsTotal: number;
   /** Legs with a fresh streamed mark (2026-11-04); the rest carry the evaluation's price. */
   legsMarked: number;
+  /** Of `legsMarked`, the legs on a quote older than `maxAgeSeconds` that still stands: from today's
+   *  session, its greeks still updating. `quotedAt` is the quote's own time, epoch ms. Optional: a
+   *  server older than the page sends none. */
+  quietLegs?: { contract: string; quotedAt: number }[];
   /** The day's P&L on the live marks: each leg's mark less the broker's previous close, whole
    *  position. Null unless every leg is marked and has a previous close. A leg opened today counts
    *  from its previous close, not its fill. */
@@ -1550,10 +1554,10 @@ export interface ManageLivePayload {
   session: string | null;
   /** The oldest quote used, epoch ms; null when nothing was fresh. */
   oldestQuoteAt: number | null;
-  /** A quote older than this is not used, seconds. */
+  /** A quote older than this is not used, seconds, except an option's whose greeks are within it (`quietLegs`). */
   maxAgeSeconds: number;
   /** Out of the session (a fresh watchdog's word): each leg's last quote is its closing mark, used up to
-   *  `maxAgeSeconds` (four days) old. In the session a mark is at most two minutes old. */
+   *  `maxAgeSeconds` (four days) old. In the session a mark is at most two minutes old, or a quiet leg's (`quietLegs`). */
   closedMarks: boolean;
   trades: ManageLiveTrade[];
   accounts: ManageLiveAccount[];
