@@ -146,6 +146,7 @@ def _total(rows: list[dict], side: str) -> dict:
 
 def compare(config: dict, name: str, since: str | None = None) -> dict:
     """`config` is the ladder's whole config. The totals cover the sessions the pair and paper both ran."""
+    name = live_account.paper_name(name)  # a real account is not a pair
     before = live_account.name()
     try:
         live_account.activate(None)

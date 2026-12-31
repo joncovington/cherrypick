@@ -271,6 +271,27 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
   tick tests pin it. `ladder-sell-check-dry` holds the dry-run validation calls (the buy's and the sell check's) to the
   broker's dry run. A new live guard adds its own mutant.
 
+## A further real account
+
+`live_accounts.<login>` is a second real account, on another broker login of the suite config's
+`broker.logins`. None ships, and **it cannot trade yet**: `live_loop --login <login>` answers `--status` and
+refuses every other command before it reads the ladder's config, a ledger or an arm record
+(`live_account.tick_problem`, also the `live.tick` gate).
+
+- **Its block** is a full live block with its own `enabled`, `gate0_confirmed`, `dry_run`, `arm_persists`, arm,
+  funds and limits. Only `SHARED_KEYS` come from `live` when it leaves them out; a limit it leaves out is
+  refused, never filled in. `stage` is refused, and so is a `tastytrade.*` key.
+- **Its credentials** are the login's own keyring service, with no fallback to the main login's. Its account is
+  the ladder's entry there: `run.py account --module ladder --login <login> --set <last4>`. An account another
+  real ladder account is designated to blocks everything (the `account.own` gate).
+- **Its files** are in `data/ladder/<login>/`, its log is `ladder_live.<login>.log`, its arm record
+  `ladder.<login>-live-arm.json` and its key `ladder.<login>`.
+- **`cli check`** names a bad entry, a fund two real accounts both trade, and a `live_total` that is missing or
+  invalid. `live_total` is the cap over every real account's ladder together; no tick reads it yet, and the
+  main account's never will.
+- **`core.live.cash.own_cash`** is what such an account may spend on margin: the least of its cash balance, its
+  withdrawable cash and its equity buying power. No tick reads it yet either.
+
 ## Paper pairs
 
 `live_accounts."alpaca.paper"` runs `live_tick.run_once` on an Alpaca paper account. What it does that the

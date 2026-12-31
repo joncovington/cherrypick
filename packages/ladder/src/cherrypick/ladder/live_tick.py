@@ -208,7 +208,7 @@ class BrokerAdapter(_Gated, _execution.Broker):
         from cherrypick.ladder import credentials
 
         self._config = config
-        sessions = _auth.SessionManager(credentials.store)
+        sessions = _auth.SessionManager(credentials.session_store())
         super().__init__(
             get_session=sessions.get_session,
             designated_account=lambda: live_loop._designated(),

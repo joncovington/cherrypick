@@ -12,7 +12,8 @@ broker.
     --status              one JSON object: every gate, the masked account, armed today and whether
                           the arm stands, dry-run or live, anything held after an uncertain submit;
                           no broker call
-    --login NAME          a paper pair (`live_accounts`, `live_account`): --once, --status or --check
+    --login NAME          an account of `live_accounts` (`live_account`): a paper pair, for --once, --status
+                          or --check, or another broker login's real account, for --status only
     --check               a paper pair's latest session: pass, or what failed (`paper_pair.check`)
     --once                one tick (`live_tick.run_once`): gates, orphan sweep, reconcile, then plan
                           and apply while armed. Sends nothing while `live.dry_run` is true
@@ -77,15 +78,15 @@ def halt_flag_path() -> str:
 
 
 def arm_record_path() -> str:
-    return str(_live.arm_record_path(MODULE))
+    return str(_live.arm_record_path(live_account.arm_key()))
 
 
 def arm_stamp_date() -> str | None:
-    return _live.arm_record_date(MODULE)
+    return _live.arm_record_date(live_account.arm_key())
 
 
 def arm_record() -> dict | None:
-    return _live.read_arm_record(MODULE)
+    return _live.read_arm_record(live_account.arm_key())
 
 
 def suite_switch() -> bool | None:
@@ -103,7 +104,7 @@ def _designated() -> str | None:
         return live_tick.paper_designated()
     from cherrypick.ladder import credentials
 
-    return credentials.designated_account()
+    return credentials.own_account()
 
 
 def gates_now(config: dict, *, designated: str | None = None, when=None) -> list[live_gates.Gate]:
@@ -114,7 +115,8 @@ def gates_now(config: dict, *, designated: str | None = None, when=None) -> list
 
         return paper_pair.gates(config, designated=designated, when=when)
     record = arm_record()
-    return live_gates.evaluate(
+    account = designated if designated is not None else _designated()
+    gates = live_gates.evaluate(
         config,
         module_enabled=_live.suite_module_enabled(MODULE),
         armed_for=(record or {}).get("date"),
@@ -123,11 +125,17 @@ def gates_now(config: dict, *, designated: str | None = None, when=None) -> list
         disarming=_live.disarming(record) is not None,
         today=when.date().isoformat(),
         now_min=minute_of_day(when),
-        designated=designated if designated is not None else _designated(),
+        designated=account,
         halted=os.path.exists(halt_flag_path()),
         arm_names=list(paper_loop.arms(config)),
         fund_names=list(stream_request.names(config)),
+        login=live_account.login(),
     )
+    if live_account.login() is not None:
+        gates += live_gates.login_gates(
+            same_account=live_account.same_account_problem(config, account), tick=live_account.tick_problem()
+        )
+    return gates
 
 
 def book_counts() -> tuple[int | None, int | None]:
@@ -256,7 +264,9 @@ def install_task(config: dict | None = None) -> dict:
     dry = live_tick.dry_run(config)
     persists = live_gates.arm_persists(config)
     stamp = {"persists": True, "dry_run": dry} if persists else None
-    out = _live.arm(MODULE, date=now_et().date().isoformat(), at=now_iso(), armed_by=ARMED_BY, stamp=stamp)
+    out = _live.arm(
+        live_account.arm_key(), date=now_et().date().isoformat(), at=now_iso(), armed_by=ARMED_BY, stamp=stamp
+    )
     if out.get("ok"):
         out["order_path"] = True
         out["dry_run"] = dry
@@ -274,7 +284,7 @@ LAST_TICK_MINUTES = 30  # the supervisor's `disarm_grace_minutes`: ticks go on t
 def uninstall_task(*, actor: str = DISARM_ACTOR, reason: str | None = None) -> dict:
     """Remove the arm record. The arm journal (`core.live.arm_events`) records who did it:
     `live-loop-disarm` is the command, the tick names itself (`ladder-tick`) and says why."""
-    return _live.disarm(MODULE, actor=actor, reason=reason)
+    return _live.disarm(live_account.arm_key(), actor=actor, reason=reason)
 
 
 def finish_disarm() -> bool:
@@ -325,7 +335,7 @@ def disarm(config: dict | None, *, when=None) -> dict:
     coming = _tick_will_come(config or {}, record, when)
     marked = False
     if coming and not dry and not idle:
-        marked = _live.mark_disarming(MODULE, at=when.isoformat(), actor=DISARM_ACTOR)
+        marked = _live.mark_disarming(live_account.arm_key(), at=when.isoformat(), actor=DISARM_ACTOR)
     if not marked:
         out = uninstall_task()
         if left != 0:
@@ -383,7 +393,7 @@ def _pair_command(args) -> dict:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="cherrypick-ladder live loop: arm, status and one tick")
     ap.add_argument("--config")
-    ap.add_argument("--login", metavar="NAME", help="a paper pair in live_accounts (alpaca.paper)")
+    ap.add_argument("--login", metavar="NAME", help="an account in live_accounts (alpaca.paper, margin)")
     ap.add_argument("--once", action="store_true", help="one tick; sends nothing while live.dry_run is true")
     ap.add_argument("--status", action="store_true", help="one JSON readiness object")
     ap.add_argument("--check", action="store_true", help="with --login: did the pair's latest session pass")
@@ -418,6 +428,9 @@ def main(argv=None) -> int:
         return out({"ok": False, "error": str(exc)})
     if live_account.on_paper():
         return out(_pair_command(args))
+    not_yet = live_account.tick_problem()
+    if not_yet and not args.status:
+        return out({"ok": False, "error": not_yet})
     if args.check:
         return out({"ok": False, "error": "--check reads a paper pair's session: name it with --login"})
     if args.arm or args.install_task:
@@ -438,6 +451,11 @@ def main(argv=None) -> int:
             config = None
         return out(disarm(config))
     config = climod.load_config(args.config)
+    if args.login:
+        try:
+            config = live_account.config_view(config, args.login)
+        except live_account.LiveAccountError as exc:
+            return out({"ok": False, "error": str(exc)})
     if args.status:
         return out(status(config))
     if args.once:

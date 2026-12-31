@@ -60,9 +60,9 @@ def pair_config(name=PAIR, drop=(), **over) -> dict:
 @pytest.mark.parametrize(
     ("name", "why"),
     [
-        ("tastytrade.margin", "not built"),
-        ("tastytrade.ira", "not built"),
-        ("margin", "not an account name"),
+        ("tastytrade.margin", "live_accounts.margin"),
+        ("tastytrade.ira", "`live` block"),
+        ("margin", "not in the suite config's broker.logins"),
         ("alpaca.margin", "must be one"),
         ("Alpaca.paper", "not an account name"),
         ("alpaca.paper-three", "not in the suite config"),
@@ -196,7 +196,7 @@ def test_adapter_resolution():
 # --------------------------------------------------------------------------- commands
 def test_a_bad_name_is_an_answer_not_a_traceback(capsys):
     assert live_loop.main(["--login", "tastytrade.margin", "--once"]) == 1
-    assert "not built" in json.loads(capsys.readouterr().out)["error"]
+    assert "its login's own key" in json.loads(capsys.readouterr().out)["error"]
 
 
 def test_check_names_a_bad_pair_without_calling_paper_broken(capsys, tmp_path):
