@@ -13,9 +13,10 @@ beyond the latest release.
 
 ### In detail
 
-- **The ladder can describe a second real account.** An entry under `live_accounts` for another broker login gets
-  its own settings, account, ledger and arm record, and `--status --login <name>` and `run.py check` read it. It
-  cannot be armed or trade yet, and the main account's loop is unchanged.
+- **The ladder can trade a second real account.** An entry under `live_accounts` for another broker login gets
+  its own settings, account, ledger and arm, with its own typed YES. It takes no fund the main account has, stays
+  inside a cap over both accounts (`live_total`) and spends only its own cash. None ships, and the main account's
+  loop is unchanged.
 - **The suite reads a second real ladder account.** Its lots, sales and alerts are announced as `LIVE (<login>)`,
   its orders are named as the ladder's instead of manual, and manage shows its lots in its own account. The
   watchdog and the upgrade treat its standing arm as they do the main one. Switching such an account off while

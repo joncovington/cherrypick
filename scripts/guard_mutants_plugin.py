@@ -585,7 +585,22 @@ def _main_arm_only(name, login, record):
     return login is None and jobspec.record_stands(name, record)
 
 
+def _main_config_for(args):
+    from cherrypick.ladder import cli
+
+    return cli.load_config(args.config)
+
+
+def _settled_cash_rule():
+    from cherrypick.core.live.cash import settled_cash
+
+    return settled_cash
+
+
 REPLACEMENTS = {
+    "main_arm_key": lambda: lambda: "ladder",
+    "main_config_for": lambda: _main_config_for,
+    "settled_cash_rule": lambda: _settled_cash_rule,
     "main_arm_only": lambda: _main_arm_only,
     "carries_everything": lambda: _carries_everything,
     "no_payoff_bound": lambda: _no_payoff_bound,
@@ -2163,13 +2178,82 @@ MUTANTS: tuple[Mutant, ...] = (
         replacement="nothing",
     ),
     Mutant(
-        id="ladder-login-no-tick-yet",
-        breaks="a second real account ticks, arms or disarms before the tick keeps its arm record apart",
+        id="ladder-login-own-arm-record",
+        breaks="a second real account trades on, or ends, the main account's arm",
         package="ladder",
-        tests=("tests/test_live_logins.py::test_a_login_cannot_arm_tick_or_disarm_yet",),
+        tests=(
+            "tests/test_live_login_tick.py::test_its_arm_ends_without_touching_main_s",
+            "tests/test_live_login_tick.py::test_main_s_arm_is_not_its_own",
+        ),
         module="cherrypick.ladder.live_account",
-        attr="tick_problem",
+        attr="arm_key",
+        replacement="main_arm_key",
+    ),
+    Mutant(
+        id="ladder-login-arms-its-own-block",
+        breaks="arming a second real account checks and stamps the main account's switches",
+        package="ladder",
+        tests=(
+            "tests/test_live_login_tick.py::test_arming_it_writes_its_record_from_its_own_block",
+            "tests/test_live_login_tick.py::test_main_s_switches_do_not_arm_it",
+        ),
+        module="cherrypick.ladder.live_loop",
+        attr="_config_for",
+        replacement="main_config_for",
+    ),
+    Mutant(
+        id="ladder-fund-one-account",
+        breaks="two real accounts buy the same fund",
+        package="ladder",
+        tests=(
+            "tests/test_live_login_tick.py::test_a_fund_main_lists_takes_no_buy",
+            "tests/test_live_login_tick.py::test_a_fund_main_takes_up_loses_its_buy_and_keeps_its_sell",
+        ),
+        module="cherrypick.ladder.other_accounts",
+        attr="_fund_blocks",
+        replacement="no_groups",
+    ),
+    Mutant(
+        id="ladder-total-cap",
+        breaks="the real accounts together pass live_total",
+        package="ladder",
+        tests=(
+            "tests/test_live_login_tick.py::test_the_accounts_together_stay_under_the_dollar_total",
+            "tests/test_live_login_tick.py::test_the_accounts_together_stay_under_the_group_total",
+            "tests/test_live_login_tick.py::test_a_buy_main_places_between_two_ticks_cancels_one_that_no_longer_fits",
+        ),
+        module="cherrypick.ladder.orders",
+        attr="_Together.refusal",
         replacement="nothing",
+    ),
+    Mutant(
+        id="ladder-other-ledger-unreadable",
+        breaks="another account's unreadable ledger is taken for an empty one",
+        package="ladder",
+        tests=(
+            "tests/test_live_login_tick.py::test_an_unreadable_ledger_stops_the_buys_and_leaves_the_sells",
+        ),
+        module="cherrypick.ladder.other_accounts",
+        attr="_ledger_problem",
+        replacement="nothing",
+    ),
+    Mutant(
+        id="ladder-own-cash-only",
+        breaks="a second real account buys on margin",
+        package="ladder",
+        tests=("tests/test_live_login_tick.py::test_a_buy_its_own_cash_cannot_pay_for_waits",),
+        module="cherrypick.ladder.live_tick",
+        attr="cash_rule",
+        replacement="settled_cash_rule",
+    ),
+    Mutant(
+        id="ladder-margin-never-sells-short",
+        breaks="a real margin account sells shares it does not hold, opening a short",
+        package="ladder",
+        tests=("tests/test_live_login_tick.py::test_a_margin_account_sells_nothing_it_may_not_hold",),
+        module="cherrypick.ladder.live_tick",
+        attr="short_funds",
+        replacement="no_blockers",
     ),
     Mutant(
         id="ladder-pair-leaves-real-arm",

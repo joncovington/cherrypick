@@ -12,8 +12,9 @@ broker.
     --status              one JSON object: every gate, the masked account, armed today and whether
                           the arm stands, dry-run or live, anything held after an uncertain submit;
                           no broker call
-    --login NAME          an account of `live_accounts` (`live_account`): a paper pair, for --once, --status
-                          or --check, or another broker login's real account, for --status only
+    --login NAME          an account of `live_accounts` (`live_account`): another broker login's real
+                          account, for every command but --check, or a paper pair, for --once, --status
+                          or --check
     --check               a paper pair's latest session: pass, or what failed (`paper_pair.check`)
     --once                one tick (`live_tick.run_once`): gates, orphan sweep, reconcile, then plan
                           and apply while armed. Sends nothing while `live.dry_run` is true
@@ -132,9 +133,7 @@ def gates_now(config: dict, *, designated: str | None = None, when=None) -> list
         login=live_account.login(),
     )
     if live_account.login() is not None:
-        gates += live_gates.login_gates(
-            same_account=live_account.same_account_problem(config, account), tick=live_account.tick_problem()
-        )
+        gates += live_gates.login_gates(same_account=live_account.same_account_problem(config, account))
     return gates
 
 
@@ -370,6 +369,13 @@ def run_once(config: dict, **kwargs) -> dict:
     return live_tick.run_once(config, **kwargs)
 
 
+def _config_for(args) -> dict:
+    """The config of the account the command names: `live` is that account's own block, so no command for
+    a further one can read the main one's switches."""
+    config = climod.load_config(args.config)
+    return live_account.config_view(config, args.login) if args.login else config
+
+
 def _pair_command(args) -> dict:
     """A command for a paper pair. It has no arm, so nothing here arms or disarms."""
     from cherrypick.ladder import paper_pair
@@ -377,7 +383,7 @@ def _pair_command(args) -> dict:
     if args.arm or args.install_task or args.disarm:
         return {"ok": False, "error": f"{live_account.name()} runs with no arm; its `enabled` switches it"}
     try:
-        config = live_account.config_view(climod.load_config(args.config), args.login)
+        config = _config_for(args)
     except live_account.LiveAccountError as exc:
         return {"ok": False, "error": str(exc)}
     live_account.use_stage(config["live"]["stage"])
@@ -428,13 +434,19 @@ def main(argv=None) -> int:
         return out({"ok": False, "error": str(exc)})
     if live_account.on_paper():
         return out(_pair_command(args))
-    not_yet = live_account.tick_problem()
-    if not_yet and not args.status:
-        return out({"ok": False, "error": not_yet})
     if args.check:
         return out({"ok": False, "error": "--check reads a paper pair's session: name it with --login"})
+    if args.disarm:
+        try:
+            config = _config_for(args)
+        except Exception:  # noqa: BLE001 -- a config that does not read must never stop a disarm
+            config = None
+        return out(disarm(config))
+    try:
+        config = _config_for(args)
+    except live_account.LiveAccountError as exc:
+        return out({"ok": False, "error": str(exc)})
     if args.arm or args.install_task:
-        config = climod.load_config(args.config)
         return out(
             _live.arm_from_cli(
                 MODULE,
@@ -444,18 +456,6 @@ def main(argv=None) -> int:
                 require_enabled=True,
             )
         )
-    if args.disarm:
-        try:
-            config = climod.load_config(args.config)
-        except Exception:  # noqa: BLE001 -- a config that does not read must never stop a disarm
-            config = None
-        return out(disarm(config))
-    config = climod.load_config(args.config)
-    if args.login:
-        try:
-            config = live_account.config_view(config, args.login)
-        except live_account.LiveAccountError as exc:
-            return out({"ok": False, "error": str(exc)})
     if args.status:
         return out(status(config))
     if args.once:

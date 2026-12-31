@@ -50,6 +50,10 @@ their sell.
 new buy (`no_fresh_quote`). A resting buy the plan still wants stays, so a quote that comes and goes
 does not cancel and re-place it; one it no longer wants is cancelled as ever. Sells are planned as ever.
 
+**A further real account** passes `together` (what the other real accounts hold, and `live_total`): a buy
+must also fit under the total over every account. A resting buy that no longer does, or whose fund is
+blocked, is cancelled also where a missing quote or a kept halt would otherwise leave it resting.
+
 Order specs are plain dicts for `cherrypick.core.broker.build_order`.
 """
 
@@ -231,11 +235,41 @@ def restate(lot: dict, factor: float | None) -> dict:
     return out
 
 
-class _Occupancy:
-    """Lots and dollars held or resting, by fund, in all and by group, and what one more would do."""
+class _Together:
+    """Every real account's ladder counted as one, and whether one more buy fits under `live_total`. It
+    starts from what the other accounts hold (`rows`). Limits that do not read refuse every buy."""
 
-    def __init__(self, live: dict):
+    def __init__(self, limits: dict | None, rows: Iterable[dict]):
+        self.limits = limits if not live_gates.total_problems({"live_total": limits}) else None
+        self.groups = _groups(self.limits or {})
+        self.by_symbol: dict[str, int] = {}
+        self.dollars = 0.0
+        for r in rows:
+            self.add(r["symbol"], r["shares"], r["price"])
+
+    def add(self, symbol: str, shares: int, price: float) -> None:
+        self.by_symbol[symbol] = self.by_symbol.get(symbol, 0) + 1
+        self.dollars += shares * price
+
+    def refusal(self, symbol: str, shares: int, price: float) -> str | None:
+        if self.limits is None:
+            return "live_total_invalid"
+        for members in self.groups.values():
+            held = sum(self.by_symbol.get(m, 0) for m in members)
+            if symbol in members and held + 1 > int(self.limits["max_open_lots_per_group"]):
+                return "live_total_group"
+        if self.dollars + shares * price > float(self.limits["max_open_dollars"]) + 1e-9:
+            return "live_total_dollars"
+        return None
+
+
+class _Occupancy:
+    """Lots and dollars held or resting, by fund, in all and by group, and what one more would do. With
+    `together`, one more must fit under the total over every real account too."""
+
+    def __init__(self, live: dict, together: _Together | None = None):
         self.live = live
+        self.together = together
         self.groups = _groups(live)
         self.by_symbol: dict[str, int] = {}
         self.total = 0
@@ -245,6 +279,8 @@ class _Occupancy:
         self.by_symbol[symbol] = self.by_symbol.get(symbol, 0) + 1
         self.total += 1
         self.dollars += shares * price
+        if self.together is not None:
+            self.together.add(symbol, shares, price)
 
     def refusal(self, symbol: str, shares: int, price: float) -> str | None:
         live = self.live
@@ -259,7 +295,7 @@ class _Occupancy:
                     return "group_cap_full"
         if self.dollars + shares * price > float(live["max_open_dollars"]) + 1e-9:
             return "dollar_ceiling"
-        return None
+        return self.together.refusal(symbol, shares, price) if self.together is not None else None
 
 
 # --------------------------------------------------------------------------- the planner
@@ -287,6 +323,8 @@ def plan(
     hold_sells: Iterable[str] = (),
     used_ids: Iterable[str] | None = None,
     id_tag: str = "",
+    together: dict | None = None,
+    own_cash: bool = False,
 ) -> Plan:
     """What to place, cancel and keep. Pure: no clock, no broker, no ledger.
 
@@ -305,7 +343,11 @@ def plan(
     `stop_buys` is a reason to cancel every resting buy and place none, whatever `live.on_halt` says: a
     disarm under way, or a paper pair's own gates. A paper pair alone passes the last three. `hold_sells`
     are funds that get no NEW sell, because the broker holds fewer shares than the ledger and a sell could
-    open a short. The module docstring has `used_ids` and `id_tag`."""
+    open a short. The module docstring has `used_ids` and `id_tag`.
+
+    A further real account alone passes `together`: {"limits": `live_total`, "rows": the open lots and resting
+    buys of every other real account, as {symbol, shares, price}}. `own_cash` says `cash_limit` is a margin
+    account's own cash, so a buy that waits for it reads `own_cash_short`."""
     out = Plan(armed=armed)
     if not armed:
         out.buys_blocked.append("unarmed")
@@ -334,6 +376,10 @@ def plan(
         n = tries if used is None else used.count(base)
         return f"{base}{id_tag}" + (f".r{n}" if n else "")
 
+    def others() -> _Together | None:
+        """The total's count, with only the other accounts in it yet."""
+        return None if together is None else _Together(together["limits"], together["rows"])
+
     blocked = {k.upper(): v for k, v in (block_buys or {}).items()}
     stale = {str(s).upper() for s in stale_quotes} - set(blocked)
 
@@ -352,6 +398,7 @@ def plan(
     )
     resting = [(w, p) for w, p in mine if p["side"] == "buy"]
     part_filled, part_due = set(part_filled), set(part_due)
+    evict = {} if together is None else _evicted(others(), held, resting, blocked, symbols)
     keep_or_cancel, halt_problem = live_gates.halt_resting_entries({"live": live})
     stop = None
     if halted and keep_or_cancel == _live.HALT_CANCEL:
@@ -379,14 +426,14 @@ def plan(
             if p["symbol"] in blocked:
                 out.actions.append(_cancel(w, p["symbol"], "buy", "blocked"))
             else:
-                out.actions.append(_keep_unless_due(w, p["symbol"], why, part_due))
+                out.actions.append(_keep_unless_due(w, p["symbol"], why, part_due, evict))
         return out
     if out.breaker["tripped"]:
         # A held fund with no mark is a missing quote, not a loss: no new buy, and the resting ones stay,
         # so a quote that comes and goes does not cancel and re-place them every few minutes.
         out.buys_blocked.append("breaker_no_mark")
         for w, p in resting:
-            out.actions.append(_keep_unless_due(w, p["symbol"], "breaker_no_mark", part_due))
+            out.actions.append(_keep_unless_due(w, p["symbol"], "breaker_no_mark", part_due, evict))
         return out
     if now_min < start_min:
         out.buys_blocked.append("before_session_start")
@@ -394,7 +441,7 @@ def plan(
 
     # Desired buys, in the order of live.symbols, against the open lots and each other.
     desired: list[dict] = []
-    desired_occ = _Occupancy(live)
+    desired_occ = _Occupancy(live, others())
     for lot in held:
         desired_occ.add(lot["symbol"], lot["shares"], lot["cost"])
     for symbol in symbols:
@@ -447,7 +494,7 @@ def plan(
     want = {d["id"] for d in desired}
     # Funds whose reference is missing keep what rests; every other resting buy must be wanted.
     no_ref = {s for s in symbols if not ref_close.get(s) and s not in blocked}
-    occ = _Occupancy(live)
+    occ = _Occupancy(live, others())
     for lot in held:
         occ.add(lot["symbol"], lot["shares"], lot["cost"])
     seen: set[str] = set()
@@ -458,7 +505,9 @@ def plan(
         occ.add(p["symbol"], p["shares"], p["price"])
         if (eid in want and eid not in seen) or p["symbol"] in no_ref:
             seen.add(eid)
-            out.actions.append(_keep_unless_due(w, p["symbol"], "resting", part_due))
+            # With a reference the plan above has already held the buy to the total.
+            gone = evict if p["symbol"] in no_ref else {}
+            out.actions.append(_keep_unless_due(w, p["symbol"], "resting", part_due, gone))
             if cash_left is not None:
                 cash_left -= float(p["shares"]) * float(p["price"])
         else:
@@ -483,8 +532,10 @@ def plan(
         cost = d["shares"] * d["level"]
         if cash_left is not None:
             if cost > cash_left + 1e-9:
+                kind = "own" if own_cash else "settled"
+                left = max(cash_left, 0.0)
                 out.buys_blocked.append(
-                    f"{d['symbol']}: settled_cash_short (needs {cost:.2f}, settled {max(cash_left, 0.0):.2f})"
+                    f"{d['symbol']}: {kind}_cash_short (needs {cost:.2f}, {kind} {left:.2f})"
                 )
                 continue
             cash_left -= cost
@@ -516,8 +567,29 @@ def held_levels(resting: list, part_filled: set[str], today) -> set[tuple[str, i
     }
 
 
-def _keep_unless_due(w: dict, symbol: str, reason: str, due: set[str]) -> Action:
-    """Keep a resting buy, or cancel the rest of a part-filled one that has waited long enough."""
+def _evicted(
+    total: _Together, held: list[dict], resting: list, blocked: dict[str, str], symbols: list[str]
+) -> dict[str, str]:
+    """{client id: why} for each resting buy of a further real account that may not stay, whatever else keeps
+    it: its fund is blocked or no longer listed, or it does not fit under the total. First come stays."""
+    out: dict[str, str] = {}
+    for lot in held:
+        total.add(lot["symbol"], lot["shares"], lot["cost"])
+    for w, p in resting:
+        if p["symbol"] in blocked or p["symbol"] not in symbols:
+            out[w["external_identifier"]] = "blocked"
+        elif total.refusal(p["symbol"], p["shares"], p["price"]):
+            out[w["external_identifier"]] = "over_live_total"
+        else:
+            total.add(p["symbol"], p["shares"], p["price"])
+    return out
+
+
+def _keep_unless_due(w: dict, symbol: str, reason: str, due: set[str], evict: dict[str, str]) -> Action:
+    """Keep a resting buy, or cancel one that may not stay (`_evicted`) or the rest of a part-filled one
+    that has waited long enough."""
+    if w["external_identifier"] in evict:
+        return _cancel(w, symbol, "buy", evict[w["external_identifier"]])
     if w["external_identifier"] in due:
         return _cancel(w, symbol, "buy", "part_filled")
     return _keep(w, symbol, "buy", reason)
