@@ -124,7 +124,7 @@ const FUNNEL_HELP = help("What is left, and why", [
   ["The bar", "Every spread the scan built: the ones shown, then the ones each reason hides."],
   ["The switches", "Turn one off to bring those spreads back. They return marked with the reason."],
   ["Counted once", "A spread that fails for two reasons is counted under the first one, from the top."],
-  ["Loss limit", "The most one spread may lose at the middle of the quotes, with the opening fee. Remembered for next time."],
+  ["Loss limit", "The most one spread may lose at the middle of the quotes. Remembered for next time."],
 ]);
 
 function ScanChips({ d }: { d: TimeSpreadsPayload }) {
@@ -370,7 +370,10 @@ function Closest({ d }: { d: TimeSpreadsPayload }) {
       className="ss-card lv-6"
       help={help("Closest names", [
         ["The ratio", "The front week’s volatility over the back month’s. Above 1, the next week is priced for more movement."],
-        ["The order", "The highest ratio first, not how good a trade it is. One past the rule failed another test."],
+        [
+          "The order",
+          "The highest ratio first, not how good a trade it is. One past the rule failed another test, or had no usable spread.",
+        ],
       ])}
       warnings={
         <span className="chip" title="Sorted by the ratio, not by how good a trade it is.">
@@ -747,7 +750,7 @@ export function TimeSpreadsTab() {
                       {big.length > 0
                         ? `${plural(big.length, "spread")} ${big.length === 1 ? "is" : "are"} ${limit === null || f.allRisk ? "left" : `inside your ${money(limit)} limit`}, but too big for the account: ${bigWhy}.`
                         : nearest !== null && limit !== null
-                          ? `${nearest.s.underlying} comes closest to your limit: one of its spreads can lose $${lossOf(nearest.s)!.toFixed(2)}, over ${money(limit)}.`
+                          ? `${nearest.s.underlying} comes closest to your limit: one of its spreads can lose $${fmtGrouped(lossOf(nearest.s)!)}, over ${money(limit)}.`
                           : "The switches above say why each one is hidden."}
                     </Empty>
                     <div className="pk-buttons">

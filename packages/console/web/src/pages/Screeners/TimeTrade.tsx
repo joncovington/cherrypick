@@ -339,7 +339,12 @@ export function TimeTrade({
           `One spread, closed on ${first}, after the fees to open and to close. A model prices the option you still hold that day.`,
         ],
         ["Volatility", "The real price depends on it. The dashed line is the same trade if the later option’s volatility has fallen."],
-        ["Most it can lose", "The price paid and the opening fee: both options end worth nothing."],
+        [
+          "Most it can lose",
+          t === null
+            ? "The price paid: both options end worth nothing."
+            : "The price paid and the opening fee: both options end worth nothing.",
+        ],
         ["The price", "The middle of the quotes. A real fill usually costs more, and what it costs more you can also lose."],
         ["Take profit, give up", "The price to sell the spread back at, per share, before fees."],
         ["The order", "The console sends nothing. Copy the words and place the order yourself, at a new price."],

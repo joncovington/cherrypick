@@ -79,7 +79,7 @@ export function TimeSpreadsBody({
               <p className="muted pf-caption">
                 too big for the account today ({t.tooBigTotal}), with the cap that stops each
                 {t.tooBig.length > TOO_BIG_SHOWN
-                  ? `; the first ${TOO_BIG_SHOWN}, the rest on Screeners, time spreads, with its "too big" switch off`
+                  ? `; the first ${TOO_BIG_SHOWN}, the rest on Screeners, time spreads, with its loss and size switches off`
                   : ""}
                 :
               </p>
