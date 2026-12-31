@@ -109,7 +109,7 @@
     "on_halt": {
       "resting_entries": "cancel"
     },
-    "_on_halt_note": "What the halt flag does to a buy already resting at the broker. cancel (what a missing key means): the next tick cancels it. keep: it stays until it fills or the session ends. Either way a halt places no new buy and leaves every sell alone, and a half day, the breaker and disarm_at still cancel resting buys. Any other value blocks arming and new buys. Guarded: the Config page cannot write it.",
+    "_on_halt_note": "What the halt flag does to a buy already resting at the broker. cancel (what a missing key means): the next tick cancels it. keep: it stays until it fills or the session ends, but the rest of one that is part-filled is still cancelled after two minutes. Either way a halt places no new buy and leaves every sell alone, and a half day, the breaker and disarm_at still cancel resting buys. Any other value blocks arming and new buys. Guarded: the Config page cannot write it.",
     "session_start": "08:15",
     "_session_start_note": "ET. The first minute a live loop may act (extended hours, as paper trades).",
     "disarm_at": "20:00",

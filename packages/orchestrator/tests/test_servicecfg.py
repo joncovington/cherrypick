@@ -588,3 +588,84 @@ def _noon():
     from zoneinfo import ZoneInfo
 
     return datetime(2026, 9, 25, 12, 0, tzinfo=ZoneInfo("America/New_York"))
+
+
+# --------------------------------------------------------------------------- every start is stamped
+# A reboot on 2026-12-30 left both daemons down; the watchdog started them on current code, and the
+# console still showed the launch of four days before because that start wrote no stamp.
+DOWN = {"running": False}
+OLD_CONNECTION = "2020-01-01T00:00:00+00:00"
+STARTS = {
+    "session, down": ("streamer", DOWN),
+    "session, stalled": (
+        "streamer",
+        {"running": True, "oldest_event_age_s": 999, "connected_since": OLD_CONNECTION},
+    ),
+    "overnight, down": ("overnight", DOWN),
+    "overnight, silent": (
+        "overnight",
+        {
+            "running": True,
+            "underlying_quote_ages_s": {"SOXL": 5000},
+            "connected_since": OLD_CONNECTION,
+        },
+    ),
+    "service, down": ("service", DOWN),
+    "service, stalled": ("service", {"running": True, "stalled": True}),
+}
+
+
+def _watchdog_start(case, wired, monkeypatch):
+    """Backdate an old launch's stamp, run the check that restarts the daemon, return the new stamp."""
+    which, payload = STARTS[case]
+
+    class Result:
+        returncode = 0
+        stdout = json.dumps(payload)
+
+    monkeypatch.setattr(wd, "_run_module", lambda root, argv, timeout=15: Result())
+    label = SVC["id"] if which == "service" else "streamer"
+    subs = None if which == "service" else {"symbols": ["OLD"]}
+    sc.write_stamp(label, "oldhash", "old", subs)
+    _age_stamp(label, 4 * 86400)
+    before = sc.read_stamp(label)
+    if which == "service":
+        wd._check_services({"services": [{**SVC, "path": str(wired)}]})
+    elif which == "overnight":
+        wd._check_streamer_overnight(label, wired, STREAMER, ["SOXL"])
+    else:
+        wd._check_streamer_health(label, wired, STREAMER)
+    return before, sc.read_stamp(label)
+
+
+@pytest.mark.parametrize("case", STARTS)
+def test_every_watchdog_start_stamps_the_new_launch(case, wired, spy, requests, monkeypatch):
+    requests("ladder", symbols=["SOXL"])
+    before, after = _watchdog_start(case, wired, monkeypatch)
+    assert spy["start"] == 1
+    assert after["stamped_at"] - before["stamped_at"] > 3 * 86400
+    assert after["config_hash"] != "oldhash"
+    if not case.startswith("service"):
+        assert after["subscriptions"]["symbols"] == ["SOXL"]
+
+
+@pytest.mark.parametrize("case", STARTS)
+def test_a_failed_watchdog_start_keeps_the_old_stamp(case, wired, spy, requests, monkeypatch):
+    monkeypatch.setattr(wd, "_start_streamer", lambda root, argv: False)
+    before, after = _watchdog_start(case, wired, monkeypatch)
+    assert after == before
+
+
+@pytest.mark.parametrize("case", ["session, stalled", "overnight, silent"])
+def test_a_streamer_that_did_not_stop_is_started_but_not_stamped(case, wired, spy, requests, monkeypatch):
+    """The stop may have failed after the process went, so the start is still worth trying; but the old
+    process may equally hold the lock, and stamping it as new would hide that it is stale."""
+    monkeypatch.setattr(wd, "_stop_streamer", lambda root, spec: False)
+    before, after = _watchdog_start(case, wired, monkeypatch)
+    assert spy["start"] == 1 and after == before
+
+
+def test_a_stamp_that_cannot_be_made_does_not_stop_the_start(wired, spy, requests, monkeypatch):
+    monkeypatch.setattr(sc, "effective_config", lambda *a: (_ for _ in ()).throw(RuntimeError("boom")))
+    before, after = _watchdog_start("session, down", wired, monkeypatch)
+    assert spy["start"] == 1 and after == before

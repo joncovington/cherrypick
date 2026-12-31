@@ -1307,6 +1307,27 @@ MUTANTS: tuple[Mutant, ...] = (
         replacement="plan_inputs_without_stale",
     ),
     Mutant(
+        id="ladder-part-fill-cancel",
+        breaks="a part-filled ladder buy rests on with its shares unsold",
+        package="ladder",
+        tests=(
+            "tests/test_live_tick.py::test_the_rest_is_cancelled_after_the_wait_and_the_smaller_lot_gets_its_sell",
+            "tests/test_live_paper_pair.py::test_a_part_filled_buy_loses_its_rest_and_its_shares_get_a_sell",
+        ),
+        module="cherrypick.ladder.live_tick",
+        attr="part_fills_due",
+        replacement="no_blockers",
+    ),
+    Mutant(
+        id="ladder-part-fill-holds-level",
+        breaks="the ladder buys a level again while a part-filled buy still works there",
+        package="ladder",
+        tests=("tests/test_orders.py::test_a_part_filled_buys_level_is_not_bought_again",),
+        module="cherrypick.ladder.orders",
+        attr="held_levels",
+        replacement="no_blockers",
+    ),
+    Mutant(
         id="flies-intraday-pack-lookahead",
         breaks="the intraday agent's fact pack reads readings recorded after its own instant",
         package="flies",

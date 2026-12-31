@@ -25,6 +25,10 @@ imports out of every other ladder file. The adapter is built inside `run_once`, 
      the resting sells alone
   6. plan inputs, `orders.plan`, `orders.Executor`
 
+**A part-filled buy** still working has its fills recorded on its order row and no lot yet. Once
+`PART_FILL_WAIT_SECONDS` have passed since the tick that first saw them, the plan cancels the rest; the
+order then ends, the reconcile makes the smaller lot, and its sell is placed.
+
 **Unarmed**, and before `session_start`, the tick stops after the reconcile: it reads, it places and
 cancels nothing. **At `disarm_at`** the tick still runs once more while the arm is valid: the planner
 cancels every resting buy (and never a sell), a second reconcile-and-plan pass catches a buy that
@@ -92,6 +96,8 @@ FEE_LOOKBACK_DAYS = 5  # a modeled fee is refined from the broker's rows for thi
 FEE_READS_PER_TICK = 3
 PAPER_FEES = "modeled_alpaca"
 DISARM_SLOW_MINUTES = 5  # a disarm still waiting on a resting buy after this long is an alert
+PART_FILL_WAIT_SECONDS = 120  # a part-filled buy's rest is cancelled this long after it is first seen
+CANCEL_REQUESTED = "cancel requested"  # the saved state of an order whose cancel is pending at the broker
 REVIEW_MARK = "partial_sell_review"  # an open lot's exit_reason while a person looks at a partly sold lot
 
 
@@ -457,6 +463,26 @@ def _moved(status: dict, row: dict) -> bool:
         return False
 
 
+def _note_part_fill(conn, row: dict, status: dict, when: datetime, log) -> None:
+    """Record what a working buy has filled so far. No lot: the order can still fill, and a lot is made
+    once, when it ends. `part_filled_at` is this ledger's first sight of the fill and never moves: no
+    broker is known to give a first fill's time while the order works."""
+    qty, avg, latest = _fills(status)
+    if not qty or qty == row.get("filled_shares"):
+        return
+    seen_at = when.astimezone(ET).isoformat(timespec="seconds")
+    at = datetime.fromisoformat(latest).astimezone(ET).isoformat(timespec="seconds") if latest else seen_at
+    update = {
+        "client_id": row["client_id"],
+        "filled_shares": qty,
+        "fill_price": round(avg, 4),
+        "filled_at": at,
+        "part_filled_at": row.get("part_filled_at") or seen_at,
+    }
+    live_db.save_order(conn, update)
+    log(f"buy {row['client_id']} part-filled: {qty} of {row['shares']}")
+
+
 def _apply_status(
     conn, row: dict, status: dict, rule: dict, arm: str, when: datetime, out: dict, log
 ) -> None:
@@ -471,8 +497,12 @@ def _apply_status(
     day = when.astimezone(ET).date().isoformat()
     if state == "working":
         text = str(status.get("status") or "").strip().lower()
+        if live_account.on_paper() and status.get("broker_status") == "pending_cancel":
+            text = CANCEL_REQUESTED
         if text and text != row["state"]:
             live_db.save_order(conn, {"client_id": row["client_id"], "state": text})
+        if row["side"] == "buy":
+            _note_part_fill(conn, row, status, when, log)
         return
     qty, avg, latest = _fills(status)
     source = "fills"
@@ -736,17 +766,24 @@ def apply_splits(conn, config: dict, *, when: datetime, arm: str, log=_log) -> d
 
 # --------------------------------------------------------------------------- positions cross-check
 def check_positions(conn, broker, funds: list[str]) -> dict:
-    """The ledger's open live shares per fund against the broker's equity shares (`live_checks`).
-    Read only. A read that raises, or a broker with no positions read, is unreadable, never empty."""
+    """The ledger's open live shares per fund, with those a working buy has filled so far, against the
+    broker's equity shares (`live_checks`). Read only. A read that raises, or a broker with no positions
+    read, is unreadable, never empty."""
     ledger: dict[str, int] = {}
     for lot in _every_ledger(conn, live_db.open_lots):
         symbol = str(lot["symbol"]).upper()
         ledger[symbol] = ledger.get(symbol, 0) + int(lot["quantity"])
+    filling: dict[str, int] = {}
+    for o in _every_ledger(conn, live_db.open_orders):
+        if o["side"] == "buy" and o["filled_shares"]:
+            symbol, got = str(o["symbol"]).upper(), int(o["filled_shares"])
+            ledger[symbol] = ledger.get(symbol, 0) + got
+            filling[symbol] = filling.get(symbol, 0) + int(o["shares"]) - got
     try:
         rows = broker.positions()
     except Exception:  # noqa: BLE001
         rows = None
-    return live_checks.cross_check(ledger, rows, funds)
+    return live_checks.cross_check(ledger, rows, funds, filling)
 
 
 def short_funds(check: dict, held: list[str]) -> list[str]:
@@ -853,6 +890,40 @@ def note_stale_gate_break(conn, day: str) -> None:
         _logger.exception("could not journal the stale_quote_gate break")
 
 
+PART_FILL_CANCEL = "part_fill_cancel"
+
+
+def note_part_fill_break(conn, day: str) -> None:
+    """Journal, once, the session the ladder started cancelling the rest of a part-filled buy: from then
+    on such a buy is a smaller lot, sooner. Best-effort: it never raises into the tick."""
+    try:
+        if conn.execute("SELECT 1 FROM measurement_breaks WHERE key = ?", (PART_FILL_CANCEL,)).fetchone():
+            return
+        live_db.record_measurement_break(
+            conn,
+            break_date=day,
+            key=PART_FILL_CANCEL,
+            old_value=None,
+            new_value=f"the rest of a part-filled buy is cancelled after {PART_FILL_WAIT_SECONDS}s",
+            note="From this session a part-filled live buy has its rest cancelled and becomes a smaller "
+            "lot with its own sell. Results before and after are not pooled.",
+        )
+    except Exception:  # noqa: BLE001
+        _logger.exception("could not journal the part_fill_cancel break")
+
+
+def part_fills_due(working: list[dict], when: datetime) -> set[str]:
+    """The client ids of part-filled buys whose rest is to be cancelled now: first seen part-filled at
+    least `PART_FILL_WAIT_SECONDS` ago, by the ledger, so a restart does not start the wait again."""
+    return {
+        o["client_id"]
+        for o in working
+        if o["side"] == "buy"
+        and o.get("part_filled_at")
+        and (when - datetime.fromisoformat(o["part_filled_at"])).total_seconds() >= PART_FILL_WAIT_SECONDS
+    }
+
+
 def plan_inputs(conn, config: dict, rule: dict, *, when: datetime, cache_path: str) -> dict:
     live = live_gates.live_block(config)
     arm = str(live["arm"]).strip()
@@ -884,6 +955,7 @@ def plan_inputs(conn, config: dict, rule: dict, *, when: datetime, cache_path: s
     # old side of a split, and `restated_reference` settles that against the fund's bid.
     splits, _ = live_checks.parse_splits(live)
     prev = _cal.previous_trading_day(today)
+    working = [r for r in live_db.open_orders(conn) if r.get("order_id")]
     return {
         "ref_close": {
             s: live_checks.restated_reference(
@@ -909,10 +981,11 @@ def plan_inputs(conn, config: dict, rule: dict, *, when: datetime, cache_path: s
             for lot in held
         ],
         "working": [
-            {"order_id": r["order_id"], "external_identifier": r["client_id"]}
-            for r in live_db.open_orders(conn)
-            if r.get("order_id")
+            {"order_id": r["order_id"], "external_identifier": r["client_id"], "status": r["state"]}
+            for r in working
         ],
+        "part_filled": {r["client_id"] for r in working if r["side"] == "buy" and r.get("part_filled_at")},
+        "part_due": part_fills_due(working, when),
         "buys_today": {s: live_db.bought_in_session(conn, arm, s, session) for s in symbols},
         "marks": marks,
         "anchors": anchors,
@@ -1045,6 +1118,11 @@ def _sell_check(conn, validate, unreachable, buy_id, shares, level, *, arm, day,
     )  # fmt: skip
 
 
+def _part_filled(conn, action: dict) -> bool:
+    row = live_db.order(conn, str(action.get("external_identifier"))) or {}
+    return row.get("side") == "buy" and bool(row.get("part_filled_at"))
+
+
 def _record_results(
     conn,
     results: list[dict],
@@ -1096,8 +1174,14 @@ def _record_results(
         if not r.get("ok"):
             detail.update(error=r.get("error"), skipped=r.get("skipped"), uncertain=r.get("uncertain"),
                           unmet_gates=r.get("unmet_gates"))  # fmt: skip
-            _journal(conn, day=day, arm=arm, symbol=a["symbol"], mode="refused", reason=f"{what} failed",
-                     accepted=False, detail=detail)  # fmt: skip
+            if a["kind"] == "cancel" and live_account.on_paper() and _part_filled(conn, a):
+                # The Alpaca adapter confirms a cancel only of an order that never filled, so its answer
+                # here is no refusal: the next reconcile reads how the order ended.
+                _journal(conn, day=day, arm=arm, symbol=a["symbol"], mode="order", reason=what,
+                         accepted=True, detail=detail)  # fmt: skip
+            else:
+                _journal(conn, day=day, arm=arm, symbol=a["symbol"], mode="refused",
+                         reason=f"{what} failed", accepted=False, detail=detail)  # fmt: skip
             if a["kind"] == "cancel" and live_account.on_paper():
                 # Alpaca took the request and has not finished it: the order's end is still ours.
                 asked = {"client_id": a["external_identifier"], "cancel_requested_at": now_iso()}
@@ -1206,6 +1290,7 @@ def _cycle(
         block.update({f: "cash_unreadable" for f in funds if f not in block})
     note_limits_break(conn, live, day)
     note_stale_gate_break(conn, day)
+    note_part_fill_break(conn, day)
     inputs = plan_inputs(conn, config, rule, when=when, cache_path=cache_path)
     the_plan = orders.plan(
         live,

@@ -172,11 +172,15 @@ def equity_shares(rows: list[dict], fund: str) -> float:
     )
 
 
-def cross_check(ledger: dict[str, int], rows: list[dict] | None, funds: list[str]) -> dict:
+def cross_check(
+    ledger: dict[str, int], rows: list[dict] | None, funds: list[str], filling: dict[str, int] | None = None
+) -> dict:
     """Compare the ledger's open shares per fund with the broker's.
 
     Returns {"readable", "funds": {fund: {ledger, broker, status, suspected_split}}, "blocked":
-    {fund: reason}}. `rows` None is an unreadable read: every fund is blocked."""
+    {fund: reason}}. `rows` None is an unreadable read: every fund is blocked.
+    `filling` is the shares each fund's part-filled buys have still to come: the broker holding up to that
+    many more is those buys filling between the two reads, so it is a match and never a split."""
     wanted = list(dict.fromkeys([*funds, *ledger]))
     if rows is None:
         reason = "positions_unreadable"
@@ -184,10 +188,11 @@ def cross_check(ledger: dict[str, int], rows: list[dict] | None, funds: list[str
     out: dict = {"readable": True, "funds": {}, "blocked": {}}
     for fund in wanted:
         mine, held = int(ledger.get(fund, 0)), equity_shares(rows, fund)
-        suspect = split_like(mine, held)
+        still_filling = mine < held <= mine + (filling or {}).get(fund, 0)
+        suspect = None if still_filling else split_like(mine, held)
         if held < mine:
             status = "shortfall"
-        elif held > mine:
+        elif held > mine and not still_filling:
             status = "surplus"
         else:
             status = "match"

@@ -133,8 +133,8 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
     factor only when that lands nearer the fund's bid than the raw close does; with no bid it is
     unknown and the fund's buys wait. An entry the tick cannot read blocks every fund's new buys.
   - **Positions cross-check**, after the reconcile and before the plan, in dry-run too. The broker's
-    equity shares in each fund are compared with the ledger's open live shares in it, so only the
-    ladder's own shares count and options and other instruments are ignored. Broker below ledger is a
+    equity shares in each fund are compared with the ledger's open live shares in it, those a working
+    buy has filled so far included (up to that buy's full size, since it can fill on between the two reads), so only the ladder's own shares count and options and other instruments are ignored. Broker below ledger is a
     shortfall and stops that fund's new buys. Broker above ledger is the person's own shares: reported
     (`mode = positions`), never adopted, no reason to stop. A mismatch whose ratio is a whole-number
     split (2:1 through 20:1, or the reverse) is reported as a suspected split and stops the fund's new
@@ -215,6 +215,16 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
     sized at the level from `lot_dollars`, as extended-hours day limits (`Ext`). Every resting buy is
     cancelled at `disarm_at`. A buy the broker ended the same day is not re-placed that session;
     one the ladder cancelled itself (a moved level, the breaker) is placed again once it is wanted.
+  - A buy part-filled and still working has its fills recorded on its `ladder_orders` row, with the tick
+    that first saw them (`part_filled_at`). The first plan made 120 seconds or more after that
+    (`live_tick.PART_FILL_WAIT_SECONDS`) cancels the rest, reason `part_filled`; once the broker ends the
+    order, its shares are a smaller lot with their own sell, whatever `min_shares` says. The level is not
+    bought again that session and the missing shares are not chased. The cancel goes out wherever a plan
+    is made, also where resting buys are otherwise kept (a halt that keeps them, `breaker_no_mark`, no
+    fresh quote, no reference close). A tick that makes no plan sends none. The rule's first tick records
+    one `part_fill_cancel` row in `measurement_breaks`; results either side are not pooled.
+  - An order whose cancel is pending at the broker (`cancel requested`) is not cancelled again. If it
+    reads as working once more, the cancel is.
   - Each open lot has one `GTC Ext` limit sell at its target, placed as soon as the lot is known. A
     changed target (`decay`'s days 31 and 121) or a split changes the order's terms: the old order is
     cancelled and the new one placed on the next run, once the broker no longer lists the old one.
@@ -255,7 +265,7 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
   uncertain stops the remaining places that run. It refuses an unarmed plan.
 - **Guard mutants.** The dry-run default, the adapter's refusals (gates that block everything, and a
   buy under the halt flag), the tick's gate check, the arm gate, half days, the drawdown breaker, the
-  caps and the orphan sweep each have a `ladder-*` mutant in `scripts/guard_mutants_plugin.py`, run by
+  caps, the part-fill cancel and the orphan sweep each have a `ladder-*` mutant in `scripts/guard_mutants_plugin.py`, run by
   the `guards` CI job when ladder changes and by the pre-bell `guard-mutants` job. The tick's own
   `armed_for == day` check is a second arm guard that the arm gate's mutant does not reach; the unarmed
   tick tests pin it. `ladder-sell-check-dry` holds the dry-run validation calls (the buy's and the sell check's) to the
@@ -284,7 +294,9 @@ of the planner's four pair inputs and plans as if they did not exist.
   `.rN` over every id the ledger has recorded (`used_ids`). `trial` ids end in `.t`, and a ledger adopts only
   ids of its own stage (`live_tick.own_order`). An order no ledger knows is named by `--check`.
 - **Part fills.** An order Alpaca ended part-filled is read by its fills: a buy is a smaller lot, a sale waits
-  for a person (`partial_sell_review`). One still working changes nothing.
+  for a person (`partial_sell_review`). A part-filled buy still working is cancelled as on the real account
+  (the planner, above); a part-filled sell still working is left to fill. Alpaca's adapter confirms a cancel
+  only of an order that never filled, so its answer to this one is an `order` row and not a `refused` one.
 - **Never short.** No new sell goes out for a fund whose shares at Alpaca are fewer than every stage's lots
   together, or could not be read (`live_tick.short_funds`, alert `sell_held_back`). Resting sells stay.
 - **A price Alpaca changed** on a resting order (its rule for dividends) is alerted

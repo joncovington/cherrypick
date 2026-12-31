@@ -168,6 +168,11 @@ class FakeBroker:
         sign = 1 if parsed.get("side") == "buy" else -1
         self.shares[symbol] = self.shares.get(symbol, 0) + sign * spec_qty
 
+    def part_fill(self, order_id, price, qty):
+        """Some shares fill and the order goes on working."""
+        self.fill(order_id, price, qty)
+        self.book[order_id].update(status="Live", terminal=False)
+
     def hand_order(self, eid, symbol="TQQQ"):
         oid = str(self.next_id)
         self.next_id += 1
@@ -1204,6 +1209,21 @@ def test_a_buy_that_fills_during_a_disarm_gets_its_lot_and_sell(standing):
     assert out["disarmed"] is True
 
 
+@pytest.mark.parametrize("live_on", [True, False])
+def test_a_part_filled_buy_in_a_disarm_is_a_smaller_lot(standing, live_on):
+    """Its rest is cancelled at once, without the part-fill wait. With live off the lot gets an alert."""
+    tick(standing, live_config(arm_persists=True), "09:00", day=LATER)
+    row = standing.broker.book[standing.broker.order_id_of("ldr.b")]
+    row["fills"] = [{"quantity": "4", "fill_price": "93.0", "filled_at": "2026-11-25T09:04:00-05:00"}]
+    standing.broker.shares["TQQQ"] = 4
+    mark()
+    out = tick(standing, live_config(arm_persists=True, enabled=live_on), "09:05", day=LATER)
+    [lot] = lots(standing, "open")
+    assert lot["quantity"] == 4 and standing.broker.cancelled() == [BUY_LATER]
+    assert len(standing.broker.placed("sell")) == (1 if live_on else 0) and out["disarmed"] is True
+    assert (f"lot_without_sell {lot['position_id']}" in alerts(standing)) is not live_on
+
+
 def test_a_disarm_never_cancels_a_sell(standing):
     cfg = live_config(arm_persists=True)
     tick(standing, cfg, "09:00", day=LATER)
@@ -1608,3 +1628,121 @@ def test_the_tick_applies_on_halt_to_a_resting_buy(world, rule, cancels):
     tick(world, cfg, "09:01")
     assert len([c for c in world.broker.calls if c[0] == "cancel"]) == cancels
     assert len(world.broker.placed("buy")) == 1
+
+
+# --------------------------------------------------------------------------- a part-filled buy
+# Its rest is cancelled PART_FILL_WAIT_SECONDS after the ledger first saw the fill, so its shares become a
+# lot and get their sell; until then nothing else is bought at its level.
+def part_filled(w, cfg, qty=7):
+    """One buy part-filled and seen so at 09:01. Returns its broker id."""
+    tick(w, cfg, "09:00")
+    oid = w.broker.order_id_of("ldr.b.TQQQ.20261123.1.")
+    w.broker.part_fill(oid, 93.0, qty)
+    tick(w, cfg, "09:01")
+    return oid
+
+
+def buy_row(w):
+    return live_db.order(w.conn, BUY1)
+
+
+def test_a_working_buys_fills_are_recorded_and_its_clock_never_moves(world):
+    cfg = live_config()
+    oid = part_filled(world, cfg)
+    row = buy_row(world)
+    assert (row["filled_shares"], row["fill_price"], row["final"]) == (7, 93.0, 0)
+    assert row["part_filled_at"] == at("09:01").isoformat(timespec="seconds") and row["filled_at"]
+    assert lots(world) == []
+    world.broker.part_fill(oid, 93.0, 8)
+    tick(world, cfg, "09:02")
+    assert buy_row(world)["filled_shares"] == 8
+    assert buy_row(world)["part_filled_at"] == row["part_filled_at"]
+
+
+def test_a_ledger_from_before_the_clock_gains_its_column(tmp_path):
+    path = str(tmp_path / "old.db")
+    conn = live_db.connect(path)
+    conn.execute("ALTER TABLE ladder_orders DROP COLUMN part_filled_at")
+    conn.commit()
+    conn.close()
+    names = [r[1] for r in live_db.connect(path).execute("PRAGMA table_info(ladder_orders)")]
+    assert "part_filled_at" in names
+
+
+def test_the_rest_is_cancelled_after_the_wait_and_the_smaller_lot_gets_its_sell(world):
+    cfg = live_config()
+    part_filled(world, cfg)
+    tick(world, cfg, "09:02")
+    assert world.broker.cancelled() == []
+    tick(world, cfg, "09:03")
+    assert world.broker.cancelled() == [BUY1] and world.broker.placed("sell") == []
+    tick(world, cfg, "09:04")
+    [lot] = lots(world)
+    assert (lot["quantity"], lot["entry_value"]) == (7, -651.0)
+    [sell] = world.broker.placed("sell")
+    assert orders.parse_id(sell)["shares"] == 7
+    tick(world, cfg, "09:05")
+    assert [i for i in world.broker.placed("buy") if ".20261123.1." in i] == [BUY1]
+    assert any(d["reason"].startswith("partial_buy") for d in decisions(world, "alert"))
+
+
+def test_a_fill_smaller_than_min_shares_still_gets_a_lot_and_a_sell(world):
+    cfg = live_config()
+    assert orders.arm_rule(cfg)["min_shares"] > 1
+    part_filled(world, cfg, qty=1)
+    tick(world, cfg, "09:03")
+    tick(world, cfg, "09:04")
+    assert [x["quantity"] for x in lots(world)] == [1]
+    assert orders.parse_id(world.broker.placed("sell")[0])["shares"] == 1
+
+
+def test_a_pending_cancel_is_not_asked_twice_and_is_asked_again_if_it_lapses(world):
+    cfg = live_config()
+    oid = part_filled(world, cfg)
+
+    def taken(order_id):
+        world.broker.calls.append(("cancel", world.broker.book[order_id]["external_identifier"]))
+        world.broker.book[order_id]["status"] = "Cancel Requested"
+        return {"ok": True, "order_id": order_id}
+
+    world.broker.cancel = taken
+    for hhmm in ("09:03", "09:04", "09:05"):
+        tick(world, cfg, hhmm)
+    assert world.broker.cancelled() == [BUY1] and decisions(world, "refused") == []
+    world.broker.book[oid]["status"] = "Live"
+    tick(world, cfg, "09:06")
+    assert world.broker.cancelled() == [BUY1, BUY1]
+    world.broker.fill(oid, 93.0)
+    tick(world, cfg, "09:07")
+    assert [x["quantity"] for x in lots(world)] == [10]
+
+
+def test_a_gap_does_not_start_the_wait_again(world, tmp_path):
+    cfg = live_config()
+    part_filled(world, cfg)
+    world.conn.close()
+    world.conn = live_db.connect(str(tmp_path / "live_trades.db"))
+    tick(world, cfg, "11:30")
+    assert world.broker.cancelled() == [BUY1]
+
+
+def test_unarmed_leaves_a_part_filled_buy_alone(world):
+    cfg = live_config()
+    part_filled(world, cfg)
+    disarm()
+    tick(world, cfg, "09:10")
+    assert world.broker.cancelled() == []
+
+
+def test_dry_run_only_journals_the_part_fill_cancel(world):
+    part_filled(world, live_config())
+    tick(world, live_config(dry_run=True), "09:03")
+    assert world.broker.cancelled() == []
+    assert any(d["reason"] == f"would cancel buy TQQQ {BUY1}" for d in decisions(world, "dry_run"))
+
+
+def test_the_part_fill_rule_journals_its_boundary_once(world):
+    tick(world, live_config(), "09:00")
+    tick(world, live_config(), "09:01")
+    sql = "SELECT break_date FROM measurement_breaks WHERE key = 'part_fill_cancel'"
+    assert [r[0] for r in world.conn.execute(sql)] == [DAY]

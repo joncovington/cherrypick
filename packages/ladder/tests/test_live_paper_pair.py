@@ -35,6 +35,15 @@ class ShareAlpaca(AlpacaHarness):
     """`AlpacaHarness` for share orders: fills move the shares held, and a client id works once."""
 
     clock = f"{DAY}T10:30:00-05:00"
+    hold_cancels = False  # a cancel is taken and left pending, as Alpaca does at the session's end
+
+    def _answer(self, method, path, params, sent):
+        order = self.orders.get(path.rsplit("/", 1)[1]) if method == "DELETE" else None
+        if order is None or order["status"] not in ("new", "partially_filled"):
+            return super()._answer(method, path, params, sent)
+        self.cancelled.append(order["id"])
+        order["status"] = "pending_cancel" if self.hold_cancels else "canceled"
+        return 204, None
 
     def _submit(self, sent):
         if any(o["client_order_id"] == sent["client_order_id"] for o in self.orders.values()):
@@ -394,17 +403,79 @@ def test_a_sell_that_ended_part_filled_waits_for_a_person(pair):
     assert pair.api.ids("sell") == [f"{SELL1}.t"]
 
 
-@pytest.mark.parametrize("side", ["buy", "sell"])
-def test_a_working_part_fill_changes_nothing(pair, side):
-    if side == "sell":
-        pair.open_lot()
-    else:
-        pair.tick("09:00", max_open_lots=1)
+def test_a_working_part_fill_of_a_sell_changes_nothing(pair):
+    pair.open_lot()
     before = pair.rows()
-    pair.api.trade(f"{SELL1 if side == 'sell' else BUY1}.t", 93.0, qty=1, status="partially_filled")
+    pair.api.trade(f"{SELL1}.t", 93.0, qty=1, status="partially_filled")
     sent = len(pair.sent)
-    pair.tick("09:02")
+    for clock in ("09:02", "09:03", "09:04", "09:05", "09:06"):
+        pair.tick(clock)
     assert pair.rows() == before and len(pair.sent) == sent
+    [order] = pair.rows("ladder_orders", where="side = 'sell'")
+    assert order["filled_shares"] is None and order["part_filled_at"] is None
+
+
+def part_fill(pair, qty=2):
+    """Two buys rest and the first is part-filled, seen at 09:01."""
+    pair.tick("09:00", max_open_lots=2)
+    pair.api.trade(f"{BUY1}.t", 93.0, qty=qty, status="partially_filled")
+    pair.api.of(f"{BUY1}.t")["filled_at"] = None
+    pair.tick("09:01")
+
+
+def test_a_part_filled_buy_loses_its_rest_and_its_shares_get_a_sell(pair):
+    part_fill(pair)
+    pair.tick("09:02")
+    assert pair.api.cancelled == [] and pair.rows() == []
+    pair.tick("09:03")
+    assert pair.api.cancelled == [pair.api.of(f"{BUY1}.t")["id"]] and pair.api.ids("sell") == []
+    pair.tick("09:04", max_open_lots=5, max_open_lots_total=5)
+    [lot] = pair.rows()
+    assert (lot["quantity"], lot["buy_price"], lot["entry_value"]) == (2, 93.0, -186.0)
+    [sell] = [o for o in pair.api.orders.values() if o["side"] == "sell"]
+    assert (sell["qty"], sell["status"]) == ("2", "new")
+    pair.tick("09:05")
+    # The level went out once: no second id for it, and nothing for the missing share.
+    assert [i for i in pair.api.ids("buy") if ".20261123.1." in i] == [f"{BUY1}.t"]
+    assert [i for i in pair.api.ids("buy") if ".20261123.2." in i] == [f"{BUY2}.t"]
+    assert len(pair.api.ids("sell")) == 1 and len(pair.api.cancelled) == 1
+    # Alpaca's "not confirmed" for an order that filled in part is not a refusal.
+    assert pair.rows("ladder_decisions", where="mode = 'refused'") == []
+    [row] = pair.rows("ladder_decisions", where="reason LIKE 'cancel buy%'")
+    assert row["mode"] == "order" and json.loads(row["detail"])["reason"] == "part_filled"
+    assert pair.rows("ladder_orders", where=f"client_id = '{BUY1}.t'")[0]["cancel_requested_at"]
+
+
+def test_a_pending_cancel_is_asked_once_and_ends_in_a_lot(pair):
+    pair.api.hold_cancels = True
+    part_fill(pair)
+    for clock in ("09:03", "09:04", "09:05", "09:06"):
+        pair.tick(clock)
+    order = pair.api.of(f"{BUY1}.t")
+    assert [m for m, _ in pair.sent].count("DELETE") == 1 and pair.rows() == []
+    assert pair.rows("ladder_decisions", where="mode = 'refused'") == []
+    order.update(status="filled", filled_qty="3", filled_at=pair.api.clock)  # the rest filled first
+    pair.api.shares("TQQQ", 1)
+    pair.tick("09:07")
+    assert [x["quantity"] for x in pair.rows()] == [3] and pair.api.ids("sell") == [f"{SELL1}.t"]
+
+
+def test_a_session_end_cancel_left_pending_is_asked_once(pair):
+    pair.api.hold_cancels = True
+    pair.tick("09:00", max_open_lots=1)
+    for clock in ("20:00", "20:01", "20:02"):
+        pair.tick(clock)
+    assert [m for m, _ in pair.sent].count("DELETE") == 1
+    assert len(pair.rows("ladder_decisions", where="mode = 'refused'")) == 1  # no fill: still a refusal
+
+
+def test_the_shares_filled_so_far_are_the_pairs_own_and_check_reads(pair):
+    part_fill(pair)
+    ticks = [json.loads(x) for x in (pair.ledger().parent / "ticks.jsonl").read_text().splitlines()]
+    assert ticks[-1]["positions_differ"] == []
+    assert pair.rows("ladder_decisions", where="mode = 'positions'") == []
+    _, said = pair.ask("--check")
+    assert said["ok"] is True and said["seen_so_far"]["part_fills"] == 1
 
 
 # --------------------------------------------------------------------------- never sold short
