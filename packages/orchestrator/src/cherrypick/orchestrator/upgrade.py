@@ -374,11 +374,13 @@ def live_blockers(
     return reasons
 
 
-def _standing_arm_at_rest(module: str, now: datetime) -> bool:
+def _standing_arm_at_rest(key: str, now: datetime) -> bool:
     """A standing arm (ladder or earnings, `live.arm_persists`) outside the window its live job runs in: not a
     trading day, or before `STANDING_WINDOW_START`. Its loop cannot tick then, and the record survives
-    the upgrade, so it does not refuse one. A per-day arm refuses at any hour, as before."""
-    rec = read_json(cfgmod.STATE_DIR / f"{module}-live-arm.json", default=None)
+    the upgrade, so it does not refuse one. `key` is a live account, `<module>` or `<module>.<login>`. A
+    per-day arm refuses at any hour, as before."""
+    rec = read_json(cfgmod.STATE_DIR / f"{key}-live-arm.json", default=None)
+    module = key.partition(".")[0]
     if not jobspec.record_stands(module, rec):
         return False
     if not timeutil.is_trading_day(now, timeutil.load_holidays()):

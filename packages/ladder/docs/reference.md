@@ -28,7 +28,8 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
   `data/live/arm_events.jsonl` (`core.live.arm_events`), with the time and the actor:
   `live-ladder-start` for an arm, `live-loop-disarm` for `--disarm`, `ladder-tick` with a reason
   (`past_disarm_at`, `past_disarm_at_gates_unmet`, `record_not_today`, `gate_off`,
-  `dry_run_went_live`) for the tick's own, and `watchdog` with `module_disabled`.
+  `dry_run_went_live`) for the tick's own, and `watchdog` with `module_disabled` or, for a further real
+  account, `account_disabled`.
 - **Per-day or standing (`live.arm_persists`, guarded, ships false; only a literal `true` counts).**
   - *Per-day:* the record is good for its date and `live.disarm_at` (20:00 ET) ends the day.
   - *Standing:* an arm given while the key is true writes `persists: true` and the `dry_run` it was
@@ -45,7 +46,9 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
     blocks that tick; it was given in dry-run and `live.dry_run` is now false (`dry_run_went_live`, whatever the
     record's date, and the `arm.record` gate refuses it too, so the adapter does); the module is
     switched off in the suite config, which no ladder tick sees, so the watchdog removes it
-    (`module_disabled`). Going from live back to dry-run does not end it.
+    (`module_disabled`). A further real account's arm ends the same way when the account is off with
+    nothing held or resting, or is taken off the list (`account_disabled`): it has no tick left to see it.
+    Going from live back to dry-run does not end it.
   - *Each session still ends:* at `disarm_at` the tick cancels the resting buys and places none, and
     every later tick until the job's cutoff does the same; the record stays.
 - **Disarming.** The tick that cancels a resting buy, or records one that fills, runs only while the arm
@@ -291,6 +294,11 @@ refuses every other command before it reads the ladder's config, a ledger or an 
   main account's never will.
 - **`core.live.cash.own_cash`** is what such an account may spend on margin: the least of its cash balance, its
   withdrawable cash and its equity buying power. No tick reads it yet either.
+- **The rest of the suite** already reads such an account by its key. The watchdog and the upgrade treat its
+  standing arm as they do the main one; its job lasts while it is enabled, or off with an open lot or a working
+  order; its lots, sales and alerts are announced as `LIVE (<login>)`; an `ldr.` order on its login is
+  `ladder.<login>`'s; and manage shows its lots in its own account. The weekly execution report covers no
+  ladder account.
 
 ## Paper pairs
 

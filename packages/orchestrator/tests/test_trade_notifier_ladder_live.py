@@ -375,3 +375,53 @@ def test_the_shipped_config_watches_the_live_ledger():
         "cherrypick.ladder.live_loop",
     ]
     assert ladder["live"]["disarm_time"] == "20:00"  # the ladder's own live.disarm_at, not the 17:00 default
+
+
+# --------------------------------------------------------------------------- a further real account
+@pytest.fixture
+def login_harness(harness, tmp_path, monkeypatch):
+    monkeypatch.setenv("CHERRYPICK_HOME", str(tmp_path))
+    listed = ["margin"]
+    monkeypatch.setattr(tn.cfgmod, "live_accounts", lambda cfg, name, doc=None: list(listed))
+    folder = tmp_path / "data" / "ladder" / "margin"
+    folder.mkdir(parents=True)
+    _live_db(str(harness["paper"]))
+    return {
+        **harness,
+        "listed": listed,
+        "main": _live_db(str(harness["live"])),
+        "margin": _live_db(str(folder / "live_trades.db")),
+    }
+
+
+def test_each_account_s_lots_and_alerts_are_announced_once_under_its_own_login(login_harness):
+    h = login_harness
+    out = tn.run(cfg={"notify": {}})
+    assert out["modules"]["ladder.margin:live"] == {"seeded": True} and h["sent"] == []
+    for conn in (h["main"], h["margin"]):  # the same lot id and journal row id in both ledgers
+        _lot(conn, "session:TQQQ:2026-11-24:1")
+        _journal(conn, "blocked", "-", "drawdown_breaker", day="2026-11-24")
+    for _ in range(3):
+        tn.run(cfg={"notify": {}})
+    assert len(h["sent"]) == 4 and len({s["key"] for s in h["sent"]}) == 4
+    margin = [s for s in h["sent"] if ".ladder.margin." in s["key"]]
+    assert {s["title"] for s in margin} == {"LIVE (margin): entry", "LIVE (margin): Ladder alert"}
+    assert {s["title"] for s in h["sent"] if s not in margin} == {"LIVE: entry", "LIVE: Ladder alert"}
+
+
+def test_the_last_sale_of_an_account_switched_off_is_still_announced(login_harness):
+    """An account that is off leaves the live accounts as its last lot sells: that sale is still news."""
+    h = login_harness
+    _lot(h["margin"], "session:TQQQ:2026-11-24:1")
+    tn.run(cfg={"notify": {}})
+    _close(h["margin"], "session:TQQQ:2026-11-24:1")
+    h["listed"].clear()
+    out = tn.run(cfg={"notify": {}})
+    assert [s["title"] for s in h["sent"]] == ["LIVE (margin): closed"] and not out.get("pruned")
+
+
+def test_a_login_s_card_says_live_and_whose(login_harness):
+    sent = []
+    inner = type("N", (), {"notify": lambda self, *a, embed=None: sent.append(embed)})()
+    tn._LiveNotifier(inner, "margin").notify("INFO", "k", "Paper entry", "x", embed={"title": "BUY"})
+    assert sent[0]["title"] == "LIVE (margin) — BUY"

@@ -2293,18 +2293,42 @@ class _LiveNotifier:
     #: from any paper-ledger card, entry/exit/stop alike.
     COLOR_LIVE = 0xDC2626
 
-    def __init__(self, inner: Notifier):
+    def __init__(self, inner: Notifier, login: str | None = None):
         self._inner = inner
+        #: A further real account's notices name its login, so two accounts' lots cannot be confused.
+        self._live = f"LIVE ({login})" if login else "LIVE"
 
     def notify(self, level: str, key: str, title: str, message: str, embed: dict | None = None):
         title = title.replace("Paper ", "")
         message = message.replace(" paper ", " LIVE ")
         live_embed = None
         if embed is not None:
-            live_embed = {**embed, "title": f"LIVE — {embed['title']}"[:256], "color": self.COLOR_LIVE}
+            live_embed = {
+                **embed,
+                "title": f"{self._live} — {embed['title']}"[:256],
+                "color": self.COLOR_LIVE,
+            }
         return self._inner.notify(
-            level, f"live.{key}", f"LIVE: {title}", f"\U0001f6a8 {message}", embed=live_embed
+            level, f"live.{key}", f"{self._live}: {title}", f"\U0001f6a8 {message}", embed=live_embed
         )
+
+
+def _live_ledgers(cfg: dict, name: str, mcfg: dict, schema: str, state: dict) -> list[tuple[str | None, Any]]:
+    """(login, live ledger) for each account of a module whose live trades are announced: the main one
+    (login None) and, for the ladder, each further real account. One already being announced stays while
+    its ledger exists: an account that is off leaves `live_accounts` the moment its last lot sells, and
+    that sale has still to be announced."""
+    out: list[tuple[str | None, Any]] = [(None, cfgmod.live_db_path(mcfg, name))]
+    if schema != "ladder_lot":
+        return out
+    seen = {
+        key[len(name) + 1 : -len(":live")]
+        for key in state
+        if key.startswith(f"{name}.") and key.endswith(":live")
+    }
+    kept = {login for login in seen if cfgmod.live_ledger_path(name, login).exists()}
+    logins = sorted(kept | set(cfgmod.live_accounts(cfg, name)))
+    return out + [(login, cfgmod.live_ledger_path(name, login)) for login in logins]
 
 
 # --------------------------------------------------------------------------- entrypoint
@@ -2412,31 +2436,34 @@ def run(cfg: dict | None = None, *, dry_run: bool = False) -> dict:
             adapter = _SCHEMAS.get(schema)
             if adapter is None:
                 continue
-            key = f"{name}:live"
-            wanted.add(key)
-            db_path = cfgmod.live_db_path(mcfg, name)
-            if db_path is None or not db_path.exists():
-                continue
             seed_fn, process_fn = _LIVE_SCHEMAS.get(schema, adapter)
             live_channels = sorted(set(channels) | {"desktop"})
-            live_notifier = _LiveNotifier(
-                recorder if recorder is not None else Notifier({**notify_cfg, "channels": live_channels})
-            )
-            conn = _connect_ro(db_path)
-            try:
-                st = state.get(key)
-                if st is None or _stale(st, today):  # first or renewed activation — seed, don't backfill
-                    summary[key] = {"seeded": True, **({"reseeded": "stale"} if st is not None else {})}
-                    state[key] = {**seed_fn(conn), "processed_on": today.isoformat()}
+            inner = recorder if recorder is not None else Notifier({**notify_cfg, "channels": live_channels})
+            for login, db_path in _live_ledgers(cfg, name, mcfg, schema, state):
+                owner = name if login is None else f"{name}.{login}"
+                key = f"{owner}:live"
+                wanted.add(key)
+                if db_path is None or not db_path.exists():
                     continue
-                st["processed_on"] = today.isoformat()
-                if schema == "meic_ic":
-                    kwargs = {"summary_prefixes": (), "summary_interval_minutes": summary_interval_minutes}
-                else:
-                    kwargs = {}
-                summary[key] = _process_isolated(process_fn, conn, st, live_notifier, name, **kwargs)
-            finally:
-                conn.close()
+                conn = _connect_ro(db_path)
+                try:
+                    st = state.get(key)
+                    if st is None or _stale(st, today):  # first or renewed activation: seed, don't backfill
+                        summary[key] = {"seeded": True, **({"reseeded": "stale"} if st is not None else {})}
+                        state[key] = {**seed_fn(conn), "processed_on": today.isoformat()}
+                        continue
+                    st["processed_on"] = today.isoformat()
+                    if schema == "meic_ic":
+                        kwargs = {
+                            "summary_prefixes": (),
+                            "summary_interval_minutes": summary_interval_minutes,
+                        }
+                    else:
+                        kwargs = {}
+                    live_notifier = _LiveNotifier(inner, login)
+                    summary[key] = _process_isolated(process_fn, conn, st, live_notifier, owner, **kwargs)
+                finally:
+                    conn.close()
 
         if recorder is not None:
             return {"ok": True, "dry_run": True, "modules": summary, "would_send": recorder.sent}

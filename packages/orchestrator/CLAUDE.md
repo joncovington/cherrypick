@@ -78,7 +78,8 @@ The architecture (the namespace layout, the supervisor and its jobs, the data pi
   (`core.live`, `jobspec`), or, for a module in `ARM_PERSISTS` (earnings, ladder), while its arm record is
   stamped `persists`: then the job runs every trading day from 08:00 to the disarm cutoff until a
   person disarms. The module decides whether its record stands; the watchdog ends a standing arm
-  whose module is switched off, never removes one for its date or the hour, and halts only on its
+  whose module is switched off, or whose further account (`<module>.<login>`) has no live job left (off and
+  flat, or no longer listed; never on a config it cannot read), never removes one for its date or the hour, and halts only on its
   tick stuck 5 minutes past the cutoff. A module's paper pair (`cfgmod.paper_pairs`, MEIC's or the ladder's
   `alpaca.paper`) runs as `<module>-live.<account name>` on trading days from the open (the ladder's from
   08:00, `PAIR_WINDOW_START`) to the cutoff with no arm record,
