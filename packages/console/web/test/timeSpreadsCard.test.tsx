@@ -94,7 +94,7 @@ describe("TimeSpreadsCard", () => {
       binding: "per-trade risk",
     }));
     const html = render({ ...BASE, tooBig: many, tooBigTotal: many.length });
-    expect(html).toContain(`the first ${TOO_BIG_SHOWN}, every one on Screeners, time spreads`);
+    expect(html).toContain(`the first ${TOO_BIG_SHOWN}, the rest on Screeners, time spreads`);
     expect(html).toContain(`${200 + TOO_BIG_SHOWN - 1}/${200 + TOO_BIG_SHOWN - 1}P`);
     expect(html).not.toContain(`${200 + TOO_BIG_SHOWN}/${200 + TOO_BIG_SHOWN}P`);
   });

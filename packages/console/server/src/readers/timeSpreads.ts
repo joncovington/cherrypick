@@ -7,7 +7,14 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import type { ManageTimeSpreads, TimeSpreadLeg, TimeSpreadStructure, TimeSpreadTerm, TimeSpreadsPayload } from "@console/shared";
+import type {
+  ManageTimeSpreads,
+  TimeSpreadLeg,
+  TimeSpreadStructure,
+  TimeSpreadTerm,
+  TimeSpreadTrade,
+  TimeSpreadsPayload,
+} from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { accountName } from "./accountName.js";
 import { counts, num, str, obj as rec } from "./db.js";
@@ -66,6 +73,27 @@ function quotesOf(v: unknown): TimeSpreadStructure["entryQuotes"] {
   return [pair(q[0]), pair(q[1])];
 }
 
+/** The unit's money after fees, whole or not at all: half of it would not add up. */
+function tradeOf(v: unknown): TimeSpreadTrade | null {
+  const t = rec(v);
+  const n = (k: string) => num(t[k]);
+  const feeOpen = n("fee_open");
+  const feeClose = n("fee_close");
+  const maxLoss = n("max_loss");
+  const flat = n("flat");
+  const flatVolDown = n("flat_vol_down");
+  const volDrop = n("vol_drop");
+  const best = n("best");
+  const bestAt = n("best_at");
+  const curve = arr(t["curve"]).flatMap((p): Array<[number, number, number]> => {
+    const [price, pnl, lower] = arr(p).map(num);
+    return typeof price === "number" && typeof pnl === "number" && typeof lower === "number" ? [[price, pnl, lower]] : [];
+  });
+  if (feeOpen === null || feeClose === null || maxLoss === null || flat === null || flatVolDown === null) return null;
+  if (volDrop === null || best === null || bestAt === null || curve.length < 2) return null;
+  return { feeOpen, feeClose, maxLoss, flat, flatVolDown, volDrop, best, bestAt, breakeven: band(t["breakeven"]), curve };
+}
+
 export function structureOf(v: unknown): TimeSpreadStructure {
   const r = rec(v);
   const dir = str(r["direction"]);
@@ -108,6 +136,8 @@ export function structureOf(v: unknown): TimeSpreadStructure {
     heldName: r["held_name"] === true,
     heldSector: r["held_sector"] === true,
     bpAfterPct: num(r["bp_after_pct"]),
+    trade: tradeOf(r["trade"]),
+    leveraged: str(r["leveraged"]),
   };
 }
 
@@ -121,6 +151,7 @@ function termOf(v: unknown): TimeSpreadTerm {
     back: expiry(r["back"]),
     earningsDate: str(r["earnings_date"]),
     sector: str(r["sector"]),
+    fund: r["fund"] === true,
     passes: r["passes"] === true,
     why: arr(r["why"]).filter((w): w is string => typeof w === "string"),
   };
@@ -168,7 +199,43 @@ const EMPTY: Omit<TimeSpreadsPayload, "day" | "days" | "error"> = {
   terms: [],
   structures: [],
   dropped: {},
+  rule: { minRatio: null, minIvRank: null },
+  history: [],
 };
+
+const HISTORY = 30;
+/** Names with a structure per file, kept while the file is unchanged: a day's scan runs to a megabyte. */
+const counted = new Map<string, { at: number; names: number | null }>();
+
+function namesListed(file: string): number | null {
+  try {
+    const at = fs.statSync(file).mtimeMs;
+    const kept = counted.get(file);
+    if (kept?.at === at) return kept.names;
+    let names: number | null = null;
+    try {
+      const doc = rec(JSON.parse(fs.readFileSync(file, "utf-8")));
+      if (Array.isArray(doc["structures"])) names = new Set(doc["structures"].map((s) => str(rec(s)["underlying"]))).size;
+    } catch {
+      // Half a file is no count: it is left out, never read as a day that found nothing.
+    }
+    counted.set(file, { at, names });
+    return names;
+  } catch {
+    return null;
+  }
+}
+
+function historyTo(dir: string, listed: string[], day: string): TimeSpreadsPayload["history"] {
+  return listed
+    .filter((d) => d <= day)
+    .slice(0, HISTORY)
+    .reverse()
+    .flatMap((d) => {
+      const names = namesListed(path.join(dir, `${d}.json`));
+      return names === null ? [] : [{ day: d, names }];
+    });
+}
 
 export function readTimeSpreads(config: ConsoleConfig, day: string | null): TimeSpreadsPayload {
   const dir = timeSpreadsDir(config);
@@ -201,6 +268,8 @@ export function readTimeSpreads(config: ConsoleConfig, day: string | null): Time
     terms,
     structures: arr(doc["structures"]).map(structureOf),
     dropped: counts(doc["structures_dropped"]),
+    rule: { minRatio: num(rec(doc["rule"])["min_ratio"]), minIvRank: num(rec(doc["rule"])["min_iv_rank"]) },
+    history: historyTo(dir, listed, want),
     ...readAccountTimeSpreads(config, want),
     error: null,
   };

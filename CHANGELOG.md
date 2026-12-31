@@ -22,6 +22,12 @@ beyond the latest release.
   counted too, instead of listed in gray. Pick a setup to see its profit and loss at expiry on a graph and every width
   priced for it. Older days show figures before fees and say so. The cards view, the filter panel and the reversed
   order are gone from this tab.
+- **The time spreads tab shows what a trade could do.** One row per name, by its cheapest spread. Spreads that can lose
+  more than $300, a limit you can drag, and ones too big for the account are hidden and counted. Pick a name to see its
+  estimated profit and loss on the day the first option expires, after fees, with a second line for lower volatility.
+  A day with no spread shows the closest names and how often there is one. Names are now in A to Z order instead of
+  by the volatility gap, which our study found no edge in. Older days show figures before fees and no graph. The
+  cards view, the grouping button and the separate puts and calls filter are gone from this tab.
 - **The ladder can describe a second real account.** An entry under `live_accounts` for another broker login gets
   its own settings, account, ledger and arm record, and `--status --login <name>` and `run.py check` read it. It
   cannot be armed or trade yet, and the main account's loop is unchanged.

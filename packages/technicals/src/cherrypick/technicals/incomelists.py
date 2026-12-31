@@ -29,7 +29,7 @@ open on the session day is past by the afternoon quote, so it is not in the trad
 ex-dividend date is carried with its state the same way: `in-trade`, `after`, `past` or `unknown`.
 
 **Credit spreads** (2026-10-24, version 2): the chart setups' fresh entries as spreads on the 30-45
-day monthly, untested -- see `creditspreads.py`. The signals are walked over the history store, so a
+day monthly, no tested edge -- see `creditspreads.py`. The signals are walked over the history store, so a
 reading with no `cs` block, or a build without the store, has no credit-spread list.
 
 **Fair value** (2026-10-27, version 3): every row carries the session's DCF estimate from the
