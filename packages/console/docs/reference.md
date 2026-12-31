@@ -248,7 +248,8 @@ Detail moved out of CLAUDE.md's Data rules. The rules there outrank it.
   control but those that change what is shown: the day stepper is two links and a date that opens the session
   calendar, and with more than one real account a button for each sets the address's `?login=`
   (`ladder-live-no-write.test.ts`). The web hooks read the login from the address (`lib/ladderLogin.ts`), key each
-  cached answer by it and never show one account's while another's loads. Arming is the `/live-ladder-start` command. A status it cannot read is
+  cached answer by it and never show one account's while another's loads. The session calendar is the main account's
+  only: its daily net is core's performance read, which knows no other live ledger. Arming is the `/live-ladder-start` command. A status it cannot read is
   neither ready nor not ready; the badge says `LIVE` only on an explicit `live.dry_run: false`. The live
   ledger is absent on most machines and that is an empty state, not an error. Every account is masked in
   the reader whatever the ledger holds. The suite-wide Live page also lists the ladder as a loop

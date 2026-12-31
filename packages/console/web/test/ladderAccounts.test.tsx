@@ -14,6 +14,7 @@ vi.mock("../src/lib/prefs", () => ({
 
 const { loginKey, ofLogin, onAccount, sameLogin, useLadderLogin } = await import("../src/lib/ladderLogin");
 const { LadderHead, UnknownAccount } = await import("../src/pages/Ladder/LadderHead");
+const { LiveDayStepper } = await import("../src/pages/Ladder/LadderDay");
 const { More } = await import("../src/pages/Meic/SummarySlide");
 const { disarmNote, endsWord } = await import("../src/pages/Live/ArmSwitch");
 const { LoopOrders } = await import("../src/pages/Live/LiveTodayOrders");
@@ -121,6 +122,18 @@ describe("the account picker", () => {
     const out = draw("/ladder/summary?mode=live&login=gone", <UnknownAccount login="gone" error="no such account" />);
     expect(out).toContain("the gone login could not be read");
     expect(out).toContain("Show the main login");
+  });
+});
+
+describe("the session stepper", () => {
+  const sessions = { latest: "2026-11-20", prev: "2026-11-19", next: null };
+  const stepper = <LiveDayStepper sessions={sessions} date="2026-11-20" arm="session" />;
+  it("offers the net-per-day calendar on the main account only: that read knows no other ledger", () => {
+    expect(draw("/ladder/summary?mode=live", stepper)).toContain("Pick a session");
+    const margin = draw("/ladder/summary?mode=live&login=margin", stepper);
+    expect(margin).not.toContain("Pick a session");
+    expect(margin).toContain("Nov 20");
+    expect(margin.match(/href="[^"]*"/g)?.every((h) => h.includes("login=margin"))).toBe(true);
   });
 });
 
