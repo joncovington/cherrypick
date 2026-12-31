@@ -74,11 +74,12 @@ def _point(lots: list[dict], session: str, bids: dict, splits: dict) -> dict:
     }
 
 
-def _path(lots: list[dict], book: dict, bids: dict, splits: dict, window: dict, began: str) -> dict:
+def _path(lots: list[dict], book: dict, bids: dict, splits: dict, window: dict, start: str | None) -> dict:
     """One book's points over the window, how far below its best total each was, and what it tied up.
 
     The best total starts at what the book stood at when the window opened: zero for one not begun."""
     since, closes, running = window["since"], window["closes"], window["running"]
+    began = start or window["today"]
     lots = [x for x in lots if x["status"] != "closed" or x["sell_session"] >= since]
     points = [_point(lots, s, bids, splits) for s in closes if s >= max(since, began)]
     high = 0.0
@@ -109,6 +110,8 @@ def _path(lots: list[dict], book: dict, bids: dict, splits: dict, window: dict, 
     most = max(closed, key=lambda p: p["cost"], default=None)
     return {
         "points": [{k: v for k, v in p.items() if k != "cost"} for p in points],
+        # The book's own days, from its start: zero for one not begun.
+        "sessions": 0 if start is None else sum(1 for s in closes if s >= max(since, began)) + running,
         "unpriced": sum(1 for p in closed if p["total"] is None),
         "fall": None
         if deep is None
@@ -238,9 +241,7 @@ def paper_performance(
         mine = [r for r in rows if r["arm"] == arm and r["sold_session"] >= window["since"]]
         book = sold._book(mine, a["funds"] if a else [], None, False)
         start = began.get(arm)
-        path = _path(
-            [x for x in lots if x["arm"] == arm], book, bids, splits, window, start or window["today"]
-        )
+        path = _path([x for x in lots if x["arm"] == arm], book, bids, splits, window, start)
         row = {"arm": arm, "enabled": bool(a and a["enabled"]), "since": start, **book, **path}
         row["room"] = _room(a["room"] if a else None)
         row["apart"] = _apart(row, now["twin_arm"], window["opens"])
@@ -303,7 +304,7 @@ def live_performance(
     bids = analytics._session_bids(paper)
     rows = [r for r in sold._read(live, None, None, None)[0] if r["sold_session"] >= window["since"]]
     book = sold._book(rows, now["funds"], None, False)
-    path = _path(_lots(live), book, bids, _splits(live), window, first or window["today"])
+    path = _path(_lots(live), book, bids, _splits(live), window, first)
     starts, breaks = _starts(live, first, {}, window["today"])
     return {
         **_head("live", window, _at(paper, [book["open"]]), starts, breaks),

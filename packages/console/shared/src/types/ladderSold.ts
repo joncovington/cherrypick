@@ -46,6 +46,8 @@ export type LadderHoldBands = [number, number, number, number];
 
 export interface LadderSoldSums extends LadderSoldMoney {
   lots: number;
+  /** The net over the lots; null with none sold or a net not on record. */
+  per_lot: number | null;
   bands: LadderHoldBands;
   longest_days: number | null;
   on_schedule_fee: number;
