@@ -569,7 +569,7 @@ board and skate. Then the income lists: short puts, covered calls and credit spr
     (`?earnings=all`), does not fit the account (`?fit=all`, only when manage judged the session), leveraged funds
     (`?leveraged=hide`, off by default), smallest credit (`?premium=`, remembered per list, read after fees), then
     the name search (`?q=`). An unknown date, an unquoted option and an unchecked strike stay shown, marked, and
-    an unchecked one is never counted as fitting.
+    an unchecked one is never counted as fitting. On a margin account the words say margin, not cash.
   - **The names**, beside the one picked (`?pick=SYM`, else the first). Cash needed is manage's `screen_fit` figure
     for the account, so it agrees with the fit. A chip every row would carry is said once in the card's head.
   - **The picked trade**: the row's `trade` from the file (version 6), one contract to expiry after the opening fee,

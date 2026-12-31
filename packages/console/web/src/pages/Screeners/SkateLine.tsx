@@ -25,6 +25,7 @@ export function SkateBlock({
   lens,
   band,
   run,
+  cut,
   failed,
   waiting,
   onBand,
@@ -34,6 +35,8 @@ export function SkateBlock({
   band: SkateBand;
   /** Whether the list's own session has a run that reads. */
   run: boolean;
+  /** That run stopped before the end, so a name it lacks may only not have been reached. */
+  cut: boolean;
   failed: boolean;
   waiting: boolean;
   onBand: (b: SkateBand) => void;
@@ -42,7 +45,12 @@ export function SkateBlock({
     return waiting && !failed ? null : (
       <p className="pk-skate-none">{failed && waiting ? "The skate run could not be read." : "No skate run reads for this day."}</p>
     );
-  if (lens === undefined) return <p className="pk-skate-none">Skate did not measure this name.</p>;
+  if (lens === undefined)
+    return (
+      <p className="pk-skate-none">
+        {cut ? "That day’s skate run was cut short and has no reading for this name." : "Skate did not measure this name."}
+      </p>
+    );
   const v = lens.kind === "pick" ? lens.view : null;
   return (
     <div className="pk-skate">

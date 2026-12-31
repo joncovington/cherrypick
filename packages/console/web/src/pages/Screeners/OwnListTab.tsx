@@ -231,7 +231,7 @@ const FUNNEL_HELP = help("What is left, and why", [
   ["The bar", "Every name on the day’s list: the ones shown, then the ones each reason hides."],
   ["The switches", "Turn one off to bring those names back. They return marked with the reason."],
   ["Counted once", "A name that fails for two reasons is counted under the first one, from the top."],
-  ["Smallest credit", "One contract, after its opening fee. It is remembered for next time, for each list."],
+  ["Smallest credit", "One contract, after its opening fee (before it, on a day marked before fees). Remembered for each list."],
 ]);
 
 interface Reason {
@@ -273,15 +273,19 @@ function Funnel({
   const word = calls ? "calls" : "puts";
   const basis = data.fitBasis;
   const lots = data.rows.filter((r) => r.fit === true).length;
-  const unchecked = basis !== null && fitOn && unjudged > 0 ? `, ${fmtCount(unjudged)} more not checked` : "";
+  // An evaluation that judged none of these names says nothing about what fits.
+  const judged = basis !== null && data.rows.some((r) => r.fit !== null);
+  const unchecked = basis !== null && unjudged > 0 ? `, ${judged ? fmtCount(unjudged) : "none"} ${judged ? "not checked" : "checked"}` : "";
   // Only what was checked and passed is said to fit; an unchecked name stays on the list, marked.
-  const fits = basis !== null && fitOn ? shown - unjudged : shown;
+  const fits = judged && fitOn ? shown - unjudged : shown;
   const sub =
     basis === null
       ? "nothing has checked this day against your account"
       : calls
         ? lots === 0
-          ? "you hold no free lot of 100 shares"
+          ? judged
+            ? "you hold no free lot of 100 shares"
+            : "your shares were not read"
           : `you hold a free lot of 100 shares in ${plural(lots, "name")}`
         : basis.availableBp === null
           ? "the account’s free cash was not read"
@@ -310,10 +314,7 @@ function Funnel({
     >
       <div className="pk-funnel">
         <div>
-          <Lead
-            value={`${fmtCount(fits)} of ${fmtCount(data.rows.length)}`}
-            unit={basis !== null && fitOn ? `${word} fit` : `${word} shown`}
-          >
+          <Lead value={`${fmtCount(fits)} of ${fmtCount(data.rows.length)}`} unit={judged && fitOn ? `${word} fit` : `${word} shown`}>
             {sub}
             {unchecked}
           </Lead>
@@ -366,15 +367,33 @@ function Funnel({
 /** Rows drawn before the rest are asked for. */
 const ROWS = 12;
 
+/** A margin account ties up buying power, not cash. */
+export const isCash = (b: IncomeListPayload["fitBasis"]) => b === null || b.basis === "cash";
+export const tooMuch = (b: IncomeListPayload["fitBasis"]) => (isCash(b) ? "too much cash" : "too much margin");
+const needed = (b: IncomeListPayload["fitBasis"]) => (isCash(b) ? "Cash needed" : "Margin needed");
+
 const dollars = (v: number) => `$${Math.round(v).toLocaleString("en-US")}`;
 
 /** A chip every row would carry is said once, in the card's head. */
 interface Shared {
   unfit: boolean;
+  unchecked: boolean;
   later: boolean;
 }
 
-function RowChips({ r, calls, skate, shared }: { r: IncomeListRow; calls: boolean; skate: SkateLens | undefined; shared: Shared }) {
+function RowChips({
+  r,
+  calls,
+  basis,
+  skate,
+  shared,
+}: {
+  r: IncomeListRow;
+  calls: boolean;
+  basis: IncomeListPayload["fitBasis"];
+  skate: SkateLens | undefined;
+  shared: Shared;
+}) {
   const chip = (cls: string, words: string, title: string) => (
     <span key={words} className={`chip ${cls}`} title={title}>
       {words}
@@ -407,10 +426,11 @@ function RowChips({ r, calls, skate, shared }: { r: IncomeListRow; calls: boolea
     r.fit === false && !shared.unfit
       ? chip(
           "chip-warn",
-          calls ? "no free lot" : "too much cash",
+          calls ? "no free lot" : tooMuch(basis),
           calls ? "You hold no 100 shares free of another call." : "It needs more than the account has free.",
         )
       : null,
+    basis !== null && r.fit === null && !shared.unchecked ? chip("", "not checked", "Nothing checked this one against the account.") : null,
     r.passes === false
       ? chip("chip-warn", "thin", `Open interest ${r.openInterest ?? "not read"}, volume ${r.volume ?? "not read"}: hard to get out of.`)
       : null,
@@ -446,11 +466,12 @@ function Names({
   const gross = rows.some(beforeFees);
   const shared: Shared = {
     unfit: rows.filter((r) => r.fit === false).length > 1 && rows.every((r) => r.fit !== true),
+    unchecked: rows.length > 1 && rows.every((r) => r.fit === null),
     later: calls && rows.length > 1 && rows.every((r) => r.window === "cycle"),
   };
   return (
     <Card
-      title={`${TITLE[data.list]} that ${data.fitBasis !== null && params.get("fit") !== "all" ? "fit" : "are left"}`}
+      title={`${TITLE[data.list]} that ${rows.every((r) => r.fit === true) ? "fit" : "are left"}`}
       collapseKey="income-names"
       className="ss-card pk-names"
       help={help(TITLE[data.list], [
@@ -458,9 +479,12 @@ function Names({
         [calls ? "Rise to the strike" : "Fall to the strike", "How far the share must move before it reaches the strike."],
         ...(calls
           ? []
-          : ([["Cash needed", "What one put ties up in the account it was checked against. The credit already counts toward it."]] as Array<
-              [string, ReactNode]
-            >)),
+          : ([
+              [
+                needed(data.fitBasis),
+                "What one put ties up in the account it was checked against. The credit, at the middle of the quote, already counts toward it.",
+              ],
+            ] as Array<[string, ReactNode]>)),
         ["Credit", "For the whole contract, after the opening fee. A day built before fees were counted says so."],
       ])}
       warnings={
@@ -471,12 +495,17 @@ function Names({
             </WarnChip>
           ) : null}
           {shared.unfit ? (
-            <WarnChip label={calls ? "no free lot for any" : "too much cash, all"} title="None of these fit">
+            <WarnChip label={calls ? "no free lot for any" : `${tooMuch(data.fitBasis)}, all`} title="None of these fit">
               <p>
                 {calls
                   ? "You hold no 100 shares free of another call for any name checked here."
-                  : "Each needs more than the account has free."}
+                  : "Each one checked needs more than the account has free."}
               </p>
+            </WarnChip>
+          ) : null}
+          {shared.unchecked && data.fitBasis !== null ? (
+            <WarnChip label="none checked" title="Not checked against the account">
+              <p>That day’s account reading judged none of these, so nothing here is said to fit.</p>
             </WarnChip>
           ) : null}
           <span className="chip" title="Never ordered by credit or return: no test found that the bigger ones pay.">
@@ -498,7 +527,7 @@ function Names({
           <span>Name</span>
           <span>Strike</span>
           <span>{calls ? "Rise to the strike" : "Fall to the strike"}</span>
-          {cash ? <span className="pk-cash">Cash needed</span> : null}
+          {cash ? <span className="pk-cash">{needed(data.fitBasis)}</span> : null}
           <span>Credit</span>
         </div>
         <ul>
@@ -534,7 +563,7 @@ function Names({
                     <span className="pk-cash">
                       {r.cashNeeded === null ? (
                         <span className="muted" title="This strike was not checked against the account.">
-                          not checked
+                          n/r
                         </span>
                       ) : (
                         dollars(r.cashNeeded)
@@ -543,7 +572,7 @@ function Names({
                   ) : null}
                   <b>{credit === null ? <span className="muted">no quote</span> : <Cash v={credit} />}</b>
                 </button>
-                <RowChips r={r} calls={calls} skate={lens?.get(r.symbol)} shared={shared} />
+                <RowChips r={r} calls={calls} basis={data.fitBasis} skate={lens?.get(r.symbol)} shared={shared} />
               </li>
             );
           })}
@@ -717,7 +746,7 @@ export function OwnListTab({ list }: { list: IncomeList }) {
       : [
           {
             id: "fit",
-            label: calls ? "No free lot of 100 shares" : "Needs more cash than you have",
+            label: calls ? "No free lot of 100 shares" : `Needs more ${isCash(data.fitBasis) ? "cash" : "margin"} than you have`,
             why: calls
               ? "A covered call needs 100 shares with no call sold against them."
               : "One put ties up more than the account has free.",
@@ -746,7 +775,7 @@ export function OwnListTab({ list }: { list: IncomeList }) {
       id: "small",
       label: minPremium === 0 ? "Smallest credit" : `Credit under $${minPremium.toLocaleString("en-US")}`,
       off: "any",
-      why: "One contract, after its opening fee. Remembered for next time.",
+      why: "One contract, after its opening fee (before it, on a day marked before fees). Remembered for next time.",
       hidden: hidden.small,
       marked: 0,
       on: minPremium > 0,
@@ -790,6 +819,8 @@ export function OwnListTab({ list }: { list: IncomeList }) {
   // Manage judges a call unfit only for want of a free 100-share lot, so when it checked some and passed none
   // there is none, whatever it could not check.
   const noLot = calls && !allFit && hidden.unfit > 0 && data.rows.every((r) => r.fit !== true) && shown.every((r) => r.fit === null);
+  // What the button brings back: the filters below the lot check still apply to it.
+  const anyway = applyFilters(data.rows, { allTrades, allEarnings, allFit: true, minPremium, q, hideLeveraged }).shown.length;
   return (
     <Layout>
       <div className="pk-controls">
@@ -846,11 +877,11 @@ export function OwnListTab({ list }: { list: IncomeList }) {
             ) : noLot ? (
               <>
                 <Empty title="No free lot of 100 shares">
-                  A covered call needs 100 shares with no call already sold against them. You hold none, so no call here is yours to sell.
+                  A covered call needs 100 shares with no call already sold against them. You hold none in any name checked here.
                 </Empty>
                 <div className="pk-buttons">
                   <button type="button" className="btn" onClick={() => set("fit", "all")}>
-                    Show the {fmtCount(hidden.unfit + shown.length)} anyway
+                    Show the {fmtCount(anyway)} anyway
                   </button>
                   <button type="button" className="btn" onClick={() => set({ list: "puts", pick: null, names: null })}>
                     See short puts
@@ -879,7 +910,14 @@ export function OwnListTab({ list }: { list: IncomeList }) {
               r={picked}
               day={day}
               basis={data.fitBasis}
-              skate={{ lens: lens?.get(picked.symbol), band, run: run !== null, failed: skate.isError, waiting: skate.data === undefined }}
+              skate={{
+                lens: lens?.get(picked.symbol),
+                band,
+                run: run !== null,
+                cut: run?.complete === false,
+                failed: skate.isError,
+                waiting: skate.data === undefined,
+              }}
               onBand={(b) => set("skate", b === "byExpiry" ? "by-expiry" : null)}
             />
           </>

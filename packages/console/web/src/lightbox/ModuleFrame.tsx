@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { MODULE_LABEL, type ModuleId } from "./moduleOrder";
-import { navSlideIds, resolveSlide, viewSlides } from "./navGroups";
+import { navSlideIds, resolveSlide, rewrittenPath, viewSlides } from "./navGroups";
 import { useViewMode } from "../lib/viewMode";
 import type { SlideDef } from "./types";
 import { ExperimentalChip } from "../components/ExperimentalChip";
@@ -128,11 +128,6 @@ export function ModuleFrame({
   // A URL naming a fail-closed tab waits for the features answer: nothing is drawn and the URL is kept.
   const hold = holdsForFeatures(module, slide, useFeaturesPending());
 
-  const withQs = (path: string) => {
-    const qs = params.toString();
-    return qs ? `${path}?${qs}` : path;
-  };
-
   // The body is reused across tabs, so nothing resets the scroll for us any more.
   useEffect(() => {
     if (bodyRef.current !== null) bodyRef.current.scrollTop = 0;
@@ -146,7 +141,7 @@ export function ModuleFrame({
   // An id the module does not have — a stale bookmark, or one of the renamed tabs — is rewritten
   // to what it resolved to, without leaving a dead entry in history.
   useEffect(() => {
-    if (!hold && slide !== activeId) navigate(withQs(`/${module}/${activeId}`), { replace: true });
+    if (!hold && slide !== activeId) navigate(rewrittenPath(module, slide, activeId, params), { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [module, slide, activeId, hold]);
 

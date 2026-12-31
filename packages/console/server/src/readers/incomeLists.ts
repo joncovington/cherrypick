@@ -76,23 +76,25 @@ function fairOf(r: Record<string, unknown>): FairValueFields | null {
 /** The trade after its opening fee, whole or not at all: a file from before version 6 has none. */
 function tradeOf(v: unknown): IncomeTradeTerms | null {
   const t = rec(v);
-  const [feeOpen, netCredit, maxProfit, breakeven, downPrice, downNet, zeroNet] = [
+  const [feeOpen, netCredit, maxProfit, breakeven, downFraction, downPrice, downNet, zeroNet] = [
     num(t["fee_open"]),
     num(t["net_credit"]),
     num(t["max_profit"]),
     num(t["breakeven"]),
+    num(t["down_fraction"]),
     num(t["down_price"]),
     num(t["down_net"]),
     num(t["zero_net"]),
   ];
   if (feeOpen === null || netCredit === null || maxProfit === null || breakeven === null) return null;
-  if (downPrice === null || downNet === null || zeroNet === null) return null;
+  if (downFraction === null || downPrice === null || downNet === null || zeroNet === null) return null;
   return {
     feeOpen,
     netCredit,
     netReturn: num(t["net_return"]),
     maxProfit,
     breakeven,
+    downFraction,
     downPrice,
     downNet,
     zeroNet,

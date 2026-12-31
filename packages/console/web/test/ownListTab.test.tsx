@@ -47,6 +47,7 @@ function row(over: Partial<IncomeListRow>): IncomeListRow {
       netReturn: 0.013791,
       maxProfit: 121.36,
       breakeven: 86.7864,
+      downFraction: 0.2,
       downPrice: 70.4,
       downNet: -1638.64,
       zeroNet: -8678.64,
@@ -129,15 +130,33 @@ describe("what is left, and why", () => {
     const html = render();
     expect(symbols(html)).toEqual(["FITS", "UNJD"]);
     const left = card(html, "What is left, and why");
-    expect(left).toContain("1 of 3 puts fit $8,051 free in the account, 1 more not checked");
+    expect(left).toContain("1 of 3 puts fit $8,051 free in the account, 1 not checked");
     expect(left).toContain("Needs more cash than you have 1");
     expect(left).toContain("account ****1234");
-    expect(card(html, "Short puts that fit")).toMatch(/FITS 100.00 88P 12.0% \$8,678/);
-    expect(card(html, "Short puts that fit")).toMatch(/UNJD 100.00 88P 12.0% not checked/);
+    expect(card(html, "Short puts that are left")).toMatch(/FITS 100.00 88P 12.0% \$8,678/);
+    expect(card(html, "Short puts that are left")).toMatch(/UNJD 100.00 88P 12.0% n\/r \+\$121.36 not checked/);
     const all = render("/screeners/short-puts?fit=all");
     expect(symbols(all)).toContain("BIGG");
     expect(all).toContain(">too much cash<");
     expect(card(all, "What is left, and why")).toContain("Needs more cash than you have 1 shown");
+  });
+
+  it("says nothing fits, or does not, when the account reading judged none of the names", () => {
+    const rows = [row({ symbol: "AAA", cashNeeded: 8678 }), row({ symbol: "BBB", cashNeeded: 8678 })];
+    payload = { ...base(rows), fitBasis: { ...JUDGED, availableBp: null } };
+    const html = render();
+    expect(card(html, "What is left, and why")).toContain("2 of 2 puts shown the account’s free cash was not read, none checked");
+    expect(card(html, "Short puts that are left")).toContain("none checked");
+    expect(html).not.toContain(" fit<");
+  });
+
+  it("calls it margin on a margin account", () => {
+    payload = { ...base([row({ fit: true, cashNeeded: 1500 })]), fitBasis: { ...JUDGED, basis: "margin" } };
+    const html = render();
+    expect(html).toContain("Margin needed");
+    expect(html).toContain("Margin it ties up");
+    expect(html).toContain("Needs more margin than you have");
+    expect(html).not.toMatch(/Cash needed<|Cash it ties up/);
   });
 
   it("offers no account reason, and no cash, when nothing judged the session", () => {
@@ -259,6 +278,8 @@ describe("what is left, and why", () => {
     const some = render("/screeners/covered-calls", "covered-calls");
     expect(some).toContain("0 of 3");
     expect(some).toContain("Show the 3 anyway");
+    // The filters below the lot check still apply to what the button brings back.
+    expect(render("/screeners/covered-calls?q=bb", "covered-calls")).toContain("Show the 1 anyway");
     payload = { ...payload, rows: two };
     const all = render("/screeners/covered-calls?fit=all", "covered-calls");
     expect(symbols(all)).toEqual(["AAA", "BBB"]);
@@ -276,6 +297,12 @@ describe("the names", () => {
     const rows = [row({ symbol: "NEAR", distanceFraction: -0.05 }), row({ symbol: "FAR", distanceFraction: -0.2 })];
     const far = INCOME_LIST_SORTS.find((s) => s.id === "distance");
     expect(sortRows(rows, far, false).map((r) => r.symbol)).toEqual(["FAR", "NEAR"]);
+  });
+
+  it("hangs that flag on the tab itself", async () => {
+    const { slides } = await import("../src/lightbox/manifests/ScreenersLightbox");
+    const tab = slides.find((s) => s.id === "income")!;
+    expect(renderToString(<MemoryRouter>{tab.head?.()}</MemoryRouter>)).toContain("no tested edge");
   });
 
   it("flags the rule as untested beside the title, each list in its own words, rows or none", () => {
@@ -334,7 +361,7 @@ describe("the picked trade", () => {
     expect(words).toContain("+$121.36 if it ends above 88");
     expect(words).toContain("the option’s price puts it below 88 about 1 time in 6");
     expect(words).toMatch(
-      /Entry, 1 put at 1.225 \+\$122.50 Opening fee, estimated -\$1.14 Credit after fees \+\$121.36 Cash it ties up \$8,677.50 Credit as a share of the strike 1.38% Breaks even at 86.79 If it ends 20% under the strike, 70.40 -\$1,638.64 Most it can lose, share at zero -\$8,678.64/,
+      /Entry, 1 put at 1.225 cr \+\$122.50 Opening fee, estimated -\$1.14 Credit after fees \+\$121.36 Cash it ties up \$8,677.50 Credit as a share of the strike 1.38% Breaks even at 86.79 If it ends 20% under the strike, 70.40 -\$1,638.64 Most it can lose, share at zero -\$8,678.64/,
     );
     expect(words).toContain("Earnings after expiry, Jan 28");
     expect(words).not.toContain("Ex-dividend");

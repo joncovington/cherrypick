@@ -12,7 +12,7 @@ import { chartHref } from "../Chart/chartRoute";
 import { Legend, NR, Rows, help, shortDay, whole, type Row } from "../Earnings/EarningsParts";
 import { Lead } from "../Live/PortfolioCards";
 import { Cash, Foot } from "../Meic/SummarySlide";
-import { fairText } from "./OwnListTab";
+import { fairText, isCash, tooMuch } from "./OwnListTab";
 import { SkateBlock, skateHref } from "./SkateLine";
 import type { SkateLens } from "./skateRows";
 
@@ -66,7 +66,7 @@ export function priceTicks(lo: number, hi: number): number[] {
   return out.filter((v) => (v - lo) / (hi - lo) > 0.03 && (hi - v) / (hi - lo) > 0.03);
 }
 
-/** Profit or loss at expiry by share price, through the builder's own points: the 20% fall, breakeven, and
+/** Profit or loss at expiry by share price, through the builder's own points: the fall it reads, breakeven, and
  *  the strike with the most it makes, flat from there. */
 function Payoff({ r, t, day }: { r: IncomeListRow; t: IncomeTradeTerms; day: string }) {
   const lo = t.downPrice;
@@ -141,17 +141,18 @@ function Payoff({ r, t, day }: { r: IncomeListRow; t: IncomeTradeTerms; day: str
 
 /* --- the card ----------------------------------------------------------------------------- */
 
-function moneyRows(r: IncomeListRow, t: IncomeTradeTerms, checked: boolean): Row[] {
+function moneyRows(r: IncomeListRow, t: IncomeTradeTerms, basis: IncomeListPayload["fitBasis"]): Row[] {
   const call = isCall(r);
+  const pctDown = `${Math.round(t.downFraction * 100)}%`;
   const pct = t.netReturn === null ? NR : `${(t.netReturn * 100).toFixed(2)}%`;
   return [
-    { label: `Entry, 1 ${call ? "call" : "put"} at ${r.working ?? ""}`, value: <Cash v={r.premium} /> },
+    { label: `Entry, 1 ${call ? "call" : "put"} at ${r.working ?? ""} cr`, value: <Cash v={r.premium} /> },
     { label: "Opening fee, estimated", value: <Cash v={-t.feeOpen} /> },
     { label: "Credit after fees", value: <Cash v={t.netCredit} />, total: true },
-    ...(checked && !call
+    ...(basis !== null && !call
       ? [
           {
-            label: "Cash it ties up",
+            label: isCash(basis) ? "Cash it ties up" : "Margin it ties up",
             value:
               r.cashNeeded === null ? (
                 <span className="muted">not checked</span>
@@ -165,7 +166,9 @@ function moneyRows(r: IncomeListRow, t: IncomeTradeTerms, checked: boolean): Row
     { label: "Breaks even at", value: fmtGrouped(t.breakeven) },
     ...(call ? [{ label: `If the shares are sold at ${r.strike}`, value: <Cash v={t.maxProfit} /> }] : []),
     {
-      label: call ? `If the share falls 20%, to ${fmtGrouped(t.downPrice)}` : `If it ends 20% under the strike, ${fmtGrouped(t.downPrice)}`,
+      label: call
+        ? `If the share falls ${pctDown}, to ${fmtGrouped(t.downPrice)}`
+        : `If it ends ${pctDown} under the strike, ${fmtGrouped(t.downPrice)}`,
       value: <Cash v={t.downNet} />,
     },
     { label: "Most it can lose, share at zero", value: <Cash v={t.zeroNet} /> },
@@ -210,7 +213,7 @@ export function IncomeTrade({
   r: IncomeListRow;
   day: string;
   basis: IncomeListPayload["fitBasis"];
-  skate: { lens: SkateLens | undefined; band: SkateBand; run: boolean; failed: boolean; waiting: boolean };
+  skate: { lens: SkateLens | undefined; band: SkateBand; run: boolean; cut: boolean; failed: boolean; waiting: boolean };
   onBand: (b: SkateBand) => void;
 }) {
   const call = isCall(r);
@@ -259,7 +262,11 @@ export function IncomeTrade({
               fits
             </span>
           ) : r.fit === false ? (
-            <span className="chip chip-warn">{call ? "no free lot" : "too much cash"}</span>
+            <span className="chip chip-warn">{call ? "no free lot" : tooMuch(basis)}</span>
+          ) : basis !== null ? (
+            <span className="chip" title="Nothing checked this one against the account.">
+              not checked
+            </span>
           ) : null}
         </>
       }
@@ -271,7 +278,7 @@ export function IncomeTrade({
             {p !== null && call ? ", and your shares are sold there" : null}
           </Lead>
           <Payoff r={r} t={t} day={day} />
-          <Rows rows={moneyRows(r, t, basis !== null)} />
+          <Rows rows={moneyRows(r, t, basis)} />
         </>
       ) : r.premium !== null ? (
         <>

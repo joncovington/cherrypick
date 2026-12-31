@@ -186,9 +186,9 @@ def trade_terms(o: dict, spot: float, dte: int, premium: float | None) -> dict |
     """One contract held to expiry, whole dollars after the opening fee; None with no working price.
 
     A short put stands on its strike; a covered call on 100 shares at the list's price. `down_*` is
-    that price 20% lower at expiry and `zero_net` a share worth nothing. `net_return` is the net credit
-    over the same cash `return` is on. `prob_past_strike` is the model's chance of ending past the strike
-    (`bs.prob_itm` on the option's own IV), not its delta."""
+    that price `down_fraction` lower at expiry and `zero_net` a share worth nothing. `net_return` is the
+    net credit over the same cash `return` is on. `prob_past_strike` is the model's chance of ending past
+    the strike (`bs.prob_itm` on the option's own IV), not its delta."""
     if premium is None:
         return None
     k, put = float(o["strike"]), o["right"] == "P"
@@ -203,6 +203,7 @@ def trade_terms(o: dict, spot: float, dte: int, premium: float | None) -> dict |
         "net_return": round(net / (base * 100), 6),
         "max_profit": net if put else round((k - spot) * 100 + net, 2),
         "breakeven": round(base - net / 100, 4),
+        "down_fraction": DOWN,
         "down_price": down,
         "down_net": round((down - base) * 100 + net, 2),
         "zero_net": round(-base * 100 + net, 2),

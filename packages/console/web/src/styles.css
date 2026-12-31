@@ -10841,8 +10841,7 @@ a.lk-sub {
 }
 .lt-loop .pf-tiles-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 
-/* The income list's skate line (issue 994, pages/Screeners/SkateLine.tsx): under a list row and on its
-   card, what the same session's skate run found for the name. */
+/* A trade card's optional note, under its row and on its card. */
 .tr-note {
   padding: 0 12px 10px 36px;
 }

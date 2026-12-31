@@ -24,7 +24,9 @@ export interface IncomeTradeTerms {
   /** The most it makes: at or above the strike. */
   maxProfit: number;
   breakeven: number;
-  /** 20% under the strike (a put) or the share price (a call), and the result there. */
+  /** How far a fall is read at, a fraction, from the strike (a put) or the share price (a call); that
+   *  price and the result there. */
+  downFraction: number;
   downPrice: number;
   downNet: number;
   /** The share worth nothing: the most it can lose. */

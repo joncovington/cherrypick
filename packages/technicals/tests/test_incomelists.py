@@ -91,7 +91,7 @@ def test_a_put_carries_what_it_makes_and_loses_after_the_opening_fee():
     assert t["net_credit"] == pytest.approx(put["premium"] - fee, abs=0.005)
     assert t["max_profit"] == t["net_credit"]
     assert t["breakeven"] == pytest.approx(put["strike"] - t["net_credit"] / 100, abs=1e-4)
-    assert t["down_price"] == pytest.approx(put["strike"] * 0.8)
+    assert t["down_fraction"] == 0.2 and t["down_price"] == pytest.approx(put["strike"] * 0.8)
     assert t["down_net"] == pytest.approx(-0.2 * put["strike"] * 100 + t["net_credit"], abs=0.01)
     assert t["zero_net"] == pytest.approx(-put["strike"] * 100 + t["net_credit"], abs=0.01)
     assert t["net_return"] == pytest.approx(t["net_credit"] / (put["strike"] * 100), abs=1e-6)

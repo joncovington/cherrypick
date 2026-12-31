@@ -240,6 +240,8 @@ describe("skate on the income list", () => {
     expect(block("NONE")).toContain("No strike on this band passes");
     expect(block("UNMEASURED")).toContain("Skate did not measure this name");
     expect(render("&pick=UNMEASURED")).not.toContain("In skate");
+    skate = { ...skatePayload("2026-10-20"), complete: false };
+    expect(block("UNMEASURED")).toContain("cut short");
     skate = skatePayload("2026-10-19"); // another day's run would price the name against another close
     expect(render()).not.toContain("skate passes");
     expect(block("PICK")).toContain("No skate run reads for this day");

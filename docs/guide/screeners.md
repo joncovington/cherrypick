@@ -9,7 +9,8 @@ of our own. The next six are lists of option trades, with fair value as the odd 
 
 ## What you see
 
-Each tab is one card with a title, a small amber flag, a `?` button and a `filter & sort` button. Most show
+Most tabs are one card with a title, a small amber flag, a `?` button and a `filter & sort` button
+(puts & calls keeps its filters on the page, below). Most show
 trade cards (a card per name, with the order that would open it written out as legs) and a switch for rows
 instead. Most tabs also have a session picker for earlier days.
 
@@ -43,8 +44,8 @@ thresholds.
 
   The first card counts the names each filter hides, with its switch beside the count: turn one off and those names
   come back, marked. Below it, pick a name to see what one contract makes or loses at expiry after the opening fee,
-  the cash it ties up, its earnings date and its fair value. Where the skate run also has a strike for
-  the name, a chip says so on the row and the picked trade shows it. `Copy` copies the order in words, without a
+  the cash it ties up, its earnings date and its fair value. Where the skate run's strike for the
+  name passes all its limits, a chip says so on the row; the picked trade shows what skate found. `Copy` copies the order in words, without a
   price: get a new one and place it yourself. A day built before fees were counted shows its credits before fees.
 
   ![The puts & calls tab on short puts: what each filter hides, and the list of names beside the picked put with its profit and loss at expiry](../images/screeners-income.png)
