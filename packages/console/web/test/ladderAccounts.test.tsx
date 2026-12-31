@@ -12,7 +12,7 @@ vi.mock("../src/lib/prefs", () => ({
   getPref: () => undefined,
 }));
 
-const { loginKey, ofLogin, onAccount, sameLogin } = await import("../src/lib/ladderLogin");
+const { loginKey, ofLogin, onAccount, sameLogin, useLadderLogin } = await import("../src/lib/ladderLogin");
 const { LadderHead, UnknownAccount } = await import("../src/pages/Ladder/LadderHead");
 const { More } = await import("../src/pages/Meic/SummarySlide");
 const { disarmNote, endsWord } = await import("../src/pages/Live/ArmSwitch");
@@ -78,6 +78,16 @@ describe("reads keyed by account", () => {
     expect(sameLogin(margin, null)).toBe(false);
     expect(sameLogin(["ladder-live-performance", null], null)).toBe(true);
     expect(sameLogin(["ladder-live-performance", null], "margin")).toBe(false);
+  });
+});
+
+describe("the account the address names", () => {
+  const Named = () => <i>{useLadderLogin() ?? "main"}</i>;
+  it("is read in live mode only: paper's twin card stays beside the main account", () => {
+    expect(draw("/ladder/performance?mode=live&login=margin", <Named />)).toBe("<i>margin</i>");
+    expect(draw("/ladder/performance?mode=paper&login=margin", <Named />)).toBe("<i>main</i>");
+    expect(draw("/ladder/performance?login=margin", <Named />)).toBe("<i>main</i>");
+    expect(draw("/ladder/performance?mode=live&login=main", <Named />)).toBe("<i>main</i>");
   });
 });
 
