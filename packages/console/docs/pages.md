@@ -552,9 +552,21 @@ board and skate. Then the income lists: short puts, covered calls and credit spr
 - **Time spreads** (`TimeSpreadsTab.tsx`; manage's README, "Time spreads"): the day's
   calendars and diagonals on the names whose front week is priced rich to the back month, unsized,
   from `scripts/fetch_time_spreads.py`'s file through `readers/timeSpreads.ts`
-  (`GET /api/screeners/time-spreads[?day=]`). Broker reads only, so no Dolt card. **No tested edge**:
-  rows are in the scan's order, by the front/back IV ratio, labelled an untested hypothesis (item 54),
-  and every figure is modelled. Live, portfolio shows the same rows sized to the account
+  (`GET /api/screeners/time-spreads[?day=]`). Broker reads only, so no Dolt card. **No tested edge**: item 54
+  failed, so the chip beside the title (`TimeHead`) stays in every state, and the rows are in name order, never
+  by the front/back IV ratio, theta or the estimate. `timeRows.ts` holds the cuts, `TimeTrade.tsx` the picked trade.
+  - **What is left, and why**: each spread is counted once, under the first reason that hides it: can lose more than
+    the limit after the opening fee (`?risk=all` brings them back), too big for the account by manage's sizing
+    (`?size=all`), then two that start off: loses if the share stays put (`?flat=hide`) and leveraged funds
+    (`?leveraged=hide`). The limit is the reader's own (`maxLoss.time-spreads`, `?loss=`), from $300. One the
+    account did not size is never hidden for size. `?structure=` and `?direction=` choose the list, so what they leave out
+    is not counted as hidden.
+  - **One row a name**, by its cheapest spread shown; `?pick=` is the name and `?spread=` a spread of that name, dropped
+    when another name takes the row's place. The money is the row's `trade` (manage's `timespread_terms.py`); a day
+    scanned before it existed shows figures before fees, says so and has no graph.
+  - **A day with none** shows why each name has none, the names nearest the ratio the rule needs, and the last
+    day that had some. `history` counts the names with a spread on each of the 30 scans up to the day shown.
+  Live, portfolio shows the same rows sized to the account
   (`TimeSpreadsCard.tsx`, manage's `book.time_spreads`), under the income card.
 - **The income lists are OURS only**: no outside source is shown and there is no source toggle. All three tabs read `technicals income-lists`' file through
   `readers/incomeLists.ts` (`GET /api/screeners/own/:list[?day=]`); the reader and page decide nothing.

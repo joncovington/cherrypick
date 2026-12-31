@@ -10,7 +10,7 @@ of our own. The next six are lists of option trades, with fair value as the odd 
 ## What you see
 
 Most tabs are one card with a title, a small amber flag, a `?` button and a `filter & sort` button
-(puts & calls and credit spreads keep their filters on the page, below). Most show
+(puts & calls, credit spreads and time spreads keep their filters on the page, below). Most show
 trade cards (a card per name, with the order that would open it written out as legs) and a switch for rows
 instead. Most tabs also have a session picker for earlier days.
 
@@ -60,8 +60,17 @@ thresholds.
   Picking a width redraws the graph. Days built before fees were counted show figures before fees. The menu beside the
   order reads the list by another rule.
 - **time spreads** (`/screeners/time-spreads`): the day's calendars and diagonals on names whose front week
-  is priced rich to the back month, ordered by the front over back IV ratio. Each card says whether your
-  account's sizing fits it (`fits ×1`) or which cap stops it.
+  is priced rich to the back month, one row per name by its cheapest spread. The first card counts what each filter
+  hides, with its switch beside the count: spreads that can lose more than your loss limit, and ones too big for
+  your account. The limit starts at $300 per spread; drag it to change it, and the page remembers.
+
+  Pick a name to see what one spread is estimated to make or lose on the day its first option expires, after fees,
+  and every other spread on the name. The dashed line is the same trade if volatility has fallen 5 points. It is a
+  model's estimate: the later option is still open that day. Days scanned before fees were counted show figures before
+  fees and no graph.
+
+  Many days have none. The page then shows how near the closest names came, how often the scan finds any, and a
+  button to the last day that had some.
 - **jade lizards** (`/screeners/jade-lizards`): a short put near 0.25 delta and a call spread one strike
   wide whose whole credit covers the call width, so nothing is lost above, on the 30 to 45 day monthly.
   Each card leads with the form your account takes. A margin account always takes the **put spread**, which

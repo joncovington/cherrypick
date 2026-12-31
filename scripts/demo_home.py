@@ -2374,7 +2374,7 @@ def write_time_spreads(ctx: Ctx, mk: Market) -> None:
     """The scanner's day (Screeners, time spreads): term rows, quoted chains for the shortlist, and the
     structures manage's own `timespreads.build_all` makes from them."""
     use_this_checkout()
-    from cherrypick.manage import pricing, timespreads
+    from cherrypick.manage import pricing, timespread_terms, timespreads
     from cherrypick.manage import rules as manage_rules
 
     D = ctx.day
@@ -2449,7 +2449,8 @@ def write_time_spreads(ctx: Ctx, mk: Market) -> None:
     }
     built = timespreads.build_all(doc, D, rules)
     doc.pop("chains")  # the file the console reads keeps the structures, not every quote
-    doc.update({"structures": built["rows"], "structures_dropped": built["dropped"], "order": built["order"]})
+    structures = timespread_terms.add_terms(built["rows"], D, float(rules["pricing"]["rate"]), {})
+    doc.update({"structures": structures, "structures_dropped": built["dropped"], "order": built["order"]})
     write_json(ctx.p("data", "time-spreads", f"{D.isoformat()}.json"), doc)
 
 

@@ -116,6 +116,72 @@ describe("readTimeSpreads", () => {
     ]);
   });
 
+  it("carries the money after fees whole, or not at all", () => {
+    const trade = {
+      fee_open: 2.24,
+      fee_close: 0.24,
+      max_loss: 258.24,
+      flat: 117.5,
+      flat_vol_down: 80,
+      vol_drop: 0.05,
+      best: 130,
+      best_at: 100,
+      breakeven: [94, null],
+      curve: [
+        [90, -250, -255],
+        [100, 130, 90],
+      ],
+    };
+    const { flat: _, ...partial } = trade;
+    write("2026-11-06", {
+      rows: [],
+      structures: [
+        { ...STRUCTURE, trade, leveraged: "inverse" },
+        { ...STRUCTURE, trade: partial },
+        STRUCTURE,
+        {
+          ...STRUCTURE,
+          trade: {
+            ...trade,
+            curve: [
+              [90, 1, 1],
+              [91, null, 1],
+            ],
+          },
+        },
+      ],
+    });
+    const [whole, part, old, bare] = readTimeSpreads(config, null).structures;
+    expect(whole).toMatchObject({ leveraged: "inverse", trade: { feeOpen: 2.24, maxLoss: 258.24, flat: 117.5, breakeven: [94, null] } });
+    expect(whole!.trade!.curve[1]).toEqual([100, 130, 90]);
+    expect(part!.trade).toBeNull();
+    expect(bare!.trade).toBeNull();
+    expect(old).toMatchObject({ trade: null, leveraged: null });
+  });
+
+  it("carries the rule, a fund, and counts names a day up to the day shown, a changed file read again", () => {
+    const two = [STRUCTURE, { ...STRUCTURE, underlying: "ABC" }, STRUCTURE];
+    write("2026-11-04", { rows: [], structures: two });
+    write("2026-11-05", { rows: [], structures: [] });
+    write("2026-11-06", {
+      rule: { min_ratio: 1.15, min_iv_rank: 0.3 },
+      rows: [{ symbol: "AAA", passes: true, why: [], fund: true }],
+      structures: [STRUCTURE],
+    });
+    fs.writeFileSync(path.join(tmp, "time-spreads", "2026-11-03.json"), "{half");
+    const got = readTimeSpreads(config, "2026-11-05");
+    expect(got.history).toEqual([
+      { day: "2026-11-04", names: 2 },
+      { day: "2026-11-05", names: 0 },
+    ]);
+    const last = readTimeSpreads(config, null);
+    expect(last.rule).toEqual({ minRatio: 1.15, minIvRank: 0.3 });
+    expect(last.terms[0]!.fund).toBe(true);
+    write("2026-11-04", { rows: [], structures: [STRUCTURE] });
+    fs.utimesSync(path.join(tmp, "time-spreads", "2026-11-04.json"), new Date(), new Date(Date.now() + 5000));
+    expect(readTimeSpreads(config, null).history[0]).toEqual({ day: "2026-11-04", names: 1 });
+  });
+
   it("says why nothing is sized when the day has no evaluation, or one without time spreads", () => {
     write("2026-11-06", { rows: [], structures: [STRUCTURE] });
     const none = readTimeSpreads(config, null);
