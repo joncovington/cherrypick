@@ -51,7 +51,7 @@ def gates(config: dict, *, designated: str | None = None, when: datetime | None 
         arm_names=list(paper_loop.arms(config)),
         fund_names=list(stream_request.names(config)),
     ):
-        if g.name == "arm.record":
+        if g.name in ("arm.record", "arm.disarming"):
             continue
         if g.name in BUYS_ONLY:
             g = replace(g, blocks="new_buys")

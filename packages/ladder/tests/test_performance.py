@@ -101,6 +101,16 @@ def test_a_session_under_way_has_its_point_though_nothing_moved_since_the_last_c
     assert points[-1]["total"] == points[-2]["total"]
 
 
+def test_an_arm_counts_the_sessions_it_ran_not_the_pages(seeded, cfg, now):  # noqa: F811
+    _lot(seeded, "once:1", "once", "SOXL", 20, 38.0, TUE)
+    got = performance.paper_performance(cfg, seeded)
+    # Tuesday and the session in progress; the page's window starts with the first arm's Wednesday.
+    assert (got["sessions"], _arm(got, "session")["sessions"], _arm(got, "once")["sessions"]) == (6, 6, 2)
+    assert _arm(got, "chain")["sessions"] == 0  # not begun
+    now(EVENING)
+    assert _arm(performance.paper_performance(cfg, seeded, in_session=False), "once")["sessions"] == 2
+
+
 def test_before_the_open_the_reading_now_is_the_last_close(seeded, cfg, now):  # noqa: F811
     seeded.execute("DELETE FROM ladder_snapshots WHERE trade_date = ?", (TODAY,))
     _marked(seeded, BIDS[TUE])

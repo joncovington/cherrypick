@@ -364,9 +364,7 @@ Its presence is the signal; its contents are ignored. Every live loop checks it 
   a close, or lets a new entry through. A value that doesn't read blocks arming and new entries. The retired
   flies and bwb don't read it, and a halt cancels nothing of theirs.
 - **It acts only through a running loop.** With the supervisor down, the loop disarmed or the broker
-  unreadable, the flag cancels nothing, so check your broker. To stop the ladder, raise the halt and wait
-  for its buys to show as cancelled before you disarm: disarming by hand leaves them resting until the
-  session ends.
+  unreadable, the flag cancels nothing, so check your broker.
 - **Clear it** with "Resume live entries..." on the Config page: type `RESUME LIVE` exactly. That
   typed step is the only way to clear it: arming refuses while it is up. Clearing it does not arm
   anything; the locks above still decide whether the loop trades.
@@ -434,6 +432,8 @@ command takes an actor argument.
 | You want to | Do this | What happens to what you hold |
 | --- | --- | --- |
 | Stop new condors for today | `/live-meic-start --stop`, or `python -m cherrypick.meic.live_loop --disarm` | Open condors are still managed until the disarm cutoff. A resting entry order at the broker is **not** cancelled; a fill on it is still confirmed and managed, or you can cancel it in your broker. |
+| Stop the ladder | `/live-ladder-start --stop`, or `python -m cherrypick.ladder.live_loop --disarm` | It buys nothing new at once. The next tick, within about a minute, cancels its resting buys, whatever `live.on_halt` says, places the sell of one that filled meanwhile, and then ends the arm. You get an alert if a buy still rests after five minutes. Open lots keep their sells at the broker, but a sale is not recorded until you arm again. |
+| Switch the ladder's live trading off (`live.enabled`) | Set it to false in the ladder's config | The next tick cancels its resting buys and places nothing. If one filled meanwhile you get an alert, because its lot has no sell. |
 | Stop new condors everywhere | The halt flag | The same: open condors keep their stops. A resting entry is left too, unless `live.on_halt` says `cancel`. |
 | Stop every module and service | `uninstall.cmd` or `./uninstall.sh` | The suite stops managing. Anything open at the broker stays open, so close it yourself first. |
 

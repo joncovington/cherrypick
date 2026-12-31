@@ -18,6 +18,10 @@ beyond the latest release.
   Adjusted prices change for 63 names since 2011, each before its payout: SIRI's before February 2022 were 35% low,
   EC's before June 2024 about 5% low for each of three payouts, TTE's before July 2026 about 1% low, and COKE's
   2024 and TPL's 2020 special dividends were barely counted.
+- **Disarming the ladder cancels its resting buys.** It used to remove the arm at once, so its buys stayed at the
+  broker until 20:00 ET, and one that filled was not recorded and got no sell. Now it buys nothing new from
+  that moment, cancels the resting buys on its next tick, places the sell of any that filled, and only then ends
+  the arm. Switching off `live.enabled` cancels them too, and alerts you if one filled, since it places nothing.
 - **What a halt does to a resting entry order is now a setting, one per module.** `live.on_halt.resting_entries` is
   `cancel` or `keep`. Nothing changes unless you set it: MEIC keeps its resting entry, the ladder cancels its resting
   buys, and a config without the key behaves the same. A halt still never touches a stop, a sell or a close. Set
@@ -80,6 +84,10 @@ beyond the latest release.
   ran. Below are the two rules line by line, how the gap settled, each rule change on record, the lots that made
   the gap, and whether each new rule has done anything yet. Live says which rule it trades and what changed there.
   `ladder changes` prints the same.
+- **A ladder arm has its own redrawn page.** It shows the arm's rule, its record with open lots counted, a ladder of the
+  prices it sells and buys at by distance from the bid, whether its one change helps, how long its lots take to sell
+  and the buys it missed. Live's paper twin shows live beside it instead. `ladder sold` and `ladder performance` now
+  give the net per lot sold.
 - **The ladder's help tab is redrawn.** It reads the rule and live's limits from your settings, takes each study's
   verdict from the register, works one made-up falling week, and lists what can stop a live buy. `ladder guide` prints the same.
 - **The ladder's arms tab no longer counts a paper lot with no price as a full loss.** The arm's unrealized figure and

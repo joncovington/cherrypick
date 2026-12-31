@@ -48,6 +48,8 @@ CANCEL_ENDS = {
     "halted": "stopped",
     "half_day_no_entries": "stopped",
     "drawdown_breaker": "stopped",
+    "disarming": "stopped",
+    "switched_off": "stopped",
     "terms_changed": "replaced",
     "not_wanted": "replaced",
     "duplicate": "replaced",
@@ -136,7 +138,7 @@ def _checks(conn, day: str, start: int, end: int) -> list[tuple[float, str]]:
 def _check_kind(phase: str, status: str) -> str:
     if phase == "sweep_failed" or status != "ok":
         return "broker_unread"
-    return "not_armed" if phase == "reconcile" else "ok"
+    return "not_armed" if phase in ("reconcile", "cancel_only") else "ok"
 
 
 def _often(r: dict, minutes: float) -> bool:
