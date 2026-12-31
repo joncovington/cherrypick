@@ -35,8 +35,9 @@ beyond the latest release.
   the arm. Switching off `live.enabled` cancels them too, and alerts you if one filled, since it places nothing.
 - **A halt now stops a MEIC entry already being prepared.** MEIC read the halt flag once, at the start of a tick, so
   one raised a moment later could miss that tick's entry. It now reads it again before handing the order to the
-  broker. `tt adjust_order` also refuses to replace an entry order while the flag is up. Stops and closes are
-  unaffected.
+  broker. Stops and closes are unaffected.
+- **MEIC's `tt adjust_order` command is gone.** It failed on the installed broker library before sending anything.
+  Cancel the order (`tt close_position`) and place a new one, which goes through every entry rule.
 - **What a halt does to a resting entry order is now a setting, one per module.** `live.on_halt.resting_entries` is
   `cancel` or `keep`. Nothing changes unless you set it: MEIC keeps its resting entry, the ladder cancels its resting
   buys, and a config without the key behaves the same. A halt still never touches a stop, a sell or a close. Set

@@ -49,8 +49,8 @@ decisions per symbol, one shared account-wide risk budget.
   account, but not `live.symbol` or `live.gate0_confirmed`. An **opening** order on
   it also obeys the loop's entry rules (`tt._manual_open_refusal`): no halt flag, today's arm record
   (`/live-meic-start`), and the written kill criteria (BLOCKED refuses; otherwise each leg is capped
-  at `kill.sized`). `tt adjust_order --live` obeys the halt flag alone: a replacement that opens, or names
-  no legs, is refused while it is up. A closing order is never held back. The orchestrator never runs it.
+  at `kill.sized`). A closing order is never held back. No command changes a working order: cancel it
+  (`tt close_position`) and place a new one. The orchestrator never runs it.
 
 > ⚠️ **Think hard before adding a dependency to the loop path.** Entry/stop/logging decisions depend
 > only on `tt.py`, `db.py`, the streamer's cache and this file. Every added dependency is a new failure

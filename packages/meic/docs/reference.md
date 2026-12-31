@@ -442,12 +442,10 @@ The full text behind the condensed rules in CLAUDE.md. The rules there are the s
   `test_a_halt_blocks_new_ics_and_still_force_closes_an_open_one` is the structural check of
   `run_once`'s call order, which no attribute swap can break.
 - **Every live submit goes through `cherrypick.core.execution.Broker` (`make_broker`)**, which re-checks
-  `readiness` on every submit and applies the deploy governor. `adjust_order` goes through
-  `cherrypick.core.broker.replace_order` (same preflight and governor as `execute_trade`), and refuses a live replacement that opens a position or names no legs
-  while the halt flag is up; a core test
+  `readiness` on every submit and applies the deploy governor. A core test
   scans every package for a `dry_run=False` outside the seam.
 - **`tt`'s order commands act on the designated account or refuse.** `execute_trade` (dry run
-  included), `adjust_order` and `close_position` resolve through `_trading_account`: no designation
+  included) and `close_position` resolve through `_trading_account`: no designation
   (unset or unreadable) is `AccountNotDesignated`, never the login's first account, and an explicit
   `--account_number` must be the designated one. Read-only commands keep `resolve_account`'s fallback.
 - **`tt --login NAME` reads an extra broker login, and only reads.** The account reads in
@@ -526,8 +524,8 @@ The full text behind the condensed rules in CLAUDE.md. The rules there are the s
   `stop_resting_fill: "trigger"`, at the trigger); an arm without it is priced as before.
 - **Order legs are OCC; ledger legs are streamer symbols.** `live_orders.order_symbol` converts at the
   order boundary (`core.streamcache.streamer_to_occ_symbol`) and refuses a symbol with no OCC form;
-  the test `FakeBroker` rejects any non-OCC leg. The agent path's `tt execute_trade` and
-  `adjust_order` run every leg through the same function before anything reaches the broker
+  the test `FakeBroker` rejects any non-OCC leg. The agent path's `tt execute_trade`
+  runs every leg through the same function before anything reaches the broker
   (`reason: leg_symbol_not_orderable` on a refusal). A live row records the quantity its order carried
   (`synthetic_entry_fill(quantity=)`), and the exit accounting scales P&L, close fees and slippage
   by the row's quantity -- a no-op on paper, where every row is quantity 1. **Live entries are one
