@@ -1107,6 +1107,13 @@ def _opens_position(spec: dict) -> bool:
     return any("to open" in str(leg.get("action", "")).lower() for leg in spec.get("legs") or [])
 
 
+def _halt_refusal() -> str | None:
+    """Why an order that opens a position is refused under the halt flag, or None."""
+    if _home.halt_flag_path().exists():
+        return "halt flag present -- no new live position while the suite is halted (closes are unaffected)"
+    return None
+
+
 def _manual_open_refusal(config: dict, spec: dict) -> str | None:
     """Why a hand-placed live OPENING order is refused, or None (2026-10-27). The loop's entry rules,
     applied to the manual door: the suite halt flag, today's arm record (`/live-meic-start`, read
@@ -1116,8 +1123,9 @@ def _manual_open_refusal(config: dict, spec: dict) -> str | None:
     arm could still be opened by hand. Closing orders never reach this."""
     from cherrypick.meic import live_loop  # lazy: live_loop's imports are heavy and reach tt's helpers
 
-    if _home.halt_flag_path().exists():
-        return "halt flag present -- no new live position while the suite is halted (closes are unaffected)"
+    halted = _halt_refusal()
+    if halted:
+        return halted
     now = datetime.now(_ET)
     reason = live_loop.should_disarm(config, now.hour * 60 + now.minute, now.date().isoformat())
     if reason:
@@ -1264,10 +1272,16 @@ async def cmd_adjust_order(args) -> dict:
             spec = _occ_legs(spec)  # a replacement names its legs to the broker too
         except ValueError as exc:
             return _leg_refusal(exc)
+        dry_run = getattr(args, "dry_run", True)
+        # A replacement is a new order: under a halt one that opens is refused, and the order it would
+        # have replaced stays as it is. One that closes always gets through.
+        if not dry_run and _opens_position(spec):
+            refusal = _halt_refusal()
+            if refusal:
+                return {"ok": False, "reason": "manual_open_refused", "error": refusal}
         account = await _trading_account(getattr(args, "account_number", None))
         session = get_session()
         order = _build_order(spec)
-        dry_run = getattr(args, "dry_run", True)
         # Through the shared seam since 2026-09-17: the same preflight-then-submit path and the
         # same deploy governor as execute_trade. This used to call the SDK's replace directly.
         return await _broker.replace_order(

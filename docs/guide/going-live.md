@@ -351,6 +351,9 @@ Its presence is the signal; its contents are ignored. Every live loop checks it 
   click), or by creating the file yourself.
 - **It stops new entries only.** A condor already open keeps its stops and is force-closed and settled
   by the usual rules. Halting closes nothing.
+- **MEIC checks it again just before it sends an entry**, so a halt raised during a tick stops that entry too. An
+  order already on its way to the broker when you raise it can still arrive. By hand, `tt adjust_order --live`
+  refuses to replace an entry order while the flag is up; the order it would have replaced stays.
 - **An entry order already resting at the broker** follows the module's `live.on_halt.resting_entries`,
   read on the loop's next tick:
 

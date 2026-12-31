@@ -397,7 +397,8 @@ The full text behind the condensed rules in CLAUDE.md. The rules there are the s
   `--arm` refuse while a blocker stands, and `core.live.arm` refuses a halted arm on its own. `live.max_structures_per_day` (default 1) caps new
   ICs a session (`null` lifts the count cap, so buying power alone sizes); a one-tick lock keeps a
   slow tick from overlapping the next. `live.daily_loss_halt_dollars` and the halt flag block NEW ICs
-  only: fills are still confirmed and open ICs still stopped and force-closed. The breaker sums
+  only: fills are still confirmed and open ICs still stopped and force-closed. The flag is read again just
+  before an entry is sent, so one raised during a tick stops that tick's entry too. The breaker sums
   today's `ic_trades.pnl`, which is gross (before fees), so it trips on gross, not net.
   `live.kill` is the arm's frozen kill criteria, read over the live ledger's net
   through `core.killcriteria.gate`: reduced halves the order's quantity (at least one), blocked
@@ -442,7 +443,8 @@ The full text behind the condensed rules in CLAUDE.md. The rules there are the s
   `run_once`'s call order, which no attribute swap can break.
 - **Every live submit goes through `cherrypick.core.execution.Broker` (`make_broker`)**, which re-checks
   `readiness` on every submit and applies the deploy governor. `adjust_order` goes through
-  `cherrypick.core.broker.replace_order` (same preflight and governor as `execute_trade`); a core test
+  `cherrypick.core.broker.replace_order` (same preflight and governor as `execute_trade`), and refuses a live replacement that opens a position
+  while the halt flag is up; a core test
   scans every package for a `dry_run=False` outside the seam.
 - **`tt`'s order commands act on the designated account or refuse.** `execute_trade` (dry run
   included), `adjust_order` and `close_position` resolve through `_trading_account`: no designation
