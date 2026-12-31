@@ -1881,7 +1881,8 @@ alone. Opening it picks its arm, so a ladder tab opened from there opens on it.
   stood below its best. `per_lot` (net of the lots sold over their number) and the arm's own `sessions` are the module's.
 - **What does it hold?** Each fund as a ladder: a rung for every sale, the bid and the next buy, placed by the
   module's percent from the bid, every fund on one scale. Labels move apart; rungs never do. No buy is drawn while a
-  limit stops it, and the line under the ladder says which.
+  limit stops it, and the line under the ladder says which. The paper loop sells only for an arm that is on, in a fund
+  it still lists, so any other open lot has no rung, no sale price and a "not being sold" chip.
 - **Is its one change helping?** For an arm that changes a rule of another: the changes tab's reading, range and gap,
   and the lots behind it. An arm others are measured against lists them. Live's twin shows the performance tab's pair.
 - **How long do its lots take, and what did it miss?** Days held, buys skipped by limit, and the rule changes that touched it.

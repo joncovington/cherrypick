@@ -14,7 +14,7 @@ const list = (xs: string[]) => (xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -
 export type Said = [head: string, more: string];
 
 /** Where it buys, when it sells and how much it may hold: a line each, with what goes under it. Null for an arm that is off. */
-export function ruleSaid(a: Pick<LadderArmsRow, "rule" | "room" | "levels">): { buys: Said; sells: Said; room: Said } | null {
+export function ruleSaid(a: Pick<LadderArmsRow, "rule" | "room" | "levels" | "lots">): { buys: Said; sells: Said; room: Said } | null {
   if (a.rule === null) return null;
   const { entry, drop, target } = a.rule;
   const d = pct(drop);
@@ -34,13 +34,15 @@ export function ruleSaid(a: Pick<LadderArmsRow, "rule" | "room" | "levels">): { 
         ];
   const funds = Object.keys(a.levels);
   const caps = [...new Set((a.room?.per_fund ?? []).map((f) => f.lots))];
+  // The total counts the lots of a fund it no longer trades, which the limit per fund does not.
+  const dropped = a.lots.some((l) => !funds.includes(l.symbol));
   const room: Said =
     a.room === null
       ? ["n/r", ""]
       : [
           funds.length < 2 || caps.length !== 1
             ? `${plural(a.room.lots, "lot")} in all`
-            : `${String(caps[0])} per fund, ${String(a.room.lots)} in all`,
+            : `${String(caps[0])} per fund${dropped ? "" : `, ${String(a.room.lots)} in all`}`,
           `${lotSize(a.room).replace(/\.00\b/g, "")} lots, ${funds.length === 1 ? `${funds[0]!} only` : list(funds)}`,
         ];
   return { buys: buys[entry] ?? [buysWords(a.rule), ""], sells, room };
@@ -65,11 +67,34 @@ export const fundsOf = (a: Pick<LadderArmsRow, "levels" | "lots">, funds: Ladder
   return [...known.filter((s) => a.levels[s] !== undefined || held.includes(s)), ...new Set(held.filter((s) => !known.includes(s)))];
 };
 
-/** One fund's rungs from the top: each lot's sale, the bid, and the next buy when one waits at a price. */
-export function rungsOf(a: LadderArmsRow, symbol: string, bid: number | null): Rung[] {
+type Funds = LadderArms["funds"];
+/** Whether the loop still sells the arm's lots of a fund: only while the arm runs and the fund is one of the ladder's. */
+export const selling = (a: Pick<LadderArmsRow, "rule">, funds: Funds, symbol: string): boolean =>
+  a.rule !== null && funds.some((f) => f.symbol === symbol);
+
+/** A fund's bid; one the ladder no longer reads has only the bid its lots were last marked at. */
+export const bidOf = (a: Pick<LadderArmsRow, "lots">, funds: Funds, symbol: string): number | null => {
+  const read = funds.find((f) => f.symbol === symbol);
+  return read === undefined ? (a.lots.find((l) => l.symbol === symbol)?.bid ?? null) : (read.bid?.bid ?? null);
+};
+
+/** The lot closest to its sale, of those the loop still sells. */
+export function nearestSale(a: LadderArmsRow, funds: Funds): LadderArmsRow["next_sale"] {
+  const going = a.lots.flatMap((l) =>
+    l.to_go_pct === null || l.target === null || !selling(a, funds, l.symbol)
+      ? []
+      : [{ symbol: l.symbol, price: l.target, to_go_pct: l.to_go_pct }],
+  );
+  return going.sort((x, y) => x.to_go_pct - y.to_go_pct)[0] ?? null;
+}
+
+/** One fund's rungs from the top: each sale the loop still makes, the bid, and the next buy when one waits at a price. */
+export function rungsOf(a: LadderArmsRow, funds: Funds, symbol: string): Rung[] {
+  const bid = bidOf(a, funds, symbol);
   if (bid === null) return [];
+  const sells = selling(a, funds, symbol);
   const sales = a.lots.flatMap((l): Rung[] =>
-    l.symbol !== symbol || l.target === null || l.to_go_pct === null
+    !sells || l.symbol !== symbol || l.target === null || l.to_go_pct === null
       ? []
       : [
           {
@@ -128,13 +153,18 @@ export function placed(rungs: readonly Rung[], s: Scale): Array<{ y: number; lab
 }
 
 /** What a fund's ladder can still take: "Room for 1 more", or why no buy waits. */
-export function roomSaid(a: LadderArmsRow, symbol: string, live: readonly string[]): string {
+export function roomSaid(a: LadderArmsRow, funds: Funds, symbol: string, live: readonly string[]): string {
+  if (!selling(a, funds, symbol)) {
+    const why = a.rule === null ? "Switched off" : "No longer one of the ladder's funds";
+    return a.lots.some((l) => l.symbol === symbol) ? `${why}, so its lots are not sold` : why;
+  }
   const stop = stopped(a, symbol, live);
   const up = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
   if (stop !== null) return up(stop[1] === "" ? stop[0] : `${stop[0]}, ${stop[1]}`);
   const fund = a.room?.per_fund.find((f) => f.symbol === symbol);
   if (a.room === null || fund === undefined) return "";
-  return `Room for ${String(Math.min(fund.lots - fund.taken, a.room.more))} more`;
+  const more = Math.min(fund.lots - fund.taken, a.room.more);
+  return more > 0 ? `Room for ${String(more)} more` : "No room for another full-size lot";
 }
 
 /** The buy nearest the bid in a sentence, or that none waits. */
@@ -171,7 +201,7 @@ export function lotSaid(r: LadderLotApart): string {
   const at = { gain: "at the full gain", breakeven: "at breakeven", floor: "at a loss" };
   return own.stage !== null && other.stage !== null && own.stage !== other.stage
     ? `sold ${at[own.stage]}, not ${at[other.stage]}`
-    : "sold at another price or day";
+    : "bought or sold at another price or day";
 }
 
 /** The arms that change one of this arm's rules. */

@@ -40,7 +40,7 @@ export interface LadderBook {
   open: LadderSoldOpen;
   total: number | null;
   points: LadderPathPoint[];
-  /** The sessions it ran in the days counted, one in progress included; zero for one not begun. */
+  /** The sessions from its first day on in the days counted, one in progress included; zero for one not begun. */
   sessions: number;
   /** Closes with no total, since an open lot's fund had no price. */
   unpriced: number;

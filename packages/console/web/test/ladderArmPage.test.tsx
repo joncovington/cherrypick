@@ -366,12 +366,14 @@ describe("its record", () => {
     expect(t).toContain("1 open lot n/r");
   });
   it("tags the record and the days to sell with a later first day, and leaves the links on the whole record", () => {
-    const later = perf([record("session-decay", { rank: 1, sold: sold({ lots: 1, bands: [1, 0, 0, 0] }) })]);
+    const later = { ...perf([record("session-decay", { rank: 1, sold: sold({ lots: 1, bands: [1, 0, 0, 0] }) })]), since: "2026-11-30" };
     const h = view("session-decay", reads({ performance: ok(later) }), "2026-11-30");
     expect(h.match(/<span class="chip">since Nov 30<\/span>/g)).toHaveLength(2);
     expect(text(h)).toContain("What did each sale make? 5 lots");
     expect(text(h)).toContain("2nd of 2 by total");
     expect(text(h)).toContain("1 of 1 sold within 4 days");
+    // The last window's figures stay up while the next is read: no chip before they are its own.
+    expect(view("session-decay", reads(), "2026-11-30")).not.toContain('<span class="chip">since Nov 30</span>');
   });
   it("says an arm with no lot has no record, and one whose read failed could not be read", () => {
     expect(said("session-decay", reads({ performance: ok(perf([record("session-decay", { since: null })])) }))).toContain("No lot yet");
@@ -383,25 +385,26 @@ describe("its record", () => {
 
 describe("its ladder", () => {
   it("stands every sale, the bid and the next buy by the module's percent, highest first", () => {
-    const rungs = w.rungsOf(row(), "BBBX", 40);
+    const rungs = w.rungsOf(row(), arms([]).funds, "BBBX");
     expect(rungs.map((r) => [r.kind, r.at, r.price, r.words, r.more])).toEqual([
       ["sale", 5.13, 42.05, "sells 11", "breakeven"],
       ["sale", 2.5, 41, "sells 9", ""],
       ["bid", 0, 40, "bid now", ""],
       ["buy", -10, 36, "next buy", "step 2"],
     ]);
-    expect(w.rungsOf(row(), "AAAX", 50).map((r) => r.kind)).toEqual(["bid", "buy"]);
-    expect(w.rungsOf(row(), "BBBX", null)).toEqual([]);
+    expect(w.rungsOf(row(), arms([]).funds, "AAAX").map((r) => r.kind)).toEqual(["bid", "buy"]);
+    expect(w.rungsOf(row(), [bid("BBBX", null)], "BBBX")).toEqual([]);
   });
   it("draws no buy while a limit stops it, and says why under the ladder", () => {
     const full = row({
       next_buys: { AAAX: { price: 47, waits: null, below_pct: 6 }, BBBX: { price: 36, waits: "name_cap_full", below_pct: 10 } },
       room: { ...row().room!, per_fund: [row().room!.per_fund[0]!, { ...row().room!.per_fund[1]!, taken: 3 }] },
     });
-    expect(w.rungsOf(full, "BBBX", 40).some((r) => r.kind === "buy")).toBe(false);
-    expect(w.roomSaid(full, "BBBX", [])).toBe("Full, 3 of 3, needs a sale first");
-    expect(w.roomSaid(row(), "BBBX", [])).toBe("Room for 1 more");
-    expect(w.roomSaid(row({ room: { ...row().room!, more: 2 } }), "AAAX", [])).toBe("Room for 2 more");
+    expect(w.rungsOf(full, arms([]).funds, "BBBX").some((r) => r.kind === "buy")).toBe(false);
+    expect(w.roomSaid(full, arms([]).funds, "BBBX", [])).toBe("Full, 3 of 3, needs a sale first");
+    expect(w.roomSaid(row(), arms([]).funds, "BBBX", [])).toBe("Room for 1 more");
+    expect(w.roomSaid(row({ room: { ...row().room!, more: 2 } }), arms([]).funds, "AAAX", [])).toBe("Room for 2 more");
+    expect(w.roomSaid(row({ room: { ...row().room!, more: 0 } }), arms([]).funds, "AAAX", [])).toBe("No room for another full-size lot");
   });
   it("puts every fund on one scale that holds the outermost rung", () => {
     expect(w.scaleOf([])).toMatchObject({ marks: [-5, 5] });
@@ -432,7 +435,7 @@ describe("its ladder", () => {
     const none = row({ lots: [], held: {}, next_sale: null, open: open({ open: 0, mark: 0, fees: 0, net: 0 }) });
     const at = (a: LadderArmsRow, over: Partial<LadderArms> = {}) => text(html(<page.LadderCard a={a} t={arms([a], over)} />));
     expect(at(none)).toContain("No lot is open");
-    expect(at(row({ next_sale: { symbol: "BBBX", price: 41, to_go_pct: -0.2 } }))).toContain("At its price BBBX sells at 41.00");
+    expect(at(row({ lots: [lot({ target: 41, to_go_pct: -0.2 })] }))).toContain("At its price BBBX sells at 41.00");
     expect(w.buySaid(row({ next_buys: { AAAX: { price: 47, waits: null, below_pct: -0.4 } } }))).toBe(
       "The bid is at or under its next buy, AAAX at 47.00.",
     );
@@ -450,7 +453,28 @@ describe("its ladder", () => {
     expect(t).toContain("No bid on record, so no distance can be worked out.");
     const off = at(row({ enabled: false, rule: null, levels: {}, next_buys: {}, room: null }));
     expect(off).toContain("It is switched off and buys nothing.");
-    expect(off).toContain("Switched off, it buys nothing");
+    expect(off).toContain("2 lots held, and not being sold");
+    expect(off).toContain("Switched off, so its lots are not sold");
+    expect(off).toContain("2 lots not being sold");
+    expect(off).not.toMatch(/sells \d|sells a lot|past its full gain|nearest sale/);
+  });
+});
+
+describe("a fund the ladder dropped", () => {
+  const gone = lot({ position_id: "decay:CCCX:1", symbol: "CCCX", bid: 20, to_go_pct: 1.1, stage: "gain" });
+  const a = row({ lots: [NEW, gone], held: { BBBX: 1, CCCX: 1 }, next_sale: { symbol: "CCCX", price: 42.05, to_go_pct: 1.1 } });
+  it("stands at the bid its lot was marked at, with no sale, and never as the nearest one", () => {
+    expect(w.rungsOf(a, arms([]).funds, "CCCX").map((r) => [r.kind, r.price])).toEqual([["bid", 20]]);
+    expect(w.nearestSale(a, arms([]).funds)!.symbol).toBe("BBBX");
+    expect(w.roomSaid(a, arms([]).funds, "CCCX", ["BBBX"])).toBe("No longer one of the ladder's funds, so its lots are not sold");
+    const t = text(html(<page.LadderCard a={a} t={arms([a])} />));
+    expect(t).toContain("2.5% to go to its nearest sale, BBBX at 41.00");
+    expect(t).toContain("1 lot not being sold");
+    expect(t).toContain("42.00 – -$22.00");
+    expect(t).not.toContain("No bid on record");
+  });
+  it("is left out of the limit per fund, so no total is said beside it", () => {
+    expect(w.ruleSaid(a)!.room[0]).toBe("3 per fund");
   });
 });
 
@@ -488,6 +512,11 @@ describe("its change", () => {
     expect(h).not.toContain("rg-line");
     expect(text(h)).toContain("95% range n/r");
   });
+  it("does not say a range holds zero when it does not, though nothing is read from it yet", () => {
+    const h = text(html(<page.GapCard c={change({ state: "unused", range: [1, 4], mean: 2 })} least={10} />));
+    expect(h).not.toContain("holds zero");
+    expect(text(html(<page.GapCard c={change()} least={10} />))).toContain("95% range, holds zero");
+  });
   it("words how a lot came out differently", () => {
     const say = (own: LadderLotSide | null, against: LadderLotSide | null) => w.lotSaid(apart({ own, against }));
     expect(say(null, side())).toBe("the other sold it, this arm never bought");
@@ -497,7 +526,7 @@ describe("its change", () => {
     expect(say(side(), side({ open: true }))).toBe("it sold, the other still holds");
     expect(say(side({ stage: "breakeven" }), side())).toBe("sold at breakeven, not at the full gain");
     expect(say(side({ shares: 9 }), side())).toBe("9 shares, not 10");
-    expect(say(side({ sold: "2026-12-11" }), side())).toBe("sold at another price or day");
+    expect(say(side({ sold: "2026-12-11" }), side())).toBe("bought or sold at another price or day");
   });
   it("lists on the arm others are measured against, each of them", () => {
     const t = said("session");
@@ -523,6 +552,14 @@ describe("what it missed and the rest", () => {
     expect(t).toContain("At its lot cap for the fund 2");
     expect(t).toContain("Lot too small 0");
     expect(said("session-decay", reads({ decisions: lost("busy") }))).toContain("decisions could not be read");
+  });
+  it("does not call an arm the decisions leave out while it is off one with nothing missed", () => {
+    const off = row({ enabled: false, rule: null, levels: {}, next_buys: {}, room: null });
+    const t = said("session-decay", reads({ arms: ok(arms([off])), decisions: ok(decisions({ arms: [] })) }));
+    expect(t).toContain("Not counted while it is off");
+    expect(t).toContain("not listed while it is off");
+    expect(t).not.toContain("opens on this arm");
+    expect(said("session-decay")).toContain("opens on this arm");
   });
   it("lists only the rule changes that touched it since it began", () => {
     const rules = [
@@ -557,7 +594,7 @@ describe("what it missed and the rest", () => {
 describe("the page", () => {
   it("names an arm it does not have, and keeps the picker", () => {
     const h = view("no-such-arm");
-    expect(text(h)).toContain("The ladder has no arm called no-such-arm");
+    expect(text(h)).toContain("No record of an arm called no-such-arm");
     expect(h).toContain('aria-label="arm"');
     expect(text(h)).not.toContain("Its ladder now");
   });

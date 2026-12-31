@@ -71,11 +71,13 @@ import {
   gapWord,
   lotSaid,
   measuredAgainst,
+  nearestSale,
   placed,
   roomSaid,
   ruleSaid,
   rungsOf,
   scaleOf,
+  selling,
   type Scale,
 } from "./ladderArmWords";
 import { reasonWords } from "./ladderDecisionWords";
@@ -104,6 +106,8 @@ const Layout = ({ children }: { children: ReactNode }) => (
 const p2 = (v: number) => v.toFixed(2);
 /** A ladder tab on its paper side, whatever side the console opens on. */
 const tab = (id: string) => `/ladder/${id}?mode=paper`;
+/** Nothing to show: a read still out, or a figure that does not apply. Not on record is `NR`. */
+const DASH = <span className="muted">–</span>;
 const None = ({ head, children }: { head: string; children: ReactNode }) => (
   <div className="ey-none">
     <b>{head}</b>
@@ -205,9 +209,11 @@ const RECORD_HELP = help("Its record", [
   TIED_HELP[0]!,
 ]);
 
-const SinceChip = ({ since }: { since: string | null }) => (since === null ? null : <span className="chip">since {shortDay(since)}</span>);
+/** The first day the figures count from, off the read itself, so it never runs ahead of them. Said once it is past the arm's own. */
+const SinceChip = ({ a, since }: { a: LadderPerformanceArm; since: string }) =>
+  a.since === null || since <= a.since ? null : <span className="chip">since {shortDay(since)}</span>;
 
-export function RecordCard({ a, p, since }: { a: LadderPerformanceArm; p: Pick<LadderPerformance, "at">; since: string | null }) {
+export function RecordCard({ a, p }: { a: LadderPerformanceArm; p: Pick<LadderPerformance, "at" | "since"> }) {
   const name = armWords(a.arm);
   const lowest = Math.min(0, a.fall?.deepest ?? 0);
   const [sold, open] = bridge(a);
@@ -226,10 +232,11 @@ export function RecordCard({ a, p, since }: { a: LadderPerformanceArm; p: Pick<L
           {CLOSES}
           <NoPrice b={a} />
           <UnpricedChip n={a.unpriced} />
-          <SinceChip since={since} />
+          <SinceChip a={a} since={p.since} />
           <WarnChip tone="plain" label={plural(a.sessions, "session")} title="The days counted">
             <p>
-              Its own sessions{p.at === null ? "" : `, up to ${shortDay(p.at.date)}${p.at.time === "" ? "" : ` at ${clock12(p.at.time)}`}`}.
+              The sessions since its first day
+              {p.at === null ? "" : `, up to ${shortDay(p.at.date)}${p.at.time === "" ? "" : ` at ${clock12(p.at.time)}`}`}.
             </p>
           </WarnChip>
         </>
@@ -285,7 +292,10 @@ export function RecordCard({ a, p, since }: { a: LadderPerformanceArm; p: Pick<L
 
 const LADDER_HELP = help("Its ladder now", [
   ["Height", "How far the price must move from the bid, in percent. Every fund is on the same scale, so the distances compare."],
-  ["Green rungs", "The price each open lot sells at."],
+  [
+    "Green rungs",
+    "The price each open lot sells at. A lot of an arm that is off, or of a fund the ladder dropped, has none: it is not being sold.",
+  ],
   ["Dashed rung", "The next price at which the arm buys. None is drawn while a limit stops it."],
   ["Slots", "The lots open in each fund, out of the most it may hold."],
   [`Old`, `Held more than ${String(LADDER_HOSPITAL_DAYS)} days: the mark of the group whose rule this is. Nothing acts on it.`],
@@ -294,8 +304,7 @@ const LADDER_HELP = help("Its ladder now", [
 const pctSaid = (v: number) => `${v > 0 ? "+" : v < 0 ? "-" : ""}${Math.abs(v).toFixed(1)}%`;
 
 function FundLadder({ a, t, symbol, scale }: { a: LadderArmsRow; t: LadderArms; symbol: string; scale: Scale }) {
-  const bid = t.funds.find((f) => f.symbol === symbol)?.bid?.bid ?? null;
-  const rungs = rungsOf(a, symbol, bid);
+  const rungs = rungsOf(a, t.funds, symbol);
   const at = placed(rungs, scale);
   const held = a.held[symbol] ?? 0;
   const cap = a.room?.per_fund.find((f) => f.symbol === symbol)?.lots ?? 0;
@@ -341,12 +350,12 @@ function FundLadder({ a, t, symbol, scale }: { a: LadderArmsRow; t: LadderArms; 
           ))}
         </div>
       )}
-      <p className="lap-room">{roomSaid(a, symbol, t.live_funds)}</p>
+      <p className="lap-room">{roomSaid(a, t.funds, symbol, t.live_funds)}</p>
     </div>
   );
 }
 
-function Lots({ a }: { a: LadderArmsRow }) {
+function Lots({ a, funds }: { a: LadderArmsRow; funds: LadderArms["funds"] }) {
   const o = a.open;
   if (a.lots.length === 0)
     return (
@@ -378,7 +387,7 @@ function Lots({ a }: { a: LadderArmsRow }) {
                 </small>
               </span>
               <span className="ey-n">{p2(l.price)}</span>
-              <span className="ey-n">{l.target === null ? NR : p2(l.target)}</span>
+              <span className="ey-n">{!selling(a, funds, l.symbol) ? DASH : l.target === null ? NR : p2(l.target)}</span>
               <span className="ey-n">
                 <Cash v={l.mark} />
               </span>
@@ -400,11 +409,13 @@ function Lots({ a }: { a: LadderArmsRow }) {
 
 export function LadderCard({ a, t }: { a: LadderArmsRow; t: LadderArms }) {
   const funds = fundsOf(a, t.funds);
-  const bidOf = (s: string) => t.funds.find((f) => f.symbol === s)?.bid?.bid ?? null;
-  const all = funds.flatMap((s) => rungsOf(a, s, bidOf(s)));
+  const all = funds.flatMap((s) => rungsOf(a, t.funds, s));
   const scale = scaleOf(all.map((r) => r.at));
   const has = (kind: string) => all.some((r) => r.kind === kind);
-  const next = a.next_sale;
+  const next = nearestSale(a, t.funds);
+  const sells = a.lots.filter((l) => selling(a, t.funds, l.symbol));
+  const past = sells.filter((l) => l.stage !== "gain").length;
+  const kept = a.lots.length - sells.length;
   const slots = funds.map((s) => [a.held[s] ?? 0, a.room?.per_fund.find((f) => f.symbol === s)?.lots ?? 0] as const);
   const legend: Array<[string, string]> = [
     ...(has("sale") ? [["lap-key-sale", "sells a lot"] as [string, string]] : []),
@@ -422,18 +433,29 @@ export function LadderCard({ a, t }: { a: LadderArmsRow; t: LadderArms }) {
       warnings={
         <>
           {a.open !== null && <NoPrice b={{ open: a.open }} />}
-          {a.stages.breakeven + a.stages.floor > 0 && (
-            <WarnChip label={`${plural(a.stages.breakeven + a.stages.floor, "lot")} past its full gain`} title="A falling target">
+          {past > 0 && (
+            <WarnChip label={`${plural(past, "lot")} past its full gain`} title="A falling target">
               <p>Held so long that the arm now asks breakeven, or less than it paid, instead of its full gain.</p>
             </WarnChip>
           )}
+          {kept > 0 && (
+            <WarnChip label={`${plural(kept, "lot")} not being sold`} title="Held, with no sale waiting">
+              <p>
+                The loop sells only for an arm that runs, on a fund the ladder still trades. Until then such a lot stays open at any price.
+              </p>
+            </WarnChip>
+          )}
           <span className="chip">distance from the bid</span>
-          <BidChip funds={t.funds.filter((f) => funds.includes(f.symbol))} today={t.date} />
+          {funds.length > 0 && <BidChip funds={t.funds.filter((f) => funds.includes(f.symbol))} today={t.date} />}
         </>
       }
     >
       {a.lots.length === 0 ? (
         <Lead value="No lot" unit="is open">
+          {buySaid(a)}
+        </Lead>
+      ) : sells.length === 0 ? (
+        <Lead value={plural(a.lots.length, "lot")} unit="held, and not being sold">
           {buySaid(a)}
         </Lead>
       ) : next === null ? (
@@ -456,7 +478,7 @@ export function LadderCard({ a, t }: { a: LadderArmsRow; t: LadderArms }) {
             <FundLadder key={s} a={a} t={t} symbol={s} scale={scale} />
           ))}
         </div>
-        <Lots a={a} />
+        <Lots a={a} funds={t.funds} />
       </div>
       {legend.length > 0 && <Legend items={legend} />}
       <Foot>
@@ -519,7 +541,7 @@ export function GapCard({ c, least }: { c: LadderChange; least: number }) {
           <Legend
             items={[
               c.state !== "ready"
-                ? ["rg-gray", "95% range, holds zero"]
+                ? ["rg-gray", range[0] <= 0 && range[1] >= 0 ? "95% range, holds zero" : "95% range"]
                 : c.direction === "better"
                   ? ["is-worthless", "95% range, above zero"]
                   : ["is-stopped", "95% range, under zero"],
@@ -629,7 +651,10 @@ export function ApartCard({ c }: { c: LadderChange }) {
 }
 
 const AGAINST_HELP = help("Arms measured against it", [
-  ["Why they are here", "Each of these arms trades by this one's rule but for one change. The gap is that arm's total less this one's."],
+  [
+    "Why they are here",
+    "Each of these arms trades by this one's rule but for what its line says. The gap is that arm's total less this one's.",
+  ],
   ["The words", "Ahead or behind is said only after 10 shared sessions, with the whole 95% range on one side of zero."],
 ]);
 
@@ -709,7 +734,7 @@ function TwinSection() {
 
 /* ---------------------------------------------------------------- how long, and what it missed */
 
-export function HoldTimes({ a, since }: { a: LadderPerformanceArm; since: string | null }) {
+export function HoldTimes({ a, since }: { a: LadderPerformanceArm; since: string }) {
   const n = a.sold.bands.reduce((x, y) => x + y, 0);
   return (
     <HoldCard
@@ -717,7 +742,7 @@ export function HoldTimes({ a, since }: { a: LadderPerformanceArm; since: string
       className="fl-w6"
       title="How long its lots take to sell"
       collapseKey="ladder-arm-hold"
-      chips={<SinceChip since={since} />}
+      chips={<SinceChip a={a} since={since} />}
       lead={
         n === 0 ? undefined : (
           <div className="lap-lead">
@@ -768,7 +793,7 @@ export function MissedCard({
     >
       {waits(decisions, "decisions") ??
         (d === undefined ? (
-          <None head="No session on record">Its missed buys are counted from its first full session.</None>
+          <None head="Not counted while it is off">Missed buys are listed for the arms that run.</None>
         ) : (
           <>
             <Lead value={String(total)} unit={total === 1 ? "buy skipped" : "buys skipped"}>
@@ -810,12 +835,12 @@ export function MissedCard({
 /* ---------------------------------------------------------------- the rest */
 
 const REST_HELP = help("Everything else about it", [
-  ["The figures", "Each is over the arm's whole record, whatever day the page counts from."],
-  ["The tabs", "Lots sold, open lots, performance and decisions open with this arm picked. Costs and arms list every arm."],
+  [
+    "The figures",
+    "Each is over the arm's whole record, whatever day the page counts from, except the buys in Decisions: those are one session's.",
+  ],
+  ["The tabs", "Lots sold, open lots, performance and decisions open with this arm picked while it runs. Costs and arms list every arm."],
 ]);
-
-/** Shown until its read answers: not on record is said only of an answer. */
-const DASH = <span className="muted">–</span>;
 
 type RestRow = [to: string, label: string, asks: string, figure: ReactNode, words: string];
 
@@ -858,21 +883,23 @@ export function restRows({
           share === null ? DASH : `${share.toFixed(2)}%`,
           costs !== undefined && share === null ? "no gross to take it from" : "of its gross",
         ],
-    decisions === null
-      ? [tab("decisions"), "Decisions", "What did the loop do?", NR, "could not be read"]
-      : [tab("decisions"), "Decisions", "What did the loop do?", bought ?? DASH, `${bought === 1 ? "buy" : "buys"}${on}`],
+    decisions !== undefined && decisions !== null && d === undefined
+      ? [tab("decisions"), "Decisions", "What did the loop do?", DASH, "not listed while it is off"]
+      : decisions === null
+        ? [tab("decisions"), "Decisions", "What did the loop do?", NR, "could not be read"]
+        : [tab("decisions"), "Decisions", "What did the loop do?", bought ?? DASH, `${bought === 1 ? "buy" : "buys"}${on}`],
     [tab("arms"), "Every arm", "How do their rules differ?", t.arms.length, t.arms.length === 1 ? "arm" : "arms"],
   ];
 }
 
-function RestCard({ rows }: { rows: RestRow[] }) {
+function RestCard({ rows, on }: { rows: RestRow[]; on: boolean }) {
   return (
     <Card
       title="Everything else about it"
       collapseKey="ladder-arm-rest"
       className="lv-12 ss-card"
       help={REST_HELP}
-      warnings={<span className="chip">opens on this arm</span>}
+      warnings={on ? <span className="chip">opens on this arm</span> : undefined}
     >
       <ul className="ap-rest">
         {rows.map(([to, label, asks, figure, words]) => (
@@ -933,7 +960,7 @@ export function LadderArmView({
         <Section concept="stand" tag={null} question="Which arm is this?">
           {rule}
           <Card title="Its record" collapseKey="ladder-arm-record" className="lv-12 pf-cq">
-            <None head={`The ladder has no arm called ${name}`}>Pick one above.</None>
+            <None head={`No record of an arm called ${name}`}>It may be switched off with no lot ever bought. Pick another above.</None>
           </Card>
         </Section>
       </Layout>
@@ -952,7 +979,7 @@ export function LadderArmView({
             {out ?? <None head="No lot yet">Its record starts with the first lot it buys.</None>}
           </Card>
         ) : (
-          <RecordCard a={own} p={p} since={since} />
+          <RecordCard a={own} p={p} />
         )}
       </Section>
       <Section concept="risk" tag={null} question="What does it hold, and what is it waiting for?">
@@ -960,12 +987,13 @@ export function LadderArmView({
       </Section>
       {name === t.twin_arm ? twin : <ChangeSections arm={name} res={changes} />}
       <Section concept="room" tag={null} question="How long do its lots take, and what did it miss?">
-        {own !== undefined && <HoldTimes a={own} since={since} />}
+        {own !== undefined && p !== null && <HoldTimes a={own} since={p.since} />}
         <MissedCard arm={name} since={a.since} decisions={decisions} changes={changes} />
       </Section>
       {whole?.data && (
         <Section concept="hist" tag={null} question="Where is the rest?">
-          <RestCard rows={restRows({ a, t, p: whole.data, decisions: decisions?.data, costs: costs?.data })} />
+          {/* A tab that lists only running arms opens on another. */}
+          <RestCard on={a.rule !== null} rows={restRows({ a, t, p: whole.data, decisions: decisions?.data, costs: costs?.data })} />
         </Section>
       )}
     </Layout>
