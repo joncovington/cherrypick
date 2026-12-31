@@ -75,6 +75,15 @@ def test_the_rows_add_up_to_the_arm_and_each_row_adds_up_across(ledger, cfg):
     assert (a["open"]["bands"], a["open"]["oldest_days"]) == ([1, 0, 0, 0], 0)
 
 
+def test_net_per_lot_is_the_arms_net_over_its_lots_and_none_where_there_is_none(ledger, cfg):
+    _seed(ledger)
+    a = _arm(sold.paper_sold(cfg, ledger), "session")["sold"]
+    assert a["per_lot"] == round(a["net"] / 2, 2) > 0
+    assert _arm(sold.paper_sold(cfg, ledger), "once")["sold"]["per_lot"] is None  # sold none
+    ledger.execute("UPDATE ladder_positions SET net_pnl = NULL WHERE position_id = 'a'")
+    assert _arm(sold.paper_sold(cfg, ledger), "session")["sold"]["per_lot"] is None  # a net not recorded
+
+
 def test_the_day_bands_take_both_their_ends():
     assert sold._bands([0, 1, 4, 5, 18, 19, 400, None]) == [1, 2, 2, 2]
 

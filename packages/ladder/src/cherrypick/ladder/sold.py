@@ -79,9 +79,11 @@ def _sold(rows: list[dict]) -> dict:
         return None if None in vals else round(sum(vals), 2) + 0.0
 
     days = [r["days"] for r in rows if r["days"] is not None]
+    sums = {k: total(k) for k in _MONEY}
     return {
         "lots": len(rows),
-        **{k: total(k) for k in _MONEY},
+        **sums,
+        "per_lot": round(sums["net"] / len(rows), 2) + 0.0 if rows and sums["net"] is not None else None,
         "bands": _bands([r["days"] for r in rows]),
         "longest_days": max(days, default=None),
         "on_schedule_fee": sum(1 for r in rows if r["fees_source"] == "modeled"),

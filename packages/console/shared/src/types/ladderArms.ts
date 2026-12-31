@@ -70,6 +70,8 @@ export interface LadderArmsRow {
   room: LadderHeldRoom | null;
   /** Open lots per fund. */
   held: Record<string, number>;
+  /** Every open lot, as the open lots tab reads it. */
+  lots: LadderHeldLot[];
   sold: LadderSoldSums;
   open: LadderSoldOpen | null;
   total: number | null;

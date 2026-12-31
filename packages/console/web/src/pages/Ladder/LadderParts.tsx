@@ -153,11 +153,11 @@ export interface PriceModel {
 
 const minuteOf = (hm: string) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5));
 
-/** Labels pushed apart to `LABEL_PX`, kept inside the plot. `ys` ascending. Pure. */
-export function spreadLabels(ys: readonly number[], height: number = PLOT_PX): number[] {
+/** Labels pushed apart to `gap`, kept inside the plot. `ys` ascending. Pure. */
+export function spreadLabels(ys: readonly number[], height: number = PLOT_PX, gap: number = LABEL_PX): number[] {
   const at: number[] = [];
-  for (const y of ys) at.push(Math.max(y, at.length === 0 ? 7 : at.at(-1)! + LABEL_PX));
-  for (let i = at.length - 1; i >= 0; i--) at[i] = Math.min(at[i]!, height - 7 - (at.length - 1 - i) * LABEL_PX);
+  for (const y of ys) at.push(Math.max(y, at.length === 0 ? 7 : at.at(-1)! + gap));
+  for (let i = at.length - 1; i >= 0; i--) at[i] = Math.min(at[i]!, height - 7 - (at.length - 1 - i) * gap);
   return at;
 }
 

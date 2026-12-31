@@ -10,8 +10,8 @@ import { STANDING_NOTE, standingLabel, useArmStandings } from "../performance/Ar
  * One arm's page for a module on the shared slides (`/<module>/arm/<name>`, framed as its arms tab):
  * against control (its changes row), what it did (the performance slide narrowed to the arm: its card,
  * its running net beside control's, its exit reasons and breaks) and its analysis. Each section is the
- * module's own tab with the arm fixed, so the page reads nothing of its own. MEIC and earnings have pages of their own
- * (`pages/Meic/MeicArmPage.tsx`, `pages/Earnings/EarningsArmPage.tsx`).
+ * module's own tab with the arm fixed, so the page reads nothing of its own. MEIC, earnings and the ladder have pages of
+ * their own (`pages/Meic/MeicArmPage.tsx`, `pages/Earnings/EarningsArmPage.tsx`, `pages/Ladder/LadderArmPage.tsx`).
  */
 
 export type ArmPageModule = PerformanceModuleId & ChangesModule;

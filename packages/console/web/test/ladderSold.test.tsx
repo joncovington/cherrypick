@@ -67,6 +67,7 @@ const sums = (over: Partial<LadderSoldSums> = {}): LadderSoldSums => ({
   settlement: 0,
   slippage: 0,
   net: 15.96,
+  per_lot: 15.96,
   bands: [0, 1, 0, 0],
   longest_days: 1,
   on_schedule_fee: 0,

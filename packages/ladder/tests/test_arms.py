@@ -77,6 +77,16 @@ def test_a_session_arms_ladder_runs_from_the_close_to_its_cap(ledger, cfg):
     assert (todays["price"], todays["waits"]) == (34.59, None)
 
 
+def test_an_arms_lots_are_the_open_lots_tabs_own(ledger, cfg):
+    _tick(ledger, TODAY, "14:40", 38.0, symbol="SOXL", ref=40.0)
+    _lot(ledger, f"session:SOXL:{BEFORE}:1", "session", "SOXL", 20, 39.0, BEFORE, bid=38.0)
+    got = _arm(arms.paper_arms(cfg, ledger), "session")
+    funds = _arm(held.paper_held(cfg, ledger), "session")["funds"]
+    assert got["lots"] == [r for f in funds for r in f["lots"]] and len(got["lots"]) == 1
+    assert got["next_sale"]["to_go_pct"] == got["lots"][0]["to_go_pct"]
+    assert _arm(arms.paper_arms(cfg, ledger), "once")["lots"] == []
+
+
 def test_a_reached_level_with_no_room_is_reached_and_waits(ledger, cfg):
     _tick(ledger, TODAY, "10:00", 36.0, symbol="SOXL", ref=40.0)
     for i in (1, 2):
