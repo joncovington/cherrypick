@@ -225,3 +225,36 @@ def test_the_execution_record_has_no_extra_key_without_a_live_account(tmp_path, 
     monkeypatch.setenv("CHERRYPICK_HOME", str(tmp_path))
     out = ex.run({"modules": {"meic": {"path": str(tmp_path)}}})
     assert sorted(out) == ["bwb", "meic"]
+
+
+def test_a_ladder_login_is_live_while_enabled_or_holding(tmp_path, monkeypatch):
+    """The ladder's ledger is `live_trades.db`, and a lot it sold long ago is no reason to keep its job."""
+    monkeypatch.setenv("CHERRYPICK_HOME", str(tmp_path))
+    doc = {"live_accounts": {"margin": {"enabled": True}, "alpaca.paper": {"enabled": True}}}
+    assert cfgmod.live_accounts(SUITE, "ladder", doc) == ["margin"]
+    doc["live_accounts"]["margin"]["enabled"] = False
+    assert cfgmod.live_accounts(SUITE, "ladder", doc) == []
+    folder = tmp_path / "data" / "ladder" / "margin"
+    folder.mkdir(parents=True)
+    conn = sqlite3.connect(folder / "live_trades.db")
+    conn.execute("CREATE TABLE ladder_positions (id INTEGER PRIMARY KEY, status TEXT)")
+    conn.execute("CREATE TABLE ladder_orders (id INTEGER PRIMARY KEY, final INTEGER)")
+    conn.execute("INSERT INTO ladder_positions (status) VALUES ('open')")
+    conn.commit()
+    assert cfgmod.live_accounts(SUITE, "ladder", doc) == ["margin"]
+    conn.execute("UPDATE ladder_positions SET status = 'closed'")
+    conn.commit()
+    assert cfgmod.live_accounts(SUITE, "ladder", doc) == []
+    conn.execute("INSERT INTO ladder_orders (final) VALUES (0)")
+    conn.commit()
+    conn.close()
+    assert cfgmod.live_accounts(SUITE, "ladder", doc) == ["margin"]
+
+
+def test_a_just_placed_order_on_a_login_is_named_by_its_prefix():
+    ldr, ern = ({"order_id": "9", "external_identifier": f"{p}x"} for p in ("ldr.", "ern."))
+    who, note = livefills._who_on_login("margin", ldr, {}, {"ladder"})
+    assert who == "ladder.margin" and "next tick" in note
+    # Only for a module that trades the login: any other prefix there is no loop's of ours.
+    assert livefills._who_on_login("margin", ern, {}, {"ladder"})[0] == "manual (margin)"
+    assert livefills._who_on_login("margin", ldr, {})[0] == "manual (margin)"

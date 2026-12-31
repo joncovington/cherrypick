@@ -486,3 +486,133 @@ def test_a_standing_arm_of_an_enabled_module_is_left_alone(monkeypatch, tmp_path
     cfg = {"modules": {"ladder": {"enabled": True, "live": {"task_name": "cherrypick-ladder-live-loop"}}}}
     assert wd._standing_arms_of_disabled_modules(cfg) == []
     assert supervisor.arm_record_path("ladder").exists()
+
+
+# --------------------------------------------------------------------------- a further ladder account's arm
+_LOGIN_KEY = "ladder.margin"
+
+
+def _arm_login(record=_STANDING, key=_LOGIN_KEY):
+    path = supervisor.arm_record_path(key)
+    path.write_text(json.dumps(record), encoding="utf-8")
+    return path
+
+
+def test_a_login_s_standing_arm_past_the_window_is_neither_removed_nor_halted(monkeypatch, tmp_path):
+    _setup(monkeypatch, tmp_path, status_obj={"armed_for": _TODAY, "standing": True})
+    path = _arm_login()
+    _jobs({"ladder-live.margin": {"enabled": False}})
+    out = wd._check_live("ladder", _ladder_mcfg(), _LADDER_PAST, False, login="margin")
+    assert path.exists() and not liveops.halt_flag_path().exists()
+    assert not any(f.status == CRITICAL for f in out)
+
+
+def test_a_login_s_standing_tick_stuck_past_the_window_halts(monkeypatch, tmp_path):
+    _setup(monkeypatch, tmp_path, status_obj={"armed_for": _TODAY, "standing": True})
+    _arm_login()
+    stuck = {"enabled": True, "last_start": _iso_ago(10, _LADDER_PAST), "running_pid": os.getpid()}
+    _jobs({"ladder-live.margin": stuck})
+    out = wd._check_live("ladder", _ladder_mcfg(), _LADDER_PAST, False, login="margin")
+    assert any(f.key == "ladder.margin.live_disarm" and f.status == CRITICAL for f in out)
+    assert liveops.halt_flag_path().exists()
+
+
+@pytest.mark.parametrize("module", ["ladder", "meic"])
+def test_a_login_s_per_day_arm_past_the_window_is_removed(monkeypatch, tmp_path, module):
+    """A MEIC login's `persists` stamp is not honored either: only `ARM_PERSISTS` modules stand."""
+    _setup(monkeypatch, tmp_path, status_obj={"armed_for": _TODAY})
+    record = {"date": _TODAY, "persists": True} if module == "meic" else {"date": _TODAY}
+    path = _arm_login(record, f"{module}.margin")
+    _jobs({f"{module}-live.margin": {"enabled": False}})
+    wd._check_live(module, _ladder_mcfg(), _LADDER_PAST, False, login="margin")
+    assert not path.exists() and not liveops.halt_flag_path().exists()
+
+
+def test_live_armed_modules_counts_a_login_s_standing_arm():
+    _arm_login()
+    _arm_login(key="meic.margin")  # MEIC's arm is per-day: a stamp from another day arms nothing
+    assert wd.live_armed_modules(datetime(2026, 7, 30, 11, 0)) == [_LOGIN_KEY]
+
+
+def _ladder_config(monkeypatch, tmp_path, entry, *, enabled=True, logins=("margin",)):
+    monkeypatch.setenv("CHERRYPICK_HOME", str(tmp_path / "home"))
+    config = tmp_path / "home" / "config" / "ladder.json"
+    config.parent.mkdir(parents=True, exist_ok=True)
+    config.write_text(entry if isinstance(entry, str) else json.dumps(entry), encoding="utf-8")
+    ladder = {"enabled": enabled, "live": {"task_name": "cherrypick-ladder-live-loop"}}
+    return {"broker": {"logins": [{"name": n} for n in logins]}, "modules": {"ladder": ladder}}
+
+
+def _working_buy(tmp_path):
+    import sqlite3
+
+    folder = tmp_path / "home" / "data" / "ladder" / "margin"
+    folder.mkdir(parents=True)
+    conn = sqlite3.connect(folder / "live_trades.db")
+    conn.execute("CREATE TABLE ladder_positions (id INTEGER PRIMARY KEY, status TEXT)")
+    conn.execute("CREATE TABLE ladder_orders (id INTEGER PRIMARY KEY, final INTEGER)")
+    conn.execute("INSERT INTO ladder_orders (final) VALUES (0)")
+    conn.commit()
+    conn.close()
+
+
+def _margin(on):
+    return {"live_accounts": {"margin": {"enabled": on}}}
+
+
+def test_a_login_s_standing_arm_ends_with_its_module(monkeypatch, tmp_path):
+    cfg = _ladder_config(monkeypatch, tmp_path, _margin(True), enabled=False)
+    main, login = supervisor.arm_record_path("ladder"), _arm_login()
+    _arm_standing()
+    out = wd._standing_arms_of_disabled_modules(cfg)
+    assert not main.exists() and not login.exists()
+    assert sorted(f.key for f in out) == ["ladder.live_disarm", "ladder.margin.live_disarm"]
+    from cherrypick.core import live as _live
+
+    for key in ("ladder", _LOGIN_KEY):  # each disarm is journaled under its own account
+        [row] = [r for r in _live.arm_events(key) if r["event"] == "disarm"]
+        assert row["reason"] == "module_disabled"
+
+
+@pytest.mark.parametrize(
+    "entry, logins",
+    [(_margin(False), ("margin",)), ({"live_accounts": {}}, ("margin",)), (_margin(True), ())],
+    ids=["switched-off", "entry-removed", "login-removed"],
+)
+def test_a_flat_login_with_no_live_job_loses_its_standing_arm(monkeypatch, tmp_path, entry, logins):
+    """No job means no tick to end the arm, so switching it back on would trade on the old YES."""
+    cfg = _ladder_config(monkeypatch, tmp_path, entry, logins=logins)
+    login = _arm_login()
+    _arm_standing()
+    out = wd._standing_arms_of_disabled_modules(cfg)
+    assert not login.exists() and supervisor.arm_record_path("ladder").exists()
+    assert [f.key for f in out] == ["ladder.margin.live_disarm"] and "fresh arm" in out[0].message
+    from cherrypick.core import live as _live
+
+    [row] = [r for r in _live.arm_events(_LOGIN_KEY) if r["event"] == "disarm"]
+    assert (row["actor"], row["reason"]) == ("watchdog", "account_disabled")
+    assert not [r for r in _live.arm_events("ladder") if r["event"] == "disarm"]
+
+
+def test_a_login_that_still_has_a_live_job_keeps_its_standing_arm(monkeypatch, tmp_path):
+    cfg = _ladder_config(monkeypatch, tmp_path, _margin(True))
+    login = _arm_login()
+    assert wd._standing_arms_of_disabled_modules(cfg) == [] and login.exists()
+    # Off with a buy resting: its own tick cancels the buy and then ends the arm.
+    cfg = _ladder_config(monkeypatch, tmp_path, _margin(False))
+    _working_buy(tmp_path)
+    assert wd._standing_arms_of_disabled_modules(cfg) == [] and login.exists()
+
+
+def test_a_config_that_cannot_be_read_ends_no_login_s_arm(monkeypatch, tmp_path):
+    cfg = _ladder_config(monkeypatch, tmp_path, '{"live_accounts": {')
+    login = _arm_login()
+    assert wd._standing_arms_of_disabled_modules(cfg) == [] and login.exists()
+
+
+def test_a_login_s_arm_is_not_ended_under_a_running_tick(monkeypatch, tmp_path):
+    """A tick begun before the switch-off may be placing a buy the ledger does not show yet."""
+    cfg = _ladder_config(monkeypatch, tmp_path, _margin(False))
+    login = _arm_login()
+    _jobs({"ladder-live.margin": {"last_start": _iso_ago(0.2), "running_pid": os.getpid()}})
+    assert wd._standing_arms_of_disabled_modules(cfg) == [] and login.exists()

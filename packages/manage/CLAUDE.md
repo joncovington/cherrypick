@@ -76,8 +76,8 @@ of that day, not today's.
   lower or equal strike, its quantity), both reconciled chains and no shares on the name, are one
   trade too (`grouped_by: "covered call"`), its basis the two chains.
 - **The ladder's shares are its own lots** (`ladderlots.py`). The broker's shares on a name, up to the
-  ladder's open live lots there (snapshot v21 `ladder_lots`, the orchestrator's read-only copy of its
-  live ledger, main login's account by mask), are one trade, `<NAME>-ladder`, built lot by lot and never
+  ladder's open live lots there (snapshot v21 `ladder_lots`, the orchestrator's read-only copy of each
+  real account's live ledger, matched by broker login and masked account), are one trade, `<NAME>-ladder`, built lot by lot and never
   from trade history: the broker cannot say which lot a sale closed. Each lot is marked at the bid, before
   fees (with no bid on the leg, a weekend or holiday, at the last session's closing bid: `ladder_closing_bids`,
   the paper loop's last good bid at or before 16:00 ET, named `closing bid` with its time); `to_target` is (target − bid) ÷ bid. No rule judges it: its action is `LADDER`. Shares beyond

@@ -247,7 +247,7 @@ calls, with the suite stopped.
 **`upgrade`** (`orchestrator/upgrade.py`, the root `upgrade.*` wrappers) moves an install to a newer
 release and back, and is the one orchestrator command that stops the whole suite and changes the code
 on disk. Its refusals are the load-bearing part: a live loop armed today, an open live leg or pending
-order, or a live book it cannot read refuses and no flag overrides it. A standing arm (ladder or earnings, `live.arm_persists`) refuses only inside its trading window, a trading day from 08:00 ET to its disarm time plus grace; outside it the record survives the upgrade and is kept. A per-day arm refuses at any hour. `--force-window` waives the
+order, or a live book it cannot read refuses and no flag overrides it. A standing arm (ladder or earnings, `live.arm_persists`) refuses only inside its trading window, a trading day from 08:00 ET to its disarm time plus grace; outside it the record survives the upgrade and is kept. A further account's arm (`<module>.<login>`) is judged the same way. A per-day arm refuses at any hour. `--force-window` waives the
 quiet window (derived from the job table by `quiet_window`, never written down) and nothing else.
 Everything outside goes through `Ports`, so the tests run the flow on fakes. A ZIP install unzips into
 a NEW sibling folder, never over the old; a rollback restores the pre-upgrade backup because ledgers
@@ -302,7 +302,10 @@ the state key `<name>:live`, every live event through `_LiveNotifier` (LIVE titl
 toast). A live ledger runs its schema's paper adapter unless `_LIVE_SCHEMAS` names one that adds to it:
 the ladder's reads the live journal as well (`alert`, `split` and `positions` rows and the breaker and
 invalid-limits `blocked` rows, filtered in SQL), each row once by id, seeded on first sight and for a
-state written before the alarms existed. `live-fill-alerts` announces the orders themselves.
+state written before the alarms existed. Each further real ladder account (`live_accounts.<login>`) is
+read the same way from its own ledger, under `<name>.<login>:live`, titled `LIVE (<login>)`. Once announced
+it stays while its ledger exists, so the last sale of an account that is off is not missed. MEIC's further
+accounts have no such notices. `live-fill-alerts` announces the orders themselves.
 
 **`live-fill-alerts` is one resident process** (`livefills.keep_reading`). It returns only when its window
 closes or it is switched off, because the supervisor takes a clean exit inside the window as done for the

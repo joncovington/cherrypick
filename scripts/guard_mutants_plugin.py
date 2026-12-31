@@ -578,7 +578,15 @@ def _carries_everything(base, entry):
     return {k: v for k, v in base.items() if k not in entry}
 
 
+def _main_arm_only(name, login, record):
+    """The standing-arm test before a further account could have one."""
+    from cherrypick.orchestrator import jobspec
+
+    return login is None and jobspec.record_stands(name, record)
+
+
 REPLACEMENTS = {
+    "main_arm_only": lambda: _main_arm_only,
     "carries_everything": lambda: _carries_everything,
     "no_payoff_bound": lambda: _no_payoff_bound,
     "latch_overwrites": lambda: _latch_overwrites,
@@ -1482,6 +1490,42 @@ MUTANTS: tuple[Mutant, ...] = (
         module="cherrypick.orchestrator.watchdog",
         attr="_standing_arms_of_disabled_modules",
         replacement="nothing",
+    ),
+    Mutant(
+        id="watchdog-standing-arm-login",
+        breaks="a further ladder account's standing arm is removed each night as a stale per-day one",
+        package="orchestrator",
+        tests=(
+            "tests/test_watchdog_live_supervisor.py::"
+            "test_a_login_s_standing_arm_past_the_window_is_neither_removed_nor_halted",
+        ),
+        module="cherrypick.orchestrator.watchdog",
+        attr="_arm_stands",
+        replacement="main_arm_only",
+    ),
+    Mutant(
+        id="watchdog-standing-arm-login-off",
+        breaks="an account switched off while flat keeps its standing arm, live again without a fresh YES",
+        package="orchestrator",
+        tests=(
+            "tests/test_watchdog_live_supervisor.py::"
+            "test_a_flat_login_with_no_live_job_loses_its_standing_arm",
+        ),
+        module="cherrypick.orchestrator.watchdog",
+        attr="_login_has_no_live_job",
+        replacement="always_false",
+    ),
+    Mutant(
+        id="watchdog-standing-arm-login-kept",
+        breaks="an account that is on, holds, is mid-tick or has an unreadable config loses its arm",
+        package="orchestrator",
+        tests=(
+            "tests/test_watchdog_live_supervisor.py::"
+            "test_a_login_that_still_has_a_live_job_keeps_its_standing_arm",
+        ),
+        module="cherrypick.orchestrator.watchdog",
+        attr="_login_has_no_live_job",
+        replacement="always_true",
     ),
     Mutant(
         id="watchdog-standing-stuck-tick-halts",

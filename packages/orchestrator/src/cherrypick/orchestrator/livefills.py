@@ -116,13 +116,22 @@ def _who(event: dict, owners: dict[str, str]) -> tuple[str, str]:
 
 
 def _who_on_login(
-    login: str, event: dict | None = None, owners: dict[str, str] | None = None
+    login: str,
+    event: dict | None = None,
+    owners: dict[str, str] | None = None,
+    traded: set[str] | frozenset[str] = frozenset(),
 ) -> tuple[str, str]:
     """An order on an extra broker login: the live account that published it there
-    (`<module>.<login>`), else manual."""
+    (`<module>.<login>`), or whose prefix it carries when the module trades that login (`traded`), else
+    manual."""
     owner = (owners or {}).get(str((event or {}).get("order_id")))
     if owner and owner.partition(".")[2] == login:
         return owner, ""
+    client_id = str((event or {}).get("external_identifier") or "")
+    for prefix, module in ID_PREFIXES.items():
+        if module in traded and client_id.startswith(prefix):
+            key = f"{module}.{login}"
+            return key, f" Placed this minute; the {key} ledger records it on its next tick."
     return f"manual ({login})", f" An order on the {login} login that no live loop there records."
 
 
@@ -189,6 +198,8 @@ def run(
             continue
         if owners is None:
             owners = _owners()
+        # The modules whose prefix can name an order here: those with a live account on this login.
+        traded = set() if main else {m for m in ID_PREFIXES.values() if login in cfgmod.live_accounts(cfg, m)}
         events = [e for e in read if str(e.get("received_at") or "").startswith(today)]
         filled_now = {str(e["order_id"]) for e in events if e["status"] == "filled"}
         for event in events:
@@ -198,9 +209,9 @@ def run(
                 continue
             if kind == "placed" and oid in filled_now:
                 continue  # placed and filled in one pass: the fill says both
-            # On another login an order is a live loop's only when THAT login's live account
-            # published it (`<module>.<login>`); anything else there is announced as manual.
-            who = _who(event, owners) if main else _who_on_login(login, event, owners)
+            # On another login an order is a live loop's only when THAT login's live account published
+            # it (`<module>.<login>`) or it carries that account's prefix; anything else is manual.
+            who = _who(event, owners) if main else _who_on_login(login, event, owners, traded)
             # The owning loop confirms a fill or a death at its next tick; ask for that tick now, before
             # the push, so the ledger follows the broker in seconds. An early run, never a restart: a
             # tick already running is left alone (`supervisor.request_run`). Only the live account whose

@@ -1100,15 +1100,17 @@ def _check_quarter_end_live(cfg: dict[str, Any], now: datetime) -> list[Finding]
 
 
 def live_armed_modules(now: datetime | None = None) -> list[str]:
-    """Modules whose live arm record is valid right now (dated today in ET, or a standing arm, before
-    its disarm time plus grace) -- the same test the supervisor uses to enable a `<module>-live` job,
-    read off the `<module>-live-arm.json` files the modules' human-confirmed arm commands write."""
+    """The live accounts (`<module>`, or `<module>.<login>` for a further one) whose arm record is
+    valid right now (dated today in ET, or a standing arm, before its disarm time plus grace) -- the same
+    test the supervisor uses to enable a `<module>-live` job, read off the
+    `<module>-live-arm.json` files the modules' human-confirmed arm commands write."""
     now = now or timeutil.now_et()
     armed = []
     for path in sorted(cfgmod.STATE_DIR.glob("*-live-arm.json")):
         rec = util.read_json(path, default=None)
         name = path.name[: -len("-live-arm.json")]
-        if isinstance(rec, dict) and jobspec.arm_record_valid(rec, {}, now, module=name)[0]:
+        module = name.partition(".")[0]
+        if isinstance(rec, dict) and jobspec.arm_record_valid(rec, {}, now, module=module)[0]:
             armed.append(name)
     return armed
 
@@ -1130,49 +1132,84 @@ def _running_minutes(started: Any, now: datetime) -> float:
     return (now.astimezone(then.tzinfo) - then).total_seconds() / 60
 
 
-def _standing_arms_of_disabled_modules(cfg: dict[str, Any]) -> list[Finding]:
-    """A standing arm (`jobspec.record_stands`) of a module switched off in the suite config. No live
-    job is derived for a disabled module, so no tick of its own sees the gate go off; the watchdog
-    ends the arm here, so switching the module back on needs a fresh YES. Journaled as the arm
-    command's own disarm is (`core.live`'s arm journal), with actor `watchdog`."""
-    from cherrypick.core import live as _live
+def _arm_stands(name: str, login: str | None, record: Any) -> bool:
+    """Whether this live account's arm outlives its day. A further account's (`login`) is judged as the
+    main one's is: by its module and its own record's stamp."""
+    return jobspec.record_stands(name, record)
 
-    from . import supervisor
+
+def _login_has_no_live_job(cfg: dict[str, Any], name: str, login: str) -> bool:
+    """Whether a further account of an enabled module has stopped running for good: it is off with nothing
+    held or working, or its entry or login is gone, and no tick of it is in flight. The tick is asked
+    about before the ledger is, so a buy it was placing is in the ledger by the time that is read. A
+    module config that cannot be read answers False: a half-saved file must not disarm anyone."""
+    from . import supersnap
+
+    if (supersnap.job_run_info(f"{name}-live.{login}") or {}).get("still_running"):
+        return False
+    doc = cfgmod.read_module_doc(name)
+    return isinstance(doc, dict) and login not in cfgmod.live_accounts(cfg, name, doc)
+
+
+def _standing_arms_of_disabled_modules(cfg: dict[str, Any]) -> list[Finding]:
+    """A standing arm (`jobspec.record_stands`) that no live job is left to read: its module is switched
+    off in the suite config, or it is a further account's (`<module>.<login>`) and that account is off and
+    flat or no longer listed (`_login_has_no_live_job`; one that is off and still holds keeps its job, and
+    its own tick ends the arm). No
+    tick sees the gate go off, so the watchdog ends the arm here, and switching the module or the account
+    back on needs a fresh YES. The records are found by file, so an account no config names any more is
+    seen too. Journaled under the account's own key as the arm command's own disarm is (`core.live`'s arm
+    journal), with actor `watchdog`."""
+    from cherrypick.core import live as _live
+    from cherrypick.core.auth import accountnames as _names
 
     enabled = cfgmod.enabled_modules(cfg)
     findings: list[Finding] = []
-    for name in sorted(jobspec.ARM_PERSISTS):
-        if name in enabled:
-            continue
-        path = supervisor.arm_record_path(name)
+    for path in sorted(cfgmod.STATE_DIR.glob("*-live-arm.json")):
+        key = path.name[: -len("-live-arm.json")]
+        name, _, login = key.partition(".")
         rec = util.read_json(path, default=None)
-        if not jobspec.record_stands(name, rec):
+        if not jobspec.record_stands(name, rec) or _names.is_paper_key(key):
             continue
+        module_off = name not in enabled
+        if not module_off and not (login and _login_has_no_live_job(cfg, name, login)):
+            continue
+        label = f"{name.capitalize()} ({login})" if login else name.capitalize()
+        what = "module" if module_off else "account"
         try:
             path.unlink()
         except OSError:
             findings.append(
                 Finding(
-                    f"{name}.live_disarm",
+                    f"{key}.live_disarm",
                     CRITICAL,
-                    f"{name.capitalize()} standing arm left while the module is off",
-                    "The module is switched off but its standing arm record could not be removed; "
+                    f"{label} standing arm left while the {what} is off",
+                    f"The {what} is switched off but its standing arm record could not be removed; "
                     f"delete {path.name} by hand.",
                 )
             )
             continue
         _live.record_event(
-            name, "disarm", record_date=rec.get("date"), actor="watchdog", reason="module_disabled"
+            key, "disarm", record_date=rec.get("date"), actor="watchdog", reason=f"{what}_disabled"
         )
+        if module_off:
+            why = "The module, or a capability it needs, is off in the suite config"
+            after = (
+                "While it is off nothing manages what it holds, and a resting order stays at the broker "
+                "until its session ends: check both."
+            )
+        else:
+            why = "The account is off with nothing held or resting, or is no longer listed"
+            after = (
+                "If it was taken off the list while it held shares, nothing manages them: check the broker."
+            )
         findings.append(
             Finding(
-                f"{name}.live_disarm",
+                f"{key}.live_disarm",
                 OK,
-                f"{name.capitalize()} standing arm ended (module switched off)",
-                "The module, or a capability it needs, is off in the suite config, so its standing arm "
-                f"from {rec.get('date')} was "
-                "removed. Switching it back on needs a fresh arm. While it is off nothing manages what it "
-                "holds, and a resting order stays at the broker until its session ends: check both.",
+                f"{label} standing arm ended ({what} switched off)",
+                f"{why}, so its standing arm from {rec.get('date')} was removed. Switching it back on "
+                f"needs a fresh arm. {after}",
             )
         )
     return findings
@@ -2411,7 +2448,7 @@ def _check_live(
     today = now_et.date().isoformat()
     # A standing arm (`live.arm_persists`) is valid on every trading day: its record's date is
     # the day it was given, never stale on its own, and it outlives each day's window by design.
-    standing = login is None and jobspec.record_stands(name, arm_rec)
+    standing = _arm_stands(name, login, arm_rec)
 
     # A dead supervisor while live is armed is a SILENT live loop — no ticks are being fired, no
     # stops are being watched. Strictly stronger than any freshness read: raise it before anything
