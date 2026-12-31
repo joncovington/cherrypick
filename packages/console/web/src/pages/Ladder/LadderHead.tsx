@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import type { LadderDay, LadderLiveStatus, TradingMode } from "@console/shared";
 import { useSearchParams } from "react-router-dom";
 import { useLadder, useLadderDay, useLadderLive, useLadderLiveStatus } from "../../lib/api";
-import { LOGIN_PARAM, useLadderLogin } from "../../lib/ladderLogin";
+import { onAccount, useLadderLogin } from "../../lib/ladderLogin";
 import { etTimeOfDay } from "../../lib/etTime";
 import { plural } from "../../lib/format";
 import { CardHelpButton, type CardHelpContent } from "../../components/CardHelp";
@@ -110,16 +110,7 @@ export function LadderAccounts() {
   const accounts = useLadderLive().data?.accounts ?? [];
   if (accounts.length < 2) return null;
   const current = login ?? "main";
-  const pick = (next: string) =>
-    setParams(
-      (p) => {
-        const out = new URLSearchParams(p);
-        if (next === "main") out.delete(LOGIN_PARAM);
-        else out.set(LOGIN_PARAM, next);
-        return out;
-      },
-      { replace: true },
-    );
+  const pick = (next: string) => setParams((p) => onAccount(p, next), { replace: true });
   return (
     <span className="mode-toggle ly-accounts" role="group" aria-label="live account">
       {accounts.map((a) => (
@@ -156,12 +147,8 @@ function OneAccountChip() {
 
 /** The address names an account the ladder does not trade: nothing is drawn, never the main account's figures. */
 export function UnknownAccount({ login, error }: { login: string; error: string }) {
-  const [params, setParams] = useSearchParams();
-  const toMain = () => {
-    const out = new URLSearchParams(params);
-    out.delete(LOGIN_PARAM);
-    setParams(out, { replace: true });
-  };
+  const [, setParams] = useSearchParams();
+  const toMain = () => setParams((p) => onAccount(p, "main"), { replace: true });
   return (
     <div className="pf-layout pf-plain pa-layout mt-layout ey-layout">
       <WarnChip tone="bad" label={`the ${login} login could not be read`} title="No figures for this account">

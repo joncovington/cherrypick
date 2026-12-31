@@ -13,6 +13,16 @@ export function useLadderLogin(): string | null {
   return mode !== "live" || login === null || login === "" || login === "main" ? null : login;
 }
 
+/** The address on another account: the login set, or dropped for the main one. A fund filter goes with the account
+ *  it was picked on, since no two real accounts trade one fund. */
+export function onAccount(params: URLSearchParams, login: string): URLSearchParams {
+  const out = new URLSearchParams(params);
+  if (login === "main") out.delete(LOGIN_PARAM);
+  else out.set(LOGIN_PARAM, login);
+  out.delete("fund");
+  return out;
+}
+
 /** A read's address for one account. */
 export function ofLogin(url: string, login: string | null): string {
   return login === null ? url : `${url}${url.includes("?") ? "&" : "?"}${LOGIN_PARAM}=${encodeURIComponent(login)}`;

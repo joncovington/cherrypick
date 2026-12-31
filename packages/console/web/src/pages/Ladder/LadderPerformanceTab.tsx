@@ -17,6 +17,7 @@ import type {
 } from "@console/shared";
 import { LADDER_HOSPITAL_DAYS } from "@console/shared";
 import { useLadderLive, useLadderLivePerformance, useLadderPerformance } from "../../lib/api";
+import { useLadderLogin } from "../../lib/ladderLogin";
 import { clock12 } from "../../lib/earningsToday";
 import { fmtCash, plural } from "../../lib/format";
 import { armWords, byArmOrder } from "../../lib/ladderWords";
@@ -1057,7 +1058,9 @@ export function LadderLivePerformanceView({
 }
 
 export function LadderPerformanceTab({ mode, arm, onArm }: { mode: TradingMode; arm: string | null; onArm: (arm: string) => void }) {
-  return mode === "live" ? <LiveTab /> : <PaperTab arm={arm} onArm={onArm} />;
+  const login = useLadderLogin();
+  // The day counted from is one account's: another starts from its own first buy.
+  return mode === "live" ? <LiveTab key={login ?? "main"} /> : <PaperTab arm={arm} onArm={onArm} />;
 }
 
 export const useLiveAbsent = () => useLadderLive().data?.ledger === "absent";

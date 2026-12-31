@@ -12,7 +12,7 @@ vi.mock("../src/lib/prefs", () => ({
   getPref: () => undefined,
 }));
 
-const { loginKey, ofLogin, sameLogin } = await import("../src/lib/ladderLogin");
+const { loginKey, ofLogin, onAccount, sameLogin } = await import("../src/lib/ladderLogin");
 const { LadderHead, UnknownAccount } = await import("../src/pages/Ladder/LadderHead");
 const { More } = await import("../src/pages/Meic/SummarySlide");
 const { disarmNote, endsWord } = await import("../src/pages/Live/ArmSwitch");
@@ -82,6 +82,12 @@ describe("reads keyed by account", () => {
 });
 
 describe("the account picker", () => {
+  it("keeps the day, the dates and the mode when the account changes, and drops the other account's fund", () => {
+    const at = new URLSearchParams("mode=live&day=2026-11-20&from=2026-11-01&fund=SOXL&acct=all");
+    expect(onAccount(at, "margin").toString()).toBe("mode=live&day=2026-11-20&from=2026-11-01&acct=all&login=margin");
+    expect(onAccount(onAccount(at, "margin"), "main").get("login")).toBeNull();
+  });
+
   it("shows in live mode with more than one account, and marks the one the address names", () => {
     expect(pressed(draw("/ladder/summary?mode=live", head("live"), SEED))).toBe("main");
     expect(pressed(draw("/ladder/summary?mode=live&login=margin", head("live"), SEED))).toBe("margin");
