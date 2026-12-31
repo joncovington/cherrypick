@@ -573,7 +573,13 @@ def _blowout_reference_never_stale(trade, _now_s):
     return ref if isinstance(ref, dict) and not ref.get("skipped") else None
 
 
+def _carries_everything(base, entry):
+    """A further account's block filled in from the main one's, caps and permissions with it."""
+    return {k: v for k, v in base.items() if k not in entry}
+
+
 REPLACEMENTS = {
+    "carries_everything": lambda: _carries_everything,
     "no_payoff_bound": lambda: _no_payoff_bound,
     "latch_overwrites": lambda: _latch_overwrites,
     "open_adapter": lambda: _OpenAdapter,
@@ -2061,6 +2067,42 @@ MUTANTS: tuple[Mutant, ...] = (
         module="cherrypick.ladder.live_account",
         attr="on_paper",
         replacement="always_true",
+    ),
+    Mutant(
+        id="ladder-login-inherits-nothing",
+        breaks="a second real account takes a cap it was not given from the main account's",
+        package="ladder",
+        tests=("tests/test_live_logins.py::test_a_limit_the_login_leaves_out_is_refused_not_filled_in",),
+        module="cherrypick.ladder.live_account",
+        attr="_shared",
+        replacement="carries_everything",
+    ),
+    Mutant(
+        id="ladder-login-not-paper",
+        breaks="a second real account is taken for a paper pair, which trades with no arm",
+        package="ladder",
+        tests=("tests/test_live_logins.py::test_a_login_is_real_money_to_every_question",),
+        module="cherrypick.ladder.live_account",
+        attr="on_paper",
+        replacement="always_true",
+    ),
+    Mutant(
+        id="ladder-login-own-account",
+        breaks="two of the ladder's live accounts trade one broker account and read each other's shares",
+        package="ladder",
+        tests=("tests/test_live_logins.py::test_two_real_accounts_on_one_broker_account_block_everything",),
+        module="cherrypick.ladder.live_account",
+        attr="same_account_problem",
+        replacement="nothing",
+    ),
+    Mutant(
+        id="ladder-login-no-tick-yet",
+        breaks="a second real account ticks, arms or disarms before the tick keeps its arm record apart",
+        package="ladder",
+        tests=("tests/test_live_logins.py::test_a_login_cannot_arm_tick_or_disarm_yet",),
+        module="cherrypick.ladder.live_account",
+        attr="tick_problem",
+        replacement="nothing",
     ),
     Mutant(
         id="ladder-pair-leaves-real-arm",

@@ -231,6 +231,20 @@ def test_the_shared_account_ignores_a_module_with_its_own_designation(world):
 
 
 # --------------------------------------------------------------------------- one login's account
+def test_the_ladder_s_second_account_is_designated_on_its_own_login(world, tmp_path):
+    cfg, statuses = world
+    path = tmp_path / "home" / "config" / "ladder.json"
+    refused = accounts.set_login_account(cfg, "ladder", "margin", "7777")
+    assert refused["ok"] is False and "no live_accounts.margin entry" in refused["error"]
+    path.write_text(json.dumps({"live_accounts": {"margin": {"enabled": False}}}), encoding="utf-8")
+    statuses[("ladder", None)] = ladder_flat(open_lots=2)  # the main account's lots are not this login's
+    statuses[("ladder", "margin")] = ladder_flat()
+    assert accounts.set_login_account(cfg, "ladder", "margin", "7777")["ok"] is True
+    assert _designated("cherrypick-broker.margin", "ladder")
+    statuses[("ladder", "margin")] = ladder_flat(open_lots=1)
+    _refused(accounts.set_login_account(cfg, "ladder", "margin", "6666"), "ladder on login margin", "1 open")
+
+
 def test_a_logins_account_is_guarded_by_that_logins_book_alone(world):
     cfg, statuses = world
     statuses[("meic", None)] = flat(open_positions=4)  # the main account's book is not this login's

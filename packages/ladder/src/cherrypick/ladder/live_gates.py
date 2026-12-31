@@ -112,6 +112,34 @@ def unreachable_ceiling(live: dict) -> str | None:
     )
 
 
+def _group_problems(groups, where: str = "correlated_groups") -> list[str]:
+    if not isinstance(groups, dict):
+        return [f"{where} must be an object of group name to fund list"]
+    return [
+        f"{where}.{name} must be a non-empty list of symbols"
+        for name, members in groups.items()
+        if not str(name).startswith("_")
+        and not (
+            isinstance(members, list) and members and all(isinstance(m, str) and m.strip() for m in members)
+        )
+    ]
+
+
+def total_problems(config: dict) -> list[str]:
+    """What is wrong with `live_total`, the cap over every real account's ladder together. It is needed
+    only beside a further real account."""
+    total = (config or {}).get("live_total")
+    if not isinstance(total, dict):
+        return ["live_total is missing: a second real account needs the cap over all of them"]
+    bad = []
+    ceiling = total.get("max_open_dollars")
+    if not (_is_number(ceiling) and ceiling > 0):
+        bad.append("live_total.max_open_dollars must be a positive number")
+    if not _is_count(total.get("max_open_lots_per_group")):
+        bad.append("live_total.max_open_lots_per_group must be a whole number of at least 1")
+    return bad + _group_problems(total.get("correlated_groups"), "live_total.correlated_groups")
+
+
 def limit_problems(live: dict) -> list[str]:
     """Every way the numeric limits and the clock settings are invalid; empty means valid."""
     bad: list[str] = []
@@ -146,20 +174,7 @@ def limit_problems(live: dict) -> list[str]:
         bad.append("disarm_at must be HH:MM")
     if start is not None and end is not None and end <= start:
         bad.append("disarm_at must be after session_start")
-    groups = live.get("correlated_groups")
-    if not isinstance(groups, dict):
-        bad.append("correlated_groups must be an object of group name to fund list")
-    else:
-        for name, members in groups.items():
-            if str(name).startswith("_"):
-                continue
-            if not (
-                isinstance(members, list)
-                and members
-                and all(isinstance(m, str) and m.strip() for m in members)
-            ):
-                bad.append(f"correlated_groups.{name} must be a non-empty list of symbols")
-    return bad
+    return bad + _group_problems(live.get("correlated_groups"))
 
 
 def arm_persists(config: dict) -> bool:
@@ -274,6 +289,7 @@ def evaluate(
     standing: bool = False,
     went_live: bool = False,
     disarming: bool = False,
+    login: str | None = None,
 ) -> list[Gate]:
     """Every gate, in a fixed order, each with its verdict and a plain reason.
 
@@ -283,7 +299,8 @@ def evaluate(
 
     `standing` (a standing arm, `standing_arm`) drops the arm's date check and keeps its hours;
     `went_live` (`dry_run_went_live`) fails the arm whatever its date. `disarming` (a disarm asked for and
-    not finished) blocks new buys and nothing else, so a buy that fills on the way out gets its sell."""
+    not finished) blocks new buys and nothing else, so a buy that fills on the way out gets its sell.
+    `login` names a further real account's broker login, for the command that designates it."""
     live = live_block(config)
     gates = config_gates(config, module_enabled=module_enabled)
 
@@ -311,7 +328,9 @@ def evaluate(
         "account.designated",
         bool(designated and str(designated).strip()),
         f"a designated account is set ({mask_account(designated)})",
-        "no designated account: set the suite-wide one with `run.py account --set <last4>` "
+        f"no designated account: set it with `run.py account --module ladder --login {login} --set <last4>`"
+        if login
+        else "no designated account: set the suite-wide one with `run.py account --set <last4>` "
         "(ladder reads it through; a ladder-only designation is not wired yet)",
     )
     add(
@@ -358,6 +377,15 @@ def evaluate(
     reach = unreachable_ceiling(live) if not bad else None
     ok_reason = "lot, caps, breaker and hours are valid" + (f"; {reach}" if reach else "")
     add("live.limits", not bad, ok_reason, "; ".join(bad))
+    return gates
+
+
+def login_gates(*, same_account: str | None, tick: str | None) -> list[Gate]:
+    """The gates only a further real account has: its broker account is no other ladder account's, and the
+    tick can trade it. Each argument is the problem, or None."""
+    gates: list[Gate] = []
+    _add(gates, "account.own", same_account is None, "no other ladder account trades it", same_account or "")
+    _add(gates, "live.tick", tick is None, "the tick trades this account", tick or "")
     return gates
 
 

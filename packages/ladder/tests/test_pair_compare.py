@@ -203,7 +203,7 @@ def test_it_writes_nothing_and_refuses_a_real_account(books, ask, tmp_path, caps
     assert {f: f.read_bytes() for f in root.rglob("*.db")} == before
     assert {f for f in root.rglob("*") if not f.name.endswith(("-shm", "-wal"))} <= names
     assert cli.main(["pair-compare", "--login", "tastytrade.margin"]) == 1
-    assert "not built" in json.loads(capsys.readouterr().out)["error"]
+    assert "its login's own key" in json.loads(capsys.readouterr().out)["error"]
 
 
 def test_a_pair_that_never_ran_compares_nothing(books, ask):

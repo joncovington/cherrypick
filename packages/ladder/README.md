@@ -48,6 +48,9 @@ with settled cash in a cash account. The Config page cannot change `live.enabled
 the real one. None ships. [Going live](../../docs/guide/going-live.md#practising-on-an-alpaca-paper-account)
 has the steps.
 
+**A second real account**, on another broker login, can be described in `live_accounts` and read with `--status`
+and `run.py check`. It cannot be armed or trade yet.
+
 ## Commands
 
 ```bash
@@ -70,6 +73,7 @@ python run.py backfill --arm A --date YYYY-MM-DD [--replace] [--dry-run]  # repl
 python -m cherrypick.ladder.live_loop --status         # the live gates, the arm, dry-run or live
 python -m cherrypick.ladder.live_loop --once           # one live tick; sends nothing while live.dry_run is true
 python -m cherrypick.ladder.live_loop --status|--check|--once --login alpaca.paper  # the same for a paper pair; --check reads its latest session back
+python -m cherrypick.ladder.live_loop --status --login margin  # the gates of a further real account, which cannot trade yet
 python run.py pair-compare --login alpaca.paper [--since YYYY-MM-DD]  # the pair beside the real ladder and paper's twin, by buy level
 python -m pytest
 ```

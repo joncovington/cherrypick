@@ -203,12 +203,17 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
   times at most.
 - **Paper pairs (`live_accounts`, none ships).** An entry keyed by an Alpaca account name is a full live
   block of its own (`live_account.config_view`); only `session_start`, `disarm_at` and `splits` come from
-  `live` when it leaves them out. A second real account is refused as not built. `live_account.activate`
+  `live` when it leaves them out. `live_account.activate`
   names the process's account, and its files and adapter (`live_tick.make_broker`) follow; the `live` block
   is always tastytrade's. `paper_pair.py` wraps the same `run_once`: stages with a ledger each, no arm (the
   real arm record is never read, written or removed), and gates that stop buys only. What may be sent follows
   the ledger being worked on (`live_account.sends`), never the config's stage. Rules in
   [docs/reference.md](docs/reference.md#paper-pairs); `pair_compare.py` sets it beside live and `live-shadow`.
+- **A further real account (`live_accounts.<login>`, none ships) answers `--status` and `cli check` only.**
+  `live_account.tick_problem` refuses its tick, arm and disarm: `live_tick` still marks and removes the main
+  account's arm record by name. It is keyed by broker login, takes only `SHARED_KEYS` from `live`, and has its
+  own credentials, designation, arm record and files. Rules in
+  [docs/reference.md](docs/reference.md#a-further-real-account).
 - **Guard mutants.** Every live guard has a `ladder-*` mutant in `scripts/guard_mutants_plugin.py`, run
   by the `guards` CI job and the pre-bell `guard-mutants` job. A new live guard adds its own.
 
