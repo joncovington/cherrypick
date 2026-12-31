@@ -39,7 +39,7 @@ def test_the_week_tells_its_story_one_lot_sold_for_a_gain_and_the_loss_in_the_tw
     assert [(lot["name"], lot["shares"], lot["buy"], lot["sell"]) for lot in x["lots"]] == [
         ("A", 21, 46.50, 48.36),
         ("B", 23, 42.78, None),
-        ("C", 25, 39.61, None),
+        ("C", 25, 39.43, None),
     ]
     assert x["sold_net"] > 0 > x["total"]
 
@@ -118,7 +118,7 @@ def test_lives_limits_are_the_planners(cfg):
     assert tripped(160.0) and not tripped(159.99)
 
 
-def test_dry_run_is_on_unless_it_is_exactly_false_and_a_halt_setting_that_does_not_read_says_so(cfg):
+def test_dry_run_is_on_unless_it_is_exactly_false_and_a_halt_cancels_as_the_planner_reads_it(cfg):
     for flag, said in ((True, True), (False, False), ("false", True), (None, True)):
         cfg["live"]["dry_run"] = flag
         assert guide.guide(cfg)["live"]["dry_run"] is said
@@ -126,7 +126,7 @@ def test_dry_run_is_on_unless_it_is_exactly_false_and_a_halt_setting_that_does_n
     cfg["live"]["on_halt"] = {"resting_entries": "keep"}
     assert guide.guide(cfg)["live"]["halt_cancels"] is False
     cfg["live"]["on_halt"] = {"resting_entries": "maybe"}
-    assert guide.guide(cfg)["live"]["halt_cancels"] is None
+    assert guide.guide(cfg)["live"]["halt_cancels"] is True  # as `orders.plan` cancels on a bad value
 
 
 def test_live_settings_that_do_not_add_up_take_nothing_else_with_them(cfg):

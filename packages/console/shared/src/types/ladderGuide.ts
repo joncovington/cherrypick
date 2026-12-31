@@ -34,8 +34,8 @@ export interface LadderGuideLive {
   loss_frac: number;
   hours: { start: string; end: string };
   dry_run: boolean;
-  /** Whether a halt cancels a waiting buy; null where the setting does not read. */
-  halt_cancels: boolean | null;
+  /** Whether a halt cancels a waiting buy. */
+  halt_cancels: boolean;
 }
 
 export interface LadderGuideLot {

@@ -16,8 +16,8 @@ CLOSE_BEFORE = 50.00
 WEEK = (
     ("Mon", ((0.0, 50.00), (0.1, 48.50), (0.45, 46.00), (0.95, 46.80))),
     ("Tue", ((0.0, 46.80), (0.3, 45.00), (0.7, 48.40), (0.95, 46.00))),
-    ("Wed", ((0.0, 46.00), (0.55, 42.00), (0.95, 42.60))),
-    ("Thu", ((0.0, 42.60), (0.45, 39.00), (0.95, 39.20))),
+    ("Wed", ((0.0, 46.00), (0.55, 42.00), (0.95, 42.40))),
+    ("Thu", ((0.0, 42.40), (0.45, 39.00), (0.95, 39.20))),
     ("Fri", ((0.0, 39.20), (0.45, 37.40), (0.85, 38.00))),
 )
 _STEPS_SHOWN = 2
@@ -126,7 +126,6 @@ def _live(config: dict) -> dict:
     p = paper_loop.follower_params(config, "live", {})
     block = live_gates.live_block(config)
     frac, ceiling = float(block["drawdown_breaker_frac"]), float(p["max_open_dollars"])
-    keeps, problem = live_gates.halt_resting_entries(config)
     return {
         "arm": p["follows"],
         "funds": p["funds"],
@@ -138,7 +137,7 @@ def _live(config: dict) -> dict:
         "loss_frac": frac,
         "hours": {"start": p["buy_start"], "end": p["buy_end"]},
         "dry_run": block.get("dry_run") is not False,
-        "halt_cancels": None if problem else keeps == "cancel",
+        "halt_cancels": live_gates.halt_resting_entries(config)[0] == "cancel",
     }
 
 

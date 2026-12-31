@@ -98,9 +98,9 @@ function GuideTo({ to, children }: { to: GuidePath; children: ReactNode }) {
 
 const WHAT_HELP = help("What it does", [
   ["Rounding", "Buys round down to the cent and sales round up."],
-  ["No posted close", "No buy that day."],
+  ["No posted close", "No buy until the close before has posted."],
   ["Days", "Calendar days from the day bought. The breakeven is after fees."],
-  ["Paper and live", "A rule is the same in both."],
+  ["Paper and live", "A rule is the same in both, but “Every close” runs in paper only."],
 ]);
 
 export function WhatCard({ g }: { g: LadderGuide }) {
@@ -176,8 +176,10 @@ function BuyRules({ p }: { p: LadderGuidePaper }) {
 
 const TESTS_HELP = help("Tests of the rule", [
   ["The verdicts", "Each is the one saved with the study on this machine. Press one to read it."],
-  ["Item 27", "It passed as a fix for long holds only. It does not make the entry an edge, and item 129 tested the arms that use it."],
-  ["Item 96", "A provisional pass, carried by the commodity and China funds. Item 129 did not cover the overnight hours."],
+  [
+    "Items 27, 96 and 135",
+    "Each tested changes to the rule: a falling target, the overnight hours, added checks. A pass on a change is not an edge for the rule.",
+  ],
 ]);
 
 const TestList = ({ rows }: { rows: readonly TestRow[] }) => (
@@ -415,7 +417,7 @@ export function WeekCard({ x }: { x: LadderGuideWeek }) {
             <Rows
               rows={[
                 ...sold.map((l) => ({ label: `Lot ${l.name}, sold, net`, value: <Cash v={l.net_pnl} /> })),
-                ...held.map((l) => ({ label: `Lot ${l.name}, open, at the bid`, value: <Cash v={l.gross_pnl} /> })),
+                ...held.map((l) => ({ label: `Lot ${l.name}, open, at the bid, gross`, value: <Cash v={l.gross_pnl} /> })),
                 { label: "Estimated fees on the open lots", value: <Cost v={x.open_fees} /> },
                 { label: "Total, sold and open", value: <Cash v={x.total} />, total: true },
               ]}
@@ -503,7 +505,11 @@ export function FillsCard() {
 
 const STOPS_HELP = help("What can stop a live buy", [
   ["Hover or press one", "It says what the limit means and what happens to a buy already waiting."],
-  ["Buys only", "The halt flag, the loss limit and disarming stop buys only."],
+  ["Buys only", "The halt flag and the loss limit stop buys only."],
+  [
+    "Disarming by hand",
+    "The loop stops placing and cancelling. Orders already at the broker stay, and a lot bought then gets no sell until live is armed again.",
+  ],
   ["A switch turned off", "The loop stops touching the account: check your orders at the broker."],
 ]);
 
@@ -551,7 +557,7 @@ export function StopsCard({ g }: { g: LadderGuide }) {
     >
       <div className="eg-two lh-two">
         <div className="lh-tags">
-          <h4>All must be true, or live does nothing</h4>
+          <h4>All must be true, or live sends no order</h4>
           <ul>
             {NEEDS.map(([what, means]) => (
               <li key={what}>

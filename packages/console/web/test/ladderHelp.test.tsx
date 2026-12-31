@@ -66,7 +66,7 @@ const live = (over: Partial<LadderGuideLive> = {}): LadderGuideLive => ({
   max_open_dollars: 645,
   loss_dollars: 225.75,
   loss_frac: 0.35,
-  hours: { start: "08:25", end: "19:45" },
+  hours: { start: "08:20", end: "19:45" },
   dry_run: true,
   halt_cancels: true,
   ...over,
@@ -163,6 +163,11 @@ describe("the tests of the rule", () => {
     expect(said.testsLead(provisional).value).toBe("No edge shown");
   });
 
+  it("does not count a pass on one fund with added checks as the rule's", () => {
+    const rows = said.testRows(said.TESTS, [study(26, "failed"), study(135, "passed")]);
+    expect(said.testsLead(rows).value).toBe("No edge shown");
+  });
+
   it("claims nothing where no test of the rule is saved, or none has finished", () => {
     expect(said.testsLead([]).value).toBe("No study here");
     expect(said.testsLead(said.testRows(said.TESTS, [study(27, "failed")])).value).toBe("No study here");
@@ -220,7 +225,7 @@ describe("the made-up week", () => {
       "Entry, 53 shares at $18.60 -$985.80 Exit, sold at $19.35 +$1,025.55 Gross +$39.75 Fees -$0.11 Settlement fees $0.00 Slippage $0.00 Net, lot A +$39.64",
     );
     expect(out).toContain(
-      "Lot A, sold, net +$39.64 Lot B, open, at the bid -$37.52 Estimated fees on the open lots -$0.13 Total, sold and open +$1.99",
+      "Lot A, sold, net +$39.64 Lot B, open, at the bid, gross -$37.52 Estimated fees on the open lots -$0.13 Total, sold and open +$1.99",
     );
   });
 
@@ -244,13 +249,34 @@ describe("the day", () => {
       "Half days No new lot. Held lots can sell.",
     ]);
     const withClose = guide({ paper: paper({ buys: [{ entry: "close_reset", drop: 0.06 }] }) });
-    expect(rows(withClose)[2]).toBe("4:00 PM “Every close” moves its steps");
+    expect(rows(withClose)[2]).toBe("4:00 PM “Every close” moves its steps, at 1:00 PM on a half day");
+  });
+
+  it("gives live's start its own row where the two differ, and keeps a time that did not read off the top", () => {
+    const later = guide({ live: live({ hours: { start: "09:35", end: "19:45" } }) });
+    expect(
+      said
+        .clockRows(later)
+        .slice(0, 2)
+        .map((r) => `${String(r.at)} ${r.does}`),
+    ).toEqual(["8:20 AM Paper starts. Quotes can start later.", "9:35 AM Live can buy from here."]);
+    expect(
+      said
+        .clockRows(guide({ paper: null }))
+        .map((r) => r.at)
+        .slice(0, 2),
+    ).toEqual(["8:20 AM", null]);
+  });
+
+  it("keeps one row for the start and the stop when live's settings did not read", () => {
+    const rows = said.clockRows(guide({ live: null })).filter((r) => r.set);
+    expect(rows.map((r) => `${String(r.at)} ${r.does}`)).toEqual(["8:20 AM Loop starts. Quotes can start later.", "7:45 PM Loop stops."]);
   });
 
   it("gives live's stop its own row where the two differ, the earlier first", () => {
     const at = (end: string) =>
       said
-        .clockRows(guide({ live: live({ hours: { start: "08:25", end } }) }))
+        .clockRows(guide({ live: live({ hours: { start: "08:20", end } }) }))
         .slice(2, 4)
         .map((r) => `${String(r.at)} ${r.does}`);
     expect(at("12:30")).toEqual(["12:30 PM Live cancels waiting buys.", "7:45 PM Paper stops."]);
@@ -269,7 +295,7 @@ describe("what can stop a live buy", () => {
 
   it("shows live's own limits", () => {
     const out = words(<page.StopsCard g={guide()} />);
-    expect(out).toContain("Outside the hours 8:25 AM to 7:45 PM");
+    expect(out).toContain("Outside the hours 8:20 AM to 7:45 PM");
     expect(out).toContain("Lot cap reached 3 open");
     expect(out).toContain("Dollar ceiling $645");
     expect(out).toContain("Loss on open lots $225.75, 35% of the ceiling");
@@ -282,8 +308,14 @@ describe("what can stop a live buy", () => {
     const halt = (l: LadderGuideLive | null) => said.stops(l, 14)[0]!.means;
     expect(halt(live())).toContain("A waiting buy is cancelled.");
     expect(halt(live({ halt_cancels: false }))).toContain("left as it is");
-    expect(halt(live({ halt_cancels: null }))).toContain("did not read");
     expect(halt(null)).toContain("did not read");
+  });
+
+  it("never says disarming stops a buy already waiting, or that a bad halt setting needs a halt", () => {
+    const out = words(<page.StopsCard g={guide()} />);
+    expect(out).toContain("Disarming by hand cancels nothing: a waiting buy stays at the broker for the day and can still fill.");
+    expect(out).toContain("No new buy, halt or not");
+    expect(out).toContain("No order is sent, sells included, until that is settled.");
   });
 
   it("reads n/r for each limit when live's settings do not read", () => {

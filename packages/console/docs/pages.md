@@ -1878,9 +1878,10 @@ sets paper beside live, and links every tab by its question.
 - **Settings are underlined** and read as the loops resolve them. One the arms do not share says each has its own; a part
   that does not read shows n/r with why in a chip, and the rest of the page stays.
 - **Verdicts are the local register's** (`/api/backtest/studies`). The lead counts only the tests of the rule itself: a pass
-  on one change to it (items 27 and 96) never reads as an edge. The other ladder studies open in a dialog.
+  on a change to it (items 27, 96 and 135) never reads as an edge. The other ladder studies open in a dialog.
 - **The week's money is the module's**, at the rule's own drop and gain and the default lot size whatever the settings say.
-- **The stop list covers every reason the live loop gives** for not buying; the page test fails on one it does not.
+- **The stop list says what each stop does to a buy already waiting.** The page test fails when the decisions tab has words
+  for a reason not to buy that this list leaves out.
 
 Pinned by `packages/ladder/tests/test_guide.py`, `server/test/ladder-day-bridge.test.ts` and `web/test/ladderHelp.test.tsx`.
 

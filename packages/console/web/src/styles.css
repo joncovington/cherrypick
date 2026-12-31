@@ -30598,6 +30598,9 @@ span.ec-name {
 .lh-test.eg-head {
   margin-top: 16px;
 }
+.help-body .eg-list {
+  padding: 0;
+}
 .lh-row b {
   font-weight: var(--fw-strong);
 }

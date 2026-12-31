@@ -24,7 +24,7 @@ export const TESTS: ReadonlyArray<{ item: number; label: string; whole: boolean 
   { item: 95, label: "One-minute bars", whole: true },
   { item: 96, label: "Buying overnight too", whole: false },
   { item: 129, label: "Real stock quotes", whole: true },
-  { item: 135, label: "One fund alone, with added checks", whole: true },
+  { item: 135, label: "One fund alone, with added checks", whole: false },
 ];
 export const OTHERS: ReadonlyArray<{ item: number; label: string }> = [
   { item: 28, label: "The same rule before 2011" },
@@ -112,34 +112,46 @@ export interface ClockRow {
   set: boolean;
   does: string;
 }
-/** The day in order. A time from settings that did not read is null. */
+/** The day in order. A time from settings that did not read is null, and goes after the ones that did. */
 export function clockRows({ paper, live }: Pick<LadderGuide, "paper" | "live">): Array<Omit<ClockRow, "at"> & { at: string | null }> {
   const at = (hm: string | undefined) => (hm === undefined ? null : clock12(hm));
-  const [ends, stops] = [at(paper?.hours.end), at(live?.hours.end)];
-  return [
-    { at: at(paper?.hours.start), set: true, does: "Loop starts. Quotes can start later." },
-    { at: "9:30 to 4:00", set: false, does: "Regular market hours" },
-    ...(paper?.buys.some((b) => b.entry === "close_reset") ? [{ at: "4:00 PM", set: false, does: "“Every close” moves its steps" }] : []),
-    ...(ends === stops || stops === null
-      ? [{ at: ends, set: true, does: stops === null ? "Loop stops." : "Loop stops. Live cancels waiting buys." }]
+  /** One row where paper and live share the time, or live's is not known; else one each, the earlier first. */
+  const both = (ours: string | null, lives: string | null, shared: string, alone: string, livesOwn: string, papersOwn: string) =>
+    ours === lives || lives === null
+      ? [{ at: ours, set: true, does: lives === null ? alone : shared }]
       : [
-          { at: stops, set: true, does: "Live cancels waiting buys." },
-          { at: ends, set: true, does: "Paper stops." },
-        ]
-    ).sort((a, b) => minutes(a.at) - minutes(b.at)),
+          { at: lives, set: true, does: livesOwn },
+          { at: ours, set: true, does: papersOwn },
+        ].sort((a, b) => minutes(a.at) - minutes(b.at));
+  const [start, end] = [at(paper?.hours.start), at(paper?.hours.end)];
+  const starts = "Loop starts. Quotes can start later.";
+  return [
+    ...both(start, at(live?.hours.start), starts, starts, "Live can buy from here.", "Paper starts. Quotes can start later."),
+    { at: "9:30 to 4:00", set: false, does: "Regular market hours" },
+    ...(paper?.buys.some((b) => b.entry === "close_reset")
+      ? [{ at: "4:00 PM", set: false, does: "“Every close” moves its steps, at 1:00 PM on a half day" }]
+      : []),
+    ...both(
+      end,
+      at(live?.hours.end),
+      "Loop stops. Live cancels waiting buys.",
+      "Loop stops.",
+      "Live cancels waiting buys.",
+      "Paper stops.",
+    ),
     { at: "Overnight", set: false, does: "Nothing fills" },
     { at: "Half days", set: false, does: "No new lot. Held lots can sell." },
   ];
 }
 const minutes = (at: string | null): number => {
   const m = /^(\d+):(\d+) ([AP])M$/.exec(at ?? "");
-  return m === null ? 0 : (Number(m[1]) % 12) * 60 + Number(m[2]) + (m[3] === "P" ? 720 : 0);
+  return m === null ? Infinity : (Number(m[1]) % 12) * 60 + Number(m[2]) + (m[3] === "P" ? 720 : 0);
 };
 
 export const FILLS: ReadonlyArray<[what: string, how: string]> = [
   ["Buy", "The ask reaches the buy step"],
   ["Sell", "The bid reaches the target"],
-  ["Price", "The step, if crossed since the last quote. The market, if already past it."],
+  ["Price", "The step or target, if crossed since the last quote. The market, if already past it."],
   ["Missed", "A touch shorter than one minute"],
   ["Fees", "No commission. Clearing on each side, regulator fees on the sale."],
 ];
@@ -150,7 +162,10 @@ export const NEEDS: ReadonlyArray<[what: string, means: string]> = [
   ["Live switched on", "A setting a person writes by hand."],
   ["Signed off by a person", "A written note: who, and when."],
   ["Ladder switched on", "The suite's own switch for this module."],
-  ["Live armed", "For today, or standing until a person disarms it."],
+  [
+    "Live armed",
+    "For today, or standing until a person disarms it. Disarming by hand cancels nothing: a waiting buy stays at the broker for the day and can still fill.",
+  ],
   ["Account chosen", "One account, shown masked."],
   [
     "Arm, fund and limits valid",
@@ -171,11 +186,16 @@ export interface Stop {
 export function stops(live: LadderGuideLive | null, freshMinutes: number): Stop[] {
   const figures = (of: (l: LadderGuideLive) => string[]) => (live === null ? null : of(live));
   const halt =
-    live === null || live.halt_cancels === null
-      ? "The suite-wide stop is up. Whether a waiting buy is cancelled is a setting that did not read."
+    live === null
+      ? "The suite-wide stop is up. Whether a waiting buy is cancelled is a live setting, and those did not read."
       : `The suite-wide stop is up. A waiting buy is ${live.halt_cancels ? "cancelled" : "left as it is"}.`;
   return [
-    { what: "Halt flag", means: halt, codes: ["halted", "on_halt_invalid"] },
+    { what: "Halt flag", means: halt, codes: ["halted"] },
+    {
+      what: "Halt setting not valid",
+      means: "The setting for what a halt does to a waiting buy does not read. No new buy, halt or not; a waiting one stays until a halt.",
+      codes: ["on_halt_invalid"],
+    },
     { what: "Half day", means: "The market closes early. Waiting buys are cancelled.", codes: ["half_day_no_entries"] },
     {
       what: "Outside the hours",
@@ -209,7 +229,7 @@ export function stops(live: LadderGuideLive | null, freshMinutes: number): Stop[
       what: "No fresh quote",
       limit: [`${String(freshMinutes)} minutes`],
       around: ["", ""],
-      means: "No quote this recent, for the fund or for a lot already held. A waiting buy stays.",
+      means: "No quote this recent, for the fund or for a lot already held. A waiting buy at a step still wanted stays.",
       codes: ["no_fresh_quote", "breaker_no_mark"],
     },
     { what: "No posted close", means: "There is no close to step down from. A waiting buy stays.", codes: ["no_reference_close"] },
@@ -237,6 +257,11 @@ export function stops(live: LadderGuideLive | null, freshMinutes: number): Stop[
       codes: ["ended_today", "waiting_for_cancel"],
     },
     { what: "Broker not answering", means: "Nothing is placed until its orders can be read.", codes: ["broker_unread"] },
+    {
+      what: "Order left unsure",
+      means: "The broker never said whether an order went in. No order is sent, sells included, until that is settled.",
+      codes: [],
+    },
   ];
 }
 
