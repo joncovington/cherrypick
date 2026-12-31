@@ -9,7 +9,8 @@ of our own. The next six are lists of option trades, with fair value as the odd 
 
 ## What you see
 
-Each tab is one card with a title, a small amber flag, a `?` button and a `filter & sort` button. Most show
+Most tabs are one card with a title, a small amber flag, a `?` button and a `filter & sort` button
+(puts & calls keeps its filters on the page, below). Most show
 trade cards (a card per name, with the order that would open it written out as legs) and a switch for rows
 instead. Most tabs also have a session picker for earlier days.
 
@@ -39,13 +40,15 @@ thresholds.
 
 - **puts & calls** (`/screeners/income`) has a switch between `short puts` and `covered calls`: for each name
   in the universe, the strike nearest 16 delta, priced at the working price. Put on the cycle monthly 45 to
-  60 days out; call on the monthly 30 to 45 days out, for shares you hold. Under a name the skate run also
-  measured that session, a line gives skate's strike for it (fixed band by default) with how often past
-  days stayed clear of it, and `in skate ↗` opens the skate tab on that name. Under filter & sort you can
-  pick the band or turn the line off. Most skate strikes are short expiries with small premiums, so with
-  the premium floor on few rows carry one.
+  60 days out; call on the monthly 30 to 45 days out, for shares you hold.
 
-  ![The puts & calls tab on short puts: one card per name with the credit, the distance to the strike, the proposed order and its annualised return](../images/screeners-income.png)
+  The first card counts the names each filter hides, with its switch beside the count: turn one off and those names
+  come back, marked. Below it, pick a name to see what one contract makes or loses at expiry after the opening fee,
+  the cash it ties up, its earnings date and its fair value. Where the skate run's strike for the
+  name passes all its limits, a chip says so on the row; the picked trade shows what skate found. `Copy` copies the order in words, without a
+  price: get a new one and place it yourself. A day built before fees were counted shows its credits before fees.
+
+  ![The puts & calls tab on short puts: what each filter hides, and the list of names beside the picked put with its profit and loss at expiry](../images/screeners-income.png)
 
 - **credit spreads** (`/screeners/credit-spreads`): chart setups that just entered, as spreads on the 30 to
   45 day monthly. A long setup is a put spread and a short one a call spread. A card shows the chosen width,

@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { renderToString } from "react-dom/server";
 import type { GexPayload, GexRegimeRow } from "@console/shared";
 import { RecordedToday, fmtRecorded } from "../src/lightbox/manifests/GexLightbox";
+import { rewrittenPath } from "../src/lightbox/navGroups";
 import { incomeListFrom } from "../src/pages/Screeners/OwnListTab";
 
 /**
@@ -48,5 +49,14 @@ describe("GEX recorded today", () => {
     expect(html).toContain("2 snapshots");
     expect(html).toContain("-1.00B at the first snapshot, -3.00B at the last");
     expect(text(renderToString(<RecordedToday symbol="XSP" data={data} />))).toContain("one snapshot for XSP today");
+  });
+});
+
+describe("an old address that named one list of a folded tab", () => {
+  it("is rewritten to the tab with that list, and keeps the rest of the query", () => {
+    const q = new URLSearchParams("q=AAA");
+    expect(rewrittenPath("screeners", "covered-calls", "income", q)).toBe("/screeners/income?q=AAA&list=calls");
+    expect(rewrittenPath("screeners", "short-puts", "income", new URLSearchParams())).toBe("/screeners/income?list=puts");
+    expect(rewrittenPath("screeners", "nothing", "income", q)).toBe("/screeners/income?q=AAA");
   });
 });

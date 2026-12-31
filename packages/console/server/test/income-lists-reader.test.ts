@@ -78,17 +78,21 @@ describe("readIncomeList", () => {
       AAA: { short_put: { "88": { bp: 8678, fits: false } }, covered_call: 2 },
       BIG: { short_put: { "900": { bp: 89000, fits: false } }, covered_call: 0 },
     };
-    const evalDoc = { accounts: [{ portfolio: { candidates: { account_basis: "cash", available_bp: 8051.34, screen_fit } } }] };
+    const evalDoc = {
+      accounts: [{ account: "****1234", portfolio: { candidates: { account_basis: "cash", available_bp: 8051.34, screen_fit } } }],
+    };
     fs.writeFileSync(path.join(manage, "eval-2026-10-20.json"), JSON.stringify(evalDoc));
     const puts = readIncomeList(config, "short-puts", null);
-    expect(puts.fitBasis).toEqual({ session: "2026-10-20", availableBp: 8051.34, basis: "cash" });
+    expect(puts.fitBasis).toEqual({ session: "2026-10-20", availableBp: 8051.34, basis: "cash", account: "****1234" });
+    // What one contract ties up is manage's figure for the account, null where it did not judge the strike.
+    expect(puts.rows.map((r) => r.cashNeeded)).toEqual([8678, 89000, null]);
     expect(puts.rows.map((r) => [r.symbol, r.fit])).toEqual([
       ["AAA", false],
       ["BIG", false],
       ["NEW", null], // a name manage did not judge stays unjudged
     ]);
     const calls = readIncomeList(config, "covered-calls", null);
-    expect(calls.rows.map((r) => [r.symbol, r.fit])).toEqual([["AAA", true]]);
+    expect(calls.rows.map((r) => [r.symbol, r.fit, r.cashNeeded])).toEqual([["AAA", true, null]]);
   });
 
   it("reads the newest session, never a trial, and renames without deciding", () => {
@@ -124,6 +128,44 @@ describe("readIncomeList", () => {
     expect(rows.map((r) => [r.symbol, r.leveraged])).toEqual([
       ["TQQQ", "leveraged"],
       ["AAA", null],
+    ]);
+  });
+
+  it("passes the trade after its opening fee through, and a list built before it has none", () => {
+    const trade = {
+      fee_open: 1.14,
+      net_credit: 121.36,
+      net_return: 0.013791,
+      max_profit: 121.36,
+      breakeven: 86.7864,
+      down_fraction: 0.2,
+      down_price: 70.4,
+      down_net: -1638.64,
+      zero_net: -8678.64,
+      prob_past_strike: 0.1812,
+    };
+    const { down_net: _gone, ...partial } = trade;
+    const rows = [
+      { ...ROW, trade },
+      { ...ROW, symbol: "OLD" },
+      { ...ROW, symbol: "PART", trade: partial },
+    ];
+    write("2026-10-20.json", doc("2026-10-20", rows));
+    expect(readIncomeList(config, "short-puts", null).rows.map((r) => r.trade)).toEqual([
+      {
+        feeOpen: 1.14,
+        netCredit: 121.36,
+        netReturn: 0.013791,
+        maxProfit: 121.36,
+        breakeven: 86.7864,
+        downFraction: 0.2,
+        downPrice: 70.4,
+        downNet: -1638.64,
+        zeroNet: -8678.64,
+        probPastStrike: 0.1812,
+      },
+      null,
+      null, // a money figure missing: the trade is not shown in part
     ]);
   });
 

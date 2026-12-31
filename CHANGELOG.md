@@ -13,6 +13,10 @@ beyond the latest release.
 
 ### In detail
 
+- **The puts & calls tab shows what a trade could do.** Each filter is a switch beside the number of names it hides.
+  Pick a name to see its profit and loss at expiry on a graph, the cash it ties up and the most it can lose. Credits
+  are now after the opening fee, and the smallest-credit filter reads them that way. Older days show credits
+  before fees and say so. The cards view and the filter panel are gone from this tab.
 - **The ladder can trade a second real account.** An entry under `live_accounts` for another broker login gets
   its own settings, account, ledger and arm, with its own typed YES. It takes no fund the main account has, stays
   inside a cap over both accounts (`live_total`) and spends only its own cash. None ships, and the main account's

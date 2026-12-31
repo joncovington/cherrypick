@@ -1754,6 +1754,7 @@ def write_screeners(ctx: Ctx, mk: Market) -> None:
     """Skate bands, our short-put / covered-call / credit-spread lists, written in the builders' file shapes."""
     use_this_checkout()
     from cherrypick.manage import pricing
+    from cherrypick.technicals.incomelists import LIST_VERSION, trade_terms
 
     D = ctx.day
     rate = 0.04
@@ -1890,6 +1891,9 @@ def write_screeners(ctx: Ctx, mk: Market) -> None:
             "mid": mid,
             "working": working,
             "premium": round(working * 100, 2),
+            "trade": trade_terms(
+                {"strike": strike, "right": right, "iv": iv}, spot, dte, round(working * 100, 2)
+            ),
             "return": round(ret, 4),
             "annual": round(ret * 365 / dte, 4),
             "distance": round(abs(spot - strike) / spot, 4),
@@ -1965,7 +1969,7 @@ def write_screeners(ctx: Ctx, mk: Market) -> None:
             }
         )
     income_doc = {
-        "version": 3,
+        "version": LIST_VERSION,
         "built_at": ctx.iso(D, "16:20"),
         "chain_taken_at": ctx.iso(D, "15:55"),
         "chain_complete": True,

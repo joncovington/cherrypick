@@ -276,7 +276,7 @@ def test_the_file_states_the_rule(tmp_path, monkeypatch):
     done = incomelists.build(source=source)
     out = json.loads(open(done["file"], encoding="utf-8").read())
     rule = out["rule"]["debit_spreads"]
-    assert out["version"] == 5 and done["rows"][LIST] == 1
+    assert out["version"] == incomelists.LIST_VERSION and done["rows"][LIST] == 1
     assert (rule["iv_rank_max"], rule["long_delta"], rule["min_reward"]) == (20, 0.45, 1.0)
     assert rule["short_delta"] == 0.25
     assert "item 17" in rule["tested"] and "item 172" in rule["tested"]
