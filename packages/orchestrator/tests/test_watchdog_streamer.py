@@ -4,7 +4,9 @@ producer share — the load-bearing bit of the walk-away guarantee — so it's e
 """
 
 import json
+import subprocess
 from datetime import datetime, timezone
+from pathlib import Path
 
 import pytest
 
@@ -694,3 +696,73 @@ def test_a_held_streamer_raises_no_alert(monkeypatch, calls, tmp_path, churn_hom
     monkeypatch.setattr(wd._holds, "is_held", lambda name: {"by": "run.py stop"})
     _status(monkeypatch, _failing(50))
     assert _reconnects(wd._check_streamer_health("streamer", tmp_path, _spec())) == []
+
+
+# --------------------------------------------------------------------------- a status that cannot be read
+# 2026-12-31: one failed read while the nightly backup loaded the machine warned "status unknown" about a
+# recorder that ran throughout, and did not say why the read failed.
+def _answers(monkeypatch, *answers):
+    """Each status read takes the next answer: a payload, a `_Result`, or an exception to raise."""
+    asked = []
+
+    def run(root, argv, timeout=15):
+        answer = answers[len(asked)]
+        asked.append(timeout)
+        if isinstance(answer, Exception):
+            raise answer
+        return _Result(0, json.dumps(answer)) if isinstance(answer, dict) else answer
+
+    monkeypatch.setattr(wd, "_run_module", run)
+    return asked
+
+
+def _timed_out(seconds):
+    return subprocess.TimeoutExpired(["python", "run.py", "--status"], seconds)
+
+
+def _check(which, tmp_path):
+    if which == "service":
+        return wd._check_services(_service_cfg(tmp_path))
+    if which == "overnight":
+        return wd._check_streamer_overnight("streamer", tmp_path, _spec(), ["SOXL"])
+    if which == "off-hours":
+        cfg = {"streamer": _spec(enabled=True, path=str(tmp_path))}
+        return wd._check_producer(cfg, in_session=False)
+    return wd._check_streamer_health("streamer", tmp_path, _spec())
+
+
+CHECKS = ["service", "session", "overnight", "off-hours"]
+
+
+@pytest.mark.parametrize("which", CHECKS)
+def test_one_slow_status_read_is_asked_again_and_warns_nobody(which, monkeypatch, calls, tmp_path):
+    up = {"running": True, "underlying_quote_ages_s": {"SOXL": 1}}
+    asked = _answers(monkeypatch, _timed_out(15), up)
+    findings = _check(which, tmp_path)
+    assert [f.status for f in findings] == [wd.OK]
+    assert len(asked) == 2 and asked[1] > asked[0]
+    assert calls == {"start": [], "stop": []}
+
+
+@pytest.mark.parametrize("which", CHECKS)
+def test_a_status_never_read_says_why_and_restarts_nothing(which, monkeypatch, calls, tmp_path):
+    failed = _Result(3, "")
+    failed.stderr = "Traceback\n  " + str(Path.home()) + "\nValueError: no config\n"
+    _answers(monkeypatch, _timed_out(15), failed)
+    (finding,) = _check(which, tmp_path)
+    assert finding.status == (wd.OK if which == "off-hours" else wd.WARN)
+    assert "no answer in 15 s, then exit 3 (ValueError: no config)" in finding.message
+    assert calls == {"start": [], "stop": []}
+
+
+def test_the_reason_never_carries_the_home_path(monkeypatch, calls, tmp_path):
+    lost = FileNotFoundError(f"no such file: {Path.home() / 'x' / 'run.py'}")
+    _answers(monkeypatch, lost, lost)
+    (finding,) = _check("service", tmp_path)
+    assert "FileNotFoundError" in finding.message and str(Path.home()) not in finding.message
+
+
+def test_a_daemon_that_says_it_is_down_is_not_asked_twice(monkeypatch, calls, tmp_path):
+    asked = _answers(monkeypatch, {"running": False})
+    assert "was down" in _check("service", tmp_path)[0].title
+    assert len(asked) == 1 and calls["start"] == [["run.py"]]

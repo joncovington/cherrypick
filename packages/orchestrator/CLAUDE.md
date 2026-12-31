@@ -346,7 +346,9 @@ The architecture (the namespace layout, the supervisor and its jobs, the data pi
     (`timeutil.in_extended_hours`) on the full tick: start it when down, restart it when every listed
     symbol's quote is silent past `overnight_stale_seconds`, judging no session signal;
   - restart a dead managed **service** (top-level `services`: daemons `install` starts and `uninstall`
-    stops, via `status_argv`/`start_argv`, single-instance guarded, located by `path`/`repo`);
+    stops, via `status_argv`/`start_argv`, single-instance guarded, located by `path`/`repo`). A daemon's
+    status is asked twice (`_read_daemon_status`) before it is called unknown, and the finding says why;
+    an unknown status restarts nothing;
   - recycle (stop, then start — a plain start loses to the wedged pid's lock) a service that says
     `stalled: true` in its status payload. A service publishing no stall signal is left alone:
     running means healthy;
