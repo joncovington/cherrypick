@@ -508,9 +508,9 @@ const STOPS_HELP = help("What can stop a live buy", [
   ["Buys only", "The halt flag and the loss limit stop buys only."],
   [
     "Disarming by hand",
-    "The loop stops placing and cancelling. Orders already at the broker stay, and a lot bought then gets no sell until live is armed again and inside its hours.",
+    "Waiting buys are cancelled, and then the arm ends. Waiting sells stay at the broker, but a sale is not recorded until live is armed again. You get an alert if a buy still waits after five minutes.",
   ],
-  ["A switch turned off", "The loop stops touching the account: check your orders at the broker."],
+  ["The ladder’s own switch", "Turning the whole module off stops the loop, so nothing is cancelled. Disarm first."],
 ]);
 
 function StopTag({ s }: { s: Stop }) {

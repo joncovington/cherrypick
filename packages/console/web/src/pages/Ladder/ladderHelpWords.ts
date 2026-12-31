@@ -164,7 +164,7 @@ export const NEEDS: ReadonlyArray<[what: string, means: string]> = [
   ["Ladder switched on", "The suite's own switch for this module."],
   [
     "Live armed",
-    "For today, or standing until a person disarms it. Disarming by hand cancels nothing: a waiting buy stays at the broker for the day and can still fill.",
+    "For today, or standing until a person disarms it. Disarming by hand stops new buys at once and cancels waiting ones on the next check, within about a minute.",
   ],
   ["Account chosen", "One account, shown masked."],
   [
@@ -196,6 +196,18 @@ export function stops(live: LadderGuideLive | null, freshMinutes: number): Stop[
       means:
         "The setting for what a halt does to a waiting buy does not read. No new buy, halt or not; a halt still cancels a waiting one.",
       codes: ["on_halt_invalid"],
+    },
+    {
+      what: "Being disarmed",
+      means:
+        "A person disarmed it. Waiting buys are cancelled, whatever the halt setting says. One that fills first still gets its sell, and then the arm ends.",
+      codes: ["disarming"],
+    },
+    {
+      what: "Live switched off",
+      means:
+        "The live setting or its sign-off was taken away. Waiting buys are cancelled, but no sell is placed: if one fills first, you get an alert.",
+      codes: ["switched_off"],
     },
     { what: "Half day", means: "The market closes early. Waiting buys are cancelled.", codes: ["half_day_no_entries"] },
     {

@@ -22,6 +22,7 @@ beyond the latest release.
   broker until 20:00 ET, and one that filled was not recorded and got no sell. Now it buys nothing new from
   that moment, cancels the resting buys on its next tick, places the sell of any that filled, and only then ends
   the arm. Switching off `live.enabled` cancels them too, and alerts you if one filled, since it places nothing.
+  The console's Ladder help page says the same.
 - **What a halt does to a resting entry order is now a setting, one per module.** `live.on_halt.resting_entries` is
   `cancel` or `keep`. Nothing changes unless you set it: MEIC keeps its resting entry, the ladder cancels its resting
   buys, and a config without the key behaves the same. A halt still never touches a stop, a sell or a close. Set
