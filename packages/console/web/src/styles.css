@@ -30370,6 +30370,76 @@ span.ec-name {
   color: var(--text-muted);
   font-family: var(--text-face);
 }
+.ldc-lot-cols,
+.ey-rows.ldc-lots > li {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr) minmax(0, 1fr) 88px;
+  gap: var(--sp-24);
+  align-items: center;
+  font-size: var(--fs-12);
+}
+.ldc-lot-cols {
+  padding-bottom: 8px;
+  color: var(--text-muted);
+}
+.ldc-lot-cols > :last-child,
+.ldc-lots > li > .ey-n {
+  text-align: right;
+}
+.ldc-lot {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-8);
+  white-space: nowrap;
+}
+.ldc-lots small {
+  color: var(--text-muted);
+  font-size: var(--fs-11);
+}
+.ldc-side {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--sp-8);
+  min-width: 0;
+}
+.ldc-side > em {
+  display: none;
+  color: var(--text-muted);
+  font-size: var(--fs-11);
+  font-style: normal;
+}
+.ldc-lots > .ldc-sum > :first-child {
+  grid-column: 1 / 4;
+  color: var(--text-muted);
+}
+.ey-rows.ldc-lots > .is-line {
+  border-top-color: var(--border-strong);
+}
+.ldc-lots > .is-total > :first-child {
+  color: var(--text);
+  font-weight: var(--fw-strong);
+}
+.ey-rows.ldc-done {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: var(--sp-24);
+}
+.ey-rows.ldc-done > li {
+  display: block;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+  font-size: var(--fs-12);
+}
+.ldc-done b {
+  display: block;
+  font-weight: var(--fw-strong);
+}
+.ldc-done span {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-muted);
+}
 @container pfcard (max-width: 1000px) {
   .ldc-cols {
     display: none;
@@ -30396,6 +30466,22 @@ span.ec-name {
     font-family: var(--text-face);
     font-weight: 400;
   }
+  .ey-rows.ldc-done {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ldc-lot-cols,
+  .ey-rows.ldc-lots > li {
+    grid-template-columns: 96px minmax(0, 1fr) minmax(0, 1fr) 80px;
+    gap: var(--sp-16);
+  }
+  .ey-rows.ldc-lots > li {
+    padding: 8px 0;
+  }
+  .ldc-lot,
+  .ldc-side {
+    flex-direction: column;
+    gap: var(--sp-2);
+  }
   .ldc-two {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -30410,6 +30496,38 @@ span.ec-name {
   .ldc-row,
   .ldc-axis {
     grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .ey-rows.ldc-done {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ldc-lot-cols {
+    display: none;
+  }
+  .ey-rows.ldc-lots > li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--sp-4) var(--sp-12);
+    padding: 10px 0;
+  }
+  .ldc-lot {
+    grid-area: 1 / 1;
+    flex-direction: row;
+    gap: var(--sp-8);
+  }
+  .ldc-lots > li > .ey-n {
+    grid-area: 1 / 2;
+  }
+  .ldc-side {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 var(--sp-12);
+  }
+  .ldc-side > em {
+    display: block;
+    grid-column: 1 / -1;
+  }
+  .ldc-lots > .ldc-sum > :first-child {
+    grid-column: 1;
   }
   .ldc-row > .ldc-name {
     grid-area: 1 / 1;

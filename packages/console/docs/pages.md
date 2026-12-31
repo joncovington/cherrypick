@@ -1859,6 +1859,12 @@ is ahead of the one it changes a rule of, and which rules changed. Every dollar,
 - **Rule changes** (paper and live): each day a rule or limit changed or an arm joined, from the loop's own record, and
   whether it restarts a count. No new lots on a half day restarts none (owner's call).
   Live's list starts at its first order: what was written down before is how it started.
+- **Which lots made the gap?** (paper): the lots the picked arm and the other do not share, as they stood at the close the
+  figures are as of, the biggest differences first. Two lots are one buy when both arms bought the fund on the
+  same tick of the loop (owner's call). A sold lot is net, an open one is at the bid before fees; the gap on lots sold, on
+  open lots and in the open lots' fees add up to the difference. The card lists five (six when there are only six) and a dialog lists every one.
+- **Has each new rule done anything yet?** (paper): for a falling target the lots sold or waiting at breakeven, or the
+  first day one can get there, and the same for its last step; for another way to buy, the lots that differ.
 - **Is live money testing a change?** (live): always no, with the rule live trades, the rule its lots were bought by, its
   funds and its limits.
 

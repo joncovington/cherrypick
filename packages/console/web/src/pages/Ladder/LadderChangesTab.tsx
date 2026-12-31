@@ -1,9 +1,9 @@
 /**
  * The ladder's changes tab: whether any arm is ahead of the one it changes a rule of, what the picked one does
- * differently and how sure its gap is, and which rules changed on record; under Live, what live trades by and
- * what changed there. Every dollar, range and reading is the module's (`cli changes`); the page words them.
+ * differently, how sure its gap is and which lots made it, and which rules changed on record; under Live, what
+ * live trades by and what changed there. Every dollar, range and reading is the module's (`cli changes`); the page words them.
  */
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type {
   BridgedResult,
   LadderChange,
@@ -11,11 +11,14 @@ import type {
   LadderChanges,
   LadderLimits,
   LadderLiveChanges,
+  LadderLotApart,
+  LadderLotSide,
   LadderRuleChange,
   TradingMode,
 } from "@console/shared";
 import { useLadderChanges, useLadderLive, useLadderLiveChanges } from "../../lib/api";
 import { plural } from "../../lib/format";
+import { clock12 } from "../../lib/earningsToday";
 import { armWords, ruleName } from "../../lib/ladderWords";
 import { roundAxis } from "../../lib/meicRecord";
 import { armHref } from "../../components/armpage/ModuleArmPage";
@@ -29,6 +32,8 @@ import { Legend, NR, Rows, help, shortDay } from "../Earnings/EarningsParts";
 import { PathOf } from "../Meic/MeicChanges";
 import { AxisWords } from "../Meic/MeicRecord";
 import { Cash, Foot, More } from "../Meic/SummarySlide";
+import { priceWords } from "./LadderCostsTab";
+import { ListDialog, MoreButton } from "./LadderDecisionsTab";
 import { LadderHead, Unread } from "./LadderHead";
 
 const PAGE_HELP = help("Ladder changes", [
@@ -556,6 +561,248 @@ export function RuleChanges({ rules, live }: { rules: LadderRuleChange[]; live: 
   );
 }
 
+/* ---------------------------------------------------------------- the lots behind the gap */
+
+const LOTS_HELP = help("The lots that differ", [
+  ["What is listed", "Each buy only one of the two made, or that came out differently. The biggest differences are first."],
+  [
+    "One buy",
+    "Every arm reads the same price at the same moment, about once a minute. Two lots stand side by side when both arms bought the fund at one reading.",
+  ],
+  ["The figures", "A sold lot is net, after fees. An open one is at the fund's bid, before fees, and its fees have a line below."],
+  ["Adding up", "The lots, the ones both arms share and the open lots' fees come to the difference in the first card."],
+]);
+
+/** "paid 33.15, sold at 4% up, Nov 12", or that it was still open. */
+export function lotWords(s: LadderLotSide, target: LadderChangeRule["target"], shares = false): string {
+  const paid = `${shares ? `${plural(s.shares, "share")}, ` : ""}paid ${priceWords(s.paid)}`;
+  if (s.open) return `${paid}, still open`;
+  if (s.sold === null) return `${paid}, sold, day n/r`;
+  const step = { gain: `at ${pct(target.gain)} up`, breakeven: "at breakeven", floor: `at ${pct(target.floor ?? 0)} of cost` }[
+    s.stage ?? "gain"
+  ];
+  return `${paid}, sold ${s.above ? "over its target" : step}, ${shortDay(s.sold)}`;
+}
+
+function LotRow({ r, c }: { r: LadderLotApart; c: LadderChange }) {
+  const sizes = r.own !== null && r.against !== null && r.own.shares !== r.against.shares;
+  const cell = (s: LadderLotSide | null, arm: string, rule: LadderChangeRule) => (
+    <span className="ldc-side">
+      <em>{armWords(arm)}</em>
+      <small>{s === null ? "not bought" : lotWords(s, rule.target, sizes)}</small>
+      <span className="ey-n">{s === null ? <span className="muted">$0.00</span> : <Cash v={s.value} />}</span>
+    </span>
+  );
+  return (
+    <li>
+      <span className="ldc-lot">
+        <b>{r.symbol}</b>
+        <small>
+          {shortDay(r.bought)}
+          {r.time !== null && `, ${clock12(r.time)}`}
+        </small>
+      </span>
+      {cell(r.against, c.against, c.rules.against)}
+      {cell(r.own, c.arm, c.rules.own)}
+      <b className="ey-n">
+        <Cash v={r.diff} />
+      </b>
+    </li>
+  );
+}
+
+const LotRows = ({ c, rows, children }: { c: LadderChange; rows: LadderLotApart[]; children?: ReactNode }) => (
+  <>
+    <div className="ldc-lot-cols" aria-hidden="true">
+      <span>Lot bought</span>
+      <span>{armWords(c.against)}</span>
+      <span>{armWords(c.arm)}</span>
+      <span>Difference</span>
+    </div>
+    <ul className="ey-rows ldc-lots">
+      {rows.map((r, i) => (
+        <LotRow key={`${r.symbol} ${r.bought} ${r.time ?? ""} ${String(i)}`} r={r} c={c} />
+      ))}
+      {children}
+    </ul>
+  </>
+);
+
+/** "12 lots both sold alike, 1 both still hold". */
+export function alikeWords(a: { sold: number; open: number }): string {
+  if (a.sold + a.open === 0) return "No lot came out the same";
+  const sold = `${plural(a.sold, "lot")} both sold alike`;
+  if (a.open === 0) return sold;
+  return a.sold === 0 ? `${plural(a.open, "lot")} both still hold` : `${sold}, ${String(a.open)} both still hold`;
+}
+
+export function LotsApart({ c }: { c: LadderChange }) {
+  const [all, setAll] = useState(false);
+  const t = c.lots;
+  const none = t === null || t.differ + t.alike.sold + t.alike.open === 0;
+  const name = armWords(c.arm);
+  const sum = (label: ReactNode, v: number, cls = "") => (
+    <li className={`ldc-sum ${cls}`}>
+      <span>{label}</span>
+      <b className="ey-n">
+        <Cash v={v} />
+      </b>
+    </li>
+  );
+  return (
+    <Card
+      title={
+        none
+          ? `${name}: its lots`
+          : t.differ === 0
+            ? `${name}: no lot differs`
+            : `${name}: ${t.differ === 1 ? "the one lot that differs" : `the ${String(t.differ)} lots that differ`}`
+      }
+      collapseKey="ladder-changes-lots"
+      className="lv-12 pf-cq"
+      help={LOTS_HELP}
+      warnings={
+        <>
+          <WarnChip tone="plain" label="open at the bid, before fees" title="Lots still open">
+            <p>An open lot shows its change at the fund&apos;s bid. What buying and selling it costs is on a line of its own below.</p>
+          </WarnChip>
+          {c.to !== null && <span className="chip">to {shortDay(c.to)}&apos;s close</span>}
+        </>
+      }
+    >
+      {none || c.gap === null ? (
+        <div className="ey-none">
+          <b>Nothing to set side by side yet</b>
+          <p>
+            Only lots bought since both arms began, or since a rule last changed, are listed. There is none yet with a price at a close.
+          </p>
+        </div>
+      ) : t.differ === 0 ? (
+        <div className="ey-none">
+          <b>Both arms made the same trades</b>
+          <p>{alikeWords(t.alike)}, so there is no gap.</p>
+        </div>
+      ) : (
+        <LotRows c={c} rows={t.rows.slice(0, t.differ - t.more.lots)}>
+          {t.more.lots > 0 &&
+            sum(
+              <MoreButton n={t.differ} onOpen={() => setAll(true)}>
+                {plural(t.more.lots, "more lot")}. See all
+              </MoreButton>,
+              t.more.diff,
+            )}
+          {sum(alikeWords(t.alike), 0)}
+          {sum("Gap on lots sold, net", t.sold, "is-line")}
+          {sum("Gap on open lots, at the bid", t.open)}
+          {sum("Gap in the open lots' fees, estimated", t.fees)}
+          {sum("Total, sold and open", c.gap, "is-line is-total")}
+        </LotRows>
+      )}
+      {all && t !== null && (
+        <ListDialog
+          kick="paper"
+          title={`${name}, against ${armWords(c.against)}: every lot that differs`}
+          wide
+          onClose={() => setAll(false)}
+        >
+          <div className="lx-cq">
+            <LotRows c={c} rows={t.rows} />
+          </div>
+        </ListDialog>
+      )}
+      <Foot>
+        <More to="/ladder/history">Every lot sold</More>
+        <More to="/ladder/positions">Open lots</More>
+      </Foot>
+    </Card>
+  );
+}
+
+/* ---------------------------------------------------------------- what each rule has done */
+
+const DONE_HELP = help("Has each new rule done anything yet?", [
+  ["Why it matters", "A rule that has not acted yet cannot have made a gap. Until it has, there is nothing to judge."],
+  ["A falling target", "Lots sold at breakeven, or waiting there, counting only lots bought since both arms ran."],
+  ["Another way to buy", "Lots that differ from the other arm's, and the day the first was bought."],
+]);
+
+const earliest = (day: string | null) => (day === null ? "" : `, ${shortDay(day)} at the earliest`);
+const stepWords = (s: { sold: number; waiting: number }, at: string) =>
+  [s.sold > 0 ? `${String(s.sold)} sold ${at}` : null, s.waiting > 0 ? `${String(s.waiting)} waiting ${s.sold > 0 ? "there" : at}` : null]
+    .filter((x) => x !== null)
+    .join(", ");
+
+/** What a change has done so far, in one line. */
+export function doneWords(c: Pick<LadderChange, "since" | "reached" | "lots" | "rules">): string {
+  if (c.reached !== null) {
+    const { breakeven, floor } = c.reached;
+    const { hold_days, floor: least } = c.rules.own.target;
+    const said = [stepWords(breakeven, "at breakeven"), stepWords(floor, `at ${pct(least ?? 0)} of cost`)].filter((x) => x !== "");
+    return said.join("; ") || `no lot past day ${String(hold_days)} yet${earliest(breakeven.next)}`;
+  }
+  if (c.lots === null || c.lots.differ + c.lots.alike.sold + c.lots.alike.open === 0) return "no lot to compare yet";
+  if (c.lots.first === null) return "no lot differs yet";
+  const since = c.since === null ? "" : ` since ${shortDay(c.since)}`;
+  return c.lots.differ === 1
+    ? `1 lot differs${since}, bought ${shortDay(c.lots.first)}`
+    : `${String(c.lots.differ)} lots differ${since}, the first bought ${shortDay(c.lots.first)}`;
+}
+
+export function RulesDone({ t }: { t: LadderChanges }) {
+  const falls = t.changes.filter((c) => c.reached !== null);
+  const floor = falls[0]?.rules.own.target;
+  const at = `at ${pct(floor?.floor ?? 0)} of cost`;
+  const next = falls.flatMap((c) => c.reached!.floor.next ?? []).sort()[0];
+  const done = falls.flatMap((c) => {
+    const said = stepWords(c.reached!.floor, "there");
+    return said === "" ? [] : [`${armWords(c.arm)}: ${said}`];
+  });
+  return (
+    <Card
+      title="Has each new rule done anything yet?"
+      collapseKey="ladder-changes-done"
+      className="lv-12 pf-cq"
+      help={DONE_HELP}
+      warnings={
+        <>
+          {floor !== undefined && done.length === 0 && next !== undefined && (
+            <WarnChip tone="plain" label={`${pct(floor.floor ?? 0)} step: ${shortDay(next)} at the earliest`} title="Not tried yet">
+              <p>
+                No open lot can reach day {(floor.breakeven_days ?? 0) + 1} before then. Until one does, that half of the falling target is
+                untried.
+              </p>
+            </WarnChip>
+          )}
+          {t.to !== null && <span className="chip">to {shortDay(t.to)}&apos;s close</span>}
+        </>
+      }
+    >
+      <ul className="ey-rows ldc-done">
+        {t.changes.map((c) => (
+          <li key={c.arm}>
+            <b>{armWords(c.arm)}</b>
+            <span>
+              {doneWords(c)}
+              {c.to !== null && c.to !== t.to && `, as of ${shortDay(c.to)}'s close`}
+            </span>
+          </li>
+        ))}
+        {floor !== undefined && (
+          <li>
+            <b>
+              Sells {at}, from day {(floor.breakeven_days ?? 0) + 1}
+            </b>
+            <span>{done.length === 0 ? "no lot yet" : done.join("; ")}</span>
+          </li>
+        )}
+      </ul>
+      <Foot>
+        <More to="/ladder/history">Every lot sold</More>
+      </Foot>
+    </Card>
+  );
+}
+
 /* ---------------------------------------------------------------- live */
 
 const LIVE_HELP = help("Is live money testing a change?", [
@@ -625,6 +872,16 @@ export function LadderPaperChanges({
       <Section concept="live" tag={null} question="Which rules changed, and when?">
         <RuleChanges rules={res.data.rules} live={false} />
       </Section>
+      {one !== undefined && (
+        <>
+          <Section concept="edge" tag={null} question="Which lots made the gap?">
+            <LotsApart key={one.arm} c={one} />
+          </Section>
+          <Section concept="stand" tag={null} question="Has each new rule done anything yet?">
+            <RulesDone t={res.data} />
+          </Section>
+        </>
+      )}
     </Layout>
   );
 }

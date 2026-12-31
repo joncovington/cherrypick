@@ -410,6 +410,15 @@ function moduleSold(): Record<string, unknown>[] | null {
     "L = ['--live', '--live-db', live]",
     "for i, argv in enumerate((['sold'], ['sold'] + L, ['sold', '--from', '2026-11-01'], ['sold-lot', '--id', ID], ['sold-lot', '--id', ID] + L, ['arms'], ['arms'] + L, ['decisions', '--date', '2026-11-24'], ['decisions', '--date', '2026-11-24'] + L, ['performance'], ['performance', '--since', '2026-11-24'] + L, ['costs'], ['costs'] + L, ['changes'], ['changes'] + L)):",
     "    if i: print('=====')",
+    // The other arms' lots, for the changes tab alone: bought on the same tick at another price.
+    "    if argv == ['changes']:",
+    "        p = db.connect(paper)",
+    "        cols = [r[1] for r in p.execute('PRAGMA table_info(ladder_positions)') if r[1] != 'id']",
+    "        for arm, rule in (('once', 'fixed'), ('decay', 'decay'), ('session-decay', 'decay')):",
+    "            own = {'arm': arm, 'position_id': arm, 'target_rule': rule, 'buy_price': 39}",
+    "            row = dict(zip(cols, p.execute('SELECT ' + ', '.join(cols) + ' FROM ladder_positions WHERE arm = ?', ('session',)).fetchone()))",
+    "            p.execute('INSERT INTO ladder_positions (' + ', '.join(cols) + ') VALUES (' + ', '.join('?' * len(cols)) + ')', list({**row, **own}.values()))",
+    "        p.commit(); p.close()",
     "    if cli.main(['--db', paper] + argv): raise SystemExit(1)",
   ].join("\n");
   const out = spawnSync("python", ["-I", "-c", script, REPO, home], {
@@ -544,7 +553,7 @@ describe.skipIf(theirSold === null)("the sold bridge passes on what the module i
     expect(keys(paper)).toEqual("changes date min_sessions mode ok rules to".split(" "));
     const [c] = paper["changes"] as Record<string, Record<string, unknown>>[];
     expect(keys(c)).toEqual(
-      "against arm differs direction gap left_out mean path range restarted rules sessions since state to to_go total unpriced used".split(
+      "against arm differs direction gap left_out lots mean path range reached restarted rules sessions since state to to_go total unpriced used".split(
         " ",
       ),
     );
@@ -554,6 +563,20 @@ describe.skipIf(theirSold === null)("the sold bridge passes on what the module i
     expect(keys((c!["rules"]!["own"] as Record<string, unknown>)["size"])).toEqual(
       "lot_dollars max_open_lots max_open_lots_total min_shares".split(" "),
     );
+    const rows = paper["changes"] as Record<string, Record<string, unknown> | null>[];
+    const lots = rows.find((r) => (r["lots"] as { differ?: number } | null)?.differ === 1)!["lots"]!;
+    expect(keys(lots)).toEqual("alike differ fees first more open rows sold".split(" "));
+    expect([keys(lots["alike"]), keys(lots["more"])]).toEqual([
+      ["open", "sold"],
+      ["diff", "lots"],
+    ]);
+    const [row] = lots["rows"] as Record<string, unknown>[];
+    expect(keys(row)).toEqual("against bought diff own symbol time".split(" "));
+    for (const side of ["own", "against"])
+      expect(keys(row![side])).toEqual("above fees open paid shares sold sold_price stage value".split(" "));
+    const reached = rows.find((r) => r["reached"] !== null)!["reached"]!;
+    expect(keys(reached)).toEqual(["breakeven", "floor"]);
+    expect(keys(reached["floor"])).toEqual(["next", "sold", "waiting"]);
     const RULE = "arms date key kind limits note now restarts sessions was".split(" ");
     for (const r of paper["rules"] as object[]) expect(keys(r)).toEqual(RULE);
 
