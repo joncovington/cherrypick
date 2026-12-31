@@ -2112,7 +2112,10 @@ net in the small print; the wheel's check on each short (spot, mid, extrinsic, m
 resting buy-to-close); a PMCC's spot and both legs' mid, intrinsic and extrinsic; and a "live now"
 row for delta and theta on the portfolio's cards. Display only: no verdict is re-judged, `tested` and the levels
 stay manage's, and no in/out-of-band flag is drawn for a live figure (that stays the evaluation's). A
-trade or book figure with any quote over 120 s old reads the evaluation's, never part-marked. A past
+trade or book figure with any quote over 120 s old reads the evaluation's, never part-marked. The feed sends
+a quote only when the bid or ask changes, so an option leg's older quote still counts while its greeks are
+under 120 s old and the quote is from today's session (`quietLegs`; the day P&L chip's card names each with
+its quote's age). MEIC's condor marks (`meicMark.ts`) keep the plain 120 s rule. A past
 session shows none. In the evaluation head's chips, each account's day P&L (each leg's mark less the broker's
 previous close, which manage now carries per leg) and an estimated net liq (the evaluation's, moved
 by the evaluated legs' marks; cash and the left-out 0DTE legs are the snapshot's) in a plain chip, with the

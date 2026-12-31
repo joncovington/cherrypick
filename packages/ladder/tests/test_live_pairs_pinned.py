@@ -114,6 +114,31 @@ def test_the_broker_calls_over_a_day(world):  # noqa: F811
     assert live_loop.arm_stamp_date() is None  # a per-day arm ends itself
 
 
+def _with_a_second_account(cfg: dict) -> dict:
+    """A further real account and the total across accounts, written beside `live`."""
+    entry = {**cfg["live"], "dry_run": False, "symbols": ["SOXL"], "max_open_lots": 2}
+    total = {"max_open_dollars": 1, "max_open_lots_per_group": 1, "correlated_groups": {}}
+    return {**cfg, "live_accounts": {"margin": entry}, "live_total": total}
+
+
+def test_a_second_real_account_in_the_config_changes_nothing_here(world):  # noqa: F811
+    """The same day with and without one: the calls, orders, files and status keys. The total is set too
+    low for any lot, so a main tick that read it would place nothing."""
+    world.broker = CallLog()
+    cfg = _with_a_second_account(live_config(max_open_lots=2, max_open_lots_per_group=2))
+    test_the_files()
+    assert _names(world, cfg, "09:00") == [*READS, *CHECKS, "place", "place"]
+    world.broker.fill(world.broker.order_id_of(BUY1), 93.0)
+    assert _names(world, cfg, "09:01") == [*READS, "status", "status", "history", *CHECKS, "place"]
+    assert [s["external_identifier"] for s in world.broker.specs][::2] == [BUY1, SELL1]
+    folder = _home.state_dir() / "live_known_orders"
+    assert [p.name for p in folder.glob("*.json")] == ["ladder.json"]
+    assert not (_home.home() / "data" / "ladder" / "margin").exists()
+    assert set(live_loop.status(cfg, when=at("09:02"))) == set(
+        live_loop.status(live_config(), when=at("09:02"))
+    )
+
+
 def test_an_unarmed_tick_reads_and_sends_nothing(world):  # noqa: F811
     world.broker = CallLog()
     disarm()

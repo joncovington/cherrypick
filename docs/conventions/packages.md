@@ -125,7 +125,9 @@ what it may write. The package's own CLAUDE.md holds the detail.
   session; the account is shown masked. A paper pair (`live_accounts."alpaca.paper"`; none ships) runs the
   same planner and tick against Alpaca's paper address with no arm record, as the job
   `ladder-live.alpaca.paper`: simulated orders only, its own ledgers, the real arm record never touched,
-  and no live total, alert or page reads it.
+  and no live total, alert or page reads it. A second real account (`live_accounts.<login>`; none ships)
+  answers `--status` only: it cannot be armed, and it sends and cancels nothing. The orchestrator and manage
+  already read its ledger, arm record and orders under `ladder.<login>`.
 - **packages/bwb** — **Retired 2026-11-08; off by default; may be reinstated** (the owner switched
   entries off; the module goes off once flat; reinstating means `modules.bwb.enabled` and the arms'
   `enabled`). Daily-laddered SPX put broken-wing butterflies, ~7 DTE, held to expiry; was paper by

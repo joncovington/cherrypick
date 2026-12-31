@@ -768,3 +768,14 @@ def test_a_manifest_without_a_checksum_warns_loudly_and_proceeds(world):
     out = world.upgrade()
     assert out.ok, out.refusals
     assert any(s.startswith("WARNING") and "checksum" in s for s in world.said)
+
+
+def test_a_login_s_standing_arm_refuses_only_inside_its_trading_window(world):
+    world.armed = ["ladder.margin"]
+    rec = {"date": "2026-11-02", "persists": True, "disarm_time": "16:30"}
+    (world.home / "state" / "ladder.margin-live-arm.json").write_text(json.dumps(rec), encoding="utf-8")
+    for now in (SAT_NOON, TUE_EVENING):
+        world.now = now
+        assert world.upgrade(dry_run=True, force_window=True).ok, now
+    world.now = TUE_NOON
+    assert any("ladder.margin has a live loop armed" in r for r in refusal(world, force_window=True))

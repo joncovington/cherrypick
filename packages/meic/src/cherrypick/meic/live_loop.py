@@ -103,6 +103,11 @@ def halt_flag_path() -> str:
     return str(_home.halt_flag_path())
 
 
+def halt_raised() -> bool:
+    """Is the halt flag up right now?"""
+    return os.path.exists(halt_flag_path())
+
+
 def _designated_account() -> str | None:
     return _creds.store.designated_account()
 
@@ -1482,6 +1487,12 @@ def _manage_entry(
     # the write-ahead intent copies the row, so a recovered entry carries it too.
     row["live_arm"] = live_arm
 
+    # The tick read the flag at its start, and the broker reads since then can take a while: a halt raised
+    # meanwhile stops this entry too.
+    if halt_raised():
+        log("new entry blocked (halt_flag_present, raised during this tick) -- open ICs still managed")
+        return {"blocked": ["halt_flag_present"], "_chosen": chosen}
+
     # Write-ahead (2026-11-02): the row this entry will need, under the identifier the order is sent
     # with, BEFORE the order goes out. A process that dies between the submit and the save leaves
     # the intent, and the next tick finds the order by its identifier and records it
@@ -2521,7 +2532,7 @@ def _tick(
         manage_only["error"] = f"no snapshot: {err}"
     _ensure_live_schema(db_path)
     # The halt flag and the daily-loss breaker stop NEW ICs only; open ones are still managed.
-    halted = os.path.exists(halt_flag_path())
+    halted = halt_raised()
     blockers = entry_blockers(cfg, db_path, snapshot["date"], halt_present=halted)
     if not_armed:
         blockers = [*blockers, f"not_armed ({not_armed})"]

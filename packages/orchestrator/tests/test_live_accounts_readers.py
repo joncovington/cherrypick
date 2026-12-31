@@ -21,6 +21,7 @@ from cherrypick.orchestrator import (
     execution,
     jobspec,
     livearm,
+    livefills,
     livepositions,
     livesettle,
     managesnap,
@@ -285,3 +286,73 @@ def test_no_reader_of_real_money_sees_the_ladder_pair(ladder, tmp_path, runs, mo
     monkeypatch.setattr(execution, "_one", lambda *a, **k: a[1])
     monkeypatch.setattr(execution, "meic_twins", dict)
     assert PAIR not in str(execution.run(ladder))
+
+
+# --------------------------------------------------------------------------- the ladder's further account
+@pytest.fixture
+def ladder_login(ladder, tmp_path):
+    """The ladder on the `margin` login too, beside its pair."""
+    entry = {"enabled": True, "arm": "session"}
+    doc = {"live": {"arm": "session"}, "live_accounts": {PAIR: entry, "margin": entry}}
+    (tmp_path / "config" / "ladder.json").write_text(json.dumps(doc), encoding="utf-8")
+    return ladder
+
+
+def test_an_order_just_placed_on_the_login_is_the_ladder_s_and_wakes_its_loop(ladder_login, monkeypatch):
+    event = {
+        "order_id": "77", "external_identifier": "ldr.x", "status": "filled", "underlying_symbol": "TQQQ",
+        "price": "93.00", "received_at": "2026-11-11T10:00:00", "seq": 1,
+    }  # fmt: skip
+    monkeypatch.setattr(livefills._account, "inbox_path", lambda login=None: login or "main")
+    monkeypatch.setattr(
+        livefills._account, "events_after", lambda path, after: [event] if path == "margin" else []
+    )
+    woken, sent = [], []
+    monkeypatch.setattr(livefills._supervisor, "request_run", lambda job, by: woken.append(job))
+    notifier = type("N", (), {"notify": lambda self, *a: sent.append(a)})()
+    livefills.run(ladder_login, notifier=notifier, today="2026-11-11")
+    assert woken == ["ladder-live.margin"] and sent[0][2] == "LIVE fill: ladder.margin"
+
+
+def _lots_db(path, account, symbol):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(path)
+    conn.execute("DROP TABLE IF EXISTS ladder_positions")
+    conn.execute("DROP TABLE IF EXISTS ladder_orders")
+    conn.execute(
+        "CREATE TABLE ladder_positions (id INTEGER PRIMARY KEY, position_id TEXT, arm TEXT, symbol TEXT,"
+        " quantity INTEGER, buy_price REAL, buy_time TEXT, target_price REAL, status TEXT, account TEXT,"
+        " buy_session TEXT, buy_order_id TEXT, sell_order_id TEXT)"
+    )
+    conn.execute(
+        "CREATE TABLE ladder_orders (id INTEGER PRIMARY KEY, order_id TEXT, side TEXT, lot_id TEXT,"
+        " limit_price REAL, state TEXT, final INTEGER, placed_session TEXT)"
+    )
+    conn.execute(
+        "INSERT INTO ladder_positions (position_id, arm, symbol, quantity, buy_price, buy_time, target_price,"
+        " status, account, buy_session, buy_order_id) VALUES"
+        " (?, 'session', ?, 3, 90, '2026-11-11T10:00:00-05:00', 93.6, 'open', ?, '2026-11-11', '5')",
+        (f"session:{symbol}:1", symbol, account),
+    )
+    conn.commit()
+    conn.close()
+
+
+def test_the_manage_snapshot_carries_each_ladder_account_s_lots(ladder_login, tmp_path):
+    base = tmp_path / "data" / "ladder"
+    _lots_db(base / "live_trades.db", "****1111", "SOXL")
+    _lots_db(base / "margin" / "live_trades.db", "****2222", "TQQQ")
+    _lots_db(base / PAIR / "live_trades.db", "****3333", "SOXL")
+    lots, error = managesnap.all_ladder_lots()
+    assert error is None
+    assert [(x["login"], x["account"], x["symbol"]) for x in lots] == [
+        ("main", "****1111", "SOXL"),
+        ("margin", "****2222", "TQQQ"),
+    ]
+    positions, _ = managesnap.live_ledger_positions()
+    assert positions["ladder.margin"]["positions"][0]["orders"] == [{"order_id": "5", "role": "entry"}]
+    assert len(positions["ladder"]["positions"]) == 1 and f"ladder.{PAIR}" not in positions
+    # One unreadable ledger is named and leaves the other account's lots.
+    (base / "margin" / "live_trades.db").write_text("not a database")
+    lots, error = managesnap.all_ladder_lots()
+    assert [x["login"] for x in lots] == ["main"] and "margin" in error

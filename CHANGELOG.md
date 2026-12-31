@@ -17,6 +17,13 @@ beyond the latest release.
   Pick a name to see its profit and loss at expiry on a graph, the cash it ties up and the most it can lose. Credits
   are now after the opening fee, and the smallest-credit filter reads them that way. Older days show credits
   before fees and say so. The cards view and the filter panel are gone from this tab.
+- **The ladder can describe a second real account.** An entry under `live_accounts` for another broker login gets
+  its own settings, account, ledger and arm record, and `--status --login <name>` and `run.py check` read it. It
+  cannot be armed or trade yet, and the main account's loop is unchanged.
+- **The suite reads a second real ladder account.** Its lots, sales and alerts are announced as `LIVE (<login>)`,
+  its orders are named as the ladder's instead of manual, and manage shows its lots in its own account. The
+  watchdog and the upgrade treat its standing arm as they do the main one. Switching such an account off while
+  it holds nothing ends its standing arm, so switching it back on needs a fresh YES.
 - **A dividend listed twice is applied once.** Dolt could list one payout on two nearby dates, or tastytrade
   list it in parts, and we applied it twice. Parts stated on today's share basis were not restated either.
   Adjusted prices change for 63 names since 2011, each before its payout: SIRI's before February 2022 were 35% low,
@@ -26,6 +33,10 @@ beyond the latest release.
   broker until 20:00 ET, and one that filled was not recorded and got no sell. Now it buys nothing new from
   that moment, cancels the resting buys on its next tick, places the sell of any that filled, and only then ends
   the arm. Switching off `live.enabled` cancels them too, and alerts you if one filled, since it places nothing.
+- **A halt now stops a MEIC entry already being prepared.** MEIC read the halt flag once, at the start of a tick, so
+  one raised a moment later could miss that tick's entry. It now reads it again before handing the order to the
+  broker. `tt adjust_order` also refuses to replace an entry order while the flag is up. Stops and closes are
+  unaffected.
 - **What a halt does to a resting entry order is now a setting, one per module.** `live.on_halt.resting_entries` is
   `cancel` or `keep`. Nothing changes unless you set it: MEIC keeps its resting entry, the ladder cancels its resting
   buys, and a config without the key behaves the same. A halt still never touches a stop, a sell or a close. Set

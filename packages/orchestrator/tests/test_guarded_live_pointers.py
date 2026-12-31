@@ -302,6 +302,20 @@ def test_ladder_guards_arm_persists():
     assert guard_violations("ladder", base, {"live": {"arm_persists": True}}) == ["/live/arm_persists"]
 
 
+def test_ladder_guards_its_other_accounts_and_the_total_across_them():
+    """A further real account and the cap over all of them are written by hand, added, changed or removed."""
+    from cherrypick.orchestrator.configedit import guard_violations
+
+    total = {"max_open_dollars": 1800, "max_open_lots_per_group": 6, "correlated_groups": {}}
+    base = {"live_accounts": {"margin": {"enabled": False}}, "live_total": total}
+    wider = {**base, "live_total": {**total, "max_open_dollars": 9000}}
+    without = {"live_accounts": base["live_accounts"]}
+    for old, new in ((base, wider), (wider, base), (base, without), (without, base)):
+        assert guard_violations("ladder", old, new) == ["/live_total"], new
+    on = {**base, "live_accounts": {"margin": {"enabled": True}}}
+    assert guard_violations("ladder", base, on) == ["/live_accounts"]
+
+
 def test_the_retired_modules_switches_are_guarded_in_the_orchestrator_config():
     """flies and bwb refuse to arm while their module switch is off, so the Config page must not be able
     to turn either on (or off) from here."""

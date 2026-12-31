@@ -146,8 +146,9 @@ reading (`attention.cost_call`) picks the expiry and the strike from it; the min
 fatal. A snapshot without the field has no cost-strike reading.
 
 Version 22 carries `live_ledger_positions`: per live loop (`meic`, `meic.<login>`, `flies`, `bwb`,
-`ladder`, `earnings`), every position its live ledger has recorded, each with its key, arm, session and
-the broker order ids it placed with each one's role (`entry`, `completion`, `addon`, `close`, `stop`).
+`ladder`, `ladder.<login>`, `earnings`), every position its live ledger has recorded, each with its key,
+arm, session and the broker order ids it placed with each one's role (`entry`, `completion`, `addon`, `close`,
+`stop`).
 Earnings' block joins its live loop's ledger to the hand orders from before v0.12.0.
 manage's trade record tells a loop's trade from a hand trade by these, and groups a loop's fills by the
 loop's own position. Local files read with `connect_ro`, never the broker; a missing ledger is no
@@ -1261,6 +1262,37 @@ def ladder_lots(path=None) -> tuple[list[dict[str, Any]], str | None]:
     return [{**dict(r), "sell": sells.get(r["position_id"])} for r in rows], None
 
 
+def _ladder_logins(data_dir) -> list[tuple[str, Any]]:
+    """(login, ledger) for each further real account the ladder has a live ledger for, found by its folder
+    as MEIC's are, so an account switched off while it holds is still read. A paper pair's is no real
+    account's and is left out."""
+    from cherrypick.core.auth import accountnames as _names
+
+    base = data_dir("ladder")
+    if not base.is_dir():
+        return []
+    return [
+        (sub.name, sub / "live_trades.db")
+        for sub in sorted(base.iterdir())
+        if (sub / "live_trades.db").exists() and not _names.is_paper_key(f"ladder.{sub.name}")
+    ]
+
+
+def all_ladder_lots() -> tuple[list[dict[str, Any]], str | None]:
+    """Every real ladder account's open lots, each with the `login` it is held on: `main`, then each
+    further account's. A ledger that cannot be read is named in the error and leaves the others' lots."""
+    from cherrypick.core import home
+
+    out: list[dict[str, Any]] = []
+    errors = []
+    for login, path in [("main", ladder_ledger_path()), *_ladder_logins(home.data_dir)]:
+        lots, error = ladder_lots(path)
+        out += [{**lot, "login": login} for lot in lots]
+        if error:
+            errors.append(error if login == "main" else f"{login}: {error}")
+    return out, "; ".join(errors) or None
+
+
 def _short_put_openings(rows: list[dict[str, Any]]) -> dict[str, set[str]]:
     """{NAME: {ET day}}: each day a put was sold to open on a name, in one account's whole history."""
     from zoneinfo import ZoneInfo
@@ -1517,6 +1549,7 @@ def _live_ledgers(data_dir) -> list[tuple[str, Any, Any]]:
             if _names.is_paper_key(f"meic.{sub.name}"):
                 continue  # simulated trades: no position of any account manage reads
             out.insert(1, (f"meic.{sub.name}", sub / "meic_trades.db", _ledger_positions_meic))
+    out += [(f"ladder.{login}", path, _ledger_positions_ladder) for login, path in _ladder_logins(data_dir)]
     return out
 
 
@@ -1636,7 +1669,7 @@ def build(cfg: dict[str, Any]) -> dict[str, Any]:
     # (each loop publishes its ledger's ids every tick).
     known_orders, known_orders_error = real_known_orders()
     spot_vol, spot_vol_error = spot_vol_history(date.fromisoformat(session))
-    lots, lots_error = ladder_lots()
+    lots, lots_error = all_ladder_lots()
     ledger_positions, ledger_positions_error = live_ledger_positions()
     closes_at_entry, closes_at_entry_error = entry_closes(
         [account_history or []]

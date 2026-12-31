@@ -286,28 +286,40 @@ def broker_login_names(cfg: dict[str, Any]) -> list[str]:
     return [entry["name"] for entry in broker_logins(cfg)]
 
 
+def read_module_doc(module: str) -> Any:
+    """A module's own home config, or None when it is missing or cannot be read."""
+    try:
+        return json.loads(_home.config_path(module).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def live_ledger_path(module: str, login: str) -> Path:
+    """The live ledger of a module's further account on `login`."""
+    file, _ = LIVE_LEDGERS.get(module, (f"{module}_trades.db", None))
+    return _home.data_dir(module) / login / file
+
+
 def live_accounts(cfg: dict[str, Any], module: str, module_doc: dict[str, Any] | None = None) -> list[str]:
     """The further live accounts a module trades: the logins under `live_accounts` in its OWN config
     (`~/.cherrypick/config/<module>.json`) that are also in `broker.logins`, and that are either
-    enabled or already have a live ledger (`<data>/<module>/<login>/<module>_trades.db`, so an
-    account switched off while it still holds is still managed). The main login's live account is
+    enabled or already have a live ledger (`live_ledger_path`; the ladder's must hold an open lot or a
+    working order), so an account switched off while it still holds is still managed. The main login's
+    live account is
     the module's `live` block and is never listed here. `module_doc` is the module config, for tests;
     absent, the home file is read, and an unreadable one lists nothing."""
     if module_doc is None:
-        try:
-            module_doc = json.loads(_home.config_path(module).read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return []
+        module_doc = read_module_doc(module)
     raw = module_doc.get("live_accounts") if isinstance(module_doc, dict) else None
     if not isinstance(raw, dict):
         return []
+    _, holds = LIVE_LEDGERS.get(module, (None, _ledger_holds_trades))
     known = set(broker_login_names(cfg)[1:])
     out = []
     for login, entry in raw.items():
         if login not in known or not isinstance(entry, dict):
             continue
-        ledger = _home.data_dir(module) / login / f"{module}_trades.db"
-        if entry.get("enabled") is True or _ledger_holds_trades(ledger):
+        if entry.get("enabled") is True or holds(live_ledger_path(module, login)):
             out.append(login)
     return sorted(out)
 
@@ -320,10 +332,7 @@ def paper_pairs(cfg: dict[str, Any], module: str, module_doc: dict[str, Any] | N
     from cherrypick.core.auth import accountnames as _names
 
     if module_doc is None:
-        try:
-            module_doc = json.loads(_home.config_path(module).read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return []
+        module_doc = read_module_doc(module)
     raw = module_doc.get("live_accounts") if isinstance(module_doc, dict) else None
     out = []
     for name, entry in raw.items() if isinstance(raw, dict) else []:
@@ -334,7 +343,7 @@ def paper_pairs(cfg: dict[str, Any], module: str, module_doc: dict[str, Any] | N
         except _names.AccountNameError:
             continue
         base = _home.data_dir(module) / name
-        file, holds = PAIR_LEDGERS.get(module, (f"{module}_trades.db", _ledger_holds_trades))
+        file, holds = LIVE_LEDGERS.get(module, (f"{module}_trades.db", _ledger_holds_trades))
         ledgers = [base / stage / file for stage in ("", "trial", "dry_run")]
         if entry.get("enabled") is True or any(holds(db) for db in ledgers):
             out.append(name)
@@ -379,7 +388,7 @@ def _ladder_holds(ledger: Path) -> bool:
 
 #: A module whose live ledger is not `<module>_trades.db` with `*_trades` tables: its file, and whether
 #: one still has something to run for.
-PAIR_LEDGERS = {"ladder": ("live_trades.db", _ladder_holds)}
+LIVE_LEDGERS = {"ladder": ("live_trades.db", _ladder_holds)}
 
 
 def streamer_instances(cfg: dict[str, Any]) -> list[str]:

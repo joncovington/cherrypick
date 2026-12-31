@@ -28,7 +28,8 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
   `data/live/arm_events.jsonl` (`core.live.arm_events`), with the time and the actor:
   `live-ladder-start` for an arm, `live-loop-disarm` for `--disarm`, `ladder-tick` with a reason
   (`past_disarm_at`, `past_disarm_at_gates_unmet`, `record_not_today`, `gate_off`,
-  `dry_run_went_live`) for the tick's own, and `watchdog` with `module_disabled`.
+  `dry_run_went_live`) for the tick's own, and `watchdog` with `module_disabled` or, for a further real
+  account, `account_disabled`.
 - **Per-day or standing (`live.arm_persists`, guarded, ships false; only a literal `true` counts).**
   - *Per-day:* the record is good for its date and `live.disarm_at` (20:00 ET) ends the day.
   - *Standing:* an arm given while the key is true writes `persists: true` and the `dry_run` it was
@@ -45,7 +46,9 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
     blocks that tick; it was given in dry-run and `live.dry_run` is now false (`dry_run_went_live`, whatever the
     record's date, and the `arm.record` gate refuses it too, so the adapter does); the module is
     switched off in the suite config, which no ladder tick sees, so the watchdog removes it
-    (`module_disabled`). Going from live back to dry-run does not end it.
+    (`module_disabled`). A further real account's arm ends the same way when the account is off with
+    nothing held or resting, or is taken off the list (`account_disabled`): it has no tick left to see it.
+    Going from live back to dry-run does not end it.
   - *Each session still ends:* at `disarm_at` the tick cancels the resting buys and places none, and
     every later tick until the job's cutoff does the same; the record stays.
 - **Disarming.** The tick that cancels a resting buy, or records one that fills, runs only while the arm
@@ -270,6 +273,32 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
   `armed_for == day` check is a second arm guard that the arm gate's mutant does not reach; the unarmed
   tick tests pin it. `ladder-sell-check-dry` holds the dry-run validation calls (the buy's and the sell check's) to the
   broker's dry run. A new live guard adds its own mutant.
+
+## A further real account
+
+`live_accounts.<login>` is a second real account, on another broker login of the suite config's
+`broker.logins`. None ships, and **it cannot trade yet**: `live_loop --login <login>` answers `--status` and
+refuses every other command before it reads the ladder's config, a ledger or an arm record
+(`live_account.tick_problem`, also the `live.tick` gate).
+
+- **Its block** is a full live block with its own `enabled`, `gate0_confirmed`, `dry_run`, `arm_persists`, arm,
+  funds and limits. Only `SHARED_KEYS` come from `live` when it leaves them out; a limit it leaves out is
+  refused, never filled in. `stage` is refused, and so is a `tastytrade.*` key.
+- **Its credentials** are the login's own keyring service, with no fallback to the main login's. Its account is
+  the ladder's entry there: `run.py account --module ladder --login <login> --set <last4>`. An account another
+  real ladder account is designated to blocks everything (the `account.own` gate).
+- **Its files** are in `data/ladder/<login>/`, its log is `ladder_live.<login>.log`, its arm record
+  `ladder.<login>-live-arm.json` and its key `ladder.<login>`.
+- **`cli check`** names a bad entry, a fund two real accounts both trade, and a `live_total` that is missing or
+  invalid. `live_total` is the cap over every real account's ladder together; no tick reads it yet, and the
+  main account's never will.
+- **`core.live.cash.own_cash`** is what such an account may spend on margin: the least of its cash balance, its
+  withdrawable cash and its equity buying power. No tick reads it yet either.
+- **The rest of the suite** already reads such an account by its key. The watchdog and the upgrade treat its
+  standing arm as they do the main one; its job lasts while it is enabled, or off with an open lot or a working
+  order; its lots, sales and alerts are announced as `LIVE (<login>)`; an `ldr.` order on its login is
+  `ladder.<login>`'s; and manage shows its lots in its own account. The weekly execution report covers no
+  ladder account.
 
 ## Paper pairs
 

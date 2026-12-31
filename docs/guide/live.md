@@ -274,6 +274,8 @@ the rail once its module's live switch is off and nothing is open, working or ow
 - **Check the age.** The evaluation runs at its scheduled times and whenever the account changes. If the newest is much older than the last scheduled time, the header
   turns red and says a run looks to have been missed. A snapshot taken before 9:30 uses the last
   close. A dash instead of a live mark means a leg has no fresh quote.
+  A slow contract's quote can stand unchanged for a long time: it still counts as live while the
+  leg's greeks keep updating, and the day P&L chip's card names the leg and the quote's age.
 - **Net today is realised.** It counts only positions resolved today. The worst case is each loop's
   own measure and is never added up across loops.
 - **The loss breaker** compares the day's loss to a limit; a tripped breaker stops new entries. `no

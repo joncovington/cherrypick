@@ -427,7 +427,7 @@ def cmd_check(args) -> int:
             lambda: load_config(args.config),
             [paper_loop.config_steps],
         )
-    # A bad paper pair stops only itself, never the paper loop, so it does not turn the verdict.
+    # A bad entry stops only its own live loop, never the paper loop, so it does not turn the verdict.
     bad = live_account.problems(load_config(args.config)) if answer["ok"] else []
     if bad:
         answer["live_accounts"] = bad

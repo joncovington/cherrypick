@@ -189,8 +189,8 @@ jobs:
         run: pytest ${{ matrix.package == 'backtest' && '-n auto' || '' }}
 
   # The same suites on Windows, for the packages where the OS matters most: the supervisor's process, lock,
-  # scheduler and service handling, core's atomic writes and paths, and meic, which trades live. The
-  # `test` job above covers Linux. Tests only: lint and format cannot differ by OS.
+  # scheduler and service handling, core's atomic writes and paths, and meic, ladder and earnings, which
+  # have a live path. The `test` job above covers Linux. Tests only: lint and format cannot differ by OS.
   windows:
     needs: changes
     if: ${{ !cancelled() }}
@@ -200,7 +200,7 @@ jobs:
       fail-fast: false
       matrix:
         # Not named `package`: scripts/ci-local.sh reads the one `package:` list as the full matrix.
-        suite: [core, orchestrator, meic]
+        suite: [core, orchestrator, meic, ladder, earnings]
     defaults:
       run:
         shell: bash

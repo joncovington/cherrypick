@@ -147,3 +147,16 @@ def test_a_live_bid_beats_the_closing_bid():
     (t,) = trades(snap(14, bid=34.00, closing={"SOXL": {"bid": 33.90, "at": "2026-12-11T15:59:21-05:00"}}))
     assert t["ladder"]["mark"] == pytest.approx(34.00) and t["ladder"]["mark_source"] == "bid"
     assert t["ladder"]["mark_at"] is None
+
+
+def test_a_further_account_s_lots_are_matched_on_its_own_login():
+    """Two real ladder accounts: a lot belongs to the account whose login AND mask it carries."""
+    margin = [{**lot, "login": "margin"} for lot in LOTS]
+    main = [{**lot, "login": "main"} for lot in LOTS]
+    s = snap(14, lots=margin)
+    s["positions"]["accounts"][0]["login"] = "margin"
+    assert trades(s)[0]["trade_id"] == "SOXL-ladder"
+    s["ladder_lots"] = main
+    assert trades(s)[0].get("ladder") is None
+    assert trades(snap(14, lots=margin))[0].get("ladder") is None
+    assert trades(snap(14, lots=main))[0]["trade_id"] == "SOXL-ladder"

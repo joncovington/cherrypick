@@ -29,12 +29,13 @@ def _f(v: Any) -> float | None:
 
 
 def by_symbol(lots: list[dict[str, Any]] | None, account: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
-    """{SYMBOL: open lots} held in this account. The ladder trades the main login's designated account
-    and records it masked, so a lot is this account's when the mask matches on the main login."""
-    if (account.get("login") or "main") != "main":
-        return {}
+    """{SYMBOL: open lots} held in this account. The ladder records its account masked, so a lot is this
+    account's when both the broker login and the mask match. A lot with no login is the main one's."""
+    login = account.get("login") or "main"
     out: dict[str, list[dict[str, Any]]] = {}
     for lot in lots or []:
+        if (lot.get("login") or "main") != login:
+            continue
         if lot.get("account") == account.get("account") and lot.get("symbol"):
             out.setdefault(str(lot["symbol"]).upper(), []).append(lot)
     return out

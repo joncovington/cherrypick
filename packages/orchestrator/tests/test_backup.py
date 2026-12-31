@@ -275,3 +275,91 @@ def test_carrying_over_a_zip64_member_keeps_the_archive_readable(home, monkeypat
     assert res["ok"] and res["reused"] == res["files"]
     assert backup.verify(CFG)["ok"]
     assert _members(backup.latest_path(CFG))["data/technicals/big.json"] == b"x" * 5000
+
+
+# --------------------------------------------------------------------------- giving way to the suite
+# 2026-12-31: a 14 GB history was held whole in memory and copied at normal priority, and the streamer
+# went silent for two minutes while it was.
+
+
+def _big_ledger(path: Path, mb: int) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(path)
+    con.execute("CREATE TABLE t (b BLOB)")
+    con.executemany("INSERT INTO t VALUES (?)", ((os.urandom(1024 * 1024),) for _ in range(mb)))
+    con.commit()
+    con.close()
+
+
+def test_a_database_is_never_held_whole_in_memory(home, monkeypatch):
+    import tracemalloc
+
+    monkeypatch.setattr(backup, "_CHUNK", 1024 * 1024)
+    _big_ledger(home / "data" / "gex" / "gex_history.db", mb=24)
+    tracemalloc.start()
+    try:
+        res = backup.run(CFG)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert res["ok"], res
+    assert peak < 12 * 1024 * 1024, f"peak {peak / 1e6:.0f} MB for a 24 MB database"
+    assert backup.verify(CFG)["ok"]
+
+
+def test_a_streamed_member_past_the_zip64_line_is_written_carried_over_and_restored(
+    home, tmp_path, monkeypatch
+):
+    monkeypatch.setattr(zipfile, "ZIP64_LIMIT", 64)
+    assert backup.run(CFG)["ok"] and backup.verify(CFG)["ok"]
+    res = backup.run(CFG)
+    assert res["reused"] == res["files"] and backup.verify(CFG)["ok"]
+    assert backup.restore(CFG, str(tmp_path / "out"))["ok"]
+    con = sqlite3.connect(tmp_path / "out" / "data" / "earnings" / "paper_trades.db")
+    assert con.execute("SELECT COUNT(*) FROM t").fetchone()[0] == 3
+    con.close()
+
+
+def test_no_scratch_copy_is_left_while_the_next_database_is_copied(home, monkeypatch):
+    """The scratch folder needs room for one database at a time, not for all of them."""
+    _ledger(home / "data" / "flies" / "paper_trades.db", rows=2)
+    seen, real = [], backup._sqlite_snapshot
+
+    def snapshot(src, scratch):
+        seen.append(len(list(scratch.iterdir())))
+        return real(src, scratch)
+
+    monkeypatch.setattr(backup, "_sqlite_snapshot", snapshot)
+    assert backup.run(CFG)["ok"]
+    assert seen == [0, 0]
+
+
+def test_lower_priority_lowers_this_process():
+    """In a process of its own: the change lasts for the process's life."""
+    import subprocess
+    import sys
+
+    code = (
+        "import os, sys, ctypes; from cherrypick.orchestrator import backup\n"
+        "print(backup.lower_priority())\n"
+        "if os.name != 'nt': print(os.nice(0)); sys.exit()\n"
+        "k = ctypes.WinDLL('kernel32'); k.GetCurrentProcess.restype = ctypes.c_void_p\n"
+        "k.GetPriorityClass.argtypes = [ctypes.c_void_p]\n"
+        "print(k.GetPriorityClass(k.GetCurrentProcess()))"
+    )
+    before = 0 if os.name == "nt" else os.nice(0)
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout
+    want = 0x4000 if os.name == "nt" else min(19, before + 10)  # 0x4000: BELOW_NORMAL_PRIORITY_CLASS
+    assert out.split() == ["True", str(want)]
+
+
+def test_the_backup_command_lowers_its_priority_before_it_starts(home, monkeypatch, capsys):
+    from types import SimpleNamespace
+
+    from cherrypick import cli
+
+    seen = []
+    monkeypatch.setattr(backup, "lower_priority", lambda: seen.append("lower") or True)
+    monkeypatch.setattr(backup, "run", lambda cfg, dry_run=False: seen.append("run") or {"ok": True})
+    cli.cmd_backup(CFG, SimpleNamespace(list=False, verify=False, restore_to=None, dry_run=False))
+    assert seen == ["lower", "run"]

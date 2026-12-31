@@ -161,6 +161,7 @@ export function LiveStatus({ accounts = null, day = true }: { accounts?: string[
  *  the session's close, and the chips say so. */
 export function LiveAccountLine({ a, closed = false }: { a: ManageLiveAccount; closed?: boolean }) {
   const stale = a.legsTotal - a.legsMarked;
+  const quiet = a.quietLegs ?? [];
   const day = a.dayPl === null ? "—" : fmtCash(a.dayPl);
   const nlv = a.netLiqEstimate === null ? "—" : fmtMoney(a.netLiqEstimate);
   // With a stale leg dashing both figures, the red chip says it all.
@@ -188,8 +189,20 @@ export function LiveAccountLine({ a, closed = false }: { a: ManageLiveAccount; c
             {a.legsLeftOut ? `, and ${a.legsLeftOut} 0DTE legs left out of the evaluation are not moved` : ""}
           </p>
           {stale > 0 ? null : (
-            <p>{closed ? `market closed: all ${a.legsTotal} legs at their closing marks` : `all ${a.legsTotal} legs streaming`}</p>
+            <p>
+              {closed
+                ? `market closed: all ${a.legsTotal} legs at their closing marks`
+                : quiet.length > 0
+                  ? `${a.legsTotal - quiet.length} of ${a.legsTotal} legs streaming`
+                  : `all ${a.legsTotal} legs streaming`}
+            </p>
           )}
+          {quiet.length > 0 ? (
+            <p>
+              {quiet.length} on a quote unchanged for over two minutes, greeks still updating:{" "}
+              {quiet.map((l) => `${l.contract} (${ageText(Date.now() - l.quotedAt)})`).join(", ")}
+            </p>
+          ) : null}
         </WarnChip>
       ) : null}
       {stale > 0 ? (

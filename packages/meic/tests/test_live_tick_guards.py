@@ -66,6 +66,22 @@ def test_a_tick_with_the_halt_flag_present_opens_nothing(tmp_path, monkeypatch):
     assert "halt_flag_present" in entry["blocked"]
 
 
+def test_a_halt_raised_during_the_tick_stops_its_entry(tmp_path, monkeypatch):
+    """The flag goes up after the tick read it, as the entry's order is being built."""
+    real = live_loop.live_orders.entry_spec
+
+    def build(*args, **kwargs):
+        (tmp_path / "HALT").touch()
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(live_loop.live_orders, "entry_spec", build)
+    db_path = _ledger(tmp_path)
+    entry, broker = _tick(monkeypatch, tmp_path, db_path)
+    assert not broker.placed
+    assert entry["blocked"] == ["halt_flag_present"]
+    assert live_loop._read_intents(db_path) == {}, "nothing was sent, so nothing is left to resolve"
+
+
 def test_a_tick_past_the_daily_loss_breaker_opens_nothing(tmp_path, monkeypatch):
     """Today's book already lost $250 against a $200 breaker. The cap is lifted, so the breaker
     is the only thing between this tick and a second IC."""

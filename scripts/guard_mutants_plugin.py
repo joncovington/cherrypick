@@ -573,7 +573,21 @@ def _blowout_reference_never_stale(trade, _now_s):
     return ref if isinstance(ref, dict) and not ref.get("skipped") else None
 
 
+def _carries_everything(base, entry):
+    """A further account's block filled in from the main one's, caps and permissions with it."""
+    return {k: v for k, v in base.items() if k not in entry}
+
+
+def _main_arm_only(name, login, record):
+    """The standing-arm test before a further account could have one."""
+    from cherrypick.orchestrator import jobspec
+
+    return login is None and jobspec.record_stands(name, record)
+
+
 REPLACEMENTS = {
+    "main_arm_only": lambda: _main_arm_only,
+    "carries_everything": lambda: _carries_everything,
     "no_payoff_bound": lambda: _no_payoff_bound,
     "latch_overwrites": lambda: _latch_overwrites,
     "open_adapter": lambda: _OpenAdapter,
@@ -1478,6 +1492,42 @@ MUTANTS: tuple[Mutant, ...] = (
         replacement="nothing",
     ),
     Mutant(
+        id="watchdog-standing-arm-login",
+        breaks="a further ladder account's standing arm is removed each night as a stale per-day one",
+        package="orchestrator",
+        tests=(
+            "tests/test_watchdog_live_supervisor.py::"
+            "test_a_login_s_standing_arm_past_the_window_is_neither_removed_nor_halted",
+        ),
+        module="cherrypick.orchestrator.watchdog",
+        attr="_arm_stands",
+        replacement="main_arm_only",
+    ),
+    Mutant(
+        id="watchdog-standing-arm-login-off",
+        breaks="an account switched off while flat keeps its standing arm, live again without a fresh YES",
+        package="orchestrator",
+        tests=(
+            "tests/test_watchdog_live_supervisor.py::"
+            "test_a_flat_login_with_no_live_job_loses_its_standing_arm",
+        ),
+        module="cherrypick.orchestrator.watchdog",
+        attr="_login_has_no_live_job",
+        replacement="always_false",
+    ),
+    Mutant(
+        id="watchdog-standing-arm-login-kept",
+        breaks="an account that is on, holds, is mid-tick or has an unreadable config loses its arm",
+        package="orchestrator",
+        tests=(
+            "tests/test_watchdog_live_supervisor.py::"
+            "test_a_login_that_still_has_a_live_job_keeps_its_standing_arm",
+        ),
+        module="cherrypick.orchestrator.watchdog",
+        attr="_login_has_no_live_job",
+        replacement="always_true",
+    ),
+    Mutant(
         id="watchdog-standing-stuck-tick-halts",
         breaks="a standing ladder arm's tick stuck past the cutoff never trips the halt",
         package="orchestrator",
@@ -1752,6 +1802,29 @@ MUTANTS: tuple[Mutant, ...] = (
         module="cherrypick.meic.live_loop",
         attr="entry_blockers",
         replacement="no_blockers",
+    ),
+    Mutant(
+        id="meic-live-halt-mid-tick",
+        breaks="a halt raised while a tick runs is not seen, so that tick can still send its entry",
+        package="meic",
+        tests=(
+            "tests/test_live_tick_guards.py::test_a_halt_raised_during_the_tick_stops_its_entry",
+            "tests/test_live_tick_guards.py::test_a_tick_with_the_halt_flag_present_opens_nothing",
+        ),
+        module="cherrypick.meic.live_loop",
+        attr="halt_raised",
+        replacement="always_false",
+    ),
+    Mutant(
+        id="meic-halt-refuses-opening-replacement",
+        breaks="a working entry can be replaced by hand while the suite is halted",
+        package="meic",
+        tests=(
+            "tests/test_tt_manual_open_gate.py::test_a_halt_refuses_an_opening_replacement_and_lets_a_closing_one_through",
+        ),
+        module="cherrypick.meic.tt",
+        attr="_halt_refusal",
+        replacement="nothing",
     ),
     Mutant(
         id="meic-live-daily-loss-breaker",
@@ -2061,6 +2134,42 @@ MUTANTS: tuple[Mutant, ...] = (
         module="cherrypick.ladder.live_account",
         attr="on_paper",
         replacement="always_true",
+    ),
+    Mutant(
+        id="ladder-login-inherits-nothing",
+        breaks="a second real account takes a cap it was not given from the main account's",
+        package="ladder",
+        tests=("tests/test_live_logins.py::test_a_limit_the_login_leaves_out_is_refused_not_filled_in",),
+        module="cherrypick.ladder.live_account",
+        attr="_shared",
+        replacement="carries_everything",
+    ),
+    Mutant(
+        id="ladder-login-not-paper",
+        breaks="a second real account is taken for a paper pair, which trades with no arm",
+        package="ladder",
+        tests=("tests/test_live_logins.py::test_a_login_is_real_money_to_every_question",),
+        module="cherrypick.ladder.live_account",
+        attr="on_paper",
+        replacement="always_true",
+    ),
+    Mutant(
+        id="ladder-login-own-account",
+        breaks="two of the ladder's live accounts trade one broker account and read each other's shares",
+        package="ladder",
+        tests=("tests/test_live_logins.py::test_two_real_accounts_on_one_broker_account_block_everything",),
+        module="cherrypick.ladder.live_account",
+        attr="same_account_problem",
+        replacement="nothing",
+    ),
+    Mutant(
+        id="ladder-login-no-tick-yet",
+        breaks="a second real account ticks, arms or disarms before the tick keeps its arm record apart",
+        package="ladder",
+        tests=("tests/test_live_logins.py::test_a_login_cannot_arm_tick_or_disarm_yet",),
+        module="cherrypick.ladder.live_account",
+        attr="tick_problem",
+        replacement="nothing",
     ),
     Mutant(
         id="ladder-pair-leaves-real-arm",

@@ -16,6 +16,10 @@ import { readEvalDoc } from "./evalDoc.js";
  * It re-prices and re-sums, and judges nothing: the basis (cost, fees, the capture denominator), the
  * exit levels and the betas are the evaluation's. A trade or a book figure is null unless every input
  * is fresh, so a part-marked trade never reads as a whole one.
+ *
+ * The feed sends a quote only when the bid or ask changes, so a slow contract's quote grows old while it
+ * still stands. An option leg whose quote is past the limit is fresh all the same while its greeks are
+ * within it and the quote is from today's session: the account names each such leg with its quote's age.
  */
 
 const MAX_AGE_S = 120;
@@ -45,6 +49,14 @@ function nyClock(now: number): { weekday: string; minutes: number } {
       .map((p) => [p.type, p.value]),
   );
   return { weekday: String(parts["weekday"]), minutes: Number(parts["hour"]) * 60 + Number(parts["minute"]) };
+}
+
+/** Today's 09:30 ET, epoch ms, while the New York clock is inside a weekday's 09:30-16:00; else null. */
+function sessionOpenAt(now: number): number | null {
+  const ny = nyClock(now);
+  const sinceOpen = ny.minutes - (9 * 60 + 30);
+  if (["Sat", "Sun"].includes(ny.weekday) || sinceOpen < 0 || ny.minutes >= 16 * 60) return null;
+  return (Math.floor(now / 60_000) - sinceOpen) * 60_000;
 }
 
 /** True only when a fresh watchdog says the market is out of its session and the clock agrees. */
@@ -87,6 +99,8 @@ export interface Fresh {
   mids: Map<string, number>;
   greeks: Map<string, { delta: number | null; theta: number | null }>;
   oldest: number | null;
+  /** Each option marked on a quote past the limit because its greeks are within it, to the quote's time, epoch ms. */
+  quiet: Map<string, number>;
 }
 
 /** The cache a broker login's own producer writes (`streamer.instances`): `<marketdata>/<login>/
@@ -96,14 +110,19 @@ export function instanceCachePath(config: ConsoleConfig, login: string | null): 
   return path.join(path.dirname(config.paths.streamCacheDb), login, "stream_cache.db");
 }
 
+/**
+ * The cache's marks and greeks no older than `maxAgeS`. `quietSince` (epoch ms) also takes an option's
+ * older two-sided quote, written since then, while its greeks are within `maxAgeS`; left out, age alone decides.
+ */
 export function readFresh(
   config: ConsoleConfig,
   symbols: string[],
   now: number,
   maxAgeS: number,
   cachePath: string = config.paths.streamCacheDb,
+  quietSince: number | null = null,
 ): Fresh {
-  const out: Fresh = { mids: new Map(), greeks: new Map(), oldest: null };
+  const out: Fresh = { mids: new Map(), greeks: new Map(), oldest: null, quiet: new Map() };
   const p = cachePath;
   if (symbols.length === 0 || !fs.existsSync(p)) return out;
   let db: Database.Database | null = null;
@@ -112,19 +131,24 @@ export function readFresh(
     db.pragma("busy_timeout = 2000");
     const cutoff = now / 1000 - maxAgeS;
     const marks = symbols.map(() => "?").join(",");
-    const quotes = db
-      .prepare(`SELECT symbol, bid, ask, mid, updated_at FROM stream_quotes WHERE symbol IN (${marks}) AND updated_at >= ?`)
-      .all(...symbols, cutoff) as Rec[];
-    for (const q of quotes) {
+    const quotesSince = db.prepare(
+      `SELECT symbol, bid, ask, mid, updated_at FROM stream_quotes WHERE symbol IN (${marks}) AND updated_at >= ?`,
+    );
+    /** Takes a quote as its symbol's mark and returns its time, epoch ms, or null when it is no mark. */
+    const take = (q: Rec): number | null => {
       const bid = num(q["bid"]);
       const ask = num(q["ask"]);
       const mid = num(q["mid"]) ?? (bid !== null && ask !== null ? (bid + ask) / 2 : null);
       // A one-sided or crossed book is no mark.
-      if (mid === null || bid === null || ask === null || ask < bid) continue;
+      if (mid === null || bid === null || ask === null || ask < bid) return null;
       out.mids.set(String(q["symbol"]), mid);
       const at = (num(q["updated_at"]) ?? 0) * 1000;
       out.oldest = out.oldest === null ? at : Math.min(out.oldest, at);
-    }
+      return at;
+    };
+    const quotes = quotesSince.all(...symbols, cutoff) as Rec[];
+    const within = new Set(quotes.map((q) => String(q["symbol"])));
+    for (const q of quotes) take(q);
     // An index has no book to quote (the streamer subscribes it on Trade only): its last print is its spot.
     const unquoted = symbols.filter((s) => !s.startsWith(".") && !out.mids.has(s));
     if (unquoted.length > 0) {
@@ -140,6 +164,14 @@ export function readFresh(
       .prepare(`SELECT symbol, delta, theta FROM stream_greeks WHERE symbol IN (${marks}) AND updated_at >= ?`)
       .all(...symbols, cutoff) as Rec[];
     for (const g of greeks) out.greeks.set(String(g["symbol"]), { delta: num(g["delta"]), theta: num(g["theta"]) });
+    if (quietSince !== null && quietSince / 1000 < cutoff) {
+      for (const q of quotesSince.all(...symbols, quietSince / 1000) as Rec[]) {
+        const symbol = String(q["symbol"]);
+        if (within.has(symbol) || !symbol.startsWith(".") || !out.greeks.has(symbol)) continue;
+        const at = take(q);
+        if (at !== null) out.quiet.set(symbol, at);
+      }
+    }
   } catch {
     /* an unreadable cache is no live marks, never an error page */
   } finally {
@@ -247,6 +279,7 @@ function liveAccount(a: Rec, fresh: Fresh): ManageLiveAccount {
   let marked = 0;
   let dayPl: number | null = 0;
   let moved: number | null = 0;
+  const quietLegs: { contract: string; quotedAt: number }[] = [];
   for (const tRaw of arr(a["trades"])) {
     const t = rec(tRaw);
     const under = typeof t["underlying"] === "string" ? t["underlying"] : "";
@@ -261,6 +294,8 @@ function liveAccount(a: Rec, fresh: Fresh): ManageLiveAccount {
       const prev = num(rec(raw)["prev_close"]);
       const was = num(rec(raw)["value"]);
       if (mark !== undefined) marked += 1;
+      const quotedAt = fresh.quiet.get(l.key);
+      if (quotedAt !== undefined) quietLegs.push({ contract: contractKey(String(rec(raw)["symbol"])), quotedAt });
       dayPl = dayPl !== null && mark !== undefined && prev !== null ? dayPl + (mark - prev) * l.quantity * l.scale : null;
       moved = moved !== null && mark !== undefined && was !== null ? moved + mark * l.quantity * l.scale - was : null;
       const g = l.option ? fresh.greeks.get(l.key) : { delta: 1, theta: 0 };
@@ -281,6 +316,7 @@ function liveAccount(a: Rec, fresh: Fresh): ManageLiveAccount {
     legsWithGreeks: withGreeks,
     legsTotal: total,
     legsMarked: marked,
+    quietLegs,
     dayPl: total > 0 ? dayPl : null,
     netLiqEstimate: total > 0 && moved !== null && netLiq !== null ? netLiq + moved : null,
     legsLeftOut: leftOut,
@@ -340,8 +376,9 @@ export function readManageLive(
     }
   }
   const freshBy = new Map<string, Fresh>();
+  const quietSince = closed ? null : sessionOpenAt(now);
   for (const [source, symbols] of wanted) {
-    freshBy.set(source, readFresh(config, [...symbols], now, maxAge, instanceCachePath(config, source)));
+    freshBy.set(source, readFresh(config, [...symbols], now, maxAge, instanceCachePath(config, source), quietSince));
   }
   const freshOf = (a: Rec): Fresh => freshBy.get(sourceOf(a)) ?? freshBy.get("main")!;
   // The page-wide spot and contract maps: main's first, then each instance's for what main lacks.
