@@ -1,648 +1,686 @@
-import { useMemo } from "react";
-import type { CreditSpreadPrice, CreditSpreadRow } from "@console/shared";
-import { HelpSection, HelpWarn, type CardHelpContent } from "../../components/CardHelp";
-import { FilterGroup, FilterSwitch, SortSection, sortRows, useSortChoice, type SortOption } from "../../components/FilterSort";
-import { Pager, usePage } from "../../components/ScopeBar";
-import { useViewChoice } from "../../components/ViewSwitch";
-import { useCreditSpreadList } from "../../lib/api";
-import { TradeCards, dayMonth, type TradeCardModel } from "../Live/TradeCard";
-import { FAIR_TITLE, earningsText, fairText } from "./OwnListTab";
-import {
-  BoxOpenButton,
-  PanelChoice,
-  ScreenerCard,
-  ScreenerLayout,
-  SessionSelect,
-  SymbolSearch,
-  useParamState,
-  useScreenerBoxes,
-  type ScreenerBox,
-  noRowLine,
-} from "./ScreenerParts";
+import type { ReactNode } from "react";
+import type { CreditSpreadPayload } from "@console/shared";
+import { CardHelpButton, HelpSection, HelpWarn, type CardHelpContent } from "../../components/CardHelp";
+import { sortRows, useSortChoice } from "../../components/FilterSort";
+import { Card } from "../../components/DataTable";
+import { CardWait } from "../../components/CardWait";
+import { GuideLink } from "../../components/GuideLink";
 import { Section } from "../../components/Section";
 import { WarnChip } from "../../components/WarnChip";
-import { GuideLink } from "../../components/GuideLink";
-import { chartHref } from "../Chart/chartRoute";
-import { fmtFrac, fmtGrouped } from "../../lib/format";
-import { CardWait } from "../../components/CardWait";
+import { useCreditSpreadList } from "../../lib/api";
+import { fmtCount, fmtGrouped, plural } from "../../lib/format";
+import { getPref, usePrefsVersion, writePref } from "../../lib/prefs";
+import { at12, help, shortDay } from "../Earnings/EarningsParts";
+import { Lead } from "../Live/PortfolioCards";
+import { Cash, Pick } from "../Meic/SummarySlide";
+import { CreditTrade, setupWords, sharePct, spreadName, strikes } from "./CreditTrade";
+import { DayStep, Drops, Empty, FindName, FunnelBody, Layout, Switch, useTradeJump, type Reason } from "./IncomeParts";
+import { FAIR_TITLE } from "./OwnListTab";
+import { useParamState } from "./ScreenerParts";
+import {
+  CREDIT_SORTS,
+  DEFAULT_SELECTION,
+  LOSS_STEPS,
+  applyFilters,
+  creditOf,
+  lossLimit,
+  lossOf,
+  rowId,
+  rowsFor,
+  widthsOf,
+  type CreditSpreadFilters,
+  type Setup,
+} from "./creditRows";
 
 /**
- * Our own credit-spread list (2026-10-24): the chart setups' fresh entries as spreads on the 30-45 day
- * monthly, from `packages/technicals` `income-lists` (version 2, `creditspreads.py`). A long setup is a
- * put spread, its short mirror a call spread; the short nearest 0.40 delta, the pick the widest long
- * giving the credit share of the width (30-40% since 2026-11-07) at the working price. Every figure is the builder's; this formats and
- * filters, and ranks nothing -- rows are by symbol.
+ * Our own credit-spread list: the chart setups' fresh entries as spreads on the 30-45 day monthly, from
+ * `packages/technicals` `income-lists` (`creditspreads.py`). A long setup is a put spread, its short mirror
+ * a call spread. Every figure is the builder's; this filters and places them, and ranks nothing -- rows are
+ * by name.
  *
- * NO TESTED EDGE: item 17 of research/edge-hypotheses-plan.md (run 2026-10-25) found no setup, side, short
- * or width that passed after costs. The tab reads the rows by a SELECTION (the user's choice the same
- * day): the credit-share rule (every row, the default) or one of the study's least-bad mean-reversion
- * put cells (0.20 or 0.40 delta, 5 strikes), which keep only their rows and show their own short and
- * spread (`rowsFor`).
+ * NO TESTED EDGE: item 17 found no setup, side, short or width that passed after costs, so the amber chip
+ * stays while the tab shows. The rule menu reads the rows by the credit-share rule or by one of the study's
+ * least-bad mean-reversion put cells (`rowsFor`).
  *
- * Redesign (2026-11-06): each setup is a trade card (rows on request) -- the chosen width, the credit,
- * the max loss as the bar, Cr/ML -- and its other widths and the setup's context open in a lightbox
- * from the card. The rule, side, earnings, liquid and width filters, the sort and the symbol search
- * sit behind filter & sort; the item-17 verdict is the amber flag, its text behind the ?.
+ * Three cards, as on puts & calls: what each filter hides, with its switch beside the count; the setups left
+ * beside the one picked (`?pick=`, `?width=`); and why the rest of the names have no row. The loss limit
+ * is the reader's own, remembered; the list's is where it starts.
  */
 
-const PAGE_SIZES = [24, 48, 96, 192] as const;
+const LIMIT_PREF = "maxLoss.credit-spreads";
+const SIDES = ["both", "puts", "calls"] as const;
+const money = (v: number) => `$${Math.round(v).toLocaleString("en-US")}`;
+const band = (share: [number, number]) => `${Math.round(share[0] * 100)}–${Math.round(share[1] * 100)}%`;
 
-const SETUP_LABEL: Record<string, string> = {
-  trend: "trend",
-  pullback: "pullback",
-  reversion: "mean reversion",
-  breakout: "breakout",
-  "trend-short": "trend (short)",
-  "pullback-short": "pullback (short)",
-  "reversion-short": "mean reversion (short)",
-  "breakout-short": "breakdown",
-};
-
-function shortDate(iso: string | null): string {
-  if (iso === null || iso === "") return "—";
-  return new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-}
-
-/** Per share at the working price, signed cash flow: a credit `cr`, a price under zero a debit `db`. */
-function credit(v: number): string {
-  return `${fmtGrouped(Math.abs(v))} ${v < 0 ? "db" : "cr"}`;
-}
-
-/** Whole contract: a per-share figure × 100. */
-function contract(v: number | null): string {
-  return v === null ? "—" : `$${(v * 100).toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
-}
-
-/** The call spread's ex-dividend date against expiry, in words; a put spread has none. */
-function exDividendText(r: CreditSpreadRow): string | null {
-  if (r.spread === "put") return null;
-  const when = r.exDividendDate ? shortDate(r.exDividendDate) : "";
-  if (r.exDividend === "in-trade") return when ? `in trade · ${when}` : "in trade";
-  if (r.exDividend === "after") return `after · ${when}`;
-  if (r.exDividend === "past") return `past · ${when}`;
-  return "unknown";
-}
-
-function setupsText(r: CreditSpreadRow): string {
-  return r.signals.map((s) => `${SETUP_LABEL[s.setup] ?? s.setup} · ${s.ago === 0 ? "last close" : `${s.ago}d ago`}`).join(", ");
-}
-
-function LiquidCell({ p }: { p: CreditSpreadPrice | null }) {
-  if (p === null || p.passes === null) return <td className="muted">—</td>;
+/** The tab's header beside its title: the ?, and the standing word that nothing here has an edge. */
+export function CreditHead() {
+  const { params } = useParamState();
+  const { data } = useCreditSpreadList(params.get("day"));
   return (
-    <td
-      className={p.passes ? undefined : "muted"}
-      title="The leg bars on the spread as one order: every leg two-sided with its open interest, and its cost to trade within the bars"
-    >
-      {p.passes ? "liquid" : "thin"}
-    </td>
+    <>
+      <span className="pf-plain">
+        <CardHelpButton cardTitle="credit spreads" help={creditHelp(data)} />
+      </span>
+      <div className="mf-controls ly-head">
+        <WarnChip label="no tested edge" title="No tested edge">
+          <p>We tested every setup, side, short strike and width on past prices, and none made money after costs.</p>
+          <p>Use the list to price a trade you already want. It is in name order on purpose: a bigger credit means more risk.</p>
+        </WarnChip>
+      </div>
+    </>
   );
 }
 
-/** The setup's context: the setups behind the row and the close each entered on, the price, the fair
- *  value gap and the ex-dividend date. */
-export function SetupBody({ r }: { r: CreditSpreadRow }) {
-  const ex = exDividendText(r);
-  return (
-    <table className="data-table secondary-cells" aria-label={`${r.symbol} setups and context`}>
-      <thead>
-        <tr>
-          <th title="The setups behind the row, and the close each entered on">Setups</th>
-          <th className="num">Price</th>
-          <th title={FAIR_TITLE}>Vs fair</th>
-          <th title="Call spreads: the broker's ex-dividend date against expiry">Ex-div</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td title={r.signals.map((s) => `${SETUP_LABEL[s.setup] ?? s.setup}: entered on the ${s.date} close`).join("\n")}>
-            {setupsText(r)}
-          </td>
-          <td className="num">{fmtGrouped(r.spot)}</td>
-          <td className="muted">{fairText(r.fair).replace(/^vs fair /, "")}</td>
-          <td className={ex === null ? "muted" : undefined}>{ex ?? "—"}</td>
-        </tr>
-      </tbody>
-    </table>
-  );
-}
-
-/** The width table: every declared width, both units, as the builder priced it. */
-export function WidthsBody({ r }: { r: CreditSpreadRow }) {
-  const right = r.spread === "put" ? "P" : "C";
-  return (
-    <div className="table-scroll">
-      <table className="data-table" aria-label={`${r.symbol} ${r.spread} spread widths`}>
-        <thead>
-          <tr>
-            <th>Width</th>
-            <th className="num">Long</th>
-            <th className="num">Δ</th>
-            <th className="num">Width $</th>
-            <th className="num" title="Per share at the working price">
-              Credit
-            </th>
-            <th className="num" title="Per share at the mid">
-              Mid
-            </th>
-            <th className="num" title="Credit ÷ width">
-              Credit %
-            </th>
-            <th className="num" title="Whole contract: (width − credit) × 100">
-              Max loss
-            </th>
-            <th className="num" title="Credit ÷ max loss">
-              Cr / ML
-            </th>
-            <th>Liquid</th>
-          </tr>
-        </thead>
-        <tbody>
-          {r.widths.map((w) => {
-            const p = w.price;
-            const label = widthLabel(w);
-            const picked = p !== null && r.pick !== null && p.long === r.pick.long;
-            return (
-              <tr key={`${w.unit}-${w.size}`}>
-                <td
-                  title={
-                    w.unit === "move" && r.move !== null
-                      ? `The listed long nearest ${w.size} × the 1-SD move (${fmtGrouped(r.move)}) beyond the short`
-                      : undefined
-                  }
-                >
-                  {label}
-                  {picked ? (
-                    <>
-                      {" "}
-                      <span className="chip" title="The same long as the credit-rule pick">
-                        pick
-                      </span>
-                    </>
-                  ) : null}
-                </td>
-                {p === null ? (
-                  <td colSpan={9} className="muted">
-                    the chain does not reach this width
-                  </td>
-                ) : (
-                  <>
-                    <td className="num">
-                      {p.long}
-                      {right}
-                    </td>
-                    <td className="num">{p.longDelta.toFixed(2)}</td>
-                    <td className="num">{fmtGrouped(p.width)}</td>
-                    <td className="num">{credit(p.credit)}</td>
-                    <td className="num">{credit(p.creditMid)}</td>
-                    <td className="num">{fmtFrac(p.creditWidth, 1)}</td>
-                    <td className="num">{contract(p.maxLoss)}</td>
-                    <td className="num">{fmtFrac(p.creditMaxLoss, 1)}</td>
-                    <LiquidCell p={p} />
-                  </>
-                )}
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-export interface CreditSpreadFilters {
-  side: "both" | "put" | "call";
-  allEarnings: boolean;
-  allTrades: boolean;
-  pickedOnly: boolean;
-  q: string;
-  /** Hide the declared leveraged, inverse and volatility funds (`leveraged` set). Off unless asked. */
-  hideLeveraged?: boolean;
-}
-
-/**
- * The rows shown and why each hidden row is hidden, layered in the order the filters sit -- side,
- * earnings, liquid, picked, then the symbol search -- so a row failing several is counted once, under
- * the first. A row with no pick has no spread to judge for liquidity, so only "with a pick" hides it.
- */
-export function applyFilters(all: CreditSpreadRow[], f: CreditSpreadFilters) {
-  const hidden = { side: 0, inTrade: 0, thin: 0, unpicked: 0, leveraged: 0, unmatched: 0 };
-  const shown: CreditSpreadRow[] = [];
-  for (const r of all) {
-    if (f.side !== "both" && r.spread !== f.side) hidden.side += 1;
-    else if (!f.allEarnings && r.earnings === "in-trade") hidden.inTrade += 1;
-    else if (!f.allTrades && r.pick !== null && r.pick.passes === false) hidden.thin += 1;
-    else if (f.pickedOnly && r.pick === null) hidden.unpicked += 1;
-    else if (f.hideLeveraged && r.leveraged !== null) hidden.leveraged += 1;
-    else if (f.q !== "" && !r.symbol.includes(f.q)) hidden.unmatched += 1;
-    else shown.push(r);
-  }
-  return { shown, hidden };
-}
-
-/** The sorts: symbol (the default), then size and width; never credit or Cr/ML (no tested edge). */
-export const CREDIT_SORTS: SortOption<CreditSpreadRow>[] = [
-  { id: "symbol", label: "symbol", hint: "A to Z", key: (r) => r.symbol },
-  { id: "maxloss", label: "max loss", hint: "largest first", key: (r) => (r.pick === null ? null : -r.pick.maxLoss) },
-  { id: "width", label: "width", hint: "narrowest first", key: (r) => r.pick?.width ?? null },
-  { id: "expiry", label: "expiry", hint: "soonest first", key: (r) => r.dte },
-];
-
-/** The default selection: the user's original rule, which reads every row. */
-export const DEFAULT_SELECTION = "credit-share";
-
-/** The rows as one selection reads them: the credit rule keeps every row as built; any other keeps
- *  only the rows that selection lists, each carrying that selection's short and spread in place of the
- *  row's, so every column, filter and sort reads the selected rule. */
-export function rowsFor(rows: CreditSpreadRow[], selection: string): CreditSpreadRow[] {
-  if (selection === DEFAULT_SELECTION) return rows;
-  return rows.flatMap((r) => {
-    const s = r.selections?.[selection];
-    return s ? [{ ...r, short: s.short, pick: s.price }] : [];
-  });
-}
-
-export const boxId = (r: CreditSpreadRow) => `${r.symbol}-${r.spread}`;
-
-/** A width's name as the width table prints it: "2 strikes", "0.5 × move". */
-function widthLabel(w: { unit: "strikes" | "move"; size: number }): string {
-  return w.unit === "strikes" ? `${w.size} strike${w.size === 1 ? "" : "s"}` : `${w.size} × move`;
-}
-
-/**
- * For a row with no width in the credit band: the priced width whose credit share comes closest to
- * the band (the narrower on a tie), so the card can show the spread it would have been. Shown as
- * short of the rule, never as a pick; null when no width is priced.
- */
-export function nearestWidth(r: CreditSpreadRow, share: [number, number]): { label: string; price: CreditSpreadPrice } | null {
-  let best: { label: string; price: CreditSpreadPrice; miss: number } | null = null;
-  for (const w of r.widths) {
-    const p = w.price;
-    if (p === null || p.creditWidth === null) continue;
-    const miss = p.creditWidth < share[0] ? share[0] - p.creditWidth : p.creditWidth > share[1] ? p.creditWidth - share[1] : 0;
-    if (best === null || miss < best.miss || (miss === best.miss && p.width < best.price.width))
-      best = { label: widthLabel(w), price: p, miss };
-  }
-  return best === null ? null : { label: best.label, price: best.price };
-}
-
-/**
- * One setup as a trade card: the chosen width's credit as the headline, the max loss as the bar
- * (against the largest on the list: no per-trade cap comes with the list), the order that would open
- * it, the setup and the earnings in the foot. `open` is the card's button for the lightbox.
- */
-export function creditModel(
-  r: CreditSpreadRow,
-  share: [number, number],
-  largest: number,
-  open: ((id: string) => void) | null,
-  showWindow = true,
-): TradeCardModel {
-  const shareLabel = `${Math.round(share[0] * 100)}–${Math.round(share[1] * 100)}%`;
-  const right = r.spread === "put" ? "P" : "C";
-  const p = r.pick;
-  // No width in the band: show the nearest one's spread, marked short of the rule, with no headline.
-  const near = p === null ? nearestWidth(r, share) : null;
-  const long = p?.long ?? near?.price.long ?? null;
-  const mid = r.short.bid !== null && r.short.ask !== null ? ` @ ${((r.short.bid + r.short.ask) / 2).toFixed(2)}` : "";
-  const ex = exDividendText(r);
-  return {
-    key: boxId(r),
-    symbol: r.symbol,
-    symbolHref: chartHref(r.symbol, "1d"),
-    spot: fmtGrouped(r.spot),
-    shape: `${r.spread === "put" ? "bull put" : "bear call"} ${r.short.strike}${long === null ? "" : `/${long}`}${right} · ${r.dte} d · ${dayMonth(r.expiry)}${
-      // A name signalling both sides says so here, not as a chip: two chips stacked made the row two lines.
-      r.conflict ? " · both sides" : ""
-    }`,
-    chips: (
-      <>
-        {p === null ? (
-          <WarnChip label={`no ${shareLabel} width`} title="No width in the band">
-            No listed width gives that share of the width at the working price; open the widths for each one&apos;s credit.
-          </WarnChip>
-        ) : (
-          <span className="chip chip-ok">{shareLabel} width</span>
-        )}
-        {p !== null && p.passes === false ? (
-          <WarnChip label="thin" title="Thin">
-            The spread fails the liquidity bars: it is judged as one order, every leg two-sided with its open interest, and its cost to
-            trade within the bars.
-          </WarnChip>
-        ) : null}
-        {showWindow && r.window !== "30-45" ? (
-          <WarnChip label={r.window} title={`${r.window} day monthly`}>
-            No standard monthly fell 30-45 days out, so this is the latest monthly {r.window} days out: outside the window item 17 studied.
-          </WarnChip>
-        ) : null}
-        {r.leveraged ? (
-          <WarnChip tone="plain" label={r.leveraged} title="Daily-reset fund">
-            A daily-reset fund: it decays and gaps in ways its delta does not price.
-          </WarnChip>
-        ) : null}
-      </>
-    ),
-    // An unpicked row's figure is the nearest width's, drawn muted: short of the rule, never a pick.
-    cash: p !== null ? p.credit * 100 : near !== null ? near.price.credit * 100 : null,
-    cashMuted: p === null,
-    side:
-      p !== null
-        ? [credit(p.credit), `Cr/ML ${p.creditMaxLoss === null ? "—" : p.creditMaxLoss.toFixed(2)}`]
-        : near !== null
-          ? [`nearest width, not a pick`, `max loss ${contract(near.price.maxLoss)}`]
-          : ["no pick", `${r.dte} d`],
-    bar: p === null || largest <= 0 ? null : (p.maxLoss * 100 * 100) / largest,
-    barTitle: "the max loss, against the largest on this list: the list carries no per-trade cap",
-    label:
-      p === null
-        ? near === null
-          ? "no width to size"
-          : `nearest ${near.label} · credit ${fmtFrac(near.price.creditWidth, 0)} of the width`
-        : `max loss ${contract(p.maxLoss)}${p.creditWidth === null ? "" : ` · credit ${fmtFrac(p.creditWidth, 0)} of the width`}`,
-    open: { date: "proposed", price: p === null ? "—" : credit(p.credit) },
-    legs: [
-      {
-        buy: false,
-        text: `1 ${r.expiry} ${r.short.strike}${right}${mid}`,
-        quote: `${r.short.bid === null ? "—" : r.short.bid.toFixed(2)} / ${r.short.ask === null ? "—" : r.short.ask.toFixed(2)} · Δ ${Math.abs(r.short.delta).toFixed(2)}`,
-      },
-      ...(p !== null
-        ? [{ buy: true, text: `1 ${r.expiry} ${p.long}${right}`, quote: `Δ ${Math.abs(p.longDelta).toFixed(2)}` }]
-        : near !== null
-          ? [
-              {
-                buy: true,
-                text: `1 ${r.expiry} ${near.price.long}${right}`,
-                quote: `Δ ${Math.abs(near.price.longDelta).toFixed(2)} · nearest width, short of the ${shareLabel} rule`,
-              },
-            ]
-          : []),
-    ],
-    after: [`setup: ${setupsText(r)}`],
-    foot: [`${earningsText(r)}${ex === null ? "" : ` · ex-div ${ex}`}`, fairText(r.fair)],
-    extra: open ? <BoxOpenButton onOpen={() => open(boxId(r))}>{r.symbol} · other widths</BoxOpenButton> : undefined,
-  };
-}
-
-export function creditHelp(
-  tested: string | null,
-  selection: { label: string; rule: string } | undefined,
-  shareLabel: string,
-  dropped: [string, number][],
-  recent: number,
-  unpicked: number,
-  total: number,
-): CardHelpContent {
+export function creditHelp(data: CreditSpreadPayload | undefined): CardHelpContent {
+  const rule = data?.rule;
+  const share = band(rule?.creditShare ?? [0.3, 0.4]);
   return {
     title: "Where these come from",
     body: (
       <>
         <HelpWarn title="No tested edge">
           <p>
-            Item 17 of the edge-hypotheses plan tested every setup, side, short and width on 2020-2025 and none passed after costs
-            {tested ? ` (${tested})` : ""}. The selections are rules to read the cards by, not recommendations: the {shareLabel} credit rule
-            you trade, and the two mean-reversion put cells the study found least bad.
-            {selection && selection.label ? ` Showing: ${selection.rule}.` : ""}
+            Item 17 of the edge-hypotheses plan tested every setup, side, short and width on 2020–2025 and none passed after costs. The
+            rules in the menu are ways to read the list, not recommendations: the {share} credit rule, and the two mean-reversion put cells
+            the study found least bad.
           </p>
         </HelpWarn>
-        <HelpSection title="Where they come from">
+        <HelpSection title="The setups">
           <p>
-            The names are our options-tradable universe. A card is a chart setup that entered on one of the last {recent} closes and is
-            still open: trend, pullback, mean reversion or breakout as a put spread, and each one's short mirror as a call spread. The
-            spread is on the standard monthly 30–45 days out, the short nearest 0.40 delta and the long the widest giving {shareLabel} of
-            the width at the working price{unpicked > 0 ? ` (${unpicked} of ${total} have no such width)` : ""}.
+            A setup is a chart pattern that started on one of the last {rule?.recentSessions ?? 5} closes and is still open: trend,
+            pullback, mean reversion or breakout. One that points up is a put spread; one that points down is a call spread. A name can have
+            both.
           </p>
         </HelpSection>
-        <HelpSection title="Widths and money">
+        <HelpSection title="The spread">
           <p>
-            Open a card's other widths for 1, 2, 3 and 5 strikes, and a quarter, a half and three quarters of the expected move. Credits are
-            per share at the working price; max loss is per contract.
+            On the monthly 30–45 days out, else 28–63. The sold strike is the one nearest {rule?.shortDelta ?? 0.4} delta. The bought one is
+            the widest whose credit is {share} of the width, before fees. Prices are the afternoon reading’s, a little under the middle of
+            the quote: get a new one before sending.
           </p>
         </HelpSection>
-        {dropped.length > 0 ? (
-          <HelpSection title="Left out">
-            <p>No row for: {dropped.map(([k, v]) => `${v} (${k})`).join(", ")}.</p>
-          </HelpSection>
-        ) : null}
+        <HelpSection title="The loss limit">
+          <p>
+            The most one contract may lose at expiry, after its opening fee. It starts at the list’s own figure and remembers where you
+            leave it. It filters this page only.
+          </p>
+        </HelpSection>
+        <HelpSection title="Fair value">
+          <p>{FAIR_TITLE} A dagger marks a flag from the builder.</p>
+        </HelpSection>
         <GuideLink to="/help/screeners#the-income-lists" />
       </>
     ),
   };
 }
 
+/* --- what is left, and why --------------------------------------------------------------- */
+
+const FUNNEL_HELP = help("What is left, and why", [
+  ["The bar", "Every setup on the day’s list: the ones shown, then the ones each reason hides."],
+  ["The switches", "Turn one off to bring those setups back. They return marked with the reason."],
+  ["Counted once", "A setup that fails for two reasons is counted under the first one, from the top."],
+  ["Loss limit", "The most one contract may lose at expiry, after its opening fee. Remembered for next time."],
+  [
+    "A narrower width",
+    "The widest one under your limit that still pays the rule’s smallest share. It can pay more than the rule’s largest.",
+  ],
+]);
+
+function PricedChips({ data }: { data: CreditSpreadPayload }) {
+  const later = data.rows.length > 0 && data.rows.every((r) => r.window !== "30-45");
+  return (
+    <>
+      {data.chainComplete === false ? (
+        <WarnChip label="reading cut short" title="Some names are missing">
+          <p>The afternoon reading did not finish{data.chainProblem ? ` (${data.chainProblem})` : ""}.</p>
+        </WarnChip>
+      ) : null}
+      {later ? (
+        <WarnChip label="later monthly" title="Outside the days the study tested">
+          <p>
+            No monthly fell 30–45 days out, so these are on the one {data.rows[0]!.window.replace("-", "–")} days out. The study did not
+            test it.
+          </p>
+        </WarnChip>
+      ) : null}
+      {data.chainTakenAt ? (
+        <WarnChip label={`priced ${shortDay(data.day!)}, ${at12(data.chainTakenAt)}`} title="Not a live price">
+          <p>These are the afternoon reading’s prices. Get a new one before you send an order.</p>
+        </WarnChip>
+      ) : null}
+    </>
+  );
+}
+
+/* --- the setups -------------------------------------------------------------------------- */
+
+/** Rows drawn before the rest are asked for. */
+const ROWS = 12;
+
+function RowChips({ s, limit, mixed }: { s: Setup; limit: number | null; mixed: boolean }) {
+  const { row: r, price: p } = s;
+  const chip = (cls: string, words: string, title: string) => (
+    <span key={words} className={`chip ${cls}`} title={title}>
+      {words}
+    </span>
+  );
+  const chips = [
+    s.source === "narrower"
+      ? chip("", "narrower width", "The rule’s own width can lose more than your limit; this narrower one does not.")
+      : null,
+    s.source === "nearest" && p !== null
+      ? chip("chip-warn", `pays ${sharePct(p) ?? "n/r"}`, "No width pays the rule’s share. This is the closest one, not a pick.")
+      : null,
+    p === null ? chip("chip-warn", "no spread priced", "The reading had no strike to buy against the one sold.") : null,
+    p !== null && limit !== null && lossOf(p) > limit
+      ? chip("chip-warn", "over limit", `One contract can lose more than your ${money(limit)} limit.`)
+      : null,
+    p?.passes === false
+      ? chip("chip-warn", "thin", "As one order, it costs too much to trade or a leg has too little open interest.")
+      : null,
+    r.earnings === "in-trade"
+      ? chip(
+          "chip-warn",
+          `earnings ${r.earningsDate ? shortDay(r.earningsDate) : "inside"}`,
+          "The company reports while the trade is open.",
+        )
+      : null,
+    r.earnings === "unknown" ? chip("chip-warn", "earnings date?", "The next date is not posted, so it may fall inside the trade.") : null,
+    r.exDividend === "in-trade"
+      ? chip(
+          "chip-warn",
+          `ex-dividend ${r.exDividendDate ? shortDay(r.exDividendDate) : "inside"}`,
+          "A call sold can be assigned early, the day before.",
+        )
+      : null,
+    r.conflict ? chip("", "both sides", "This name has a setup pointing up and one pointing down.") : null,
+    r.leveraged ? chip("chip-warn", `${r.leveraged} fund`, "Resets daily: it can move in ways its delta does not price.") : null,
+    mixed && r.window !== "30-45" ? chip("", "later monthly", "No monthly was listed 30 to 45 days out.") : null,
+  ].filter((c) => c !== null);
+  return chips.length === 0 ? null : <div className="pk-chips">{chips}</div>;
+}
+
+function Setups({
+  rows,
+  picked,
+  limit,
+  sorted,
+  fits,
+  later,
+  onPick,
+}: {
+  rows: Setup[];
+  picked: Setup;
+  limit: number | null;
+  sorted: string;
+  fits: boolean;
+  /** Every setup on the day's list is on a later monthly, said once at the top. */
+  later: boolean;
+  onPick: (id: string) => void;
+}) {
+  const { params, set } = useParamState();
+  // The picked setup is always in view: a link to one past the fold opens the whole list.
+  const all = params.get("names") === "all" || rows.indexOf(picked) >= ROWS;
+  const most = limit ?? Math.max(1, ...rows.map((s) => (s.price === null ? 0 : lossOf(s.price))));
+  const expiries = [...new Set(rows.map((s) => s.row.expiry))];
+  const gross = rows.some((s) => s.price !== null && s.price.trade === null);
+  return (
+    <Card
+      title={`Spreads that ${fits ? "fit" : "are left"}`}
+      collapseKey="credit-names"
+      className="ss-card pk-names"
+      help={help("Credit spreads", [
+        ["Each row", "One contract. The first strike is sold, the second bought. Pick a row to see what it could make or lose."],
+        ["P and C", "P is a put spread, for a setup that points up. C is a call spread, for one that points down."],
+        ["Most it can lose", limit === null ? "The bar is measured against the largest here." : "The bar is measured against your limit."],
+        ["Credit", "For the whole contract, after the opening fee. A day built before fees were counted says so."],
+      ])}
+      warnings={
+        <>
+          {gross ? (
+            <WarnChip label="before fees" title="An older list">
+              <p>This day’s list was built before the opening fee was counted, so its credits and losses are before fees.</p>
+            </WarnChip>
+          ) : null}
+          <span className="chip" title="Never ordered by credit or return: no test found that the bigger ones pay.">
+            {sorted}
+          </span>
+          {expiries.length === 1 ? (
+            <span className="chip" title="Every spread here is on this monthly.">
+              {shortDay(expiries[0]!)}, {plural(picked.row.dte, "day")}
+            </span>
+          ) : null}
+        </>
+      }
+    >
+      <div className="pk-list is-spread">
+        <div className="pk-row pk-row-head" aria-hidden="true">
+          <span>Name</span>
+          <span>
+            Spread<i> and setup</i>
+          </span>
+          <span>
+            <i>Most it can lose{limit === null ? "" : `, of ${money(limit)}`}</i>
+            <em>Can lose</em>
+          </span>
+          <span>Credit</span>
+        </div>
+        <ul>
+          {(all ? rows : rows.slice(0, ROWS)).map((s) => {
+            const { row: r, price: p } = s;
+            const id = rowId(r);
+            const on = s === picked;
+            const why = setupWords(r);
+            return (
+              <li key={id} className={on ? "is-on" : undefined}>
+                <button
+                  type="button"
+                  className="pk-row"
+                  aria-pressed={on}
+                  aria-label={`${r.symbol}: ${p === null ? strikes(r, null) : spreadName(r, p)}`}
+                  onClick={() => onPick(id)}
+                >
+                  <span>
+                    <b>{r.symbol}</b>
+                    <small>{fmtGrouped(r.spot)}</small>
+                  </span>
+                  <span className="pk-spread">
+                    {strikes(r, p)}
+                    <small title={why.join("; ") || undefined}>
+                      {why[0] ?? "setup not recorded"}
+                      {why.length > 1 ? `, +${why.length - 1}` : ""}
+                      {expiries.length > 1 ? ` · ${shortDay(r.expiry)}` : ""}
+                    </small>
+                  </span>
+                  <span className="pk-far">
+                    <i>
+                      <i style={{ width: `${p === null ? 0 : Math.min(100, (lossOf(p) / most) * 100)}%` }} />
+                    </i>
+                    {p === null ? <span className="muted">none</span> : <Cash v={-lossOf(p)} />}
+                  </span>
+                  <b>{p === null ? <span className="muted">none</span> : <Cash v={creditOf(p)} />}</b>
+                </button>
+                <RowChips s={s} limit={limit} mixed={!later} />
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+      {rows.length > ROWS ? (
+        <div className="pf-mores pf-push">
+          <button
+            type="button"
+            className="pf-more"
+            aria-expanded={all}
+            onClick={() => {
+              if (all && rows.indexOf(picked) >= ROWS) set({ names: null, pick: null, width: null });
+              else set("names", all ? null : "all");
+            }}
+          >
+            {all ? "Fewer" : `All ${fmtCount(rows.length)}`}
+          </button>
+        </div>
+      ) : null}
+    </Card>
+  );
+}
+
+/* --- the names with no row --------------------------------------------------------------- */
+
+const DROPPED: Record<string, string> = {
+  "not tradable by the liquidity verdict": "Options trade too little",
+  "no chain": "No options read that day",
+  "no fresh setup entry": "No new setup",
+  "no 30-45 or 28-63 day monthly": "No monthly in range",
+  "no 30-45 or 45-60 day monthly": "No monthly in range",
+  "no short within the delta tolerance": "No strike near 40 delta",
+  "no priced option out of the money": "No option with a price",
+  "no width passes the leg bars": "No width trades enough",
+};
+
+function NeverListed({ data, wide }: { data: CreditSpreadPayload; wide: boolean }) {
+  const listed = new Set(data.rows.map((r) => r.symbol)).size;
+  return (
+    <Card
+      title="Names that never made the list"
+      collapseKey="credit-dropped"
+      className={`ss-card pk-dropped ${wide ? "lv-12" : ""}`}
+      help={help("Names that never made the list", [
+        ["The names", "Every stock and fund with weekly options and $100M a day in the shares."],
+        ["The reasons", "A name is counted under the first test it did not pass. One with setups on both sides can be counted for each."],
+      ])}
+    >
+      <Lead value={`${fmtCount(listed)} of ${fmtCount(data.names)}`} unit="names listed">
+        every stock and fund with weekly options and $100M traded per day
+      </Lead>
+      <Drops dropped={data.dropped} words={DROPPED} />
+      <div className="pf-mores pf-push">
+        <GuideLink to="/help/screeners#the-income-lists" />
+      </div>
+    </Card>
+  );
+}
+
+/* --- the tab ----------------------------------------------------------------------------- */
+
+function Unread({ children }: { children: ReactNode }) {
+  return (
+    <Section concept="income" tag={null} question="Which credit spreads fit?">
+      <Card title="What is left, and why" collapseKey="credit-funnel" className="lv-12 ss-card" help={FUNNEL_HELP}>
+        {children}
+      </Card>
+    </Section>
+  );
+}
+
 export function CreditSpreadTab() {
   const { params, set, clear } = useParamState();
   const { data, isLoading, isError } = useCreditSpreadList(params.get("day"));
   const [sort, setSort] = useSortChoice("credit-spreads", "symbol");
-  const [view, setView] = useViewChoice("credit-spreads");
+  usePrefsVersion();
+  const pick = params.get("pick");
+  const jump = useTradeJump(pick);
   const sideParam = params.get("side");
-  const side: CreditSpreadFilters["side"] = sideParam === "put" || sideParam === "call" ? sideParam : "both";
-  const allEarnings = params.get("earnings") === "all";
-  const allTrades = params.get("trade") === "all";
-  const pickedOnly = params.get("picked") === "only";
-  const hideLeveraged = params.get("leveraged") === "hide";
-  const q = (params.get("q") ?? "").trim().toUpperCase();
-
-  const selections = data?.rule.selections ?? [];
-  const selection = selections.some((s) => s.id === params.get("selection")) ? (params.get("selection") as string) : DEFAULT_SELECTION;
-  const current = selections.find((s) => s.id === selection);
-  const all = useMemo(() => rowsFor(data?.rows ?? [], selection), [data, selection]);
-  // One fallback window across every row is said once, at the top, not on each card.
-  const windows = new Set(all.map((r) => r.window));
-  const oneWindow = windows.size === 1 ? [...windows][0] : null;
-  const sharedWindow = oneWindow !== null && oneWindow !== "30-45" ? oneWindow : null;
-  const { shown, hidden } = applyFilters(all, { side, allEarnings, allTrades, pickedOnly, q, hideLeveraged });
-  const sorted = sortRows(
-    shown,
-    CREDIT_SORTS.find((s) => s.id === sort.id),
-    sort.reversed,
+  const side = sideParam === "put" ? "puts" : sideParam === "call" ? "calls" : "both";
+  const sides = (
+    <Pick
+      label="side"
+      options={SIDES}
+      value={side}
+      onPick={(s) => set({ side: s === "puts" ? "put" : s === "calls" ? "call" : null, pick: null, width: null, names: null })}
+    />
   );
-  const { page, setOffset, setLimit } = usePage(
-    [data?.day, selection, side, allEarnings, allTrades, pickedOnly, hideLeveraged, q, sort.id, sort.reversed],
-    48,
-  );
-  const rows = sorted.slice(page.offset, page.offset + page.limit);
-  const latest = data?.days[0] ?? null;
-  const dropped = Object.entries(data?.dropped ?? {});
-  const share = data?.rule.creditShare ?? [0.3, 0.4];
-  const shareLabel = `${Math.round(share[0] * 100)}–${Math.round(share[1] * 100)}%`;
-  const unpickedAll = all.filter((r) => r.pick === null).length;
-  const largest = Math.max(0, ...shown.map((r) => (r.pick === null ? 0 : r.pick.maxLoss * 100)));
+  const day = data?.day ?? null;
+  if (data === undefined || day === null)
+    return (
+      <Layout>
+        <div className="pk-controls">{sides}</div>
+        <Unread>
+          {data === undefined ? (
+            isError ? (
+              <Empty title="The list could not be read">The console asks again on its own.</Empty>
+            ) : isLoading ? (
+              <CardWait shape="table" rows={6} />
+            ) : null
+          ) : (
+            <Empty title="No list built yet">
+              The afternoon chains are read at 14:45 ET on a trading day (market_report.income) and the list is built from them at 15:10.
+            </Empty>
+          )}
+        </Unread>
+      </Layout>
+    );
 
-  // The lightbox: every shown setup's widths and context, in the card's order, so ← → walk the list.
-  const boxes: ScreenerBox[] = sorted.map((r) => ({
-    id: boxId(r),
-    kicker: "credit spreads ›",
-    title: `${r.symbol} · ${r.spread === "put" ? "bull put" : "bear call"} widths`,
-    tabs: [
-      { id: "widths", label: "widths" },
-      { id: "setup", label: "the setup" },
-    ],
-    body: (tab) => (tab === "setup" ? <SetupBody r={r} /> : <WidthsBody r={r} />),
-  }));
-  const box = useScreenerBoxes(boxes);
-
-  const sortChanged = sort.id !== "symbol" || sort.reversed;
-  const changed =
-    (sortChanged ? 1 : 0) +
-    (selection !== DEFAULT_SELECTION ? 1 : 0) +
-    (side !== "both" ? 1 : 0) +
-    (allEarnings ? 1 : 0) +
-    (allTrades ? 1 : 0) +
-    (pickedOnly ? 1 : 0) +
-    (hideLeveraged ? 1 : 0) +
-    (q !== "" ? 1 : 0);
-  const reset = () => {
-    void setSort({ id: "symbol", reversed: false });
-    clear(["selection", "side", "earnings", "trade", "picked", "leveraged", "q"]);
+  const selections = data.rule.selections;
+  const selection = selections.some((s) => s.id === params.get("selection")) ? params.get("selection")! : DEFAULT_SELECTION;
+  const byShare = selection === DEFAULT_SELECTION;
+  const share = data.rule.creditShare ?? ([0.3, 0.4] as [number, number]);
+  const limit = lossLimit(params.get("loss"), getPref(LIMIT_PREF), data.rule.maxLoss);
+  const all = rowsFor(data.rows, selection).filter((r) => side === "both" || r.spread === (side === "puts" ? "put" : "call"));
+  const f: CreditSpreadFilters = {
+    allTrades: params.get("trade") === "all",
+    allEarnings: params.get("earnings") === "all",
+    allWidths: params.get("widths") === "all",
+    allRisk: params.get("risk") === "all",
+    limit,
+    narrow: byShare && params.get("narrow") === "show",
+    hideLeveraged: params.get("leveraged") === "hide",
+    q: (params.get("q") ?? "").trim().toUpperCase(),
   };
-  const sortLabel = CREDIT_SORTS.find((s) => s.id === sort.id)?.label ?? sort.id;
-  const hiddenParts = [
-    hidden.side > 0 ? `${hidden.side} on the other side` : "",
-    hidden.inTrade > 0 ? `${hidden.inTrade} with earnings in the trade` : "",
-    hidden.thin > 0 ? `${hidden.thin} thin` : "",
-    hidden.unpicked > 0 ? `${hidden.unpicked} with no ${shareLabel} width` : "",
-    hidden.leveraged > 0 ? `${hidden.leveraged} leveraged` : "",
-    hidden.unmatched > 0 ? `${hidden.unmatched} not matching “${q}”` : "",
-  ].filter(Boolean);
+  const { shown, hidden, over } = applyFilters(all, f, share);
+  const by = CREDIT_SORTS.find((s) => s.id === sort.id) ?? CREDIT_SORTS[0]!;
+  const rows = sortRows(shown, by, false);
+  const picked = rows.find((s) => rowId(s.row) === pick) ?? rows[0] ?? null;
+  // A width belongs to the setup it was picked on, never to the row that takes its place once that one is hidden.
+  const byHand =
+    picked === null || rowId(picked.row) !== pick ? undefined : widthsOf(picked.row).find((p) => String(p.long) === params.get("width"));
+  const count = (test: (s: Setup) => boolean) => shown.filter(test).length;
+  const flip = (key: string) => (on: boolean) => set(key, on ? null : "all");
+  // Setups the button would bring back by a narrower width, past every other switch.
+  const narrower = byShare && !f.narrow && !f.allRisk ? applyFilters(all, { ...f, narrow: true }, share).shown.length - shown.length : 0;
+  const narrowed = count((s) => s.source === "narrower");
+  // Said to fit only while the limit and the rule both hold for everything shown.
+  const fits = limit !== null && !f.allRisk && shown.every((s) => s.source !== "nearest");
+  const later = data.rows.every((r) => r.window !== "30-45");
 
-  return (
-    <ScreenerLayout>
-      <Section concept="dir" tag="setups" question="Which setups make a spread worth sizing?">
-        <ScreenerCard
-          title="credit spreads"
-          help={creditHelp(
-            data?.rule.tested ?? null,
-            current,
-            shareLabel,
-            dropped,
-            data?.rule.recentSessions ?? 5,
-            unpickedAll,
-            all.length,
-          )}
-          flag="no tested edge"
-          extra={
-            data ? <SessionSelect days={data.days} day={data.day} latest={latest} label="Session" onChange={(d) => set("day", d)} /> : null
-          }
-          view={{ value: view, onChange: setView }}
-          filter={{
-            changed,
-            parts: [
-              current ? current.label : `${shareLabel} credit`,
-              side === "both" ? "both sides" : side === "put" ? "put spreads" : "call spreads",
-              `by ${sortLabel}${sort.reversed ? ", reversed" : ""}`,
-              ...(hideLeveraged ? ["no leveraged funds"] : []),
-            ],
-            note: `${shown.length} setups of ${all.length}${hiddenParts.length > 0 ? ` · ${hiddenParts.join(" · ")} hidden` : ""}`,
-            onReset: reset,
-            panel: (
-              <>
-                {selections.length > 0 ? (
-                  <FilterGroup title="rule" note="the rule the cards are read by">
-                    <PanelChoice
-                      label="Selection"
-                      value={selection}
-                      options={selections.map((s) => ({ id: s.id, label: s.label, title: s.rule }))}
-                      onChange={(id) => set("selection", id === DEFAULT_SELECTION ? null : id)}
-                    />
-                  </FilterGroup>
-                ) : null}
-                <FilterGroup title="side">
-                  <PanelChoice
-                    label="Side"
-                    value={side}
-                    options={[
-                      { id: "both", label: "both" },
-                      { id: "put", label: "put spreads" },
-                      { id: "call", label: "call spreads" },
-                    ]}
-                    onChange={(s) => set("side", s === "both" ? null : s)}
-                  />
-                </FilterGroup>
-                <FilterGroup title="filters">
-                  <FilterSwitch
-                    label="No earnings in the trade"
-                    description="Hide names with an announcement between today and this spread's expiry. An unknown date stays shown, marked unknown."
-                    on={!allEarnings}
-                    onChange={(on) => set("earnings", on ? null : "all")}
-                  />
-                  <FilterSwitch
-                    label="Liquid trade"
-                    description="Hide a picked spread that fails the leg bars as one order. A setup with no pick stays shown: it has no spread to judge."
-                    on={!allTrades}
-                    onChange={(on) => set("trade", on ? null : "all")}
-                  />
-                  <FilterSwitch
-                    label={`With a ${shareLabel} width`}
-                    description={`Show only names where some listed width gives ${shareLabel} of the width at the working price. Off by default: most names have none, and their widths say how near each comes.`}
-                    on={pickedOnly}
-                    onChange={(on) => set("picked", on ? "only" : null)}
-                  />
-                  <FilterSwitch
-                    label="Hide leveraged funds"
-                    description="Hide the declared leveraged, inverse and volatility funds. Off by default, so every row the list is judged on stays shown."
-                    on={hideLeveraged}
-                    onChange={(on) => set("leveraged", on ? "hide" : null)}
-                  />
-                </FilterGroup>
-                <SortSection sorts={CREDIT_SORTS} choice={sort} fallback="symbol" onChange={setSort} />
-                <FilterGroup title="symbol">
-                  <SymbolSearch value={params.get("q") ?? ""} onChange={(v) => set("q", v === "" ? null : v)} />
-                </FilterGroup>
-              </>
+  const reasons: Reason[] = [
+    {
+      id: "thin",
+      label: "Too thin to trade",
+      why: "The rule’s spread as one order: a leg has too little open interest, or it costs too much to trade.",
+      hidden: hidden.thin,
+      marked: count((s) => s.row.pick?.passes === false),
+      on: !f.allTrades,
+      control: <Switch label="too thin to trade" on={!f.allTrades} onChange={flip("trade")} />,
+    },
+    {
+      id: "earnings",
+      label: "Earnings before expiry",
+      why: "The company reports while the trade is open. A name with no date posted stays, marked.",
+      hidden: hidden.inTrade,
+      marked: count((s) => s.row.earnings === "in-trade"),
+      on: !f.allEarnings,
+      control: <Switch label="earnings before expiry" on={!f.allEarnings} onChange={flip("earnings")} />,
+    },
+    ...(byShare
+      ? [
+          {
+            id: "widths",
+            label: `No width pays ${band(share)}`,
+            why: "No strike to buy gives a credit inside that share of the width. Turned off, each shows the width that comes closest.",
+            hidden: hidden.unpicked,
+            marked: count((s) => s.source === "nearest"),
+            on: !f.allWidths,
+            control: <Switch label={`no width pays ${band(share)}`} on={!f.allWidths} onChange={flip("widths")} />,
+          },
+        ]
+      : []),
+    ...(limit === null
+      ? []
+      : [
+          {
+            id: "risk",
+            label: `Can lose more than ${money(limit)}`,
+            why: "The rule’s spread, one contract at expiry after its opening fee.",
+            hidden: hidden.over,
+            marked: count((s) => s.source === "rule" && lossOf(s.price!) > limit),
+            on: !f.allRisk,
+            control: <Switch label={`can lose more than ${money(limit)}`} on={!f.allRisk} onChange={flip("risk")} />,
+          },
+        ]),
+    {
+      id: "leveraged",
+      label: "Leveraged funds",
+      why: "Funds that reset daily: leveraged, inverse and volatility.",
+      hidden: hidden.leveraged,
+      marked: count((s) => s.row.leveraged !== null),
+      on: f.hideLeveraged,
+      control: <Switch label="leveraged funds" on={f.hideLeveraged} onChange={(on) => set("leveraged", on ? "hide" : null)} />,
+    },
+    ...(f.q === ""
+      ? []
+      : [
+          {
+            id: "search",
+            label: `Not matching “${f.q}”`,
+            why: "The name search above.",
+            hidden: hidden.unmatched,
+            marked: 0,
+            on: true,
+            control: (
+              <button type="button" className="pf-more" onClick={() => clear(["q"])}>
+                Clear
+              </button>
             ),
+          },
+        ]),
+    {
+      id: "limit",
+      label: "Loss limit",
+      off: limit === null ? "none" : money(limit),
+      why: "The most one contract may lose at expiry, after its opening fee. Remembered for next time.",
+      hidden: 0,
+      marked: 0,
+      on: false,
+      control: (
+        <input
+          type="range"
+          className="pk-slide"
+          aria-label="Loss limit per contract"
+          aria-valuetext={limit === null ? "no limit" : money(limit)}
+          min={0}
+          max={LOSS_STEPS.length - 1}
+          step={1}
+          value={LOSS_STEPS.indexOf(limit ?? 0)}
+          onChange={(e) => {
+            const v = LOSS_STEPS[Number(e.target.value)] ?? 0;
+            void writePref(LIMIT_PREF, v);
+            set("loss", null);
           }}
-        >
-          {data?.day && (
-            <p className="muted pf-caption" style={{ marginTop: 0 }}>
-              session {data.day}
-              {data.chainTakenAt
-                ? ` · quoted ${new Date(data.chainTakenAt).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit" })} ET`
-                : ""}
-            </p>
-          )}
-          {sharedWindow ? (
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>
-              <WarnChip label={sharedWindow} title={`${sharedWindow} day monthly`}>
-                No standard monthly fell 30-45 days out for any name, so every row is on the latest monthly {sharedWindow} days out: outside
-                the window item 17 studied.
-              </WarnChip>
-            </div>
+        />
+      ),
+    },
+  ];
+
+  const nearest = [...over].sort((a, b) => lossOf(a.price!) - lossOf(b.price!))[0] ?? null;
+  const showAll = () => {
+    set({ trade: "all", earnings: "all", widths: "all", risk: "all", narrow: null, leveraged: null, q: null });
+  };
+  return (
+    <Layout>
+      <div className="pk-controls">
+        {sides}
+        <DayStep days={data.days} day={day} onDay={(d) => set({ day: d, width: null })} />
+        <FindName value={params.get("q") ?? ""} onChange={(v) => set("q", v === "" ? null : v)} />
+        <span className="pk-ends">
+          {selections.length > 1 ? (
+            <select
+              className="pk-sort"
+              aria-label="rule"
+              value={selection}
+              onChange={(e) => set({ selection: e.target.value === DEFAULT_SELECTION ? null : e.target.value, pick: null, width: null })}
+            >
+              {selections.map((s) => (
+                <option key={s.id} value={s.id} title={s.rule}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
           ) : null}
-          {data?.chainComplete === false && (
-            <p className="muted" style={{ margin: "0 0 8px" }}>
-              The afternoon reading did not finish{data.chainProblem ? ` (${data.chainProblem})` : ""}, so some names are missing.
-            </p>
-          )}
-          {isError && <p className="muted">Could not read the list.</p>}
-          {isLoading && <CardWait shape="table" rows={8} />}
-          {data && data.day === null && (
-            <p className="muted">
-              No list built yet: the afternoon chains are read at 14:45 ET on a trading day and the list is built from them at 15:10.
-            </p>
-          )}
-          {data && data.day !== null && !data.built && (
-            <p className="muted">
-              No credit-spread list for this session: it was built before the list existed (2026-10-24), or without the history store the
-              setups are read from.
-            </p>
-          )}
-          <TradeCards models={rows.map((r) => creditModel(r, share, largest, box.open, sharedWindow === null))} />
-          {shown.length > PAGE_SIZES[0] && (
-            <Pager
-              offset={page.offset}
-              limit={page.limit}
-              total={shown.length}
-              pageSizes={PAGE_SIZES}
-              onOffset={setOffset}
-              onLimit={setLimit}
-            />
-          )}
-          {data && data.built && all.length > 0 && shown.length === 0 && <p className="muted">Nothing matches these filters.</p>}
-          {data && data.built && all.length === 0 && <p className="muted">{noRowLine(data.dropped)}</p>}
-        </ScreenerCard>
-      </Section>
-      {box.node}
-    </ScreenerLayout>
+          <select className="pk-sort" aria-label="order" value={by.id} onChange={(e) => setSort({ id: e.target.value, reversed: false })}>
+            {CREDIT_SORTS.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+        </span>
+      </div>
+      {!data.built ? (
+        <Unread>
+          <Empty title="No credit-spread list for this day">
+            It was built before the list existed, or without the history store the setups are read from.
+          </Empty>
+        </Unread>
+      ) : (
+        <>
+          <Section concept="income" tag={null} question="Which credit spreads fit?">
+            <Card
+              title="What is left, and why"
+              collapseKey="credit-funnel"
+              className="lv-12 ss-card"
+              help={FUNNEL_HELP}
+              warnings={<PricedChips data={data} />}
+            >
+              <FunnelBody
+                shown={shown.length}
+                total={all.length}
+                noun="Setups"
+                reasons={reasons}
+                lead={
+                  <Lead value={`${fmtCount(shown.length)} of ${fmtCount(all.length)}`} unit={fits ? "setups fit" : "setups shown"}>
+                    {fits ? `one contract each, losing ${money(limit)} at most` : "one contract each"}
+                  </Lead>
+                }
+              >
+                {narrower > 0 || (f.narrow && narrowed > 0) ? (
+                  <div className="pk-buttons">
+                    <button type="button" className="btn" onClick={() => set({ narrow: f.narrow ? null : "show", width: null })}>
+                      {f.narrow
+                        ? `Hide the ${fmtCount(narrowed)} on a narrower width`
+                        : `Show ${fmtCount(narrower)} that ${narrower === 1 ? "fits" : "fit"} with a narrower width`}
+                    </button>
+                  </div>
+                ) : null}
+              </FunnelBody>
+            </Card>
+          </Section>
+          <Section concept="income" tag={null} question="Which one, and what could it do?">
+            {picked === null ? (
+              <Card title="Spreads that fit" collapseKey="credit-names" className="lv-12 ss-card">
+                {all.length === 0 ? (
+                  <Empty
+                    title={
+                      side === "both" ? "No setup on this day’s list" : `No ${side === "puts" ? "put" : "call"} spread on this day’s list`
+                    }
+                  >
+                    {data.rows.length === 0
+                      ? "The card below says why each name has no row."
+                      : byShare
+                        ? "Every setup that day pointed the other way."
+                        : "This rule reads only mean-reversion setups that point up."}
+                  </Empty>
+                ) : (
+                  <>
+                    <Empty title="No setup fits">
+                      {nearest !== null && limit !== null
+                        ? `${nearest.row.symbol} comes closest to your limit: its spread can lose ${money(lossOf(nearest.price!))}, over ${money(limit)}.`
+                        : "The switches above say why each one is hidden."}
+                    </Empty>
+                    <div className="pk-buttons">
+                      {over.length > 0 && over.length < all.length ? (
+                        <button type="button" className="btn" onClick={() => set("risk", "all")}>
+                          Show the {fmtCount(over.length)} over your limit
+                        </button>
+                      ) : null}
+                      <button type="button" className="btn" onClick={showAll}>
+                        {all.length === 1 ? "Show it anyway" : `Show all ${fmtCount(all.length)}`}
+                      </button>
+                    </div>
+                  </>
+                )}
+              </Card>
+            ) : (
+              <>
+                <Setups
+                  rows={rows}
+                  picked={picked}
+                  limit={limit}
+                  sorted={by.label}
+                  fits={fits}
+                  later={later}
+                  onPick={(id) => {
+                    jump();
+                    set({ pick: id, width: null });
+                  }}
+                />
+                <CreditTrade
+                  key={rowId(picked.row)}
+                  r={picked.row}
+                  p={byHand ?? picked.price}
+                  source={byHand === undefined || byHand.long === picked.price?.long ? picked.source : null}
+                  day={day}
+                  limit={limit}
+                  share={band(share)}
+                  onWidth={(p) => set({ pick: rowId(picked.row), width: p.long === picked.price?.long ? null : String(p.long) })}
+                />
+              </>
+            )}
+            <NeverListed data={data} wide={picked === null} />
+          </Section>
+        </>
+      )}
+    </Layout>
   );
 }
