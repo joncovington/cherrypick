@@ -30563,3 +30563,304 @@ span.ec-name {
     margin-left: 6px;
   }
 }
+
+/* Ladder help (pages/Ladder/LadderHelp.tsx): the rule and its tests, one made-up week, the clock, what stops a live
+   buy, and paper beside live. The question, the two columns and the lists are the other help tabs' (`.hg-`, `.eg-`). */
+.lh-set {
+  border-bottom: 1px dotted var(--accent-text);
+}
+.lh-row,
+.lh-test {
+  display: grid;
+  align-items: center;
+  gap: var(--sp-12);
+  font-size: var(--fs-12);
+  line-height: 18px;
+}
+.lh-row {
+  grid-template-columns: 128px minmax(0, 1fr) auto;
+}
+.lh-row.is-two {
+  grid-template-columns: 128px minmax(0, 1fr);
+}
+.lh-row.is-clock {
+  grid-template-columns: 104px minmax(0, 1fr);
+}
+.lh-test {
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+}
+.eg-list > .lh-row,
+.eg-list > .lh-test {
+  min-height: 36px;
+  padding: 6px 0;
+}
+.lh-row.eg-head,
+.lh-test.eg-head {
+  margin-top: 16px;
+}
+.help-body .eg-list {
+  padding: 0;
+}
+.lh-row b {
+  font-weight: var(--fw-strong);
+}
+.lh-row a {
+  color: var(--accent-text);
+  font-weight: var(--fw-strong);
+  text-decoration: none;
+}
+.lh-test small {
+  color: var(--text-dim);
+  font-family: var(--num-face);
+  font-size: var(--fs-11);
+}
+.lh-test a {
+  color: var(--text);
+  text-decoration: none;
+}
+.lh-row a:hover,
+.lh-test a:hover {
+  text-decoration: underline;
+}
+.lh-week {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: var(--sp-4) var(--sp-8);
+  margin: 24px 0 12px;
+}
+.lh-y,
+.lh-plot {
+  position: relative;
+  height: 340px;
+}
+.lh-y > span {
+  position: absolute;
+  right: 0;
+  color: var(--text-dim);
+  font-family: var(--num-face);
+  font-size: var(--fs-11);
+  line-height: 16px;
+  transform: translateY(-50%);
+}
+.lh-plot > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.lh-plot line,
+.lh-plot polyline {
+  fill: none;
+  stroke: var(--border);
+  vector-effect: non-scaling-stroke;
+}
+.lh-plot polyline {
+  stroke: var(--text);
+  stroke-width: 1.5;
+}
+.lh-plot line.is-first {
+  stroke: var(--accent-text);
+  stroke-dasharray: 5 3;
+  stroke-width: 2;
+}
+.lh-plot line.is-second {
+  stroke: var(--text-dim);
+  stroke-dasharray: 2 3;
+  stroke-width: 2;
+}
+.lh-plot line.is-sell {
+  stroke: var(--mt-pos);
+  stroke-dasharray: 5 3;
+  stroke-width: 2;
+}
+.lh-plot i {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  border-radius: var(--r-pill);
+  background: var(--text);
+  box-shadow: 0 0 0 2px var(--surface);
+}
+.lh-plot i.is-buy,
+.mt-legend i.lh-key-buy {
+  background: var(--accent-text);
+}
+.lh-plot i.is-sold,
+.mt-legend i.lh-key-sold {
+  background: var(--mt-pos);
+}
+.mt-legend i.lh-key-buy,
+.mt-legend i.lh-key-sold {
+  width: 10px;
+  height: 10px;
+  border-radius: var(--r-pill);
+}
+.lh-plot b {
+  position: absolute;
+  font-size: var(--fs-11);
+  font-weight: var(--fw-strong);
+  line-height: 14px;
+  white-space: nowrap;
+}
+.lh-plot b.is-right {
+  transform: translate(8px, -16px);
+}
+.lh-plot b.is-under {
+  transform: translate(-14px, 4px);
+}
+.lh-plot b.is-over {
+  transform: translate(-50%, -22px);
+}
+.lh-plot b.is-end {
+  transform: translate(-100%, -22px);
+}
+.lh-x {
+  display: grid;
+  grid-column: 2;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  color: var(--text-muted);
+  font-size: var(--fs-11);
+  line-height: 16px;
+  text-align: center;
+}
+.lh-x b {
+  display: block;
+  color: var(--text-dim);
+  font-family: var(--num-face);
+  font-weight: 400;
+}
+.lh-x b:first-of-type {
+  color: var(--accent-text);
+}
+.mt-legend i.lh-key-price,
+.mt-legend i.lh-key-first,
+.mt-legend i.lh-key-second,
+.mt-legend i.lh-key-sell {
+  width: 14px;
+  height: 0;
+  border-top: 2px solid var(--text);
+  border-radius: 0;
+  background: none;
+}
+.mt-legend i.lh-key-first {
+  border-top: 2px dashed var(--accent-text);
+}
+.mt-legend i.lh-key-second {
+  border-top: 2px dotted var(--text-dim);
+}
+.mt-legend i.lh-key-sell {
+  border-top: 2px dashed var(--mt-pos);
+}
+.lh-say {
+  margin: 12px 0 0;
+  font-size: var(--fs-12);
+  line-height: 18px;
+}
+.lh-two {
+  margin-bottom: 16px;
+}
+.lh-money + .lh-money {
+  margin-top: 16px;
+}
+.lh-money h4,
+.lh-tags h4 {
+  margin: 0 0 8px;
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+  font-weight: 400;
+}
+.lh-tags > ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lh-tags .warn-chip-btn {
+  padding: 5px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-s);
+  background: none;
+  color: var(--text);
+  font-size: var(--fs-12);
+  line-height: 18px;
+  text-align: left;
+  white-space: normal;
+}
+.lh-tags .warn-chip-btn:hover {
+  background: var(--surface-hover);
+}
+.lh-tags em {
+  margin-left: 8px;
+  color: var(--text-muted);
+  font-style: normal;
+}
+.lh-tags > p {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: var(--r-m);
+  background: var(--surface-raised);
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+  line-height: 18px;
+}
+.lh-tags > p > b {
+  color: var(--text);
+  font-weight: var(--fw-strong);
+}
+.lh-beside {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: var(--fs-12);
+  line-height: 18px;
+}
+.lh-beside th,
+.lh-beside td {
+  height: 36px;
+  padding: 6px 16px 6px 0;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.lh-beside tbody tr:last-child > * {
+  border-bottom: 0;
+}
+.lh-beside thead > tr > * {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+.lh-beside tr > :first-child {
+  width: 144px;
+}
+.lh-beside tbody th {
+  font-weight: var(--fw-strong);
+}
+@media (max-width: 599px) {
+  .lh-row,
+  .lh-test {
+    gap: var(--sp-8);
+  }
+  .lh-row {
+    grid-template-columns: 96px minmax(0, 1fr) auto;
+  }
+  .lh-row.is-two {
+    grid-template-columns: 96px minmax(0, 1fr);
+  }
+  .lh-row.is-clock {
+    grid-template-columns: 88px minmax(0, 1fr);
+  }
+  .lh-y,
+  .lh-plot {
+    height: 300px;
+  }
+  .lh-beside th,
+  .lh-beside td {
+    padding-right: 8px;
+  }
+  .lh-beside tr > :first-child {
+    width: 80px;
+  }
+}

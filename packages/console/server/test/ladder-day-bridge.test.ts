@@ -12,6 +12,7 @@ import {
   readLadderChanges,
   readLadderDay,
   readLadderDecisions,
+  readLadderGuide,
   readLadderHeld,
   readLadderCosts,
   readLadderLiveCosts,
@@ -130,6 +131,16 @@ describe("the ladder day bridge", () => {
     expect((await readLadderCosts(config, 1)).data?.mode).toBe("paper");
     expect((await readLadderLiveCosts(config, 1)).data?.mode).toBe("live");
     expect(seen).toEqual([["costs"], ["costs", "--live", "--live-db", path.join("data", "ladder", "live_trades.db")]]);
+  });
+
+  it("asks for the help tab's settings and week, with no live ledger", async () => {
+    const seen: string[][] = [];
+    setLadderDayCaller((a) => {
+      seen.push(a.slice(4));
+      return { ok: true, json: { ok: true, example: {} }, error: null };
+    });
+    expect((await readLadderGuide(config, 1)).ok).toBe(true);
+    expect(seen).toEqual([["guide"]]);
   });
 
   it("asks which changes are ahead, live with its own ledger", async () => {
@@ -408,7 +419,7 @@ function moduleSold(): Record<string, unknown>[] | null {
     "p.execute('INSERT INTO ladder_snapshots (ts, trade_date, symbol, kind, status, bid, ask) VALUES (?, ?, ?, ?, ?, 38, 38.02)', ('2026-11-24T14:40:00-05:00', '2026-11-24', 'SOXL', 'tick', 'ok'))",
     "p.commit(); l.commit(); p.close(); l.close()",
     "L = ['--live', '--live-db', live]",
-    "for i, argv in enumerate((['sold'], ['sold'] + L, ['sold', '--from', '2026-11-01'], ['sold-lot', '--id', ID], ['sold-lot', '--id', ID] + L, ['arms'], ['arms'] + L, ['decisions', '--date', '2026-11-24'], ['decisions', '--date', '2026-11-24'] + L, ['performance'], ['performance', '--since', '2026-11-24'] + L, ['costs'], ['costs'] + L, ['changes'], ['changes'] + L)):",
+    "for i, argv in enumerate((['sold'], ['sold'] + L, ['sold', '--from', '2026-11-01'], ['sold-lot', '--id', ID], ['sold-lot', '--id', ID] + L, ['arms'], ['arms'] + L, ['decisions', '--date', '2026-11-24'], ['decisions', '--date', '2026-11-24'] + L, ['performance'], ['performance', '--since', '2026-11-24'] + L, ['costs'], ['costs'] + L, ['changes'], ['changes'] + L, ['guide'])):",
     "    if i: print('=====')",
     // The other arms' lots, for the changes tab alone: bought on the same tick at another price.
     "    if argv == ['changes']:",
@@ -583,6 +594,26 @@ describe.skipIf(theirSold === null)("the sold bridge passes on what the module i
     expect(keys(live)).toEqual("arm bought_by date funds limits mode ok rules since to".split(" "));
     expect(live["bought_by"]).toEqual([{ entry: "session", target: "fixed", lots: 1 }]);
     for (const r of live["rules"] as object[]) expect(keys(r)).toEqual(RULE);
+  });
+
+  it("has every key the help tab reads, opening no ledger of its own", () => {
+    const g = theirSold![15]! as Record<string, Record<string, unknown>>;
+    expect(keys(g)).toEqual("example live live_problem ok paper paper_problem rule".split(" "));
+    expect(keys(g["paper"])).toEqual("arms buys drop funds gain hours max_open_lots_total".split(" "));
+    const first = (part: string, list: string) => (g[part]![list] as object[])[0];
+    expect(keys(first("paper", "arms"))).toEqual("arm entry follows target".split(" "));
+    expect(keys(first("paper", "buys"))).toEqual("drop entry".split(" "));
+    expect(keys(first("paper", "funds"))).toEqual("lot_dollars max_open_lots symbol".split(" "));
+    expect(keys(g["live"])).toEqual(
+      "arm dry_run funds halt_cancels hours loss_dollars loss_frac lot_dollars lots max_open_dollars min_shares".split(" "),
+    );
+    expect(keys(g["live"]!["hours"])).toEqual(["end", "start"]);
+    expect(keys(g["rule"])).toEqual("breakeven_days floor fresh_minutes hold_days old_days".split(" "));
+    expect(keys(g["example"])).toEqual("bid days drop gain lot_dollars lots open_fees path sold_net total".split(" "));
+    expect(keys(first("example", "days"))).toEqual(["day", "steps"]);
+    expect(keys(first("example", "lots"))).toEqual(
+      "bought_at buy entry_value exit_value fees gross_pnl name net_pnl sell settlement shares slippage sold_at".split(" "),
+    );
   });
 
   it("has every key the decisions tab reads, paper and live", () => {

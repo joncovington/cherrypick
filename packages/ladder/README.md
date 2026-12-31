@@ -56,6 +56,7 @@ python -m cherrypick.ladder.paper_loop --interval 60   # the resident loop, unti
 python -m cherrypick.ladder.paper_loop --status        # one JSON health object
 python run.py status | lots [--arm A] [--open|--closed] | summary [--arm A] [--live]
 python run.py changes [--live]                          # each arm beside the one it changes a rule of, the lots behind the gap, and the rule changes on record; --live: what live trades by
+python run.py guide                                     # the rule as the settings have it now, paper's and live's, and one made-up week worked by it; opens no ledger
 python run.py costs [--live]                            # what fees took from each arm; live's fees by side, and its fills beside its twin's
 python run.py performance [--since YYYY-MM-DD] [--live]  # each arm's path to its total, how far it fell, what it tied up; live beside its twin
 python run.py shadow [--arm A] [--since YYYY-MM-DD]     # each armed day's live buys (dry-run or placed) against paper's twin (the follower, else live.arm)

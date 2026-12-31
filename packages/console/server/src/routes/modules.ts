@@ -74,6 +74,7 @@ import {
   readLadderCosts,
   readLadderDay,
   readLadderDecisions,
+  readLadderGuide,
   readLadderHeld,
   readLadderLiveArms,
   readLadderLiveChanges,
@@ -622,6 +623,8 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
   // Each arm against the one it changes a rule of, and the rules changed on record (`cli changes`, `changes.py`).
   app.get("/api/ladder/changes", async () => readLadderChanges(config));
   app.get("/api/ladder/live/changes", async () => readLadderLiveChanges(config));
+  // The rule as the settings have it, and one made-up week, for the help tab (`cli guide`, `guide.py`). No ledger.
+  app.get("/api/ladder/guide", async () => readLadderGuide(config));
   // Every sold lot with what each arm's sold and open lots come to, and one lot's bids while it was held
   // (`cli sold`, `cli sold-lot`, `sold.py`), paper and live. Read only.
   const sold = async (mode: "paper" | "live", query: unknown, reply: FastifyReply) => {

@@ -18,6 +18,7 @@ export * from "./types/ladderLive.js";
 export * from "./types/ladderDay.js";
 export * from "./types/ladderArms.js";
 export * from "./types/ladderChanges.js";
+export * from "./types/ladderGuide.js";
 export * from "./types/ladderCosts.js";
 export * from "./types/ladderDecisions.js";
 export * from "./types/ladderHeld.js";
