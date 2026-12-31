@@ -30922,7 +30922,7 @@ span.ec-name {
 .lap-now {
   display: grid;
   grid-template-columns: minmax(0, 4fr) minmax(0, 3fr);
-  gap: var(--sp-24) 48px;
+  gap: var(--sp-24);
   align-items: start;
   margin: 20px 0 16px;
 }
