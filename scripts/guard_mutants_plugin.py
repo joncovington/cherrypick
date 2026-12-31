@@ -1760,6 +1760,29 @@ MUTANTS: tuple[Mutant, ...] = (
         replacement="no_blockers",
     ),
     Mutant(
+        id="meic-live-halt-mid-tick",
+        breaks="a halt raised while a tick runs is not seen, so that tick can still send its entry",
+        package="meic",
+        tests=(
+            "tests/test_live_tick_guards.py::test_a_halt_raised_during_the_tick_stops_its_entry",
+            "tests/test_live_tick_guards.py::test_a_tick_with_the_halt_flag_present_opens_nothing",
+        ),
+        module="cherrypick.meic.live_loop",
+        attr="halt_raised",
+        replacement="always_false",
+    ),
+    Mutant(
+        id="meic-halt-refuses-opening-replacement",
+        breaks="a working entry can be replaced by hand while the suite is halted",
+        package="meic",
+        tests=(
+            "tests/test_tt_manual_open_gate.py::test_a_halt_refuses_an_opening_replacement_and_lets_a_closing_one_through",
+        ),
+        module="cherrypick.meic.tt",
+        attr="_halt_refusal",
+        replacement="nothing",
+    ),
+    Mutant(
         id="meic-live-daily-loss-breaker",
         breaks="the daily-loss breaker never trips, even on an unreadable ledger",
         package="meic",
