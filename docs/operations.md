@@ -201,7 +201,8 @@ policed by the watchdog:
 
 **Both are also recycled when their config changes.** A daemon reads config once, at launch, so
 an edit afterwards reaches the file and never the process — and no liveness check can see it, because
-nothing is wrong with the process. `install` stamps
+nothing is wrong with the process. Every start (`install`, `run.py restart`, and the watchdog's own
+when a daemon is down or stalled) stamps the launch time, which the console shows as the start time, and
 a hash of each service's effective config — its own config file *and* its `services[]` entry — into
 `state/service-<id>.launch.json`, and every watchdog tick compares. A moved hash means stop-then-start
 so the process re-reads; the stamp only advances if the restart actually succeeded, so a failed

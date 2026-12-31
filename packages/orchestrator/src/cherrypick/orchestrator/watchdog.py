@@ -602,6 +602,31 @@ def _start_streamer(module_root: Path, start_argv: list[str]) -> bool:
         return False
 
 
+def _start_and_stamp(
+    label: str, root: Path, spec: dict[str, Any], *, producer: bool = False, stopped: bool = True
+) -> bool:
+    """Start a daemon that is down or was just stopped, and stamp the launch.
+
+    The stamp is what the recycle checks compare against and where the console reads a daemon's start
+    time, so every start writes one: without it a daemon brought back after a reboot still carried the
+    previous launch's time and config. What is stamped is read BEFORE the start, so an edit made while
+    the process comes up still counts as a change since launch. A start that failed leaves the old
+    stamp alone, and a stamp that cannot be made never stops the start. `stopped=False` says the stop
+    before it failed: the start is still tried, but the old process may hold the lock, so it is not
+    stamped as new.
+    """
+    digest = source = subs = None
+    try:
+        digest, source = servicecfg.effective_config(spec, root)
+        subs = servicecfg.subscription_snapshot() if producer else None
+    except Exception:
+        pass
+    started = _start_streamer(root, spec["start_argv"])
+    if started and stopped:
+        servicecfg.write_stamp(label, digest, source, subs)
+    return started
+
+
 def _streamer_auth_finding(label: str, h: dict[str, Any]) -> Finding:
     """A streamer held for a refused login: name the login and the two commands that bring it back.
 
@@ -697,8 +722,8 @@ def _check_streamer_health(label: str, root: Path, spec: dict[str, Any]) -> list
     # resubscribe, and without this the next tick would see stale data and restart again, forever.
     settling = connection_age is not None and connection_age < limit
     if running and is_stalled and not settling and spec.get("auto_restart"):
-        _stop_streamer(root, spec)
-        started = _start_streamer(root, spec["start_argv"])
+        stopped = _stop_streamer(root, spec)
+        started = _start_and_stamp(label, root, spec, producer=True, stopped=stopped)
         findings.append(
             Finding(
                 label,
@@ -718,7 +743,7 @@ def _check_streamer_health(label: str, root: Path, spec: dict[str, Any]) -> list
             )
         )
     elif running is False and spec.get("auto_restart"):
-        started = _start_streamer(root, spec["start_argv"])
+        started = _start_and_stamp(label, root, spec, producer=True)
         findings.append(
             Finding(
                 label,
@@ -1305,7 +1330,7 @@ def _check_streamer_overnight(
             return [
                 Finding(label, WARN, f"{title} down overnight", f"auto_restart off; {watched} quotes stale.")
             ]
-        if _start_streamer(root, spec["start_argv"]):
+        if _start_and_stamp(label, root, spec, producer=True):
             return [
                 Finding(
                     label, WARN, f"{title} was down overnight — started", f"Kept up for {watched} quotes."
@@ -1337,8 +1362,9 @@ def _check_streamer_overnight(
         detail = f"Freshest watched quote {freshest_sym} is {freshest:.0f}s old (limit {limit}s){note}."
         if not spec.get("auto_restart"):
             return [Finding(label, WARN, f"{title} silent overnight (auto_restart off)", detail)]
-        _stop_streamer(root, spec)
-        outcome = "restarted" if _start_streamer(root, spec["start_argv"]) else "restart failed"
+        stopped = _stop_streamer(root, spec)
+        started = _start_and_stamp(label, root, spec, producer=True, stopped=stopped)
+        outcome = "restarted" if started else "restart failed"
         return [Finding(label, WARN, f"{title} silent overnight — {outcome}", detail)]
     return [
         Finding(
@@ -3434,7 +3460,7 @@ def _check_services(cfg: dict[str, Any]) -> list[Finding]:
         except Exception:
             running = None
         if running is False and svc.get("auto_restart"):
-            started = _start_streamer(root, svc["start_argv"])
+            started = _start_and_stamp(sid, root, svc)
             findings.append(
                 Finding(
                     f"service.{sid}",
@@ -3461,7 +3487,7 @@ def _check_services(cfg: dict[str, Any]) -> list[Finding]:
             silent = f"heartbeat silent {int(age)}s" if isinstance(age, (int, float)) else "heartbeat silent"
             if svc.get("auto_restart"):
                 stopped = _stop_streamer(root, svc)
-                started = _start_streamer(root, svc["start_argv"]) if stopped else False
+                started = _start_and_stamp(sid, root, svc) if stopped else False
                 findings.append(
                     Finding(
                         f"service.{sid}",

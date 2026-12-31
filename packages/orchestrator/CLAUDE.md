@@ -349,7 +349,8 @@ The architecture (the namespace layout, the supervisor and its jobs, the data pi
   - recycle (stop, then start — a plain start loses to the wedged pid's lock) a service that says
     `stalled: true` in its status payload. A service publishing no stall signal is left alone:
     running means healthy;
-  - recycle on **stale config** (`servicecfg.py`): `install` stamps a hash of each service's effective
+  - recycle on **stale config** (`servicecfg.py`): every start, the watchdog's own included
+    (`_start_and_stamp`), stamps its time and a hash of the service's effective
     config (its config file plus its `services[]` entry); a moved hash recycles, stamping only a
     successful restart, *adopting* a service with no prior stamp. For the streamer, only from its
     healthy branch and never inside `settling`; producers stamp under their finding label;
