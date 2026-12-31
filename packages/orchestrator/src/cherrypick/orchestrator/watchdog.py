@@ -379,6 +379,36 @@ def _run_module(module_root: Path, argv: list[str], timeout: int = 25) -> subpro
     )
 
 
+# How long a daemon's `--status` may take: it normally answers in 1-2 s, so the first wait is already
+# generous, and the second is for a machine too busy to start a process at all.
+_STATUS_TIMEOUTS_S = (15, 30)
+
+
+def _read_daemon_status(root: Path, argv: list[str]) -> tuple[bool | None, dict[str, Any], str]:
+    """A daemon's own `--status`: whether it runs (None: could not be read), the payload, and why it
+    could not be read ("" when it was).
+
+    Asked a second time before giving up. On 2026-12-31 one failed read, with the nightly backup loading
+    the machine, warned about a recorder that was running throughout, and the warning did not say
+    whether the read had timed out or failed."""
+    why: list[str] = []
+    for timeout in _STATUS_TIMEOUTS_S:
+        try:
+            r = _run_module(root, argv, timeout=timeout)
+            if r.returncode == 0:
+                status = first_json(r.stdout) or {}
+                return bool(status.get("running")), status, ""
+            err = (getattr(r, "stderr", "") or "").strip().splitlines()
+            why.append(f"exit {r.returncode}" + (f" ({err[-1].strip()[:160]})" if err else ""))
+        except subprocess.TimeoutExpired:
+            why.append(f"no answer in {timeout} s")
+        except Exception as exc:
+            why.append(f"{type(exc).__name__}: {str(exc)[:160]}")
+    # The message reaches the console and the phone: no home path in it.
+    said = ", then ".join(why).replace(str(Path.home()), "~")
+    return None, {}, f"Asked for its status twice: {said}."
+
+
 def _dolt_reachable(host: str, port: int) -> bool:
     try:
         with socket.create_connection((host, int(port)), timeout=3):
@@ -673,15 +703,7 @@ def _check_streamer_health(label: str, root: Path, spec: dict[str, Any]) -> list
     if held:
         return [Finding(label, OK, "Streamer", f"stopped on purpose: {_holds.describe(label, held)}")]
     findings: list[Finding] = []
-    running = None
-    status: dict[str, Any] = {}
-    try:
-        r = _run_module(root, spec["status_argv"], timeout=15)
-        if r.returncode == 0:
-            status = first_json(r.stdout) or {}
-            running = bool(status.get("running"))
-    except Exception:
-        running = None
+    running, status, unread = _read_daemon_status(root, spec["status_argv"])
     dead = _streamer_auth_dead(label, status)
     if dead is not None:
         return [dead]
@@ -769,7 +791,7 @@ def _check_streamer_health(label: str, root: Path, spec: dict[str, Any]) -> list
                 label,
                 WARN,
                 "Streamer status unknown",
-                "Could not read streamer --status; check manually.",
+                f"{unread} Not restarted: it may be running. The next check asks again.",
             )
         )
     else:
@@ -1311,17 +1333,11 @@ def _check_streamer_overnight(
         return [Finding(label, OK, "Streamer", f"stopped on purpose: {_holds.describe(label, held)}")]
     title = "Streamer" if label == "streamer" else f"Streamer ({label})"
     watched = ", ".join(symbols)
-    running = None
-    status: dict[str, Any] = {}
-    try:
-        r = _run_module(root, spec["status_argv"], timeout=15)
-        if r.returncode == 0:
-            status = first_json(r.stdout) or {}
-            running = bool(status.get("running"))
-    except Exception:
-        running = None
+    running, status, unread = _read_daemon_status(root, spec["status_argv"])
     if running is None:
-        return [Finding(label, WARN, f"{title}: status unreadable overnight", f"Watching {watched}.")]
+        return [
+            Finding(label, WARN, f"{title}: status unreadable overnight", f"{unread} Watching {watched}.")
+        ]
     dead = _streamer_auth_dead(label, status)
     if dead is not None:
         return [dead]
@@ -1391,17 +1407,9 @@ def _check_one_producer(
     if not in_session and extended_hours and overnight:
         return _check_streamer_overnight(label, root, spec, overnight)
     if not in_session:
-        running = None
-        status: dict[str, Any] = {}
-        try:
-            r = _run_module(root, spec["status_argv"], timeout=15)
-            if r.returncode == 0:
-                status = first_json(r.stdout) or {}
-                running = bool(status.get("running"))
-        except Exception:
-            running = None
+        running, status, unread = _read_daemon_status(root, spec["status_argv"])
         if running is None:
-            msg = "off-hours; status unreadable — will be checked at the next in-session tick"
+            msg = f"off-hours; status unreadable — will be checked at the next in-session tick. {unread}"
         elif running:
             # WHICH producer, not merely that one exists. The boolean alone cannot see a process
             # swap: on 2026-09-02 this line read "running" at 06:32 and again at 06:42 UTC with a
@@ -3451,14 +3459,7 @@ def _check_services(cfg: dict[str, Any]) -> list[Finding]:
             msg = f"not found at {cfgmod.portable_path(root)}"
             findings.append(Finding(f"service.{sid}", WARN, f"{sid} checkout missing", msg))
             continue
-        running = None
-        status: dict[str, Any] = {}
-        try:
-            r = _run_module(root, svc["status_argv"], timeout=15)
-            status = first_json(r.stdout) if r.returncode == 0 else {}
-            running = bool(status.get("running")) if r.returncode == 0 else None
-        except Exception:
-            running = None
+        running, status, unread = _read_daemon_status(root, svc["status_argv"])
         if running is False and svc.get("auto_restart"):
             started = _start_and_stamp(sid, root, svc)
             findings.append(
@@ -3475,7 +3476,12 @@ def _check_services(cfg: dict[str, Any]) -> list[Finding]:
             )
         elif running is None:
             findings.append(
-                Finding(f"service.{sid}", WARN, f"{sid} status unknown", "Could not read status_argv.")
+                Finding(
+                    f"service.{sid}",
+                    WARN,
+                    f"{sid} status unknown",
+                    f"{unread} Not restarted: it may be running. The next check asks again.",
+                )
             )
         elif status.get("stalled") is True:
             # Alive but wedged: the service's own published heartbeat went silent (see the gex
