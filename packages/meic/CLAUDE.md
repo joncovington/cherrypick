@@ -49,8 +49,8 @@ decisions per symbol, one shared account-wide risk budget.
   account, but not `live.symbol` or `live.gate0_confirmed`. An **opening** order on
   it also obeys the loop's entry rules (`tt._manual_open_refusal`): no halt flag, today's arm record
   (`/live-meic-start`), and the written kill criteria (BLOCKED refuses; otherwise each leg is capped
-  at `kill.sized`). `tt adjust_order --live` obeys the halt flag alone: a replacement that opens is refused
-  while it is up. A closing order is never held back. The orchestrator never runs it.
+  at `kill.sized`). `tt adjust_order --live` obeys the halt flag alone: a replacement that opens, or names
+  no legs, is refused while it is up. A closing order is never held back. The orchestrator never runs it.
 
 > ⚠️ **Think hard before adding a dependency to the loop path.** Entry/stop/logging decisions depend
 > only on `tt.py`, `db.py`, the streamer's cache and this file. Every added dependency is a new failure
@@ -109,7 +109,7 @@ decisions per symbol, one shared account-wide risk budget.
   the one answer to "may live arm", and arming refuses while a blocker stands. The halt flag is one:
   arming never clears a halt.
 - **What blocks new ICs only** (never a fill confirmation, stop or force-close): the halt flag (read at the
-  start of the tick and again just before an entry is sent),
+  start of the tick and again before an entry goes to the broker),
   `live.daily_loss_halt_dollars` (sums gross `pnl`, so it trips on gross), `live.max_structures_per_day`,
   and the kill criteria (`live.kill` through `core.killcriteria.gate`: reduced halves the quantity,
   blocked latches until a person clears it, missing or malformed refuses; a closed IC with no net, or one

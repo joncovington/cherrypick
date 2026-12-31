@@ -1273,11 +1273,14 @@ async def cmd_adjust_order(args) -> dict:
         except ValueError as exc:
             return _leg_refusal(exc)
         dry_run = getattr(args, "dry_run", True)
-        # A replacement is a new order: under a halt one that opens is refused, and the order it would
-        # have replaced stays as it is. One that closes always gets through.
-        if not dry_run and _opens_position(spec):
+        # Under a halt a replacement that opens is refused, and the order it would have replaced stays as
+        # it is. The broker keeps the old order's legs whatever these say, so one that names none is not
+        # known to be a close and is refused too. One that names closing legs always gets through.
+        if not dry_run and (_opens_position(spec) or not spec.get("legs")):
             refusal = _halt_refusal()
             if refusal:
+                if not spec.get("legs"):
+                    refusal += "; to replace a closing order, name its legs"
                 return {"ok": False, "reason": "manual_open_refused", "error": refusal}
         account = await _trading_account(getattr(args, "account_number", None))
         session = get_session()

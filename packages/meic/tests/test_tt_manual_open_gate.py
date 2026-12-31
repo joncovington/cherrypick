@@ -98,6 +98,17 @@ def test_a_halt_refuses_an_opening_replacement_and_lets_a_closing_one_through(su
     assert reached == [True]
 
 
+def test_a_halt_refuses_a_replacement_that_names_no_legs(submit):
+    """The broker keeps the old order's legs, so a bare new price could be moving an entry."""
+    _, reached = submit
+    _halt()
+    order = json.dumps({"price": 1.2, "price_effect": "credit"})
+    args = type("Args", (), {"dry_run": False, "order": order, "account_number": None, "order_id": "1"})()
+    out = asyncio.run(tt.cmd_adjust_order(args))
+    assert reached == []
+    assert out["reason"] == "manual_open_refused" and "name its legs" in out["error"]
+
+
 def test_an_opening_replacement_goes_through_unhalted_and_as_a_dry_run_under_a_halt(submit):
     _, reached = submit
     _adjust("Sell to Open")
