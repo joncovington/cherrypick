@@ -17,6 +17,11 @@ beyond the latest release.
   Pick a name to see its profit and loss at expiry on a graph, the cash it ties up and the most it can lose. Credits
   are now after the opening fee, and the smallest-credit filter reads them that way. Older days show credits
   before fees and say so. The cards view and the filter panel are gone from this tab.
+- **The credit spreads tab has a loss limit.** Spreads that can lose more than it are hidden and counted. It starts at $350
+  per contract after the opening fee, and a slider changes it. Setups where no width pays 30 to 40% are now hidden and
+  counted too, instead of listed in gray. Pick a setup to see its profit and loss at expiry on a graph and every width
+  priced for it. Older days show figures before fees and say so. The cards view, the filter panel and the reversed
+  order are gone from this tab.
 - **The ladder can describe a second real account.** An entry under `live_accounts` for another broker login gets
   its own settings, account, ledger and arm record, and `--status --login <name>` and `run.py check` read it. It
   cannot be armed or trade yet, and the main account's loop is unchanged.

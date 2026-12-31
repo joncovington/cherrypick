@@ -81,6 +81,7 @@
       "sources": [
         "packages/console/web/src/pages/Screeners/OwnListTab.tsx",
         "packages/console/web/src/pages/Screeners/IncomeTrade.tsx",
+        "packages/console/web/src/pages/Screeners/IncomeParts.tsx",
         "packages/console/web/src/pages/Screeners/ScreenerParts.tsx",
         "packages/console/web/src/lightbox/manifests/ScreenersLightbox.tsx"
       ]

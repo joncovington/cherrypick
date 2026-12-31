@@ -28,7 +28,7 @@ export function odds(p: number): string {
   return p < 0.01 ? "less than 1 time in 100" : `about 1 time in ${Math.round(1 / p)}`;
 }
 
-function earningsWords(r: IncomeListRow): string {
+export function earningsWords(r: Pick<IncomeListRow, "earnings" | "earningsDate" | "earningsEstimated">): string {
   const when = r.earningsDate ? `${shortDay(r.earningsDate)}${r.earningsEstimated ? ", estimated" : ""}` : "";
   if (r.earnings === "none") return "none, a fund";
   if (r.earnings === "in-trade") return `before expiry, ${when}`;
@@ -37,7 +37,7 @@ function earningsWords(r: IncomeListRow): string {
 }
 
 /** A list built before the state was recorded carries only the in-trade flag: a false there never meant clear. */
-function exDividendWords(r: IncomeListRow): string {
+export function exDividendWords(r: Pick<IncomeListRow, "exDividend" | "exDividendDate"> & { exDividendInTrade?: boolean | null }): string {
   const when = r.exDividendDate ? `, ${shortDay(r.exDividendDate)}` : "";
   const state = r.exDividend ?? (r.exDividendInTrade ? "in-trade" : "unknown");
   if (state === "in-trade") return `before expiry${when}`;
@@ -46,7 +46,7 @@ function exDividendWords(r: IncomeListRow): string {
   return "date not posted";
 }
 
-function fairWords(r: IncomeListRow): string {
+export function fairWords(r: Pick<IncomeListRow, "fair">): string {
   const f = r.fair;
   if (f === null || f.fairState !== "valued" || f.fairGap === null || f.fairValue === null) return fairText(f);
   const side = f.fairGap > 0 ? "over" : f.fairGap < 0 ? "under" : "at";
@@ -175,9 +175,9 @@ function moneyRows(r: IncomeListRow, t: IncomeTradeTerms, basis: IncomeListPaylo
   ];
 }
 
-const KIND: Record<string, string> = { "Exchange Traded Fund": "Fund", "Depository Receipt": "ADR" };
+export const KIND: Record<string, string> = { "Exchange Traded Fund": "Fund", "Depository Receipt": "ADR" };
 
-function CopyOrder({ text }: { text: string }) {
+export function CopyOrder({ text }: { text: string }) {
   const [said, setSaid] = useState<"Copy" | "Copied" | "Not copied">("Copy");
   return (
     <div className="pk-order">

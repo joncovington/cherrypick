@@ -1,5 +1,5 @@
 import { EarningsCalendarTab } from "../../pages/Screeners/EarningsCalendarTab";
-import { CreditSpreadTab } from "../../pages/Screeners/CreditSpreadTab";
+import { CreditHead, CreditSpreadTab } from "../../pages/Screeners/CreditSpreadTab";
 import { NeedsDolt } from "../../pages/Screeners/NeedsDolt";
 import { IncomeHead, IncomeListsTab } from "../../pages/Screeners/OwnListTab";
 import { SignalBoardTab } from "../../pages/Screeners/SignalBoardTab";
@@ -28,6 +28,7 @@ export const slides: SlideDef[] = [
         <CreditSpreadTab />
       </NeedsDolt>
     ),
+    head: () => <CreditHead />,
   },
   // The time-spread scanner (2026-11-06): broker reads only, no Dolt. No tested edge.
   { id: "time-spreads", label: "time spreads", render: () => <TimeSpreadsTab /> },

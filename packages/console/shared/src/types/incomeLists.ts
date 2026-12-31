@@ -122,7 +122,21 @@ export interface IncomeListPayload {
  * research/edge-hypotheses-plan.md will judge it. Prices are per share at the working price, a credit +.
  */
 
-/** One spread: the short against one long. Every money figure per share. */
+/** One contract held to expiry, whole dollars after its opening fee (technicals
+ *  `creditspreads.trade_terms`); closing early or being assigned is not in it. */
+export interface CreditSpreadTerms {
+  feeOpen: number;
+  netCredit: number;
+  /** The most it can lose, as a size: +. */
+  maxLoss: number;
+  /** The width less the credit, before the fee: what a broker holds. */
+  margin: number;
+  breakeven: number;
+  /** Dollars at risk for each dollar of credit kept; null with none kept. */
+  riskPerCredit: number | null;
+}
+
+/** One spread: the short against one long. Per share, except `grossCredit`, `grossLoss` and `trade`. */
 export interface CreditSpreadPrice {
   long: number;
   longDelta: number;
@@ -138,6 +152,22 @@ export interface CreditSpreadPrice {
   creditMaxLoss: number | null;
   /** The leg bars' verdict on the spread as one order; null when unjudged. */
   passes: boolean | null;
+  /** Whole contract, before fees: what a list built before version 7 has. */
+  grossCredit: number;
+  grossLoss: number;
+  /** After the opening fee; null on a list built before version 7. */
+  trade: CreditSpreadTerms | null;
+}
+
+/** The option sold. `probPast` is a model's chance of ending past its strike, not its delta; null on a
+ *  list built before version 7. */
+export interface CreditSpreadShort {
+  strike: number;
+  delta: number;
+  iv: number;
+  bid: number | null;
+  ask: number | null;
+  probPast: number | null;
 }
 
 /** A width the table declares: n listed strikes beyond the short, or a share of the 1-SD move. */
@@ -169,7 +199,7 @@ export interface CreditSpreadRow {
   dte: number;
   /** One standard deviation to expiry, in dollars; null without a vol. */
   move: number | null;
-  short: { strike: number; delta: number; iv: number; bid: number | null; ask: number | null };
+  short: CreditSpreadShort;
   /** The user's rule: the widest long giving the rule's credit share of the width (30-40% since 2026-11-07); null when none does. */
   pick: CreditSpreadPrice | null;
   /** The fallback when no monthly fell inside the studied 30-45 day window: "28-63" (2026-12-18), or
@@ -191,7 +221,7 @@ export interface CreditSpreadRow {
 }
 
 export interface CreditSpreadSelectionPick {
-  short: { strike: number; delta: number; iv: number; bid: number | null; ask: number | null };
+  short: CreditSpreadShort;
   price: CreditSpreadPrice;
 }
 
@@ -217,6 +247,8 @@ export interface CreditSpreadPayload {
     creditShare: [number, number] | null;
     recentSessions: number | null;
     tested: string | null;
+    /** The most one spread may lose before the page hides it, dollars; null when the file names none. */
+    maxLoss: number | null;
     /** The rules the tab can read the rows by, in the builder's order. */
     selections: CreditSpreadSelection[];
   };

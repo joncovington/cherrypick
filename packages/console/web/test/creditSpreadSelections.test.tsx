@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CreditSpreadRow } from "@console/shared";
-import { DEFAULT_SELECTION, rowsFor } from "../src/pages/Screeners/CreditSpreadTab";
+import { DEFAULT_SELECTION, rowsFor } from "../src/pages/Screeners/creditRows";
 
 const price = (long: number) => ({
   long,
@@ -15,7 +15,7 @@ const price = (long: number) => ({
 const short = (strike: number, delta: number) => ({ strike, delta, iv: 0.3, bid: 1, ask: 1.1 });
 
 function row(symbol: string, sel: Record<string, unknown> | undefined): CreditSpreadRow {
-  return { symbol, spread: "put", short: short(95, -0.4), pick: price(90), selections: sel } as unknown as CreditSpreadRow;
+  return { symbol, spread: "put", short: short(95, -0.4), pick: price(90), widths: [], selections: sel } as unknown as CreditSpreadRow;
 }
 
 describe("the credit-spread selections", () => {

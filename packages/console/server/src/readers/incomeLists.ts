@@ -11,6 +11,8 @@ import type {
   CreditSpreadPrice,
   CreditSpreadRow,
   CreditSpreadSelectionPick,
+  CreditSpreadShort,
+  CreditSpreadTerms,
   CreditSpreadWidth,
   DebitSpreadAccount,
   DebitSpreadLeg,
@@ -224,6 +226,20 @@ export function readIncomeList(config: ConsoleConfig, list: IncomeList, dayParam
 
 export const CREDIT_SPREADS = "credit-spreads";
 
+/** A contract's terms after its opening fee, whole or not at all: a file from before version 7 has none. */
+function spreadTerms(v: unknown): CreditSpreadTerms | null {
+  const t = rec(v);
+  const feeOpen = num(t["fee_open"]);
+  const netCredit = num(t["net_credit"]);
+  const maxLoss = num(t["max_loss"]);
+  const margin = num(t["margin"]);
+  const breakeven = num(t["breakeven"]);
+  if (feeOpen === null || netCredit === null || maxLoss === null || margin === null || breakeven === null) return null;
+  return { feeOpen, netCredit, maxLoss, margin, breakeven, riskPerCredit: num(t["risk_per_credit"]) };
+}
+
+const contract = (perShare: number) => Math.round(perShare * 10000) / 100;
+
 function toPrice(v: unknown): CreditSpreadPrice | null {
   const p = rec(v);
   const long = num(p["long"]);
@@ -240,6 +256,9 @@ function toPrice(v: unknown): CreditSpreadPrice | null {
     maxLoss: num(p["max_loss"]) ?? width - credit,
     creditMaxLoss: num(p["credit_max_loss"]),
     passes: bool(p["passes"]),
+    grossCredit: contract(credit),
+    grossLoss: contract(num(p["max_loss"]) ?? width - credit),
+    trade: spreadTerms(p["trade"]),
   };
 }
 
@@ -252,11 +271,18 @@ function toWidth(v: unknown): CreditSpreadWidth | null {
   return { unit, size, price: toPrice(w) };
 }
 
-function toShort(v: unknown): CreditSpreadSelectionPick["short"] | null {
+function toShort(v: unknown): CreditSpreadShort | null {
   const s = rec(v);
   const strike = num(s["strike"]);
   if (strike === null) return null;
-  return { strike, delta: num(s["delta"]) ?? 0, iv: num(s["iv"]) ?? 0, bid: num(s["bid"]), ask: num(s["ask"]) };
+  return {
+    strike,
+    delta: num(s["delta"]) ?? 0,
+    iv: num(s["iv"]) ?? 0,
+    bid: num(s["bid"]),
+    ask: num(s["ask"]),
+    probPast: num(s["prob_past"]),
+  };
 }
 
 function toSelections(v: unknown): Record<string, CreditSpreadSelectionPick | null> | undefined {
@@ -275,9 +301,8 @@ function toSpread(v: unknown): CreditSpreadRow | null {
   const symbol = str(r["symbol"]);
   const spot = num(r["spot"]);
   const spread = str(r["spread"]);
-  const short = rec(r["short"]);
-  const shortStrike = num(short["strike"]);
-  if (symbol === null || spot === null || (spread !== "put" && spread !== "call") || shortStrike === null) return null;
+  const short = toShort(r["short"]);
+  if (symbol === null || spot === null || (spread !== "put" && spread !== "call") || short === null) return null;
   const earnings = str(r["earnings"]) as IncomeEarnings | null;
   const ex = str(r["ex_dividend"]) as IncomeExDividend | null;
   const signals = (Array.isArray(r["signals"]) ? r["signals"] : [])
@@ -298,13 +323,7 @@ function toSpread(v: unknown): CreditSpreadRow | null {
     expiry: str(r["expiry"]) ?? "",
     dte: num(r["dte"]) ?? 0,
     move: num(r["move"]),
-    short: {
-      strike: shortStrike,
-      delta: num(short["delta"]) ?? 0,
-      iv: num(short["iv"]) ?? 0,
-      bid: num(short["bid"]),
-      ask: num(short["ask"]),
-    },
+    short,
     pick: toPrice(r["pick"]),
     window: r["window"] === "28-63" || r["window"] === "45-60" ? r["window"] : "30-45",
     selections: toSelections(r["selections"]),
@@ -337,14 +356,15 @@ export function readCreditSpreadList(config: ConsoleConfig, dayParam: string | n
     names: 0,
     dropped: {},
     built: false,
-    rule: { shortDelta: null, creditShare: null, recentSessions: null, tested: null, selections: [] },
+    rule: { shortDelta: null, creditShare: null, recentSessions: null, tested: null, maxLoss: null, selections: [] },
     rows: [],
   };
   if (day === null) return empty;
   const doc = readJson(path.join(dir, `${day}.json`));
   if (doc === null) return { ...empty, day };
   const lists = rec(doc["lists"]);
-  const rule = rec(rec(doc["rule"])["credit_spreads"]);
+  const rules = rec(doc["rule"]);
+  const rule = rec(rules["credit_spreads"]);
   const share = Array.isArray(rule["credit_share"]) ? (rule["credit_share"] as unknown[]).map(num) : [];
   const [lo, hi] = [share[0] ?? null, share[1] ?? null];
   const dropped: Record<string, number> = {};
@@ -368,6 +388,8 @@ export function readCreditSpreadList(config: ConsoleConfig, dayParam: string | n
       creditShare: share.length === 2 && lo !== null && hi !== null ? [lo, hi] : null,
       recentSessions: num(rule["recent_sessions"]),
       tested: str(rule["tested"]),
+      // Named here from version 7; before it, the one cap the file states is the jade lizards', the same rule.
+      maxLoss: num(rule["max_loss"]) ?? num(rec(rules["jade_lizards"])["max_loss"]),
       selections: Object.entries(rec(rule["selections"])).map(([id, s]) => ({
         id,
         label: str(rec(s)["label"]) ?? id,
