@@ -422,7 +422,7 @@ export function LadderCard({ a, t }: { a: LadderArmsRow; t: LadderArms }) {
   const slots = funds.map((s) => [a.held[s] ?? 0, a.room?.per_fund.find((f) => f.symbol === s)?.lots ?? 0] as const);
   const legend: Array<[string, string]> = [
     ...(has("sale") ? [["lap-key-sale", "sells a lot"] as [string, string]] : []),
-    ...(has("bid") ? [["lap-key-bid", known.length > 0 ? "bid now" : "last bid read"] as [string, string]] : []),
+    ...(has("bid") ? [["lap-key-bid", all.some((r) => r.words === "bid now") ? "bid now" : "last bid read"] as [string, string]] : []),
     ...(has("buy") ? [["lap-key-buy", "buys a lot"] as [string, string]] : []),
     ...(slots.some(([n]) => n > 0) ? [["lr-key-slot", "open lot"] as [string, string]] : []),
     ...(slots.some(([n, cap]) => cap > n) ? [["lr-key-free", "free slot"] as [string, string]] : []),
@@ -847,7 +847,7 @@ const REST_HELP = help("Everything else about it", [
   ],
   [
     "The tabs",
-    "Lots sold, open lots, performance and decisions open with this arm picked, though Decisions lists an arm that is off only on a day it acted. Costs and arms list every arm.",
+    "Lots sold, open lots, performance and decisions open with this arm picked. For an arm that is off, Open lots lists it only while it holds one, and Decisions only on a day it acted. Costs and arms list every arm.",
   ],
 ]);
 
@@ -901,14 +901,14 @@ export function restRows({
   ];
 }
 
-function RestCard({ rows }: { rows: RestRow[] }) {
+function RestCard({ rows, picks }: { rows: RestRow[]; picks: boolean }) {
   return (
     <Card
       title="Everything else about it"
       collapseKey="ladder-arm-rest"
       className="lv-12 ss-card"
       help={REST_HELP}
-      warnings={<span className="chip">opens on this arm</span>}
+      warnings={picks ? <span className="chip">opens on this arm</span> : undefined}
     >
       <ul className="ap-rest">
         {rows.map(([to, label, asks, figure, words]) => (
@@ -1001,7 +1001,10 @@ export function LadderArmView({
       </Section>
       {whole?.data && (
         <Section concept="hist" tag={null} question="Where is the rest?">
-          <RestCard rows={restRows({ a, t, p: whole.data, decisions: decisions?.data, costs: costs?.data })} />
+          <RestCard
+            picks={a.rule !== null || a.lots.length > 0}
+            rows={restRows({ a, t, p: whole.data, decisions: decisions?.data, costs: costs?.data })}
+          />
         </Section>
       )}
     </Layout>

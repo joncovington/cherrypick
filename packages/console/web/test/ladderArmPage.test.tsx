@@ -565,7 +565,8 @@ describe("what it missed and the rest", () => {
     expect(t).toContain("Not counted while it is off");
     expect(t).toContain("not listed while it is off");
     expect(t).toContain("opens on this arm");
-    expect(said("session-decay")).toContain("opens on this arm");
+    const bare = said("session-decay", reads({ arms: ok(arms([{ ...off, lots: [], held: {} }])), decisions: ok(decisions({ arms: [] })) }));
+    expect(bare).not.toContain("opens on this arm");
   });
   it("lists only the rule changes that touched it since it began", () => {
     const rules = [

@@ -314,6 +314,8 @@ describe("what can stop a live buy", () => {
   it("says disarming cancels a waiting buy that can still fill first, and never that a bad halt setting needs a halt", () => {
     const out = words(<page.StopsCard g={guide()} />);
     expect(out).toContain("Disarming stops new buys at once. The loop then cancels waiting buys, and one can still fill first.");
+    expect(out).toContain("a buy that fills first gets no sell");
+    expect(out).toContain("Buying again needs a new YES.");
     expect(out).toContain("No new buy, halt or not");
     expect(out).toContain("No order is sent, sells included, until that is settled. It can need a person.");
   });

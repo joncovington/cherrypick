@@ -200,12 +200,14 @@ export function stops(live: LadderGuideLive | null, freshMinutes: number): Stop[
     { what: "Half day", means: "The market closes early. Waiting buys are cancelled.", codes: ["half_day_no_entries"] },
     {
       what: "Being disarmed",
-      means: "A person disarmed it. Waiting buys are cancelled, and the arm ends once none is left at the broker.",
+      means:
+        "A person disarmed it, or turned a switch off under a standing arm. Waiting buys are cancelled, and the arm ends once none is left at the broker. Buying again needs a new YES.",
       codes: ["disarming"],
     },
     {
       what: "Live switched off",
-      means: "A person turned live or its sign-off off. The loop cancels waiting buys and places nothing, a sell included.",
+      means:
+        "A person turned live or its sign-off off. The loop cancels waiting buys and places nothing, so a buy that fills first gets no sell. In a dry run it cancels nothing.",
       codes: ["switched_off"],
     },
     {

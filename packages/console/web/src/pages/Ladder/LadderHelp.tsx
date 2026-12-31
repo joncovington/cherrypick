@@ -512,7 +512,7 @@ const STOPS_HELP = help("What can stop a live buy", [
   ],
   [
     "A switch turned off",
-    "With live or its sign-off off, the loop cancels waiting buys and places nothing. With the whole ladder off it stops and cancels nothing, so disarm first.",
+    "With live or its sign-off off, the loop cancels waiting buys and places nothing, so a buy that fills first gets no sell. A standing arm ends too. In a dry run it cancels nothing. With the whole ladder off the loop stops and cancels nothing: disarm first, and wait for the arm to end.",
   ],
 ]);
 
