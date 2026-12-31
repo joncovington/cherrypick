@@ -504,7 +504,7 @@ export function FillsCard() {
 /* ---------------------------------------------------------------- what stops a live buy */
 
 const STOPS_HELP = help("What can stop a live buy", [
-  ["Hover or press one", "It says what the limit means and what happens to a buy already waiting."],
+  ["Hover or press one", "It says what the limit means and, where it matters, what happens to a buy already waiting."],
   ["Buys only", "The halt flag and the loss limit stop buys only."],
   [
     "Disarming by hand",
