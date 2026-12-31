@@ -68,6 +68,7 @@ vi.mock("../src/lib/api", async (importOriginal) => ({
 
 const { OwnListTab, IncomeHead, IncomeListsTab, INCOME_LIST_SORTS, applyFilters, incomeHelp, creditOf } =
   await import("../src/pages/Screeners/OwnListTab");
+const { slides } = await import("../src/lightbox/manifests/ScreenersLightbox");
 const { odds, orderText, priceTicks } = await import("../src/pages/Screeners/IncomeTrade");
 
 function render(url = "/screeners/short-puts", list: "short-puts" | "covered-calls" = "short-puts"): string {
@@ -153,7 +154,8 @@ describe("what is left, and why", () => {
   it("calls it margin on a margin account", () => {
     payload = { ...base([row({ fit: true, cashNeeded: 1500 })]), fitBasis: { ...JUDGED, basis: "margin" } };
     const html = render();
-    expect(html).toContain("Margin needed");
+    expect(html).toContain(">Margin<");
+    expect(html).toContain("hide: needs more margin than you have");
     expect(html).toContain("Margin it ties up");
     expect(html).toContain("Needs more margin than you have");
     expect(html).not.toMatch(/Cash needed<|Cash it ties up/);
@@ -280,6 +282,7 @@ describe("what is left, and why", () => {
     expect(some).toContain("Show the 3 anyway");
     // The filters below the lot check still apply to what the button brings back.
     expect(render("/screeners/covered-calls?q=bb", "covered-calls")).toContain("Show the 1 anyway");
+    expect(render("/screeners/covered-calls?q=zz", "covered-calls")).toContain("No call is left");
     payload = { ...payload, rows: two };
     const all = render("/screeners/covered-calls?fit=all", "covered-calls");
     expect(symbols(all)).toEqual(["AAA", "BBB"]);
@@ -299,8 +302,7 @@ describe("the names", () => {
     expect(sortRows(rows, far, false).map((r) => r.symbol)).toEqual(["FAR", "NEAR"]);
   });
 
-  it("hangs that flag on the tab itself", async () => {
-    const { slides } = await import("../src/lightbox/manifests/ScreenersLightbox");
+  it("hangs that flag on the tab itself", () => {
     const tab = slides.find((s) => s.id === "income")!;
     expect(renderToString(<MemoryRouter>{tab.head?.()}</MemoryRouter>)).toContain("no tested edge");
   });

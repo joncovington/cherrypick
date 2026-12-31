@@ -207,7 +207,7 @@ export function incomeHelp(list: IncomeList): CardHelpContent {
         <HelpSection title="Counting what is hidden">
           <p>
             Each hidden name is counted once, under the first reason that hides it, from the top: too thin, earnings,{" "}
-            {calls ? "no free lot" : "cash"}, leveraged funds, smallest credit.
+            {calls ? "no free lot" : "cash or margin"}, leveraged funds, smallest credit.
           </p>
         </HelpSection>
         <HelpSection title="Skate">
@@ -284,7 +284,7 @@ function Funnel({
       : calls
         ? lots === 0
           ? judged
-            ? "you hold no free lot of 100 shares"
+            ? "you hold no free lot of 100 shares in a name checked here"
             : "your shares were not read"
           : `you hold a free lot of 100 shares in ${plural(lots, "name")}`
         : basis.availableBp === null
@@ -370,7 +370,7 @@ const ROWS = 12;
 /** A margin account ties up buying power, not cash. */
 export const isCash = (b: IncomeListPayload["fitBasis"]) => b === null || b.basis === "cash";
 export const tooMuch = (b: IncomeListPayload["fitBasis"]) => (isCash(b) ? "too much cash" : "too much margin");
-const needed = (b: IncomeListPayload["fitBasis"]) => (isCash(b) ? "Cash needed" : "Margin needed");
+const needed = (b: IncomeListPayload["fitBasis"]) => (isCash(b) ? "Cash needed" : "Margin");
 
 const dollars = (v: number) => `$${Math.round(v).toLocaleString("en-US")}`;
 
@@ -755,7 +755,7 @@ export function OwnListTab({ list }: { list: IncomeList }) {
             on: !allFit,
             control: (
               <Switch
-                label={calls ? "no free lot of 100 shares" : "needs more cash than you have"}
+                label={calls ? "no free lot of 100 shares" : `needs more ${isCash(data.fitBasis) ? "cash" : "margin"} than you have`}
                 on={!allFit}
                 onChange={flip("fit", "all")}
               />
@@ -816,11 +816,12 @@ export function OwnListTab({ list }: { list: IncomeList }) {
         ]),
   ];
 
-  // Manage judges a call unfit only for want of a free 100-share lot, so when it checked some and passed none
-  // there is none, whatever it could not check.
-  const noLot = calls && !allFit && hidden.unfit > 0 && data.rows.every((r) => r.fit !== true) && shown.every((r) => r.fit === null);
   // What the button brings back: the filters below the lot check still apply to it.
   const anyway = applyFilters(data.rows, { allTrades, allEarnings, allFit: true, minPremium, q, hideLeveraged }).shown.length;
+  // Manage judges a call unfit only for want of a free 100-share lot, so when it checked some and passed none
+  // there is none in any name it checked.
+  const noLot =
+    calls && !allFit && anyway > 0 && hidden.unfit > 0 && data.rows.every((r) => r.fit !== true) && shown.every((r) => r.fit === null);
   return (
     <Layout>
       <div className="pk-controls">
