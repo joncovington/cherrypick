@@ -18,6 +18,10 @@ beyond the latest release.
   Adjusted prices change for 63 names since 2011, each before its payout: SIRI's before February 2022 were 35% low,
   EC's before June 2024 about 5% low for each of three payouts, TTE's before July 2026 about 1% low, and COKE's
   2024 and TPL's 2020 special dividends were barely counted.
+- **Disarming the ladder cancels its resting buys.** It used to remove the arm at once, so its buys stayed at the
+  broker until 20:00 ET, and one that filled was not recorded and got no sell. Now it buys nothing new from
+  that moment, cancels the resting buys on its next tick, places the sell of any that filled, and only then ends
+  the arm. Switching off `live.enabled` cancels them too, and alerts you if one filled, since it places nothing.
 - **What a halt does to a resting entry order is now a setting, one per module.** `live.on_halt.resting_entries` is
   `cancel` or `keep`. Nothing changes unless you set it: MEIC keeps its resting entry, the ladder cancels its resting
   buys, and a config without the key behaves the same. A halt still never touches a stop, a sell or a close. Set

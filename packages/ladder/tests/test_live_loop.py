@@ -163,6 +163,7 @@ def test_status_masks_the_account_and_makes_no_broker_call(capsys, suite, write_
         "live.gate0_confirmed",
         "modules.ladder.enabled",
         "arm.record",
+        "arm.disarming",
         "account.designated",
         "halt.flag",
         "live.on_halt",
@@ -387,6 +388,66 @@ def test_disarm_removes_a_standing_arm(capsys, suite, write_config):
     assert code == 0 and not armed_file().exists()
     [row] = [r for r in _live.arm_events("ladder") if r["event"] == "disarm"]
     assert (row["actor"], row["record_date"]) == ("live-loop-disarm", "2026-11-18")
+
+
+def _arm_live(*, persists: bool = True, date: str = "2026-11-20") -> None:
+    stamp = {"persists": True, "dry_run": False} if persists else None
+    _live.write_arm_record("ladder", date=date, at="t", armed_by="test", stamp=stamp)
+
+
+def test_a_live_disarm_marks_the_record_and_leaves_it_for_the_tick(capsys, suite, write_config):
+    _arm_live(date="2026-11-18")
+    path = write_config(live_config(arm_persists=True, dry_run=False))
+    code, out = run(capsys, "--config", path, "--disarm")
+    doc = parse(out)
+    assert code == 0 and doc["disarming"] is True and doc["arm_record_removed"] is False
+    assert armed_file().exists()
+    status = parse(run(capsys, "--config", path, "--status")[1])
+    assert status["disarming"]["resting_buys"] == 0 and status["new_buys_allowed"] is False
+    assert status["unmet_gates"] == ["arm.disarming"]
+    first = armed_file().read_bytes()
+    assert run(capsys, "--config", path, "--disarm")[0] == 0 and armed_file().read_bytes() == first
+
+
+def test_a_disarm_says_when_no_supervisor_will_finish_it(capsys, suite, write_config, monkeypatch):
+    _arm_live()
+    monkeypatch.setattr(_live, "supervisor_heartbeat_fresh", lambda max_age_seconds=90: False)
+    path = write_config(live_config(arm_persists=True, dry_run=False))
+    assert "supervisor is not running" in parse(run(capsys, "--config", path, "--disarm")[1])["detail"]
+
+
+def test_a_config_that_does_not_read_still_disarms(capsys, suite, tmp_path):
+    _arm_live()
+    bad = tmp_path / "bad.json"
+    bad.write_text("{", encoding="utf-8")
+    code, out = run(capsys, "--config", str(bad), "--disarm")
+    assert code == 0 and parse(out)["disarming"] is True
+
+
+def test_an_unreadable_ledger_is_not_taken_as_no_buys(capsys, suite, write_config, monkeypatch):
+    _arm_live()
+    monkeypatch.setattr(live_loop, "resting_buys", lambda: None)
+    evening = _dt.datetime(2026, 11, 20, 21, 0, tzinfo=ZoneInfo("America/New_York"))
+    monkeypatch.setattr(live_loop, "now_et", lambda: evening)
+    path = write_config(live_config(arm_persists=True, dry_run=False))
+    assert parse(run(capsys, "--config", path, "--disarm")[1])["disarming"] is True
+
+
+@pytest.mark.parametrize("case", ["evening", "module_off", "stale_per_day"])
+def test_a_disarm_no_tick_would_finish_removes_the_record_at_once(
+    capsys, suite, write_config, monkeypatch, case
+):
+    _arm_live(persists=case != "stale_per_day", date="2026-11-18")
+    if case == "evening":
+        evening = _dt.datetime(2026, 11, 20, 21, 0, tzinfo=ZoneInfo("America/New_York"))
+        monkeypatch.setattr(live_loop, "now_et", lambda: evening)
+    if case == "module_off":
+        suite(False)
+        monkeypatch.setattr(live_loop, "resting_buys", lambda: 2)
+    path = write_config(live_config(arm_persists=True, dry_run=False))
+    code, out = run(capsys, "--config", path, "--disarm")
+    assert code == 0 and not armed_file().exists()
+    assert ("may still rest" in out) is (case == "module_off")
 
 
 # --------------------------------------------------------------------------- arming while halted

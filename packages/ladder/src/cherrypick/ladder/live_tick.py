@@ -29,6 +29,13 @@ cancels nothing. **At `disarm_at`** the tick still runs once more while the arm 
 cancels every resting buy (and never a sell), a second reconcile-and-plan pass catches a buy that
 filled as it was cancelled and rests its sell, and only then does the loop disarm itself.
 
+**A disarm under way** (the record is marked `disarming`, by `--disarm` or by the tick when a person
+switched a gate off) runs that same pass at once: no new buy, every resting buy cancelled, a late fill's
+sell placed. The record goes when the broker and the ledger both show no buy left (`_settle_disarm`);
+until then every tick tries again, and after `DISARM_SLOW_MINUTES` it says so. **With a gate off** the
+pass cancels buys and records fills and places nothing (`_cancel_only`), so a buy that filled has no sell
+and is alerted (`lot_without_sell`).
+
 **Dry-run is the default** (`live.dry_run`): the Executor logs what it would send into the decisions
 journal (`mode = dry_run`) and the broker is read, never written. A real submission needs
 `live.dry_run: false` and every gate, re-checked by the adapter on each placement.
@@ -57,6 +64,7 @@ from cherrypick.core import calendar as _cal
 from cherrypick.core import execution as _execution
 from cherrypick.core import fees as _fees
 from cherrypick.core import home as _home
+from cherrypick.core import live as _live
 from cherrypick.core import logs as _logs
 from cherrypick.core import looplock
 from cherrypick.core import redact as _redact
@@ -82,6 +90,7 @@ _logger = logging.getLogger("ladder_live_tick")
 FEE_LOOKBACK_DAYS = 5  # a modeled fee is refined from the broker's rows for this long after the fill
 FEE_READS_PER_TICK = 3
 PAPER_FEES = "modeled_alpaca"
+DISARM_SLOW_MINUTES = 5  # a disarm still waiting on a resting buy after this long is an alert
 REVIEW_MARK = "partial_sell_review"  # an open lot's exit_reason while a person looks at a partly sold lot
 
 
@@ -1246,20 +1255,91 @@ def _cycle(
 
 
 # --------------------------------------------------------------------------- the tick
-def end_standing_arm_on_gate_off(off: list[str], log=_log) -> bool:
-    """A person switched a gate off under a standing arm (`live_gates.switched_off`): end the arm, so
-    real orders resume only after a fresh YES. Resting buys are day orders and are left to the broker,
-    as on a per-day arm whose gate goes off; the log says so. True when the record was removed."""
-    log(
-        f"disarm: switched off ({', '.join(off)}), ending the standing arm; any resting "
-        "ladder buy stays at the broker until the session ends, so check it"
-    )
-    return bool(live_loop.uninstall_task(actor="ladder-tick", reason="gate_off").get("ok"))
+def end_standing_arm_on_gate_off(off: list[str], when: datetime, log=_log) -> bool:
+    """A person switched a gate off under a standing arm (`live_gates.switched_off`): start the arm's end,
+    so real orders resume only after a fresh YES, even if the gate comes back on while the resting buys
+    are still being cancelled. True when the record is marked."""
+    log(f"disarm: switched off ({', '.join(off)}), ending the standing arm once no ladder buy rests")
+    return _live.mark_disarming("ladder", at=when.isoformat(), actor="ladder-tick", reason="gate_off")
+
+
+def _buys_left(conn, broker) -> int | None:
+    """Our buys still open by the broker's word or the ledger's, or None when the broker did not say."""
+    try:
+        working = broker.working_orders()
+    except Exception:  # noqa: BLE001 -- unknown is not zero
+        return None
+    left = {str(r["client_id"]) for r in live_db.open_orders(conn) if r["side"] == "buy"}
+    for w in working:
+        eid = str(w.get("external_identifier") or "")
+        if (orders.parse_id(eid) or {}).get("side") == "buy":
+            left.add(eid)
+    return len(left)
+
+
+def _settle_disarm(conn, broker, summary: dict, *, arm: str, when: datetime, log=_log) -> None:
+    """End a disarm under way when nothing of ours is left to cancel, else say how long it has waited.
+    A pass that could not read the broker, or in which an order failed (a late fill's sell included),
+    leaves the record for the next tick."""
+    left = _buys_left(conn, broker)
+    summary["disarming"], summary["buys_left"] = True, left
+    if left == 0 and not summary.get("unread") and not summary.get("failed"):
+        log("disarm: no ladder buy rests at the broker; ending the arm")
+        summary["disarmed"] = live_loop.finish_disarm()
+        return
+    mark = _live.disarming(live_loop.arm_record()) or {}
+    try:
+        waited = (when - datetime.fromisoformat(str(mark.get("at")))).total_seconds() / 60
+    except (TypeError, ValueError):
+        return
+    if waited >= DISARM_SLOW_MINUTES:
+        _journal(
+            conn, day=when.date().isoformat(), arm=arm, symbol="-", mode="alert", reason="disarm_slow",
+            accepted=False, detail={"buys_left": left, "since": mark.get("at")},
+        )  # fmt: skip
+
+
+def _cancel_only(conn, broker, config, *, reason: str, when: datetime, account, log) -> dict:
+    """The pass for a tick whose gates allow no plan because a person switched live off: record what
+    filled, cancel every resting buy, record again. It places nothing, a sell included, so a lot it finds
+    is alerted."""
+    arm = str(live_gates.live_block(config).get("arm") or "").strip()
+    day = when.date().isoformat()
+    recs = [reconcile(conn, broker, config, when=when, account=account, log=log)]
+    out: dict = {"cancelled": 0, "failed": 0}
+    try:
+        the_plan = orders.cancel_buys(broker.working_orders(), reason)
+    except Exception as exc:  # noqa: BLE001 -- the next tick asks again
+        log(f"cancel pass could not read the working orders ({type(exc).__name__}: {exc})")
+        the_plan = None
+    if the_plan is not None and the_plan.cancels:
+        results = orders.Executor(broker, log=log).apply(the_plan)
+        _record_results(conn, results, arm=arm, day=day, dry=False, account=account)
+        out["cancelled"] = sum(1 for r in results if r.get("ok"))
+        recs.append(reconcile(conn, broker, config, when=when, account=account, log=log))
+    # A cancel that failed because the buy had filled is no failure; one that left it resting is counted
+    # by `_buys_left`.
+    out["unread"] = the_plan is None or not recs[-1]["complete"]
+    out["new_lots"] = [lot for r in recs for lot in r["new_lots"]]
+    for alert in [a for r in recs for a in r["alerts"]]:
+        _journal(conn, day=day, arm=arm, symbol=str(alert.get("lot", "-")), mode="alert",
+                 reason=alert["kind"], accepted=False, detail=alert)  # fmt: skip
+    for lot in live_db.open_lots(conn, arm):
+        if lot["position_id"] in out["new_lots"]:
+            _journal(conn, day=day, arm=arm, symbol=lot["symbol"], mode="alert", accepted=False,
+                     reason=f"lot_without_sell {lot['position_id']}",
+                     detail={"lot": lot["position_id"], "shares": lot["quantity"]})  # fmt: skip
+    live_db.record_iteration(
+        conn, ran_at=time.time(), session_date=day, phase="cancel_only",
+        status="skipped" if out["unread"] else "ok", open_positions=len(live_db.open_lots(conn, arm)),
+        actions_taken=out["cancelled"], note=reason,
+    )  # fmt: skip
+    return out
 
 
 #: Gates on new buys that `orders.plan` answers itself, for every account: it decides whether a resting
 #: buy stays, which a plain "no new buy" cannot say.
-PLANNER_READS = frozenset({"halt.flag", "live.on_halt", "session.half_day"})
+PLANNER_READS = frozenset({"halt.flag", "live.on_halt", "session.half_day", "arm.disarming"})
 
 
 def run_once(
@@ -1296,10 +1376,18 @@ def run_once(
         live_loop.uninstall_task(actor="ladder-tick", reason="dry_run_went_live")
         return {**summary, "armed_today": False, "skipped": "disarmed", "disarmed": True}
     standing = exempt or live_gates.standing_arm(config, record)
-    if armed_for is not None and armed_for != day and not standing:
+    dry = dry_run(config)
+    cancel_only = False
+    if live_gates.standing_reason(config, record) == "arm_persists_off" and armed_for != day and not dry:
+        # A standing arm whose key a person turned off: it may have buys resting, so it ends as a disarm.
+        cancel_only = _live.mark_disarming(
+            "ladder", at=when.isoformat(), actor="ladder-tick", reason="record_not_today"
+        )
+        record = live_loop.arm_record()
+    if armed_for is not None and armed_for != day and not standing and not cancel_only:
         log(f"self-disarm: arm stamp is {armed_for!r}, today is {day}")
         live_loop.uninstall_task(actor="ladder-tick", reason="record_not_today")
-        armed_for = None
+        armed_for, record = None, None
     if standing:
         armed_for = day  # a standing arm holds every trading day; its hours are read below
 
@@ -1307,13 +1395,24 @@ def run_once(
     gates = live_loop.gates_now(config, designated=designated, when=when)
     blockers = [g for g in live_gates.unmet(gates) if g.blocks == "all" and g.name != "arm.record"]
     summary["armed_today"] = armed_for == day
-    if blockers:
-        log("tick: gates unmet, nothing read: " + "; ".join(f"{g.name}: {g.reason}" for g in blockers))
+    seam = dict(broker=broker, broker_factory=broker_factory, conn=conn)
+    if blockers or cancel_only:
         out = {**summary, "skipped": "gates_unmet", "unmet_gates": [g.name for g in blockers]}
-        ends = standing and not exempt
-        off = live_gates.switched_off(config, suite_switch=live_loop.suite_switch()) if ends else []
-        if off and end_standing_arm_on_gate_off(off, log):
-            return {**out, "disarmed": True, "resting_buys_left": True}
+        off = [] if exempt else live_gates.switched_off(config, suite_switch=live_loop.suite_switch())
+        ending = _live.disarming(record) is not None
+        if off and standing and not ending:
+            ending = end_standing_arm_on_gate_off(off, when, log)
+        # A per-day arm keeps its record when a switch goes off, and loses its resting buys.
+        resting = bool(off) and armed_for == day and _ledger_buys(conn) > 0
+        if (ending or resting) and not dry:
+            log("tick: live is off or ending: cancelling resting buys, placing nothing")
+            out.update(_wind_down(config, seam, ending=ending, when=when, designated=designated, log=log))
+            if out.get("disarmed"):
+                return out
+        elif ending:  # a dry run has nothing resting
+            return {**out, "disarmed": live_loop.finish_disarm()}
+        else:
+            log("tick: gates unmet, nothing read: " + "; ".join(f"{g.name}: {g.reason}" for g in blockers))
         # The self-disarm still happens: an arm record left valid past disarm_at reads to the
         # supervisor's watchdog as a failed self-disarm, and it sets the suite-wide halt flag.
         if armed_for == day and not standing and now_min >= live_gates.disarm_minute(config):
@@ -1340,7 +1439,11 @@ def run_once(
         g.name for g in live_gates.unmet(gates)
         if exempt and g.blocks == "new_buys" and g.name not in PLANNER_READS
     )  # fmt: skip
-    dry = dry_run(config)
+    ending = _live.disarming(record) is not None
+    if ending:
+        if dry:  # a dry run has nothing resting
+            return {**summary, "skipped": "disarmed", "disarmed": live_loop.finish_disarm()}
+        stop_buys = "disarming"
 
     if not looplock.acquire(once_lock_path(), 180, alive=looplock.pid_alive):
         return {**summary, "skipped": "another live tick is running"}
@@ -1352,15 +1455,50 @@ def run_once(
         own = conn is None
         conn = conn if conn is not None else live_db.connect()
         try:
-            return _tick(
+            out = _tick(
                 config, broker, conn, summary,
                 when=when, cache_path=cache_path or provider.stream_cache_path(config),
                 designated=designated, armed=armed_ok, halted=halted, dry=dry,
                 in_window=in_window, disarm_tick=disarm_tick, standing=standing, log=log,
-                stop_buys=stop_buys or None,
+                stop_buys=stop_buys or None, ending=ending,
             )  # fmt: skip
+            if ending and not out.get("disarmed"):
+                out["unread"] = bool(out.get("skipped"))
+                _settle_disarm(conn, broker, out, arm=str(live["arm"]).strip(), when=when, log=log)
+            return out
         finally:
             if own:
+                conn.close()
+    finally:
+        looplock.release(once_lock_path())
+
+
+def _ledger_buys(conn) -> int:
+    """Buys the ledger holds open, 0 when it cannot be read: only a reason to look at the broker."""
+    if conn is None:
+        return live_loop.resting_buys() or 0
+    return sum(1 for r in live_db.open_orders(conn) if r["side"] == "buy")
+
+
+def _wind_down(config, seam: dict, *, ending: bool, when: datetime, designated, log) -> dict:
+    """`_cancel_only` under the tick's lock, then, for an arm that is ending, `_settle_disarm`."""
+    if not looplock.acquire(once_lock_path(), 180, alive=looplock.pid_alive):
+        return {"skipped": "another live tick is running"}
+    try:
+        broker = seam["broker"]
+        if broker is None:
+            broker = (seam["broker_factory"] or make_broker)(config)
+        conn = seam["conn"] if seam["conn"] is not None else live_db.connect()
+        try:
+            account = _redact.mask_account(designated if designated is not None else live_loop._designated())
+            reason = "disarming" if ending else "switched_off"
+            out = _cancel_only(conn, broker, config, reason=reason, when=when, account=account, log=log)
+            if ending:
+                arm = str(live_gates.live_block(config).get("arm") or "").strip()
+                _settle_disarm(conn, broker, out, arm=arm, when=when, log=log)
+            return out
+        finally:
+            if seam["conn"] is None:
                 conn.close()
     finally:
         looplock.release(once_lock_path())
@@ -1383,6 +1521,7 @@ def _tick(
     log,
     standing=False,
     stop_buys=None,
+    ending=False,
 ):
     live = live_gates.live_block(config)
     arm = str(live["arm"]).strip()
@@ -1405,7 +1544,7 @@ def _tick(
     first = _cycle(conn, broker, armed=armed if in_window else None, **cycle)
     passes.append(first)
     tried_cancel = any(a["kind"] == "cancel" for a in (first.get("plan") or {}).get("actions", []))
-    if disarm_tick and not first.get("skipped") and (tried_cancel or first.get("new_lots")):
+    if (disarm_tick or ending) and not first.get("skipped") and (tried_cancel or first.get("new_lots")):
         # A buy may have filled as it was cancelled: read again and rest its sell before disarming.
         passes.append(_cycle(conn, broker, armed=armed, **cycle))
     summary.update(passes[-1])

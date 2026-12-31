@@ -1161,7 +1161,198 @@ def test_a_blocking_gate_off_ends_a_standing_arm(standing):
     out = tick(standing, live_config(arm_persists=True, enabled=False), "09:05", day=LATER)
     assert live_loop.arm_stamp_date() is None and disarm_reasons() == ["gate_off"]
     assert out["disarmed"] is True and out["unmet_gates"] == ["live.enabled"]
-    assert out["resting_buys_left"] is True and standing.broker.calls == []
+    assert out["buys_left"] == 0 and standing.broker.calls == [("cancel", BUY_LATER)]
+
+
+# --------------------------------------------------------------------------- a disarm cancels what rests
+def mark(hhmm: str = "09:05", day: str = LATER) -> None:
+    assert _live.mark_disarming("ladder", at=at(hhmm, day).isoformat(), actor="live-loop-disarm")
+
+
+def cancel_loses_the_race(w):
+    def cancel(order_id):
+        w.broker.calls.append(("cancel", w.broker.book[order_id]["external_identifier"]))
+        w.broker.fill(order_id, 93.0)
+        return {"ok": False, "order_id": order_id, "error": "already filled"}
+
+    return cancel
+
+
+def alerts(w) -> list[str]:
+    return [r["reason"] for r in decisions(w, "alert")]
+
+
+def test_a_disarm_cancels_the_resting_buy_then_the_arm_ends(standing):
+    cfg = live_config(arm_persists=True)
+    tick(standing, cfg, "09:00", day=LATER)
+    mark()
+    out = tick(standing, cfg, "09:06", day=LATER)
+    assert standing.broker.cancelled() == [BUY_LATER] and standing.broker.placed("buy") == [BUY_LATER]
+    assert out["disarmed"] is True and live_loop.arm_stamp_date() is None
+    [row] = [r for r in _live.arm_events("ladder") if r["event"] == "disarm"]
+    assert row["actor"] == "live-loop-disarm"
+    assert alerts(standing) == []
+
+
+def test_a_buy_that_fills_during_a_disarm_gets_its_lot_and_sell(standing):
+    cfg = live_config(arm_persists=True)
+    tick(standing, cfg, "09:00", day=LATER)
+    mark()
+    standing.broker.cancel = cancel_loses_the_race(standing)
+    out = tick(standing, cfg, "09:06", day=LATER)
+    assert len(lots(standing, "open")) == 1 and len(standing.broker.placed("sell")) == 1
+    assert out["disarmed"] is True
+
+
+def test_a_disarm_never_cancels_a_sell(standing):
+    cfg = live_config(arm_persists=True)
+    tick(standing, cfg, "09:00", day=LATER)
+    standing.broker.fill(standing.broker.order_id_of("ldr.b"), 93.0)
+    tick(standing, cfg, "09:01", day=LATER)
+    mark()
+    tick(standing, cfg, "09:06", day=LATER)
+    assert all(orders.parse_id(e)["side"] == "buy" for e in standing.broker.cancelled())
+    assert [r["side"] for r in live_db.open_orders(standing.conn)] == ["sell"]
+
+
+def test_a_disarm_cancels_even_when_a_halt_keeps_resting_buys(standing, managed_home):
+    cfg = live_config(arm_persists=True, on_halt={"resting_entries": "keep"})
+    tick(standing, cfg, "09:00", day=LATER)
+    flag = _home.halt_flag_path()
+    flag.parent.mkdir(parents=True, exist_ok=True)
+    flag.write_text("", encoding="utf-8")
+    tick(standing, cfg, "09:01", day=LATER)
+    assert standing.broker.cancelled() == []  # the halt keeps it
+    mark()
+    tick(standing, cfg, "09:06", day=LATER)
+    assert standing.broker.cancelled() == [BUY_LATER]
+
+
+def test_a_refused_cancel_keeps_the_disarm_going_and_is_alerted_after_five_minutes(standing):
+    cfg = live_config(arm_persists=True)
+    tick(standing, cfg, "09:00", day=LATER)
+    mark()
+    real = standing.broker.cancel
+    standing.broker.cancel = lambda order_id: {"ok": False, "order_id": order_id, "error": "no"}
+    out = tick(standing, cfg, "09:06", day=LATER)
+    assert out["buys_left"] == 1 and "disarmed" not in out and live_loop.arm_stamp_date() == DAY
+    assert "disarm_slow" not in alerts(standing)
+    tick(standing, cfg, "09:10", day=LATER)
+    assert alerts(standing).count("disarm_slow") == 1
+    assert standing.broker.placed("buy") == [BUY_LATER]
+    standing.broker.cancel = real
+    assert tick(standing, cfg, "09:11", day=LATER)["disarmed"] is True
+
+
+def test_a_cancel_the_broker_has_only_accepted_is_waited_for(standing):
+    cfg = live_config(arm_persists=True)
+    tick(standing, cfg, "09:00", day=LATER)
+    mark()
+
+    def accepted(order_id):
+        standing.broker.book[order_id]["status"] = "Cancel Requested"
+        return {"ok": True, "order_id": order_id}
+
+    standing.broker.cancel = accepted
+    out = tick(standing, cfg, "09:06", day=LATER)
+    assert out["buys_left"] == 1 and live_loop.arm_stamp_date() == DAY
+
+
+@pytest.mark.parametrize("fault", ["working_error", "orders_error"])
+def test_an_unreadable_broker_keeps_the_disarm_going(standing, fault):
+    cfg = live_config(arm_persists=True)
+    tick(standing, cfg, "09:00", day=LATER)
+    mark()
+    setattr(standing.broker, fault, RuntimeError("down"))
+    out = tick(standing, cfg, "09:20", day=LATER)
+    assert "disarmed" not in out and live_loop.arm_stamp_date() == DAY
+    assert "disarm_slow" in alerts(standing)
+
+
+def test_a_mark_left_by_a_dead_supervisor_buys_nothing_the_next_day(standing):
+    mark(day=DAY)
+    out = tick(standing, live_config(arm_persists=True), "09:00", day=LATER)
+    assert standing.broker.placed() == [] and out["disarmed"] is True
+
+
+def test_arming_again_during_a_disarm_buys_again(standing):
+    cfg = live_config(arm_persists=True)
+    mark()
+    arm_standing(LATER)
+    out = tick(standing, cfg, "09:06", day=LATER)
+    assert standing.broker.placed("buy") == [BUY_LATER] and "disarmed" not in out
+
+
+def test_an_arm_given_while_the_last_disarm_finishes_is_not_removed(standing, monkeypatch):
+    """The tick read the mark; a person armed again before it ended. The new record is theirs."""
+    cfg = live_config(arm_persists=True)
+    mark()
+    real = live_tick._buys_left
+    monkeypatch.setattr(live_tick, "_buys_left", lambda c, b: (arm_standing(LATER), real(c, b))[1])
+    out = tick(standing, cfg, "09:06", day=LATER)
+    assert out["disarmed"] is False and live_loop.arm_stamp_date() == LATER
+
+
+def test_a_per_day_arm_ends_early_the_same_way(world):
+    cfg = live_config()
+    tick(world, cfg, "09:00")
+    mark(day=DAY)
+    tick(world, cfg, "09:06")
+    assert world.broker.cancelled() == [BUY1] and live_loop.arm_stamp_date() is None
+
+
+def test_a_mark_in_dry_run_ends_the_arm_and_asks_the_broker_nothing(standing):
+    mark()
+    out = tick(standing, live_config(arm_persists=True, dry_run=True), "09:06", day=LATER)
+    assert out["disarmed"] is True and standing.broker.calls == []
+
+
+def test_the_adapter_refuses_a_buy_and_passes_a_sell_once_marked(standing):
+    mark(day=LATER)
+    cfg = live_config(arm_persists=True)
+    unmet = [g for g in live_loop.gates_now(cfg, when=at("09:06", LATER)) if not g.ok]
+    assert [(g.name, g.blocks) for g in unmet] == [("arm.disarming", "new_buys")]
+
+
+# ... and with live switched off, it cancels and records, and places nothing
+def test_live_switched_off_cancels_and_alerts_a_late_fill_with_no_sell(standing):
+    tick(standing, live_config(arm_persists=True), "09:00", day=LATER)
+    standing.broker.cancel = cancel_loses_the_race(standing)
+    out = tick(standing, live_config(arm_persists=True, enabled=False), "09:05", day=LATER)
+    [lot] = lots(standing, "open")
+    assert standing.broker.placed("sell") == []
+    assert f"lot_without_sell {lot['position_id']}" in alerts(standing)
+    assert out["disarmed"] is True and disarm_reasons() == ["gate_off"]
+
+
+def test_switching_live_back_on_mid_way_does_not_resume_the_arm(standing):
+    tick(standing, live_config(arm_persists=True), "09:00", day=LATER)
+    real = standing.broker.cancel
+    standing.broker.cancel = lambda order_id: {"ok": False, "order_id": order_id, "error": "no"}
+    tick(standing, live_config(arm_persists=True, enabled=False), "09:05", day=LATER)
+    standing.broker.cancel = real
+    out = tick(standing, live_config(arm_persists=True), "09:06", day=LATER)
+    assert standing.broker.placed("buy") == [BUY_LATER] and out["disarmed"] is True
+
+
+def test_a_per_day_arm_switched_off_loses_its_buy_and_keeps_its_record(world):
+    tick(world, live_config(), "09:00")
+    out = tick(world, live_config(enabled=False), "09:05")
+    assert world.broker.cancelled() == [BUY1] and world.broker.placed("sell") == []
+    assert live_loop.arm_stamp_date() == DAY and "disarmed" not in out
+
+
+def test_a_hand_order_is_never_cancelled_by_a_switch_off(standing):
+    oid = standing.broker.hand_order("cp-mine")
+    tick(standing, live_config(arm_persists=True, enabled=False), "09:05", day=LATER)
+    assert not standing.broker.book[oid]["terminal"]
+
+
+def test_arm_persists_switched_off_cancels_what_a_standing_arm_left(standing):
+    tick(standing, live_config(arm_persists=True), "09:00", day=LATER)
+    tick(standing, live_config(arm_persists=False), "09:05", day=LATER)
+    assert standing.broker.cancelled() == [BUY_LATER]
+    assert live_loop.arm_stamp_date() is None and disarm_reasons() == ["record_not_today"]
 
 
 def test_an_unreadable_keyring_blocks_the_tick_but_keeps_a_standing_arm(standing, monkeypatch):

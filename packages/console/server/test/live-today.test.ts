@@ -424,6 +424,17 @@ describe("readLiveToday", () => {
     expect(arm()).toMatchObject({ armed: false, stale: true });
   });
 
+  it("says a ladder disarm is under way while its record carries the module's mark", () => {
+    const cfg = { enabled: true, arm: "session", symbols: ["SOXL"], disarm_at: "20:00", arm_persists: true, dry_run: false };
+    writeJson("config/ladder.json", { live: cfg });
+    const record = { date: "2026-10-12", persists: true, dry_run: false };
+    const arm = () => readLiveToday(config, NOON).loops.find((l) => l.loop === "ladder")!.arm;
+    writeJson("state/ladder-live-arm.json", record);
+    expect(arm().disarming ?? null).toBeNull();
+    writeJson("state/ladder-live-arm.json", { ...record, disarming: { at: "x", actor: "live-loop-disarm", reason: null } });
+    expect(arm()).toMatchObject({ armed: true, disarming: { restingBuys: 0 } });
+  });
+
   it("a standing ladder arm is never past disarm: disarm_at ends the session's buys, not the arm", () => {
     const LATE = new Date("2026-10-16T00:30:00Z"); // 20:30 ET on DAY
     const cfg = { enabled: true, arm: "session", symbols: ["SOXL"], disarm_at: "20:00", arm_persists: true, dry_run: false };

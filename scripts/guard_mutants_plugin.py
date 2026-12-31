@@ -2174,6 +2174,31 @@ MUTANTS: tuple[Mutant, ...] = (
         replacement="always_false",
     ),
     Mutant(
+        id="ladder-disarm-mark",
+        breaks="a disarm under way reads as armed: the ladder keeps buying and never ends the arm",
+        package="ladder",
+        tests=(
+            "tests/test_live_tick.py::test_a_mark_left_by_a_dead_supervisor_buys_nothing_the_next_day",
+            "tests/test_live_tick.py::test_the_adapter_refuses_a_buy_and_passes_a_sell_once_marked",
+            "tests/test_live_tick.py::test_a_disarm_cancels_the_resting_buy_then_the_arm_ends",
+        ),
+        module="cherrypick.core.live",
+        attr="disarming",
+        replacement="nothing",
+    ),
+    Mutant(
+        id="ladder-disarm-waits-for-broker",
+        breaks="a disarm ends the arm with a buy still resting at the broker",
+        package="ladder",
+        tests=(
+            "tests/test_live_tick.py::test_a_refused_cancel_keeps_the_disarm_going_and_is_alerted_after_five_minutes",
+            "tests/test_live_tick.py::test_a_cancel_the_broker_has_only_accepted_is_waited_for",
+        ),
+        module="cherrypick.ladder.live_tick",
+        attr="_buys_left",
+        replacement="always_false",
+    ),
+    Mutant(
         id="ladder-standing-read-failure-keeps-arm",
         breaks="a failed read (the keyring, a suite config caught mid-write) or a bad limit ends a "
         "standing arm",

@@ -2042,6 +2042,20 @@ def _ladder_alert_text(r) -> tuple[str, str]:
             f"A sell order ({detail.get('order', '?')}) filled for a lot the ledger does not hold open. "
             "Nothing was recorded; it needs you.",
         )
+    if kind == "disarm_slow":
+        left = detail.get("buys_left")
+        return (
+            "disarm not finished",
+            f"A disarm has waited over five minutes: {'an unknown number of' if left is None else left} "
+            "ladder buys may still rest at the broker. It buys nothing new and tries again every minute; "
+            "check the broker and cancel them there if they stay.",
+        )
+    if kind == "lot_without_sell":
+        return (
+            f"{symbol} lot with no sell",
+            f"{symbol} lot {rest}: a buy filled while live was switched off, so no sell was placed. "
+            "Arm the ladder again to have it placed, or sell it at the broker. It needs you.",
+        )
     if kind == "splits_invalid:":
         return (
             "splits invalid",

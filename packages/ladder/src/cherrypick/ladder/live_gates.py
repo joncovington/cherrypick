@@ -8,7 +8,8 @@ Two kinds of gate, told apart by `blocks`:
 
 - `all`: while it fails the loop may do nothing on the account.
 - `new_buys`: while it fails the loop may place no new buy but still manages what is held (the halt
-  flag, and an early-close session). Held lots keep their resting sells either way.
+  flag, an early-close session, and a disarm that is still cancelling the resting buys). Held
+  lots keep their resting sells either way.
 
 The first three gates (`CONFIG_GATES`) are the ones `--arm` checks before it writes the day's record.
 """
@@ -271,6 +272,7 @@ def evaluate(
     fund_names: list[str] | tuple[str, ...],
     standing: bool = False,
     went_live: bool = False,
+    disarming: bool = False,
 ) -> list[Gate]:
     """Every gate, in a fixed order, each with its verdict and a plain reason.
 
@@ -279,7 +281,8 @@ def evaluate(
     presence and shown masked.
 
     `standing` (a standing arm, `standing_arm`) drops the arm's date check and keeps its hours;
-    `went_live` (`dry_run_went_live`) fails the arm whatever its date."""
+    `went_live` (`dry_run_went_live`) fails the arm whatever its date. `disarming` (a disarm asked for and
+    not finished) blocks new buys and nothing else, so a buy that fills on the way out gets its sell."""
     live = live_block(config)
     gates = config_gates(config, module_enabled=module_enabled)
 
@@ -296,6 +299,13 @@ def evaluate(
     if went_live:
         why = "armed while dry-run and live.dry_run is now false: real orders need a fresh arm"
     add("arm.record", why is None, f"armed for {today}" + (" (standing)" if standing else ""), why or "")
+    add(
+        "arm.disarming",
+        not disarming,
+        "no disarm under way",
+        "disarming: no new buy, and the arm ends once no buy rests at the broker",
+        blocks="new_buys",
+    )
     add(
         "account.designated",
         bool(designated and str(designated).strip()),

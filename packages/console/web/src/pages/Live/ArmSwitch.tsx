@@ -24,7 +24,7 @@ export const isExactYes = (typed: string): boolean => typed === CONFIRM_WORD;
 const FAILURE_SHOWN_MS = 30 * 60_000;
 
 export interface StripModel {
-  state: "armed" | "unarmed" | "pending" | "locked";
+  state: "armed" | "unarmed" | "pending" | "locked" | "disarming";
   /** Armed, or arming: the switch reads on. */
   on: boolean;
   title: string;
@@ -68,6 +68,18 @@ function stripState(
       on: true,
       title: "Arming…",
       sub: `Started ${etClock(attempt.startedAt, "?")}. You can leave this page.`,
+      lockedReason: null,
+    };
+  }
+  const ending = l.arm.disarming ?? null;
+  if (ending !== null && l.arm.armed) {
+    const n = ending.restingBuys;
+    const left = n === null ? "Resting buys" : n === 0 ? "No buy left" : `${String(n)} resting ${n === 1 ? "buy" : "buys"}`;
+    return {
+      state: "disarming",
+      on: false,
+      title: "Switching off…",
+      sub: `${left} to cancel at the broker, then it is off. It buys nothing new.`,
       lockedReason: null,
     };
   }
@@ -128,8 +140,9 @@ export function ArmStrip({
   const [dialog, setDialog] = useState<"arm" | "disarm" | null>(null);
   const failed = failedAttempt(attempt);
   const locked = m.state === "locked";
+  const busy = m.state === "pending" || m.state === "disarming";
   const onClick = () => {
-    if (locked || m.state === "pending") return;
+    if (locked || busy) return;
     setDialog(m.state === "armed" ? "disarm" : "arm");
   };
   return (
@@ -143,13 +156,13 @@ export function ArmStrip({
           type="button"
           role="switch"
           aria-checked={m.on}
-          aria-busy={m.state === "pending" ? true : undefined}
-          aria-disabled={locked || m.state === "pending" ? true : undefined}
+          aria-busy={busy ? true : undefined}
+          aria-disabled={locked || busy ? true : undefined}
           aria-label={
             locked
               ? `Arm ${l.loop} for today (blocked)`
-              : m.state === "pending"
-                ? `Arming ${l.loop} for today`
+              : busy
+                ? `${m.state === "pending" ? "Arming" : "Switching off"} ${l.loop}${m.state === "pending" ? " for today" : ""}`
                 : m.on
                   ? m.standing
                     ? `Switch ${l.loop} off (ends the standing arm)`
@@ -583,7 +596,9 @@ export function ConfirmDialog({
 export const disarmNote = (loop: string): string =>
   loop === "earnings"
     ? "What it holds stays managed on every trading day: each condor is marked and its exits are still worked. An expired one is flagged for you to settle, not settled by the loop."
-    : "Open positions stay managed: fills are confirmed, resting stops are watched and the loop settles what it holds, until its own disarm cutoff. A resting entry order is not cancelled; a fill on it is still managed, or cancel it at the broker.";
+    : loop === "ladder"
+      ? "It buys nothing new from now. The next check, within about a minute, cancels its resting buys and then ends the arm. Each open lot keeps its sell at the broker, but a sale is not recorded until you arm again."
+      : "Open positions stay managed: fills are confirmed, resting stops are watched and the loop settles what it holds, until its own disarm cutoff. A resting entry order is not cancelled; a fill on it is still managed, or cancel it at the broker.";
 
 export function DisarmDialog({ loop, standing = false, onClose }: { loop: string; standing?: boolean; onClose: () => void }) {
   const [busy, setBusy] = useState(false);
@@ -600,7 +615,7 @@ export function DisarmDialog({ loop, standing = false, onClose }: { loop: string
       }
       pushToast({
         tone: "exit",
-        title: standing ? `${loop} switched off` : `${loop} switched off for today`,
+        title: loop === "ladder" ? "Switching ladder off" : standing ? `${loop} switched off` : `${loop} switched off for today`,
         message: out.detail,
         ttlMs: 8000,
       });
@@ -619,8 +634,10 @@ export function DisarmDialog({ loop, standing = false, onClose }: { loop: string
       title={standing ? `Switch ${loop} off?` : `Switch ${loop} off for today?`}
       sub={
         standing
-          ? "This ends the standing arm. Arming again needs a fresh YES. Disarming stops new entries. It places no order."
-          : "Disarming stops new entries. It places no order."
+          ? "This ends the standing arm. Arming again needs a fresh YES. Disarming stops new entries."
+          : loop === "ladder"
+            ? "Disarming stops new entries."
+            : "Disarming stops new entries. It places no order."
       }
       held={busy}
       onClose={onClose}

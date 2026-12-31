@@ -277,3 +277,21 @@ def test_a_written_halt_setting_wins_over_the_default(value, default):
 def test_a_halt_setting_that_does_not_read_keeps_the_default_and_says_so(block, default):
     rule, problem = live.halt_resting_entries({"on_halt": block}, default=default)
     assert rule == default and "live.on_halt" in problem
+
+
+def test_a_disarm_mark_keeps_the_record_and_its_stamp_and_the_first_mark_stands():
+    live.write_arm_record("ladder", date="2026-11-23", at="t", armed_by="test", stamp={"persists": True})
+    assert live.mark_disarming("ladder", at="t1", actor="a")
+    assert live.mark_disarming("ladder", at="t2", actor="b", reason="later")
+    record = live.read_arm_record("ladder")
+    assert live.disarming(record) == {"at": "t1", "actor": "a", "reason": None}
+    assert record["persists"] is True and record["date"] == "2026-11-23"
+    live.write_arm_record("ladder", date="2026-11-24", at="t", armed_by="test")
+    assert live.disarming(live.read_arm_record("ladder")) is None  # armed again
+
+
+def test_nothing_armed_is_not_marked_and_a_damaged_mark_still_counts():
+    assert live.mark_disarming("ladder", at="t", actor="a") is False
+    assert not live.arm_record_path("ladder").exists()
+    assert live.disarming(None) is None and live.disarming({"date": "x"}) is None
+    assert live.disarming({"disarming": True}) == {}

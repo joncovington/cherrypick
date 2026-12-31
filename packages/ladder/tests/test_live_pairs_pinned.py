@@ -162,6 +162,7 @@ def test_the_status_keys(world):  # noqa: F811
         "armed_since",
         "armed_today",
         "checks",
+        "disarming",
         "dry_run",
         "gates",
         "halt_flag",

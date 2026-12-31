@@ -23,8 +23,8 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
   exactly `YES` while the first three gates hold; `--install-task` is the same without the prompt
   (`/live-ladder-start`). Both need a running supervisor, as every module's arm does, and both refuse
   while the suite halt flag is up (`core.live.halt_refusal`): arming never clears a halt. A halt raised
-  after an arm leaves the record, a standing one included, and blocks new buys only. `--disarm` removes
-  the record, halted or not. Every arm and every disarm that removes a record is a row in
+  after an arm leaves the record, a standing one included, and blocks new buys only. `--disarm` works
+  halted or not (see *Disarming*, below). Every arm and every disarm that removes a record is a row in
   `data/live/arm_events.jsonl` (`core.live.arm_events`), with the time and the actor:
   `live-ladder-start` for an arm, `live-loop-disarm` for `--disarm`, `ladder-tick` with a reason
   (`past_disarm_at`, `past_disarm_at_gates_unmet`, `record_not_today`, `gate_off`,
@@ -39,8 +39,8 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
     record from another day is removed as `record_not_today`.
   - *What ends a standing arm on its own:* the tick finds a switch a person turned off
     (`live_gates.switched_off`: `live.enabled` not true, the attestation emptied, or
-    `modules.ladder.enabled` false in a suite config that read cleanly; `gate_off`; resting buys are day
-    orders and are left to the broker, and the log says to check them). A read that fails (the keyring,
+    `modules.ladder.enabled` false in a suite config that read cleanly; `gate_off`; its resting buys are
+    cancelled first, below). A read that fails (the keyring,
     a suite config caught mid-write, `core.live.suite_module_switch` None) or any other unmet gate only
     blocks that tick; it was given in dry-run and `live.dry_run` is now false (`dry_run_went_live`, whatever the
     record's date, and the `arm.record` gate refuses it too, so the adapter does); the module is
@@ -48,9 +48,24 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
     (`module_disabled`). Going from live back to dry-run does not end it.
   - *Each session still ends:* at `disarm_at` the tick cancels the resting buys and places none, and
     every later tick until the job's cutoff does the same; the record stays.
+- **Disarming.** The tick that cancels a resting buy, or records one that fills, runs only while the arm
+  record is there, so `--disarm` does not remove it. It marks the record `disarming` and never reaches the
+  broker. The mark fails the `arm.disarming` gate, which blocks new buys and nothing else, from the next
+  placement on. The next tick cancels every resting buy, whatever `live.on_halt` says, and a second pass
+  rests the sell of one that filled meanwhile. The record is removed, journaled as whoever asked, once the
+  broker and the ledger both show no ladder buy and no order failed; until then each tick tries again, and
+  after five minutes a `disarm_slow` alert is journaled. A mark outlives a supervisor that is down, so the
+  ladder buys nothing when it returns. Arming again writes a fresh record and calls the disarm off.
+  - *Removed at once instead:* in dry-run; outside the buying hours with no buy in the ledger; or when no
+    tick will come (the module switched off, a per-day record of another day), with a `warning` when a buy
+    may still rest.
+  - *A live switch off* (`switched_off`), or `live.arm_persists` switched off under a standing arm: the tick
+    records fills and cancels resting buys but places nothing, a sell included (`_cancel_only`). A buy that
+    filled meanwhile is an open lot with no sell: a `lot_without_sell` alert. A standing arm then ends; a
+    per-day record stays until `disarm_at`. Switching the whole module off stops the tick, so disarm first.
 - **`--status`** is one JSON object: every gate, the masked account, whether it is armed today
   (`armed_today`; `armed_for` reads today while a standing arm holds and the record's date otherwise),
-  `armed_since` (the record's date), `arm_persists`, `standing` and `standing_reason`, `mode`
+  `disarming` (null, or since when, why and how many buys still rest), `armed_since` (the record's date), `arm_persists`, `standing` and `standing_reason`, `mode`
   (`dry-run` or `live`), `held` (what an uncertain submit is holding) and `checks` (the last tick's
   positions cross-check, declared splits and dry-run intents), plus `open_lots` and `working_orders`:
   how many lots and unended orders the live ledger holds, `null` when it cannot be read, and
@@ -96,7 +111,7 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
 - **The tick (`live_loop --once`)**, in this order: the dead-man's switch (a standing arm given in
   dry-run with the loop now live is removed, and so is a per-day arm record dated another day, before
   any broker read); the gates that block everything (any unmet and nothing is
-  read, no adapter built); the orphan sweep; the splits; the reconcile; then, only inside
+  read, no adapter built, but for the cancel pass under *Disarming*); the orphan sweep; the splits; the reconcile; then, only inside
   `session_start` to `disarm_at` and armed, the positions cross-check, settled cash, the plan inputs, `orders.plan`
   and the executor. Unarmed, or outside those hours, it stops after the reconcile.
   - **Splits** have no feed. The suite's split data is not fit for a live tick (Dolt's split table is

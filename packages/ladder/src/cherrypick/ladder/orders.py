@@ -293,9 +293,10 @@ def plan(
     first, and a new buy it cannot pay for waits (`settled_cash_short`). Resting buys stay.
     `stale_quotes` are funds with no fresh quote: no new buy; wanted resting buys stay.
 
-    A paper pair alone passes the last four. `stop_buys` is a reason to cancel every resting buy and place
-    none, as the halt does. `hold_sells` are funds that get no NEW sell, because the broker holds fewer
-    shares than the ledger and a sell could open a short. The module docstring has `used_ids` and `id_tag`."""
+    `stop_buys` is a reason to cancel every resting buy and place none, whatever `live.on_halt` says: a
+    disarm under way, or a paper pair's own gates. A paper pair alone passes the last three. `hold_sells`
+    are funds that get no NEW sell, because the broker holds fewer shares than the ledger and a sell could
+    open a short. The module docstring has `used_ids` and `id_tag`."""
     out = Plan(armed=armed)
     if not armed:
         out.buys_blocked.append("unarmed")
@@ -504,6 +505,17 @@ def _cancel(w: dict, symbol: str, side: str, reason: str, lot: str | None = None
     return Action(
         "cancel", side, symbol, reason, str(w.get("external_identifier")), w.get("order_id"), lot=lot
     )
+
+
+def cancel_buys(working: list[dict], reason: str) -> Plan:
+    """A plan that cancels every resting buy of ours and holds nothing else, for a tick whose gates do not
+    allow a plan: no level, no sell and no config is read, and an order that is not ours is not named."""
+    out = Plan(armed=True, buys_blocked=[reason])
+    for w in working:
+        parsed = parse_id(w.get("external_identifier"))
+        if parsed is not None and parsed["side"] == "buy":
+            out.actions.append(_cancel(w, parsed["symbol"], "buy", reason))
+    return out
 
 
 def _plan_sells(
