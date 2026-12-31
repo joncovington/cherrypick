@@ -58,6 +58,17 @@ describe("the live account line", () => {
     expect(out).toContain("all 4 legs streaming");
   });
 
+  it("names a leg on an unchanged quote with its age, and does not call it streaming or draw a red chip", () => {
+    const quietLegs = [{ contract: "XYZ 290119C00080000", quotedAt: Date.now() - 27 * 60_000 }];
+    const html = renderToString(<LiveAccountLine a={account({ quietLegs })} />);
+    const out = text(html);
+    expect(out).toContain("day P&L +$390.00");
+    expect(out).toContain("3 of 4 legs streaming");
+    expect(out).toMatch(/1 on a quote unchanged .* greeks still updating: XYZ 290119C00080000 \(27\s?m/);
+    expect(out).not.toContain("all 4 legs streaming");
+    expect(html).not.toContain("chip-bad");
+  });
+
   it("names the legs not streaming and dashes what would rest on them", () => {
     const out = text(renderToString(<LiveAccountLine a={account({ legsMarked: 3, dayPl: null, netLiqEstimate: null })} />));
     // Both figures dashed: no chip for them, the red chip says why.
