@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
+import { statusArgv } from "../src/services/ladderLiveBridge.js";
 
 /**
  * The ladder's live view reads and never acts. Arming is `/live-ladder-start` (a human's YES in a
@@ -56,8 +57,10 @@ function code(text: string): string {
 
 describe("the ladder's live surface has no write path", () => {
   it("spawns live_loop with --status and with nothing else", () => {
-    const argvs = [...code(BRIDGE).matchAll(/spawnModuleCliAsync\(\s*\[([^\]]*)\]/g)].map((m) => m[1]!.replace(/\s+/g, " ").trim());
-    expect(argvs).toEqual(['"-m", "cherrypick.ladder.live_loop", "--status"']);
+    const spawned = [...code(BRIDGE).matchAll(/spawnModuleCliAsync\(([^,]*),/g)].map((m) => m[1]!.trim());
+    expect(spawned).toEqual(["statusArgv(login)"]);
+    expect(statusArgv(null)).toEqual(["-m", "cherrypick.ladder.live_loop", "--status"]);
+    expect(statusArgv("margin")).toEqual(["-m", "cherrypick.ladder.live_loop", "--status", "--login", "margin"]);
     for (const verb of ["--arm", "--disarm", "--install-task", "--uninstall-task", "--once", "--confirm", "--halt"]) {
       expect(code(BRIDGE).includes(verb), `the bridge names ${verb}`).toBe(false);
     }
@@ -92,13 +95,13 @@ describe("the ladder's live surface has no write path", () => {
   });
 
   it("serves every live-ladder route as a GET", () => {
-    const lines = ROUTES.split("\n").filter((l) => l.includes("/api/ladder/live"));
-    expect(lines.length).toBeGreaterThanOrEqual(2);
-    // Each is written out on a line that registers it, so none can hide behind a name the next check cannot read.
-    for (const l of lines) expect(l, l).toMatch(/app\.\w+(<[^>]*>+)?\(/);
-    for (const l of lines.filter((x) => /app\.(get|post|put|patch|delete)\(/.test(x))) {
-      expect(l, l).toMatch(/app\.get\(/);
-    }
+    const text = code(ROUTES);
+    const named = [...text.matchAll(/["'`]\/api\/ladder\/live[^"'`]*["'`]/g)];
+    expect(named.length).toBeGreaterThanOrEqual(10);
+    // Each is the first word of an `app.get(`, so none can hide behind a name or another verb.
+    for (const m of named) expect(text.slice(0, m.index), m[0]).toMatch(/app\.get(<[^>]*>+)?\(\s*$/);
+    // And each asks which account through the one check that refuses a login the config does not name.
+    expect([...text.matchAll(/["'`]\/api\/ladder\/live[^"'`]*["'`],\s*ofAccount\(/g)]).toHaveLength(named.length);
   });
 
   it("gives the live pages no control: no button, form, input, fetch, mutation or handler", () => {
@@ -185,7 +188,16 @@ describe("the ladder's live surface has no write path", () => {
       ["the costs tab", COSTS_PAGE, []],
       // Pick the change to read.
       ["the changes tab", CHANGES_PAGE, [/<button type="button" className="ldc-row" aria-pressed=\{on\} onClick=\{onPick\}>/]],
-      ["the shared header", HEAD_PARTS, [TOGGLE]],
+      [
+        "the shared header",
+        HEAD_PARTS,
+        [
+          TOGGLE,
+          // Which account to read, and the way back to the main one: both only rewrite the page's own address.
+          /<button\s+key=\{a\}\s+type="button"\s+className=\{a === current \? "mode-btn active" : "mode-btn"\}\s+aria-pressed=\{a === current\}\s+title=\{[^}]*\$\{a\} login`\}\s+onClick=\{\(\) => pick\(a\)\}\s*>/,
+          /<button type="button" className="lt-link ly-back" onClick=\{toMain\}>/,
+        ],
+      ],
     ];
     for (const [name, page, allowed] of pages) {
       let text = code(page);

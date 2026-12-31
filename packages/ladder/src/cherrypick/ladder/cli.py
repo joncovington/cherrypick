@@ -108,10 +108,19 @@ def _overnight(config: dict, conn, also: tuple[str, ...] = ()) -> tuple[bool, di
     return False, out
 
 
+def _config(args) -> dict:
+    """The config a read works from: with `--login`, that real account's own view of it."""
+    from cherrypick.ladder import live_account
+
+    config = load_config(args.config)
+    login = live_account.login()
+    return config if login is None else live_account.config_view(config, login)
+
+
 def cmd_summary(args) -> int:
     from cherrypick.ladder import analytics, db, live_db, live_gates
 
-    config = load_config(args.config)
+    config = _config(args)
     if not args.live:
         conn = db.connect_ro(args.db)
         in_session, quotes = _overnight(config, conn)
@@ -195,7 +204,7 @@ def _twin(config: dict) -> str | None:
 def cmd_shadow(args) -> int:
     from cherrypick.ladder import db, live_db, live_gates, shadow
 
-    config = load_config(args.config)
+    config = _config(args)
     block = live_gates.live_block(config)
     arm = args.arm or _twin(config) or str(block.get("arm") or "").strip() or live_gates.DEFAULT_ARM
     funds = block.get("symbols") if isinstance(block.get("symbols"), list) else []
@@ -246,7 +255,7 @@ def cmd_backfill(args) -> int:
 def cmd_day(args) -> int:
     from cherrypick.ladder import day, db, live_db
 
-    config = load_config(args.config)
+    config = _config(args)
     paper = db.connect_ro(args.db)
     try:
         if not args.live:
@@ -298,7 +307,7 @@ def _marking(config: dict, conn) -> dict:
 def cmd_held(args) -> int:
     from cherrypick.ladder import held
 
-    config = load_config(args.config)
+    config = _config(args)
     return _read_ledger(
         args,
         lambda paper: held.paper_held(config, paper, **_marking(config, paper)),
@@ -309,7 +318,7 @@ def cmd_held(args) -> int:
 def cmd_arms(args) -> int:
     from cherrypick.ladder import arms, stream_request
 
-    config = load_config(args.config)
+    config = _config(args)
 
     def marking(conn) -> dict:
         # Every fund's bid, held or not: the next buy is measured from it.
@@ -326,7 +335,7 @@ def cmd_arms(args) -> int:
 def cmd_performance(args) -> int:
     from cherrypick.ladder import performance, stream_request
 
-    config = load_config(args.config)
+    config = _config(args)
 
     def marking(conn) -> dict:
         # Every fund's bid: the twin can hold a fund live does not.
@@ -343,7 +352,7 @@ def cmd_performance(args) -> int:
 def cmd_costs(args) -> int:
     from cherrypick.ladder import costs, stream_request
 
-    config = load_config(args.config)
+    config = _config(args)
 
     def marking(conn) -> dict:
         # Every fund's bid: the twin can hold a fund live does not.
@@ -360,7 +369,7 @@ def cmd_costs(args) -> int:
 def cmd_changes(args) -> int:
     from cherrypick.ladder import changes
 
-    config = load_config(args.config)
+    config = _config(args)
     return _read_ledger(
         args,
         lambda paper: changes.paper_changes(config, paper),
@@ -384,7 +393,7 @@ def cmd_guide(args) -> int:
 def cmd_decisions(args) -> int:
     from cherrypick.ladder import decisions
 
-    config = load_config(args.config)
+    config = _config(args)
     return _read_ledger(
         args,
         lambda paper: decisions.paper_decisions(config, paper, args.date),
@@ -395,7 +404,7 @@ def cmd_decisions(args) -> int:
 def cmd_sold(args) -> int:
     from cherrypick.ladder import sold
 
-    config = load_config(args.config)
+    config = _config(args)
     asked = {"date_from": args.date_from, "date_to": args.date_to, "fund": args.fund}
     return _read_ledger(
         args,
@@ -514,6 +523,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--live", action="store_true", help="the live ledger's session, and its skipped buys")
     p.add_argument("--live-db", dest="live_db", help="the live ledger (default: live_trades.db)")
     p.set_defaults(fn=cmd_decisions)
+    for p in sub.choices.values():
+        if any(x.dest == "live_db" for x in p._actions):
+            p.add_argument(
+                "--login",
+                dest="account",
+                help="with --live: a further real account of live_accounts, on its own ledger and block",
+            )
     sub.add_parser("arm-settings").set_defaults(fn=cmd_arm_settings)
     p = sub.add_parser("backfill")
     p.add_argument("--arm", required=True)
@@ -525,8 +541,23 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv=None) -> int:
+    from cherrypick.ladder import live_account
+
     args = build_parser().parse_args(argv)
-    return args.fn(args)
+    account = getattr(args, "account", None)
+    if account is None:
+        return args.fn(args)
+    try:
+        if not getattr(args, "live", True):
+            raise live_account.LiveAccountError("--login names a live ledger: add --live")
+        live_account.activate(account)
+        if live_account.on_paper():
+            raise live_account.LiveAccountError(f"{account} is a paper pair: read it with pair-compare")
+        return args.fn(args)
+    except live_account.LiveAccountError as exc:
+        return _print({"ok": False, "error": str(exc)})
+    finally:
+        live_account.activate(None)
 
 
 if __name__ == "__main__":

@@ -6,8 +6,9 @@
 
 import type { LiveMeicBrokerHealth } from "./liveMeic.js";
 
-/** A live loop: flies, bwb, the ladder, earnings, or one of MEIC's live accounts -- `meic` (the main login) or `meic.<login>`. */
-export type LiveLoopId = "flies" | "meic" | "bwb" | "ladder" | "earnings" | `meic.${string}`;
+/** A live loop: flies, bwb, earnings, or one of MEIC's or the ladder's live accounts -- the module's name for the
+ *  main login's, `<module>.<login>` for another's. */
+export type LiveLoopId = "flies" | "meic" | "bwb" | "ladder" | "earnings" | `meic.${string}` | `ladder.${string}`;
 
 export interface LiveTodayArm {
   /** Armed means armed FOR TODAY: the loop's arm record is present and dated today's ET session. */
@@ -145,6 +146,9 @@ export interface LiveTodayLoop {
    *  them, `unknown` when the status could not be read (never shown as dry run). null where the loop has no
    *  such setting (flies and bwb ship off and refuse to arm while off). */
   dryRun?: LiveDryRun | null;
+  /** The account the loop trades, masked (`****1234`), from its own status: on the ladder's loops when it has
+   *  more than one. Absent while the status has not said. */
+  account?: string;
 }
 
 /** One line of a loop's own journal: what it decided, on what, and why, in the module's words. */

@@ -129,7 +129,8 @@ what it may write. The package's own CLAUDE.md holds the detail.
   runs the same tick on another broker login, behind its own gates and its own arm, as the job
   `ladder-live.<login>`. It reads the other real accounts' ladder ledgers and writes none of them: it takes no
   fund they have, stays inside `live_total` and spends only its own cash. The orchestrator and manage read its
-  ledger, arm record and orders under `ladder.<login>`; the console does not show it.
+  ledger, arm record and orders under `ladder.<login>`. The console shows it as its own card on the Live page and under
+  `?login=<login>` on the ladder's live tabs. Only the Live page's total over every loop takes in both accounts.
 - **packages/bwb** — **Retired 2026-11-08; off by default; may be reinstated** (the owner switched
   entries off; the module goes off once flat; reinstating means `modules.bwb.enabled` and the arms'
   `enabled`). Daily-laddered SPX put broken-wing butterflies, ~7 DTE, held to expiry; was paper by
@@ -186,8 +187,8 @@ what it may write. The package's own CLAUDE.md holds the detail.
   once a group has run a budget change, its limits included, is dated from the next session not yet open. An automation's page adds the last: retiring
   or reinstating it (`retired` and `enabled` false), after the module's check. Paper only.
   **One live exception, off by default:** with `live_arming` true in `config/console.json`, the Live
-  page's today tab has an arm switch on each live loop's card: MEIC, each further MEIC login, the ladder
-  and earnings. One whose module, live switch or login is off is locked with the reason; flies and bwb
+  page's today tab has an arm switch on each live loop's card: MEIC and the ladder, each further login of
+  either, and earnings. One whose module, live switch or login is off is locked with the reason; flies and bwb
   have none. Switching on shows the
   module's own readiness and `DISCLAIMER.md`, then needs a typed `YES` that the server checks again
   against a one-use token for what was shown; it then runs the module's `live_loop --arm --confirm YES`

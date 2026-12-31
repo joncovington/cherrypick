@@ -111,7 +111,13 @@ export function meicLiveDbPath(config: ConsoleConfig, login: string | null = nul
  *  (`config.live_accounts`): an entry under `live_accounts` in MEIC's config whose login is in
  *  `broker.logins` and that is enabled or already has a ledger with something in it. */
 export function meicLiveAccounts(config: ConsoleConfig): string[] {
-  const meicCfg = readJson(path.join(config.paths.cherrypick, "config", "meic.json")) ?? {};
+  return furtherLiveAccounts(config, "meic", (login) => meicLiveDbPath(config, login));
+}
+
+/** A module's live accounts beyond the main one: the logins its own config names under `live_accounts`
+ *  that `broker.logins` lists too, and that are enabled or already have a ledger (`ledgerOf`). */
+export function furtherLiveAccounts(config: ConsoleConfig, module: string, ledgerOf: (login: string) => string): string[] {
+  const doc = readJson(path.join(config.paths.cherrypick, "config", `${module}.json`)) ?? {};
   const suite = readJson(path.join(config.paths.cherrypick, "config.json")) ?? {};
   const broker = (typeof suite["broker"] === "object" && suite["broker"] !== null ? suite["broker"] : {}) as Record<string, unknown>;
   const known = new Set(
@@ -119,13 +125,13 @@ export function meicLiveAccounts(config: ConsoleConfig): string[] {
       .map((e) => (typeof e === "object" && e !== null ? (e as Record<string, unknown>)["name"] : null))
       .filter((n): n is string => typeof n === "string" && n !== "main"),
   );
-  const raw = meicCfg["live_accounts"];
+  const raw = doc["live_accounts"];
   if (typeof raw !== "object" || raw === null) return [];
   return Object.entries(raw as Record<string, unknown>)
     .filter(([login, entry]) => {
       if (!known.has(login) || typeof entry !== "object" || entry === null) return false;
       if ((entry as Record<string, unknown>)["enabled"] === true) return true;
-      const ledger = meicLiveDbPath(config, login);
+      const ledger = ledgerOf(login);
       return fs.existsSync(ledger) && fs.statSync(ledger).size > 0;
     })
     .map(([login]) => login)

@@ -20,6 +20,7 @@ import type {
   LadderSoldPath,
 } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
+import { ladderLiveDbPath } from "../readers/ladderLive.js";
 import { AsyncMemo } from "./asyncMemo.js";
 import { spawnModuleCliAsync, type SpawnedJson } from "./moduleCli.js";
 
@@ -41,13 +42,6 @@ const TTL_MS = 20_000;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 export type LadderDayMode = "paper" | "live";
-
-function argv(config: ConsoleConfig, mode: LadderDayMode, date: string | null): string[] {
-  const out = ["-m", "cherrypick.ladder.cli", "--db", path.join(config.paths.ladderDir, "paper_trades.db"), "day"];
-  if (date !== null) out.push("--date", date);
-  if (mode === "live") out.push("--live", "--live-db", path.join(config.paths.ladderDir, "live_trades.db"));
-  return out;
-}
 
 type Caller = (argv: string[]) => SpawnedJson | Promise<SpawnedJson>;
 const realCaller: Caller = (a) => spawnModuleCliAsync(a, UNAVAILABLE);
@@ -82,26 +76,29 @@ async function read<T>(a: string[], now: number): Promise<BridgedResult<T>> {
 }
 
 export function readLadderDay(config: ConsoleConfig, date: string | null, now = Date.now()): Promise<BridgedResult<LadderDay>> {
-  return read<LadderDay>(argv(config, "paper", date), now);
+  return read<LadderDay>(ledgerArgv(config, "paper", dated("day", date)), now);
 }
 
-export function readLadderLiveDay(config: ConsoleConfig, date: string | null, now = Date.now()): Promise<BridgedResult<LadderLiveDay>> {
-  return read<LadderLiveDay>(argv(config, "live", date), now);
+export function readLadderLiveDay(
+  config: ConsoleConfig,
+  date: string | null,
+  now = Date.now(),
+  login: string | null = null,
+): Promise<BridgedResult<LadderLiveDay>> {
+  return read<LadderLiveDay>(ledgerArgv(config, "live", dated("day", date), login), now);
 }
 
 /** `cli held`: every open lot now, at the bid, and the room each arm has left (`held.py`). Read only. */
-function heldArgv(config: ConsoleConfig, mode: LadderDayMode): string[] {
-  const out = ["-m", "cherrypick.ladder.cli", "--db", path.join(config.paths.ladderDir, "paper_trades.db"), "held"];
-  if (mode === "live") out.push("--live", "--live-db", path.join(config.paths.ladderDir, "live_trades.db"));
-  return out;
-}
-
 export function readLadderHeld(config: ConsoleConfig, now = Date.now()): Promise<BridgedResult<LadderHeld>> {
-  return read<LadderHeld>(heldArgv(config, "paper"), now);
+  return read<LadderHeld>(ledgerArgv(config, "paper", ["held"]), now);
 }
 
-export function readLadderLiveHeld(config: ConsoleConfig, now = Date.now()): Promise<BridgedResult<LadderLiveHeld>> {
-  return read<LadderLiveHeld>(heldArgv(config, "live"), now);
+export function readLadderLiveHeld(
+  config: ConsoleConfig,
+  now = Date.now(),
+  login: string | null = null,
+): Promise<BridgedResult<LadderLiveHeld>> {
+  return read<LadderLiveHeld>(ledgerArgv(config, "live", ["held"], login), now);
 }
 
 /** `cli arms`: each arm's rule, its levels now, what it waits for and what it has made (`arms.py`). Read only. */
@@ -110,8 +107,12 @@ export function readLadderArms(config: ConsoleConfig, now = Date.now()): Promise
 }
 
 /** `cli arms --live`: live's rule, levels and limits, beside its paper twin. Read only: nothing here arms. */
-export function readLadderLiveArms(config: ConsoleConfig, now = Date.now()): Promise<BridgedResult<LadderLiveArms>> {
-  return read<LadderLiveArms>(ledgerArgv(config, "live", ["arms"]), now);
+export function readLadderLiveArms(
+  config: ConsoleConfig,
+  now = Date.now(),
+  login: string | null = null,
+): Promise<BridgedResult<LadderLiveArms>> {
+  return read<LadderLiveArms>(ledgerArgv(config, "live", ["arms"], login), now);
 }
 
 /** `cli decisions`: one session's log, its missed minutes and the buys each arm skipped (`decisions.py`). Read only. */
@@ -124,8 +125,9 @@ export function readLadderLiveDecisions(
   config: ConsoleConfig,
   date: string | null,
   now = Date.now(),
+  login: string | null = null,
 ): Promise<BridgedResult<LadderLiveDecisions>> {
-  return read<LadderLiveDecisions>(ledgerArgv(config, "live", dated("decisions", date)), now);
+  return read<LadderLiveDecisions>(ledgerArgv(config, "live", dated("decisions", date), login), now);
 }
 
 const since = (from: string | null): string[] => (from === null ? ["performance"] : ["performance", "--since", from]);
@@ -144,8 +146,9 @@ export function readLadderLivePerformance(
   config: ConsoleConfig,
   from: string | null,
   now = Date.now(),
+  login: string | null = null,
 ): Promise<BridgedResult<LadderLivePerformance>> {
-  return read<LadderLivePerformance>(ledgerArgv(config, "live", since(from)), now);
+  return read<LadderLivePerformance>(ledgerArgv(config, "live", since(from), login), now);
 }
 
 /** `cli changes`: each arm against the one it changes a rule of, and the rules changed (`changes.py`). Read only. */
@@ -154,8 +157,12 @@ export function readLadderChanges(config: ConsoleConfig, now = Date.now()): Prom
 }
 
 /** `cli changes --live`: what live trades by, and what changed on its own record. Read only. */
-export function readLadderLiveChanges(config: ConsoleConfig, now = Date.now()): Promise<BridgedResult<LadderLiveChanges>> {
-  return read<LadderLiveChanges>(ledgerArgv(config, "live", ["changes"]), now);
+export function readLadderLiveChanges(
+  config: ConsoleConfig,
+  now = Date.now(),
+  login: string | null = null,
+): Promise<BridgedResult<LadderLiveChanges>> {
+  return read<LadderLiveChanges>(ledgerArgv(config, "live", ["changes"], login), now);
 }
 
 /** `cli costs`: what fees took from each arm, and the quote at each of the twin's fills (`costs.py`). Read only. */
@@ -164,8 +171,12 @@ export function readLadderCosts(config: ConsoleConfig, now = Date.now()): Promis
 }
 
 /** `cli costs --live`: live's fees by source and side, and its fills beside its paper twin's. Read only. */
-export function readLadderLiveCosts(config: ConsoleConfig, now = Date.now()): Promise<BridgedResult<LadderLiveCosts>> {
-  return read<LadderLiveCosts>(ledgerArgv(config, "live", ["costs"]), now);
+export function readLadderLiveCosts(
+  config: ConsoleConfig,
+  now = Date.now(),
+  login: string | null = null,
+): Promise<BridgedResult<LadderLiveCosts>> {
+  return read<LadderLiveCosts>(ledgerArgv(config, "live", ["costs"], login), now);
 }
 
 /** `cli guide`: the rule as the settings have it, and one made-up week worked by it (`guide.py`). Opens no ledger. */
@@ -195,9 +206,11 @@ export function ladderLotId(raw: unknown): string | null {
   return typeof raw === "string" && /^[A-Za-z0-9][\w.-]{0,39}:[A-Z]{1,6}:\d{4}-\d{2}-\d{2}:\d{1,4}$/.test(raw) ? raw : null;
 }
 
-function ledgerArgv(config: ConsoleConfig, mode: LadderDayMode, verb: string[]): string[] {
+/** `login` is a further live account's: its own ledger, funds and limits. Paper has none. */
+function ledgerArgv(config: ConsoleConfig, mode: LadderDayMode, verb: string[], login: string | null = null): string[] {
   const out = ["-m", "cherrypick.ladder.cli", "--db", path.join(config.paths.ladderDir, "paper_trades.db"), ...verb];
-  if (mode === "live") out.push("--live", "--live-db", path.join(config.paths.ladderDir, "live_trades.db"));
+  if (mode === "live") out.push("--live", "--live-db", ladderLiveDbPath(config, login));
+  if (mode === "live" && login !== null) out.push("--login", login);
   return out;
 }
 
@@ -207,12 +220,13 @@ export function readLadderSold(
   mode: LadderDayMode,
   ask: LadderSoldAsk,
   now = Date.now(),
+  login: string | null = null,
 ): Promise<BridgedResult<LadderSold>> {
   const verb = ["sold"];
   if (ask.from !== null) verb.push("--from", ask.from);
   if (ask.to !== null) verb.push("--to", ask.to);
   if (ask.fund !== null) verb.push("--fund", ask.fund);
-  return read<LadderSold>(ledgerArgv(config, mode, verb), now);
+  return read<LadderSold>(ledgerArgv(config, mode, verb, login), now);
 }
 
 /** `cli sold-lot`: the bids recorded while one sold lot was held. Read only. */
@@ -221,6 +235,7 @@ export function readLadderSoldLot(
   mode: LadderDayMode,
   id: string,
   now = Date.now(),
+  login: string | null = null,
 ): Promise<BridgedResult<LadderSoldPath>> {
-  return read<LadderSoldPath>(ledgerArgv(config, mode, ["sold-lot", "--id", id]), now);
+  return read<LadderSoldPath>(ledgerArgv(config, mode, ["sold-lot", "--id", id], login), now);
 }

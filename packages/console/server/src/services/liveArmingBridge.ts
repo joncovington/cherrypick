@@ -37,17 +37,18 @@ const MODULE_OF: Record<ArmableModule, string> = {
   earnings: "cherrypick.earnings.live_loop",
 };
 
-/** `logins` is MEIC's further live accounts as its config names them (`meicLiveAccounts`): `meic.<login>`
- *  is a loop only for one of those, so a name from a request never reaches a command line. */
-export const isArmable = (loop: string, logins: readonly string[]): loop is ArmableLoop =>
-  (ARMABLE as readonly string[]).includes(loop) || logins.some((l) => loop === `meic.${l}`);
+/** `further` is the live accounts beyond the main one as MEIC's and the ladder's configs name them
+ *  (`meic.<login>`, `ladder.<login>`): one of those is a loop only when listed, so a name from a request
+ *  never reaches a command line. */
+export const isArmable = (loop: string, further: readonly string[]): loop is ArmableLoop =>
+  (ARMABLE as readonly string[]).includes(loop) || further.includes(loop);
 
-/** The broker login of a `meic.<login>` loop, or null for a loop on the main one. */
-export const loginOf = (loop: ArmableLoop): string | null => (loop.startsWith("meic.") ? loop.slice("meic.".length) : null);
+/** The broker login of a `<module>.<login>` loop, or null for a loop on the main one. */
+export const loginOf = (loop: ArmableLoop): string | null => (loop.includes(".") ? loop.slice(loop.indexOf(".") + 1) : null);
 
-const moduleOf = (loop: ArmableLoop): ArmableModule => (loginOf(loop) === null ? (loop as ArmableModule) : "meic");
+const moduleOf = (loop: ArmableLoop): ArmableModule => loop.split(".")[0] as ArmableModule;
 
-/** `python -m <module> <verbs>`, with `--login` for MEIC on another broker login. */
+/** `python -m <module> <verbs>`, with `--login` for a loop on another broker login. */
 function loopArgv(loop: ArmableLoop, ...verbs: string[]): string[] {
   const login = loginOf(loop);
   return ["-m", MODULE_OF[moduleOf(loop)], ...verbs, ...(login === null ? [] : ["--login", login])];
@@ -355,9 +356,9 @@ async function meicReadout(loop: ArmableLoop, res: SpawnedJson, disclaimer: stri
   });
 }
 
-function ladderReadout(res: SpawnedJson, disclaimer: string | null): Readout {
+function ladderReadout(loop: ArmableLoop, res: SpawnedJson, disclaimer: string | null): Readout {
   const s = shapeStatus(res);
-  if (!s.ok) return blank("ladder", s.error ?? "no answer");
+  if (!s.ok) return blank(loop, s.error ?? "no answer");
   // The module's own `ready` counts the arm record as a gate, which cannot hold before arming: what
   // blocks an arm is any OTHER gate that stops the loop on the account, as the module words it.
   const blockers = s.gates.filter((g) => !g.ok && g.blocks === "all" && g.name !== "arm.record").map((g) => `${g.name}: ${g.reason}`);
@@ -375,7 +376,7 @@ function ladderReadout(res: SpawnedJson, disclaimer: string | null): Readout {
     ...s.gates.map((g) => ({ label: g.name, value: `${g.ok ? "ok" : "FAILING"} · ${g.reason}` })),
     { label: "halt flag", value: s.haltFlag === true ? "SET" : "clear" },
   ];
-  return finish("ladder", {
+  return finish(loop, {
     session: s.today ?? etDate(),
     ready: blockers.length === 0,
     blockers,
@@ -387,7 +388,7 @@ function ladderReadout(res: SpawnedJson, disclaimer: string | null): Readout {
     facts,
     mode: s.mode,
     modeNote: s.note,
-    title: "ladder",
+    title: loop,
     disclaimer,
   });
 }
@@ -480,7 +481,7 @@ export async function buildReadout(loop: ArmableLoop, root: string = REPO_ROOT):
     case "meic":
       return meicReadout(loop, res, disclaimer);
     case "ladder":
-      return ladderReadout(res, disclaimer);
+      return ladderReadout(loop, res, disclaimer);
     case "earnings":
       return earningsReadout(res, disclaimer);
   }

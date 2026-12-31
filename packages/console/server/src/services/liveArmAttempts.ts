@@ -128,13 +128,13 @@ export function jobTicking(job: SupervisorJob | null, now: number): boolean {
   return !Number.isNaN(t) && t > now;
 }
 
-/** The supervisor job an arm waits for: `meic-live`, or `meic-live.<login>`. The ladder's and earnings'
- *  arms wait for none: earnings' `--arm` refuses by itself with no supervisor or no declared job, and its
+/** The supervisor job an arm waits for: `meic-live`, or `meic-live.<login>`. The ladder's (on any login) and
+ *  earnings' arms wait for none: earnings' `--arm` refuses by itself with no supervisor or no declared job, and its
  *  registry row has no `next_run` until the job's first tick, so waiting on one would report a good arm
  *  as a failure. */
 function jobOf(loop: ArmableLoop): string | null {
   if (loop === "meic") return "meic-live";
-  const login = loginOf(loop);
+  const login = loop.startsWith("meic.") ? loginOf(loop) : null;
   return login === null ? null : `meic-live.${login}`;
 }
 const needsSupervisor = (loop: ArmableLoop): boolean => jobOf(loop) !== null;

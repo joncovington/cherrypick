@@ -1,5 +1,5 @@
 import { isoDate, parseDateRange } from "../readers/dateRange.js";
-import type { FastifyInstance, FastifyReply } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { EARNINGS_REPORT_SORTS, isArmSettingModule, type TradingMode } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { readMeicForest, resolveMeicSession } from "../readers/meic.js";
@@ -63,7 +63,7 @@ import { readContango, readContangoHistory } from "../readers/contango.js";
 import { readWeeklyput, readWeeklyputHistory, weeklyputDbPath } from "../readers/weeklyput.js";
 import { ladderDbPath, readLadder } from "../readers/ladder.js";
 import { readLadderStatus, readLadderSummary } from "../services/ladderBridge.js";
-import { ladderLiveDbPath, readLadderLive } from "../readers/ladderLive.js";
+import { ladderLiveAccounts, readLadderLive } from "../readers/ladderLive.js";
 import { readLadderLiveStatus } from "../services/ladderLiveBridge.js";
 import {
   ladderDayDate,
@@ -575,8 +575,26 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
   app.get("/api/ladder/summary", async () => readLadderSummary(ladderDbPath(config)));
   // The ladder's live view: `live_trades.db` (absent on most machines) and the module's own `live_loop
   // --status`. Two GETs and no verb: arming is `/live-ladder-start`, never a route here.
-  app.get("/api/ladder/live", async () => readLadderLive(config));
-  app.get("/api/ladder/live/status", async () => readLadderLiveStatus());
+  // Every live route takes `?login=<name>`, the real account on another broker login. One the ladder's config
+  // does not name is refused: the main account's figures must never stand under another account's name.
+  const ofAccount =
+    (read: (login: string | null, query: Record<string, unknown>, reply: FastifyReply) => unknown) =>
+    async (req: FastifyRequest, reply: FastifyReply): Promise<unknown> => {
+      const query = (req.query ?? {}) as Record<string, unknown>;
+      const asked = query["login"];
+      if (asked === undefined || asked === "" || asked === "main") return read(null, query, reply);
+      if (typeof asked !== "string" || !ladderLiveAccounts(config).includes(asked))
+        return reply.code(404).send({ error: "the ladder's settings name no live account on that login" });
+      return read(asked, query, reply);
+    };
+  app.get(
+    "/api/ladder/live",
+    ofAccount((login) => readLadderLive(config, new Date(), login)),
+  );
+  app.get(
+    "/api/ladder/live/status",
+    ofAccount((login) => readLadderLiveStatus(Date.now(), login)),
+  );
   // One session as what happened (`cli day`, `day.py`): the fills folded across arms, each arm's money,
   // the gaps and the next buys; live adds the arm, the dry-run intents and paper's twin. Read only.
   app.get<{ Querystring: { date?: string } }>("/api/ladder/day", async (req, reply) => {
@@ -584,63 +602,90 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
     if (date === undefined) return reply.code(400).send({ error: "date must be YYYY-MM-DD" });
     return readLadderDay(config, date);
   });
-  app.get<{ Querystring: { date?: string } }>("/api/ladder/live/day", async (req, reply) => {
-    const date = ladderDayDate(req.query?.date);
-    if (date === undefined) return reply.code(400).send({ error: "date must be YYYY-MM-DD" });
-    return readLadderLiveDay(config, date);
-  });
+  app.get(
+    "/api/ladder/live/day",
+    ofAccount((login, query, reply) => {
+      const date = ladderDayDate(query["date"]);
+      if (date === undefined) return reply.code(400).send({ error: "date must be YYYY-MM-DD" });
+      return readLadderLiveDay(config, date, Date.now(), login);
+    }),
+  );
   // What is held now and the room left (`cli held`, `held.py`), paper and live. Read only.
   app.get("/api/ladder/held", async () => readLadderHeld(config));
-  app.get("/api/ladder/live/held", async () => readLadderLiveHeld(config));
+  app.get(
+    "/api/ladder/live/held",
+    ofAccount((login) => readLadderLiveHeld(config, Date.now(), login)),
+  );
   // How the arms differ and what each has made, for the arms tab (`cli arms`).
   app.get("/api/ladder/arms", async () => readLadderArms(config));
-  app.get("/api/ladder/live/arms", async () => readLadderLiveArms(config));
+  app.get(
+    "/api/ladder/live/arms",
+    ofAccount((login) => readLadderLiveArms(config, Date.now(), login)),
+  );
   // One session's log, its missed minutes and the buys skipped since the start (`cli decisions`, `decisions.py`).
   app.get<{ Querystring: { date?: string } }>("/api/ladder/decisions", async (req, reply) => {
     const date = ladderDayDate(req.query?.date);
     if (date === undefined) return reply.code(400).send({ error: "date must be YYYY-MM-DD" });
     return readLadderDecisions(config, date);
   });
-  app.get<{ Querystring: { date?: string } }>("/api/ladder/live/decisions", async (req, reply) => {
-    const date = ladderDayDate(req.query?.date);
-    if (date === undefined) return reply.code(400).send({ error: "date must be YYYY-MM-DD" });
-    return readLadderLiveDecisions(config, date);
-  });
+  app.get(
+    "/api/ladder/live/decisions",
+    ofAccount((login, query, reply) => {
+      const date = ladderDayDate(query["date"]);
+      if (date === undefined) return reply.code(400).send({ error: "date must be YYYY-MM-DD" });
+      return readLadderLiveDecisions(config, date, Date.now(), login);
+    }),
+  );
   // Each arm's path to its total, its falls and what it tied up, from a day (`cli performance`), paper and live.
   app.get<{ Querystring: { since?: string } }>("/api/ladder/performance", async (req, reply) => {
     const since = ladderDayDate(req.query?.since);
     if (since === undefined) return reply.code(400).send({ error: "since must be YYYY-MM-DD" });
     return readLadderPerformance(config, since);
   });
-  app.get<{ Querystring: { since?: string } }>("/api/ladder/live/performance", async (req, reply) => {
-    const since = ladderDayDate(req.query?.since);
-    if (since === undefined) return reply.code(400).send({ error: "since must be YYYY-MM-DD" });
-    return readLadderLivePerformance(config, since);
-  });
+  app.get(
+    "/api/ladder/live/performance",
+    ofAccount((login, query, reply) => {
+      const since = ladderDayDate(query["since"]);
+      if (since === undefined) return reply.code(400).send({ error: "since must be YYYY-MM-DD" });
+      return readLadderLivePerformance(config, since, Date.now(), login);
+    }),
+  );
   // What fees took, and live's fills beside its paper twin's (`cli costs`, `costs.py`), paper and live.
   app.get("/api/ladder/costs", async () => readLadderCosts(config));
-  app.get("/api/ladder/live/costs", async () => readLadderLiveCosts(config));
+  app.get(
+    "/api/ladder/live/costs",
+    ofAccount((login) => readLadderLiveCosts(config, Date.now(), login)),
+  );
   // Each arm against the one it changes a rule of, and the rules changed on record (`cli changes`, `changes.py`).
   app.get("/api/ladder/changes", async () => readLadderChanges(config));
-  app.get("/api/ladder/live/changes", async () => readLadderLiveChanges(config));
+  app.get(
+    "/api/ladder/live/changes",
+    ofAccount((login) => readLadderLiveChanges(config, Date.now(), login)),
+  );
   // The rule as the settings have it, and one made-up week, for the help tab (`cli guide`, `guide.py`). No ledger.
   app.get("/api/ladder/guide", async () => readLadderGuide(config));
   // Every sold lot with what each arm's sold and open lots come to, and one lot's bids while it was held
   // (`cli sold`, `cli sold-lot`, `sold.py`), paper and live. Read only.
-  const sold = async (mode: "paper" | "live", query: unknown, reply: FastifyReply) => {
+  const sold = (mode: "paper" | "live", query: unknown, reply: FastifyReply, login: string | null = null) => {
     const ask = ladderSoldAsk((query ?? {}) as Record<string, unknown>);
     if (ask === undefined) return reply.code(400).send({ error: "from and to must be YYYY-MM-DD and fund a symbol" });
-    return readLadderSold(config, mode, ask);
+    return readLadderSold(config, mode, ask, Date.now(), login);
   };
-  const soldLot = async (mode: "paper" | "live", query: unknown, reply: FastifyReply) => {
+  const soldLot = (mode: "paper" | "live", query: unknown, reply: FastifyReply, login: string | null = null) => {
     const id = ladderLotId((query as { id?: unknown } | undefined)?.id);
     if (id === null) return reply.code(400).send({ error: "id must be a lot's id" });
-    return readLadderSoldLot(config, mode, id);
+    return readLadderSoldLot(config, mode, id, Date.now(), login);
   };
   app.get("/api/ladder/sold", async (req, reply) => sold("paper", req.query, reply));
-  app.get("/api/ladder/live/sold", async (req, reply) => sold("live", req.query, reply));
+  app.get(
+    "/api/ladder/live/sold",
+    ofAccount((login, query, reply) => sold("live", query, reply, login)),
+  );
   app.get("/api/ladder/sold/lot", async (req, reply) => soldLot("paper", req.query, reply));
-  app.get("/api/ladder/live/sold/lot", async (req, reply) => soldLot("live", req.query, reply));
+  app.get(
+    "/api/ladder/live/sold/lot",
+    ofAccount((login, query, reply) => soldLot("live", query, reply, login)),
+  );
   app.get("/api/weeklyput/status", async () => readWeeklyputStatus(weeklyputDbPath(config)));
   app.get("/api/weeklyput/cycles", async () => readWeeklyputCycles(weeklyputDbPath(config)));
   app.get("/api/weeklyput/summary", async () => readWeeklyputSummary(weeklyputDbPath(config)));

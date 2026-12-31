@@ -226,8 +226,8 @@ export function ladderChains(p: LadderLivePayload, session: string): DayChain[] 
   return [...open, ...sold];
 }
 
-function LadderOrders({ session }: { session: string }) {
-  const { data, isLoading, isError } = useLadderLive();
+function LadderOrders({ session, login = null }: { session: string; login?: string | null }) {
+  const { data, isLoading, isError } = useLadderLive(login);
   if (isError) return <p className="pnl-neg">The ladder&apos;s live ledger could not be read.</p>;
   if (isLoading || data === undefined) return <CardWait shape="table" rows={3} />;
   if (data.ledger !== "ok")
@@ -358,5 +358,6 @@ export function LoopOrders({ l, session }: { l: LiveTodayLoop; session: string }
   if (loop.startsWith("meic.")) return <MeicOrders login={loop.slice("meic.".length)} />;
   if (loop === "bwb") return <BwbOrders session={session} />;
   if (loop === "ladder") return <LadderOrders session={session} />;
+  if (loop.startsWith("ladder.")) return <LadderOrders session={session} login={loop.slice("ladder.".length)} />;
   return <p className="muted">This loop's orders are on its own tab.</p>;
 }

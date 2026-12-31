@@ -120,7 +120,7 @@ alone):
   - **The Live page's arm switch is the one write that is not paper, and it ships off.** `live_arming`
     must be a literal `true` in `config/console.json` (unreadable is off), checked on every route
     (`routes/liveArming.ts`), not only by hiding the switch. The loops with a switch are `meic`,
-    `meic.<login>` for each login the config names, `ladder` and `earnings`; anything else, flies and bwb
+    `ladder`, `meic.<login>` and `ladder.<login>` for each login that module's own config names, and `earnings`; anything else, flies and bwb
     included, is refused before a process starts. A loop known to be off (module, live switch, a login
     not `enabled`) shows its switch locked with the reason; one whose config cannot be read stays usable,
     because the dialog asks the module itself. `--login` comes from the loop's id only.
@@ -138,7 +138,8 @@ alone):
     `halt-live.flag` or the config editor, and `live-arming-surface.test.ts` scans for it. An arm runs
     in the background (`services/liveArmAttempts.ts`, state in `data/console/live-arming.json`) so the
     person may leave the page: the module's command, then the slash command's own check (the loop reads
-    armed today, and for MEIC the supervisor's `meic-live` job, or that login's, is enabled with a future `next_run`).
+    armed today, and for MEIC the supervisor's `meic-live` job, or that login's, is enabled with a future `next_run`;
+    the ladder's, on any login, waits for no job).
     A failure reports what a fresh status says, never an assumption: a record that is written but whose
     job never starts says the loop IS armed and nothing is ticking. A console that restarts mid-arm
     resolves the attempt from the status and never runs the command again. The journal records the
@@ -225,6 +226,11 @@ alone):
   - **MEIC's live accounts** (`meicLiveAccounts`: ledger, arm record, `live_accounts` block,
     readiness via `--login`, job `meic-live.<login>`) are the `?login=` of Live → today and their own
     `meic.<login>` rows there.
+  - **The ladder's live accounts** (`ladderLiveAccounts`: ledger, arm record, `live_accounts` entry, `--login` on
+    every module read) are the `?login=` of the ladder's live tabs and their own `ladder.<login>` rows on Live →
+    today. Every `/api/ladder/live*` route goes through `ofAccount`, which answers 404 to a login the ladder's config
+    does not name: the main account's figures never stand under another's name. No ladder figure adds two accounts (Live →
+    today's total over every loop takes in each, as it does MEIC's), and under `?acct=all` the tabs show the main one and say so. A paper pair is never listed.
   - **System page:** shows each live account's arm, each producer instance's daemon and log.
   - **Model a trade:** models against the account it was opened from.
 - **Single source of broker auth.** The console reads THE suite credential (`production:client_secret`

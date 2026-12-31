@@ -70,6 +70,7 @@ python run.py arms [--live]                              # each arm's rule and l
 python run.py decisions [--date YYYY-MM-DD] [--live]     # one session's log and missed minutes, and the buys skipped since the start
 python run.py sold [--from D] [--to D] [--fund F] [--live]  # every sold lot, and each arm's sold and open lots summed
 python run.py sold-lot --id LOT [--live]                 # the bids recorded while one sold lot was held
+python run.py <any read with --live> --live --login margin  # the same read of a further real account
 python run.py backfill --arm A --date YYYY-MM-DD [--replace] [--dry-run]  # replay a late follower's latest session (writes)
 python -m cherrypick.ladder.live_loop --status         # the live gates, the arm, dry-run or live
 python -m cherrypick.ladder.live_loop --once           # one live tick; sends nothing while live.dry_run is true

@@ -244,12 +244,16 @@ Detail moved out of CLAUDE.md's Data rules. The rules there outrank it.
   or off the loop's hours the fund's overnight bid when fresher, gross, unmarked where none), its performance
   tab `cli performance --live` (marked at paper's session bids), its costs tab `cli costs --live`, and its today tab reads the session from the module's own
   `cli day --live` (`services/ladderDayBridge.ts`, read only). It has no write path of any kind: the live
-  bridge's one verb is `--status`, the stores open read only, the routes are GETs, and the pages have no
-  control: the day stepper is two links and a date that opens the session calendar (`ladder-live-no-write.test.ts`). Arming is the `/live-ladder-start` command. A status it cannot read is
+  bridge's one verb is `--status` (with `--login` for a further account), the stores open read only, the routes are GETs, and the pages have no
+  control but those that change what is shown: the day stepper is two links and a date that opens the session
+  calendar, and with more than one real account a button for each sets the address's `?login=`
+  (`ladder-live-no-write.test.ts`). The web hooks read the login from the address (`lib/ladderLogin.ts`), key each
+  cached answer by it and never show one account's while another's loads. Arming is the `/live-ladder-start` command. A status it cannot read is
   neither ready nor not ready; the badge says `LIVE` only on an explicit `live.dry_run: false`. The live
   ledger is absent on most machines and that is an empty state, not an error. Every account is masked in
   the reader whatever the ledger holds. The suite-wide Live page also lists the ladder as a loop
-  (`readLadderToday`, files and SQLite only): its worst case is the cost of the open lots, it states no
+  (`readLadderToday`, files and SQLite only), once per real account, each card with its masked account when there is
+  more than one: its worst case is the cost of the open lots, it states no
   daily-loss limit, and its held lots are marked from the module's `cli summary --live` (the live ledger
   keeps no mark of its own).
 

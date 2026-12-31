@@ -17,6 +17,7 @@ import { meicRiskConfigPath, type ConsoleConfig } from "../config.js";
 import { callConfigCli } from "../services/configBridge.js";
 import { readModuleGate } from "../services/liveLock.js";
 import { readJson } from "./db.js";
+import { ladderLiveAccounts, ladderLiveBlock } from "./ladderLive.js";
 import { meicLiveAccounts } from "./meicLive.js";
 
 const MARKERS = new Set(["enabled", "follows_live", "shadow_of"]);
@@ -112,18 +113,20 @@ export async function readLiveArm(config: ConsoleConfig): Promise<LiveArmPayload
     }
   }
 
-  const ladderLive = record(readJson(path.join(config.paths.cherrypick, "config", "ladder.json"))?.["live"]);
-  if (readModuleGate(config, "ladder").moduleEnabled === true && Object.keys(ladderLive).length > 0) {
+  const ladderCfg = readJson(path.join(config.paths.cherrypick, "config", "ladder.json"));
+  for (const login of readModuleGate(config, "ladder").moduleEnabled === true ? [null, ...ladderLiveAccounts(config)] : []) {
+    const ladderLive = ladderLiveBlock(ladderCfg, login);
+    if (Object.keys(ladderLive).length === 0) continue;
     const symbols = Array.isArray(ladderLive["symbols"])
       ? (ladderLive["symbols"] as unknown[]).filter((s): s is string => typeof s === "string")
       : [];
     loops.push({
-      loop: "ladder",
-      label: "ladder",
+      loop: login === null ? "ladder" : `ladder.${login}`,
+      label: login === null ? "ladder" : `ladder · ${login}`,
       symbol: symbols.length === 0 ? null : symbols.join("/"),
       current: str(ladderLive["arm"]),
       editable: false,
-      note: BY_HAND_LADDER,
+      note: login === null ? BY_HAND_LADDER : BY_HAND_LOGIN,
       arms: [],
       blockers: [],
       canChange: false,

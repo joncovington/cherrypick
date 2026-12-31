@@ -77,7 +77,7 @@ export interface LiveArmChoice {
 }
 
 export interface LiveArmLoop {
-  /** `meic` (the main login), `meic.<login>` or `ladder`. */
+  /** `meic` or `ladder` (the main login), or `<module>.<login>`. */
   loop: string;
   label: string;
   symbol: string | null;

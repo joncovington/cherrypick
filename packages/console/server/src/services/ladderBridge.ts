@@ -161,8 +161,13 @@ const MARKS_TTL_MS = 20_000;
 const marksMemo = new AsyncMemo<LadderLiveSummary>();
 
 /** `readLadderLiveSummary`, memoised for a page that polls (Live › today's ladder mark). */
-export function readLadderLiveMarks(paperDb: string, liveDb: string, now = Date.now()): Promise<LadderLiveSummary> {
-  return marksMemo.get(`${paperDb}|${liveDb}`, MARKS_TTL_MS, now, () => readLadderLiveSummary(paperDb, liveDb));
+export function readLadderLiveMarks(
+  paperDb: string,
+  liveDb: string,
+  now = Date.now(),
+  login: string | null = null,
+): Promise<LadderLiveSummary> {
+  return marksMemo.get(`${paperDb}|${liveDb}`, MARKS_TTL_MS, now, () => readLadderLiveSummary(paperDb, liveDb, login));
 }
 
 /** Drop the memoised marks. Tests only. */
@@ -172,9 +177,9 @@ export function resetLadderLiveMarksCache(): void {
 
 /** The live ledger's summary, over the paper ledger for its marks (both read only, by the module). A
  *  refusal the module prints (`ok: false`, no live ledger) is passed on with its reason. */
-export async function readLadderLiveSummary(paperDb: string, liveDb: string): Promise<LadderLiveSummary> {
+export async function readLadderLiveSummary(paperDb: string, liveDb: string, login: string | null = null): Promise<LadderLiveSummary> {
   const empty = { liveArm: null, arms: {}, openLots: {} };
-  const res = await caller(paperDb, "summary", ["--live", "--live-db", liveDb]);
+  const res = await caller(paperDb, "summary", ["--live", "--live-db", liveDb, ...(login === null ? [] : ["--login", login])]);
   if (!res.ok || res.json === null) return { ok: false, error: res.error, ...empty };
   if (res.json["ok"] === false) return { ok: false, error: str(res.json["error"]) ?? UNAVAILABLE, ...empty };
   try {

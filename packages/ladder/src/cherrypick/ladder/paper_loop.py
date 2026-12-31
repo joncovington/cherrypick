@@ -46,7 +46,7 @@ from cherrypick.core import looplock
 from cherrypick.core.clock import ET, close_min, hhmm_to_min, minute_of_day, now_et
 
 from cherrypick.ladder import cli as climod
-from cherrypick.ladder import db, live_gates, provider, rules, stream_request
+from cherrypick.ladder import db, live_account, live_gates, provider, rules, stream_request
 
 DEFAULTS = {
     "lot_dollars": 1000.0,
@@ -105,10 +105,13 @@ def is_follower(block) -> bool:
 
 
 def _declared(config: dict) -> dict[str, dict]:
-    """Every enabled arm's block, in the registry's order."""
+    """Every enabled arm's block, in the registry's order. A follower follows the main account, so a
+    further real account's config (`live_account.config_view`) has none."""
     out = {}
     for arm, block in _cfg.registry(config, label="ladder", log=_log).items():
         block = block or {}
+        if live_account.MAIN_BLOCK in config and is_follower(block):
+            continue
         if str(arm).startswith("_") or block.get("enabled", True) is False:
             continue
         out[arm] = block

@@ -1,3 +1,4 @@
+import { loginKey, ofLogin, sameLogin, useLadderLogin } from "./ladderLogin";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { sessionHolidaysFor } from "./marketProfile";
@@ -1753,11 +1754,17 @@ export function useLadderStatus() {
   });
 }
 
-/** The ladder's live ledger (`live_trades.db`): open and sold lots, orders, the journal. Read only. */
-export function useLadderLive() {
+/** The ladder's live ledger (`live_trades.db`): open and sold lots, orders, the journal. Read only. Every live
+ *  read is of the account the address names (`?login=`), or of `account` where the caller holds it. */
+export function useLadderLive(account?: string | null) {
+  const named = useLadderLogin();
+  const login = account === undefined ? named : account;
   return useQuery<LadderLivePayload>({
-    queryKey: ["ladder-live"],
-    queryFn: () => getJson<LadderLivePayload>("/api/ladder/live"),
+    queryKey: loginKey(["ladder-live"], login),
+    // A login the ladder does not trade is refused, and asking again changes nothing: say so at once, in the
+    // server's words. The next poll still asks.
+    queryFn: () => (login === null ? getJson<LadderLivePayload> : getJsonWithReason<LadderLivePayload>)(ofLogin("/api/ladder/live", login)),
+    ...(login === null ? {} : { retry: false }),
     staleTime: 10_000,
     refetchInterval: 15_000,
   });
@@ -1786,9 +1793,11 @@ export function useLadderDecisions(date: string | null) {
 
 /** Live's session, and its skipped buys, orders and alerts since its first order (`cli decisions --live`). */
 export function useLadderLiveDecisions(date: string | null) {
+  const login = useLadderLogin();
   return useQuery<BridgedResult<LadderLiveDecisions>>({
-    queryKey: ["ladder-live-decisions", date],
-    queryFn: () => getJson<BridgedResult<LadderLiveDecisions>>(`/api/ladder/live/decisions${date === null ? "" : `?date=${date}`}`),
+    queryKey: loginKey(["ladder-live-decisions", date], login),
+    queryFn: () =>
+      getJson<BridgedResult<LadderLiveDecisions>>(ofLogin(`/api/ladder/live/decisions${date === null ? "" : `?date=${date}`}`, login)),
     staleTime: 20_000,
     refetchInterval: 30_000,
   });
@@ -1816,9 +1825,10 @@ export function useLadderArms() {
 
 /** Live's rule, levels and limits, beside its paper twin (`cli arms --live`). */
 export function useLadderLiveArms() {
+  const login = useLadderLogin();
   return useQuery<BridgedResult<LadderLiveArms>>({
-    queryKey: ["ladder-live-arms"],
-    queryFn: () => getJson<BridgedResult<LadderLiveArms>>("/api/ladder/live/arms"),
+    queryKey: loginKey(["ladder-live-arms"], login),
+    queryFn: () => getJson<BridgedResult<LadderLiveArms>>(ofLogin("/api/ladder/live/arms", login)),
     staleTime: 20_000,
     refetchInterval: 30_000,
   });
@@ -1840,13 +1850,14 @@ export function useLadderPerformance(since: string | null) {
 
 /** Live's own path, beside its paper twin (`cli performance --live`). */
 export function useLadderLivePerformance(since: string | null) {
+  const login = useLadderLogin();
   return useQuery<BridgedResult<LadderLivePerformance>>({
-    queryKey: ["ladder-live-performance", since],
-    queryFn: () => getJson<BridgedResult<LadderLivePerformance>>(`/api/ladder/live/performance${counted(since)}`),
+    queryKey: loginKey(["ladder-live-performance", since], login),
+    queryFn: () => getJson<BridgedResult<LadderLivePerformance>>(ofLogin(`/api/ladder/live/performance${counted(since)}`, login)),
     staleTime: 20_000,
     refetchInterval: 30_000,
-    // The last window stays up while the next is read.
-    placeholderData: (prev) => prev,
+    // The last window stays up while the next is read; one account's never stands in for another's.
+    placeholderData: (prev, q) => (sameLogin(q?.queryKey, login) ? prev : undefined),
   });
 }
 
@@ -1862,9 +1873,10 @@ export function useLadderCosts() {
 
 /** Live's fees by source and side, and its fills beside its paper twin's (`cli costs --live`). */
 export function useLadderLiveCosts() {
+  const login = useLadderLogin();
   return useQuery<BridgedResult<LadderLiveCosts>>({
-    queryKey: ["ladder-live-costs"],
-    queryFn: () => getJson<BridgedResult<LadderLiveCosts>>("/api/ladder/live/costs"),
+    queryKey: loginKey(["ladder-live-costs"], login),
+    queryFn: () => getJson<BridgedResult<LadderLiveCosts>>(ofLogin("/api/ladder/live/costs", login)),
     staleTime: 20_000,
     refetchInterval: 30_000,
   });
@@ -1891,9 +1903,10 @@ export function useLadderGuide() {
 
 /** What live trades by, and what changed on its own record (`cli changes --live`). */
 export function useLadderLiveChanges() {
+  const login = useLadderLogin();
   return useQuery<BridgedResult<LadderLiveChanges>>({
-    queryKey: ["ladder-live-changes"],
-    queryFn: () => getJson<BridgedResult<LadderLiveChanges>>("/api/ladder/live/changes"),
+    queryKey: loginKey(["ladder-live-changes"], login),
+    queryFn: () => getJson<BridgedResult<LadderLiveChanges>>(ofLogin("/api/ladder/live/changes", login)),
     staleTime: 60_000,
     refetchInterval: 120_000,
   });
@@ -1901,9 +1914,10 @@ export function useLadderLiveChanges() {
 
 /** The live ledger's open lots and live's room (`cli held --live`). */
 export function useLadderLiveHeld() {
+  const login = useLadderLogin();
   return useQuery<BridgedResult<LadderLiveHeld>>({
-    queryKey: ["ladder-live-held"],
-    queryFn: () => getJson<BridgedResult<LadderLiveHeld>>("/api/ladder/live/held"),
+    queryKey: loginKey(["ladder-live-held"], login),
+    queryFn: () => getJson<BridgedResult<LadderLiveHeld>>(ofLogin("/api/ladder/live/held", login)),
     staleTime: 20_000,
     refetchInterval: 30_000,
   });
@@ -1913,43 +1927,49 @@ const soldBase = (mode: TradingMode) => (mode === "live" ? "/api/ladder/live/sol
 
 /** Every sold lot, and what each arm's sold and open lots come to (`cli sold`), by the day sold. */
 export function useLadderSold(mode: TradingMode, ask: { from: string | null; to: string | null; fund: string | null }) {
+  const named = useLadderLogin();
+  const login = mode === "live" ? named : null;
   const params = new URLSearchParams();
   rangeParams(params, ask);
   if (ask.fund !== null) params.set("fund", ask.fund);
   const qs = params.toString();
   return useQuery<BridgedResult<LadderSold>>({
-    queryKey: ["ladder-sold", mode, qs],
-    queryFn: () => getJson<BridgedResult<LadderSold>>(`${soldBase(mode)}${qs === "" ? "" : `?${qs}`}`),
+    queryKey: loginKey(["ladder-sold", mode, qs], login),
+    queryFn: () => getJson<BridgedResult<LadderSold>>(ofLogin(`${soldBase(mode)}${qs === "" ? "" : `?${qs}`}`, login)),
     staleTime: 20_000,
     refetchInterval: 60_000,
-    // The last range stays up while the next is read; paper's never stands in for live's.
-    placeholderData: (prev, q) => (q?.queryKey[1] === mode ? prev : undefined),
+    // The last range stays up while the next is read; no other ledger's or account's stands in for it.
+    placeholderData: (prev, q) => (q?.queryKey[1] === mode && sameLogin(q.queryKey, login) ? prev : undefined),
   });
 }
 
 /** The bids while one sold lot was held (`cli sold-lot`), read when its row opens. It never changes. */
 export function useLadderSoldLot(mode: TradingMode, id: string) {
+  const named = useLadderLogin();
+  const login = mode === "live" ? named : null;
   return useQuery<BridgedResult<LadderSoldPath>>({
-    queryKey: ["ladder-sold-lot", mode, id],
-    queryFn: () => getJson<BridgedResult<LadderSoldPath>>(`${soldBase(mode)}/lot?id=${encodeURIComponent(id)}`),
+    queryKey: loginKey(["ladder-sold-lot", mode, id], login),
+    queryFn: () => getJson<BridgedResult<LadderSoldPath>>(ofLogin(`${soldBase(mode)}/lot?id=${encodeURIComponent(id)}`, login)),
     staleTime: 600_000,
   });
 }
 
 /** The live ledger's session (`cli day --live`), with paper's twin arm. */
 export function useLadderLiveDay(date: string | null) {
+  const login = useLadderLogin();
   return useQuery<BridgedResult<LadderLiveDay>>({
-    queryKey: ["ladder-live-day", date],
-    queryFn: () => getJson<BridgedResult<LadderLiveDay>>(`/api/ladder/live/day${date === null ? "" : `?date=${date}`}`),
+    queryKey: loginKey(["ladder-live-day", date], login),
+    queryFn: () => getJson<BridgedResult<LadderLiveDay>>(ofLogin(`/api/ladder/live/day${date === null ? "" : `?date=${date}`}`, login)),
     staleTime: 20_000,
     refetchInterval: 30_000,
   });
 }
 
 export function useLadderLiveStatus() {
+  const login = useLadderLogin();
   return useQuery<LadderLiveStatus>({
-    queryKey: ["ladder-live-status"],
-    queryFn: () => getJson<LadderLiveStatus>("/api/ladder/live/status"),
+    queryKey: loginKey(["ladder-live-status"], login),
+    queryFn: () => getJson<LadderLiveStatus>(ofLogin("/api/ladder/live/status", login)),
     staleTime: 10_000,
     refetchInterval: 15_000,
   });
