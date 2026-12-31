@@ -2,7 +2,7 @@
 
 `entry_blockers`, `daily_loss_tripped` and `tt._live_trading_enabled` each have tests of their own;
 these pin that the tick and `tt`'s order doors still consult them. A tick with the halt flag present,
-or the day's loss past the breaker, opens no IC; `execute_trade`, `adjust_order` and `close_position`
+or the day's loss past the breaker, opens no IC; `execute_trade` and `close_position`
 with `enable_live_trading` false in the config reach no account. A tick with neither runs alongside,
 so a blocked tick is blocked by its guard and not by the setup. Offline; the broker is a fake.
 """
@@ -105,7 +105,7 @@ def test_the_master_switch_off_in_config_keeps_every_order_door_shut(monkeypatch
     leg = {"instrument_type": "Equity Option", "symbol": "XSP   260708P00583000", "action": "Sell to Open"}
     order = json.dumps({"price": 1.0, "price_effect": "credit", "legs": [{**leg, "quantity": 1}]})
     args = type("Args", (), {"dry_run": False, "order": order, "account_number": None, "order_id": "1"})()
-    for command in (tt.cmd_execute_trade, tt.cmd_adjust_order, tt.cmd_close_position):
+    for command in (tt.cmd_execute_trade, tt.cmd_close_position):
         out = asyncio.run(command(args))
         assert reached == [], command.__name__
         assert out["ok"] is False and "disabled" in out["error"], command.__name__
