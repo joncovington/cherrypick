@@ -23,6 +23,7 @@ import type {
   LadderCosts,
   LadderDecisions,
   LadderArms,
+  LadderGuide,
   LadderHeld,
   LadderLiveArms,
   LadderLiveChanges,
@@ -1876,6 +1877,15 @@ export function useLadderChanges() {
     queryFn: () => getJson<BridgedResult<LadderChanges>>("/api/ladder/changes"),
     staleTime: 60_000,
     refetchInterval: 120_000,
+  });
+}
+
+/** The rule as the settings have it now, and one made-up week worked by it (`cli guide`). */
+export function useLadderGuide() {
+  return useQuery<BridgedResult<LadderGuide>>({
+    queryKey: ["ladder-guide"],
+    queryFn: () => getJson<BridgedResult<LadderGuide>>("/api/ladder/guide"),
+    staleTime: 60_000,
   });
 }
 

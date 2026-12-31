@@ -16,7 +16,7 @@ const spaced = (code: string): string => {
 };
 
 /** Why no lot was bought, in a few words. */
-const REASONS: Record<string, string> = {
+export const REASONS: Record<string, string> = {
   name_cap_full: "At its lot cap for the fund",
   arm_cap_full: "At its lot cap across funds",
   total_cap_full: "At its lot cap across funds",

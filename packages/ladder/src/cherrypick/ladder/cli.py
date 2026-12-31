@@ -17,6 +17,8 @@ read-only.
                gap per session and its range to the last session over, the lots behind the gap, what a
                falling target has done, and the rules changed on record
                (--live: what live trades by, and what changed on its own record)
+    guide      the rule as the settings have it now, paper's and live's, and one made-up week worked by it,
+               for the console's help tab; opens no ledger
     shadow     each armed day's live buys (dry-run or placed) against paper's arm that day (--arm, --since,
                --live-db); both ledgers read only
     pair-compare  a paper pair's lots (--login, its `on` stage) beside the real ladder's and paper's twin,
@@ -366,6 +368,19 @@ def cmd_changes(args) -> int:
     )
 
 
+def cmd_guide(args) -> int:
+    from cherrypick.ladder import guide
+
+    try:
+        config, unread = load_config(args.config), None
+        if not isinstance(config, dict):
+            config, unread = None, "the settings file does not hold a settings object"
+    except (OSError, ValueError, SystemExit):
+        # A missing or half-written file: the rest is still worth saying.
+        config, unread = None, "the settings file could not be read"
+    return _print(guide.guide(config, unread))
+
+
 def cmd_decisions(args) -> int:
     from cherrypick.ladder import decisions
 
@@ -477,6 +492,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--live", action="store_true", help="what live trades by, and what changed on its record")
     p.add_argument("--live-db", dest="live_db", help="the live ledger (default: live_trades.db)")
     p.set_defaults(fn=cmd_changes)
+
+    p = sub.add_parser("guide", help="the rule as the settings have it, and one made-up week worked by it")
+    p.set_defaults(fn=cmd_guide)
     p = sub.add_parser("shadow")
     p.add_argument("--arm", help="the paper arm to compare (default: live.arm)")
     p.add_argument("--since", type=iso_date, help="first day, YYYY-MM-DD")

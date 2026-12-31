@@ -2,13 +2,13 @@ import { ModuleArmPage, armHref } from "../../components/armpage/ModuleArmPage";
 import { Navigate, useParams } from "react-router-dom";
 import { ModeToggle } from "../../components/ModeToggle";
 import { useMode } from "../../lib/useMode";
-import { useLadder, useLadderLive, useLadderLiveStatus, useLadderStatus } from "../../lib/api";
+import { useLadder, useLadderLive, useLadderLiveStatus } from "../../lib/api";
 import { PaperLiveBadge } from "../../components/shell/PaperLiveBadge";
 import { useEffect, useState } from "react";
 import { LoopPill } from "../../components/ScopeBar";
 import { LadderSoldHead, LadderSoldTab } from "../../pages/Ladder/LadderSold";
 import { LiveModeBadge } from "../../pages/Ladder/LadderLive";
-import { LadderHelp } from "../../pages/Ladder/LadderPages";
+import { LadderHelp, LadderHelpHead } from "../../pages/Ladder/LadderHelp";
 import { LadderArmsHead, LadderArmsTab } from "../../pages/Ladder/LadderArmsTab";
 import { LadderChangesHead, LadderChangesTab } from "../../pages/Ladder/LadderChangesTab";
 import { LadderCostsHead, LadderCostsTab } from "../../pages/Ladder/LadderCostsTab";
@@ -44,7 +44,6 @@ function LadderFrame({ slide }: { slide: string }) {
   // `/<module>/arm/<name>`: the arm's own page.
   const armPage = useParams()["name"] ?? null;
   const { data } = useLadder();
-  const status = useLadderStatus();
   // The arm picked on today, open lots, history, decisions, performance and changes: null, the default, is live's paper twin.
   const [arm, setArm] = useState<string | null>(null);
   useEffect(() => {
@@ -107,7 +106,12 @@ function LadderFrame({ slide }: { slide: string }) {
       head: () => <LadderChangesHead mode={mode} onMode={setMode} />,
       render: () => <LadderChangesTab mode={mode} arm={arm} onArm={setArm} />,
     },
-    { id: "guide", label: LABEL.guide, render: () => <LadderHelp status={status.data} /> },
+    {
+      id: "guide",
+      label: LABEL.guide,
+      head: () => <LadderHelpHead mode={mode} onMode={setMode} />,
+      render: () => <LadderHelp />,
+    },
   ];
 
   return (

@@ -6,6 +6,7 @@ import type {
   LadderCosts,
   LadderDay,
   LadderDecisions,
+  LadderGuide,
   LadderHeld,
   LadderLiveArms,
   LadderLiveChanges,
@@ -165,6 +166,11 @@ export function readLadderCosts(config: ConsoleConfig, now = Date.now()): Promis
 /** `cli costs --live`: live's fees by source and side, and its fills beside its paper twin's. Read only. */
 export function readLadderLiveCosts(config: ConsoleConfig, now = Date.now()): Promise<BridgedResult<LadderLiveCosts>> {
   return read<LadderLiveCosts>(ledgerArgv(config, "live", ["costs"]), now);
+}
+
+/** `cli guide`: the rule as the settings have it, and one made-up week worked by it (`guide.py`). Opens no ledger. */
+export function readLadderGuide(config: ConsoleConfig, now = Date.now()): Promise<BridgedResult<LadderGuide>> {
+  return read<LadderGuide>(ledgerArgv(config, "paper", ["guide"]), now);
 }
 
 const dated = (verb: string, date: string | null): string[] => (date === null ? [verb] : [verb, "--date", date]);
