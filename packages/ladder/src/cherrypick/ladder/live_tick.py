@@ -1324,9 +1324,7 @@ def _end_in_dry_run(config, conn, *, when: datetime, log=_log) -> bool:
         finally:
             if own:
                 conn.close()
-        log(
-            f"disarm: live.dry_run is on, so {left} resting ladder buy(s) were NOT cancelled: check them"
-        )
+        log(f"disarm: live.dry_run is on, so {left} resting ladder buy(s) were NOT cancelled: check them")
     return live_loop.finish_disarm()
 
 
