@@ -34,6 +34,8 @@ export interface ModuleNavDecl {
   groups?: readonly NavGroup[];
   /** Ids that used to name a tab, mapped to the tab that replaced them. */
   legacy?: Readonly<Record<string, string>>;
+  /** What an old id also has to put in the address to open what it named. */
+  legacyQuery?: Record<string, Record<string, string>>;
   /** The tabs the SIMPLE view shows, in the module's own vocabulary; the detail view shows every
    *  tab. Absent means the module has not chosen, and both views show everything. */
   simple?: readonly string[];
@@ -677,6 +679,7 @@ export const NAV_DECL: Record<ModuleId, ModuleNavDecl> = {
     ],
     // Short puts and covered calls became one tab with a switch on 2026-10-30.
     legacy: { "short-puts": "income", "covered-calls": "income" },
+    legacyQuery: { "short-puts": { list: "puts" }, "covered-calls": { list: "calls" } },
   },
   reports: { slides: REPORTS_SLIDES },
   compare: { slides: COMPARE_SLIDES },
@@ -711,6 +714,15 @@ export function resolveSlide(
   if (alias !== undefined && slides.some((s) => s.id === alias)) return alias;
   // No tab named (or an unknown one): the view's first tab, so the simple view lands on its own.
   return preferred[0]?.id ?? slides[0]?.id ?? slide;
+}
+
+/** The address an id the module does not have is rewritten to: the tab it resolved to, the query as it
+ *  was, and what the old id itself stood for. */
+export function rewrittenPath(module: ModuleId, slide: string, resolved: string, params: URLSearchParams): string {
+  const next = new URLSearchParams(params);
+  for (const [k, v] of Object.entries(NAV_DECL[module]?.legacyQuery?.[slide] ?? {})) next.set(k, v);
+  const qs = next.toString();
+  return `/${module}/${resolved}${qs ? `?${qs}` : ""}`;
 }
 
 export type ViewMode = "simple" | "detail";
