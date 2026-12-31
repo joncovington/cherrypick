@@ -13,7 +13,8 @@ schema (`db._SCHEMA`), and a lot is still one fund bought once and sold once. Th
   broker's own transaction rows are read, then `broker`);
 - `ladder_orders`: one row per order the loop placed or found (its client id, the broker's id, side,
   fund, lot, shares, limit, state, fill and fee). It is the record the reconcile reads first, so a fill
-  the loop has not yet turned into a lot is still an open order here.
+  the loop has not yet turned into a lot is still an open order here. A buy that is part-filled and still
+  working carries its fills so far, and `part_filled_at`, the tick that first saw them.
 
 A lot's `position_id` is `<arm>:<fund>:<buy session>:<n>`, the id paper uses, and it is stable: it
 comes from the buy order's own client id (`ldr.b.<fund>.<yyyymmdd>.<n>...`), so the same buy is the same
@@ -58,6 +59,7 @@ CREATE TABLE IF NOT EXISTS ladder_orders (
     filled_shares       INTEGER,
     fill_price          REAL,
     filled_at           TEXT,
+    part_filled_at      TEXT,
     fill_source         TEXT,
     fees                REAL,
     fees_source         TEXT,
@@ -107,7 +109,10 @@ LIVE_COLUMNS: dict[str, str] = {
     "sell_fees": "REAL",
     "fees_source": "TEXT",
 }
-_ADDED_COLUMNS: dict[str, dict[str, str]] = {"ladder_positions": LIVE_COLUMNS}
+_ADDED_COLUMNS: dict[str, dict[str, str]] = {
+    "ladder_positions": LIVE_COLUMNS,
+    "ladder_orders": {"part_filled_at": "TEXT"},
+}
 
 _store = _ledgerstore.LedgerStore("ladder_", LIVE_SCHEMA, _ADDED_COLUMNS)
 

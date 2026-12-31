@@ -298,6 +298,29 @@ def test_a_surplus_is_reported_and_never_adopted(world):
     assert world.broker.placed("buy")  # and no reason to stop
 
 
+@pytest.mark.parametrize("own, status", [(0, "match"), (5, "surplus")])
+def test_a_working_buys_filled_shares_are_the_ladders(world, own, status):
+    cfg = cfg_with()
+    tick(world, cfg, "09:00")
+    world.broker.part_fill(world.broker.order_id_of("ldr.b.TQQQ.20261123.1."), 93.0, 7)
+    world.broker.shares["TQQQ"] += own
+    out = tick(world, cfg, "09:01")
+    assert out["positions"]["funds"]["TQQQ"]["status"] == status
+    assert out["positions"]["funds"]["TQQQ"]["ledger"] == 7
+    assert len(decisions(world, "positions")) == bool(own)
+
+
+def test_a_buy_that_fills_on_between_the_reads_is_not_a_split(world):
+    cfg = cfg_with()
+    tick(world, cfg, "09:00")
+    world.broker.part_fill(world.broker.order_id_of("ldr.b.TQQQ.20261123.1."), 93.0, 5)
+    world.broker.shares["TQQQ"] = 10  # the last five fill after the order was read
+    out = tick(world, cfg, "09:01")
+    assert out["positions"]["blocked"] == {}
+    assert out["positions"]["funds"]["TQQQ"]["status"] == "match"
+    assert world.broker.cancelled() == [] and decisions(world, "positions") == []
+
+
 def test_an_unreadable_read_stops_every_funds_new_buys_and_keeps_the_sells(world):
     cfg = two_fund_config()
     world.cache.summary("SOXL", DAY, prev_day_close=50.0)

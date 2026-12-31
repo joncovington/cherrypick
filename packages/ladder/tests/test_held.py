@@ -264,6 +264,14 @@ def test_live_reads_its_sells_its_resting_buys_and_papers_lowest_bid(live, ledge
     assert out["loss"] == {"limit": 50.0, "down": 25.0, "past": False}
 
 
+def test_a_part_filled_buy_counts_whole_until_it_is_a_lot(live, ledger, cfg):
+    _order(live, "b1", "buy", 5, 33.48)
+    whole = held.live_held(cfg, live, ledger)["room"]
+    live_db.save_order(live, {"client_id": "b1", "filled_shares": 3})
+    assert live_db.open_orders(live)[0]["filled_shares"] == 3
+    assert held.live_held(cfg, live, ledger)["room"] == whole and whole["resting_dollars"] == 167.4
+
+
 def test_lives_loss_limit_stops_buys_and_a_missing_bid_is_not_known(live, ledger, cfg):
     _lot(live, "L1", "session", "SOXL", 5, 40.0, TODAY)
     out = held.live_held(cfg, live, ledger)
