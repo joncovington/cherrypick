@@ -36,6 +36,12 @@ file also needing no unmerged WAL) is copied from last night's zip as its compre
 last night's manifest entry (verdict and sha256 included) and `reused_from` naming that night. Any
 doubt -- no previous zip, no recorded source, a copy that fails -- takes the full path instead.
 
+**It gives way to everything else.** The GEX history alone is over 14 GB, and on 2026-12-31 copying
+it at normal priority, then holding all of it in memory, coincided with the streamer going silent for
+two minutes and a status check getting no answer. A database's copy is therefore read into the zip a
+chunk at a time, and `run.py backup` lowers its own CPU priority (`lower_priority`). An upgrade's own
+backup, which a person waits for with the suite stopped, does not.
+
 **Restore never touches the live tree.** `restore` extracts the backup into a directory you name,
 which must not be inside the cherrypick home; putting a file back is a deliberate copy by a person,
 with the suite stopped.
@@ -49,6 +55,7 @@ import os
 import re
 import sqlite3
 import tempfile
+import time
 import zipfile
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -180,6 +187,45 @@ def _file_sha256(path: Path) -> str:
     return h.hexdigest()
 
 
+def _add_stream(zf: zipfile.ZipFile, arc: str, path: Path) -> tuple[int, str]:
+    """Add `path` to the zip as `arc` a chunk at a time, returning its size and sha256. `writestr`
+    needs the whole file in memory. For a file nothing else writes (a database's scratch copy)."""
+    info = zipfile.ZipInfo(arc, time.localtime()[:6])
+    info.compress_type = zf.compression
+    info.external_attr = 0o600 << 16  # as writestr sets it
+    info.file_size = path.stat().st_size  # lets zipfile pick zip64 headers for a large member
+    h, size = hashlib.sha256(), 0
+    with open(path, "rb") as src, zf.open(info, "w") as dst:
+        while chunk := src.read(_CHUNK):
+            h.update(chunk)
+            dst.write(chunk)
+            size += len(chunk)
+    return size, h.hexdigest()
+
+
+def lower_priority() -> bool:
+    """Let everything else on the machine have the CPU before this process, for the rest of its life;
+    whether it took. Best effort: refused, it runs as before.
+
+    CPU only. Windows' background mode also lowers disk priority, and under it a cold read of the
+    files the backup checks took over ten seconds each (measured 2026-12-31), so a night of them
+    would never finish."""
+    if os.name != "nt":
+        try:
+            os.nice(10)
+        except OSError:
+            return False
+        return True
+    import ctypes
+    import ctypes.wintypes as wt
+
+    below_normal = 0x00004000  # BELOW_NORMAL_PRIORITY_CLASS
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.GetCurrentProcess.restype = wt.HANDLE
+    k32.SetPriorityClass.argtypes = [wt.HANDLE, wt.DWORD]
+    return bool(k32.SetPriorityClass(k32.GetCurrentProcess(), below_normal))
+
+
 def _source(path: Path, st: os.stat_result) -> dict[str, Any]:
     """What tomorrow night compares against to decide whether this file changed."""
     return {"src_size": st.st_size, "src_mtime_ns": st.st_mtime_ns, "src_sha256": _file_sha256(path)}
@@ -304,6 +350,7 @@ def run(cfg: dict[str, Any], *, dry_run: bool = False, today: date | None = None
             scratch = Path(tmp)
             for f in files:
                 arc = f.relative_to(root).as_posix()
+                snap: Path | None = None
                 try:
                     st = f.stat()
                     same = _unchanged(f, st, prev_entries.get(arc)) if prev_zf is not None else None
@@ -322,8 +369,6 @@ def run(cfg: dict[str, Any], *, dry_run: bool = False, today: date | None = None
                     source = _source(f, st)
                     if _is_sqlite(f):
                         snap, verdict = _sqlite_snapshot(f, scratch)
-                        data = snap.read_bytes()
-                        snap.unlink()
                         entry = {"path": arc, "kind": "sqlite", "quick_check": verdict}
                         if verdict != "ok":
                             problems.append(f"{arc}: quick_check {verdict}")
@@ -339,9 +384,14 @@ def run(cfg: dict[str, Any], *, dry_run: bool = False, today: date | None = None
                 except (OSError, sqlite3.Error) as exc:
                     problems.append(f"{arc}: {type(exc).__name__}: {exc}")
                     continue
-                zf.writestr(arc, data)
-                raw_bytes += len(data)
-                entries.append({**entry, "bytes": len(data), "sha256": _sha256(data), **source})
+                if snap is not None:
+                    size, digest = _add_stream(zf, arc, snap)
+                    snap.unlink()
+                else:
+                    zf.writestr(arc, data)
+                    size, digest = len(data), _sha256(data)
+                raw_bytes += size
+                entries.append({**entry, "bytes": size, "sha256": digest, **source})
             manifest = {
                 "night": night,
                 "started_at": started,
