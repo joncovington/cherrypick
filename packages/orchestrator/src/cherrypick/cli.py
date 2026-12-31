@@ -2448,6 +2448,7 @@ def cmd_backup(cfg, args) -> None:
         _emit(backup.restore(cfg, args.restore_to))
         return
     try:
+        backup.lower_priority()
         res = backup.run(cfg, dry_run=args.dry_run)
     except Exception as exc:  # noqa: BLE001 -- a crash is a failed night, and must be heard
         res = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
