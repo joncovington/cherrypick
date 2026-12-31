@@ -472,6 +472,12 @@ describe("a fund the ladder dropped", () => {
     expect(t).toContain("1 lot not being sold");
     expect(t).toContain("42.00 – -$22.00");
     expect(t).not.toContain("No bid on record");
+    expect(t).toContain("CCCX: old bid");
+    expect(w.rungsOf(a, arms([]).funds, "CCCX")[0]!.words).toBe("last bid read");
+    const only = text(html(<page.LadderCard a={row({ lots: [gone], held: { CCCX: 1 }, levels: {} })} t={arms([a])} />));
+    expect(only).toContain("CCCX: old bid");
+    expect(only).not.toContain("no bid on record");
+    expect(only).not.toContain("bid now");
   });
   it("is left out of the limit per fund, so no total is said beside it", () => {
     expect(w.ruleSaid(a)!.room[0]).toBe("3 per fund");
@@ -558,7 +564,7 @@ describe("what it missed and the rest", () => {
     const t = said("session-decay", reads({ arms: ok(arms([off])), decisions: ok(decisions({ arms: [] })) }));
     expect(t).toContain("Not counted while it is off");
     expect(t).toContain("not listed while it is off");
-    expect(t).not.toContain("opens on this arm");
+    expect(t).toContain("opens on this arm");
     expect(said("session-decay")).toContain("opens on this arm");
   });
   it("lists only the rule changes that touched it since it began", () => {

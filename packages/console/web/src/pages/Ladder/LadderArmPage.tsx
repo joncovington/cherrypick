@@ -64,6 +64,7 @@ import {
 } from "./LadderPerformanceTab";
 import { HoldCard } from "./LadderSold";
 import {
+  bidOf,
   LADDER_PX,
   buySaid,
   changesOf,
@@ -235,7 +236,7 @@ export function RecordCard({ a, p }: { a: LadderPerformanceArm; p: Pick<LadderPe
           <SinceChip a={a} since={p.since} />
           <WarnChip tone="plain" label={plural(a.sessions, "session")} title="The days counted">
             <p>
-              The sessions since its first day
+              The sessions counted, from its first day or the day picked
               {p.at === null ? "" : `, up to ${shortDay(p.at.date)}${p.at.time === "" ? "" : ` at ${clock12(p.at.time)}`}`}.
             </p>
           </WarnChip>
@@ -412,6 +413,8 @@ export function LadderCard({ a, t }: { a: LadderArmsRow; t: LadderArms }) {
   const all = funds.flatMap((s) => rungsOf(a, t.funds, s));
   const scale = scaleOf(all.map((r) => r.at));
   const has = (kind: string) => all.some((r) => r.kind === kind);
+  const known = t.funds.filter((f) => funds.includes(f.symbol));
+  const stale = funds.filter((s) => !known.some((f) => f.symbol === s) && bidOf(a, t.funds, s) !== null);
   const next = nearestSale(a, t.funds);
   const sells = a.lots.filter((l) => selling(a, t.funds, l.symbol));
   const past = sells.filter((l) => l.stage !== "gain").length;
@@ -419,7 +422,7 @@ export function LadderCard({ a, t }: { a: LadderArmsRow; t: LadderArms }) {
   const slots = funds.map((s) => [a.held[s] ?? 0, a.room?.per_fund.find((f) => f.symbol === s)?.lots ?? 0] as const);
   const legend: Array<[string, string]> = [
     ...(has("sale") ? [["lap-key-sale", "sells a lot"] as [string, string]] : []),
-    ...(has("bid") ? [["lap-key-bid", "bid now"] as [string, string]] : []),
+    ...(has("bid") ? [["lap-key-bid", known.length > 0 ? "bid now" : "last bid read"] as [string, string]] : []),
     ...(has("buy") ? [["lap-key-buy", "buys a lot"] as [string, string]] : []),
     ...(slots.some(([n]) => n > 0) ? [["lr-key-slot", "open lot"] as [string, string]] : []),
     ...(slots.some(([n, cap]) => cap > n) ? [["lr-key-free", "free slot"] as [string, string]] : []),
@@ -440,13 +443,16 @@ export function LadderCard({ a, t }: { a: LadderArmsRow; t: LadderArms }) {
           )}
           {kept > 0 && (
             <WarnChip label={`${plural(kept, "lot")} not being sold`} title="Held, with no sale waiting">
-              <p>
-                The loop sells only for an arm that runs, on a fund the ladder still trades. Until then such a lot stays open at any price.
-              </p>
+              <p>The loop sells only for an arm that runs, on a fund the ladder still trades. Any other lot stays open at any price.</p>
             </WarnChip>
           )}
           <span className="chip">distance from the bid</span>
-          {funds.length > 0 && <BidChip funds={t.funds.filter((f) => funds.includes(f.symbol))} today={t.date} />}
+          {known.length > 0 && <BidChip funds={known} today={t.date} />}
+          {stale.length > 0 && (
+            <WarnChip label={`${stale.join(", ")}: old bid`} title="A fund no longer read">
+              <p>The ladder stopped reading this price when it dropped the fund. It is the last one a lot was marked at.</p>
+            </WarnChip>
+          )}
         </>
       }
     >
@@ -839,7 +845,10 @@ const REST_HELP = help("Everything else about it", [
     "The figures",
     "Each is over the arm's whole record, whatever day the page counts from, except the buys in Decisions: those are one session's.",
   ],
-  ["The tabs", "Lots sold, open lots, performance and decisions open with this arm picked while it runs. Costs and arms list every arm."],
+  [
+    "The tabs",
+    "Lots sold, open lots, performance and decisions open with this arm picked, though Decisions lists an arm that is off only on a day it acted. Costs and arms list every arm.",
+  ],
 ]);
 
 type RestRow = [to: string, label: string, asks: string, figure: ReactNode, words: string];
@@ -892,14 +901,14 @@ export function restRows({
   ];
 }
 
-function RestCard({ rows, on }: { rows: RestRow[]; on: boolean }) {
+function RestCard({ rows }: { rows: RestRow[] }) {
   return (
     <Card
       title="Everything else about it"
       collapseKey="ladder-arm-rest"
       className="lv-12 ss-card"
       help={REST_HELP}
-      warnings={on ? <span className="chip">opens on this arm</span> : undefined}
+      warnings={<span className="chip">opens on this arm</span>}
     >
       <ul className="ap-rest">
         {rows.map(([to, label, asks, figure, words]) => (
@@ -992,8 +1001,7 @@ export function LadderArmView({
       </Section>
       {whole?.data && (
         <Section concept="hist" tag={null} question="Where is the rest?">
-          {/* A tab that lists only running arms opens on another. */}
-          <RestCard on={a.rule !== null} rows={restRows({ a, t, p: whole.data, decisions: decisions?.data, costs: costs?.data })} />
+          <RestCard rows={restRows({ a, t, p: whole.data, decisions: decisions?.data, costs: costs?.data })} />
         </Section>
       )}
     </Layout>

@@ -311,9 +311,9 @@ describe("what can stop a live buy", () => {
     expect(halt(null)).toContain("did not read");
   });
 
-  it("never says disarming stops a buy already waiting, or that a bad halt setting needs a halt", () => {
+  it("says disarming cancels a waiting buy that can still fill first, and never that a bad halt setting needs a halt", () => {
     const out = words(<page.StopsCard g={guide()} />);
-    expect(out).toContain("Disarming by hand cancels nothing: a waiting buy stays at the broker for the day and can still fill.");
+    expect(out).toContain("Disarming stops new buys at once. The loop then cancels waiting buys, and one can still fill first.");
     expect(out).toContain("No new buy, halt or not");
     expect(out).toContain("No order is sent, sells included, until that is settled. It can need a person.");
   });

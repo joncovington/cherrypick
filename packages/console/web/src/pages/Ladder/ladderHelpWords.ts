@@ -164,7 +164,7 @@ export const NEEDS: ReadonlyArray<[what: string, means: string]> = [
   ["Ladder switched on", "The suite's own switch for this module."],
   [
     "Live armed",
-    "For today, or standing until a person disarms it. Disarming by hand cancels nothing: a waiting buy stays at the broker for the day and can still fill.",
+    "For today, or standing until a person disarms it. Disarming stops new buys at once. The loop then cancels waiting buys, and one can still fill first.",
   ],
   ["Account chosen", "One account, shown masked."],
   [
@@ -198,6 +198,16 @@ export function stops(live: LadderGuideLive | null, freshMinutes: number): Stop[
       codes: ["on_halt_invalid"],
     },
     { what: "Half day", means: "The market closes early. Waiting buys are cancelled.", codes: ["half_day_no_entries"] },
+    {
+      what: "Being disarmed",
+      means: "A person disarmed it. Waiting buys are cancelled, and the arm ends once none is left at the broker.",
+      codes: ["disarming"],
+    },
+    {
+      what: "Live switched off",
+      means: "A person turned live or its sign-off off. The loop cancels waiting buys and places nothing, a sell included.",
+      codes: ["switched_off"],
+    },
     {
       what: "Outside the hours",
       limit: figures((l) => [clock12(l.hours.start), clock12(l.hours.end)]),

@@ -1882,11 +1882,14 @@ alone. Opening it picks its arm, so a ladder tab opened from there opens on it.
 - **What does it hold?** Each fund as a ladder: a rung for every sale, the bid and the next buy, placed by the
   module's percent from the bid, every fund on one scale. Labels move apart; rungs never do. No buy is drawn while a
   limit stops it, and the line under the ladder says which. The paper loop sells only for an arm that is on, in a fund
-  it still lists, so any other open lot has no rung, no sale price and a "not being sold" chip.
+  it still lists, so any other open lot has no rung, no sale price and a "not being sold" chip. A dropped fund stands at
+  the last bid its lots were marked at, labelled so.
 - **Is its one change helping?** For an arm that changes a rule of another: the changes tab's reading, range and gap,
   and the lots behind it. An arm others are measured against lists them. Live's twin shows the performance tab's pair.
-- **How long do its lots take, and what did it miss?** Days held, buys skipped by limit, and the rule changes that touched it.
-- **Where is the rest?** The other tabs with one figure each, always over the arm's whole record.
+- **How long do its lots take, and what did it miss?** Days held, buys skipped by limit, and the rule changes that touched it. An arm
+  that is off reads as not counted, never zero.
+- **Where is the rest?** The other tabs with one figure each, over the arm's whole record; the buys in
+  Decisions are one session's.
 
 Pinned by `web/test/ladderArmPage.test.tsx`.
 

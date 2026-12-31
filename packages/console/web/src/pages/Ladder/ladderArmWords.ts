@@ -36,13 +36,17 @@ export function ruleSaid(a: Pick<LadderArmsRow, "rule" | "room" | "levels" | "lo
   const caps = [...new Set((a.room?.per_fund ?? []).map((f) => f.lots))];
   // The total counts the lots of a fund it no longer trades, which the limit per fund does not.
   const dropped = a.lots.some((l) => !funds.includes(l.symbol));
+  const each = caps.length === 1 ? caps[0]! : null;
+  // With such a lot held, the limit across funds is said only where it is the one that bites.
+  const total = a.room === null || (dropped && (each === null || a.room.lots >= each * funds.length)) ? null : a.room.lots;
   const room: Said =
     a.room === null
       ? ["n/r", ""]
       : [
-          funds.length < 2 || caps.length !== 1
-            ? `${plural(a.room.lots, "lot")} in all`
-            : `${String(caps[0])} per fund${dropped ? "" : `, ${String(a.room.lots)} in all`}`,
+          [
+            ...(each !== null && (funds.length > 1 || total === null) ? [`${String(each)} per fund`] : []),
+            ...(total !== null ? [`${funds.length > 1 && each !== null ? String(total) : plural(total, "lot")} in all`] : []),
+          ].join(", ") || "a limit for each fund",
           `${lotSize(a.room).replace(/\.00\b/g, "")} lots, ${funds.length === 1 ? `${funds[0]!} only` : list(funds)}`,
         ];
   return { buys: buys[entry] ?? [buysWords(a.rule), ""], sells, room };
@@ -123,7 +127,14 @@ export function rungsOf(a: LadderArmsRow, funds: Funds, symbol: string): Rung[] 
             more: step >= 0 && a.rule?.entry !== "chain" && a.rule?.entry !== "once" ? `step ${String(step + 1)}` : "",
           },
         ];
-  const now: Rung = { key: "bid", kind: "bid", at: 0, price: bid, words: "bid now", more: "" };
+  const now: Rung = {
+    key: "bid",
+    kind: "bid",
+    at: 0,
+    price: bid,
+    words: funds.some((f) => f.symbol === symbol) ? "bid now" : "last bid read",
+    more: "",
+  };
   return [...sales, now, ...buy].sort((x, y) => y.at - x.at);
 }
 
