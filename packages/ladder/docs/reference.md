@@ -56,8 +56,13 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
   broker and the ledger both show no ladder buy and no order failed; until then each tick tries again, and
   after five minutes a `disarm_slow` alert is journaled. A mark outlives a supervisor that is down, so the
   ladder buys nothing when it returns. Arming again writes a fresh record and calls the disarm off.
+  - *A fill found before `session_start`* has no sell until the session's first pass, so the arm stays until
+    then. A per-day record whose day passed with no tick is removed unread, as ever: a buy that filled that
+    day is recorded when the ladder is next armed.
+  - *`live.dry_run` turned on before it finished:* a dry run sends nothing, so the arm ends, the buys stay and
+    a `disarm_in_dry_run` alert says so.
   - *Removed at once instead:* in dry-run; outside the buying hours with no buy in the ledger; or when no
-    tick will come (the module switched off, a per-day record of another day), with a `warning` when a buy
+    tick will come (the module switched off, a per-day record of another day or past its last tick), with a `warning` when a buy
     may still rest.
   - *A live switch off* (`switched_off`), or `live.arm_persists` switched off under a standing arm: the tick
     records fills and cancels resting buys but places nothing, a sell included (`_cancel_only`). A buy that

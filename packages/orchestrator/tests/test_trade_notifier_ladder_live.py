@@ -205,6 +205,8 @@ _KINDS = [
     ("alert", "TQQQ", "positions_shortfall: broker holds 3, ledger 10", {"ledger": 10, "broker": 3.0},
      ["missing at the broker", "resting sells are untouched"]),
     ("alert", "-", "disarm_slow", {"buys_left": 2}, ["2 ladder buys may still rest", "buys nothing new"]),
+    ("alert", "-", "disarm_slow", {"buys_left": 0}, ["No ladder buy is left", "tries again"]),
+    ("alert", "-", "disarm_in_dry_run", {"buys_left": 1}, ["were not cancelled", "needs you"]),
     ("alert", "-", "disarm_slow", {"buys_left": None}, ["an unknown number of ladder buys"]),
     ("alert", "TQQQ", "lot_without_sell session:TQQQ:2026-11-23:1", {"shares": 10},
      ["lot with no sell", "no sell was placed", "needs you"]),

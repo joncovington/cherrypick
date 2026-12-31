@@ -6,7 +6,8 @@ These gates say whether the live tick may act, and `live_loop` shows them.
 
 Two kinds of gate, told apart by `blocks`:
 
-- `all`: while it fails the loop may do nothing on the account.
+- `all`: while it fails the loop may do nothing on the account, but for cancelling its resting buys when
+  a person switched live off (`switched_off`).
 - `new_buys`: while it fails the loop may place no new buy but still manages what is held (the halt
   flag, an early-close session, and a disarm that is still cancelling the resting buys). Held
   lots keep their resting sells either way.

@@ -2044,11 +2044,23 @@ def _ladder_alert_text(r) -> tuple[str, str]:
         )
     if kind == "disarm_slow":
         left = detail.get("buys_left")
+        if left == 0:
+            return (
+                "disarm not finished",
+                "A disarm has waited over five minutes. No ladder buy is left, but the broker could not be "
+                "read in full or an order failed. It buys nothing new and tries again every minute.",
+            )
         return (
             "disarm not finished",
             f"A disarm has waited over five minutes: {'an unknown number of' if left is None else left} "
             "ladder buys may still rest at the broker. It buys nothing new and tries again every minute; "
             "check the broker and cancel them there if they stay.",
+        )
+    if kind == "disarm_in_dry_run":
+        return (
+            "buys left resting",
+            f"The ladder was disarmed with live.dry_run on, so {detail.get('buys_left', '?')} resting ladder "
+            "buys were not cancelled. Cancel them at the broker. It needs you.",
         )
     if kind == "lot_without_sell":
         return (

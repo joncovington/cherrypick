@@ -299,6 +299,18 @@ def _target_is_a_cent():
     return lambda *_args, **_kwargs: 0.01
 
 
+def _cancels_sells_too():
+    """ladder's `orders.cancel_buys` naming every ladder order, a resting sell included."""
+    orders = importlib.import_module("cherrypick.ladder.orders")
+
+    def patched(working, reason):
+        out = orders.Plan(armed=True, buys_blocked=[reason])
+        out.actions += [orders._cancel(w, "TQQQ", "buy", reason) for w in working]
+        return out
+
+    return patched
+
+
 def _buy_level_above():
     """ladder's `rules.buy_level` ten per cent above the rule's own number: a lot bought on a price
     that has not fallen as far as the rule says."""
@@ -590,6 +602,7 @@ REPLACEMENTS = {
     "ignore_as_of": lambda: _ignore_as_of,
     "target_is_a_cent": _target_is_a_cent,
     "buy_level_above": _buy_level_above,
+    "cancels_sells_too": _cancels_sells_too,
     "plan_inputs_without_stale": _plan_inputs_without_stale,
     "uncapped": lambda: _uncapped,
     "agent_fails_open": lambda: _agent_fails_open,
@@ -2197,6 +2210,18 @@ MUTANTS: tuple[Mutant, ...] = (
         module="cherrypick.ladder.live_tick",
         attr="_buys_left",
         replacement="always_false",
+    ),
+    Mutant(
+        id="ladder-switch-off-keeps-sells",
+        breaks="the pass that runs with live switched off cancels a resting sell or a hand order",
+        package="ladder",
+        tests=(
+            "tests/test_live_tick.py::test_live_switched_off_never_cancels_a_sell",
+            "tests/test_live_tick.py::test_a_hand_order_is_never_cancelled_by_a_switch_off",
+        ),
+        module="cherrypick.ladder.orders",
+        attr="cancel_buys",
+        replacement="cancels_sells_too",
     ),
     Mutant(
         id="ladder-standing-read-failure-keeps-arm",

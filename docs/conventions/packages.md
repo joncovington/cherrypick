@@ -113,7 +113,7 @@ what it may write. The package's own CLAUDE.md holds the detail.
   `live.task_name`. `live_loop --arm --confirm YES` and `--install-task` write the arm record, and
   `--disarm` marks it to end, which the tick does once it has cancelled the resting buys: per-day, or standing every trading day until a person disarms it when the guarded
   `live.arm_persists` is true (switching off `live.enabled`, the attestation or the module, or `dry_run` going false on an arm given in dry-run,
-  ends a standing arm). `--status` reads the gates, and `--once` runs one tick through the ladder's own broker
+  ends a standing arm; with one of those live switches off the tick still cancels the resting buys, and places nothing). `--status` reads the gates, and `--once` runs one tick through the ladder's own broker
   adapter (designated account only): it reads the broker (orders, fills, fees and the account's
   positions, which it compares with its own ledger's shares and never adopts), reconciles a separate live ledger
   (`~/.cherrypick/data/ladder/live_trades.db`), and while armed plans orders for the live arm. In

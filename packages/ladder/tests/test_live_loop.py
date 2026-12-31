@@ -433,21 +433,24 @@ def test_an_unreadable_ledger_is_not_taken_as_no_buys(capsys, suite, write_confi
     assert parse(run(capsys, "--config", path, "--disarm")[1])["disarming"] is True
 
 
-@pytest.mark.parametrize("case", ["evening", "module_off", "stale_per_day"])
+@pytest.mark.parametrize("case", ["evening", "module_off", "stale_per_day", "per_day_past_its_last_tick"])
 def test_a_disarm_no_tick_would_finish_removes_the_record_at_once(
     capsys, suite, write_config, monkeypatch, case
 ):
-    _arm_live(persists=case != "stale_per_day", date="2026-11-18")
-    if case == "evening":
+    _arm_live(
+        persists="per_day" not in case, date="2026-11-20" if case.startswith("per_day") else "2026-11-18"
+    )
+    if case in ("evening", "per_day_past_its_last_tick"):
         evening = _dt.datetime(2026, 11, 20, 21, 0, tzinfo=ZoneInfo("America/New_York"))
         monkeypatch.setattr(live_loop, "now_et", lambda: evening)
     if case == "module_off":
         suite(False)
+    if case in ("module_off", "per_day_past_its_last_tick"):
         monkeypatch.setattr(live_loop, "resting_buys", lambda: 2)
     path = write_config(live_config(arm_persists=True, dry_run=False))
     code, out = run(capsys, "--config", path, "--disarm")
     assert code == 0 and not armed_file().exists()
-    assert ("may still rest" in out) is (case == "module_off")
+    assert ("may still rest" in out) is (case in ("module_off", "per_day_past_its_last_tick"))
 
 
 # --------------------------------------------------------------------------- arming while halted

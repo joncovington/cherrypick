@@ -63,6 +63,7 @@ const ALERTS: Record<string, string> = {
   no_whole_shares_after_split: "A split left under one share",
   split_leaves_no_whole_share: "A split left under one share",
   disarm_slow: "Switching off is waiting on a resting buy",
+  disarm_in_dry_run: "Switched off in dry run; a resting buy was left",
   lot_without_sell: "A buy filled while live was off; the lot has no sell",
 };
 export const alertWords = (code: string): string => ALERTS[code] ?? reasonWords(code);

@@ -8,6 +8,7 @@ imports out of every other ladder file. The adapter is built inside `run_once`, 
 
   0. the dead-man's switch: an arm record dated another day is removed before any broker read
   1. gates: every gate that blocks everything (all but `arm.record`) must hold, or nothing is read
+     (but for the cancel pass below, when a person switched live off)
   2. orphan sweep: working orders at the broker carrying one of our client ids (`ldr.`) that the
      ledger has never heard of. Other modules' orders in the same account are not ours and are never
      counted. Detection and adoption only: the reconcile records them by their client id
@@ -1299,6 +1300,36 @@ def _settle_disarm(conn, broker, summary: dict, *, arm: str, when: datetime, log
         )  # fmt: skip
 
 
+def _unsold_lots(conn, arm: str) -> list[str]:
+    """Open lots with no sell working, less the partly sold ones that wait for a person."""
+    selling = {r["lot_id"] for r in live_db.open_orders(conn) if r["side"] == "sell"}
+    return [
+        lot["position_id"]
+        for lot in live_db.open_lots(conn, arm)
+        if lot["position_id"] not in selling and lot.get("exit_reason") != REVIEW_MARK
+    ]
+
+
+def _end_in_dry_run(config, conn, *, when: datetime, log=_log) -> bool:
+    """End a disarm while `live.dry_run` is on. A dry run sends nothing, a cancel included, so a buy left
+    from when it was off is alerted and stays the person's to cancel."""
+    left = _ledger_buys(conn)
+    if left:
+        own = conn is None
+        conn = live_db.connect() if own else conn
+        try:
+            arm = str(live_gates.live_block(config).get("arm") or "").strip()
+            _journal(conn, day=when.date().isoformat(), arm=arm, symbol="-", mode="alert",
+                     reason="disarm_in_dry_run", accepted=False, detail={"buys_left": left})  # fmt: skip
+        finally:
+            if own:
+                conn.close()
+        log(
+            f"disarm: live.dry_run is on, so {left} resting ladder buy(s) were NOT cancelled: check them"
+        )
+    return live_loop.finish_disarm()
+
+
 def _cancel_only(conn, broker, config, *, reason: str, when: datetime, account, log) -> dict:
     """The pass for a tick whose gates allow no plan because a person switched live off: record what
     filled, cancel every resting buy, record again. It places nothing, a sell included, so a lot it finds
@@ -1409,8 +1440,8 @@ def run_once(
             out.update(_wind_down(config, seam, ending=ending, when=when, designated=designated, log=log))
             if out.get("disarmed"):
                 return out
-        elif ending:  # a dry run has nothing resting
-            return {**out, "disarmed": live_loop.finish_disarm()}
+        elif ending:
+            return {**out, "disarmed": _end_in_dry_run(config, conn, when=when, log=log)}
         else:
             log("tick: gates unmet, nothing read: " + "; ".join(f"{g.name}: {g.reason}" for g in blockers))
         # The self-disarm still happens: an arm record left valid past disarm_at reads to the
@@ -1441,8 +1472,9 @@ def run_once(
     )  # fmt: skip
     ending = _live.disarming(record) is not None
     if ending:
-        if dry:  # a dry run has nothing resting
-            return {**summary, "skipped": "disarmed", "disarmed": live_loop.finish_disarm()}
+        if dry:
+            done = _end_in_dry_run(config, conn, when=when, log=log)
+            return {**summary, "skipped": "disarmed", "disarmed": done}
         stop_buys = "disarming"
 
     if not looplock.acquire(once_lock_path(), 180, alive=looplock.pid_alive):
@@ -1463,8 +1495,11 @@ def run_once(
                 stop_buys=stop_buys or None, ending=ending,
             )  # fmt: skip
             if ending and not out.get("disarmed"):
-                out["unread"] = bool(out.get("skipped"))
-                _settle_disarm(conn, broker, out, arm=str(live["arm"]).strip(), when=when, log=log)
+                arm = str(live["arm"]).strip()
+                # Before `session_start` a pass records fills and plans nothing, so a lot it found has no
+                # sell yet: the arm stays until a pass in the session has placed it.
+                out["unread"] = bool(out.get("skipped")) or (not armed_ok and bool(_unsold_lots(conn, arm)))
+                _settle_disarm(conn, broker, out, arm=arm, when=when, log=log)
             return out
         finally:
             if own:

@@ -1335,6 +1335,42 @@ def test_switching_live_back_on_mid_way_does_not_resume_the_arm(standing):
     assert standing.broker.placed("buy") == [BUY_LATER] and out["disarmed"] is True
 
 
+def test_live_switched_off_never_cancels_a_sell(standing):
+    cfg = live_config(arm_persists=True)
+    tick(standing, cfg, "09:00", day=LATER)
+    standing.broker.fill(standing.broker.order_id_of("ldr.b"), 93.0)
+    tick(standing, cfg, "09:01", day=LATER)
+    before = standing.broker.cancelled()
+    out = tick(standing, live_config(arm_persists=True, enabled=False), "09:05", day=LATER)
+    [sell] = standing.broker.placed("sell")
+    assert sell not in standing.broker.cancelled()[len(before) :] and out["disarmed"] is True
+    assert sell in {r["client_id"] for r in live_db.open_orders(standing.conn)}
+
+
+def test_a_fill_found_before_the_session_keeps_the_arm_until_its_sell_rests(standing):
+    """The supervisor's first tick is at 08:00 and `session_start` is 08:15: a pass between them records a
+    fill and can place no sell, so ending the arm there would leave the lot with none."""
+    cfg = live_config(arm_persists=True)
+    tick(standing, cfg, "09:00", day=DAY)
+    mark("19:00", DAY)
+    standing.broker.fill(standing.broker.order_id_of("ldr.b"), 93.0)  # and no tick ran again that day
+    out = tick(standing, cfg, "08:05", day=LATER)
+    assert len(lots(standing, "open")) == 1 and "disarmed" not in out and live_loop.arm_stamp_date() == DAY
+    out = tick(standing, cfg, "08:15", day=LATER)
+    assert len(standing.broker.placed("sell")) == 1 and out["disarmed"] is True
+    assert standing.broker.placed("buy") == [BUY1]
+
+
+@pytest.mark.parametrize("also_off", [False, True])
+def test_a_disarm_that_dry_run_overtakes_says_a_buy_was_left(standing, also_off):
+    tick(standing, live_config(arm_persists=True), "09:00", day=LATER)
+    mark()
+    cfg = live_config(arm_persists=True, dry_run=True, enabled=not also_off)
+    out = tick(standing, cfg, "09:06", day=LATER)
+    assert out["disarmed"] is True and standing.broker.cancelled() == []
+    assert alerts(standing) == ["disarm_in_dry_run"]
+
+
 def test_a_per_day_arm_switched_off_loses_its_buy_and_keeps_its_record(world):
     tick(world, live_config(), "09:00")
     out = tick(world, live_config(enabled=False), "09:05")

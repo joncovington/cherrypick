@@ -268,6 +268,7 @@ def install_task(config: dict | None = None) -> dict:
 
 
 DISARM_ACTOR = "live-loop-disarm"
+LAST_TICK_MINUTES = 30  # the supervisor's `disarm_grace_minutes`: ticks go on this long past `disarm_at`
 
 
 def uninstall_task(*, actor: str = DISARM_ACTOR, reason: str | None = None) -> dict:
@@ -287,10 +288,13 @@ def finish_disarm() -> bool:
 
 def _tick_will_come(config: dict, record: dict, when) -> bool:
     """Whether the supervisor will run a tick on this record that can finish a disarm. No job is derived
-    for a module switched off, or for a per-day record of another day."""
+    for a module switched off, or for a per-day record of another day or past its last tick."""
     if suite_switch() is False:
         return False
-    return record.get("persists") is True or record.get("date") == when.date().isoformat()
+    if record.get("persists") is True:
+        return True
+    last = live_gates.disarm_minute(config) + LAST_TICK_MINUTES
+    return record.get("date") == when.date().isoformat() and minute_of_day(when) < last
 
 
 def _buying_hours(config: dict, when) -> bool:
@@ -334,6 +338,8 @@ def disarm(config: dict | None, *, when=None) -> dict:
     detail = (
         f"disarming: no new buys; {'?' if left is None else left} resting buy(s) to cancel, then the arm ends"
     )
+    if not _cal.is_trading_day(when.date()):
+        detail += "; no tick runs until the next trading day"
     if not _live.supervisor_heartbeat_fresh():
         detail += (
             "; the supervisor is not running, so nothing cancels them until it is back: check the broker"
