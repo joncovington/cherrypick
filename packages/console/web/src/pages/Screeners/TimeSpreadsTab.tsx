@@ -124,7 +124,7 @@ const FUNNEL_HELP = help("What is left, and why", [
   ["The bar", "Every spread the scan built: the ones shown, then the ones each reason hides."],
   ["The switches", "Turn one off to bring those spreads back. They return marked with the reason."],
   ["Counted once", "A spread that fails for two reasons is counted under the first one, from the top."],
-  ["Loss limit", "The most one spread may lose: the price paid and the opening fee. Remembered for next time."],
+  ["Loss limit", "The most one spread may lose at the middle of the quotes, with the opening fee. Remembered for next time."],
 ]);
 
 function ScanChips({ d }: { d: TimeSpreadsPayload }) {
@@ -370,11 +370,11 @@ function Closest({ d }: { d: TimeSpreadsPayload }) {
       className="ss-card lv-6"
       help={help("Closest names", [
         ["The ratio", "The front week’s volatility over the back month’s. Above 1, the next week is priced for more movement."],
-        ["The order", "How near each came to the rule, not how good a trade it is."],
+        ["The order", "The highest ratio first, not how good a trade it is. One past the rule failed another test."],
       ])}
       warnings={
-        <span className="chip" title="Sorted by how near each is to the rule, not by how good a trade it is.">
-          nearest first
+        <span className="chip" title="Sorted by the ratio, not by how good a trade it is.">
+          highest first
         </span>
       }
     >
@@ -585,6 +585,9 @@ export function TimeSpreadsTab() {
   const fits = limit !== null && shown.length > 0 && shown.every((v) => v.state === "fits" && lossOf(v.s) !== null && !isOver(v));
   const capped = limit !== null && shown.every((v) => lossOf(v.s) !== null && !isOver(v));
 
+  const gross = all.some((v) => !v.s.trade);
+  const counted = gross ? "at the middle of the quotes, before fees" : "at the middle of the quotes, with the opening fee";
+
   const reasons: Reason[] = [
     ...(limit === null
       ? []
@@ -592,7 +595,7 @@ export function TimeSpreadsTab() {
           {
             id: "risk",
             label: `Can lose more than ${money(limit)}`,
-            why: "One spread: the price paid and the opening fee.",
+            why: `One spread, ${counted}.`,
             hidden: hidden.over,
             marked: count(isOver),
             on: !f.allRisk,
@@ -651,7 +654,7 @@ export function TimeSpreadsTab() {
       id: "limit",
       label: "Loss limit",
       off: limit === null ? "none" : money(limit),
-      why: "The most one spread may lose: the price paid and the opening fee. Remembered for next time.",
+      why: `The most one spread may lose, ${counted}. Remembered for next time.`,
       hidden: 0,
       marked: 0,
       on: false,
@@ -725,7 +728,7 @@ export function TimeSpreadsTab() {
                 reasons={reasons}
                 lead={
                   <Lead value={`${fmtCount(shown.length)} of ${fmtCount(all.length)}`} unit={fits ? "spreads fit" : "spreads shown"}>
-                    {`on ${plural(rows.length, "name")}${capped && shown.length > 0 ? `, losing ${money(limit)} at most each` : ""}`}
+                    {`on ${plural(rows.length, "name")}${capped && shown.length > 0 ? `, losing ${money(limit)} at most each${gross ? ", before fees" : ""}` : ""}`}
                   </Lead>
                 }
               />
@@ -742,9 +745,9 @@ export function TimeSpreadsTab() {
                   <>
                     <Empty title="No spread fits">
                       {big.length > 0
-                        ? `${plural(big.length, "spread")} ${big.length === 1 ? "is" : "are"} ${limit === null ? "left" : `inside your ${money(limit)} limit`}, but too big for the account: ${bigWhy}.`
+                        ? `${plural(big.length, "spread")} ${big.length === 1 ? "is" : "are"} ${limit === null || f.allRisk ? "left" : `inside your ${money(limit)} limit`}, but too big for the account: ${bigWhy}.`
                         : nearest !== null && limit !== null
-                          ? `${nearest.s.underlying} comes closest to your limit: its cheapest can lose ${money(lossOf(nearest.s)!)}, over ${money(limit)}.`
+                          ? `${nearest.s.underlying} comes closest to your limit: one of its spreads can lose $${lossOf(nearest.s)!.toFixed(2)}, over ${money(limit)}.`
                           : "The switches above say why each one is hidden."}
                     </Empty>
                     <div className="pk-buttons">

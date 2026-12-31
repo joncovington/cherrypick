@@ -385,7 +385,7 @@ describe("the time-spreads tab", () => {
     expect(t).toContain("Entry, 1 put calendar at 2.00 db -$200.00");
     expect(t).toContain("Opening fees, estimated -$2.24");
     expect(t).toContain("Most it can lose -$202.24");
-    expect(t).toContain("If the share stays put, closed Nov 13 +$40.00");
+    expect(t).toContain("Closing fees, estimated -$0.24 If the share stays put, closed Nov 13, after both fees +$40.00");
     expect(t).toContain("The same, volatility down 5 points +$10.00");
     expect(t).toContain("Makes money on Nov 13 between 94.00 and 106.50");
     expect(t).toContain("The front week is 1.30 times the back month; the rule wants 1.15.");
@@ -405,6 +405,9 @@ describe("the time-spreads tab", () => {
     expect(plain(h)).toContain("-$200.00");
     expect(h).not.toContain("pk-pay-plot");
     expect(plain(h)).toContain("Leveraged funds not known");
+    // The limit was read without the fee, so nothing may say it was counted.
+    expect(plain(h)).toContain("losing $300 at most each, before fees");
+    expect(h).not.toContain("with the opening fee");
     expect(plain(h)).not.toContain("Opening fees");
   });
 
@@ -427,8 +430,11 @@ describe("the time-spreads tab", () => {
     expect(t).toContain("1 spread is inside your $300 limit, but too big for the account: it risks more than the account allows");
     expect(t).toContain("Show the 1 too big for the account");
     expect(t).toContain("Show all 2");
+    // With the limit's switch off, one past the limit is among them: nothing may say they are inside it.
+    payload = base({ structures: [C1, B1], account: sized({ fits: [], tooBig: [], tooBigTotal: 2 }) });
+    expect(page("/x?risk=all")).toContain("2 spreads are left, but too big for the account");
     payload = base({ structures: [B1] });
-    expect(page()).toContain("BBB comes closest to your limit: its cheapest can lose $301, over $300.");
+    expect(page()).toContain("BBB comes closest to your limit: one of its spreads can lose $301.24, over $300.");
   });
 
   it("on a day with none, says why, how near the names came and the last day with some", () => {

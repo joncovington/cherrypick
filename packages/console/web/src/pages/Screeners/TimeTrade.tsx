@@ -289,6 +289,7 @@ export function TimeTrade({
     ["IV rank", s.ivRank === null ? "not recorded" : `${(s.ivRank * 100).toFixed(0)}%`],
     [`The ${first} option, sold`, quote(s.entryQuotes?.[1])],
     [`The ${shortDay(s.back)} option, bought`, quote(s.entryQuotes?.[0])],
+    ["Price at the worst quotes", s.debitNatural === null ? "not recorded" : `${fmtGrouped(s.debitNatural)} db`],
     [
       "Moves like",
       shares === null
@@ -311,7 +312,8 @@ export function TimeTrade({
           },
           { label: "Opening fees, estimated", value: <Cash v={-t.feeOpen} /> },
           { label: "Most it can lose", value: <Cash v={-t.maxLoss} />, total: true },
-          { label: `If the share stays put, closed ${first}`, value: <Cash v={t.flat} /> },
+          { label: "Closing fees, estimated", value: <Cash v={-t.feeClose} /> },
+          { label: `If the share stays put, closed ${first}, after both fees`, value: <Cash v={t.flat} /> },
           { label: `The same, volatility down ${points} points`, value: <Cash v={t.flatVolDown} /> },
           {
             label: `Makes money on ${first}${t.breakeven?.every((b) => b !== null) ? " between" : ""}`,
@@ -338,6 +340,7 @@ export function TimeTrade({
         ],
         ["Volatility", "The real price depends on it. The dashed line is the same trade if the later option’s volatility has fallen."],
         ["Most it can lose", "The price paid and the opening fee: both options end worth nothing."],
+        ["The price", "The middle of the quotes. A real fill usually costs more, and what it costs more you can also lose."],
         ["Take profit, give up", "The price to sell the spread back at, per share, before fees."],
         ["The order", "The console sends nothing. Copy the words and place the order yourself, at a new price."],
       ])}
@@ -367,7 +370,7 @@ export function TimeTrade({
             : `estimated for ${first}; best case ${whole(t.best)} at ${fmtGrouped(t.bestAt)}`}
         </Lead>
         <Lead value={loss === null ? NR : <Cash v={-loss} />} unit="the most it can lose">
-          {t === null ? "the price paid, before fees" : "the price paid and the opening fee"}
+          {t === null ? "the mid price, before fees" : "the mid price and the opening fee"}
         </Lead>
       </div>
       {t !== null ? <Payoff s={s} t={t} day={day} /> : null}

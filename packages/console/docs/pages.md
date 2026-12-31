@@ -564,7 +564,7 @@ board and skate. Then the income lists: short puts, covered calls and credit spr
   - **One row a name**, by its cheapest spread shown; `?pick=` is the name and `?spread=` a spread of that name, dropped
     when another name takes the row's place. The money is the row's `trade` (manage's `timespread_terms.py`); a day
     scanned before it existed shows figures before fees, says so and has no graph.
-  - **A day with none** shows why each name has none, the names nearest the ratio the rule needs, and the last
+  - **A day with none** shows why each name has none, the names with the highest ratio, and the last
     day that had some. `history` counts the names with a spread on each of the 30 scans up to the day shown.
   Live, portfolio shows the same rows sized to the account
   (`TimeSpreadsCard.tsx`, manage's `book.time_spreads`), under the income card.
