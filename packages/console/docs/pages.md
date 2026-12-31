@@ -559,23 +559,29 @@ board and skate. Then the income lists: short puts, covered calls and credit spr
   (`TimeSpreadsCard.tsx`, manage's `book.time_spreads`), under the income card.
 - **The income lists are OURS only**: no outside source is shown and there is no source toggle. All three tabs read `technicals income-lists`' file through
   `readers/incomeLists.ts` (`GET /api/screeners/own/:list[?day=]`); the reader and page decide nothing.
-- **Short puts and covered calls** (`OwnListTab.tsx`): our options-tradable universe, the
+- **Short puts and covered calls** (`OwnListTab.tsx`, `IncomeTrade.tsx`): our options-tradable universe, the
   strike nearest 16 delta (put on the cycle monthly, call on the monthly 30-45 days out), at the
-  working price. **The rows are in symbol order and are never ranked by yield**, and the standing "No
-  tested edge" note above the table is never removed while the list shows: the rule is the least-bad
-  cell of two studies that found no edge (`cherrypick.core.incomerules`). Defaults hide a thin option
-  and a trade with earnings inside it, each with its escape; an unknown or past date stays shown,
-  marked. A **Hide leveraged funds** switch (`?leveraged=hide`, here and on the credit-spread tab) hides the
-  rows the file marks `leveraged`, `inverse` or `volatility`; it is off by default so every row the lists are
-  judged on stays shown, and the hidden count says how many it took.
-  **The skate line** (#994; `SkateLine.tsx`, `skateRows.skateLens`): under each row the same session's skate run
-  (`GET /api/screeners/skate?day=`, the list's own day, never another) has a strike for, that band's pick as the
-  Skate tab would show it, worded, with the run's `soft.all` and `both_sides` read as they stand; a name the run
-  measured with no strike passing the hard filters says so; a name it never measured adds nothing. The line sits
-  under the row outside its button (the trade card's optional `note`), and an opened row shows both bands
-  (`detail`). `?skate=by-expiry` picks the other band, `?skate=off` drops it; the caption names the run or why there
-  is none. It changes nothing about the list's rows, filters or order, and the Skate tab stays: the names the list
-  does not carry, its own filters and the forward record are there, and each line links to it.
+  working price. **The rows are in name order and are never ranked by credit or yield**, and the "no
+  tested edge" chip beside the title (`IncomeHead`) is never removed while the list shows: the rule is the least-bad
+  cell of two studies that found no edge (`cherrypick.core.incomerules`). `?list=calls` picks the second list.
+  - **What is left, and why**: each reason a name is hidden, its count and its switch. A name is counted once,
+    under the first that hides it: too thin (`?trade=all` brings them back), earnings inside the trade
+    (`?earnings=all`), does not fit the account (`?fit=all`, only when manage judged the session), leveraged funds
+    (`?leveraged=hide`, off by default), smallest credit (`?premium=`, remembered per list, read after fees), then
+    the name search (`?q=`). An unknown date, an unquoted option and an unchecked strike stay shown, marked, and
+    an unchecked one is never counted as fitting.
+  - **The names**, beside the one picked (`?pick=SYM`, else the first). Cash needed is manage's `screen_fit` figure
+    for the account, so it agrees with the fit. A chip every row would carry is said once in the card's head.
+  - **The picked trade**: the row's `trade` from the file (version 6), one contract to expiry after the opening fee,
+    drawn through the builder's own points and never worked out here. A list built before it shows the credit
+    before fees, says so, and draws no loss. Fair value and the skate block sit only here. Copy copies the order
+    without a price; the page sends nothing.
+  - **Skate** (#994; `SkateLine.tsx`, `skateRows.skateLens`): the list's own session's run
+    (`GET /api/screeners/skate?day=`), never another day's. A row gets a chip only when the band's pick passes every
+    soft limit; the picked trade shows the strike, its rates and the run's own `soft.all` and `both_sides`, or why
+    there is none. `?skate=by-expiry` picks the other band. It changes nothing about the list's rows, filters or
+    order, and links to the Skate tab.
+  - **Names that never made the list**: the builder's `dropped` counts in plain words.
 - **Credit spreads** (`CreditSpreadTab.tsx`, `readCreditSpreadList`): the chart setups'
   fresh entries as spreads, built by `technicals creditspreads.py`. A long setup is a put spread, its
   mirror a call spread, on the 30-45 day monthly. The short is nearest 0.40 delta and the pick is the
@@ -586,12 +592,10 @@ board and skate. Then the income lists: short puts, covered calls and credit spr
   are by symbol. A session built before the list, or without the history store, says so (`built`
   false) rather than showing an empty table. Behind `NeedsDolt` (`SCREENERS_NEED_DOLT`): the setups
   come from the history store.
-- **Vs fair on every income-list row** (income-lists version 3, `FairCell` in
-  `OwnListTab.tsx`, shared with the credit-spread tab): the price against the session's DCF estimate
-  from the fair-value file, the range and the builder's flags in the cell's title (a `†` marks a
-  flagged row). `n/a` for a fund, a bank or a REIT; `—` with the reason for a name the model has no
-  value for, or a list built before the fields. **A model estimate, tested 2018–26 with no edge**, in the
-  header's title; the column never orders the list.
+- **Fair value on the income lists** (income-lists version 3; `fairText` in `OwnListTab.tsx`): the price against
+  the session's DCF estimate from the fair-value file, on each spread card and in the picked put or call. A `†` marks
+  one the builder flagged; a name with none says why. **A model estimate, tested 2018–26 with no edge**, and it
+  never orders a list.
 - **Fair value** (`ValuationTab.tsx`, `readers/valuation.ts`,
   `GET /api/screeners/valuation[?day=]`): the fair-value file `technicals valuation` writes each
   session (`cherrypick.core.valuation` on Dolt's annual statements, a regression beta and the

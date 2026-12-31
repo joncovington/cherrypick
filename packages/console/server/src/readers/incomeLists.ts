@@ -23,6 +23,7 @@ import type {
   IncomeList,
   IncomeListPayload,
   IncomeListRow,
+  IncomeTradeTerms,
   JadeLizardForm,
   JadeLizardFormName,
   JadeLizardLeg,
@@ -72,6 +73,33 @@ function fairOf(r: Record<string, unknown>): FairValueFields | null {
   };
 }
 
+/** The trade after its opening fee, whole or not at all: a file from before version 6 has none. */
+function tradeOf(v: unknown): IncomeTradeTerms | null {
+  const t = rec(v);
+  const [feeOpen, netCredit, maxProfit, breakeven, downPrice, downNet, zeroNet] = [
+    num(t["fee_open"]),
+    num(t["net_credit"]),
+    num(t["max_profit"]),
+    num(t["breakeven"]),
+    num(t["down_price"]),
+    num(t["down_net"]),
+    num(t["zero_net"]),
+  ];
+  if (feeOpen === null || netCredit === null || maxProfit === null || breakeven === null) return null;
+  if (downPrice === null || downNet === null || zeroNet === null) return null;
+  return {
+    feeOpen,
+    netCredit,
+    netReturn: num(t["net_return"]),
+    maxProfit,
+    breakeven,
+    downPrice,
+    downNet,
+    zeroNet,
+    probPastStrike: num(t["prob_past_strike"]),
+  };
+}
+
 function toRow(v: unknown): IncomeListRow | null {
   const r = rec(v);
   const symbol = str(r["symbol"]);
@@ -111,7 +139,9 @@ function toRow(v: unknown): IncomeListRow | null {
     exDividend: EX_DIVIDEND.includes(str(r["ex_dividend"]) as IncomeExDividend) ? (str(r["ex_dividend"]) as IncomeExDividend) : null,
     exDividendDate: str(r["ex_dividend_date"]),
     leveraged: str(r["leveraged"]),
-    fit: null, // joined from manage's evaluation in readIncomeList
+    fit: null, // joined from manage's evaluation in readIncomeList, with cashNeeded
+    cashNeeded: null,
+    trade: tradeOf(r["trade"]),
     fair: fairOf(r),
   };
 }
@@ -126,21 +156,20 @@ function screenFit(config: ConsoleConfig, day: string) {
   const cands = rec(rec(acct["portfolio"])["candidates"]);
   if (!("screen_fit" in cands)) return null;
   return {
-    basis: { session: day, availableBp: num(cands["available_bp"]), basis: str(cands["account_basis"]) },
+    basis: { session: day, availableBp: num(cands["available_bp"]), basis: str(cands["account_basis"]), account: accountName(acct) },
     fit: rec(cands["screen_fit"]),
   };
 }
 
-function fitOf(list: IncomeList, row: IncomeListRow, fit: Record<string, unknown>): boolean | null {
+function fitOf(list: IncomeList, row: IncomeListRow, fit: Record<string, unknown>): Pick<IncomeListRow, "fit" | "cashNeeded"> {
   const name = rec(fit[row.symbol]);
-  if (Object.keys(name).length === 0) return null;
   if (list === "covered-calls") {
     const n = num(name["covered_call"]);
-    return n === null ? null : n >= 1;
+    return { fit: n === null ? null : n >= 1, cashNeeded: null };
   }
   // Keyed as manage writes a strike (`f"{strike:g}"`): 40 -> "40", 37.5 -> "37.5".
   const f = rec(rec(name["short_put"])[String(row.strike)]);
-  return bool(f["fits"]);
+  return { fit: bool(f["fits"]), cashNeeded: num(f["bp"]) };
 }
 
 export function readIncomeList(config: ConsoleConfig, list: IncomeList, dayParam: string | null): IncomeListPayload {
@@ -184,7 +213,7 @@ export function readIncomeList(config: ConsoleConfig, list: IncomeList, dayParam
     names: num(doc["names"]) ?? 0,
     dropped,
     targetDelta: num(rule[list === "short-puts" ? "short_put_delta" : "covered_call_delta"]),
-    rows: judged === null ? rows : rows.map((r) => ({ ...r, fit: fitOf(list, r, judged.fit) })),
+    rows: judged === null ? rows : rows.map((r) => ({ ...r, ...fitOf(list, r, judged.fit) })),
     fitBasis: judged?.basis ?? null,
   };
 }

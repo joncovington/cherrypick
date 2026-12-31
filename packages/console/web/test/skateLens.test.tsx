@@ -3,7 +3,6 @@ import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import type { IncomeListPayload, IncomeListRow, SkateBandRead, SkateLeg, SkatePayload, SkateRow } from "@console/shared";
 import { skateLens } from "../src/pages/Screeners/skateRows";
-import { writePref } from "../src/lib/prefs";
 
 /**
  * The income list's skate lens (#994): a list row the same session's skate run has a strike for gets
@@ -138,6 +137,8 @@ function irow(symbol: string): IncomeListRow {
     exDividendDate: null,
     leveraged: null,
     fit: null,
+    cashNeeded: null,
+    trade: null,
     fair: null,
   }; // fmt: skip
 }
@@ -166,27 +167,31 @@ vi.mock("../src/lib/api", async (importOriginal) => ({
 
 const { OwnListTab } = await import("../src/pages/Screeners/OwnListTab");
 
-function render(url = "/screeners/income?premium=0"): string {
-  // `&view=rows` in a test url asks for the rows view, which the tab keeps as a preference.
-  const rows = url.includes("view=rows");
-  void writePref("view.income-short-puts", rows ? "rows" : undefined);
-  try {
-    return renderToString(
-      <MemoryRouter initialEntries={[url]}>
-        <OwnListTab list="short-puts" />
-      </MemoryRouter>,
-    ).replace(/<!-- -->/g, "");
-  } finally {
-    void writePref("view.income-short-puts", undefined);
-  }
+function render(query = ""): string {
+  return renderToString(
+    <MemoryRouter initialEntries={[`/screeners/income?premium=0${query}`]}>
+      <OwnListTab list="short-puts" />
+    </MemoryRouter>,
+  ).replace(/<!-- -->/g, "");
 }
 
-/** One list item of the rows view, by symbol. */
+/** One name's row in the list. */
 function item(html: string, symbol: string): string {
-  const at = html.indexOf(`<span class="tr-sym">${symbol}`);
+  const at = html.indexOf(`aria-label="${symbol}: `);
   expect(at, `no row for ${symbol}`).toBeGreaterThan(-1);
-  const next = html.indexOf('role="listitem"', at);
-  return html.slice(at, next === -1 ? undefined : next);
+  return html.slice(at, html.indexOf("</li>", at));
+}
+/** The picked trade's skate block, as words. */
+function block(symbol: string, query = ""): string {
+  const html = render(`&pick=${symbol}${query}`);
+  const at = html.indexOf('class="pk-skate');
+  return at === -1
+    ? ""
+    : html
+        .slice(at, html.indexOf('class="pk-order"', at))
+        .replace(/^[^>]*>/, "")
+        .replace(/<[^>]*>?/g, " ")
+        .replace(/\s+/g, " ");
 }
 
 describe("skateLens", () => {
@@ -199,80 +204,44 @@ describe("skateLens", () => {
   });
 });
 
-describe("the income list's skate line", () => {
-  it("adds the band's strike under a row skate has one for, and links into the Skate tab", () => {
+describe("skate on the income list", () => {
+  it("marks only the names whose strike passes every limit", () => {
     skate = skatePayload("2026-10-20");
-    const html = render("/screeners/income?premium=0&view=rows");
-    const pick = item(html, "PICK");
-    expect(pick).toContain("95P");
-    expect(pick).toContain("$3.91 per day on the bid");
-    expect(pick).toContain("skated 91.0% of past days");
-    expect(pick).toContain("88.0% implied");
-    expect(pick).toContain("+3.0 pts");
-    expect(pick).toContain(">passes<");
-    expect(pick).toContain("/screeners/skate?day=2026-10-20&amp;side=puts&amp;premium=0&amp;q=PICK");
-    // The line sits outside the row's button, so it shows before the row is opened.
-    expect(pick.indexOf("sk-note")).toBeGreaterThan(pick.indexOf("</button>"));
+    const html = render();
+    expect(item(html, "PICK")).toContain(">skate passes<");
+    for (const s of ["BOTH", "NONE", "UNMEASURED"]) expect(item(html, s)).not.toContain("skate");
   });
 
-  it("shows both sides from the run's own flag, never from the name's other side", () => {
+  it("shows the picked name's strike, rates and verdict, and links into the Skate tab", () => {
     skate = skatePayload("2026-10-20");
-    const both = item(render("/screeners/income?premium=0&view=rows"), "BOTH");
-    expect(both).toContain(">both sides<");
-    expect(both).toContain(">soft miss<");
-    expect(item(render("/screeners/income?premium=0&view=rows"), "PICK")).not.toContain("both sides");
+    const words = block("PICK");
+    expect(words).toContain("95P");
+    expect(words).toContain("of past days held 91%");
+    expect(words).toContain("priced in 88%");
+    expect(words).toContain("$3.91");
+    expect(words).toMatch(/ passes /);
+    expect(render("&pick=PICK")).toContain("/screeners/skate?day=2026-10-20&amp;side=puts&amp;premium=0&amp;q=PICK");
   });
 
-  it("says when the run measured a name and no strike passed, and adds nothing for a name it never measured", () => {
+  it("shows both sides from the run's own flag, and a miss as a miss", () => {
     skate = skatePayload("2026-10-20");
-    const html = render("/screeners/income?premium=0&view=rows");
-    expect(item(html, "NONE")).toContain("no strike in the fixed band passes its hard filters");
-    expect(item(html, "UNMEASURED")).not.toContain("sk-note");
-    expect(html).toContain("2 shown with a skate strike, 1 measured with none passing");
+    expect(block("BOTH")).toMatch(/soft miss both sides/);
+    expect(block("PICK")).not.toContain("both sides");
   });
 
-  it("follows the band the panel picks, and is off when asked", () => {
+  it("follows the band picked, and leaves out a rate the run did not record", () => {
+    skate = skatePayload("2026-10-20", [srow("PICK", band({ strike: 95, skate: null }), band({ strike: 93 }))]);
+    expect(block("PICK", "&skate=by-expiry")).toContain("93P");
+    expect(block("PICK")).not.toContain("held");
+  });
+
+  it("says when no strike passed, when the name was not measured, and when the day has no run", () => {
     skate = skatePayload("2026-10-20");
-    expect(item(render("/screeners/income?premium=0&view=rows&skate=by-expiry"), "PICK")).toContain("93P");
-    const off = render("/screeners/income?premium=0&view=rows&skate=off");
-    expect(off).not.toContain("sk-note");
-    expect(off).toContain("no skate line");
-  });
-
-  it("counts only the rows on screen, and leaves a missing rate out of the line", () => {
-    skate = skatePayload("2026-10-20", [
-      srow("PICK", band({ strike: 95, skate: null, gap: null }), band(null)),
-      ...skateRows.filter((r) => r.symbol !== "PICK"),
-    ]);
-    const html = render("/screeners/income?premium=0&view=rows&q=PICK");
-    const pick = item(html, "PICK");
-    expect(pick).toContain("88.0% implied");
-    expect(pick).not.toContain("skated");
-    expect(pick).not.toContain("· — ");
-    expect(html).toContain("1 shown with a skate strike, 0 measured with none passing");
-  });
-
-  it("never blames the list's session for another day's unreadable run", () => {
-    skate = { ...skatePayload("2026-10-21"), status: "unreadable" };
-    const html = render("/screeners/income?premium=0&view=rows");
-    expect(html).not.toContain("would not parse");
-    expect(html).toContain("no skate run for 2026-10-20, so no skate lines");
-  });
-
-  it("reads only the list's own session: another day's run adds no line and says so", () => {
-    skate = skatePayload("2026-10-19");
-    const html = render("/screeners/income?premium=0&view=rows");
-    expect(html).not.toContain("sk-note");
-    expect(html).toContain("no skate run for 2026-10-20, so no skate lines");
-  });
-
-  it("puts the chosen band's line on the card and the other band beside it, once each", () => {
-    skate = skatePayload("2026-10-20");
-    const html = render("/screeners/income?premium=0");
-    const card = html.slice(html.indexOf('aria-label="PICK: short put'), html.indexOf('aria-label="UNMEASURED: short put'));
-    expect(card).toContain("95P");
-    expect(card).toContain("skate · by expiry band");
-    expect(card).toContain("93P");
-    expect(card).not.toContain("skate · fixed band");
+    expect(block("NONE")).toContain("No strike on this band passes");
+    expect(block("UNMEASURED")).toContain("Skate did not measure this name");
+    expect(render("&pick=UNMEASURED")).not.toContain("In skate");
+    skate = skatePayload("2026-10-19"); // another day's run would price the name against another close
+    expect(render()).not.toContain("skate passes");
+    expect(block("PICK")).toContain("No skate run reads for this day");
   });
 });

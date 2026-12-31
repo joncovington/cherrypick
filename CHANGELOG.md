@@ -13,6 +13,10 @@ beyond the latest release.
 
 ### In detail
 
+- **The puts & calls tab shows what a trade could do.** Each filter is a switch beside the number of names it hides.
+  Pick a name to see its profit and loss at expiry on a graph, the cash it ties up and the most it can lose. Credits
+  are now after the opening fee, and the smallest-credit filter reads them that way. Older days show credits
+  before fees and say so. The cards view and the filter panel are gone from this tab.
 - **A dividend listed twice is applied once.** Dolt could list one payout on two nearby dates, or tastytrade
   list it in parts, and we applied it twice. Parts stated on today's share basis were not restated either.
   Adjusted prices change for 63 names since 2011, each before its payout: SIRI's before February 2022 were 35% low,

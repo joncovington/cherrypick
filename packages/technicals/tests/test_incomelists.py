@@ -11,7 +11,7 @@ import json
 import pytest
 from cherrypick.core import bs, incomerules
 
-from cherrypick.technicals import incomelists, paths
+from cherrypick.technicals import incomelists, paths, skate
 
 SESSION = "2026-10-20"
 
@@ -81,6 +81,42 @@ def test_the_price_is_the_working_one_and_the_return_is_on_the_cash_it_ties_up()
     )  # cash-secured: the strike
     assert call["return"] == pytest.approx(call["working"] / 100.0, rel=1e-4)  # covered: the share price
     assert put["annual"] == pytest.approx(put["return"] * 365 / 52, rel=1e-4)
+
+
+def test_a_put_carries_what_it_makes_and_loses_after_the_opening_fee():
+    put = incomelists.build_lists(_doc({"AAA": _entry()}))["lists"]["short-puts"][0]
+    t = put["trade"]
+    fee = skate.open_fee()
+    assert fee > 0 and t["fee_open"] == fee
+    assert t["net_credit"] == pytest.approx(put["premium"] - fee, abs=0.005)
+    assert t["max_profit"] == t["net_credit"]
+    assert t["breakeven"] == pytest.approx(put["strike"] - t["net_credit"] / 100, abs=1e-4)
+    assert t["down_price"] == pytest.approx(put["strike"] * 0.8)
+    assert t["down_net"] == pytest.approx(-0.2 * put["strike"] * 100 + t["net_credit"], abs=0.01)
+    assert t["zero_net"] == pytest.approx(-put["strike"] * 100 + t["net_credit"], abs=0.01)
+    assert t["net_return"] == pytest.approx(t["net_credit"] / (put["strike"] * 100), abs=1e-6)
+
+
+def test_a_call_counts_the_shares_from_the_lists_own_price():
+    call = incomelists.build_lists(_doc({"AAA": _entry()}))["lists"]["covered-calls"][0]
+    t = call["trade"]
+    assert t["max_profit"] == pytest.approx((call["strike"] - 100.0) * 100 + t["net_credit"], abs=0.01)
+    assert t["breakeven"] == pytest.approx(100.0 - t["net_credit"] / 100, abs=1e-4)
+    assert (t["down_price"], t["down_net"]) == (80.0, pytest.approx(-2000 + t["net_credit"], abs=0.01))
+    assert t["zero_net"] == pytest.approx(-10000 + t["net_credit"], abs=0.01)
+    assert t["net_return"] == pytest.approx(t["net_credit"] / 10000, abs=1e-6)
+
+
+def test_the_chance_past_the_strike_is_the_models_own_and_not_delta():
+    lists = incomelists.build_lists(_doc({"AAA": _entry()}))["lists"]
+    for r, right in ((lists["short-puts"][0], "P"), (lists["covered-calls"][0], "C")):
+        p = bs.prob_itm(100.0, r["strike"], r["dte"] / 365, 0.30, right, incomerules.RATE)
+        assert r["trade"]["prob_past_strike"] == pytest.approx(p, abs=1e-3)
+        assert abs(r["trade"]["prob_past_strike"] - abs(r["delta"])) > 0.005
+
+
+def test_a_row_with_no_working_price_has_no_trade_figures():
+    assert incomelists.trade_terms({"strike": 88.0, "right": "P", "iv": 0.3}, 100.0, 52, None) is None
 
 
 def test_earnings_are_judged_against_each_trades_own_expiry():

@@ -3,7 +3,6 @@ import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import type { IncomeListPayload, IncomeListRow } from "@console/shared";
 import { sortRows } from "../src/components/FilterSort";
-import { writePref } from "../src/lib/prefs";
 
 /**
  * Our own income lists on the page: what the defaults hide, the order, and the standing note. The
@@ -41,6 +40,18 @@ function row(over: Partial<IncomeListRow>): IncomeListRow {
     exDividendDate: null,
     leveraged: null,
     fit: null,
+    cashNeeded: null,
+    trade: {
+      feeOpen: 1.14,
+      netCredit: 121.36,
+      netReturn: 0.013791,
+      maxProfit: 121.36,
+      breakeven: 86.7864,
+      downPrice: 70.4,
+      downNet: -1638.64,
+      zeroNet: -8678.64,
+      probPastStrike: 0.18,
+    },
     fair: null,
     ...over,
   };
@@ -54,7 +65,9 @@ vi.mock("../src/lib/api", async (importOriginal) => ({
   useSkate: () => ({ data: undefined, isLoading: false, isError: false }),
 }));
 
-const { OwnListTab, IncomeListsTab, INCOME_LIST_SORTS, applyFilters, incomeHelp } = await import("../src/pages/Screeners/OwnListTab");
+const { OwnListTab, IncomeHead, IncomeListsTab, INCOME_LIST_SORTS, applyFilters, incomeHelp, creditOf } =
+  await import("../src/pages/Screeners/OwnListTab");
+const { odds, orderText, priceTicks } = await import("../src/pages/Screeners/IncomeTrade");
 
 function render(url = "/screeners/short-puts", list: "short-puts" | "covered-calls" = "short-puts"): string {
   return renderToString(
@@ -66,7 +79,7 @@ function render(url = "/screeners/short-puts", list: "short-puts" | "covered-cal
 
 /** The ? box's text for a list (it is drawn only while open, so the tests render its body). */
 function helpText(list: "short-puts" | "covered-calls"): string {
-  return renderToString(<>{incomeHelp(list, list === "covered-calls", []).body}</>)
+  return renderToString(<>{incomeHelp(list).body}</>)
     .replace(/<!-- -->/g, "")
     .replace(/<[^>]+>/g, " ")
     .replace(/\s+/g, " ");
@@ -89,120 +102,101 @@ function base(rows: IncomeListRow[]): IncomeListPayload {
   };
 }
 
-/** The names on the page, in order: each card's aria-label starts with its symbol. */
-const symbols = (html: string) => [...html.matchAll(/aria-label="([A-Z0-9]+): (?:short put|covered call)/g)].map((m) => m[1]);
+/** The names on the page, in order: each row's aria-label starts with its symbol. */
+const symbols = (html: string) => [...html.matchAll(/aria-label="([A-Z0-9]+): [\d.]+ (?:put|call)"/g)].map((m) => m[1]);
+/** The words of the card with this title. */
+function card(html: string, title: string): string {
+  const at = html.search(new RegExp(`<h2[^>]*>(?:<[^>]+>)*${title}`));
+  expect(at, `no card ${title}`).toBeGreaterThan(-1);
+  const next = html.indexOf('class="card-head"', at);
+  return html
+    .slice(at, next === -1 ? undefined : next)
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ");
+}
+const JUDGED = { session: "2026-10-20", availableBp: 8051.34, basis: "cash", account: "****1234" };
 
-describe("our short-put list", () => {
-  it("hides what does not fit the account once manage has judged it, with an escape", () => {
+describe("what is left, and why", () => {
+  it("hides what does not fit once manage has judged it, says what it did not check, and brings it back marked", () => {
     payload = {
-      ...base([row({ symbol: "FITS", fit: true }), row({ symbol: "BIGG", fit: false }), row({ symbol: "UNJD", fit: null })]),
-      fitBasis: { session: "2026-10-20", availableBp: 8051.34, basis: "cash" },
+      ...base([
+        row({ symbol: "FITS", fit: true, cashNeeded: 8678 }),
+        row({ symbol: "BIGG", fit: false, cashNeeded: 9100 }),
+        row({ symbol: "UNJD", fit: null }),
+      ]),
+      fitBasis: JUDGED,
     };
     const html = render();
-    expect(html).toContain(">fits<"); // the summary says the filter is on
-    expect(symbols(html)).toEqual(["FITS", "UNJD"]); // unjudged stays shown
-    expect(html).toContain("1 that do not fit the account hidden");
-    const everything = render("/screeners/short-puts?fit=all");
-    expect(symbols(everything)).toContain("BIGG");
-    expect(everything).toContain(">does not fit<");
+    expect(symbols(html)).toEqual(["FITS", "UNJD"]);
+    const left = card(html, "What is left, and why");
+    expect(left).toContain("1 of 3 puts fit $8,051 free in the account, 1 more not checked");
+    expect(left).toContain("Needs more cash than you have 1");
+    expect(left).toContain("account ****1234");
+    expect(card(html, "Short puts that fit")).toMatch(/FITS 100.00 88P 12.0% \$8,678/);
+    expect(card(html, "Short puts that fit")).toMatch(/UNJD 100.00 88P 12.0% not checked/);
+    const all = render("/screeners/short-puts?fit=all");
+    expect(symbols(all)).toContain("BIGG");
+    expect(all).toContain(">too much cash<");
+    expect(card(all, "What is left, and why")).toContain("Needs more cash than you have 1 shown");
   });
 
-  it("hides a premium under the slider's floor, keeps an unquoted one, and is off by default", () => {
+  it("offers no account reason, and no cash, when nothing judged the session", () => {
+    payload = base([row({})]);
+    const html = render();
+    expect(html).not.toContain("Needs more cash");
+    expect(html).not.toContain("Cash needed</span>");
+    expect(html).not.toContain("Cash it ties up");
+    expect(html).toContain("nothing has checked this day against your account");
+  });
+
+  it("judges the smallest credit after fees, keeps an unquoted name, and is off by default", () => {
+    const net = (n: number) => ({ ...row({}).trade!, netCredit: n });
     payload = base([
-      row({ symbol: "BIGP", premium: 122.5 }),
-      row({ symbol: "SMLP", premium: 18 }),
-      row({ symbol: "NOQT", premium: null, passes: null }),
+      row({ symbol: "BIGP" }),
+      row({ symbol: "EDGE", premium: 25.5, trade: net(24.36) }), // over the floor only before fees
+      row({ symbol: "NOQT", premium: null, working: null, passes: null, trade: null }),
+      row({ symbol: "OLDP", premium: 25.5, trade: null }), // an older list: all there is, before fees
     ]);
-    const off = render();
-    expect(symbols(off)).toEqual(["BIGP", "NOQT", "SMLP"]);
-    expect(off).toContain(">any premium<");
+    expect(symbols(render())).toEqual(["BIGP", "EDGE", "NOQT", "OLDP"]);
     const html = render("/screeners/short-puts?premium=25");
-    expect(symbols(html)).toEqual(["BIGP", "NOQT"]); // no premium to compare: shown, as under the other filters
-    expect(html).toContain("1 under $25 hidden");
+    expect(symbols(html)).toEqual(["BIGP", "NOQT", "OLDP"]);
+    expect(card(html, "What is left, and why")).toContain("Credit under $25 1");
     // A value between stops reads as the stop below it, so the slider and the URL always agree.
-    expect(render("/screeners/short-puts?premium=60")).toContain(">≥ $50<");
-    expect(render("/screeners/short-puts?premium=junk")).toContain(">any premium<");
+    expect(render("/screeners/short-puts?premium=60")).toContain("Credit under $50");
+    expect(render("/screeners/short-puts?premium=junk")).toContain('aria-valuetext="any"');
   });
 
-  it("counts every hidden row once, so the parts add up to all less shown", () => {
-    // Every combination of the four filters failing, plus a symbol search: rows failing two or more
-    // used to count nowhere.
+  it("counts every hidden row once, under the first reason from the top", () => {
     const rows: IncomeListRow[] = [];
-    for (let m = 0; m < 16; m++) {
+    for (let m = 0; m < 32; m++) {
       rows.push(
         row({
           symbol: `S${m}`,
           passes: m & 1 ? false : true,
           earnings: m & 2 ? "in-trade" : "clear",
           fit: m & 4 ? false : true,
-          premium: m & 8 ? 10 : 200,
+          leveraged: m & 8 ? "leveraged" : null,
+          trade: { ...row({}).trade!, netCredit: m & 16 ? 10 : 200 },
         }),
       );
     }
-    for (const q of ["", "S1"]) {
-      for (const minPremium of [0, 25]) {
-        for (const allTrades of [false, true]) {
-          const { shown, hidden } = applyFilters(rows, { allTrades, allEarnings: false, allFit: false, minPremium, q });
-          const parts = hidden.thin + hidden.inTrade + hidden.unfit + hidden.small + hidden.unmatched;
-          expect(parts).toBe(rows.length - shown.length);
-        }
-      }
-    }
-    const { hidden } = applyFilters(rows, { allTrades: false, allEarnings: false, allFit: false, minPremium: 25, q: "" });
-    expect(hidden).toEqual({ thin: 8, inTrade: 4, unfit: 2, small: 1, leveraged: 0, unmatched: 0 });
-    payload = { ...base(rows), fitBasis: { session: "2026-10-20", availableBp: 1000, basis: "cash" } };
-    const html = render("/screeners/short-puts?premium=25");
-    expect(html).toContain("1 of 16 names · 8 thin · 4 with earnings in the trade · 2 that do not fit the account · 1 under $25 hidden");
-    // The "counted once" line is explanation: behind the ?.
-    expect(html).not.toContain("counted once");
+    for (const q of ["", "S1"])
+      for (const minPremium of [0, 25])
+        for (const allTrades of [false, true])
+          for (const hideLeveraged of [false, true]) {
+            const { shown, hidden } = applyFilters(rows, { allTrades, allEarnings: false, allFit: false, minPremium, q, hideLeveraged });
+            expect(Object.values(hidden).reduce((a, b) => a + b, 0)).toBe(rows.length - shown.length);
+          }
+    const f = { allTrades: false, allEarnings: false, allFit: false, minPremium: 25, q: "", hideLeveraged: true };
+    expect(applyFilters(rows, f).hidden).toEqual({ thin: 16, inTrade: 8, unfit: 4, leveraged: 2, small: 1, unmatched: 0 });
+    payload = { ...base(rows), fitBasis: JUDGED };
+    expect(card(render("/screeners/short-puts?premium=25&leveraged=hide"), "What is left, and why")).toMatch(
+      /1 of 32 puts fit.*Too thin to trade 16 Earnings before expiry 8 Needs more cash than you have 4 Leveraged funds 2 Credit under \$25 1/,
+    );
     expect(helpText("short-puts")).toContain("counted once");
   });
 
-  it("says plainly when no call fits because the account holds no uncovered lot", () => {
-    payload = {
-      ...base([row({ symbol: "AAA", fit: false, delta: 0.16, strike: 110 }), row({ symbol: "BBB", fit: false, delta: 0.16, strike: 60 })]),
-      list: "covered-calls",
-      fitBasis: { session: "2026-10-20", availableBp: 1000, basis: "cash" },
-    };
-    const html = render("/screeners/covered-calls", "covered-calls");
-    expect(html).toContain("The account holds no uncovered 100-share lot, so no call fits");
-    expect(html).not.toContain("Nothing matches these filters");
-    const all = render("/screeners/covered-calls?fit=all", "covered-calls");
-    expect(all).not.toContain("so no call fits");
-    expect(symbols(all)).toContain("AAA");
-  });
-
-  it("reads a call's ex-dividend date with its state, never a bare dash", () => {
-    payload = {
-      ...base([
-        row({ symbol: "INTR", exDividend: "in-trade", exDividendDate: "2026-11-10", exDividendInTrade: true }),
-        row({ symbol: "AFTR", exDividend: "after", exDividendDate: "2026-12-30", exDividendInTrade: false }),
-        row({ symbol: "PAST", exDividend: "past", exDividendDate: "2026-08-17", exDividendInTrade: false }),
-        row({ symbol: "NONE", exDividend: "unknown", exDividendDate: null, exDividendInTrade: false }),
-        row({ symbol: "OLDF", exDividendInTrade: false }), // a list built before the state: unknown
-        row({ symbol: "OLDT", exDividendInTrade: true }),
-      ]),
-      list: "covered-calls",
-    };
-    const html = render("/screeners/covered-calls", "covered-calls");
-    expect(html).toContain("ex-dividend in the trade · Nov 10");
-    expect(html).toContain("ex-dividend after expiry · Dec 30");
-    expect(html).toContain("ex-dividend past · Aug 17");
-    expect(html.match(/ex-dividend unknown/g)?.length).toBe(2);
-    expect(html.match(/ex-dividend in the trade/g)?.length).toBe(2); // INTR and OLDT
-    // A put says nothing of dividends.
-    payload = base([row({ symbol: "PUTT" })]);
-    expect(render()).not.toContain("ex-dividend");
-  });
-
-  it("offers no fit filter when no evaluation judged the session", () => {
-    payload = base([row({ symbol: "AAA" })]);
-    const html = render();
-    expect(html).not.toContain(">fits<");
-    expect(html).not.toContain(">does not fit<");
-  });
-
-  it("hides a thin option and a trade with earnings inside it, each with an escape", () => {
+  it("hides a thin option and earnings inside the trade, each brought back marked by its switch", () => {
     payload = base([
       row({ symbol: "KEEP" }),
       row({ symbol: "THIN", passes: false }),
@@ -210,153 +204,192 @@ describe("our short-put list", () => {
       row({ symbol: "UNKN", earnings: "unknown", earningsDate: null }),
     ]);
     const html = render();
-    expect(symbols(html)).toEqual(["KEEP", "UNKN"]); // an unknown date stays shown, marked
-    expect(html).toContain("earnings date unknown");
-    expect(html).toContain("2 of 4 names");
-    const everything = render("/screeners/short-puts?trade=all&earnings=all");
-    expect(symbols(everything)).toEqual(["ERNS", "KEEP", "THIN", "UNKN"]);
-    expect(everything).toContain(">thin<");
-    expect(everything).toContain("earnings in the trade · Nov 5");
+    expect(symbols(html)).toEqual(["KEEP", "UNKN"]); // an unknown date stays, marked
+    expect(html).toContain(">earnings date?<");
+    const all = render("/screeners/short-puts?trade=all&earnings=all");
+    expect(symbols(all)).toEqual(["ERNS", "KEEP", "THIN", "UNKN"]);
+    expect(all).toContain(">thin<");
+    expect(all).toContain(">earnings Nov 5<");
+    expect(all).toMatch(/aria-checked="false" aria-label="hide: too thin to trade"/);
   });
 
-  it("badges a declared daily-reset fund and keeps it listed", () => {
-    payload = base([row({ symbol: "TQQQ", type: "Exchange Traded Fund", leveraged: "leveraged" }), row({ symbol: "AAA" })]);
-    const html = render();
-    expect(symbols(html)).toEqual(["AAA", "TQQQ"]);
-    expect(html).toMatch(/class="chip"[^>]*>leveraged</);
-    expect(html.match(/>leveraged</g)?.length).toBe(1); // AAA carries no badge
-  });
-
-  it("hides leveraged funds only when asked: the toggle is off by default and says what it hid", () => {
+  it("keeps leveraged funds unless asked, and marks them", () => {
     payload = base([
       row({ symbol: "TQQQ", leveraged: "leveraged" }),
       row({ symbol: "SQQQ", leveraged: "inverse" }),
       row({ symbol: "AAA" }),
     ]);
-    expect(symbols(render())).toEqual(["AAA", "SQQQ", "TQQQ"]); // off: every row stays
-    const on = render("/screeners/short-puts?leveraged=hide");
-    expect(symbols(on)).toEqual(["AAA"]);
-    expect(on).toContain("2 leveraged hidden");
-    const { shown, hidden } = applyFilters(payload.rows, {
-      allTrades: true,
-      allEarnings: true,
-      allFit: true,
-      minPremium: 0,
-      q: "",
-      hideLeveraged: true,
-    });
-    expect(shown.map((r) => r.symbol)).toEqual(["AAA"]);
-    expect(hidden.leveraged).toBe(2);
+    const off = render();
+    expect(symbols(off)).toEqual(["AAA", "SQQQ", "TQQQ"]);
+    expect(off).toContain(">inverse fund<");
+    expect(card(off, "What is left, and why")).toContain("Leveraged funds 2 shown");
+    expect(symbols(render("/screeners/short-puts?leveraged=hide"))).toEqual(["AAA"]);
   });
 
-  it("keeps the builder's symbol order, never a yield order", () => {
-    payload = base([row({ symbol: "AAA", annualFraction: 0.01 }), row({ symbol: "ZZZ", annualFraction: 0.5 })]);
-    expect(symbols(render())).toEqual(["AAA", "ZZZ"]);
-    // The sorts on offer are name, timing, distance and delta: none on credit or yield.
-    expect(INCOME_LIST_SORTS.map((s) => s.id)).toEqual(["symbol", "expiry", "distance", "delta"]);
-    const rows = [row({ symbol: "NEAR", distanceFraction: -0.05 }), row({ symbol: "FAR", distanceFraction: -0.2 })];
-    expect(
-      sortRows(
-        rows,
-        INCOME_LIST_SORTS.find((s) => s.id === "distance"),
-        false,
-      ).map((r) => r.symbol),
-    ).toEqual(["FAR", "NEAR"]);
+  it("finds a name, and says how to clear the search", () => {
+    payload = base([row({ symbol: "AAA" }), row({ symbol: "BBB" })]);
+    const html = render("/screeners/short-puts?q=bb");
+    expect(symbols(html)).toEqual(["BBB"]);
+    expect(card(html, "What is left, and why")).toContain("Not matching “BB” 1 Clear");
   });
 
-  it("flags the rule as untested in amber, rows or none, with its text behind the ?", () => {
-    payload = base([row({})]);
-    const html = render();
-    expect(html).toContain('<button type="button" class="help-flag" title="Open the ? for the full text">no tested edge</button>');
-    expect(html).toContain('aria-label="About short puts"');
-    expect(html).not.toContain("In the history study");
-    payload = base([]);
-    expect(render()).toContain(">no tested edge<");
-    expect(helpText("short-puts")).toContain("In the history study (52 names");
-    expect(helpText("short-puts")).toContain("No tested edge");
-    expect(helpText("covered-calls")).toContain("Not refuted, not an edge");
-    payload = { ...base([row({})]), list: "covered-calls" };
-    expect(render("/screeners/covered-calls", "covered-calls")).toContain(">not refuted, not an edge<");
-  });
-
-  it("shows the fair-value gap in the card's foot, states a non-valued name, and never orders by it", () => {
-    // The builder's order (by symbol): the cheap name after the rich one, whatever the gap says.
-    const rows = [
-      row({
-        symbol: "AAA",
-        fair: { fairValue: 80, fairLow: 60, fairHigh: 95, fairGap: 0.25, fairState: "valued", fairFlags: ["terminal_heavy"] },
-      }),
-      row({
-        symbol: "FUND",
-        fair: { fairValue: null, fairLow: null, fairHigh: null, fairGap: null, fairState: "not-applicable", fairFlags: [] },
-      }),
-      row({ symbol: "OLD", fair: null }),
-      row({ symbol: "ZZZ", fair: { fairValue: 150, fairLow: 120, fairHigh: 180, fairGap: -0.3333, fairState: "valued", fairFlags: [] } }),
-    ];
-    payload = base(rows);
-    const html = render();
-    expect(symbols(html)).toEqual(["AAA", "FUND", "OLD", "ZZZ"]);
-    expect(html).toContain("vs fair +25.0% †");
-    expect(html).toContain("vs fair −33.3%");
-    expect(html).toContain("a fund, a bank or a REIT: no fair value");
-    expect(html).toContain("no fair value");
-    expect(helpText("short-puts")).toContain("tested 2018–26: no edge");
-  });
-
-  it("says when nothing has been built, and when the reading was cut short", () => {
+  it("says when nothing has been built, when nothing is left, and when the reading was cut short", () => {
     payload = { ...base([]), day: null, days: [] };
     expect(render()).toContain("No list built yet");
+    payload = base([row({ passes: false })]);
+    expect(render()).toContain("No put is left");
     payload = { ...base([row({})]), chainComplete: false, chainProblem: "chain listings stopped" };
-    expect(render()).toContain("did not finish (chain listings stopped)");
+    expect(render()).toContain("(chain listings stopped)");
+  });
+
+  it("says plainly when no call fits because the account holds no free lot", () => {
+    payload = {
+      ...base([row({ symbol: "AAA", fit: false, delta: 0.16, strike: 110 }), row({ symbol: "BBB", fit: false, delta: 0.16, strike: 110 })]),
+      list: "covered-calls",
+      fitBasis: JUDGED,
+    };
+    const html = render("/screeners/covered-calls", "covered-calls");
+    expect(html).toContain("No free lot of 100 shares</b>");
+    expect(html).toContain("Show the 2 anyway");
+    expect(html).toContain("0 of 2");
+    expect(html).not.toContain("No call is left");
+    // A call nothing checked does not read as one that fits.
+    const two = payload.rows;
+    payload = { ...payload, rows: [...two, row({ symbol: "UNJD", fit: null, delta: 0.16, strike: 110 })] };
+    const some = render("/screeners/covered-calls", "covered-calls");
+    expect(some).toContain("0 of 3");
+    expect(some).toContain("Show the 3 anyway");
+    payload = { ...payload, rows: two };
+    const all = render("/screeners/covered-calls?fit=all", "covered-calls");
+    expect(symbols(all)).toEqual(["AAA", "BBB"]);
+    // Said once in the head where every row has it, not on each row.
+    expect(all).toContain("no free lot for any");
+    expect(card(all, "Covered calls that are left")).not.toMatch(/no free lot(?! for any)/);
   });
 });
 
-describe("the put or call card", () => {
-  it("is a trade card by default: the credit for the contract, the order that opens it, the quote and the foot", () => {
-    payload = base([row({ symbol: "AAA" })]);
-    const html = render();
-    expect(html).toContain('class="pos-card tc-card"');
-    expect(html).toContain("tc-grid");
-    expect(html).not.toContain("tr-list");
-    expect(html).not.toContain("<table");
-    expect(html).toContain("+$122.50"); // whole contract, a credit +
-    expect(html).toContain("1.23 cr at the working price"); // the one per-share figure says so
-    expect(html).toContain("1 2026-12-18 88P @ 1.23");
-    expect(html).toContain("is-sell");
-    expect(html).toContain("1.20 / 1.30 · Δ 0.16 · OI 900");
-    expect(html).toContain("distance −12.0% to the strike");
-    expect(html).toContain("annual 8.6%");
-    expect(html).toContain("earnings after expiry · Jan 28");
+describe("the names", () => {
+  it("keeps name order by default, and offers no order by credit or yield", () => {
+    payload = base([row({ symbol: "AAA", annualFraction: 0.01 }), row({ symbol: "ZZZ", annualFraction: 0.5 })]);
+    expect(symbols(render())).toEqual(["AAA", "ZZZ"]);
+    expect(INCOME_LIST_SORTS.map((s) => s.id)).toEqual(["symbol", "expiry", "distance", "delta"]);
+    const rows = [row({ symbol: "NEAR", distanceFraction: -0.05 }), row({ symbol: "FAR", distanceFraction: -0.2 })];
+    const far = INCOME_LIST_SORTS.find((s) => s.id === "distance");
+    expect(sortRows(rows, far, false).map((r) => r.symbol)).toEqual(["FAR", "NEAR"]);
   });
 
-  it("puts the two lists in the card head as tabs, and a call's card says covered call", () => {
-    payload = base([row({ symbol: "AAA" })]);
+  it("flags the rule as untested beside the title, each list in its own words, rows or none", () => {
+    const head = (url: string) =>
+      renderToString(
+        <MemoryRouter initialEntries={[url]}>
+          <IncomeHead />
+        </MemoryRouter>,
+      ).replace(/<!-- -->/g, "");
+    expect(head("/screeners/income")).toContain(">no tested edge</button>");
+    expect(head("/screeners/income")).toContain("In the history study (52 names");
+    expect(head("/screeners/income?list=calls")).toContain(">not refuted, not an edge</button>");
+    expect(head("/screeners/covered-calls")).toContain(">not refuted, not an edge</button>");
+    expect(helpText("short-puts")).toContain("No tested edge");
+    expect(helpText("covered-calls")).toContain("Not refuted, not an edge");
+    expect(helpText("short-puts")).toContain("tested 2018–26: no edge");
+  });
+
+  it("draws twelve, then the rest when asked or when the picked name is among them", () => {
+    payload = base(Array.from({ length: 15 }, (_, i) => row({ symbol: `N${String(i).padStart(2, "0")}` })));
+    expect(symbols(render())).toHaveLength(12);
+    expect(render()).toContain(">All 15<");
+    expect(symbols(render("/screeners/short-puts?names=all"))).toHaveLength(15);
+    expect(symbols(render("/screeners/short-puts?pick=N13"))).toHaveLength(15);
+  });
+
+  it("says a list from before the fee was counted is before fees, and draws no loss for it", () => {
+    payload = base([row({ trade: null })]);
+    const html = render();
+    expect(html).toContain(">before fees</button>");
+    expect(html).toContain("+$122.50");
+    expect(html).not.toContain("pk-pay");
+    expect(html).not.toContain("Credit after fees");
+    expect(creditOf(row({ trade: null }))).toBe(122.5);
+    payload = base([row({})]);
+    expect(render()).not.toContain(">before fees</button>");
+  });
+
+  it("names why the rest have no row, in plain words, and an unknown reason as written", () => {
+    payload = { ...base([row({})]), names: 9, dropped: { "the put fails the leg bars": 2, "something new": 6 } };
+    expect(card(render(), "Names that never made the list")).toMatch(/1 of 9 names listed.*something new 6 This put trades too little 2/);
+  });
+});
+
+describe("the picked trade", () => {
+  it("is the first name until one is picked, and falls back when the picked one is hidden", () => {
+    payload = base([row({ symbol: "AAA" }), row({ symbol: "BBB" }), row({ symbol: "CCC", passes: false })]);
+    expect(render()).toContain("Sell 1 AAA Dec 18 88 put to open");
+    expect(render("/screeners/short-puts?pick=BBB")).toContain("Sell 1 BBB Dec 18 88 put to open");
+    expect(render("/screeners/short-puts?pick=CCC")).toContain("Sell 1 AAA Dec 18 88 put to open");
+  });
+
+  it("shows a put's money after the fee, every figure the builder's", () => {
+    payload = { ...base([row({ fit: true, cashNeeded: 8677.5 })]), fitBasis: JUDGED };
+    const words = card(render(), "AAA 88 put");
+    expect(words).toContain("+$121.36 if it ends above 88");
+    expect(words).toContain("the option’s price puts it below 88 about 1 time in 6");
+    expect(words).toMatch(
+      /Entry, 1 put at 1.225 \+\$122.50 Opening fee, estimated -\$1.14 Credit after fees \+\$121.36 Cash it ties up \$8,677.50 Credit as a share of the strike 1.38% Breaks even at 86.79 If it ends 20% under the strike, 70.40 -\$1,638.64 Most it can lose, share at zero -\$8,678.64/,
+    );
+    expect(words).toContain("Earnings after expiry, Jan 28");
+    expect(words).not.toContain("Ex-dividend");
+  });
+
+  it("counts a call's shares, says where they are sold, and reads each ex-dividend state", () => {
+    const trade = { ...row({}).trade!, maxProfit: 1121.36, breakeven: 98.7864, downPrice: 80, downNet: -1878.64, zeroNet: -9878.64 };
+    const call = (over: Partial<IncomeListRow>) => {
+      payload = { ...base([row({ strike: 110, delta: 0.16, distanceFraction: 0.1, trade, ...over })]), list: "covered-calls" };
+      return card(render("/screeners/covered-calls", "covered-calls"), "AAA 110 call");
+    };
+    const words = call({ exDividend: "in-trade", exDividendDate: "2026-11-10" });
+    expect(words).toContain("+$121.36 for the call if it ends below 110");
+    expect(words).toContain("above 110 about 1 time in 6, and your shares are sold there");
+    expect(words).toContain("If the shares are sold at 110 +$1,121.36");
+    expect(words).toContain("If the share falls 20%, to 80.00 -$1,878.64");
+    expect(words).toContain("Ex-dividend before expiry, Nov 10");
+    expect(call({ exDividend: "after", exDividendDate: "2026-12-30" })).toContain("Ex-dividend after expiry, Dec 30");
+    expect(call({ exDividend: "past", exDividendDate: "2026-08-17" })).toContain("Ex-dividend last one Aug 17, next not posted");
+    expect(call({ exDividendInTrade: false })).toContain("Ex-dividend date not posted"); // an older false never meant clear
+    expect(call({ exDividendInTrade: true })).toContain("Ex-dividend before expiry");
+  });
+
+  it("shows fair value here only, states a name with none, and never orders by it", () => {
+    const fair = { fairValue: 80, fairLow: 60, fairHigh: 95, fairGap: 0.25, fairState: "valued" as const, fairFlags: ["terminal_heavy"] };
+    payload = base([row({ symbol: "AAA", fair }), row({ symbol: "ZZZ", fair: { ...fair, fairGap: -0.3333 } })]);
+    const html = render();
+    expect(symbols(html)).toEqual(["AAA", "ZZZ"]);
+    expect(html).toContain("25% over a model value of 80.00 †");
+    expect(html).not.toContain("33% under");
+    payload = base([row({ fair: { ...fair, fairValue: null, fairGap: null, fairState: "not-applicable", fairFlags: [] } })]);
+    expect(render()).toContain("a fund, a bank or a REIT: no fair value");
+  });
+
+  it("writes the order with no price, the odds in words, and round axis prices inside the graph", () => {
+    expect(orderText(row({ strike: 28.5 }))).toBe("Sell 1 AAA Dec 18 28.5 put to open");
+    expect([0.18, 0.25, 0.45, 0.004].map(odds)).toEqual([
+      "about 1 time in 6",
+      "about 1 time in 4",
+      "about 45 times in 100",
+      "less than 1 time in 100",
+    ]);
+    expect(priceTicks(70.4, 107.4)).toEqual([80, 90, 100]);
+  });
+});
+
+describe("one tab, two lists", () => {
+  it("switches between them, and `?list=` picks one", () => {
+    payload = { ...base([row({ delta: 0.16, strike: 110 })]), list: "covered-calls" };
     const html = renderToString(
       <MemoryRouter initialEntries={["/screeners/income?list=calls"]}>
         <IncomeListsTab />
       </MemoryRouter>,
     ).replace(/<!-- -->/g, "");
-    expect(html).toContain('aria-label="income list"');
-    expect(html).toContain(">short puts<");
-    expect(html).toContain(">covered calls<");
-    expect(html).toMatch(/class="mode-btn active"[^>]*>covered calls</);
-    expect(html).toContain("covered call 88C · Δ 0.16 · 59 d");
-    expect(html).toContain("1 2026-12-18 88C @ 1.23");
-  });
-
-  it("draws rows once rows are chosen", () => {
-    payload = base([row({ symbol: "AAA" }), row({ symbol: "BBB" })]);
-    void writePref("view.income-short-puts", "rows");
-    try {
-      const html = render();
-      expect(html).toContain("tr-list");
-      expect(html).not.toContain("tc-grid");
-      expect(html.match(/class="tr-row"/g)).toHaveLength(2);
-      // The row names the strike, its delta, the days and the expiry, and never "proposed".
-      expect(html).toContain("short put 88P · Δ 0.16 · 59 d · 18 Dec<");
-      expect(html).not.toMatch(/class="tr-shape">[^<]*proposed/);
-    } finally {
-      void writePref("view.income-short-puts", undefined);
-    }
+    expect(html).toMatch(/class="mode-btn active" aria-pressed="true">covered calls</);
+    expect(html).toContain("AAA 110 call");
   });
 });

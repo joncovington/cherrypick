@@ -44,6 +44,11 @@ beside the row's own figures and never ordering the list.
 rank is low -- see `debitspreads.py`. Needs the history store (signals), the nightly
 store (IV rank) and the `cs` block.
 
+**What a trade makes and loses** (version 6): each short put and covered call carries `trade`, one
+contract at the working price less the fee to open it (`trade_terms`). Closing early or being assigned
+costs more and is not in it. A covered call is read with its 100 shares, from the list's own share
+price, never what the holder paid.
+
     python -m cherrypick.technicals income-lists [--day YYYY-MM-DD] [--source FILE]
 
 Network-free: it reads the chain file, the security list, the history store and the fair-value file,
@@ -62,14 +67,17 @@ from cherrypick.core import bs, incomerules, legbars
 from cherrypick.core import jsonio as _jsonio
 
 from . import paths, securities
+from .skate import open_fee
 
 LISTS = ("short-puts", "covered-calls")
 CREDIT_SPREADS = "credit-spreads"
 JADE_LIZARDS = "jade-lizards"
 DEBIT_SPREADS = "debit-spreads"
 # 2: the credit-spread list (2026-10-24). 3: the fair-value fields on every row (2026-10-27).
-# 4: the jade lizard list. 5: the debit-spread list.
-LIST_VERSION = 5
+# 4: the jade lizard list. 5: the debit-spread list. 6: `trade` on the short puts and covered calls.
+LIST_VERSION = 6
+# How far under its reference price a fall is read at (`trade.down_price`).
+DOWN = 0.20
 FAIR_FIELDS = ("fair_value", "fair_low", "fair_high", "fair_gap", "fair_state", "fair_flags")
 
 
@@ -174,6 +182,34 @@ def ex_dividend_state(ex: str | None, session: str, expiry: str) -> str:
     return "in-trade" if ex <= expiry else "after"
 
 
+def trade_terms(o: dict, spot: float, dte: int, premium: float | None) -> dict | None:
+    """One contract held to expiry, whole dollars after the opening fee; None with no working price.
+
+    A short put stands on its strike; a covered call on 100 shares at the list's price. `down_*` is
+    that price 20% lower at expiry and `zero_net` a share worth nothing. `net_return` is the net credit
+    over the same cash `return` is on. `prob_past_strike` is the model's chance of ending past the strike
+    (`bs.prob_itm` on the option's own IV), not its delta."""
+    if premium is None:
+        return None
+    k, put = float(o["strike"]), o["right"] == "P"
+    base = k if put else spot
+    fee = open_fee()
+    net = round(premium - fee, 2)
+    down = round(base * (1 - DOWN), 2)
+    p = bs.prob_itm(spot, k, dte / 365.0, o["iv"], o["right"], incomerules.RATE) if o.get("iv") else None
+    return {
+        "fee_open": fee,
+        "net_credit": net,
+        "net_return": round(net / (base * 100), 6),
+        "max_profit": net if put else round((k - spot) * 100 + net, 2),
+        "breakeven": round(base - net / 100, 4),
+        "down_price": down,
+        "down_net": round((down - base) * 100 + net, 2),
+        "zero_net": round(-base * 100 + net, 2),
+        "prob_past_strike": None if p is None else round(p, 4),
+    }
+
+
 def row(
     sym: str,
     entry: dict,
@@ -190,6 +226,7 @@ def row(
     basis = o["strike"] if o["right"] == "P" else spot
     ret = work / basis if work is not None and basis else None
     ex = entry.get("ex_dividend_date")
+    premium = None if work is None else round(work * 100, 2)
     return {
         "symbol": sym,
         "type": kind,
@@ -204,7 +241,8 @@ def row(
         "ask": o.get("ask"),
         "mid": round(o["mid"], 4),
         "working": work,
-        "premium": None if work is None else round(work * 100, 2),
+        "premium": premium,
+        "trade": trade_terms(o, spot, dte, premium),
         "return": None if ret is None else round(ret, 6),
         "annual": None if ret is None or not dte else round(ret * 365 / dte, 6),
         "distance": round(o["strike"] / spot - 1, 6),

@@ -1,7 +1,7 @@
 import { EarningsCalendarTab } from "../../pages/Screeners/EarningsCalendarTab";
 import { CreditSpreadTab } from "../../pages/Screeners/CreditSpreadTab";
 import { NeedsDolt } from "../../pages/Screeners/NeedsDolt";
-import { IncomeListsTab } from "../../pages/Screeners/OwnListTab";
+import { IncomeHead, IncomeListsTab } from "../../pages/Screeners/OwnListTab";
 import { SignalBoardTab } from "../../pages/Screeners/SignalBoardTab";
 import { SkateTab } from "../../pages/Screeners/SkateTab";
 import { TimeSpreadsTab } from "../../pages/Screeners/TimeSpreadsTab";
@@ -18,7 +18,7 @@ import type { SlideDef } from "../types";
 export const slides: SlideDef[] = [
   // Our own lists only: the vendor's subscription ended 2026-10-24, and its saved days are no longer shown.
   // One tab since 2026-10-30, with a put/call switch; `short-puts` and `covered-calls` land on it.
-  { id: "income", label: "puts & calls", render: () => <IncomeListsTab /> },
+  { id: "income", label: "puts & calls", render: () => <IncomeListsTab />, head: () => <IncomeHead /> },
   // The setups are read from the history store, which Dolt fills.
   {
     id: "credit-spreads",

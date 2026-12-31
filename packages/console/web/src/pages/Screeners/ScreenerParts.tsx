@@ -184,13 +184,15 @@ export function SessionSelect({
   );
 }
 
-/** URL state for a page: read a value, set or clear one, clear several (a filter reset). */
+/** URL state for a page: read a value, set or clear one (or several at once), clear several (a filter reset). */
 export function useParamState() {
   const [params, setParams] = useSearchParams();
-  const set = (key: string, value: string | null) => {
+  const set = (key: string | Record<string, string | null>, value: string | null = null) => {
     const next = new URLSearchParams(params);
-    if (value === null) next.delete(key);
-    else next.set(key, value);
+    for (const [k, v] of typeof key === "string" ? [[key, value] as const] : Object.entries(key)) {
+      if (v === null) next.delete(k);
+      else next.set(k, v);
+    }
     setParams(next, { replace: true });
   };
   const clear = (keys: string[]) => {

@@ -14,6 +14,25 @@ export type IncomeEarnings = "in-trade" | "clear" | "unknown" | "none";
 /** A covered call's ex-dividend date against its expiry. Only `after` is clear of the trade. */
 export type IncomeExDividend = "in-trade" | "after" | "past" | "unknown";
 
+/** One contract held to expiry, whole dollars after the opening fee (income-lists version 6). A covered
+ *  call counts its 100 shares from the list's own share price, never the holder's cost. */
+export interface IncomeTradeTerms {
+  feeOpen: number;
+  netCredit: number;
+  /** `netCredit` over the strike (a put) or the share price (a call), a fraction. */
+  netReturn: number | null;
+  /** The most it makes: at or above the strike. */
+  maxProfit: number;
+  breakeven: number;
+  /** 20% under the strike (a put) or the share price (a call), and the result there. */
+  downPrice: number;
+  downNet: number;
+  /** The share worth nothing: the most it can lose. */
+  zeroNet: number;
+  /** The model's chance of ending past the strike (N(d2) on the option's own IV), not its delta. */
+  probPastStrike: number | null;
+}
+
 export interface IncomeListRow {
   symbol: string;
   /** The security list's type (Stock, Exchange Traded Fund, ...), null where it has none. */
@@ -63,6 +82,12 @@ export interface IncomeListRow {
    *  a short put within the buying power available, a covered call on an uncovered 100-share lot.
    *  null when unjudged -- no evaluation for the session, or a strike manage did not price. */
   fit: boolean | null;
+  /** Whole dollars one contract ties up, manage's figure for the account it judged (`screen_fit`): the
+   *  strike less the credit on a cash account, the Reg T requirement on margin. Short puts only; null
+   *  when unjudged. */
+  cashNeeded: number | null;
+  /** The trade after its opening fee; null on a list built before version 6, or with no working price. */
+  trade: IncomeTradeTerms | null;
   /** The session's DCF estimate (income-lists version 3, 2026-10-27; `types/valuation.ts`): a model
    *  estimate of value, tested 2018-26 with no edge, shown beside the row and never ordering the list. */
   fair: FairValueFields | null;
@@ -86,7 +111,7 @@ export interface IncomeListPayload {
   targetDelta: number | null;
   rows: IncomeListRow[];
   /** What `fit` was judged against: manage's evaluation of the same session; null with none. */
-  fitBasis: { session: string; availableBp: number | null; basis: string | null } | null;
+  fitBasis: { session: string; availableBp: number | null; basis: string | null; account: string | null } | null;
 }
 
 /**
