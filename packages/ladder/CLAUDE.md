@@ -167,7 +167,7 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
   it; the supervisor runs the job from 08:00 to the cutoff on trading days (`jobspec.ARM_PERSISTS`). It
   stands only while the stamp and the key both hold (`live_gates.standing_arm`). The tick ends it when a
   person switched off `live.enabled`, the attestation or `modules.ladder.enabled` in a suite config that
-  read cleanly (`live_gates.switched_off`, `gate_off`; resting buys are left to expire; a failed read or
+  read cleanly (`live_gates.switched_off`, `gate_off`; its resting buys are cancelled first; a failed read or
   any other unmet gate only blocks the tick) or when it was
   given in dry-run and `dry_run` is now false (`dry_run_went_live`); the watchdog ends it when
   `modules.ladder.enabled` goes false (`module_disabled`). `--status` reports `arm_persists`,
@@ -181,9 +181,14 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
   and inside `session_start`..`disarm_at`, the positions cross-check, settled cash, the plan and the
   executor. A broker read that fails is unknown, never zero: it ends the tick or stops new buys.
 - **Sells are never cancelled** by the disarm, the halt flag or the breaker. The session-end disarm, the
-  breaker and, unless `live.on_halt` says `keep`, the halt cancel resting buys and place none. A disarm by
-  hand stops the tick, so it cancels nothing: resting buys stay until the session ends. A buy part-filled and still working has its rest cancelled after
-  `PART_FILL_WAIT_SECONDS`, so its shares become a smaller lot with a sell; its level is not bought again that session. A partly sold lot is alerted and planned nothing until a person looks.
+  breaker and, unless `live.on_halt` says `keep`, the halt cancel resting buys and place none. A disarm by hand
+  marks the record `disarming` (`core.live.mark_disarming`), which blocks new buys at once; the tick cancels
+  the resting buys whatever `live.on_halt` says and removes the record when none is left. With a live switch
+  off (`live_gates.switched_off`) it cancels buys and places nothing, so a late fill is alerted. Switching
+  the whole module off in the suite config stops the tick, so that cancels nothing: disarm first. A buy
+  part-filled and still working has its rest cancelled after `PART_FILL_WAIT_SECONDS`, so its shares become a
+  smaller lot with a sell; its level is not bought again that session. A partly sold lot is alerted and
+  planned nothing until a person looks.
 - **Nothing is adopted silently.** Splits come only from `live.splits`; broker shares above the ledger
   are the person's and never adopted; a shortfall or suspected split stops that fund's buys. In a cash
   account new buys spend only settled cash (`core.live.cash.settled_cash`). Orders without an `ldr.`

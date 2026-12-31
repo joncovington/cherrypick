@@ -29,6 +29,8 @@ export const REASONS: Record<string, string> = {
   drawdown_breaker: "Open lots past the loss limit",
   halted: "The halt flag was up",
   on_halt_invalid: "The halt setting didn't read",
+  disarming: "It was being switched off",
+  switched_off: "Live was switched off",
   half_day_no_entries: "Half day, no buys",
   after_disarm_at: "Buying hours over",
   before_session_start: "Before buying hours",
@@ -60,6 +62,9 @@ const ALERTS: Record<string, string> = {
   orphan_sell: "A sell rests for a lot the ladder does not hold",
   no_whole_shares_after_split: "A split left under one share",
   split_leaves_no_whole_share: "A split left under one share",
+  disarm_slow: "Switching off is waiting on a resting buy",
+  disarm_in_dry_run: "Switched off in dry run; a resting buy was left",
+  lot_without_sell: "A buy filled while live was off; the lot has no sell",
 };
 export const alertWords = (code: string): string => ALERTS[code] ?? reasonWords(code);
 
@@ -74,6 +79,8 @@ const CANCELS: Record<string, string> = {
   terms_changed: "To place it again at a new price or size.",
   duplicate: "A second sell on the same lot.",
   after_disarm_at: "The day's buying hours ended.",
+  disarming: "The ladder was switched off.",
+  switched_off: "Live was switched off.",
 };
 
 /** "253 checks, to 2:40 PM", or nothing for one check. */

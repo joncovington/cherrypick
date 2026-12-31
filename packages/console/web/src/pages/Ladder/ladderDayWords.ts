@@ -157,6 +157,7 @@ const BLOCK_WORDS: Record<string, string> = {
   settled_cash_short: "Not enough settled cash for the buy.",
   halted: "The halt flag is up: no new buys.",
   on_halt_invalid: "The halt setting doesn't read, so no new buys. Fix live.on_halt in the ladder's config.",
+  disarming: "It was being switched off: resting buys are cancelled and none placed.",
   half_day_no_entries: "An early close: no new lot all day.",
   drawdown_breaker: "The drawdown breaker is tripped: open lots are down past the limit, so no new buys.",
   breaker_no_mark: "No recent bid for a held fund, so no new buys until one arrives. Not a loss.",

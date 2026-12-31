@@ -693,6 +693,7 @@ const STOP_WORDS: Record<string, string> = {
   "session.half_day": "a half day",
   "halt.flag": "the halt flag is up",
   "live.on_halt": "the halt setting doesn't read",
+  "arm.disarming": "it is being switched off",
 };
 
 const GATE_WORDS: Record<string, string> = {
@@ -700,6 +701,7 @@ const GATE_WORDS: Record<string, string> = {
   "live.gate0_confirmed": "A person has signed off on going live",
   "modules.ladder.enabled": "Ladder is switched on for the suite",
   "arm.record": "Armed",
+  "arm.disarming": "Not being switched off",
   "account.designated": "An account is chosen",
   "halt.flag": "No halt flag",
   "live.on_halt": "What a halt does to a resting buy is set",

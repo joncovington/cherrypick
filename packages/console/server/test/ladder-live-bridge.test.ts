@@ -215,6 +215,7 @@ describe.skipIf(theirs === null)("the bridge reads what the module itself prints
       "live.gate0_confirmed",
       "modules.ladder.enabled",
       "arm.record",
+      "arm.disarming",
       "account.designated",
       "halt.flag",
       "live.on_halt",

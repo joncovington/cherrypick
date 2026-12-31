@@ -661,6 +661,12 @@ function readLadderToday(config: ConsoleConfig, now: Date, session: string, minu
     arm.pastDisarm = false;
   }
   arm.endedToday = endedArm(config, "ladder", session);
+  // `live_loop --disarm` marks the record and the next tick ends it; any mark counts, as in the module.
+  if (arm.armed && record?.["disarming"]) {
+    arm.disarming = {
+      restingBuys: p.ledger === "failed" ? null : p.orders.filter((o) => !o.final && o.side === "buy").length,
+    };
+  }
   const base = {
     loop: "ladder" as const,
     to: "/ladder/live",

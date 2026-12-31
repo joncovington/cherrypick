@@ -28,6 +28,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from cherrypick.core import home as _home
+from cherrypick.core.jsonio import write_json_atomic
 
 __all__ = [
     "arm_record_name",
@@ -39,6 +40,8 @@ __all__ = [
     "supervisor_heartbeat_fresh",
     "arm",
     "disarm",
+    "mark_disarming",
+    "disarming",
     "arm_events_path",
     "arm_events",
     "arm_from_cli",
@@ -329,6 +332,33 @@ def arm(
     if warning is not None:
         out["warning"] = warning
     return out
+
+
+def mark_disarming(module: str, *, at: str, actor: str, reason: str | None = None) -> bool:
+    """Stamp the arm record `disarming` and leave it in place, for a loop that has resting entries to
+    cancel before its arm ends: the record keeps the supervisor's job running, and the loop, which must
+    open nothing once it reads the mark, calls `disarm` when nothing of its own rests. A second call
+    keeps the first mark. False when nothing is armed or the record could not be written."""
+    record = read_arm_record(module)
+    if record is None:
+        return False
+    if disarming(record) is not None:
+        return True
+    mark = {"at": at, "actor": actor, "reason": reason}
+    try:
+        write_json_atomic(arm_record_path(module), {**record, "disarming": mark}, indent=None)
+    except OSError:
+        return False
+    return True
+
+
+def disarming(record: dict | None) -> dict | None:
+    """The mark `mark_disarming` left on a record, or None. A mark that does not read as an object still
+    counts: a damaged one must never read as armed."""
+    mark = (record or {}).get("disarming")
+    if not mark:
+        return None
+    return mark if isinstance(mark, dict) else {}
 
 
 def disarm(

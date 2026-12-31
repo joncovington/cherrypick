@@ -82,7 +82,10 @@ the live config's `arm_persists`, which `--status` reports:
 3. ```bash
    python -m cherrypick.ladder.live_loop --disarm
    ```
-   This deletes the arm record. Report what was disarmed.
+   It buys nothing new from then on. The next tick, within a minute, cancels the resting buys and removes the
+   arm record; in dry-run, or outside its hours with no buy resting, the record goes at once.
+4. When the answer says `disarming`, run `--status` again after a minute and report it: `disarming` null means
+   it is done, and `disarming.resting_buys` is how many are left. Report any `warning` as it is worded.
 
 ## Escape hatch
 
