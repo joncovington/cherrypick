@@ -1814,7 +1814,7 @@ def test_a_record_with_no_list_covers_the_symbols_its_ledger_has_traded_and_is_l
 
 
 def test_a_list_that_does_not_read_covers_nothing(world):
-    _arm_for("TQQQ")
+    _arm_for({"TQQQ": 1, "SOXL": 1})
     tick(world, _both(world), "09:00")
     assert _bought(world) == set()
 

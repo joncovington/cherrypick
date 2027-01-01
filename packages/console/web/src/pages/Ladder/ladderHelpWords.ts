@@ -211,6 +211,11 @@ export function stops(live: LadderGuideLive | null, freshMinutes: number): Stop[
       codes: ["switched_off"],
     },
     {
+      what: "Fund added after arming",
+      means: "The arm covers the funds listed when it was given. A new one buys nothing until the ladder is armed again.",
+      codes: ["not_armed_symbol"],
+    },
+    {
       what: "Outside the hours",
       limit: figures((l) => [clock12(l.hours.start), clock12(l.hours.end)]),
       around: ["", " to ", ""],
