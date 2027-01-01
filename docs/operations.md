@@ -276,6 +276,8 @@ that runs long delays the later ones instead of leaving them to read yesterday's
 - **The evening `market-files` fetch is also tried again inside the run**, every 20 minutes between the
   later steps until 20:15, because the SPX risk reversal it reads is gone after that and the run's own
   retry comes only when the last step has ended.
+- **A step's exit code can say why it failed**, for the steps listed in `jobspec.EXIT_CODES_READ`: see
+  [What an exit code says](#what-an-exit-code-says).
 - **The results**: `run.py status` shows each pipeline's per-step status, exit code and seconds in its
   row; `~/.cherrypick/state/pipeline.<name>.json` also keeps the stderr tail of a failed step. The job's
   `last_error` (shown on the System page) names the pipeline and the step, and so does the
@@ -286,6 +288,39 @@ that runs long delays the later ones instead of leaving them to read yesterday's
   `sources-inventory` and `symbol-events` (so they run with every data job off), `automations-events`,
   `pmcc-earnings-refresh`, the
   morning `market-files` retry and the late `technicals-earnings-calendar` pass.
+
+## What an exit code says
+
+A job or pipeline step listed in `jobspec.EXIT_CODES_READ` says with its exit code why it ended, and the
+supervisor and the pipeline act on it. For every other job a nonzero code is a plain failure, whatever
+the number; only 78 is read from all of them. Listed today: `morning-data` and `evening-data`. The codes
+are in `cherrypick.core.exitcodes`.
+
+| Code | Shown as | What happens |
+|---|---|---|
+| 0 | done | nothing |
+| 1, or a number not in this table | failed | retried as the job's retries allow |
+| 2 | usage | a warning, no retry |
+| 65 | data disagrees | a warning, no retry that day |
+| 69 | not posted yet | tried every 10 minutes until its catch-up window ends; no retry is used up |
+| 75 | source down | the same as 69 |
+| 78 | login refused | the job is held until the login is re-entered |
+| 80 | partial | retried as a failure is, for what is missing |
+| 81 | lost | its time is over: recorded once, never retried, no warning |
+
+- **Inside a pipeline** a step that waits (69, 75) is tried every 20 minutes between the later steps if it
+  is independent, and again by each later run that day. A step that ended 2 or 65 is not run again that day
+  unless something it reads was fetched again, or with `--fresh`. 78 from a step is a failed step: it
+  does not hold the pipeline.
+- **The pipeline's own code** is 1 while a failed step can be retried, else 75 while one waits for its
+  source, else 65 when what failed will not be tried again that day, else 0. So a morning where only a
+  check disagrees is reported once and not run three times.
+- **A wait that runs out is a warning**, `jobs.failed`, naming the class: `morning-data step
+  technicals-index-bars (exit 75, source down: ...)`.
+- **Lost data** is a row in `~/.cherrypick/state/data-gaps.json` (job, part, day, what it said), one per
+  part and day. `run.py status` shows the last 14 days under `data_gaps`.
+- **A job made of parts** prints one stderr line beside its code, `outcome: {...}`, naming each part that
+  is not done and what is missing. A pipeline step's is kept in the pipeline's state file.
 
 ## Dependency order and the clock
 

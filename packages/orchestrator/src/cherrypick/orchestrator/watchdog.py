@@ -23,6 +23,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from cherrypick.core import exitcodes
 from cherrypick.core import home as core_home
 from cherrypick.core import streamcache as _streamcache
 from cherrypick.core import streamrequests as _streamrequests
@@ -3215,13 +3216,24 @@ def _check_live_positions(in_session: bool) -> list[Finding]:
 _FIXED_JOB_LOOKBACK_SECONDS = 24 * 3600
 
 
+def _failed_steps(st: dict[str, Any]) -> list[dict[str, Any]]:
+    """The failed steps in a pipeline's registry row; none for any other job."""
+    steps = (st.get("steps") or {}).get("steps") if isinstance(st.get("steps"), dict) else None
+    return [s for s in steps or [] if s.get("status") == "failed"]
+
+
+def _said_exit(code: Any, word: Any) -> str:
+    return f"exit {code}, {word}" if word and word != "failed" else f"exit {code}"
+
+
 def _failed_pipeline_step(st: dict[str, Any]) -> dict[str, Any] | None:
     """The step a pipeline's registry row says failed (`pipeline.summary`): the one that stopped the
-    last run, else the first that failed; None for any other job or a run with no failed step."""
-    steps = (st.get("steps") or {}).get("steps") if isinstance(st.get("steps"), dict) else None
-    failed = [s for s in steps or [] if s.get("status") == "failed"]
+    last run, else the first that failed; None for any other job or a run with no failed step. A step
+    that sends its own alert is named only when no other failed."""
+    failed = _failed_steps(st)
     if not failed:
         return None
+    failed = [s for s in failed if not jobspec.notifies_own_failure(str(s.get("id")))] or failed
     wanted = st["steps"].get("failed_step")
     return next((s for s in failed if s.get("id") == wanted), failed[0])
 
@@ -3233,7 +3245,8 @@ def _fixed_time_job_findings(jobs: dict[str, dict[str, Any]], now: datetime) -> 
     The supervisor has always recorded both and told no one (2026-10-08): a nightly fetch could fail
     or never run for days with only the console's job table to show it. A failure with a retry still
     pending (`RETRY_ON_FAILURE` cleared its fire stamp) is not news yet; a job that alerts on its own
-    failure (`jobspec.NOTIFIES_OWN_FAILURE`) is not repeated; a stop someone asked for is not a failure."""
+    failure (`jobspec.NOTIFIES_OWN_FAILURE`) is not repeated, nor is a pipeline whose failed steps all do; a
+    stop someone asked for is not a failure, and neither is data lost for good (`state/data-gaps.json`)."""
     now_utc = now.astimezone(timezone.utc)
 
     def recent(stamp) -> bool:
@@ -3257,22 +3270,27 @@ def _fixed_time_job_findings(jobs: dict[str, dict[str, Any]], now: datetime) -> 
             continue
         code = st.get("last_exit_code")
         retry_pending = not (st.get("last_fire_day") or st.get("last_fire_month"))
+        steps = _failed_steps(st)
+        own = jobspec.notifies_own_failure(jid) or (
+            bool(steps) and all(jobspec.notifies_own_failure(str(s.get("id"))) for s in steps)
+        )
         if (
             code not in (0, None)
             and not st.get("last_exit_requested")
             and not retry_pending
-            and not jobspec.notifies_own_failure(jid)
+            and not own
+            and st.get("last_exit_class") != exitcodes.CLASSES[exitcodes.EXIT_LOST]
             and recent(st.get("last_exit_at"))
         ):
             said = (str(st.get("last_error") or "").strip().splitlines() or [""])[-1][:120]
             stop = _failed_pipeline_step(st)
             if stop:
                 # A pipeline names the step that failed, with that step's own exit code.
-                failed.append(
-                    f"{jid} step {stop['id']} (exit {stop.get('exit_code')}{': ' + said if said else ''})"
-                )
+                shown = _said_exit(stop.get("exit_code"), stop.get("class"))
+                failed.append(f"{jid} step {stop['id']} ({shown}{': ' + said if said else ''})")
             else:
-                failed.append(f"{jid} (exit {code}{': ' + said if said else ''})")
+                shown = _said_exit(code, st.get("last_exit_class"))
+                failed.append(f"{jid} ({shown}{': ' + said if said else ''})")
             failed_ids.append(f"{jid}@{st.get('last_exit_at')}")
     # One finding per kind, not per job: after an outage every window of the day closes at once, and
     # twenty-six separate warnings bury the one that matters.

@@ -28,6 +28,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from cherrypick.core import exitcodes
 from cherrypick.core.auth import SHARED_SERVICE
 
 from . import config as cfgmod
@@ -339,6 +340,28 @@ RETRY_ON_FAILURE = {
 # lose something for good before then: the SPX risk reversal that market-files reads exists only until
 # the overnight session opens (`RR_OVERNIGHT_OPENS` in scripts/fetch_market_files.py).
 RETRY_IN_RUN_BEFORE = {"market-files": "20:15"}
+
+
+# The jobs and pipeline steps whose exit codes mean what `core.exitcodes` says. Opt-in, because 2 and 3
+# already mean other things in many scripts: for any other id every nonzero code is a plain failure
+# (78, the refused login, is read from every job as before). An id joins with the change that makes
+# its script exit with them. Fixed-time jobs and steps only, each with a catch-up window: that window
+# is what ends the waiting for a source that stays down.
+EXIT_CODES_READ = frozenset({"morning-data", "evening-data"})
+
+
+def read_exit(job_id: str, code: int | None) -> int | None:
+    """What `code` means for `job_id`, as one of `core.exitcodes`' codes (1 for a number outside them), or
+    None for a job that has not opted in."""
+    if code is None or job_id not in EXIT_CODES_READ:
+        return None
+    return exitcodes.read_code(code)
+
+
+def exit_class(job_id: str, code: int | None) -> str | None:
+    """The word for `job_id`'s exit `code` ("source down"), None for a job that has not opted in."""
+    read = read_exit(job_id, code)
+    return None if read is None else exitcodes.CLASSES[read]
 
 
 # ------------------------------------------------------------------------------------- pipelines
@@ -972,6 +995,20 @@ def _past_window(
     if off_all_window:
         return False, f"came on after its window ({label} closed)", {key_field: key}
     return False, f"missed ({label} passed)", {key_field: key, "missed": now.isoformat()}
+
+
+def may_try_again(spec: JobSpec, stamp: dict[str, Any], later: datetime) -> bool:
+    """Whether the occurrence `stamp` names (its `last_fire_day` or `last_fire_month`) could still start at
+    `later`: the same day or month, the same slot, inside its catch-up. False with no catch-up window,
+    which would leave nothing to end the trying, and for a run that was outside the schedule."""
+    if not spec.catchup_minutes and not spec.slot_catchup_minutes:
+        return False
+    fields = ("last_fire_day", "last_fire_month")
+    fired = {k: stamp[k] for k in fields if stamp.get(k)}
+    if not fired:
+        return False
+    fire, _, patch = should_start(spec, {}, later)
+    return fire and all(patch.get(k) == v for k, v in fired.items())
 
 
 def slot_catchup(spec: JobSpec, index: int) -> int:

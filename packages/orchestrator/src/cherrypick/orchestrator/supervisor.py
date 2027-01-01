@@ -37,10 +37,11 @@ import subprocess
 import sys
 import time
 import traceback
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from cherrypick.core import exitcodes
 from cherrypick.core import home as _home
 from cherrypick.core import live as _live
 from cherrypick.core import looplock as _looplock
@@ -50,8 +51,8 @@ from cherrypick.core.auth.dead import EXIT_AUTH_DEAD
 
 from . import authhold as _authhold
 from . import config as cfgmod
+from . import datagaps, jobspec, systemdservice, timeutil
 from . import holds as _holds
-from . import jobspec, systemdservice, timeutil
 from .util import (
     CREATE_NO_WINDOW,
     NEW_SESSION,
@@ -165,13 +166,26 @@ def stderr_tail(job_id: str, offset: int | None) -> str | None:
     lines = [
         line[:_STDERR_LINE_CHARS]
         for line in data.decode("utf-8", errors="replace").splitlines()
-        if line.strip() and not line.startswith("--- ")
+        # The outcome line is for the code below, and as the last line would hide what the job said.
+        if line.strip() and not line.startswith("--- ") and not exitcodes.is_outcome_line(line)
     ]
     if not lines:
         return None
     from cherrypick.core.redact import redact_accounts
 
     return redact_accounts("\n".join(lines[-_STDERR_TAIL_LINES:]))
+
+
+def stderr_outcome(job_id: str, offset: int | None) -> dict[str, Any] | None:
+    """The outcome line (`core.exitcodes`) this run wrote to stderr, whole however long it is."""
+    try:
+        path = stderr_log_path(job_id)
+        size = path.stat().st_size
+        with path.open("rb") as fh:
+            fh.seek(offset if isinstance(offset, int) and 0 <= offset <= size else 0)
+            return exitcodes.parse_outcome(fh.read().decode("utf-8", errors="replace"))
+    except OSError:
+        return None
 
 
 # ------------------------------------------------------------------ process identity
@@ -687,6 +701,7 @@ class Supervisor:
         st.pop("pid_started_at", None)
         st["last_exit_code"] = code
         st["last_exit_at"] = _utc_iso()
+        st.pop("last_exit_class", None)  # set again below only for a job whose codes are read
         if spec.steps:
             # A pipeline's per-step results, where `status` and the console's System page read them.
             from . import pipeline
@@ -728,6 +743,8 @@ class Supervisor:
                 return
             code = _EXIT_TOO_SOON
 
+        if code != 0 and self._record_read_exit(spec, st, code):
+            return
         if code == 0:
             # The attempt that worked, counting the failures before it (status shows it).
             st["attempt"] = int(st.get("consecutive_failures") or 0) + 1
@@ -757,6 +774,8 @@ class Supervisor:
             st["backoff_until"] = time.time() + delay
             _log(f"{spec.id}: exit {code} (attempt {n}), backoff {delay}s")
             retries = spec.retries or jobspec.RETRY_ON_FAILURE.get(spec.id, 0)
+            if jobspec.read_exit(spec.id, code) in (exitcodes.EXIT_USAGE, exitcodes.EXIT_DISAGREES):
+                retries = 0  # a retry would say the same
             if jobspec.is_fixed_time(spec) and n <= retries:
                 # Un-stamp the occurrence so it fires again once the backoff lapses -- still only
                 # inside its catch-up window, which should_start keeps enforcing.
@@ -774,6 +793,49 @@ class Supervisor:
                 _log(f"{spec.id}: stderr (last lines):\n    " + tail.replace("\n", "\n    "))
             else:
                 st.pop("last_error", None)
+
+    def _record_read_exit(self, spec: jobspec.JobSpec, st: dict[str, Any], code: int) -> bool:
+        """The exits of a job whose codes are read (`jobspec.EXIT_CODES_READ`) that are not failures:
+        data lost for good, and a source that is down or has not posted yet. True when it was one and
+        is settled here; every other exit, and every other job, goes on to the failure rules."""
+        read = jobspec.read_exit(spec.id, code) if jobspec.is_fixed_time(spec) else None
+        if read is None:
+            return False
+        word = exitcodes.CLASSES[read]
+        st["last_exit_class"] = word
+        if read == exitcodes.EXIT_LOST:
+            st["attempt"] = int(st.get("consecutive_failures") or 0) + 1
+            st["consecutive_failures"] = 0
+            st["backoff_until"] = None
+            st.pop("last_error", None)
+            outcome = stderr_outcome(spec.id, st.get("stderr_offset"))
+            day = str(st.get("last_fire_day") or timeutil.now_et().strftime("%Y-%m-%d"))[:10]
+            try:
+                datagaps.record(spec.id, day, outcome)
+            except OSError as exc:
+                _log(f"{spec.id}: the gap could not be written to {datagaps.path().name}: {exc}")
+            _log(f"{spec.id}: exit {code} ({word}) -- recorded as a gap, not retried")
+            return True
+        if read not in (exitcodes.EXIT_SOURCE_DOWN, exitcodes.EXIT_NOT_POSTED):
+            return False
+        # Waiting, not failing: the count of failures is left as it is. A fixed delay, because the
+        # network probe asks for other hosts and would let the job start again at once.
+        tail = stderr_tail(spec.id, st.get("stderr_offset"))
+        if tail:
+            st["last_error"] = tail
+        else:
+            st.pop("last_error", None)
+        wait = _BACKOFF_CAP_SECONDS
+        if jobspec.may_try_again(spec, st, timeutil.now_et() + timedelta(seconds=wait)):
+            st.pop("last_fire_day", None)
+            st.pop("last_fire_month", None)
+            st["backoff_until"] = time.time() + wait
+            _log(f"{spec.id}: exit {code} ({word}) -- tried again in {wait}s, no retry used")
+        else:
+            # The stamp stays, so the watchdog reports it: nothing would come back to say it was missed.
+            st["backoff_until"] = None
+            _log(f"{spec.id}: exit {code} ({word}) -- its window closes before another try")
+        return True
 
     # ----------------------------------------------------------------- restarts and holds
     def _mark_requested(self, spec: jobspec.JobSpec, st: dict[str, Any], code: int, why: str) -> None:

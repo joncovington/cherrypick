@@ -24,6 +24,10 @@ beyond the latest release.
   rule in plain words and whether that part was backtested; to change one you work on a copy. "Today, live" is now
   **Would it enter now?**, and lists what each rule read, which one stops it, and which were not reached. A draft you
   leave is offered back until you reload the page.
+- **The morning and evening data runs say what is left to do.** They no longer start again over a problem that a retry
+  can't fix. They can wait for a source that is down without using up their retries, and record data that can no longer
+  be fetched once, in `run.py status` under `data_gaps`. The single fetches start using this in later changes.
+  `evening-data` no longer repeats a warning that its market files step has already sent.
 - **Finished backtest runs can take far less disk.** `python -m cherrypick.backtest compress-runs --apply` has Windows
   compress their session files where they are. Nothing is deleted and everything still opens them. Without `--apply`
   it only says what it would do. Windows only; on Linux the filesystem can do it.

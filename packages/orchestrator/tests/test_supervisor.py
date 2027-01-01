@@ -21,7 +21,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from cherrypick.orchestrator import config as cfgmod
-from cherrypick.orchestrator import supersnap, supervisor
+from cherrypick.orchestrator import datagaps, supersnap, supervisor
 
 ET = ZoneInfo("America/New_York")
 MONDAY_NOON = datetime(2026, 8, 10, 12, 0, tzinfo=ET)
@@ -1303,6 +1303,163 @@ def test_restart_of_a_daily_job_runs_it_once_now_without_stealing_its_scheduled_
     sup._last_fixed_spawn = 0.0  # the start-spacing guard counts real seconds; these passes are an hour apart
     sup.pass_once(now=MONDAY_NOON.replace(hour=6, minute=41))
     assert len(runs()) == 2  # the scheduled 06:40 run still came
+
+
+# --------------------------------------------------------------------------- what an exit code says
+@pytest.fixture
+def coded(spawned, fixed_jobs, monkeypatch):
+    """One fixed-time job and a clock. `finish(code)` ends its run; `read()` opts it in to the codes."""
+
+    class Coded:
+        now = EVENING
+        sup = None
+
+        def add(self, spec):
+            fixed_jobs.append(spec)
+            self.id = spec.id
+            self.sup = supervisor.Supervisor(base_cfg())
+            return self
+
+        def read(self):
+            monkeypatch.setattr(jobspec, "EXIT_CODES_READ", frozenset({self.id}))
+            return self
+
+        def start(self):
+            """The next pass once any backoff has lapsed."""
+            if self.id in self.sup._state:
+                self.sup._state[self.id]["backoff_until"] = None
+            return self.sup.pass_once(now=self.now)["started"] == [self.id]
+
+        def finish(self, code, said=""):
+            st = self.sup._state[self.id]
+            if said:
+                log = supervisor.stderr_log_path(self.id)
+                log.parent.mkdir(parents=True, exist_ok=True)
+                with log.open("a", encoding="utf-8") as fh:
+                    fh.write(said)
+            spawned[-1].exit(code)
+            self.sup._job_running(fixed_jobs[0], st)
+            return st
+
+    c = Coded()
+    monkeypatch.setattr(supervisor.timeutil, "now_et", lambda *a: c.now)
+    return c
+
+
+RETRIED = "profile-bars"  # two retries in `jobspec.RETRY_ON_FAILURE`
+
+
+@pytest.mark.parametrize("code", [2, 65, 69, 75, 80, 81])
+def test_a_job_that_has_not_opted_in_is_retried_whatever_its_code(coded, code):
+    """A guard: live loops and residents pass through here too, and 2 and 3 mean other things there."""
+    coded.add(_daily(RETRIED, "x.py"))
+    assert coded.start()
+    st = coded.finish(code)
+    assert st["consecutive_failures"] == 1 and "last_fire_day" not in st
+    assert "last_exit_class" not in st and st["last_exit_code"] == code
+    assert 25 < st["backoff_until"] - time.time() <= 30  # the ladder's first step
+    assert datagaps.load() == []
+
+
+@pytest.mark.parametrize("code, word", [(2, "usage"), (65, "data disagrees")])
+def test_an_exit_a_retry_would_repeat_is_a_failure_and_is_not_retried(coded, code, word):
+    coded.add(_daily(RETRIED, "x.py")).read()
+    assert coded.start()
+    st = coded.finish(code)
+    assert st["consecutive_failures"] == 1 and st["last_exit_class"] == word and st["last_fire_day"]
+    assert not coded.start()
+
+
+@pytest.mark.parametrize("code, word", [(69, "not posted yet"), (75, "source down")])
+def test_a_source_that_is_down_is_waited_for_without_using_up_the_retries(coded, code, word):
+    coded.add(_daily(RETRIED, "x.py", at="17:15", catchup=180)).read()
+    assert coded.start()
+    for _ in range(4):  # more than the two retries a failure gets
+        st = coded.finish(code, "no route\n")
+        assert st["last_exit_class"] == word and st["last_error"].endswith("no route")
+        assert not st.get("consecutive_failures")
+        assert 590 < st["backoff_until"] - time.time() <= 600  # a fixed wait, not the ladder
+        assert coded.start()
+    # 20:08: the next try would fall past 17:15 + 180 min, so it is left stamped for the watchdog.
+    coded.now = EVENING.replace(hour=20)
+    st = coded.finish(code)
+    assert st["last_fire_day"] == "2026-08-10" and not coded.start()
+    from cherrypick.orchestrator import watchdog
+
+    at = datetime.fromisoformat(st["last_exit_at"]) + timedelta(minutes=1)
+    (found,) = [
+        f for f in watchdog._fixed_time_job_findings({RETRIED: {**st, "kind": "daily"}}, at) if f.members
+    ]
+    assert found.key == "jobs.failed" and word in found.message
+
+
+def test_a_wait_never_reaches_into_the_next_day(coded):
+    """Past midnight the occurrence is another day's: freed, it would be neither run nor reported."""
+    coded.add(_daily("profile-bars", "x.py", at="18:35", catchup=720)).read()
+    coded.now = EVENING.replace(hour=23, minute=40)
+    assert coded.start()
+    assert "last_fire_day" not in coded.finish(75)
+    assert coded.start()
+    coded.now = EVENING.replace(hour=23, minute=55)
+    assert coded.finish(75)["last_fire_day"] == "2026-08-10"
+
+
+def test_a_job_with_no_window_is_not_waited_for(coded):
+    coded.add(_daily("x", "x.py", catchup=0)).read()
+    assert coded.start()
+    assert coded.finish(75)["last_fire_day"] and not coded.start()
+
+
+def test_a_slot_waits_inside_its_own_window_only(coded):
+    coded.add(_slotted()).read()  # 07:45 with 40 minutes
+    coded.now = _at(7, 45)
+    assert coded.start()
+    assert "last_fire_day" not in coded.finish(75)
+    assert coded.start()
+    coded.now = _at(8, 20)
+    assert coded.finish(75)["last_fire_day"] == "2026-08-10@07:45"
+
+
+def test_a_partial_fetch_is_retried_as_a_failure_is(coded):
+    coded.add(_daily(RETRIED, "x.py")).read()
+    for n in (1, 2):
+        assert coded.start()
+        st = coded.finish(80)
+        assert st["consecutive_failures"] == n and st["last_exit_class"] == "partial"
+    assert coded.start()
+    coded.finish(80)
+    assert not coded.start()  # one run and two retries
+
+
+def test_lost_data_is_recorded_as_a_gap_and_is_not_a_failure(coded):
+    from cherrypick.core import exitcodes
+
+    coded.add(_daily(RETRIED, "x.py")).read()
+    assert coded.start()
+    said = "other words\n" + exitcodes.outcome_line({"rr": 81, "vix": 0}, said={"rr": "x" * 2000}) + "\n"
+    st = coded.finish(81, said)
+    assert st["consecutive_failures"] == 0 and st["last_exit_class"] == "lost" and "last_error" not in st
+    assert not coded.start()
+    (gap,) = datagaps.load()
+    assert (gap["job"], gap["part"], gap["day"], len(gap["said"])) == (RETRIED, "rr", "2026-08-10", 300)
+
+
+def test_a_refused_login_is_held_as_before_when_codes_are_read(coded):
+    coded.add(_daily(RETRIED, "x.py")).read()
+    assert coded.start()
+    st = coded.finish(78)
+    assert st["consecutive_failures"] == 0
+    from cherrypick.orchestrator import holds
+
+    assert holds.is_held(RETRIED)
+
+
+def test_the_class_goes_when_the_next_run_works(coded):
+    coded.add(_daily(RETRIED, "x.py")).read()
+    assert coded.start()
+    coded.finish(75)
+    assert coded.start()
+    assert "last_exit_class" not in coded.finish(0)
 
 
 # --------------------------------------------------------------------------- a daily job at several times

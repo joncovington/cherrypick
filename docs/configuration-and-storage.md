@@ -72,6 +72,7 @@ wholesale with **`$CHERRYPICK_HOME`**. Nothing runtime lands in a source checkou
   data/external/                  # <id>.json reports your own scripts write (docs/guide/external-reports.md); the console reads them
   state/external_posts.json       # the last as_of each external report posted to Discord, so one is posted once
   state/pipeline.<name>.json      # the last run of an ordered data run (`morning-data`, `evening-data`): each step's status, exit code, seconds and, for a failure, its stderr tail
+  state/data-gaps.json           # data whose time to be fetched is over: one row per job, part and day, kept for good
   data/advisor/variants/          # the advisor's variant briefs and batches (write-once)
   logs/                           # suite logs
   data/review/                    # eod-<day>.json fact sets + renders + notes
