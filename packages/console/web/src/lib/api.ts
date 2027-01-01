@@ -2127,7 +2127,7 @@ export function useBuilderSchema() {
   });
 }
 
-/** "Today, live": the engine's decision of this automation now, as paper would make it. */
+/** "Would it enter now?": the engine's decision of this automation now, as paper would make it. */
 export function builderToday(name: string, automation?: Record<string, unknown>): Promise<BuilderToday & { ok?: boolean }> {
   return builderPost<BuilderToday & { ok: boolean }>(
     "/api/automations/builder/today",

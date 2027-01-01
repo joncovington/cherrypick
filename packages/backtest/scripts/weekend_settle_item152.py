@@ -32,6 +32,7 @@ from pathlib import Path
 from cherrypick.core import calendar as cal
 from cherrypick.core import chaindelta, fees, volindex
 from cherrypick.core import progress as core_progress
+from cherrypick.core.intradaychains import IntradayChains
 
 from cherrypick.backtest import paths, settings
 from cherrypick.backtest.study import checks as ck
@@ -132,10 +133,9 @@ class StoreSource:
 
     plan = None
 
-    def open(self, results: Path, smoke: bool) -> tuple[StoreInputs, sqlite3.Connection]:
+    def open(self, results: Path, smoke: bool) -> tuple[StoreInputs, IntradayChains]:
         vendor = paths.vendor_dir(settings.load(None))
-        conn = sqlite3.connect(f"file:{(vendor / SPEC['near']).as_posix()}?mode=ro", uri=True)
-        return StoreInputs(smoke, vendor / SPEC["closes"]), conn
+        return StoreInputs(smoke, vendor / SPEC["closes"]), IntradayChains.open(vendor / SPEC["near"])
 
 
 def official_closes(closes_db: Path, public: dict[str, float]) -> dict[str, float]:
@@ -155,26 +155,17 @@ def official_closes(closes_db: Path, public: dict[str, float]) -> dict[str, floa
     return out
 
 
-def stored_sessions(conn: sqlite3.Connection) -> list[str]:
+def stored_sessions(conn: IntradayChains) -> list[str]:
     """The sessions the near store was asked for, from its request log (never a scan of the quotes)."""
-    return [
-        d
-        for (d,) in conn.execute(
-            "SELECT DISTINCT session FROM intraday_chain_requests WHERE symbol = ? AND session >= ? "
-            "ORDER BY session",
-            (SPEC["symbol"], SPEC["from"]),
-        )
-    ]
+    return conn.requested_sessions(SPEC["symbol"], since=SPEC["from"])
 
 
-def load_chain(conn: sqlite3.Connection, day: str, expiration: str) -> dict:
+def load_chain(conn: IntradayChains, day: str, expiration: str) -> dict:
     """{(strike, right): quote} from the entry bar of `expiration` on `day`, read by key."""
     return {
         (float(k), "P" if str(r).upper().startswith("P") else "C"): {"bid": b, "ask": a, "delta": dl}
-        for k, r, b, a, dl in conn.execute(
-            "SELECT strike, right, bid, ask, delta FROM intraday_chain_quotes "
-            "WHERE symbol = ? AND session = ? AND expiration = ? AND bar = ?",
-            (SPEC["symbol"], day, expiration, SPEC["entry"]),
+        for k, r, b, a, dl in conn.quotes(
+            SPEC["symbol"], day, expiration, SPEC["entry"], ("strike", "right", "bid", "ask", "delta")
         )
     }
 

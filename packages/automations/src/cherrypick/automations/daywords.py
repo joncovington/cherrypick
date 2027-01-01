@@ -16,7 +16,7 @@ A gate's sentence is the Builder's (`words.GATES`), filled by `ahead._fill`.
 from __future__ import annotations
 
 from . import ahead as ahead_mod
-from . import entries, words
+from . import entries, gates, words
 
 #: Refusals for what is already held or already at risk, its own or its group's.
 FULL = frozenset({"max_open", "group_max_open", "group_risk"})
@@ -230,6 +230,129 @@ def brief(reason: str | None, decision: dict) -> str | None:
 
 
 # --------------------------------------------------------------------------- what it checks
+#: The checks `engine.decide` reads that are no gate and no event, as the Builder's page names them.
+CHECKS = {
+    "symbol": "Symbol",
+    "weekday": "Weekday",
+    "off_cycle": "Its cycle",
+    "entry_due": "Entry time",
+    "entry_not_due": "Entry time",
+    "half_day_no_entries": "Full session",
+    "limits": "Open positions",
+    "max_open": "Open positions",
+    "entered_today": "Entries today",
+    "every_days": "Days since its last entry",
+    "group_per_day": "Its group's entries today",
+    "group_max_open": "Its group's open positions",
+    "expiry": "Expiry",
+    "no_expiry": "Expiry",
+    "one_per_expiry": "One per expiry",
+    "far_expiry": "Far expiry",
+    "no_far_expiry": "Far expiry",
+    "strikes": "Strikes",
+    "group_same_side": "Its group's other trades",
+    "unpriced": "Prices of the legs",
+    "unrealistic_price": "Price of the trade",
+    "undefined_risk": "Risk of the trade",
+    "size": "Contracts",
+    "group_risk": "Its group's risk",
+}
+
+
+def signal_wait(arm: dict, value, minute: int | None) -> tuple[str, str] | None:
+    """(reading, sentence) where an entry that waits on the market is inside its window and is not due:
+    the clock is not what stops it. None for an entry at a fixed time, and outside the window."""
+    from . import feed
+
+    e = arm.get("entry") or {}
+    trigger = e.get("trigger") or {}
+    if minute is None or e.get("kind") not in ("trigger", "orb") or (
+        "at" in trigger and not trigger.get("only_when")
+    ):  # fmt: skip
+        return None
+    first, last = feed.entry_window(arm)
+    if not first <= minute <= last:
+        return None
+    if e["kind"] == "orb":
+        if value is None:
+            return "no breakout yet", "The price has not broken out of its opening range yet"
+        return "broke out earlier", "The price broke out earlier, and it enters only at that minute"
+    if value not in ("not_yet", "missed"):
+        return "could not be read", "What its signal reads was missing"
+    if value == "missed":
+        return "fired earlier", "Its signal fired earlier, and its time to enter has passed"
+    if "at" in trigger:
+        return "not met", "Its time has come, and what it waits for is not so"
+    return "not fired yet", "Its signal has not fired yet"
+
+
+def _plain(name: str, value, arm: dict, held: int | None, window: str | None, clock: str | None):
+    """(what it read, what it needs) for a check that is no gate and no event."""
+    if name == "weekday" and isinstance(value, int):
+        days = ", ".join(ahead_mod.DAY_NAMES[d][:-1] for d in sorted(arm["weekdays"]) if 0 <= d < 5)
+        return (ahead_mod.DAY_NAMES[value][:-1] if value < 5 else "the weekend"), days
+    if name in ("entry_due", "entry_not_due"):
+        minute = None if clock is None else int(clock[:2]) * 60 + int(clock[3:])
+        waits = signal_wait(arm, value, minute) if name == "entry_not_due" else None
+        return (clock if waits is None else f"{clock}, {waits[0]}"), window
+    if name == "every_days":
+        gap = (arm.get("limits") or {}).get("every_days")
+        return (None if value is None else str(value)), (None if gap is None else f"{gap} or more")
+    if name in ("group_per_day", "group_max_open"):
+        return (None if value is None else str(value)), None
+    if name in ("limits", "max_open"):
+        most = (arm.get("limits") or {}).get("max_open")
+        return (None if held is None else str(held)), (None if most is None else f"fewer than {most}")
+    if name in ("expiry", "far_expiry"):
+        return (None if value is None else str(value)), None
+    if name == "strikes" and isinstance(value, dict):
+        return " / ".join(ahead_mod.number(v) for v in value.values()), None
+    if name == "size":
+        count = value.get("count") if isinstance(value, dict) else value
+        return (None if count is None else str(count)), None
+    return None, None
+
+
+def checks(arm: dict, read: list, *, held: int | None = None, window: str | None = None,
+           clock: str | None = None) -> dict:  # fmt: skip
+    """The checks the engine read deciding `arm` (`Decision.checks`, in order), each named with its
+    reading and what it needs, and under `rest` the rules it never reached: the engine stops at the first
+    that says no, so those have no reading. `held` is how many positions it holds, `window` its entry
+    window and `clock` the minute it was decided at."""
+    market = {"market": [], "structure": []}
+    for g in arm.get("gates") or []:
+        market[gates.stage_of(g)].append(g)
+    left = [*market["market"], *market["structure"]]  # the order `decide` reads them in
+    skip = arm.get("skip_events") or {}
+    events_left = list(skip.get("labels") or [])
+    rows = []
+    for name, passed, value in read:
+        row = {"check": name, "passed": bool(passed), "value": value, "read": None, "needs": None}
+        kind, _, rest = name.partition(":")
+        if kind == "gate":
+            g = next((x for x in left if x.get("gate") == rest), {"gate": rest})
+            left = [x for x in left if x is not g]
+            row["label"] = words.GATES.get(rest, {}).get("label", rest.replace("_", " "))
+            row["read"], row["needs"] = _read(rest, value, g), needs(g)
+        elif kind == "event":
+            events_left = [x for x in events_left if x != rest]
+            row["label"] = ahead_mod._event_name(rest)
+            row["read"] = "not known" if value == "unknown" else "in the way" if value else "none"
+            row["needs"] = "none"
+        elif kind == "strike":
+            row["label"] = "Strikes"
+        else:
+            row["label"] = CHECKS.get(name, name.replace("_", " ").capitalize())
+            row["read"], row["needs"] = _plain(name, value, arm, held, window, clock)
+        rows.append(row)
+    unread = [{"label": ahead_mod._event_name(x), "needs": "none"} for x in events_left]
+    unread += [
+        {"label": words.GATES.get(g.get("gate"), {}).get("label", str(g.get("gate"))), "needs": needs(g)}
+        for g in left
+    ]
+    return {"checks": rows, "rest": unread}
+
+
 def rules(arm: dict | None, stopped: str | None = None, value=None) -> list[dict]:
     """Every rule an automation checks before it enters: the events it skips, then its gates in their
     order, each with what it needs. `stopped` is the session's refusal and `value` its reading, marked on

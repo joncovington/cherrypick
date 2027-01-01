@@ -171,28 +171,6 @@ export const SECTION_HELP: Record<string, CardHelpContent> = {
       </>
     ),
   },
-  today: {
-    title: "Today, live",
-    body: (
-      <>
-        <HelpSection title="What it reads">
-          <p>
-            The automation decided now, as the paper loop would decide it: the same snapshot from today's stream cache and the paper ledger,
-            opened read-only, and the same decision. An unsaved edit is decided as it stands.
-          </p>
-        </HelpSection>
-        <HelpSection title="What it shows">
-          <p>
-            Every check the engine read, with its value and result, then the legs it would take or the check that would stop it. Outside its
-            entry window, or without a quote, it says why it could not decide.
-          </p>
-        </HelpSection>
-        <HelpWarn title="Nothing is placed">
-          <p>It writes no decision, no register row and no record, and places nothing.</p>
-        </HelpWarn>
-      </>
-    ),
-  },
   ideas: {
     title: "Ideas",
     body: (

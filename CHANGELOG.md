@@ -18,6 +18,12 @@ beyond the latest release.
   rules you had that day. The plan is never changed afterwards, and it says whether it was made at entry or late. A
   later release will compare these with what you did. Same-day SPX and XSP trades are not saved yet.
   `entry_plan.enabled` in `manage.json` turns it off.
+- **The automation builder opens on a start page and goes one step at a time.** Pick a strategy from cards that show its
+  shape, or find a saved automation. A draft is set up in five steps, with what it will do always beside them: the rules
+  as a sentence, the most one contract can make and lose, and one graph. A saved automation opens to read, with every
+  rule in plain words and whether that part was backtested; to change one you work on a copy. "Today, live" is now
+  **Would it enter now?**, and lists what each rule read, which one stops it, and which were not reached. A draft you
+  leave is offered back until you reload the page.
 - **Finished backtest runs can take far less disk.** `python -m cherrypick.backtest compress-runs --apply` has Windows
   compress their session files where they are. Nothing is deleted and everything still opens them. Without `--apply`
   it only says what it would do. Windows only; on Linux the filesystem can do it.

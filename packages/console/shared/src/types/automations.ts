@@ -429,10 +429,21 @@ export interface BuilderSuggestion {
   windows?: BuilderWindow[];
 }
 
+export interface BuilderStrategyMatch {
+  strategy: string;
+  settings: Record<string, string | number>;
+  exact: boolean;
+}
+
 export interface BuilderAutomation {
   name: string;
   group: string | null;
   symbol: string;
+  /** What it trades in a few words ("Iron condor"); null where it has no legs or the module is older. */
+  structure?: string | null;
+  /** The strategy whose settings write its legs, or null. `exact`: they write its expiry too, so the form
+   *  may change it by its settings. */
+  strategy?: BuilderStrategyMatch | null;
   enabled: boolean;
   note: string | null;
   start: string | null;

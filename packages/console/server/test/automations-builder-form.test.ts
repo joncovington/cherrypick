@@ -10,7 +10,7 @@ import { setBridgeCaller, type BridgeRequest, type BridgeResult } from "../src/s
 import { readBuilderSchema, setBuilderSchemaCaller } from "../src/services/automationsBuilderBridge.js";
 
 /**
- * The Builder form's two reads: the schema straight from the module, and "Today, live" through the
+ * The Builder form's two reads: the schema straight from the module, and "Would it enter now?" through the
  * orchestrator, which carries an unsaved edit and nothing else, and writes nothing.
  */
 
