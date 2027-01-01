@@ -277,6 +277,8 @@ def signal_wait(arm: dict, value, minute: int | None) -> tuple[str, str] | None:
         if value is None:
             return "no breakout yet", "The price has not broken out of its opening range yet"
         return "broke out earlier", "The price broke out earlier, and it enters only at that minute"
+    if value not in ("not_yet", "missed"):
+        return "could not be read", "What its signal reads was missing"
     if value == "missed":
         return "fired earlier", "Its signal fired earlier, and its time to enter has passed"
     if "at" in trigger:

@@ -300,7 +300,12 @@ def test_inside_its_window_a_quiet_signal_is_what_stops_it_not_the_clock():
     assert said(signal, "not_yet", 600) == ("10:00, not fired yet", "Its signal has not fired yet.")
     assert said(signal, "missed", 600)[0] == "10:00, fired earlier"
     assert said(signal, "not_yet", 560) == ("09:20", "Its entry is not due now.")
-    assert said(signal, "stale_bars", 600)[1] == "The daily bars it reads were missing a session."
+    # Data it could not read is not a signal that stayed quiet.
+    assert said(signal, "stale_bars", 600) == (
+        "10:00, could not be read",
+        "The daily bars it reads were missing a session.",
+    )
+    assert said(signal, "no_developing_bar", 600)[1] == "What its signal reads was missing."
     assert said(orb, None, 660) == (
         "11:00, no breakout yet",
         "The price has not broken out of its opening range yet.",

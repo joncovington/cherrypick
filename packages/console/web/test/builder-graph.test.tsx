@@ -88,7 +88,7 @@ describe("what it will do", () => {
 
   it("gives the most and the worst for one contract with their signs, and where the prices are from", () => {
     const out = card(of(PLACED));
-    expect(out).toMatch(/\+\$560\.00[\s\S]*at most[\s\S]*per contract before fees/);
+    expect(out).toMatch(/\+\$560\.00[\s\S]*at most[\s\S]*per contract before costs/);
     expect(out).toMatch(/-\$1,940\.00[\s\S]*at worst/);
     expect(out).toContain(">live prices<");
   });

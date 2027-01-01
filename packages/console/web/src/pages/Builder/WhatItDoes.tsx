@@ -66,10 +66,10 @@ function Money({ p }: { p: BuilderPayoff }) {
   return (
     <div className="bld-two">
       <Lead value={best === null ? "no limit" : <Cash v={best} />} unit={p.modeled ? "about, at most" : "at most"}>
-        {p.modeled ? "per contract before fees, by a model" : "per contract before fees"}
+        {p.modeled ? "per contract before costs, by a model" : "per contract before costs"}
       </Lead>
       <Lead value={worst === null ? "no limit" : <Cash v={worst === 0 ? 0 : -Math.abs(worst)} />} unit="at worst">
-        per contract before fees
+        per contract before costs
       </Lead>
     </div>
   );
