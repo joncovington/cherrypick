@@ -29,7 +29,8 @@ shape modules, #2000): a script on it rests on what those modules import directl
 `rule`, `run`, `rows`, `inputs`, ...), as if the script imported them itself. `state` then marks a
 result stale when one of those files differs now, and names it (`changed_files`), so a fix to
 shared code shows on every result it touched without a re-run. Files that only find folders or
-report progress (`NOT_RESULT_BEARING`) never do. A reproduce run that finds a result `identical`
+report progress (`NOT_RESULT_BEARING`) never do. A module that reads its values from a data file
+(`DATA_FILES`) brings that file with it. A reproduce run that finds a result `identical`
 re-stamps it (`restamp`): it came out the same on the code now.
 
 **What a study can reach** (`reached`) is the wider reading, imports followed to the end: the reproduce
@@ -157,11 +158,18 @@ FOLLOWED = frozenset(
 RUNNER_REPLAYS = {"meic": "cherrypick.meic.replay", "flies": "cherrypick.flies.cli"}
 
 
+#: Modules whose values live in a data file beside them: a script that rests on the module rests on the
+#: file too, or a changed value would leave its result looking current.
+_MANAGE = "packages/manage/src/cherrypick/manage"
+DATA_FILES = {f"{_MANAGE}/rules.py": f"{_MANAGE}/rules.default.json"}
+
+
 def dependencies(script: Path, root: Path) -> list[str]:
     """The repo files `script` rests on, repo-relative and sorted: itself, the study scripts it
     loads by name (followed through), the `cherrypick` modules it imports directly, for one in
-    `FOLLOWED` the modules that one imports directly, and for a runner module it names
-    (`RUNNER_REPLAYS`) that replay's entry point and its direct imports."""
+    `FOLLOWED` the modules that one imports directly, for a runner module it names
+    (`RUNNER_REPLAYS`) that replay's entry point and its direct imports, and the data file of any
+    module in `DATA_FILES`."""
     root = Path(root).resolve()
     seen: set[Path] = set()
     read: set[Path] = set()
@@ -219,7 +227,9 @@ def dependencies(script: Path, root: Path) -> list[str]:
                     found = False
                 if found and sib.resolve() != p:
                     todo.append(sib.resolve())
-    return sorted(q.relative_to(root).as_posix() for q in seen if root in q.parents)
+    rels = {q.relative_to(root).as_posix() for q in seen if root in q.parents}
+    rels |= {data for module, data in DATA_FILES.items() if module in rels and (root / data).is_file()}
+    return sorted(rels)
 
 
 #: A `cherrypick` module named in a string: what a subprocess is started with (`-m cherrypick.meic.db`).

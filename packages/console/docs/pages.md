@@ -631,16 +631,21 @@ board and skate. Then the income lists: short puts, covered calls and credit spr
   the session's DCF estimate from the fair-value file, on each spread card and in the picked trade. A `†` marks
   one the builder flagged; a name with none says why. **A model estimate, tested 2018–26 with no edge**, and it
   never orders a list.
-- **Fair value** (`ValuationTab.tsx`, `readers/valuation.ts`,
-  `GET /api/screeners/valuation[?day=]`): the fair-value file `technicals valuation` writes each
-  session (`cherrypick.core.valuation` on Dolt's annual statements, a regression beta and the
-  consensus sales growth from the history store): per name its state (valued, not applicable, no
-  statements, refused -- with the reason), price, fair value, the grid range, the gap, WACC, beta
-  (the broker's beside it where it disagrees), year-one growth, margin, the terminal value's share of
-  EV, the implied EV/EBITDA, the reverse DCF (the margin and the growth the price needs, each beside the company's best of five years, and the builder's reach: below value, within history, beyond history) and the builder's flags. Views: valued (default), pmcc (its configured
-  symbols, badged from pmcc's own config through `readers/pmcc.ts`, its funds not applicable) and
-  all. **"Tested 2018–26: no edge"** heads the table and is never removed; rows are by symbol, and a column
-  sort is the reader's own click. Behind `NeedsDolt`: the statements come from the local Dolt clone.
+- **Fair value** (`ValuationTab.tsx`, `ValuePick.tsx`, `ValueInputs.tsx`, `valueRows.ts`, `readers/valuation.ts`,
+  `GET /api/screeners/valuation[?day=]`): the file `packages/fundamentals` writes each session
+  (`cherrypick.core.valuation` on the annual statements). Every figure and verdict is the builder's. Names are
+  grouped by its `reach` (`groupOf`), each counted once: below value reads "under the estimate", within history "it
+  has done this before", beyond history "more than its best of five years", and a name with no value "no estimate".
+  Each group has a show switch (`?hide=`, `?none=`); a search (`?q=`) looks in every group. `?view=pmcc` keeps PMCC's
+  configured symbols (`readers/pmcc.ts`). **No order is by the gap** between price and estimate: least asked first
+  (`ask`, the margin needed over the best year), most asked first, or A to Z, each within its group. A row shows
+  the margin needed against the best year, and a flag only where it could change the answer (`NOTES` with a `chip`);
+  the picked name (`?pick=`) lists them all. It has both needs against each reported year, the estimate's range and
+  the price with no good or bad color, the forecast, and the sum to a value per share (`addUp`: one unit, rounded
+  so the lines add up; leases, preferred shares and minority owners only where there are any). Each input and its
+  source opens in a dialog (`?sc=`). Reasons for no estimate are put in words by `noEstimate`; an unknown one shows as
+  written. A name the model never prices, such as a fund, has no share price in the file and reads n/r. **"No tested edge"** stays beside the title
+  whatever the tab shows (tested 2018–26). Behind `NeedsDolt`.
 
   **The earnings tab** (`pages/Screeners/EarningsCalendarTab.tsx`,
   `readers/earningsCalendar.ts`, `GET /api/screeners/earnings[?day=]`) is the earnings calendar,

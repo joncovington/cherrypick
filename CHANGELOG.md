@@ -13,6 +13,10 @@ beyond the latest release.
 
 ### In detail
 
+- **Every position rule's default now sits in one file.** `packages/manage/src/cherrypick/manage/rules.default.json`
+  holds each value with a note on what it does, and replaces manage's `config.example.json`. Your
+  `~/.cherrypick/config/manage.json` still overrides it key by key, and no rule changed. If the shipped file is
+  missing or broken the daily evaluation stops and names it, rather than judging your trades by other numbers.
 - **The ladder can run several funds in one account.** Each fund rests its own buys. When the account has no room for
   another lot, every resting buy there is cancelled, you get an alert, and the buys return once a lot sells. Resting
   buys used to fill the limits themselves, so the first fund could keep the next from buying. Buys that fill at the
@@ -52,6 +56,12 @@ beyond the latest release.
   the last day one fit. The page now says that our study of these spreads failed. Older days show figures before fees
   and no graph. The cards view, the filter panel, the "with earnings only" filter and each width's mid and natural
   prices are gone from this tab.
+- **The fair value tab shows what a share price needs.** Names are in three groups: under the estimate, needing something
+  the company has done before, or needing more than its best of five years. This replaces "reach" and "stretch", which
+  could disagree about the same name. Pick a name to see its margin and growth each year against what the price needs,
+  the estimate beside the price, and how the estimate adds up, now with a line for leases, preferred shares and other
+  owners. Names the model cannot value are counted by reason. Every input and its source is behind one link. The dials,
+  the cards view and the filter panel are gone from this tab.
 - **The ladder can trade a second real account.** An entry under `live_accounts` for another broker login gets
   its own settings, account, ledger and arm, with its own typed YES. It has its own symbols and caps
   and spends only its own cash. Two accounts may trade the same symbol; the ladder says so, with what both hold, and

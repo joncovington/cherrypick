@@ -1,8 +1,10 @@
 {
-  "_comment": "Position-management ruleset. Copy to ~/.cherrypick/config/manage.json and keep only what you change: the file is merged key by key over this default, and a key the default does not have is reported, not applied. Every rule carries `evidence`, the kind of evidence behind it, reported beside its verdict: mechanics (exchange or option mechanics, or arithmetic), tested (a published test or our own declared study supports it), contested (tests point against it, or are mixed), practice (practitioner doctrine, no test) or ours (our own rule, no test). Money is gross of fees.",
+  "_comment": "Manage's shipped rules: the only place a default value is written. Do not edit this copy: put the keys you change in ~/.cherrypick/config/manage.json, which is merged key by key over it; a key this file does not have is reported, not applied. Every rule carries `evidence`, the kind of evidence behind it, reported beside its verdict: mechanics (exchange or option mechanics, or arithmetic), tested (a published test or our own declared study supports it), contested (tests point against it, or are mixed), practice (practitioner doctrine, no test) or ours (our own rule, no test). Money is gross of fees.",
   "ruleset": "manage-2026-10",
+  "_trade_grouping_comment": "How an underlying's legs become trades, each sized, stopped and closed as one. order_chain follows the broker's order chains (the opening order and every roll) and takes the chain's net cash as the basis, falling back to expiry_chain for a leg the history cannot explain; expiry_chain splits by expiry, keeping a diagonal's short with the long it is sold against; underlying makes every underlying one trade. Both fallbacks price the open legs only.",
   "trade_grouping": "order_chain",
   "risk": {
+    "_comment": "max_risk_pct: the most one trade may lose, as a share of net liquidating value. A trade whose modelled remaining downside is over that budget times oversize_multiple is flagged.",
     "enabled": true,
     "max_risk_pct": 0.02,
     "oversize_multiple": 3.0,
@@ -16,7 +18,7 @@
       "capture": 0.5,
       "evidence": "tested",
       "by_shape": {
-        "_comment": "A shape's own capture and evidence, in place of the rule's (a field left out is the rule's). Any shape manage names may be added, a ratio butterfly by its quantities (\"1-3-2\"); a shape it never names is reported. One short strike of these is nearly always in the money, so the tastylive strategy guide (2023) takes them off at 25%.",
+        "_comment": "A shape's own capture and evidence, in place of the rule's (a field left out is the rule's). Any shape manage names may be added, a ratio butterfly by its quantities (\"1-3-2\"); a shape it never names is reported. One short strike of these is nearly always in the money, so the tastylive strategy guide (2023) takes them off at 25%. Outside tests found 25% loses after commissions on out-of-the-money credit trades; none tested these shapes, hence practice, not tested.",
         "short straddle": {
           "capture": 0.25,
           "evidence": "practice"
@@ -36,13 +38,14 @@
       }
     },
     "stop": {
+      "_comment": "loss_multiple_of_credit 1.0 stops where the trade costs twice its credit to buy back. Where that cannot happen (the credit is more than what is left to lose), the stop is fallback_max_loss_fraction of the modelled max loss. Contested: a declared local study of strangle management on licensed history did not support it.",
       "enabled": true,
       "loss_multiple_of_credit": 1.0,
       "fallback_max_loss_fraction": 0.5,
       "evidence": "contested"
     },
     "time_exit": {
-      "_comment": "skip_if_entered_inside: a trade whose nearest short was opened dte days or fewer before its expiry (read off the order chain) skips this exit and is managed by its take profit, stop and the expiry close.",
+      "_comment": "skip_if_entered_inside: a trade whose nearest short was opened dte days or fewer before its expiry (read off the order chain) skips this exit and is managed by its take profit, stop and the expiry close. The exit was tested on trades opened about 45 days out; one opened inside it would be told to close on day one.",
       "enabled": true,
       "dte": 21,
       "roll_if_profitable": true,
@@ -50,11 +53,13 @@
       "evidence": "tested"
     },
     "breached": {
+      "_comment": "A short strike is in the money and what is left to win, against what is left to lose, is under min_reward_to_risk. The entry standard, a third of the width, is 0.5 of reward per unit of risk.",
       "enabled": true,
       "min_reward_to_risk": 0.5,
       "evidence": "practice"
     },
     "close_before_earnings": {
+      "_comment": "Off: the rules hold credit trades through earnings. On: close before the report.",
       "enabled": false,
       "evidence": "practice"
     }
@@ -87,9 +92,7 @@
       },
       "max_gain_cap": {
         "_comment": "A diagonal (a PMCC among them) is worth about its width at the short's expiry, so gain_fraction of its debit can sit past anything it can make. Its target is the lesser of that and share of its modelled gain by the short's expiry (the long at its own IV). No outside test.",
-        "shapes": [
-          "diagonal"
-        ],
+        "shapes": ["diagonal"],
         "share": 0.75
       }
     },
@@ -103,14 +106,12 @@
     "price_stop": {
       "_comment": "A calendar's stop on the underlying's price: the band where its modelled value at the short's expiry (the long at its own IV) falls loss_share below the debit. Outside it the trade is reviewed, to close if the stock closes there. No outside test; the debit stop stays as the backstop.",
       "enabled": true,
-      "shapes": [
-        "calendar"
-      ],
+      "shapes": ["calendar"],
       "loss_share": 0.25,
       "evidence": "ours"
     },
     "time_exit": {
-      "_comment": "A diagonal or calendar whose nearest short was sold short_term_short_days or fewer before its expiry (read off the order chain) runs on the long's clock instead: the time exit fires when the long it is sold against reaches time_spread_long_dte.",
+      "_comment": "A diagonal or calendar whose nearest short was sold short_term_short_days or fewer before its expiry (read off the order chain) runs on the long's clock instead: the time exit fires when the long it is sold against reaches time_spread_long_dte. short_term_short_days matches short_leg_dte, so no short sold inside the 21-day clock falls between the two. Without an order chain to say when the short was sold, the short's own clock stands; the short itself is rolled by roll.diagonal_short.",
       "enabled": true,
       "short_leg_dte": 21,
       "long_only_dte": 14,
@@ -130,15 +131,17 @@
       "evidence": "mechanics"
     },
     "long_vertical": {
-      "_comment": "A butterfly's (broken-wing, broken-heart) long spread worth share_of_width of its width is sold, keeping the short spread.",
+      "_comment": "A butterfly's (broken-wing, broken-heart) long spread worth share_of_width of its width is sold, keeping the short spread. Its value is banked rather than given back if the stock comes back through the body: the tastylive strategy guide's defence (2023), with no outside test.",
       "enabled": true,
       "share_of_width": 0.9,
       "evidence": "practice"
     }
   },
   "roll": {
+    "_comment": "A roll is only ever for a net credit; one that would cost a debit is a close instead. Nothing reads credit_only: setting it to false changes nothing.",
     "credit_only": true,
     "naked_put": {
+      "_comment": "A naked short put a rule says to close may instead roll out in time at the same strike, to the first monthly at least out_days past its expiry, when that is modelled to take in min_credit a share or more. The credit is modelled (the put's own IV, flat term structure): confirm it on the live quote. skip_through_earnings: a roll that would carry the put through a report is never offered; close it and re-open after the report.",
       "enabled": true,
       "out_days": 28,
       "min_credit": 0.1,
@@ -146,6 +149,7 @@
       "evidence": "practice"
     },
     "diagonal_short": {
+      "_comment": "A diagonal rolls its short structure (the shorts and any wings in their expiry) to the first monthly at least out_days later, same strikes, when the short reaches the time exit or has given up most of its premium. Only when the trade is not stopped out, the long outlives the new short by min_long_days, the roll is modelled to take in min_credit a unit, and every new short stays beyond the long's breakeven, so an assignment cannot lock in a loss. Earnings inside the new short's life are flagged, not blocked: the long covers the short through a report.",
       "enabled": true,
       "out_days": 28,
       "min_credit": 0.1,
@@ -157,13 +161,13 @@
       "evidence": "ours"
     },
     "fly_off": {
-      "_comment": "A broken-wing butterfly opened for a credit: buy the wing that makes it a plain butterfly and sell the wide one, when that costs at most max_share_of_credit of the net credit. The new wing is modelled.",
+      "_comment": "A broken-wing butterfly opened for a credit: buy the wing that makes it a plain butterfly and sell the wide one, when that costs at most max_share_of_credit of the net credit. The new wing is modelled. What is left cannot lose, fees aside, and still pays most at the body. The tastylive strategy guide's (2023) first goal for the structure; no outside test.",
       "enabled": true,
       "max_share_of_credit": 1.0,
       "evidence": "practice"
     },
     "untested_side": {
-      "_comment": "A short strangle or straddle with one short at tested_delta or more and the other under target_delta: roll the untested short toward the money, same expiry, to the listed strike nearest target_delta, for at least min_credit a share at the snapshot's quoted mids (roll_chains). A review; in place of the short-leg buy-back when that names the untested leg; never in place of a stop. Never past the tested strike: an inversion ranks below closing or rolling out in time, so it is only recorded, never proposed. Off by default since 2026-10-20; set enabled to true to use it.",
+      "_comment": "A short strangle or straddle with one short at tested_delta or more and the other under target_delta: roll the untested short toward the money, same expiry, to the listed strike nearest target_delta, for at least min_credit a share at the snapshot's quoted mids (roll_chains). A review; in place of the short-leg buy-back when that names the untested leg; never in place of a stop. Never past the tested strike: an inversion ranks below closing or rolling out in time, so it is only recorded, never proposed. Off by default since 2026-10-20; set enabled to true to use it. It adds credit and cuts the trade's delta, but it is repair, which these rules otherwise avoid. The tastylive strategy guide's (2023) strangle defence, without its inversion; a declared local study did not support it.",
       "enabled": false,
       "tested_delta": 0.4,
       "target_delta": 0.3,
@@ -174,7 +178,7 @@
   "wheel": {
     "_comment": "Rules on a wheel cycle's shorts and shares (the evaluation's wheel view). Only on a cycle that reconciles; an unreconciled one gets a review saying so and nothing else. They rank with every other rule by action: a close or stop outranks the wheel's roll.",
     "take_profit": {
-      "_comment": "Buy the short back when its mark is at or under the resting buy-to-close's price, else btc_price (btc_price_illiquid when its market is wide).",
+      "_comment": "Buy the short back when its mark is at or under the resting buy-to-close's price, else btc_price (btc_price_illiquid when its market is wide). The skate method's exit: a good-till-cancelled buy-to-close placed right after the fill.",
       "enabled": true,
       "btc_price": 0.03,
       "btc_price_illiquid": 0.05,
@@ -184,7 +188,7 @@
       "_comment": "A short at or through its strike: roll or close. The net-zero and premium-gambit rolls out in time are priced on the snapshot's quoted chain and each judged by check-roll. A PUT on a name you wheel is never a roll or a close for being tested, since assignment is the wheel's next step: it is held, and becomes a review when the stock is under the wheel breakeven (tested or not), when a tested put has less than review_min_extrinsic a share of extrinsic value, or when its time exit or expiry window comes. The floor is a broker's rule of thumb for when early exercise becomes likely: practice, untested.",
       "enabled": true,
       "evidence": "practice",
-      "review_min_extrinsic": 0.10
+      "review_min_extrinsic": 0.1
     },
     "next_leg": {
       "_comment": "Shares an assignment delivered and not yet written against: name the covered call at the skate call band (band: fixed or by_expiry). No strike without the band.",
@@ -203,6 +207,7 @@
   "pmcc": {
     "_comment": "The PMCC view. A call diagonal (one long call, one short call of the same size at or above its strike expiring first, no shares; neither leg's days left decides it) is a PMCC only when its long was entered at entry_min_delta or more, or positions.<SYMBOL>.intent is \"pmcc\"; \"diagonal\" keeps it out. Its rules fire only on a recognised PMCC whose orders reconcile, rank with the diagonal rules by action, and give way to the diagonal's credit roll.",
     "recognize": {
+      "_comment": "The long entered at this delta or more. The short's expiry and delta may vary, and neither leg's days left decides it.",
       "entry_min_delta": 0.7
     },
     "entry_record": {
@@ -211,7 +216,7 @@
       "max_gap_seconds": 300
     },
     "width": {
-      "_comment": "Roll or close when the short strike less the long strike does not exceed the long's net cost per share after every premium collected: an assignment there locks in a loss. A net cost over warn_share of the width passes but is flagged thin (a call-away then earns under a third of the cost).",
+      "_comment": "Roll or close when the short strike less the long strike does not exceed the long's net cost per share after every premium collected: an assignment there locks in a loss. A net cost over warn_share of the width passes but is flagged thin (a call-away then earns under a third of the cost). tastylive enters at 75% of the width or less.",
       "enabled": true,
       "evidence": "mechanics",
       "warn_share": 0.75
@@ -223,7 +228,7 @@
       "evidence": "mechanics"
     },
     "roll_long": {
-      "_comment": "Review rolling the long when it has days_left or fewer, or its delta is under min_delta.",
+      "_comment": "Review rolling the long when it has days_left or fewer, or its delta is under min_delta. 60 days, not the guides' 120: tastylive's PMCC study found a long bought 90 to 150 days out best, and at 120 one bought in that range would be flagged within weeks of the fill.",
       "enabled": true,
       "days_left": 60,
       "min_delta": 0.7,
@@ -242,22 +247,11 @@
     "close_by_dte": 3,
     "wait_if_entered_inside": true,
     "time_spread_hold_max_delta": 0.1,
-    "cash_settled_roots": [
-      "SPX",
-      "SPXW",
-      "XSP",
-      "NDX",
-      "NDXP",
-      "RUT",
-      "RUTW",
-      "MRUT",
-      "VIX",
-      "VIXW",
-      "DJX"
-    ],
+    "cash_settled_roots": ["SPX", "SPXW", "XSP", "NDX", "NDXP", "RUT", "RUTW", "MRUT", "VIX", "VIXW", "DJX"],
     "evidence": "mechanics"
   },
   "earnings": {
+    "_comment": "Say when a report is warn_days or fewer away.",
     "enabled": true,
     "warn_days": 14
   },
@@ -270,11 +264,13 @@
     "evidence": "ours"
   },
   "ex_dividend": {
+    "_comment": "Say when an ex-date is warn_days or fewer away.",
     "enabled": true,
     "warn_days": 10,
     "evidence": "mechanics"
   },
   "directional": {
+    "_comment": "A trade whose net premium is under max_premium_share of its modelled max loss (a super bear or bull, a risk reversal) earns from direction, not premium, so the credit and debit rules, each a share of that small premium, give way to these, judged on what it can win and lose.",
     "enabled": true,
     "max_premium_share": 0.25,
     "take_profit": {
@@ -289,6 +285,7 @@
       "evidence": "ours"
     },
     "time_exit": {
+      "_comment": "Off: the 21-day exit is short premium's. A trade like this takes its payoff's shape only near expiry, so closing at 21 days cuts its upside more than its capped downside. On, it closes at dte on the nearest short, as the credit exit does.",
       "enabled": false,
       "dte": 21,
       "skip_if_entered_inside": true,
@@ -296,10 +293,8 @@
     }
   },
   "exclude": {
-    "zero_dte_underlyings": [
-      "SPX",
-      "XSP"
-    ]
+    "_comment": "Legs left out of the evaluation entirely. Same-day SPX and XSP legs are a live loop's: it manages them and they settle in cash at the close.",
+    "zero_dte_underlyings": ["SPX", "XSP"]
   },
   "attention": {
     "_comment": "Needs a look: a short option out of the money by near_pct of its strike or less, in the money, or likely to be exercised early (a call's time value under the dividend going ex before expiry, or any short's under near_zero_extrinsic); and every leg with expiring_days or fewer left. A reading, not a rule: it fires nothing. The orchestrator posts a name the first time it appears in a day.",
@@ -332,6 +327,7 @@
     "near_share": 0.8
   },
   "pricing": {
+    "_comment": "The model's interest rate, and the range and steps of the price grid (multiples of the spot) a trade is valued over.",
     "rate": 0.04,
     "grid_low": 0.01,
     "grid_high": 3.0,
@@ -341,7 +337,7 @@
     "_comment": "The account as one book: beta-weighted delta (in SPY shares, on the broker's beta), theta per calendar day, the break-even move and a stress line. Retail heuristics with no published out-of-sample evidence: practice, or ours where the figure is our own. Guidance is REVIEW, naming what drives it. enabled: false turns all of it off; the reading is still recorded.",
     "enabled": true,
     "theta": {
-      "_comment": "Theta as a share of net liq per day. Above max the book sells more gamma than the band allows; under min only informs. The band, concentration and the candidates' theta cap leave out option legs front_dte days or less from expiry, whose theta is about to vanish; the raw figure is shown beside it.",
+      "_comment": "Theta as a share of net liq per day. Above max the book sells more gamma than the band allows; under min only informs. The band, concentration and the candidates' theta cap leave out option legs front_dte days or less from expiry, whose theta is about to vanish; the raw figure is shown beside it. With those legs in, one leg expiring the next day can carry nearly all of the book's theta and swing the band from far over to under in a day.",
       "enabled": true,
       "min_pct_nlv": 0.001,
       "max_pct_nlv": 0.003,
@@ -377,7 +373,7 @@
       "evidence": "ours"
     },
     "expiry_concentration": {
-      "_comment": "What the trades whose nearest short expires on one date can still lose, over max_pct_nlv of net liq. A new income candidate on an expiry already over it waits.",
+      "_comment": "What the trades whose nearest short expires on one date can still lose, over max_pct_nlv of net liq. A new income candidate on an expiry already over it waits. One expiry carries every gap and pin on that day at once.",
       "enabled": true,
       "max_pct_nlv": 0.2,
       "evidence": "ours"
@@ -389,13 +385,10 @@
     },
     "stress": {
       "_comment": "SPY shocks the book is repriced at, each underlying moved by beta x shock, IV and time held still.",
-      "shocks": [
-        -0.1,
-        0.05
-      ]
+      "shocks": [-0.1, 0.05]
     },
     "vol_expansion": {
-      "_comment": "The book repriced at a vol expansion: SPY moved by move (each name by beta x move) with IVs up iv_shift vol points for a 30-day option, term-weighted as the risk matrix is, time held still. Over max_loss_pct_nlv of net liq is a REVIEW naming the names shortest vega. No published band exists: the shock and the cap are ours.",
+      "_comment": "The book repriced at a vol expansion: SPY moved by move (each name by beta x move) with IVs up iv_shift vol points for a 30-day option, term-weighted as the risk matrix is, time held still. Over max_loss_pct_nlv of net liq is a REVIEW naming the names shortest vega. No published band exists: the shock and the cap are ours. A short-premium book loses on the move and on the vol at once, and the stress line holds IV still.",
       "enabled": true,
       "move": -0.05,
       "iv_shift": 0.1,
@@ -411,7 +404,7 @@
       "evidence": "ours"
     },
     "name_day": {
-      "_comment": "What one name's delta makes or loses on a normal day for it: delta in shares x price x its own implied one-day move. Over max_pct_nlv of net liq is a REVIEW and nothing more: it holds back no idea. The line is ours.",
+      "_comment": "What one name's delta makes or loses on a normal day for it: delta in shares x price x its own implied one-day move. Over max_pct_nlv of net liq is a REVIEW and nothing more: it holds back no idea. The line is ours. It was set after seeing the live book's record, so that record cannot also test it.",
       "enabled": true,
       "max_pct_nlv": 0.005,
       "evidence": "ours"
@@ -419,31 +412,10 @@
     "buying_power": {
       "_comment": "Buying power used against a ceiling. On margin it rises with VIX: [VIX under, cap] pairs, the last bound null for anything above; the common retail table, written for margin, where a short put holds a fraction of its notional and the hold grows as the stock falls. No VIX, no band. An account of unknown kind is judged here too.",
       "enabled": true,
-      "vix_steps": [
-        [
-          15,
-          0.25
-        ],
-        [
-          20,
-          0.3
-        ],
-        [
-          30,
-          0.35
-        ],
-        [
-          40,
-          0.4
-        ],
-        [
-          null,
-          0.5
-        ]
-      ],
+      "vix_steps": [[15, 0.25], [20, 0.3], [30, 0.35], [40, 0.4], [null, 0.5]],
       "evidence": "practice",
       "cash": {
-        "_comment": "A cash account or IRA holds each short put's full strike and each spread's max loss, and neither grows when the market moves, so its buying power is judged in parts instead of by VIX: max_pct_nlv in total (the rest kept free to sell after a vol spike); stock_exposure_pct_nlv for short puts at their strikes plus shares held (the stock the account owns or can be made to own); spread_risk_pct_nlv for the buying power everything else holds, its most it can lose. stress: SPY moved by move (each name by beta x move) with IVs up iv_shift (term-weighted), losing over max_loss_pct_nlv of net liq, is a REVIEW (portfolio.stress). The figures are ours, with no published evidence. enabled false judges a cash account by the VIX table.",
+        "_comment": "A cash account or IRA holds each short put's full strike and each spread's max loss, and neither grows when the market moves, so its buying power is judged in parts instead of by VIX: max_pct_nlv in total (the rest kept free to sell after a vol spike); stock_exposure_pct_nlv for short puts at their strikes plus shares held (the stock the account owns or can be made to own); spread_risk_pct_nlv for the buying power everything else holds, its most it can lose. stress: SPY moved by move (each name by beta x move) with IVs up iv_shift (term-weighted), losing over max_loss_pct_nlv of net liq, is a REVIEW (portfolio.stress). The figures are ours, with no published evidence. enabled false judges a cash account by the VIX table. While the stress stands no new idea is sized: they wait on the stress limit.",
         "enabled": true,
         "max_pct_nlv": 0.8,
         "stock_exposure_pct_nlv": 0.65,
@@ -459,34 +431,12 @@
     },
     "scenarios": {
       "_comment": "The risk matrix (SPY moves x IV shifts in vol points for a 30-day option, time held still; with iv_shift_weighting \"term\" each leg's shift is scaled by sqrt(30 / DTE) so front months move most, \"flat\" shifts every leg alike) and the risk graph ([from, to, step] of SPY moves, now and at the nearest expiry).",
-      "moves": [
-        -0.1,
-        -0.05,
-        -0.02,
-        -0.01,
-        0.0,
-        0.01,
-        0.02,
-        0.05,
-        0.1
-      ],
-      "iv_shifts": [
-        -0.05,
-        0.0,
-        0.05
-      ],
+      "moves": [-0.1, -0.05, -0.02, -0.01, 0.0, 0.01, 0.02, 0.05, 0.1],
+      "iv_shifts": [-0.05, 0.0, 0.05],
       "iv_shift_weighting": "term",
-      "graph": [
-        -0.15,
-        0.15,
-        0.01
-      ],
+      "graph": [-0.15, 0.15, 0.01],
       "_horizons": "The matrix again at each of these many days on, nothing done meanwhile (legs expiring by then at intrinsic): with time held still it shows what the book risks and never the decay it is paid.",
-      "horizons": [
-        0,
-        7,
-        21
-      ],
+      "horizons": [0, 7, 21],
       "realistic": {
         "_comment": "A row with IV moved as VIX has moved when SPX moved this much: over windows of the horizon's trading days (never under min_window_days) since `since`, from the snapshot's Cboe closes, VIX's median end/start ratio among the windows whose SPX return was within `band` of the move's size (never under min_band). Fewer than min_windows such windows and the cell is blank. The shift is today's VIX x (ratio - 1) for a 30-day option, term-weighted like the other rows.",
         "enabled": true,
@@ -504,20 +454,7 @@
       "index_bucket": {
         "_comment": "Broad indexes that move together, and the share of net liq they may risk between them (each trade's modelled downside from now, summed).",
         "enabled": true,
-        "names": [
-          "SPY",
-          "QQQ",
-          "IWM",
-          "DIA",
-          "XSP",
-          "SPX",
-          "NDX",
-          "RUT",
-          "VOO",
-          "IVV",
-          "RSP",
-          "MDY"
-        ],
+        "names": ["SPY", "QQQ", "IWM", "DIA", "XSP", "SPX", "NDX", "RUT", "VOO", "IVV", "RSP", "MDY"],
         "max_pct_nlv": 0.05
       },
       "trade_size": {
@@ -568,7 +505,7 @@
       "new_spread": true
     },
     "candidates": {
-      "_comment": "Income trades from our own universe (the evening income reading), sized to the account. Structures: a short put at short_put_delta; a put credit spread short the out-of-the-money strike nearest spread_short_delta, long nearest spread_long_delta beyond it, at least spread_min_credit of the width at the working price (0: no floor; the credit and the odds are shown), and a call spread the same way only with call_spreads on -- the least-bad cell of the 2026-10 credit-spread studies, none of which found an edge after costs, so every spread says no tested edge; a covered call at covered_call_delta on held shares only, on its own expiry (the monthly 30-45 days out, else the cycle monthly). The two deltas are the Screeners lists' 16 (2026-10-19); a short put or covered call whose nearest strike misses its delta by more than delta_tolerance is not built, as the lists drop it. Each gets the largest quantity that keeps one unit's stress loss (a spread's max loss) under per_trade_risk_pct of net liq, a short put's notional under notional_per_name_pct (by account kind), buying power under the VIX-scaled cap (else max_buying_power_pct), delta in its band, theta under its ceiling and the name under max_name_theta_share of the book's theta; the cap that stops it is named. Listed by symbol: with no tested edge, any ranking would read as one. One stopped only by how full the book is (buying power, the theta ceiling) is listed as waiting, sized as if there were room and graded by the buying power it would leave: under the cap ok, up to bp_warn_over above it over, beyond that far over. Modelled at mid from a day-old reading: re-quote before sending.",
+      "_comment": "Income trades from our own universe (the evening income reading), sized to the account. Structures: a short put at short_put_delta; a put credit spread short the out-of-the-money strike nearest spread_short_delta, long nearest spread_long_delta beyond it, at least spread_min_credit of the width at the working price (0: no floor; the credit and the odds are shown), and a call spread the same way only with call_spreads on -- the least-bad cell of the 2026-10 credit-spread studies, none of which found an edge after costs, so every spread says no tested edge; a covered call at covered_call_delta on held shares only, on its own expiry (the monthly 30-45 days out, else the cycle monthly). The two deltas are the Screeners lists' 16 (2026-10-19); a short put or covered call whose nearest strike misses its delta by more than delta_tolerance is not built, as the lists drop it. Each gets the largest quantity that keeps one unit's stress loss (a spread's max loss) under per_trade_risk_pct of net liq, a short put's notional under notional_per_name_pct (by account kind), buying power under the VIX-scaled cap (else max_buying_power_pct), delta in its band, theta under its ceiling and the name under max_name_theta_share of the book's theta; the cap that stops it is named. Listed by symbol: with no tested edge, any ranking would read as one. One stopped only by how full the book is (buying power, the theta ceiling) is listed as waiting, sized as if there were room and graded by the buying power it would leave: under the cap ok, up to bp_warn_over above it over, beyond that far over. Modelled at mid from a day-old reading: re-quote before sending. The two deltas and delta_tolerance are the Screeners lists' own (cherrypick.core.incomerules), and a test holds them equal. Call spreads sell against equity drift and lost at every delta, so call_spreads is off; short delta comes from the XSP hedge instead.",
       "enabled": true,
       "short_put_delta": 0.16,
       "spread_short_delta": 0.2,
@@ -599,7 +536,7 @@
       "bp_warn_over": 0.1
     },
     "time_spreads": {
-      "_comment": "The time-spread scanner's rows sized to the account: buying power after the trade at most max_bp_share of net liq, the candidates' per-trade risk and other caps otherwise, at most max_units. Above delta_limit beta-weighted delta only neutral and bearish structures are listed. No tested edge: rows are ordered by the front/back IV ratio, an untested hypothesis (item 54).",
+      "_comment": "The time-spread scanner's rows sized to the account: buying power after the trade at most max_bp_share of net liq, the candidates' per-trade risk and other caps otherwise, at most max_units. Above delta_limit beta-weighted delta only neutral and bearish structures are listed. No tested edge: rows are ordered by the front/back IV ratio, an untested hypothesis (item 54). show cuts the rows that fit; every row too big is listed with the cap that stops it.",
       "enabled": true,
       "max_bp_share": 0.6,
       "delta_limit": 100.0,

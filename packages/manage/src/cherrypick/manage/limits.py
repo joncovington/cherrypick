@@ -27,6 +27,7 @@ from __future__ import annotations
 from typing import Any
 
 from cherrypick.manage import candidates as _candidates
+from cherrypick.manage import rules as _rules
 
 
 def _f(v: Any) -> float | None:
@@ -103,7 +104,7 @@ def reading(
     rules: dict[str, Any],
 ) -> dict[str, Any]:
     cfg = rules.get("limits") or {}
-    near = float(cfg.get("near_share") or 0.8)
+    near = float(cfg.get("near_share") or _rules.DEFAULT_RULES["limits"]["near_share"])
     net_liq = _f(book.get("net_liq"))
     bands = book.get("bands") or {}
     rows = []

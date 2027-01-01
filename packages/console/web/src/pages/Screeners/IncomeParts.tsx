@@ -100,15 +100,24 @@ export function FunnelBody({
 }
 
 /** Why the rest of the names have no row, the largest count first; a reason with no words here shows as written. */
-export function Drops({ dropped, words }: { dropped: Record<string, number>; words: Record<string, string> }) {
+export function Drops({
+  dropped,
+  words,
+  why = {},
+}: {
+  dropped: Record<string, number>;
+  words: Record<string, string>;
+  /** More on a reason, in its hover. */
+  why?: Record<string, string>;
+}) {
   const rows = Object.entries(dropped).sort((a, b) => b[1] - a[1]);
   const most = rows[0]?.[1] ?? 0;
   if (rows.length === 0) return null;
   return (
     <ul className="pk-drops">
-      {rows.map(([why, n]) => (
-        <li key={why}>
-          <span>{words[why] ?? why}</span>
+      {rows.map(([reason, n]) => (
+        <li key={reason}>
+          <span title={why[reason]}>{words[reason] ?? reason}</span>
           <i>
             <i style={{ width: `${Math.max(1, (n / most) * 100)}%` }} />
           </i>
