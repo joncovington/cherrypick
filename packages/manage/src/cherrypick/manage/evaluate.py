@@ -453,6 +453,9 @@ def evaluate_trade(
         else None
     )
     trade["short_term_short"] = short_term
+    # A time spread whose monthly short is closed with its long when it is due, not rolled.
+    closes_whole = _closes_whole(options, intent, rules, short_term)
+    trade["closes_not_rolls"] = closes_whole
     # A trade opened near even money (a super bear or bull, a risk reversal) earns from direction, not
     # premium: a percentage of a tiny credit or debit measures nothing, so it is judged on what it can
     # still win and lose instead.
@@ -699,7 +702,7 @@ def evaluate_trade(
                         REVIEW
                         if is_wheel_put
                         else ROLL_OR_CLOSE
-                        if winner and te["roll_if_profitable"]
+                        if winner and te["roll_if_profitable"] and not closes_whole
                         else CLOSE,
                         te["evidence"],
                         f"nearest short is {trade['nearest_short_dte']} DTE "
@@ -707,6 +710,8 @@ def evaluate_trade(
                         + (
                             WHEEL_PUT_CHOICES
                             if is_wheel_put
+                            else CLOSES_WHOLE
+                            if closes_whole
                             else "profitable, so it may roll out to ~45 DTE, for a net credit only"
                             if winner
                             else "losing, so close; never roll a loser"
@@ -882,13 +887,15 @@ def evaluate_trade(
                     REVIEW
                     if is_wheel_put
                     else ROLL_OR_CLOSE
-                    if winner and te["roll_if_profitable"]
+                    if winner and te["roll_if_profitable"] and not closes_whole
                     else CLOSE,
                     te["evidence"],
                     f"{clock} is {when} DTE ({'review' if is_wheel_put else 'exit'} at {limit}); "
                     + (
                         WHEEL_PUT_CHOICES
                         if is_wheel_put
+                        else CLOSES_WHOLE
+                        if closes_whole
                         else "profitable, so the shorts may roll out, for a net credit only"
                         if winner
                         else "losing, so close; never roll a loser"
@@ -921,7 +928,18 @@ def evaluate_trade(
             and leg["capture"] >= float(lt["capture"])
             and _label(leg) not in held
         ]
-        if done and len(done) < len(options):
+        if done and closes_whole and len(done) == len(shorts):
+            # Bought back alone, the short would leave its long as a bare bet on direction.
+            fired.append(
+                _fire(
+                    "legs.short_take_profit",
+                    CLOSE,
+                    lt["evidence"],
+                    f"the short side has given up {min(leg['capture'] for leg in done):.0%}+ of its "
+                    f"premium; {CLOSES_WHOLE}",
+                )
+            )
+        elif done and len(done) < len(options):
             wings = [
                 leg
                 for leg in options
@@ -1182,9 +1200,14 @@ def evaluate_trade(
             due.add("expiry")
     stopped = {"debit.stop", "credit.stop"} & names
     if due and spot and not off("roll.diagonal_short"):
-        roll, blocked = _diagonal_roll(
-            options, session, spot, rate, rd, cost, short_term=short_term is not None, roll_out=roll_out
-        )
+        if closes_whole:
+            # A call in the trade is what a PMCC mark can be set on; a put time spread has none to set.
+            markable = all(leg["right"] == "C" for leg in options)
+            roll, blocked = None, {"reason": "closes_whole", "markable": markable}
+        else:
+            roll, blocked = _diagonal_roll(
+                options, session, spot, rate, rd, cost, short_term=short_term is not None, roll_out=roll_out
+            )
         if stopped and (roll or blocked):
             # A stopped trade is not rolled whatever else holds: its long has failed.
             blocked, roll = {"reason": "stopped", "rules": sorted(stopped)}, None
@@ -1580,6 +1603,33 @@ def _fly_off(options: list[dict[str, Any]], spot: float, rate: float) -> dict[st
             f"STC {qty:g} {exp} {old['strike']:g}{old['right']} @ {old['mid']:.2f}",
         ],
     }
+
+
+CLOSES_WHOLE = "a time spread is closed whole here, not rolled"
+
+
+def _closes_whole(
+    options: list[dict[str, Any]],
+    intent: str | None,
+    rules: dict[str, Any],
+    short_term: dict[str, Any] | None,
+) -> bool:
+    """Whether this trade is a time spread closed whole when its short is due, never rolled
+    (`roll.diagonal_short.marked_pmcc_only`; research item 177 found no shape where the roll beat the
+    close). A time spread is any short with a long expiring after it.
+
+    Two keep the roll: a trade the operator marked a PMCC, where selling the next short is the trade
+    itself (the mark, not the reading of the long's delta at entry; a mark on the long's own contract
+    beats the trade's or the name's), and a short sold close to its expiry (`short_term`), which the
+    study did not cover."""
+    if not rules["roll"]["diagonal_short"]["marked_pmcc_only"] or short_term:
+        return False
+    shorts = [leg["expiration"] for leg in options if leg["quantity"] < 0]
+    longs = [leg for leg in options if leg["quantity"] > 0 and shorts and leg["expiration"] > min(shorts)]
+    if not longs:
+        return False
+    on_long = {_pmcc.contract_intent(rules, _leg_symbol(leg)) for leg in longs} - {None}
+    return (on_long or {intent}) != {"pmcc"}
 
 
 def _diagonal_width(options: list[dict[str, Any]]) -> float | None:

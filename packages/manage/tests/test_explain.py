@@ -1,6 +1,7 @@
 from test_evaluate import leg, run
 
 from cherrypick.manage import evaluate as ev
+from cherrypick.manage import rules as _rules
 
 
 def test_every_trade_carries_an_explanation_and_its_opening():
@@ -38,6 +39,7 @@ def test_a_partial_close_names_its_legs_and_their_price():
             leg(-2, "C", 50, "2026-11-20", 1.31, 0.24),
         ],
         spot=32.02,
+        rules=_rules.effective({"positions": {"XYZ": {"intent": "pmcc"}}})[0],  # else it closes whole
         metrics={"earnings_date": "2026-10-27"},
     )
     text = t["explanation"]

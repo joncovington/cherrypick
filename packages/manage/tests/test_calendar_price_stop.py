@@ -66,7 +66,11 @@ def test_price_band_is_none_when_the_trade_is_already_worth_less_than_the_floor(
 
 def test_a_calendars_same_strike_roll_is_no_longer_blocked_by_the_breakeven():
     # 7 DTE short, no order chain: the short's 21-day clock fires, and the roll is due.
-    t = run(calendar(front=DUE_FRONT, front_mid=1.20, back_mid=5.40, opened=(2.30, 5.00)), spot=100.0)
+    # A calendar rolls only with the marked-PMCC limit off.
+    rules = _rules.effective({"roll": {"diagonal_short": {"marked_pmcc_only": False}}})[0]
+    t = run(
+        calendar(front=DUE_FRONT, front_mid=1.20, back_mid=5.40, opened=(2.30, 5.00)), spot=100.0, rules=rules
+    )
     assert t["roll_blocked"] is None
     assert t["roll"] is not None and t["roll"]["credit"] > 0.10
     assert t["recommendation"]["action"] == ev.ROLL_FOR_CREDIT
@@ -75,5 +79,6 @@ def test_a_calendars_same_strike_roll_is_no_longer_blocked_by_the_breakeven():
 def test_a_diagonal_still_keeps_its_breakeven_guard():
     # Paid 40 for the 350 long against a 370 short: the new short would sit inside the breakeven.
     legs = [leg(1, "C", 350, "2027-03-19", 40.0, 44.0), leg(-1, "C", 370, "2026-10-30", 6.0, 2.0)]
-    t = ev.evaluate_trade("XYZ", legs, {"last": 360.0}, SESSION, 100_000.0, _rules.effective(None)[0])
+    rules = _rules.effective({"positions": {"XYZ": {"intent": "pmcc"}}})[0]
+    t = ev.evaluate_trade("XYZ", legs, {"last": 360.0}, SESSION, 100_000.0, rules)
     assert t["roll_blocked"]["reason"] == "breakeven"

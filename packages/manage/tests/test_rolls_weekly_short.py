@@ -88,10 +88,10 @@ def test_a_weekly_short_runs_on_the_longs_clock():
 
 
 def test_without_a_chain_the_same_trade_keeps_the_shorts_clock_and_fires_on_day_one():
-    # The guard shown failing: with the sale date unknown, the old behaviour stands.
+    # The guard shown failing: with the sale date unknown it is read as a monthly short, so it closes.
     t = run(date(2026, 11, 30), chain=None)
     assert t["short_term_short"] is None
-    assert fired(t)["debit.time_exit"] == ev.ROLL_OR_CLOSE
+    assert fired(t)["debit.time_exit"] == ev.CLOSE
     assert t["exit_levels"]["time_exit"]["date"] < SOLD
 
 

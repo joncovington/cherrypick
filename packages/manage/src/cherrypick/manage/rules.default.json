@@ -149,8 +149,9 @@
       "evidence": "practice"
     },
     "diagonal_short": {
-      "_comment": "A diagonal rolls its short structure (the shorts and any wings in their expiry) to the first monthly at least out_days later, same strikes, when the short reaches the time exit or has given up most of its premium. Only when the trade is not stopped out, the long outlives the new short by min_long_days, the roll is modelled to take in min_credit a unit, and every new short stays beyond the long's breakeven, so an assignment cannot lock in a loss. Earnings inside the new short's life are flagged, not blocked: the long covers the short through a report.",
+      "_comment": "A diagonal rolls its short structure (the shorts and any wings in their expiry) to the first monthly at least out_days later, same strikes, when the short reaches the time exit or has given up most of its premium. Only when the trade is not stopped out, the long outlives the new short by min_long_days, the roll is modelled to take in min_credit a unit, and every new short stays beyond the long's breakeven, so an assignment cannot lock in a loss. Earnings inside the new short's life are flagged, not blocked: the long covers the short through a report. marked_pmcc_only: a monthly short rolls only in a trade you marked a PMCC (intent \"pmcc\"); any other time spread is closed whole when its short is due, because our own study found no shape where the roll beat the close. A short sold week by week still rolls, which the study did not cover.",
       "enabled": true,
+      "marked_pmcc_only": true,
       "out_days": 28,
       "min_credit": 0.1,
       "min_long_days": 45,
@@ -495,7 +496,7 @@
       }
     },
     "delta_ideas": {
-      "_comment": "The direction card's ideas: the drivers trades whose delta makes the book's, and the ways to move delta without closing anything, in both directions, on every evaluation. A time spread's short within front_days of expiry is rolled to the strike that moves delta most, its delta at most roll_short_delta; a credit trade selling both sides in one expiry rolls its untested side toward untested_short_delta, keeping its width and never past the other short; each for at least min_credit a share. new_spread adds one unit of the hedge's own credit and debit spreads. Priced at quoted mids; flags name the ruleset or sizing rule a roll goes against. Ours, no published evidence; nothing is placed.",
+      "_comment": "The direction card's ideas: the drivers trades whose delta makes the book's, and the ways to move delta without closing anything, in both directions, on every evaluation. A time spread's short sold week by week, within front_days of expiry, is rolled to the strike that moves delta most, its delta at most roll_short_delta; a credit trade selling both sides in one expiry rolls its untested side toward untested_short_delta, keeping its width and never past the other short; each for at least min_credit a share. new_spread adds one unit of the hedge's own credit and debit spreads. Priced at quoted mids; flags name the ruleset or sizing rule a roll goes against. Ours, no published evidence; nothing is placed.",
       "enabled": true,
       "drivers": 5,
       "front_days": 7,
