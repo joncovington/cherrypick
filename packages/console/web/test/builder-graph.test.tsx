@@ -72,9 +72,13 @@ describe("the builder's one graph", () => {
     expect(out).not.toContain("$");
   });
 
-  it("marks a strike sold where any leg there is, and draws nothing from a single point", () => {
+  it("marks a strike both sold and bought there as both, and draws nothing from a single point", () => {
     const fly = { ...PLACED, legs: PLACED.legs!.map((g) => ({ ...g, strike: 2420 })) };
-    expect(html(<PayGraph p={fly} />).match(/class="bld-leg[^"]*"/g)).toEqual(['class="bld-leg is-sold"']);
+    expect(html(<PayGraph p={fly} />).match(/class="bld-leg[^"]*"/g)).toEqual(['class="bld-leg is-both"']);
+    const calendar = { ...PLACED, legs: PLACED.legs!.slice(0, 2).map((g) => ({ ...g, strike: 2420 })) };
+    const out = html(<PayGraph p={calendar} />);
+    expect(out).toContain("sold at 2420 and bought at 2420");
+    for (const key of ["sold", "bought"]) expect(out).toMatch(new RegExp(`is-${key}[^>]*>(</i>)?${key}<`));
     expect(html(<PayGraph p={{ ...SKETCH, sketch: undefined }} />)).toBe("");
   });
 });
@@ -84,7 +88,7 @@ describe("what it will do", () => {
 
   it("gives the most and the worst for one contract with their signs, and where the prices are from", () => {
     const out = card(of(PLACED));
-    expect(out).toMatch(/\+\$560\.00[\s\S]*at most[\s\S]*per contract/);
+    expect(out).toMatch(/\+\$560\.00[\s\S]*at most[\s\S]*per contract before fees/);
     expect(out).toMatch(/-\$1,940\.00[\s\S]*at worst/);
     expect(out).toContain(">live prices<");
   });
@@ -96,8 +100,15 @@ describe("what it will do", () => {
   it("shows no money without prices", () => {
     const out = card(of(SKETCH));
     expect(out).toContain("no prices to place it on now");
+    expect(out).toContain("so this is its shape without money");
     expect(out).toContain(">no prices<");
     expect(out).not.toContain("$");
+  });
+
+  it("promises no shape where there is none", () => {
+    const out = card(of({ ...SKETCH, sketch: undefined, error: "timed out" }));
+    expect(out).toContain("The example could not be read.");
+    expect(out).not.toContain("its shape");
   });
 
   it("waits for a leg, and dims an answer to an earlier edit", () => {

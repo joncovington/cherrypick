@@ -101,6 +101,7 @@ describe("a saved automation", () => {
     const out = view({ ...BASE, start: "2026-11-23" });
     expect(out).toMatch(/>off</);
     expect(out).toContain("since Nov 23");
+    expect(view({ ...BASE, start: "2999-11-23" })).toContain("starts Nov 23");
     expect(out).toMatch(/>no verdict, then changed</);
     expect(out).toContain("Change a copy");
     expect(out).toContain("Would it enter now?");

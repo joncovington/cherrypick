@@ -13,6 +13,7 @@ import { valueAt } from "./TradeShape";
 interface Mark {
   at: number;
   sold: boolean;
+  bought: boolean;
   label: string;
 }
 
@@ -26,12 +27,12 @@ function rows(xs: number[], gap: number): number[] {
   });
 }
 
-/** One mark for each strike or position: sold where any leg there is. */
+/** One mark for each strike or position. A calendar sells and buys at one strike, so a mark can be both. */
 function marks(legs: Array<{ at: number; side: number; label: string }>): Mark[] {
   const by = new Map<number, Mark>();
   for (const g of legs) {
     const m = by.get(g.at);
-    by.set(g.at, { at: g.at, sold: g.side < 0 || (m?.sold ?? false), label: g.label });
+    by.set(g.at, { at: g.at, sold: g.side < 0 || (m?.sold ?? false), bought: g.side > 0 || (m?.bought ?? false), label: g.label });
   }
   return [...by.values()].sort((a, b) => a.at - b.at);
 }
@@ -60,7 +61,7 @@ export function PayGraph({ p, stale = false }: { p: BuilderPayoff; stale?: boole
   const live = p.source?.kind === "live";
   const items: Array<[string, string]> = [];
   if (at.some((m) => m.sold)) items.push(["bld-key is-sold", "sold"]);
-  if (at.some((m) => !m.sold)) items.push(["bld-key is-bought", "bought"]);
+  if (at.some((m) => m.bought)) items.push(["bld-key is-bought", "bought"]);
   if (price !== undefined)
     items.push([
       "bld-key is-price",
@@ -86,7 +87,7 @@ export function PayGraph({ p, stale = false }: { p: BuilderPayoff; stale?: boole
         {at.map((m) => (
           <i
             key={m.at}
-            className={m.sold ? "bld-leg is-sold" : "bld-leg"}
+            className={["bld-leg", m.sold && (m.bought ? "is-both" : "is-sold")].filter(Boolean).join(" ")}
             style={{ left: `${X(m.at)}%`, top: `${Y(valueAt(curve, m.at))}%` }}
           />
         ))}
@@ -104,7 +105,7 @@ export function PayGraph({ p, stale = false }: { p: BuilderPayoff; stale?: boole
 }
 
 function words(at: Mark[], sold: boolean): string {
-  const some = at.filter((m) => m.sold === sold).map((m) => m.label);
+  const some = at.filter((m) => (sold ? m.sold : m.bought)).map((m) => m.label);
   return some.length ? some.join(" and ") : "no strike";
 }
 

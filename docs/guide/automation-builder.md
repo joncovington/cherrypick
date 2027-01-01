@@ -726,7 +726,7 @@ earning its place.
 | "There are no prices to decide on" | The stream cache holds no usable quotes right now (out of hours, or the streamer is down). |
 | "The automation as edited would not load" | The edit has a problem the check would list. |
 | "The engine took no decision" | **Would it enter now?** could not decide, and gives a detail. |
-| A strategy card that is greyed out | Covered call waits for stock legs. |
+| A strategy card that is grayed out | Covered call waits for stock legs. |
 | **Rebuild from …** in place of the strategy's rows | You edited a leg, so the trade is your own. Rebuild, or keep your legs. |
 | "Not testable on our history" | The later sessions cannot detect that idea. It is not a failure of the filter, only a limit of the data. |
 | "N licensed result(s) not shown" | A run read the vendor's store and licensed results are not on. |

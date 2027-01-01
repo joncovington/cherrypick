@@ -19233,6 +19233,9 @@ span.b-start {
 .bld-leg.is-sold {
   background: var(--warn);
 }
+.bld-leg.is-both {
+  background: linear-gradient(90deg, var(--warn) 50%, var(--accent-text) 50%);
+}
 .bld-strikes {
   position: relative;
   height: 16px;

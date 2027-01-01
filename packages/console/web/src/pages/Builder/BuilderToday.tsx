@@ -93,7 +93,9 @@ export function TodayView({ t }: { t: BuilderToday }) {
               {mid === undefined ? "" : `, ${mid >= 0 ? "a credit" : "a debit"} of $${Math.abs(mid).toFixed(2)} a share in the middle`}
             </span>
           </p>
-          <pre className="builder-chain">{t.entry.legs.map((l) => legText(l, t.entry!.quantity, t.entry!.expiry)).join("\n")}</pre>
+          <pre className="builder-chain">
+            {t.entry.legs.map((l) => legText(l, t.entry!.quantity, l.expiry ?? t.entry!.expiry)).join("\n")}
+          </pre>
         </>
       )}
     </div>

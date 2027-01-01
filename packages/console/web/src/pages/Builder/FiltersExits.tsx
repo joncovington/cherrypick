@@ -6,7 +6,7 @@ import { at, Line, setAt, Slot } from "./sentence";
 import { list, obj } from "./specWords";
 
 /**
- * The Builder's filters (section 3) and exits (section 4) as the module's sentences (`words.py`).
+ * The Builder's filters (step 3) and exits (step 4) as the module's sentences (`words.py`).
  *
  * **Filters:** one list for every gate, each a line with the reading the engine last took of it. A filter's
  * min and max read as one band; either side left blank reads "at least" or "at most". Under it, the

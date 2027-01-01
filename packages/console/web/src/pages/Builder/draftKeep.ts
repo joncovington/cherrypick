@@ -2,7 +2,8 @@ import type { Preset, Spec, Strategy } from "./BuilderForm";
 
 /**
  * The one unsaved draft the page keeps when it is left, so a click on another page or on All automations
- * loses nothing. It lives in this window only: a reload drops it, and a save clears it.
+ * does not lose it. It lives in this window only: a change to another draft takes its place, a reload drops
+ * it, and its save clears it.
  */
 export interface KeptDraft {
   name: string;

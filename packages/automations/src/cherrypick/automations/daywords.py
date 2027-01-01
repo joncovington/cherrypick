@@ -259,13 +259,40 @@ CHECKS = {
 }
 
 
+def signal_wait(arm: dict, value, minute: int | None) -> tuple[str, str] | None:
+    """(reading, sentence) where an entry that waits on the market is inside its window and is not due:
+    the clock is not what stops it. None for an entry at a fixed time, and outside the window."""
+    from . import feed
+
+    e = arm.get("entry") or {}
+    trigger = e.get("trigger") or {}
+    if minute is None or e.get("kind") not in ("trigger", "orb") or (
+        "at" in trigger and not trigger.get("only_when")
+    ):  # fmt: skip
+        return None
+    first, last = feed.entry_window(arm)
+    if not first <= minute <= last:
+        return None
+    if e["kind"] == "orb":
+        if value is None:
+            return "no breakout yet", "The price has not broken out of its opening range yet"
+        return "broke out earlier", "The price broke out earlier, and it enters only at that minute"
+    if value == "missed":
+        return "fired earlier", "Its signal fired earlier, and its time to enter has passed"
+    if "at" in trigger:
+        return "not met", "Its time has come, and what it waits for is not so"
+    return "not fired yet", "Its signal has not fired yet"
+
+
 def _plain(name: str, value, arm: dict, held: int | None, window: str | None, clock: str | None):
     """(what it read, what it needs) for a check that is no gate and no event."""
     if name == "weekday" and isinstance(value, int):
         days = ", ".join(ahead_mod.DAY_NAMES[d][:-1] for d in sorted(arm["weekdays"]) if 0 <= d < 5)
         return (ahead_mod.DAY_NAMES[value][:-1] if value < 5 else "the weekend"), days
     if name in ("entry_due", "entry_not_due"):
-        return clock, window
+        minute = None if clock is None else int(clock[:2]) * 60 + int(clock[3:])
+        waits = signal_wait(arm, value, minute) if name == "entry_not_due" else None
+        return (clock if waits is None else f"{clock}, {waits[0]}"), window
     if name == "every_days":
         gap = (arm.get("limits") or {}).get("every_days")
         return (None if value is None else str(value)), (None if gap is None else f"{gap} or more")

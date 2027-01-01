@@ -327,7 +327,8 @@ export interface BuilderToday {
   entry?: {
     expiry: string;
     quantity: number;
-    legs: Array<{ name: string; right: string; side: number; strike: number }>;
+    /** `expiry` only where a leg has its own: a calendar's or a diagonal's far leg. */
+    legs: Array<{ name: string; right: string; side: number; strike: number; expiry?: string }>;
     prices: Record<string, number>;
     max_loss: number;
     max_profit: number | null;

@@ -186,7 +186,7 @@ The architecture (the namespace layout, the supervisor and its jobs, the data pi
   `backtest read automation-runs` to confirm the run exists (unpinning skips it), then the
   `references` block the check returned (replaced, or added at the document root), nothing else.
   `automation_today`
-  (`automationedit.today`) is the Builder's "Today, live", and `automation_payoff`
+  (`automationedit.today`) is the Builder's "Would it enter now?", and `automation_payoff`
   (`automationedit.payoff`) its shape and chain example, and `automation_strategy` (`automationedit.strategy`,
   the strategy's name and settings only) its strategy selector, and `automation_entry`
   (`automationedit.entry`, the preset's name and settings and each filter's name and settings only) its

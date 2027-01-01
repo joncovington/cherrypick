@@ -66,10 +66,10 @@ function Money({ p }: { p: BuilderPayoff }) {
   return (
     <div className="bld-two">
       <Lead value={best === null ? "no limit" : <Cash v={best} />} unit={p.modeled ? "about, at most" : "at most"}>
-        {p.modeled ? "per contract, by a model" : "per contract"}
+        {p.modeled ? "per contract before fees, by a model" : "per contract before fees"}
       </Lead>
       <Lead value={worst === null ? "no limit" : <Cash v={worst === 0 ? 0 : -Math.abs(worst)} />} unit="at worst">
-        per contract
+        per contract before fees
       </Lead>
     </div>
   );
@@ -153,7 +153,10 @@ export function WhatItDoes({
           ) : p.state === "invalid" ? (
             <p className="bld-hint">The legs are not complete yet: {(p.problems ?? []).slice(0, 2).join("; ")}</p>
           ) : (
-            <p className="bld-hint">There are no prices to place it on now, so this is its shape without money.</p>
+            <p className="bld-hint">
+              {p.error ? "The example could not be read" : "There are no prices to place it on now"}
+              {(p.sketch?.curve.length ?? 0) > 1 ? ", so this is its shape without money." : "."}
+            </p>
           )}
           {p.state !== "invalid" && <PayGraph p={p} stale={payoff.stale} />}
         </>

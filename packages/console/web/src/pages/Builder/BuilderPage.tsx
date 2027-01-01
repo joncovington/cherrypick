@@ -282,7 +282,10 @@ export function runBlocked(a: BuilderAutomation | null, dirty: boolean, mode: Mo
 const PAGE_HELP = help("Automations builder", [
   ["Paper only", "It builds rules the paper loop can trade. Nothing here places a live order."],
   ["Saved switched off", "A new automation never trades until its group turns it on."],
-  ["Nothing is lost", "Leave a draft and it waits on the start page until you save it, discard it or reload the console."],
+  [
+    "Leaving a draft",
+    "The last one you changed waits on the start page until you save it, discard it, change another or reload the console.",
+  ],
 ]);
 
 /** The page's header: a draft says it is one, where the loop's state says nothing about it. */
@@ -484,8 +487,9 @@ export function Workspace({
         setOutcome({ kind: "error", text: r.problems?.length ? "Not saved:" : (r.error ?? "the save failed"), problems: r.problems });
         return;
       }
+      // Only its own: a draft saved as it came never took the place of the one waiting.
+      if (touched.current) keepDraft(null);
       touched.current = false;
-      keepDraft(null);
       void qc.invalidateQueries({ queryKey: ["automations-builder"] });
       void qc.invalidateQueries({ queryKey: ["automations-readiness"] });
       onSaved(

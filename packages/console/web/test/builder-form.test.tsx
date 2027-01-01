@@ -232,6 +232,8 @@ describe("the one-page form", () => {
     expect(out).toContain("You changed the legs Iron condor made.");
     expect(out).toContain("Rebuild from Iron condor");
     expect(out).not.toContain('id="t-direction"');
+    // Nor does its step go on naming it.
+    expect(out).toContain("<small>4 legs on SPY, ");
   });
 
   it("puts the expiry rule's kind beside its lead and its values in the line", () => {
@@ -753,14 +755,14 @@ describe("would it enter now", () => {
       quantity: 1,
       legs: [
         { name: "s", right: "P", side: -1, strike: 5900 },
-        { name: "l", right: "P", side: 1, strike: 5880 },
+        { name: "l", right: "P", side: 1, strike: 5880, expiry: "2026-12-18" },
       ],
       prices: { mid: 1.2 },
       max_loss: 18.8,
       max_profit: 1.2,
     };
     const out = html(<TodayView t={{ ...base, state: "would_enter", reason: "enter", checks: [], entry }} />);
-    expect(out).toContain("STO 1 2026-11-17 5900P\nBTO 1 2026-11-17 5880P");
+    expect(out).toContain("STO 1 2026-11-17 5900P\nBTO 1 2026-12-18 5880P");
     expect(out).toContain("1 contract, a credit of $1.20 a share in the middle");
     // A ratio leg holds its own contracts for each one traded.
     expect(legText({ side: -2, strike: 5900, right: "P" }, 3, "2026-11-17")).toBe("STO 6 2026-11-17 5900P");

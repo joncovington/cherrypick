@@ -986,7 +986,8 @@ export function BuilderForm({
   const [seen, setSeen] = useState<ReadonlySet<SectionId>>(() => new Set([step]));
   const W = schema.words;
   if (!W) return <p className="error">The automations module sends no words for the form: it is older than this page.</p>;
-  const named = strategy ?? said ?? null;
+  // Once its legs are edited by hand the trade is no longer the strategy's, here as in the sentence.
+  const named = (strategy && JSON.stringify(spec["legs"] ?? []) === strategy.legs ? strategy : said) ?? null;
   const w = automationWords(W, schema, spec, named);
   const legs = list(spec["legs"]).length;
   const trade = named

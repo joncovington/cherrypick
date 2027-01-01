@@ -5,6 +5,7 @@ import { Card } from "../../components/DataTable";
 import { Section } from "../../components/Section";
 import { WarnChip } from "../../components/WarnChip";
 import { builderDraft, builderToday, useAutomationsReadiness, useGroupsEdit } from "../../lib/api";
+import { etToday } from "../../lib/etTime";
 import { automationHref } from "../Automations/automationsModels";
 import { ReadinessFor } from "../Automations/Readiness";
 import { retiredNames } from "../Backtest/libraryView";
@@ -228,7 +229,7 @@ export function SavedView({
                   : "Its own switch is off, so it does not trade on paper."}{" "}
               Switches are on the Groups tab.
             </WarnChip>
-            <span className="chip">{a?.start ? `since ${shortDay(a.start)}` : "no start date"}</span>
+            <span className="chip">{a?.start ? `${a.start > etToday() ? "starts" : "since"} ${shortDay(a.start)}` : "no start date"}</span>
             {a && <TestedChip a={a} />}
             <ReadinessFor name={name} fold />
           </>

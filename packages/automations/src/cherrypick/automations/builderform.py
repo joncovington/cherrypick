@@ -211,13 +211,16 @@ def resolve(config: dict, name: str, automation: dict | None) -> tuple[dict | No
         return None, mine or [str(exc)]
 
 
-def _why(arm: dict, d, symbol: str) -> str:
+def _why(arm: dict, d, symbol: str, minute: int) -> str:
     """Why it would not enter now, in the day read's words."""
-    if d.reason == "entry_not_due":
-        return "Its entry is not due now."
-    from . import day
+    from . import day, daywords
 
     value = d.checks[-1][2] if d.checks else None
+    if d.reason == "entry_not_due":
+        if value in day.REASON_WORDS:  # a read that failed, not a signal that stayed quiet
+            return day.why_not(arm, value, None, symbol)["words"]
+        waits = daywords.signal_wait(arm, value, minute)
+        return f"{waits[1]}." if waits else "Its entry is not due now."
     return day.why_not(arm, d.reason, {"value": value}, symbol)["words"]
 
 
@@ -276,7 +279,7 @@ def today(config: dict, arm: dict, when: datetime, *, conn, cache_path: str, evt
         **out,
         "state": "would_enter" if d.enter else "would_skip",
         "reason": d.reason,
-        "words": None if d.enter else _why(live, d, sym),
+        "words": None if d.enter else _why(live, d, sym, minute),
         **daywords.checks(
             live,
             d.checks,
@@ -291,7 +294,7 @@ def today(config: dict, arm: dict, when: datetime, *, conn, cache_path: str, evt
         res["entry"] = {
             "expiry": e.expiry,
             "quantity": e.quantity,
-            "legs": [{"name": g.name, "right": g.right, "side": g.side, "strike": g.strike} for g in e.legs],
+            "legs": [g.to_dict() for g in e.legs],  # a far leg names its own expiry
             "prices": e.prices,
             "max_loss": e.max_loss,
             "max_profit": e.max_profit,

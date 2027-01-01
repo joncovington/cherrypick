@@ -276,3 +276,35 @@ def test_every_check_the_engine_can_stop_at_has_a_name():
     arm = {"weekdays": [0], "limits": {"max_open": 2, "per_day": 1, "every_days": 14}}
     (gap,) = daywords.checks(arm, [("every_days", False, 3)])["checks"]
     assert (gap["label"], gap["read"], gap["needs"]) == ("Days since its last entry", "3", "14 or more")
+
+
+def test_inside_its_window_a_quiet_signal_is_what_stops_it_not_the_clock():
+    from types import SimpleNamespace
+
+    from cherrypick.automations import daywords
+
+    gap = {"kind": "gap", "direction": "up", "pct": 0.5}
+    signal = {"kind": "trigger", "trigger": {"signal": gap, "window": {"open": "09:45", "close": "11:00"}}}
+    orb = {"kind": "orb", "minutes": 60, "direction": "above", "latest": "13:00"}
+    timed = {"kind": "trigger", "trigger": {"at": "10:30", "within": 5}}
+    only = {"kind": "trigger", "trigger": {"at": "10:30", "within": 5, "only_when": [gap]}}
+
+    def said(entry, value, minute):
+        arm = {"name": "x", "weekdays": [0], "limits": {"max_open": 1, "per_day": 1}, "entry": entry}
+        read = [("entry_not_due", False, value)]
+        clock = f"{minute // 60:02d}:{minute % 60:02d}"
+        (row,) = daywords.checks(arm, read, window="a–b", clock=clock)["checks"]
+        d = SimpleNamespace(reason="entry_not_due", checks=read)
+        return row["read"], builderform._why(arm, d, "INDX", minute)
+
+    assert said(signal, "not_yet", 600) == ("10:00, not fired yet", "Its signal has not fired yet.")
+    assert said(signal, "missed", 600)[0] == "10:00, fired earlier"
+    assert said(signal, "not_yet", 560) == ("09:20", "Its entry is not due now.")
+    assert said(signal, "stale_bars", 600)[1] == "The daily bars it reads were missing a session."
+    assert said(orb, None, 660) == (
+        "11:00, no breakout yet",
+        "The price has not broken out of its opening range yet.",
+    )
+    assert said(orb, 650, 660)[0] == "11:00, broke out earlier"
+    assert said(timed, 600, 600) == ("10:00", "Its entry is not due now.")
+    assert said(only, "not_yet", 631)[0] == "10:31, not met"
