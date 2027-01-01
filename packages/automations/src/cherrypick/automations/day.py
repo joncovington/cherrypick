@@ -31,7 +31,8 @@ from cherrypick.core import calendar as cal
 from cherrypick.core import floortotals
 
 from . import ahead as ahead_mod
-from . import db, engine, entries, stream_request, words
+from . import daywords as dw
+from . import db, engine, enrollment, entries, stream_request
 from .feed import entry_window
 from .paper_loop import RTH_OPEN_MIN, _position
 from .paper_loop import close_minute as _close_minute
@@ -86,32 +87,12 @@ def _minute_of(ts: str | None) -> int | None:
     return int(ts[11:13]) * 60 + int(ts[14:16])
 
 
-def _unit(sentence: str) -> str:
-    return "%" if "{range}%" in sentence else ""
-
-
 def _num(v) -> str:
     if isinstance(v, bool) or not isinstance(v, int | float):
         return str(v)
     return (
         f"{v:,.2f}" if abs(v) >= 1000 else f"{v:.2f}".rstrip("0").rstrip(".") if abs(v) < 10 else f"{v:.2f}"
     )
-
-
-def gate_words(arm: dict | None, gate: str, value) -> dict:
-    """A gate that said no, in the Builder's words: its label, what it read and the rule it holds."""
-    w = words.GATES.get(gate, {})
-    spec = next((g for g in (arm or {}).get("gates", []) if g.get("gate") == gate), None)
-    rule = None
-    if spec is not None and "sentence" in w:
-        rule = f"It enters only when {ahead_mod._fill(w['sentence'], spec)}."
-    label = w.get("label", gate.replace("_", " "))
-    read = (
-        None
-        if value is None or isinstance(value, dict | list)
-        else f"{_num(value)}{_unit(w.get('sentence', ''))}"
-    )
-    return {"gate": gate, "label": label, "value": value, "read": read, "rule": rule}
 
 
 def why_not(arm: dict | None, reason: str | None, detail, symbol: str, outcome: str | None = None) -> dict:
@@ -124,7 +105,7 @@ def why_not(arm: dict | None, reason: str | None, detail, symbol: str, outcome: 
     value = detail.get("value") if isinstance(detail, dict) else None
     step = entries.step(reason)
     if reason.startswith("gate:"):
-        g = gate_words(arm, reason[len("gate:") :], value)
+        g = dw.gate_reading(arm, reason[len("gate:") :], value)
         if value is None:
             # A gate that could not read its value had no data, whatever the rule says.
             return {
@@ -133,12 +114,12 @@ def why_not(arm: dict | None, reason: str | None, detail, symbol: str, outcome: 
                 "words": f"{g['label']} could not be read.",
                 "gate": g,
             }
-        text = f"{g['label']} was {g['read']}." + (f" {g['rule']}" if g["rule"] else "")
-        return {"state": "passed", "step": step, "words": text, "gate": g}
+        return {"state": "passed", "step": step, "words": dw.gate_words(g), "gate": g}
     if reason.startswith("strike:"):
         return {"state": "passed", "step": step, "words": f"It could not place leg {reason[7:]}'s strike."}
     if reason.startswith("event:"):
-        return {"state": "passed", "step": step, "words": f"It skips sessions with {reason[6:]}."}
+        event = ahead_mod._event_name(reason[6:])
+        return {"state": "passed", "step": step, "words": f"It skips sessions with {event}."}
     first = detail.get("first_minute") if isinstance(detail, dict) else None
     text = REASON_WORDS.get(reason, reason.replace("_", " ").capitalize() + ".").format(
         symbol=symbol, first=_hhmm(first) or "later", value=_num(value) if value is not None else ""
@@ -207,12 +188,29 @@ def settling_estimate(conn, pos: dict) -> dict | None:
     }
 
 
-def _close_time(arm: dict | None, expiration: str) -> str | None:
-    """When the automation's exit closes the position on its expiry day, if it says so in minutes."""
-    mins = ((arm or {}).get("exit") or {}).get("close_before_expiry_min")
-    if mins is None:
-        return None
-    return _hhmm(_close_minute(date.fromisoformat(expiration)) - int(mins))
+def next_exit(pos: dict, arm: dict | None) -> dict:
+    """What its dated rules do with a position first, read as `engine.exit_due` reads them: {session, time,
+    how}. `how` is "close", "roll" (the short is bought back and sold again) or "settle", when no dated rule
+    acts before the expiry's close. A profit target, a stop, a touch or an event can end it sooner."""
+    rules = json.loads(pos.get("exit_json") or "{}") or (arm or {}).get("exit") or {}
+    entry, expiry = date.fromisoformat(pos["entry_session"]), date.fromisoformat(pos["expiration"])
+    roll = (rules.get("roll") or {}).get("on") or []
+    found: list[tuple[date, int, str]] = [(expiry, _close_minute(expiry), "settle")]
+    if rules.get("close_before_expiry_min") is not None:
+        at = _close_minute(expiry) - int(rules["close_before_expiry_min"])
+        found.append((expiry, at, "roll" if "time" in roll else "close"))
+    if rules.get("close_at_dte") is not None:
+        day = cal.next_trading_day(entry)
+        while (expiry - day).days > rules["close_at_dte"]:
+            day = cal.next_trading_day(day)
+        found.append((day, RTH_OPEN_MIN, "roll" if "dte" in roll else "close"))
+    if rules.get("hold_sessions"):
+        day = entry
+        for _ in range(int(rules["hold_sessions"])):
+            day = cal.next_trading_day(day)
+        found.append((day, _close_minute(day) - engine.HOLD_CLOSE_MIN, "close"))
+    day, minute, how = min(found, key=lambda f: f[:2])
+    return {"session": day.isoformat(), "time": _hhmm(minute), "how": how}
 
 
 def position_view(conn, pos: dict, session: str, arm: dict | None, *, session_over: bool) -> dict:
@@ -238,7 +236,7 @@ def position_view(conn, pos: dict, session: str, arm: dict | None, *, session_ov
         "entry_value": pos["entry_value"],
         "entry_fees": pos.get("entry_fees"),
         "entry_slippage": pos.get("entry_slippage"),
-        "closes_at": _close_time(arm, pos["expiration"]),
+        "next_exit": None,
         "mark": None,
         "change_today": None,
         "unrealized": None,
@@ -284,6 +282,7 @@ def position_view(conn, pos: dict, session: str, arm: dict | None, *, session_ov
         view["settling"] = settling_estimate(conn, pos)
     else:
         view["state"] = "entered" if pos["entry_session"] == session else "held"
+        view["next_exit"] = next_exit(pos, arm)
     return view
 
 
@@ -374,6 +373,8 @@ def _money(views: list[dict]) -> dict:
         "realized_floor": closed["floor_settled"],
         "realized_priced": None if closed["net_priced"] is None else round(closed["net_priced"], 2),
         "realized_modeled": {k: c for k, c in closed["modeled"].items() if c},
+        # Trades held whose change today is not known: a total without them says so.
+        "unmarked": sum(1 for v in views if held(v) and v["change_today"] is None),
         "settling_floor": sum(
             1 for v in views if v["settling"] is not None and floortotals.is_floor(v["settling"])
         ),
@@ -403,71 +404,99 @@ def _weekdays(arm: dict) -> str:
     return ", ".join(DAY_ABBR[d] for d in sorted(arm.get("weekdays") or []))
 
 
-def _next_session(arms: dict, conn, session: date, open_after: list[dict]) -> dict:
-    nxt = cal.next_trading_day(session)
+def _why_not_due(arm: dict, day: date) -> str:
+    """Why an automation that is switched on was not due on `day`."""
+    if not enrollment.joins(arm, day):
+        return f"starts {arm['start']}"
+    if day.weekday() not in (arm.get("weekdays") or []):
+        days = sorted(arm.get("weekdays") or [])
+        named = " and ".join(ahead_mod.DAY_NAMES[d] for d in days) if len(days) <= 2 else _weekdays(arm)
+        return f"enters on {named or 'no day'}"
+    if not engine.on_cycle(arm, day):
+        return "enters once a week, on another day"
+    return "not due on this record"
+
+
+_ENDS = {
+    "close": "Closes its {entry} position.",
+    "roll": "Rolls the short of its {entry} position.",
+    "settle": "Expires; settles at the close.",
+}
+
+
+def _items(arms: dict, day: date, open_now: list[dict], due: dict, *, after: int | None = None) -> list[dict]:
+    """What is still to come on `day`, in order: what its dated rules end, then who may enter. `after` keeps
+    what comes at or after that minute, for a session already running. An early close enters nobody."""
     items: list[dict] = []
-    for p in open_after:
-        if p["expiration"] <= session.isoformat():
-            items.append(
-                {
-                    "time": "morning",
-                    "name": p["arm"],
-                    "kind": "settles",
-                    "words": "Settles at the posted close.",
-                }
-            )
-    for p in open_after:
-        if p["expiration"] == nxt.isoformat():
-            at = _close_time(arms.get(p["arm"]), p["expiration"])
-            items.append(
-                {
-                    "time": at or _hhmm(_close_minute(nxt)),
-                    "name": p["arm"],
-                    "kind": "closes",
-                    "words": f"Closes its {p['entry_session']} position."
-                    if at
-                    else "Expires; settles at the close.",
-                }
-            )
-    held = {}
-    for p in open_after:
-        held[p["arm"]] = held.get(p["arm"], 0) + 1
-    due = {} if cal.is_early_close(nxt) else stream_request.active_arms(arms, nxt)
-    if cal.is_early_close(nxt):
+    iso = day.isoformat()
+    for p in open_now:
+        end = next_exit(p, arms.get(p["arm"]))
+        # A rule whose day has passed is still waiting to act, so it acts at the next open.
+        if end["session"] > iso or p["expiration"] < iso:
+            continue
+        time = end["time"] if end["session"] == iso else _hhmm(RTH_OPEN_MIN)
+        if after is not None and time < _hhmm(after):
+            continue
+        items.append(
+            {
+                "time": time,
+                "name": p["arm"],
+                "kind": "closes",
+                "how": end["how"],
+                "entry_session": p["entry_session"],
+                "words": _ENDS[end["how"]].format(entry=p["entry_session"]),
+            }
+        )
+    held = Counter(p["arm"] for p in open_now)
+    if cal.is_early_close(day):
         items.append(
             {"time": None, "name": "", "kind": "half_day", "words": "An early close: no automation enters."}
         )
+        due = {}
     for name, arm in sorted(due.items()):
         try:
-            first, _ = entry_window(arm)
-            at = _hhmm(first)
+            at = _hhmm(entry_window(arm)[0])
         except (KeyError, ValueError):
             at = None
         rules = [g["effect"] for g in ahead_mod.value_gates(arm) if g.get("effect")]
-        limit = (arm.get("limits") or {}).get("max_open")
         items.append(
             {
                 "time": at,
                 "name": name,
                 "kind": "due",
                 "words": " ".join(rules) if rules else "Due: it has no filter to pass.",
-                "holds": held.get(name, 0),
-                "max_open": limit,
+                "rules": dw.rules(arm),
+                "holds": held[name],
+                "max_open": (arm.get("limits") or {}).get("max_open"),
             }
         )
-    order = {"morning": -1}
-    items.sort(
-        key=lambda i: (order.get(i["time"] or "", 0), i["time"] or "99:99", i["kind"] != "closes", i["name"])
-    )
+    items.sort(key=lambda i: (i["time"] or "99:99", i["kind"] != "closes", i["name"]))
+    return items
+
+
+def _next_session(arms: dict, session: date, open_after: list[dict]) -> dict:
+    nxt = cal.next_trading_day(session)
+    settles = [
+        {
+            "time": "morning",
+            "name": p["arm"],
+            "kind": "settles",
+            "entry_session": p["entry_session"],
+            "words": "Settles at the posted close.",
+        }
+        for p in sorted(open_after, key=lambda p: p["arm"])
+        if p["expiration"] <= session.isoformat()
+    ]
+    items = settles + _items(arms, nxt, open_after, stream_request.active_arms(arms, nxt))
     return {"session": nxt.isoformat(), "weekday": DAY_ABBR[nxt.weekday()], "items": items}
 
 
 def read(arms: dict[str, dict], conn, *, session: str | None, today: date, now_minute: int) -> dict:
     """The day `session` (default: today when it is a session the ledger knows, else the latest)."""
     known = sessions(conn)
-    if session is None:
-        t = today.isoformat()
-        session = t if (t in known or cal.is_trading_day(today)) else (known[-1] if known else t)
+    t = today.isoformat()
+    latest = t if (t in known or cal.is_trading_day(today)) else (known[-1] if known else t)
+    session = session or latest
     day = date.fromisoformat(session)
     is_today = day == today
     session_over = day < today or (is_today and now_minute >= _close_minute(day))
@@ -530,6 +559,12 @@ def read(arms: dict[str, dict], conn, *, session: str | None, today: date, now_m
                 )
                 if row.get("outcome") == "pending":
                     decision["state"] = "pending"
+            decision["kind"] = dw.verdict(decision["state"], row.get("refusal"))
+            decision["brief"] = (
+                dw.brief(row.get("refusal"), decision)
+                if decision["kind"] in ("rule", "unplaced", "no_data")
+                else None
+            )
             decision["window"] = _window_words(arm)
             decision["checks"] = (
                 checks.get((name, row.get("refusal") or "")) if decision["state"] != "entered" else None
@@ -542,6 +577,12 @@ def read(arms: dict[str, dict], conn, *, session: str | None, today: date, now_m
                 or (row or {}).get("symbol")
                 or (views[0]["symbol"] if views else None),
                 "group": (arm or {}).get("group"),
+                "structure": dw.structure((arm or {}).get("legs") or []),
+                "max_open": ((arm or {}).get("limits") or {}).get("max_open"),
+                "open": sum(1 for v in views if v["state"] in ("entered", "held")),
+                "rules": dw.rules(
+                    arm, row.get("refusal") if decision and decision["state"] == "passed" else None
+                ),
                 "due": row is not None,
                 "state": _card_state(decision["state"] if decision else None, views),
                 "decision": decision,
@@ -555,7 +596,7 @@ def read(arms: dict[str, dict], conn, *, session: str | None, today: date, now_m
     in_cards = {c["name"] for c in cards}
     on = {n: a for n, a in arms.items() if a.get("enabled", True) and not a.get("retired")}
     not_due = [
-        {"name": n, "weekdays": _weekdays(a), "holding": n in by_arm}
+        {"name": n, "weekdays": _weekdays(a), "why": _why_not_due(a, day)}
         for n, a in sorted(on.items())
         if n not in in_cards
     ]
@@ -564,18 +605,32 @@ def read(arms: dict[str, dict], conn, *, session: str | None, today: date, now_m
 
     all_views = [v for c in cards for v in c["positions"]]
     decided = Counter((c["decision"] or {}).get("state") for c in cards if c["due"])
+    kinds = Counter(c["decision"]["kind"] for c in cards if c["decision"])
     held = Counter(v["state"] for v in all_views)
     counts = {
         "due": sum(decided.values()),
         **{k: decided[k] for k in ("entered", "passed", "no_data", "pending")},
+        # `passed` by why: no room, a rule of its own, or no trade to place.
+        **{k: kinds[k] for k in ("full", "rule", "unplaced")},
         **{k: held[k] for k in ("settling", "settled", "closed")},
         "open": held["entered"] + held["held"],
     }
     symbols = sorted({c["symbol"] for c in cards if c["symbol"]})
     open_after = [p for p in involved if p["status"] == "open" or (p.get("exit_session") or "") > session]
+    later = None
+    if is_today and not session_over and cal.is_trading_day(day):
+        waiting = {c["name"] for c in cards if (c["decision"] or {}).get("state") == "pending"}
+        later = {
+            "session": session,
+            "weekday": DAY_ABBR[day.weekday()],
+            "items": _items(
+                arms, day, open_after, {n: arms[n] for n in waiting if n in arms}, after=now_minute
+            ),
+        }
     return {
         "ok": True,
         "session": session,
+        "latest": latest,
         "weekday": DAY_ABBR[day.weekday()],
         "is_today": is_today,
         "session_over": session_over,
@@ -591,5 +646,6 @@ def read(arms: dict[str, dict], conn, *, session: str | None, today: date, now_m
         "retired": retired,
         "counts": counts,
         "book": _book(all_views, session_over=session_over),
-        "ahead": _next_session(arms, conn, day, open_after),
+        "later": later,
+        "ahead": _next_session(arms, day, open_after),
     }

@@ -104,6 +104,24 @@ describe("readAutomationsDay", () => {
     expect(old.cards[0]?.positions[0]?.exit?.floorSettled).toBe(false);
   });
 
+  it("reads a module from before the kinds by the state it gave, and no field the page reads is missing", async () => {
+    const old = {
+      ...DOC,
+      cards: [
+        { name: "a", decision: { state: "passed" }, positions: [{ state: "held" }, { state: "closed" }] },
+        { name: "b", decision: { state: "no_data" }, positions: [] },
+        { name: "c", decision: null, positions: [] },
+      ],
+    };
+    setAutomationsDayCaller(() => ({ ok: true, json: old, error: null }));
+    const d = await readAutomationsDay("2026-12-01");
+    expect(d.cards.map((c) => c.decision?.kind)).toEqual(["rule", "no_data", undefined]);
+    expect(d.cards.map((c) => c.open)).toEqual([1, 0, 0]);
+    expect(d.cards[0]).toMatchObject({ structure: null, maxOpen: null, rules: [], unmarked: 0 });
+    expect(d.cards[0]!.positions[0]!.nextExit).toBeNull();
+    expect([d.latest, d.later]).toEqual([null, null]);
+  });
+
   it("gives each exit's modelled kinds and the realised closes by kind, keys as core names them", async () => {
     const kinds = {
       ...DOC,
@@ -242,6 +260,8 @@ describe.skipIf(theirs === null)("the reader reads what the module itself prints
       "counts",
       "book",
       "ahead",
+      "later",
+      "latest",
     ]) {
       expect(d, k).toHaveProperty(k);
     }
@@ -249,15 +269,20 @@ describe.skipIf(theirs === null)("the reader reads what the module itself prints
       "closed",
       "due",
       "entered",
+      "full",
       "noData",
       "open",
       "passed",
       "pending",
+      "rule",
       "settled",
       "settling",
+      "unplaced",
     ]);
     const card = d.cards.find((c) => c.name === "iron-fly-1000");
     expect(card?.state).toBe("settling");
+    for (const k of ["structure", "maxOpen", "open", "rules", "unmarked"]) expect(card, k).toHaveProperty(k);
+    for (const k of ["kind", "brief"]) expect(card!.decision, k).toHaveProperty(k);
     const v = card!.positions[0]!;
     for (const k of [
       "positionId",
@@ -265,7 +290,7 @@ describe.skipIf(theirs === null)("the reader reads what the module itself prints
       "entrySpot",
       "entryValue",
       "entryMid",
-      "closesAt",
+      "nextExit",
       "changeToday",
       "legs",
       "settling",

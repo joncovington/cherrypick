@@ -93,14 +93,19 @@ ledger read-only: each automation due that session (the register; today, also th
 still to come, by `stream_request.active_arms`) or holding something, its decision and its positions.
 A reason that did not enter is sorted by `entries.step`: a missing input (`data`, or a gate that read
 no value) is no data, anything else the automation's own rule; a gate reads in the Builder's words
-(`words.GATES` filled as `ahead.value_gates` fills it) with the value it read. Each position as it
+(`words.GATES` filled as `ahead.value_gates` fills it) with the value it read. `daywords.py` adds what the
+page groups and labels by: the decision's `kind` (`verdict`: no room is apart from a rule that said no, and
+both from no trade to place), the reading against the rule as numbers and as one line (`gate`, `brief`), every
+rule it checks (`rules`) and what it trades, from its legs (`structure`). Each position as it
 stood at the end of the session: entered, held, closed or settled (the ledger's exit and net), or
 settling, once past its expiry's close and not settled. A settling position is estimated by
 `engine.settle_position` at the last spot the loop recorded at or before that close, the call the loop
 makes when the close posts, so its fees, settlement charge and slippage are the engine's; the estimate
 is labelled with its spot and minute and is dropped once the ledger holds the settlement. Open
 positions carry their session's last mark, the change since the previous session's (or since entry)
-and the unrealized at the mid. Per automation and for the book: realized, settling, change and
+and the unrealized at the mid; one with no change is counted in `unmarked` and left out of the sum. Each says
+what its dated rules do with it first (`next_exit`: closes, rolls the short, or expires). Per automation and
+for the book: realized, settling, change and
 unrealized, which add up because each automation holds its own positions. A close's exit carries
 `floor_settled` (`floortotals.is_floor` on the ledger row), as a settling estimate already does, and
 `modeled`, every kind the row carries (`floortotals.kinds`); each card and the book count the floor
@@ -109,8 +114,9 @@ measured close is left), count the realized closes by kind (`realized_modeled`, 
 one), and count the floor estimates (`settling_floor`) with no figure without them. A settling
 estimate's own `estimated` says it is an estimate, never the kind. Also the price path a minute
 at a time with any stretch after the open with no price, the switched-on automations not due that
-weekday, the counts switched off and retired, and the next session: what settles, what an exit closes
-and when, and who is due with their filter gates in words. The entry window is the automation's own
+day and why, the counts switched off and retired, what is left of a running session (`later`) and the next
+session (`ahead`): what settles, what an exit closes or rolls and when, and who is due with the rules each
+checks. The entry window is the automation's own
 rule: the journal's timestamps are the loop's wall clock, not the tick's minute. No ledger reads as
 absent.
 

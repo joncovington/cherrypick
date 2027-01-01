@@ -3,6 +3,7 @@ network, no broker, no order."""
 
 from __future__ import annotations
 
+import json
 from datetime import date
 
 from test_paper_loop import DAY, NEXT, at, tick, world
@@ -270,3 +271,79 @@ def test_the_helper_is_the_only_place_the_day_read_decides(tmp_path, monkeypatch
     _, doc = settled_world(tmp_path / "b", floor=False)
     c = card(doc, "iron-fly-1000")
     assert c["positions"][0]["exit"]["floor_settled"] is True and c["realized_floor"] == 1
+
+
+def held_world(tmp_path, *, expiration, rules):
+    """The world's one entry moved to a later expiry under `rules`, as a multi-day trade is held."""
+    w = entered_world(tmp_path)
+    w.conn.execute(
+        "UPDATE automations_positions SET expiration = ?, exit_json = ?", (expiration, json.dumps(rules))
+    )
+    w.conn.commit()
+    return w
+
+
+def exit_of(w, **kw):
+    return card(read(w, **kw), "iron-fly-1000")["positions"][0]["next_exit"]
+
+
+def test_the_first_dated_rule_is_when_it_ends(tmp_path):
+    friday = "2026-11-27"  # a half day, closing at 13:00
+    w = held_world(tmp_path, expiration=friday, rules={"close_before_expiry_min": 30})
+    assert exit_of(w) == {"session": friday, "time": "12:30", "how": "close"}
+    (tmp_path / "b").mkdir()
+    w = held_world(tmp_path / "b", expiration=friday, rules={})
+    assert exit_of(w) == {"session": friday, "time": "13:00", "how": "settle"}
+
+
+def test_a_days_left_rule_comes_before_the_expiry_and_a_roll_is_not_a_close(tmp_path):
+    rules = {"close_at_dte": 3, "close_before_expiry_min": 30, "roll": {"on": ["dte"], "far_min_dte": 60}}
+    w = held_world(tmp_path, expiration="2026-11-20", rules=rules)
+    assert exit_of(w) == {"session": "2026-11-17", "time": "09:30", "how": "roll"}
+    # The next session's list says so too: it read the expiry's session alone before, and missed it.
+    (item,) = [i for i in read(w)["ahead"]["items"] if i["kind"] == "closes"]
+    assert (item["time"], item["how"]) == ("09:30", "roll") and item["words"].startswith("Rolls the short")
+
+
+def test_a_holding_period_ends_on_its_session(tmp_path):
+    w = held_world(tmp_path, expiration="2026-12-18", rules={"hold_sessions": 2})
+    assert exit_of(w) == {"session": "2026-11-18", "time": "15:55", "how": "close"}
+
+
+def test_a_full_automation_is_apart_from_one_whose_rule_said_no(tmp_path):
+    w = world(tmp_path)
+    base = {"symbol": "SPX", "entry_session": DAY, "outcome": "missed"}
+    db.save_entry(w.conn, {**base, "arm": "iron-fly-1000", "refusal": "max_open", "detail": '{"value": 1}'})
+    db.save_entry(w.conn, {**base, "arm": "other", "refusal": "gate:vix_level", "detail": '{"value": 30.0}'})
+    db.save_entry(w.conn, {**base, "arm": "third", "refusal": "no_expiry", "detail": "null"})
+    doc = read(w)
+    kinds = {c["name"]: c["decision"]["kind"] for c in doc["cards"]}
+    assert kinds == {"iron-fly-1000": "full", "other": "rule", "third": "unplaced"}
+    c = doc["counts"]
+    assert (c["full"], c["rule"], c["unplaced"]) == (1, 1, 1) and c["passed"] == 3
+
+
+def test_the_rest_of_today_is_listed_until_the_close(tmp_path):
+    w = world(tmp_path)
+    early = read(w, now=9 * 60 + 40)["later"]
+    assert early["session"] == DAY
+    assert [(i["name"], i["kind"], i["time"]) for i in early["items"]] == [("iron-fly-1000", "due", "10:00")]
+    assert read(w, now=MIDDAY)["later"]["items"] == []  # its window has passed
+    assert read(w)["later"] is None
+    assert read(w, today=date.fromisoformat(NEXT), now=MIDDAY)["later"] is None
+
+
+def test_an_open_trade_with_no_change_today_is_counted_as_unmarked(tmp_path):
+    w = entered_world(tmp_path)
+    assert read(w, now=MIDDAY)["book"]["unmarked"] == 0
+    w.conn.execute("DELETE FROM automations_marks")
+    w.conn.commit()
+    doc = read(w, now=MIDDAY)
+    assert doc["book"]["unmarked"] == 1 and doc["book"]["change"] is None
+
+
+def test_the_latest_session_is_the_one_read_with_no_date(tmp_path):
+    w = entered_world(tmp_path)
+    sunday = date(2026, 11, 22)
+    assert read(w, today=sunday)["latest"] == DAY
+    assert read(w, session=None, today=sunday)["session"] == DAY

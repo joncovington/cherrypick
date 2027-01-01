@@ -11,6 +11,7 @@ import {
   AutomationsPositions,
   AutomationsToday,
 } from "../../pages/Automations/AutomationsPages";
+import { AutomationsTodayHead } from "../../pages/Automations/AutomationsDay";
 import { AutomationsGroupsPage } from "../../pages/Automations/AutomationsGroups";
 import { AutomationsEntriesPage } from "../../pages/Automations/AutomationEntries";
 import { AutomationsVsBacktestPage } from "../../pages/Automations/AutomationsVsBacktest";
@@ -34,7 +35,12 @@ export function AutomationsLightbox({ slide }: { slide: string }) {
   const loopState = iteration === null ? "no-data" : iteration.ageSeconds < 900 ? "live" : "idle";
 
   const slides: Array<SlideDef & { id: AutomationsSlideId }> = [
-    { id: "summary", label: LABEL.summary, render: () => <AutomationsToday data={data} loading={isLoading} /> },
+    {
+      id: "summary",
+      label: LABEL.summary,
+      head: () => <AutomationsTodayHead />,
+      render: () => <AutomationsToday data={data} loading={isLoading} />,
+    },
     { id: "builder", label: LABEL.builder, render: () => <BuilderPage /> },
     { id: "groups", label: LABEL.groups, render: () => <AutomationsGroupsPage /> },
     { id: "positions", label: LABEL.positions, render: () => <AutomationsPositions data={data} /> },

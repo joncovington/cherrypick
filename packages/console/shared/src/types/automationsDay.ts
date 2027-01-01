@@ -10,21 +10,43 @@ import type { ModelledCounts, ModelledKind } from "../modelled.js";
 /** What became of an automation's decision that day. */
 export type AutomationDecisionState = "entered" | "passed" | "no_data" | "pending";
 
+/** Why it did or did not enter, as the page groups it: `passed` split into no room (it or its group already
+ * holds the most it may), a rule of its own that said no, and no trade to place (no expiry, strike or price). */
+export type AutomationDecisionKind = "entered" | "pending" | "full" | "rule" | "unplaced" | "no_data";
+
 /** One word for an automation's card: its most telling position's state, else its decision's. */
 export type AutomationDayState = "settling" | "settled" | "closed" | "entered" | "held" | AutomationDecisionState;
 
 export interface AutomationDayGate {
   gate: string;
   label: string;
-  value: number | null;
-  /** The value as read, with its unit ("-0.69%"). */
+  value: number | boolean | null;
+  /** The value as read, with its unit ("-0.69%"); null for a yes-or-no gate. */
   read: string | null;
   /** The rule in the Builder's words ("It enters only when today's move is between 0 and 0.7%."). */
   rule: string | null;
+  /** What it lets through, without its name ("50 or more"). */
+  needs: string | null;
+  /** The ends of its range; null where it has none, or reads yes or no. */
+  min: number | null;
+  max: number | null;
+  /** The whole range a reading can take, for one that has one ([0, 100]). */
+  scale: [number, number] | null;
+}
+
+/** One thing an automation checks before it enters. */
+export interface AutomationDayRule {
+  name: string;
+  needs: string;
+  /** The one its last check stopped at. */
+  stopped: boolean;
 }
 
 export interface AutomationDayDecision {
   state: AutomationDecisionState;
+  kind: AutomationDecisionKind;
+  /** Why it stayed out, in one line ("stochastic 31, needs 50 or more"); null where its group says it. */
+  brief: string | null;
   /** The step of the decision that stopped it (`entries.step`), null when it entered. */
   step: string | null;
   /** Why it did not enter, in plain words; null when it entered. */
@@ -88,6 +110,13 @@ export interface AutomationDayExit {
 
 export type AutomationPositionDayState = "settling" | "settled" | "closed" | "entered" | "held";
 
+export interface AutomationDayNextExit {
+  session: string;
+  time: string;
+  /** `roll`: the short is bought back and sold again. `settle`: no rule acts before the expiry's close. */
+  how: "close" | "roll" | "settle";
+}
+
 export interface AutomationDayPosition {
   positionId: string;
   symbol: string;
@@ -103,8 +132,8 @@ export interface AutomationDayPosition {
   entryValue: number;
   entryFees: number | null;
   entrySlippage: number | null;
-  /** When its exit closes it on its expiry day ("15:30"), where the rule says. */
-  closesAt: string | null;
+  /** What its dated rules do with it first; null once it has ended or expired. */
+  nextExit: AutomationDayNextExit | null;
   /** The session's last usable mark, at the mid. */
   mark: AutomationDayMark | null;
   changeToday: number | null;
@@ -126,12 +155,22 @@ export interface AutomationDayMoney {
   realisedModelled: ModelledCounts;
   /** Of the settling estimates, how many settle at a floor; counted only, no figure without them. */
   settlingFloor: number;
+  /** Trades held whose change today is not known, so `change` is without them. */
+  unmarked: number;
 }
 
 export interface AutomationDayCard extends AutomationDayMoney {
   name: string;
   symbol: string | null;
   group: string | null;
+  /** What it trades, from its legs ("Double calendar"); null when it has left the config. */
+  structure: string | null;
+  /** The most it may hold at once; null for no limit. */
+  maxOpen: number | null;
+  /** How many trades it holds, not counting one that has expired. */
+  open: number;
+  /** Everything it checks before it enters, in order. */
+  rules: AutomationDayRule[];
   /** It was due this session (a register row, or due later today). */
   due: boolean;
   state: AutomationDayState;
@@ -158,14 +197,28 @@ export interface AutomationDayAheadItem {
   /** `half_day`: the next session is an early close, so no automation is due. */
   kind: "settles" | "closes" | "due" | "half_day";
   words: string;
+  /** For `closes`: what its rule does. */
+  how?: AutomationDayNextExit["how"];
+  entrySession?: string;
+  rules?: AutomationDayRule[];
   holds?: number;
   maxOpen?: number | null;
+}
+
+export interface AutomationDayAhead {
+  session: string;
+  weekday: string;
+  items: AutomationDayAheadItem[];
 }
 
 export interface AutomationDayCounts {
   due: number;
   entered: number;
   passed: number;
+  /** `passed`, split by why (`AutomationDecisionKind`). */
+  full: number;
+  rule: number;
+  unplaced: number;
   noData: number;
   pending: number;
   settling: number;
@@ -186,14 +239,19 @@ export interface AutomationsDay {
   halfDay: boolean;
   tradingDay: boolean;
   sessions: string[];
+  /** The session read when no date is named. */
+  latest: string | null;
   previous: string | null;
   next: string | null;
   paths: Record<string, AutomationDayPath | null>;
   cards: AutomationDayCard[];
-  notDue: Array<{ name: string; weekdays: string; holding: boolean }>;
+  /** Switched on, but neither due nor holding, and why. */
+  notDue: Array<{ name: string; weekdays: string; why: string }>;
   off: number;
   retired: number;
   counts: AutomationDayCounts;
   book: AutomationDayMoney;
-  ahead: { session: string; weekday: string; items: AutomationDayAheadItem[] } | null;
+  /** What is still to come today; null once the session is over, and on a past day. */
+  later: AutomationDayAhead | null;
+  ahead: AutomationDayAhead | null;
 }
