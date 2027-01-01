@@ -126,10 +126,10 @@ function earningsStatus(over: Record<string, unknown> = {}): Record<string, unkn
   };
 }
 
-/** MEIC's config and the suite's, naming a second login. */
-function secondLogin(entry: Record<string, unknown>): void {
+/** A module's config and the suite's, naming a second login. */
+function secondLogin(entry: Record<string, unknown>, module = "meic"): void {
   fs.mkdirSync(path.join(tmp, "config"), { recursive: true });
-  fs.writeFileSync(path.join(tmp, "config", "meic.json"), JSON.stringify({ live_accounts: { margin: entry } }));
+  fs.writeFileSync(path.join(tmp, "config", `${module}.json`), JSON.stringify({ live_accounts: { margin: entry } }));
   fs.writeFileSync(path.join(tmp, "config.json"), JSON.stringify({ broker: { logins: [{ name: "margin" }] } }));
 }
 
@@ -195,6 +195,7 @@ beforeAll(async () => {
       meicDir: path.join(tmp, "meic"),
       fliesDir: path.join(tmp, "flies"),
       earningsDir: path.join(tmp, "earnings"),
+      ladderDir: path.join(tmp, "ladder"),
       gexDir: path.join(tmp, "gex"),
       reviewDir: path.join(tmp, "review"),
       manageDir: path.join(tmp, "manage"),
@@ -225,14 +226,15 @@ beforeEach(() => {
   meic = {};
   ladder = {};
   earnings = {};
-  for (const f of ["config/meic.json", "config/earnings.json", "config.json"]) fs.rmSync(path.join(tmp, f), { force: true });
+  for (const f of ["config/meic.json", "config/ladder.json", "config/earnings.json", "config.json"])
+    fs.rmSync(path.join(tmp, f), { force: true });
   // At rest the runner is a stub that fails the test: nothing here may start a real command.
   setArmRunner(() => {
     throw new Error("the arm runner was called without the test installing one");
   });
   setArmStatusCaller((loop) => ({
     ok: true,
-    json: loop === "ladder" ? ladderStatus(ladder) : loop === "earnings" ? earningsStatus(earnings) : meicStatus(meic),
+    json: loop.startsWith("ladder") ? ladderStatus(ladder) : loop === "earnings" ? earningsStatus(earnings) : meicStatus(meic),
     error: null,
   }));
   setAccountProbe(() => ({ ok: true, json: { account: "****1234" }, error: null }));
@@ -308,7 +310,7 @@ describe("the writes meet the mutating-surface posture", () => {
 });
 
 describe("retired and unknown loops have no switch and refuse", () => {
-  it.each(["flies", "bwb", "meic.margin", "weeklyput", "..%2Fmeic"])("%s", async (loop) => {
+  it.each(["flies", "bwb", "meic.margin", "ladder.margin", "weeklyput", "..%2Fmeic"])("%s", async (loop) => {
     installRunner(() => outcome({ ok: true }));
     expect((await get(`/api/live/arming/${loop}/readout`)).statusCode).toBe(404);
     expect((await post(`/api/live/arming/${loop}/arm`, { confirm: "YES", dialogId: "x" })).statusCode).toBe(403);
@@ -379,6 +381,67 @@ describe("a second MEIC login that is enabled has a working switch of its own", 
       expect((await post(`/api/live/arming/${loop}/disarm`, { disarm: true })).statusCode).toBe(403);
     }
     expect(runs).toEqual([]);
+  });
+});
+
+describe("a second ladder login has a switch of its own", () => {
+  const ladderDir = () => path.join(tmp, "ladder");
+  const mod = ["-m", "cherrypick.ladder.live_loop"];
+
+  it("reads, arms and disarms that login alone, and waits for no MEIC job", async () => {
+    secondLogin({ enabled: true }, "ladder");
+    const s = (await get("/api/live/arming")).json() as { switches: Array<{ loop: string; state: string }> };
+    expect(s.switches.map((x) => `${x.loop}:${x.state}`)).toEqual([
+      "meic:armable",
+      "ladder:armable",
+      "earnings:armable",
+      "ladder.margin:armable",
+    ]);
+    installRunner((argv) => {
+      if (argv.includes("--arm")) ladder = { armed_today: true, armed_for: TODAY };
+      return outcome({ ok: true });
+    });
+    const r = await readout("ladder.margin");
+    expect(r).toMatchObject({ loop: "ladder.margin", title: "ladder.margin", ready: true });
+    const res = await post("/api/live/arming/ladder.margin/arm", { confirm: "YES", dialogId: r.dialogId });
+    expect(res.statusCode).toBe(202);
+    expect(await settled((res.json() as { attempt: ArmAttempt }).attempt.id)).toMatchObject({ state: "done", loop: "ladder.margin" });
+    expect((await post("/api/live/arming/ladder.margin/disarm", { disarm: true })).statusCode).toBe(200);
+    expect(runs).toEqual([
+      [...mod, "--arm", "--confirm", "YES", "--login", "margin"],
+      [...mod, "--disarm", "--login", "margin"],
+    ]);
+  });
+
+  it("a token for one login never arms the other, and a login the config does not name runs nothing", async () => {
+    secondLogin({ enabled: true }, "ladder");
+    installRunner(() => outcome({ ok: true }));
+    const main = await readout("ladder");
+    expect((await post("/api/live/arming/ladder.margin/arm", { confirm: "YES", dialogId: main.dialogId })).statusCode).toBe(409);
+    // `meic.margin` is no loop because the ladder names that login: each module names its own.
+    for (const loop of ["ladder.other", "ladder.", "ladder.main", "ladder.alpaca.paper", "ladder.margin%20--x", "meic.margin"]) {
+      expect((await post(`/api/live/arming/${loop}/arm`, { confirm: "YES", dialogId: "x" })).statusCode, loop).toBe(403);
+      expect((await post(`/api/live/arming/${loop}/disarm`, { disarm: true })).statusCode, loop).toBe(403);
+    }
+    expect(runs).toEqual([]);
+  });
+
+  it("is locked, and says why, while its entry or the module is off", async () => {
+    secondLogin({ enabled: false }, "ladder");
+    fs.mkdirSync(path.join(ladderDir(), "margin"), { recursive: true });
+    fs.writeFileSync(path.join(ladderDir(), "margin", "live_trades.db"), "x"); // listed for its ledger alone
+    const why = async () =>
+      ((await get("/api/live/arming")).json() as { switches: Array<{ loop: string; state: string; lockedReason: string }> }).switches.find(
+        (x) => x.loop === "ladder.margin",
+      );
+    expect(await why()).toMatchObject({ state: "locked", lockedReason: expect.stringContaining("live_accounts.margin.enabled") });
+    secondLogin({ enabled: true }, "ladder");
+    fs.writeFileSync(
+      path.join(tmp, "config.json"),
+      JSON.stringify({ broker: { logins: [{ name: "margin" }] }, modules: { ladder: { enabled: false } } }),
+    );
+    expect(await why()).toMatchObject({ state: "locked", lockedReason: "The ladder module is off in the suite config." });
+    fs.rmSync(ladderDir(), { recursive: true, force: true });
   });
 });
 

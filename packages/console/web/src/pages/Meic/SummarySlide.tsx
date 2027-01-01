@@ -17,6 +17,7 @@
 import { Fragment, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMeicSummary } from "../../lib/api";
+import { ofLogin, useLadderLogin } from "../../lib/ladderLogin";
 import { fmtCash, fmtCount, fmtDollarsShort, plural } from "../../lib/format";
 import { etClock } from "../../lib/etTime";
 import { feeDragPct, meicSetApartGroup, type MeicSummarySlice } from "@console/shared";
@@ -186,11 +187,16 @@ export function Pick<F extends string>({
   );
 }
 
-/** A link to another MEIC page that stays on the ledger the address names: without it a card on the live
- *  ledger opened the paper one. A link that states its own ledger keeps it. */
+/** A link to another page of the module that stays on the ledger the address names: without it a card on the
+ *  live ledger opened the paper one. A link that states its own ledger keeps it. A ladder link to a live tab
+ *  stays on the account too. */
 export function useMeicHref(): (to: string) => string {
   const mode = useSearchParams()[0].get("mode");
-  return (to) => (mode === null || to.includes("mode=") ? to : `${to}?mode=${mode}`);
+  const login = useLadderLogin();
+  return (to) => {
+    const out = mode === null || to.includes("mode=") ? to : `${to}?mode=${mode}`;
+    return out.startsWith("/ladder/") && !out.includes("mode=paper") ? ofLogin(out, login) : out;
+  };
 }
 
 export function More({ to, n, onClick, children }: { to: string; n?: number; onClick?: () => void; children: ReactNode }) {

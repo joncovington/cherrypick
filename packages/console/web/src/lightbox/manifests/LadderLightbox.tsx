@@ -1,4 +1,4 @@
-import { Navigate, useParams } from "react-router-dom";
+import { Navigate, useParams, useSearchParams } from "react-router-dom";
 import { ModeToggle } from "../../components/ModeToggle";
 import { useMode } from "../../lib/useMode";
 import { useLadder, useLadderLive, useLadderLiveStatus } from "../../lib/api";
@@ -9,6 +9,8 @@ import { LadderSoldHead, LadderSoldTab } from "../../pages/Ladder/LadderSold";
 import { LiveModeBadge } from "../../pages/Ladder/LadderLive";
 import { LadderHelp, LadderHelpHead } from "../../pages/Ladder/LadderHelp";
 import { armWords } from "../../lib/ladderWords";
+import { LOGIN_PARAM, ofLogin, useLadderLogin } from "../../lib/ladderLogin";
+import { UnknownAccount } from "../../pages/Ladder/LadderHead";
 import { LadderArmHead, LadderArmPage } from "../../pages/Ladder/LadderArmPage";
 import { LadderArmsHead, LadderArmsTab } from "../../pages/Ladder/LadderArmsTab";
 import { LadderChangesHead, LadderChangesTab } from "../../pages/Ladder/LadderChangesTab";
@@ -36,8 +38,15 @@ const LIVE_WITHIN_SECONDS = 300;
  * the selector changes what is shown and nothing else. The old `live` tab is today in live mode.
  */
 export function LadderLightbox({ slide }: { slide: string }) {
-  if (slide === "live") return <Navigate to="/ladder/summary?mode=live" replace />;
+  if (slide === "live") return <ToLiveToday />;
   return <LadderFrame slide={slide} />;
+}
+
+/** Today in live mode, on the account the old address named. */
+export const liveTodayAddress = (login: string | null): string => ofLogin("/ladder/summary?mode=live", login);
+
+function ToLiveToday() {
+  return <Navigate to={liveTodayAddress(useSearchParams()[0].get(LOGIN_PARAM))} replace />;
 }
 
 function LadderFrame({ slide }: { slide: string }) {
@@ -58,6 +67,9 @@ function LadderFrame({ slide }: { slide: string }) {
   const liveStatus = useLadderLiveStatus();
   // The pill follows the selector: live shows the LIVE loop's last tick (its own ledger), never the paper loop's.
   const onLive = mode === "live";
+  // An account that has never answered draws nothing: its tabs would wait for ever.
+  const login = useLadderLogin();
+  const unread = onLive && login !== null && live.isError && live.data === undefined ? live.error.message : null;
   const pillSource = onLive ? live.data : data;
   const iteration = pillSource?.lastIteration ?? null;
   const loopState = iteration === null ? "no-data" : iteration.ageSeconds < LIVE_WITHIN_SECONDS ? "live" : "idle";
@@ -123,7 +135,11 @@ function LadderFrame({ slide }: { slide: string }) {
     <ModuleFrame
       module="ladder"
       slide={slide}
-      slides={slides}
+      slides={
+        unread === null
+          ? slides
+          : slides.map((s) => (s.id === "guide" ? s : { ...s, render: () => <UnknownAccount login={login!} error={unread} /> }))
+      }
       leaf={armPage === null ? undefined : { name: armWords(armPage), back: "/ladder/arms?mode=paper" }}
       headerControls={<ModeToggle mode={mode} onChange={setMode} />}
       badge={onLive ? <LiveModeBadge status={liveStatus.data} /> : <PaperLiveBadge mode="paper" />}

@@ -46,7 +46,7 @@ one chip does not cover all of them.
 ### today
 
 Three questions, in order. **What needs attention?** has two cards. The first is the loops' report: the
-net for today over all loops, the gross, fees and settlement that add up to it, what is still open at
+net for today over all loops (every live loop in every real account, never a paper account), the gross, fees and settlement that add up to it, what is still open at
 mark, and at its foot what is armed and whether the halt flag is clear. When items need attention, a chip
 beside the net counts them and opens their list over the page, each with the loop, what is wrong and a link that scrolls to the loop's card.
 The second is your broker positions: how many trades the evaluation says to act on, how many shorts

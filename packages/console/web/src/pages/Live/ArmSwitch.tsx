@@ -38,8 +38,11 @@ export interface StripModel {
 export const pinned = (l: LiveTodayLoop): string =>
   l.loop === "earnings" ? `Iron condors, from ${l.arm.arm ?? "no arm"}` : `${l.arm.symbol ?? "no symbol"}, arm ${l.arm.arm ?? "not set"}`;
 
+/** The ladder's loop, on whichever account: `ladder`, or `ladder.<login>`. */
+const isLadder = (loop: string): boolean => loop.split(".")[0] === "ladder";
+
 /** What a standing arm's disarm time ends each session: the ladder's buys, the other loops' entries. */
-export const endsWord = (l: LiveTodayLoop): "buys" | "entries" => (l.loop === "ladder" ? "buys" : "entries");
+export const endsWord = (l: LiveTodayLoop): "buys" | "entries" => (isLadder(l.loop) ? "buys" : "entries");
 const WORD = { buys: "Buys", entries: "Entries" } as const;
 
 /** What the strip says, from the loop's own reading and the server's attempt. Pure. */
@@ -108,7 +111,7 @@ function stripState(
     title: "Not armed today",
     // The ladder's and earnings' next arm may stand, so only MEIC's is said to end by itself. The dialog
     // says which, from the module.
-    sub: l.loop === "ladder" || l.loop === "earnings" ? `${pinned(l)}. ${WORD[endsWord(l)]} end ${l.arm.disarmTime} ET.` : where,
+    sub: isLadder(l.loop) || l.loop === "earnings" ? `${pinned(l)}. ${WORD[endsWord(l)]} end ${l.arm.disarmTime} ET.` : where,
     lockedReason: null,
   };
 }
@@ -596,7 +599,7 @@ export function ConfirmDialog({
 export const disarmNote = (loop: string): string =>
   loop === "earnings"
     ? "What it holds stays managed on every trading day: each condor is marked and its exits are still worked. An expired one is flagged for you to settle, not settled by the loop."
-    : loop === "ladder"
+    : isLadder(loop)
       ? "It buys nothing new from now. The next check, within about a minute, cancels its resting buys and then ends the arm. Each open lot keeps its sell at the broker, but a sale is not recorded until you arm again."
       : "Open positions stay managed: fills are confirmed, resting stops are watched and the loop settles what it holds, until its own disarm cutoff. A resting entry order is not cancelled; a fill on it is still managed, or cancel it at the broker.";
 
@@ -615,7 +618,7 @@ export function DisarmDialog({ loop, standing = false, onClose }: { loop: string
       }
       pushToast({
         tone: "exit",
-        title: loop === "ladder" ? "Switching ladder off" : standing ? `${loop} switched off` : `${loop} switched off for today`,
+        title: isLadder(loop) ? "Switching ladder off" : standing ? `${loop} switched off` : `${loop} switched off for today`,
         message: out.detail,
         ttlMs: 8000,
       });
@@ -635,7 +638,7 @@ export function DisarmDialog({ loop, standing = false, onClose }: { loop: string
       sub={
         standing
           ? "This ends the standing arm. Arming again needs a fresh YES. Disarming stops new entries."
-          : loop === "ladder"
+          : isLadder(loop)
             ? "Disarming stops new entries."
             : "Disarming stops new entries. It places no order."
       }

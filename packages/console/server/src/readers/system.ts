@@ -27,6 +27,7 @@ import { tailFile } from "./logs.js";
 import { pidAlive, readAlertDaemonHealth } from "../services/alertDaemon.js";
 import { LIVE_PATH_MODULES, armStands, readLockStatus, sessionDateEt } from "../services/liveLock.js";
 import { streamerFreshness } from "./streamcache.js";
+import { ladderLiveAccounts, ladderLiveBlock } from "./ladderLive.js";
 import { meicLiveAccounts, meicLiveBlock } from "./meicLive.js";
 import { streamerInstances } from "./logins.js";
 
@@ -296,13 +297,17 @@ export function moduleIds(config: ConsoleConfig): Array<{ id: string; enabled: b
   return out;
 }
 
-/** Each module's main live account, then each of MEIC's on another broker login (`meic.<login>`),
- *  live-enabled only when MEIC's master switch AND the entry's own `enabled` are. */
+/** Each module's main live account, then each of MEIC's and the ladder's on another broker login
+ *  (`<module>.<login>`). MEIC's is live-enabled only when its master switch AND the entry's own `enabled`
+ *  are; the ladder has no switch over its accounts, so its entry's own decides. */
 function liveAccountRows<T extends { id: string; liveEnabled: boolean | null }>(
   config: ConsoleConfig,
   modules: T[],
 ): Array<{ id: string; liveEnabled: boolean | null }> {
   const out: Array<{ id: string; liveEnabled: boolean | null }> = modules.map((m) => ({ id: m.id, liveEnabled: m.liveEnabled }));
+  const ladderCfg = readJson(path.join(config.paths.cherrypick, "config", "ladder.json"));
+  for (const login of modules.some((m) => m.id === "ladder") ? ladderLiveAccounts(config) : [])
+    out.push({ id: `ladder.${login}`, liveEnabled: ladderLiveBlock(ladderCfg, login)["enabled"] === true });
   const meic = modules.find((m) => m.id === "meic");
   if (meic === undefined) return out;
   const meicCfg = readJson(path.join(config.paths.cherrypick, "config", "meic.json")) ?? {};
@@ -318,8 +323,12 @@ function armedToday(config: ConsoleConfig, id: string): { armed: boolean; date: 
   const date = str(arm?.["date"]);
   // Armed means armed FOR TODAY, the Live page's rule: an older record is one the loop disarms on,
   // unless it is a standing arm, which holds until a person ends it.
-  const live = readJson(path.join(config.paths.cherrypick, "config", `${id}.json`))?.["live"];
-  const stands = armStands(id, (live ?? {}) as Record<string, unknown>, arm);
+  // Whether it may stand is that account's own setting: `ladder.<login>` reads its entry, never `live`.
+  const [module, ...rest] = id.split(".");
+  const doc = readJson(path.join(config.paths.cherrypick, "config", `${module}.json`));
+  const login = rest.length > 0 ? rest.join(".") : null;
+  const live = module === "ladder" ? ladderLiveBlock(doc, login) : ((doc?.["live"] ?? {}) as Record<string, unknown>);
+  const stands = armStands(module!, live, arm);
   return { armed: date !== null && (stands || date === sessionDateEt()), date };
 }
 
@@ -471,8 +480,8 @@ export function readSystemHealth(config: ConsoleConfig): SystemHealthPayload {
     source: "watchdog streamer",
   });
 
-  // Every live account, not only each module's main one: MEIC's on another broker login is
-  // `meic.<login>`, with its own arm record and its own `enabled` under MEIC's master switch.
+  // Every live account, not only each module's main one: one on another broker login is `<module>.<login>`,
+  // with its own arm record and its own `enabled`.
   const liveRows = liveAccountRows(config, lock.modules);
   const liveOn = liveRows.filter((m) => m.liveEnabled === true).map((m) => m.id);
   const armed = liveRows.filter((m) => armedToday(config, m.id).armed).map((m) => m.id);

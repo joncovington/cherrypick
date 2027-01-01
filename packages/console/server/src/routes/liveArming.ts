@@ -5,6 +5,7 @@ import { consoleConfigPath } from "@console/shared/paths";
 import type { LiveArmReadout, LiveArmRefusal, LiveArmingState, LiveLoopSwitch } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { readJson } from "../readers/db.js";
+import { ladderLiveAccounts, ladderLiveBlock } from "../readers/ladderLive.js";
 import { meicLiveAccounts, meicLiveBlock } from "../readers/meicLive.js";
 import { beginAttempt, listAttempts, recoverAttempts, runAttempt } from "../services/liveArmAttempts.js";
 import { ARMABLE, buildReadout, isArmable, issueDialog, runDisarm, spendDialog } from "../services/liveArmingBridge.js";
@@ -19,7 +20,8 @@ import { readMeicReadiness } from "../services/meicStatusBridge.js";
  *
  *  - Off unless `live_arming` is `true` in console.json. Checked here on every route, not only by
  *    hiding the switch: with it off, every route below answers 403 and nothing else runs.
- *  - Only `meic`, `ladder`, `earnings` and `meic.<login>` for a login MEIC's config names. Anything else
+ *  - Only `meic`, `ladder`, `earnings`, and `meic.<login>` or `ladder.<login>` for a login that module's config
+ *    names. Anything else
  *    (flies and bwb are retired) is refused before a process is started. Whether a loop's live switch is
  *    on is the module's own gate: one that is off is a blocker in its readiness, and shows a locked switch.
  *  - An arm needs the one-use dialog token issued with a readout, the literal word `YES` in the body
@@ -53,6 +55,12 @@ function offReason(config: ConsoleConfig, id: string): string | null {
   return null;
 }
 
+/** Every loop on another broker login that has a switch, as the modules' configs name them. */
+const furtherLoops = (config: ConsoleConfig): string[] => [
+  ...meicLiveAccounts(config).map((l) => `meic.${l}`),
+  ...ladderLiveAccounts(config).map((l) => `ladder.${l}`),
+];
+
 /** The switches the page may draw: a working one for each live loop that is enabled, a locked one with the
  *  reason for one that is not. */
 async function switchesFor(config: ConsoleConfig): Promise<LiveLoopSwitch[]> {
@@ -70,6 +78,13 @@ async function switchesFor(config: ConsoleConfig): Promise<LiveLoopSwitch[]> {
       why = (r.ok && !r.ready ? r.blockers[0] : null) ?? `Live trading is off for this login: live_accounts.${login}.enabled is not true.`;
     }
     out.push(one(`meic.${login}`, why));
+  }
+  const ladder = readJson(path.join(config.paths.cherrypick, "config", "ladder.json"));
+  const ladderOff = readModuleGate(config, "ladder").moduleEnabled === false ? "The ladder module is off in the suite config." : null;
+  for (const login of ladderLiveAccounts(config)) {
+    const on = ladderLiveBlock(ladder, login)["enabled"] === true;
+    const why = ladderOff ?? (on ? null : `Live trading is off for this login: live_accounts.${login}.enabled is not true.`);
+    out.push(one(`ladder.${login}`, why));
   }
   return out;
 }
@@ -91,8 +106,7 @@ export function registerLiveArmingRoutes(app: FastifyInstance, config: ConsoleCo
   app.get<{ Params: { loop: string } }>("/api/live/arming/:loop/readout", async (req, reply) => {
     if (!liveArmingEnabled(config)) return off(reply);
     const { loop } = req.params;
-    if (!isArmable(loop, meicLiveAccounts(config)))
-      return refuse(reply, 404, { error: `${loop} has no arm switch here`, code: "not_armable" });
+    if (!isArmable(loop, furtherLoops(config))) return refuse(reply, 404, { error: `${loop} has no arm switch here`, code: "not_armable" });
     const r = await buildReadout(loop);
     const readout: LiveArmReadout = { ...r.readout, dialogId: issueDialog(loop, r) };
     return readout;
@@ -101,7 +115,7 @@ export function registerLiveArmingRoutes(app: FastifyInstance, config: ConsoleCo
   app.post<{ Params: { loop: string } }>("/api/live/arming/:loop/arm", async (req, reply) => {
     if (!liveArmingEnabled(config)) return off(reply);
     const loop = req.params.loop;
-    if (!isArmable(loop, meicLiveAccounts(config)))
+    if (!isArmable(loop, furtherLoops(config)))
       return refuse(reply, 403, { error: `${loop} cannot be armed from the console`, code: "not_armable" });
     const body = (req.body ?? {}) as Record<string, unknown>;
     // The word the person typed, exactly: a boolean, a lower-case "yes" or a padded "YES " is not it.
@@ -151,7 +165,7 @@ export function registerLiveArmingRoutes(app: FastifyInstance, config: ConsoleCo
   app.post<{ Params: { loop: string } }>("/api/live/arming/:loop/disarm", async (req, reply) => {
     if (!liveArmingEnabled(config)) return off(reply);
     const loop = req.params.loop;
-    if (!isArmable(loop, meicLiveAccounts(config)))
+    if (!isArmable(loop, furtherLoops(config)))
       return refuse(reply, 403, { error: `${loop} cannot be disarmed from the console`, code: "not_armable" });
     const body = (req.body ?? {}) as Record<string, unknown>;
     if (body["disarm"] !== true) return refuse(reply, 400, { error: "disarm: true required", code: "confirm_required" });

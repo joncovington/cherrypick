@@ -4,6 +4,7 @@ import type { TradingMode } from "@console/shared";
 import { usePopover } from "../../lib/useModalDialog";
 import { CardWait } from "../../components/CardWait";
 import { useModulePerformance } from "../../lib/api";
+import { useLadderLogin } from "../../lib/ladderLogin";
 import { SessionCalendar } from "../../components/performance/SessionCalendar";
 import { armWords } from "../../lib/ladderWords";
 import { longDate } from "./ladderDayWords";
@@ -26,6 +27,8 @@ function dayHref(search: string, d: string | null): string {
   return q === "" ? "?" : `?${q}`;
 }
 
+type Sessions = { prev: string | null; next: string | null; latest: string | null };
+
 /** Two links and the date: stepping changes only which session the page reads. Where a `calendar` is
  *  given, the date is a button that opens it (a session picked there is the page's `?day=`). */
 export function DayStepper({
@@ -33,7 +36,7 @@ export function DayStepper({
   date,
   calendar,
 }: {
-  sessions: { prev: string | null; next: string | null; latest: string | null } | undefined;
+  sessions: Sessions | undefined;
   date: string | null;
   calendar?: (close: () => void) => ReactNode;
 }) {
@@ -98,6 +101,21 @@ export function DayStepper({
         </div>
       )}
     </div>
+  );
+}
+
+/** The live tabs' stepper. The calendar's daily net comes from core's performance read, which knows the main
+ *  account's ledger alone, so a further account steps by the arrows: never the main account's money there. */
+export function LiveDayStepper({ sessions, date, arm }: { sessions: Sessions; date: string; arm: string | null }) {
+  const login = useLadderLogin();
+  return (
+    <DayStepper
+      sessions={sessions}
+      date={date}
+      calendar={
+        login === null ? (close) => <DayCalendar arm={arm} date={date} latest={sessions.latest} close={close} mode="live" /> : undefined
+      }
+    />
   );
 }
 

@@ -20,7 +20,8 @@
  * are net, MEIC's sums `ic_trades.pnl`, which is GROSS (before fees) on that ledger, so its figure
  * says so (`figureKind`). That is the loop's rule, mirrored, not restated here.
  *
- * The suite line totals each loop's realised net for today. All three state it the same way --
+ * The suite line totals each loop's realised net for today: every live loop in every real account, and
+ * never a paper pair's (`furtherLiveAccounts` leaves those out). All of them state it the same way --
  * resolved positions at the broker's fills, less trading fees and settlement, slippage never
  * charged again -- so those sum. Since 2026-11-07 the marks sum too (`suite.unrealised`): each
  * loop's is unrealised net of fees to date (a fly's `mark_pnl`, a BWB's unrealised net, MEIC's
@@ -76,7 +77,7 @@ import {
 } from "./meicLive.js";
 import { meicOpenMark } from "./meicMark.js";
 import { readBwb, readBwbHistory } from "./bwb.js";
-import { readLadderLive, redactAccounts } from "./ladderLive.js";
+import { ladderLiveAccounts, ladderLiveBlock, ladderLiveDir, readLadderLive, redactAccounts } from "./ladderLive.js";
 import { readLiveHandAll } from "./liveHand.js";
 import { jobLoopState, meicLoopState } from "./meic.js";
 import { LIVE_BOOKS } from "./liveBooks.js";
@@ -638,18 +639,28 @@ export function ladderOpenMark(
   };
 }
 
-function readLadderToday(config: ConsoleConfig, now: Date, session: string, minute: number, marks?: LadderLiveSummary): LoopRead {
-  const p = readLadderLive(config, now);
+function readLadderToday(
+  config: ConsoleConfig,
+  now: Date,
+  session: string,
+  minute: number,
+  marks?: LadderLiveSummary,
+  login: string | null = null,
+): LoopRead {
+  // One row per real account: `ladder` (the main login), `ladder.<login>` for another's.
+  const loop = login === null ? ("ladder" as const) : (`ladder.${login}` as const);
+  const dir = ladderLiveDir(config, login);
+  const p = readLadderLive(config, now, login);
   const ladderCfg = readJson(path.join(config.paths.cherrypick, "config", "ladder.json"));
-  const live = liveBlock(ladderCfg);
-  const record = readJson(path.join(config.paths.cherrypick, "state", "ladder-live-arm.json"));
+  const live = ladderLiveBlock(ladderCfg, login);
+  const record = readJson(path.join(config.paths.cherrypick, "state", `${loop}-live-arm.json`));
   const symbols = Array.isArray(live["symbols"]) ? (live["symbols"] as unknown[]).filter((s): s is string => typeof s === "string") : [];
   const arm = armFrom(
     record,
     session,
     minute,
     { ...live, disarm_time: str(live["disarm_at"]) ?? LADDER_DISARM_AT },
-    readModuleGate(config, "ladder").liveEnabled,
+    login === null ? readModuleGate(config, "ladder").liveEnabled : ladderCfg === null ? null : live["enabled"] === true,
     symbols.length === 0 ? null : symbols.join("/"),
   );
   arm.standing = armStands("ladder", live, record);
@@ -660,7 +671,7 @@ function readLadderToday(config: ConsoleConfig, now: Date, session: string, minu
     arm.stale = false;
     arm.pastDisarm = false;
   }
-  arm.endedToday = endedArm(config, "ladder", session);
+  arm.endedToday = endedArm(config, loop, session);
   // `live_loop --disarm` marks the record and the next tick ends it; any mark counts, as in the module.
   if (arm.armed && record?.["disarming"]) {
     arm.disarming = {
@@ -668,16 +679,16 @@ function readLadderToday(config: ConsoleConfig, now: Date, session: string, minu
     };
   }
   const base = {
-    loop: "ladder" as const,
-    to: "/ladder/live",
+    loop,
+    to: login === null ? "/ladder/live" : `/ladder/live?login=${encodeURIComponent(login)}`,
     ledger: p.ledger,
     ledgerError: p.ledgerError,
     arm,
     workingBasis: "orders resting at the broker: buys at their levels, and a sell on each held lot",
     worstCaseBasis: "the whole cost of the open lots: shares carry no stop and a fund can go to zero",
     orphans: p.orphans,
-    held: heldCount(config.paths.ladderDir),
-    brokerHealth: readBrokerHealth(config.paths.ladderDir),
+    held: heldCount(dir),
+    brokerHealth: readBrokerHealth(dir),
     breaker: breakerOf(
       null,
       null,
@@ -1062,12 +1073,14 @@ export function dryRunOfLadder(s: Pick<LadderLiveStatus, "ok" | "mode" | "dryRun
 }
 
 /** `dryRuns` is each loop's posture from its own status, keyed by loop id (the route reads them). A loop that
- *  has a dry-run setting but no answer here is `unknown`; flies and bwb have none. */
+ *  has a dry-run setting but no answer here is `unknown`; flies and bwb have none. `ladderMarks` is keyed the
+ *  same way, one per ladder account, and `accounts` holds each loop's masked account where the route names one. */
 export function readLiveToday(
   config: ConsoleConfig,
   now: Date = new Date(),
   dryRuns: Readonly<Record<string, LiveDryRun>> = {},
-  ladderMarks?: LadderLiveSummary,
+  ladderMarks: Readonly<Record<string, LadderLiveSummary>> = {},
+  accounts: Readonly<Record<string, string>> = {},
 ): LiveTodayPayload {
   const { session, minute } = etParts(now);
   const enabled = new Map(moduleIds(config).map((m) => [m.id, m.enabled]));
@@ -1076,13 +1089,20 @@ export function readLiveToday(
     readMeicToday(config, now),
     ...meicLiveAccounts(config).map((login) => readMeicToday(config, now, login)),
     readBwbToday(config, session, minute),
-    readLadderToday(config, now, session, minute, ladderMarks),
+    readLadderToday(config, now, session, minute, ladderMarks["ladder"]),
+    ...ladderLiveAccounts(config).map((login) => readLadderToday(config, now, session, minute, ladderMarks[`ladder.${login}`], login)),
     readEarningsToday(config, now, session, minute),
   ].map((l): LiveTodayLoop => {
-    // A MEIC live account on another login is MEIC's: the module's switch is its switch.
+    // A live account on another login is its module's: the module's switch is its switch.
     const withSwitch = { ...l, moduleEnabled: enabled.get(l.loop.split(".")[0]!) ?? null };
-    const hasDryRun = l.loop === "ladder" || l.loop === "earnings" || l.loop.split(".")[0] === "meic";
-    return { ...withSwitch, retired: isRetired(withSwitch), dryRun: hasDryRun ? (dryRuns[l.loop] ?? "unknown") : null };
+    const hasDryRun = ["meic", "ladder", "earnings"].includes(l.loop.split(".")[0]!);
+    const account = accounts[l.loop];
+    return {
+      ...withSwitch,
+      retired: isRetired(withSwitch),
+      dryRun: hasDryRun ? (dryRuns[l.loop] ?? "unknown") : null,
+      ...(account === undefined ? {} : { account }),
+    };
   });
   // One hand view per account that carries one (another broker login's accounts after the first).
   const hands = readLiveHandAll(config, session);

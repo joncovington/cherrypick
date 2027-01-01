@@ -27572,6 +27572,15 @@ span.ec-name {
   gap: var(--sp-8);
 }
 /* The ledger switch sits beside the title, not pushed to the far side. */
+/* The way back from an account that could not be read, under its chip. */
+.ly-back {
+  align-self: flex-start;
+  justify-self: start;
+}
+/* The account buttons sit beside paper and live, not off at the header's far end. */
+.mf-sub > .mode-toggle.ly-accounts {
+  margin-left: 0;
+}
 .mf-sub > .pf-plain + .mode-toggle {
   margin-left: 0;
 }

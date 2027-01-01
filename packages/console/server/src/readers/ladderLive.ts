@@ -11,7 +11,7 @@ import {
 import type { ConsoleConfig } from "../config.js";
 import { hasTable, num, readOnlyDb, str, type DatabaseHandle } from "./db.js";
 import { daysBetween, etDate, ladderTradeCash } from "./ladder.js";
-import { readOrphans } from "./meicLive.js";
+import { furtherLiveAccounts, readOrphans } from "./meicLive.js";
 
 /**
  * The ladder's LIVE ledger, `~/.cherrypick/data/ladder/live_trades.db`, read only (`packages/ladder`,
@@ -34,8 +34,34 @@ const CLOSED_LIMIT = 200;
 const ENDED_ORDERS = 50;
 const JOURNAL_LIMIT = 200;
 
-export function ladderLiveDbPath(config: ConsoleConfig): string {
-  return path.join(config.paths.ladderDir, DB_FILE);
+/** The folder a live account keeps its files in: the ladder's own, or the login's inside it. */
+export function ladderLiveDir(config: ConsoleConfig, login: string | null = null): string {
+  return login === null ? config.paths.ladderDir : path.join(config.paths.ladderDir, login);
+}
+
+export function ladderLiveDbPath(config: ConsoleConfig, login: string | null = null): string {
+  return path.join(ladderLiveDir(config, login), DB_FILE);
+}
+
+/** The ladder's real accounts beyond the main one, by broker login. A paper pair is never one: its name is
+ *  no login's. */
+export function ladderLiveAccounts(config: ConsoleConfig): string[] {
+  return furtherLiveAccounts(config, "ladder", (login) => ladderLiveDbPath(config, login));
+}
+
+/** The live block a further account's `live_accounts.<login>` entry leaves to `live` (`live_account.SHARED_KEYS`). */
+const SHARED_KEYS = ["session_start", "disarm_at", "splits", "on_halt"];
+
+const block = (v: unknown): Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+
+/** One account's live block, as the module resolves it (`live_account.config_view`): a limit an entry
+ *  leaves out is missing, never the main account's. */
+export function ladderLiveBlock(doc: Record<string, unknown> | null, login: string | null = null): Record<string, unknown> {
+  const main = block(doc?.["live"]);
+  if (login === null) return main;
+  const shared = Object.fromEntries(SHARED_KEYS.filter((k) => k in main).map((k) => [k, main[k]]));
+  return { ...shared, ...block(block(doc?.["live_accounts"])[login]) };
 }
 
 /** `****` and the last four characters. An already-masked value keeps its form, and nothing is returned for no value. */
@@ -144,7 +170,7 @@ function all(db: DatabaseHandle, sql: string, ...params: unknown[]): Record<stri
   return db.prepare<unknown[], Record<string, unknown>>(sql).all(...params);
 }
 
-type Read = Omit<LadderLivePayload, "ledger" | "ledgerError" | "today" | "orphans">;
+type Read = Omit<LadderLivePayload, "login" | "accounts" | "ledger" | "ledgerError" | "today" | "orphans">;
 
 const EMPTY: Read = {
   openLots: [],
@@ -194,14 +220,16 @@ function readLedger(db: DatabaseHandle, today: string, now: Date): Read {
   };
 }
 
-export function readLadderLive(config: ConsoleConfig, now: Date = new Date()): LadderLivePayload {
+export function readLadderLive(config: ConsoleConfig, now: Date = new Date(), login: string | null = null): LadderLivePayload {
   const today = etDate(now);
-  const dbPath = ladderLiveDbPath(config);
-  const o = readOrphans(config.paths.ladderDir);
+  const dbPath = ladderLiveDbPath(config, login);
+  const o = readOrphans(ladderLiveDir(config, login));
+  const who = { login: login ?? "main", accounts: ["main", ...ladderLiveAccounts(config)] };
   const orphans = { at: o.at, count: o.orders.length };
   const read = readOnlyDb(dbPath, (db) => readLedger(db, today, now));
-  if (read.status === "ok") return { ledger: "ok", ledgerError: null, today, orphans, ...read.value };
+  if (read.status === "ok") return { ...who, ledger: "ok", ledgerError: null, today, orphans, ...read.value };
   return {
+    ...who,
     ledger: read.status,
     ledgerError: read.status === "failed" ? read.error : null,
     today,

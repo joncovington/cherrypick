@@ -86,6 +86,7 @@ beforeEach(async () => {
       meicDir: path.join(tmp, "meic"),
       fliesDir: path.join(tmp, "flies"),
       earningsDir: path.join(tmp, "earnings"),
+      ladderDir: path.join(tmp, "ladder"),
       gexDir: path.join(tmp, "gex"),
       reviewDir: path.join(tmp, "review"),
       manageDir: path.join(tmp, "manage"),
@@ -124,6 +125,17 @@ describe("GET /api/config/live-arm", () => {
     expect(ladder).toMatchObject({ label: "ladder", current: "session", editable: false });
     expect(ladder.note).toContain("edited by hand");
     expect(seen).toEqual([{ op: "live_arm_options" }]);
+  });
+
+  it("names the ladder's further account with its own arm, by hand", async () => {
+    write("config/ladder.json", {
+      live: { arm: "session", symbols: ["TQQQ"] },
+      live_accounts: { margin: { enabled: true, arm: "prior-close", symbols: ["SOXL"] } },
+    });
+    fakeBridge(OPTIONS);
+    const loops = (await get("/api/config/live-arm")).json().loops as Array<{ loop: string }>;
+    expect(loops.map((l) => l.loop)).toEqual(["meic", "meic.margin", "ladder", "ladder.margin"]);
+    expect(loops[3]).toMatchObject({ label: "ladder · margin", current: "prior-close", editable: false, canChange: false });
   });
 
   it("says why a change is refused right now, and cannot be changed while it is", async () => {

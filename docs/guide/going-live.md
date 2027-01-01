@@ -243,6 +243,11 @@ at the total, so set it to at least the main account's own `max_open_dollars` pl
 hold. The second account spends only its own cash, never borrowed money. If you trade in it by hand too, a
 ladder buy already resting there is not cancelled when your cash falls. The halt flag stops new buys in both.
 
+In the console the second account has its own card on the Live page, named `ladder.margin`, with its masked
+account and its own arm switch. On the ladder's pages in live mode, pick the login beside paper and live; every
+live tab then reads that account. The Live page's `Net today, all loops` counts every real account, so it takes in both. In the terminal,
+`python -m cherrypick.ladder.cli summary --live --login margin` reads it.
+
 ### Practising on an Alpaca paper account
 
 A **paper pair** runs MEIC's live loop against an Alpaca paper account: the live gates, order handling

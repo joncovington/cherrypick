@@ -36,6 +36,9 @@ beyond the latest release.
   its orders are named as the ladder's instead of manual, and manage shows its lots in its own account. The
   watchdog and the upgrade treat its standing arm as they do the main one. Switching such an account off while
   it holds nothing ends its standing arm, so switching it back on needs a fresh YES.
+- **The console shows a second real ladder account.** It has its own card on the Live page, with its masked account
+  and its own arm switch. The ladder's live tabs gain a button per account and show one at a time; only the Live
+  page's total over every loop takes in both, as it does every real account and no paper one. With one account nothing changes. In the terminal, every ladder read with `--live` takes `--login`.
 - **A dividend listed twice is applied once.** Dolt could list one payout on two nearby dates, or tastytrade
   list it in parts, and we applied it twice. Parts stated on today's share basis were not restated either.
   Adjusted prices change for 63 names since 2011, each before its payout: SIRI's before February 2022 were 35% low,

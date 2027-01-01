@@ -13,8 +13,7 @@ vi.mock("../src/lib/prefs", () => ({
 }));
 
 const { LiveModeBadge } = await import("../src/pages/Ladder/LadderLive");
-const { LadderLightbox } = await import("../src/lightbox/manifests/LadderLightbox");
-const { Navigate } = await import("react-router-dom");
+const { liveTodayAddress } = await import("../src/lightbox/manifests/LadderLightbox");
 const { ladderChains } = await import("../src/pages/Live/LiveTodayOrders");
 const { LADDER_SLIDES, NAV_DECL, resolveSlide } = await import("../src/lightbox/navGroups");
 
@@ -197,10 +196,9 @@ describe("the ladder's place on the Live page and in the tabs", () => {
   });
 
   it("sends /ladder/live to today in live mode", () => {
-    const el = LadderLightbox({ slide: "live" }) as React.ReactElement<{ to: string; replace?: boolean }>;
-    expect(el.type).toBe(Navigate);
-    expect(el.props.to).toBe("/ladder/summary?mode=live");
-    expect(el.props.replace).toBe(true);
+    expect(liveTodayAddress(null)).toBe("/ladder/summary?mode=live");
+    // The Live page's card for a second account opens that account, never the main one.
+    expect(liveTodayAddress("margin")).toBe("/ladder/summary?mode=live&login=margin");
     // A bare old id with no query still resolves to today, as every renamed tab does.
     expect(resolveSlide("ladder", "live", LADDER_SLIDES)).toBe("summary");
   });

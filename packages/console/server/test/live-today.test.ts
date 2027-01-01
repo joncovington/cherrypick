@@ -470,10 +470,11 @@ describe("readLiveToday", () => {
         "session:SOXL:2026-09-20:1": lot(soxl, soxl === null ? null : `${DAY}T11:59:00-04:00`),
       },
     });
-    const ladder = (m?: LadderLiveSummary) => readLiveToday(config, NOON, {}, m).loops.find((l) => l.loop === "ladder")!;
+    const ladder = (m?: LadderLiveSummary) =>
+      readLiveToday(config, NOON, {}, m === undefined ? {} : { ladder: m }).loops.find((l) => l.loop === "ladder")!;
     // -10 + 5 at the bid, gross, less the two buys' fees (0.02 + 0.01): net of fees to date, as every loop's mark.
     expect(ladder(marks(5)).mark).toMatchObject({ value: -5.03, at: `${DAY}T11:59:00-04:00` });
-    const p = readLiveToday(config, NOON, {}, marks(5));
+    const p = readLiveToday(config, NOON, {}, { ladder: marks(5) });
     expect(p.suite.unrealised.unmarked).toEqual([]);
     expect(p.suite.unrealised.summed).toContain("ladder");
     expect(ladder(marks(null)).mark).toMatchObject({ value: null });
@@ -503,7 +504,7 @@ describe("readLiveToday", () => {
         "session:SOXL:2026-09-20:1": lot("SOXL", 5, soxl, soxl === "overnight" ? night : `${DAY}T19:59:00-04:00`),
       },
     });
-    const ladder = (m: LadderLiveSummary) => readLiveToday(config, NOON, {}, m).loops.find((l) => l.loop === "ladder")!;
+    const ladder = (m: LadderLiveSummary) => readLiveToday(config, NOON, {}, { ladder: m }).loops.find((l) => l.loop === "ladder")!;
     const mixed = ladder(marks("overnight", "session")).mark!;
     expect(mixed).toMatchObject({ value: -5.03, at: night, overnight: true });
     expect(mixed.basis).toContain("overnight bid");
@@ -515,8 +516,8 @@ describe("readLiveToday", () => {
     const none = ladder(marks("session", "session")).mark!;
     expect(none).toMatchObject({ value: -5.03, overnight: false });
     expect(none.basis).not.toContain("overnight");
-    expect(readLiveToday(config, NOON, {}, marks("overnight", "session")).suite.unrealised.overnight).toEqual(["ladder"]);
-    expect(readLiveToday(config, NOON, {}, marks("session", "session")).suite.unrealised.overnight).toEqual([]);
+    expect(readLiveToday(config, NOON, {}, { ladder: marks("overnight", "session") }).suite.unrealised.overnight).toEqual(["ladder"]);
+    expect(readLiveToday(config, NOON, {}, { ladder: marks("session", "session") }).suite.unrealised.overnight).toEqual([]);
   });
 
   it("composes the ladder's live day: its own arm file, its lots as shares, and no mark it does not have", () => {

@@ -144,11 +144,19 @@ export function shapeStatus(res: SpawnedJson): LadderLiveStatus {
   };
 }
 
-async function spawnCaller(): Promise<SpawnedJson> {
-  return spawnModuleCliAsync(["-m", "cherrypick.ladder.live_loop", "--status"], UNAVAILABLE);
+/** `live_loop --status`, for the account on another broker login when one is named. */
+export const statusArgv = (login: string | null): string[] => [
+  "-m",
+  "cherrypick.ladder.live_loop",
+  "--status",
+  ...(login === null ? [] : ["--login", login]),
+];
+
+async function spawnCaller(login: string | null): Promise<SpawnedJson> {
+  return spawnModuleCliAsync(statusArgv(login), UNAVAILABLE);
 }
 
-type Caller = () => SpawnedJson | Promise<SpawnedJson>;
+type Caller = (login: string | null) => SpawnedJson | Promise<SpawnedJson>;
 let caller: Caller = spawnCaller;
 
 /** Swap the subprocess out in tests. Pass nothing to restore the real one. */
@@ -160,8 +168,8 @@ export function setLadderLiveCaller(fn?: Caller): void {
 const TTL_MS = 10_000;
 const cache = new AsyncMemo<LadderLiveStatus>();
 
-export function readLadderLiveStatus(now = Date.now()): Promise<LadderLiveStatus> {
-  return cache.get("status", TTL_MS, now, async () => shapeStatus(await caller()));
+export function readLadderLiveStatus(now = Date.now(), login: string | null = null): Promise<LadderLiveStatus> {
+  return cache.get(`status:${login ?? ""}`, TTL_MS, now, async () => shapeStatus(await caller(login)));
 }
 
 /** Drop the memoised readout. Tests only. */

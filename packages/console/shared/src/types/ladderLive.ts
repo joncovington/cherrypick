@@ -162,6 +162,10 @@ export interface LadderLiveJournalRow {
 }
 
 export interface LadderLivePayload {
+  /** Whose ledger this is: `main`, or the broker login of a further real account. */
+  login: string;
+  /** Every live account the ladder's config names, `main` first. */
+  accounts: string[];
   /** `absent`: no live ledger on this machine (the usual state); `failed`: the read threw. */
   ledger: "ok" | "absent" | "failed";
   ledgerError: string | null;

@@ -290,6 +290,9 @@ below.
 - **Its files** are in `data/ladder/<login>/`, its log is `ladder_live.<login>.log`, its arm record
   `ladder.<login>-live-arm.json` and its key `ladder.<login>`. Neither account's tick reads, marks or removes
   the other's arm.
+- **Its reads** are the `cli` reads that take `--live`, with `--login <login>` beside it: its ledger, block and arm
+  events. A paper pair's name is refused there. Its paper twin is the paper arm its own `arm` names; the
+  live-shadow follower stays the main account's.
 - **One fund, one real account.** It takes no buy on a fund another real account lists, holds a lot of or rests a
   buy on (`fund_in_other_account`). Its resting buys there are cancelled; its lots keep their sells.
 - **The total.** `live_total` caps every real account's ladder together, in dollars and in lots per correlated

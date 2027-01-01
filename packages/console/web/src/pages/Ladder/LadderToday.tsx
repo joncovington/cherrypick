@@ -38,7 +38,7 @@ import { fmtUsdPlain } from "../../components/summary/kit";
 import { Lead } from "../Live/PortfolioCards";
 import { NR, Rows, help, shortDay, type Row } from "../Earnings/EarningsParts";
 import { Cash, Fig, Foot, More, dayLabel } from "../Meic/SummarySlide";
-import { DayCalendar, DayStepper, useDayParam } from "./LadderDay";
+import { DayCalendar, DayStepper, LiveDayStepper, useDayParam } from "./LadderDay";
 import { LadderHead, Unread, agoWords } from "./LadderHead";
 import { LotRows, NextBuys, PriceChart } from "./LadderParts";
 import { armedWords, blockWords, focalArm, gateState, isSelfDisarm, sharedGaps } from "./ladderDayWords";
@@ -89,13 +89,7 @@ function PaperStepper({ date, arm }: { date: string | null; arm: string | null }
 function LiveStepper({ date }: { date: string | null }) {
   const day = useLadderLiveDay(date).data?.data ?? null;
   if (day === null) return null;
-  return (
-    <DayStepper
-      sessions={day.sessions}
-      date={day.date}
-      calendar={(close) => <DayCalendar arm={day.arm} date={day.date} latest={day.sessions.latest} close={close} mode="live" />}
-    />
-  );
+  return <LiveDayStepper sessions={day.sessions} date={day.date} arm={day.arm} />;
 }
 
 /* ---------------------------------------------------------------- open lots */

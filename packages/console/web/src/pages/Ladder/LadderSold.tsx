@@ -16,6 +16,7 @@ import type {
 } from "@console/shared";
 import { LADDER_HOSPITAL_DAYS } from "@console/shared";
 import { useLadder, useLadderLive, useLadderSold, useLadderSoldLot } from "../../lib/api";
+import { useLadderLogin } from "../../lib/ladderLogin";
 import { clock12 } from "../../lib/earningsToday";
 import { fmtCash, fmtCount, plural } from "../../lib/format";
 import { armWords, byArmOrder } from "../../lib/ladderWords";
@@ -903,6 +904,7 @@ const FUND = /^[A-Z]{1,6}$/;
 export function LadderSoldTab({ mode, arm, onArm }: { mode: TradingMode; arm: string | null; onArm: (arm: string) => void }) {
   const live = mode === "live";
   const [params, setParams] = useSearchParams();
+  const login = useLadderLogin();
   const { from, to } = useUrlDateRange();
   const asked = params.get("fund");
   const fund = asked !== null && FUND.test(asked) ? asked : null;
@@ -917,7 +919,7 @@ export function LadderSoldTab({ mode, arm, onArm }: { mode: TradingMode; arm: st
   };
   return (
     <LadderSoldBody
-      key={mode}
+      key={`${mode}|${login ?? "main"}`}
       res={res}
       live={live}
       arm={arm}

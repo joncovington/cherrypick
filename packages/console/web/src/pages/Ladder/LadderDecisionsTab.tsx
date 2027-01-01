@@ -31,7 +31,7 @@ import { WarnChip } from "../../components/WarnChip";
 import { Lead } from "../Live/PortfolioCards";
 import { Legend, NR, ROWS, Rows, ShowAll, help, shortDay } from "../Earnings/EarningsParts";
 import { Foot, More, dayLabel } from "../Meic/SummarySlide";
-import { DayCalendar, DayStepper, useDayParam } from "./LadderDay";
+import { DayCalendar, DayStepper, LiveDayStepper, useDayParam } from "./LadderDay";
 import { LadderHead, Unread } from "./LadderHead";
 import {
   alertWords,
@@ -97,11 +97,7 @@ function LiveControls({ date }: { date: string | null }) {
   if (d === null) return null;
   return (
     <>
-      <DayStepper
-        sessions={d.sessions}
-        date={d.date}
-        calendar={(close) => <DayCalendar arm={d.arm} date={d.date} latest={d.sessions.latest} close={close} mode="live" />}
-      />
+      <LiveDayStepper sessions={d.sessions} date={d.date} arm={d.arm} />
       {d.alerts.length > 0 && <AlertsChip alerts={d.alerts} today={d.today.date} />}
     </>
   );

@@ -495,6 +495,7 @@ function LoopDialog({
           title={l.loop}
           chips={
             <>
+              {l.account !== undefined && <span className="chip">{l.account}</span>}
               <span className={`chip ${l.arm.armed && !l.arm.pastDisarm ? "chip-cherry" : ""}`}>{arm.text}</span>
               <span className="chip">{loopStateWords(l)}</span>
               <span className={`chip ${dayTone(net)}`}>net today {l.today !== null && net === null ? "n/r" : fmtCash(net)}</span>
@@ -522,7 +523,8 @@ const NET_HELP: CardHelpContent = {
       <HelpWarn title="Realised, not marked">
         <p>
           Gross less fees less settlement, over the positions resolved today, at the broker&apos;s fills. The worst case is each loop&apos;s
-          own measure (hover for which) and is not added across loops. A trade by hand is stated beside the total and never in it.
+          own measure (hover for which) and is not added across loops. Every live loop counts, in every real account; a paper account never
+          does. A trade by hand is stated beside the total and never in it.
         </p>
       </HelpWarn>
       <HelpSection title="Open at mark">
@@ -651,6 +653,7 @@ function LoopList({
               <button type="button" className="lt-row" aria-pressed={l.loop === picked} onClick={() => onPick(l.loop)}>
                 <span className="lt-row-name">
                   <b>{l.loop}</b>
+                  {l.account !== undefined && <small>{l.account}</small>}
                   <small>{tradesWords(l)}</small>
                 </span>
                 <span className="lt-row-chips">
@@ -728,6 +731,7 @@ function LoopCard({
       help={LOOP_HELP}
       controls={
         <span className="lt-chips">
+          {l.account !== undefined && <span className="chip">{l.account}</span>}
           {attention > 0 && (
             <span className="chip chip-bad">
               {attention} need{attention === 1 ? "s" : ""} attention

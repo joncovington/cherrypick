@@ -50,7 +50,17 @@ from cherrypick.core import clock as _et
 from cherrypick.core import live as _live
 from cherrypick.core.clock import hhmm_to_min
 
-from cherrypick.ladder import analytics, db, live_db, live_gates, paper_loop, provider, rules, stream_request
+from cherrypick.ladder import (
+    analytics,
+    db,
+    live_account,
+    live_db,
+    live_gates,
+    paper_loop,
+    provider,
+    rules,
+    stream_request,
+)
 
 GAP_MINUTES = 5  # a stretch with no recorded tick longer than this, inside the hours, is a gap
 PATH_MINUTES = 5  # the price path's bucket
@@ -1050,7 +1060,7 @@ def live_day(config: dict, live, paper, day: str | None = None) -> dict:
             "start": str(block.get("session_start") or paper_loop.defaults(config)["session_start"]),
             "end": str(block.get("disarm_at") or "20:00"),
         },
-        "armed": _armed(_live.arm_events("ladder"), day),
+        "armed": _armed(_live.arm_events(live_account.live_key()), day),
         "intents": intents,
         "blocked": blocked,
         "alerts": alerts,

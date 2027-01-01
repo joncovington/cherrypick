@@ -3,9 +3,9 @@
 // arm record (`services/liveArmingBridge.ts`); nothing here arms by itself, places an order or clears
 // the halt flag. Shown only while `live_arming` is true in console.json.
 
-/** The loops a person can arm from here: MEIC on the main login, MEIC on another broker login
- *  (`meic.<login>`), the ladder and earnings. Flies and bwb are retired and have no switch. */
-export type ArmableLoop = "meic" | "ladder" | "earnings" | `meic.${string}`;
+/** The loops a person can arm from here: MEIC and the ladder, each on the main login or on another
+ *  broker login (`meic.<login>`, `ladder.<login>`), and earnings. Flies and bwb are retired and have no switch. */
+export type ArmableLoop = "meic" | "ladder" | "earnings" | `meic.${string}` | `ladder.${string}`;
 
 /** One line of what the loop will do once armed, in the module's own figures. */
 export interface LiveArmFact {
