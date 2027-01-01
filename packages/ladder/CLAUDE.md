@@ -57,12 +57,13 @@ Nothing here says the rule has an edge.
   shown an edge: items 26 and 175 failed every one they tried.
 - **An arm's own funds (`symbols`, paper only).** An arm may list the funds it buys (`paper_loop.arm_symbols`);
   with none it buys every one in `names`. `paper_loop.buys_fund` is the one answer to "does this arm buy it",
-  for the loop and every reader. A list that is empty or names a fund outside `names` skips that arm. Live
+  for the loop and every reader. A list that is empty or names a fund outside `names` skips that arm, its held lots unsold until it is mended
+  (`cli check` names every skipped arm): take a fund out of the lists before `names`. Live
   reads its rule without the list (`paper_loop.live_rule`), and on an arm a live block names a bad one is
   logged and not read, so it can never stop the live tick. A `levels` entry for a fund the list leaves out is
   not read, and `cli check` says so.
 - **A lot is always sold.** A fund switched off (`names.<fund>.enabled: false`), taken out of `names` or left
-  off an arm's `symbols` takes no new lot, and what the arm holds of it is still marked and sold.
+  off an arm's `symbols` takes no new lot, and what a running arm holds of it is still marked and sold.
 - **The follower (`live-shadow`, `follows_live: true`).** An arm block holding only the marker is
   paper's twin of live (`paper_loop.follower_params`): each tick it takes the rule of the arm `live.arm`
   names and the live block's funds, lot size, caps and buy window (`session_start`..`disarm_at`), each

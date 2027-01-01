@@ -869,6 +869,9 @@ def test_an_arm_has_steps_and_room_on_its_own_funds_only(ledger, cfg):
     assert set(a["once"]["steps"]) == {"SOXL"} and set(a["decay"]["steps"]) == {"TQQQ", "SOXL"}
     assert (a["once"]["limits"]["lots"], a["decay"]["limits"]["lots"]) == (3, 6)
     assert all("once" not in r["arms"] for r in out["next_buys"]["TQQQ"])
+    _lot(ledger, "once:TQQQ:x:1", "once", qty=10, level=80.0, buy=80.0, bought=MON, target=90.0)
+    a = {x["arm"]: x for x in day.paper_day(cfg, ledger, TUE)["arms"]}
+    assert a["once"]["limits"]["lots"] == 4  # the lot on a fund it no longer buys is over its three
 
 
 def test_a_past_days_falling_target_starts_at_the_arms_own_gain(ledger, cfg):

@@ -584,17 +584,24 @@ def guard_violations(target_id: str, old_doc: Any, new_doc: Any) -> list[str]:
 def _ladder_live_arm_violations(old_doc: Any, new_doc: Any) -> list[str]:
     """The block of an arm one of the ladder's live blocks names, in either document, changed. Live takes its
     entry, target, drop and gain from that arm, and stops trading while the arm is off, so `enabled` is held
-    with the rest."""
+    with the rest. Held too as the ladder reads it: the first spelling a file has hides the others.
+    The buy and sell rules in `defaults` are held here too, since the example leaves them to each arm: a live
+    arm with neither takes them from there."""
     names: set[str] = set()
     for doc in (old_doc, new_doc):
         further = _at(doc, ["live_accounts"])
         blocks = [_at(doc, ["live"]), *(further.values() if isinstance(further, dict) else [])]
         names |= {str(b.get("arm") or "").strip() for b in blocks if isinstance(b, dict)}
-    return [
+    was, now = (
+        next((k for k in _REGISTRY_KEYS if _at(d, [k]) is not _MISSING), "arms") for d in (old_doc, new_doc)
+    )
+    shared = (["defaults", key] for key in ("entry", "target"))
+    return [f"/{'/'.join(at)}" for at in shared if _at(old_doc, at) != _at(new_doc, at)] + [
         f"/{key}/{arm}"
         for key in _REGISTRY_KEYS
         for arm in sorted(names - {""})
         if _at(old_doc, [key, arm]) != _at(new_doc, [key, arm])
+        or (key == now and _at(old_doc, [was, arm]) != _at(new_doc, [now, arm]))
     ]
 
 

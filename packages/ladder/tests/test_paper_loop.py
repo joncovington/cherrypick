@@ -763,6 +763,21 @@ def test_an_edit_to_an_arms_funds_journals_one_row(config, ledger, cache):
     assert _symbol_rows(ledger)[1:] == [("2026-11-18", "symbols:once", "SOXL, TQQQ", "SOXL, TECL, TQQQ")]
 
 
+@pytest.mark.parametrize("names", [{"TQQQ": {}, "SOXL": {"enabled": False}}, {"TQQQ": {}}])
+def test_a_first_list_is_read_on_the_funds_switched_on(config, ledger, cache, names):
+    """A fund switched off or taken out, ticked for a lot still held, is not read as a change."""
+    _dip(cache, "TQQQ", "SOXL")
+    _tick({**config, "names": {"TQQQ": {}, "SOXL": {}}}, ledger, cache)
+    _dip(cache, "TQQQ", "SOXL", day=NEXT)
+    _tick({**config, "names": names}, ledger, cache, day=NEXT)
+    later = "2026-11-17"
+    _dip(cache, "TQQQ", "SOXL", day=later)
+    block = {**config["arms"]["once"], "symbols": list(names)}
+    _tick({**config, "names": names, "arms": {**config["arms"], "once": block}}, ledger, cache, day=later)
+    said = ", ".join(sorted(names))
+    assert _symbol_rows(ledger) == [(later, "symbols:once", said, said)]
+
+
 def test_an_arm_that_starts_with_its_own_funds_had_none_before(config, ledger, cache):
     both = {**config, "names": {"TQQQ": {}, "SOXL": {}}}
     _dip(cache, "TQQQ", "SOXL")

@@ -347,7 +347,7 @@ def _ladder_doc(**over) -> dict:
     }
 
 
-@pytest.mark.parametrize("key", ["drop", "gain", "min_shares"])
+@pytest.mark.parametrize("key", ["entry", "target", "drop", "gain", "min_shares"])
 def test_ladder_guards_the_percentages_live_falls_back_on(key: str):
     from cherrypick.orchestrator.configedit import guard_violations
 
@@ -369,6 +369,16 @@ def test_ladder_guards_the_block_of_an_arm_live_names(arm: str, edit: dict):
     assert guard_violations("ladder", new, old) == [f"/arms/{arm}"]
     gone = _ladder_doc(arms={k: v for k, v in old["arms"].items() if k != arm})
     assert guard_violations("ladder", old, gone) == [f"/arms/{arm}"]
+
+
+@pytest.mark.parametrize("old_key", ["books", "profiles"])
+def test_a_second_registry_cannot_hide_the_arm_a_ladder_trades_live(old_key: str):
+    from cherrypick.orchestrator.configedit import guard_violations
+
+    old = _ladder_doc()
+    old[old_key] = old.pop("arms")
+    assert guard_violations("ladder", old, old) == []
+    assert guard_violations("ladder", old, {**old, "arms": {}}) == ["/arms/margin-arm", "/arms/session"]
 
 
 def test_a_ladder_arm_no_live_block_names_stays_editable():

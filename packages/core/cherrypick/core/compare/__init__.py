@@ -96,6 +96,10 @@ MODULE_SCHEMAS: dict[str, str] = {
 #: other arms and not how those arms trade.
 NON_BOUNDING_KEYS = frozenset(_regimecuts.NON_BOUNDING_KINDS | {"arms", "wall_book_added", "advice"})
 
+#: Key/value journal kinds that name the one arm they change, as `<kind>:<arm>` (the ladder's): each starts
+#: that arm's window alone.
+ARM_KINDS = frozenset({"levels", "symbols"})
+
 #: Schemas whose positions open and settle in one session: paired on the trading day. Every other
 #: schema is paired on the session its positions were entered.
 SAME_DAY_SCHEMAS = frozenset({"fly_book", "meic_ic"})
@@ -128,8 +132,18 @@ def read_breaks(conn: sqlite3.Connection) -> list[dict]:
             {"break_date": r[0], "scope": r[1] or "*", "kind": r[2], "reason": r[3], "new_value": None}
             for r in rows
         ]
-    rows = conn.execute("SELECT break_date, key, note, new_value FROM measurement_breaks").fetchall()
-    return [{"break_date": r[0], "scope": "*", "kind": r[1], "reason": r[2], "new_value": r[3]} for r in rows]
+    rows = conn.execute(
+        "SELECT break_date, key, note, new_value, old_value FROM measurement_breaks"
+    ).fetchall()
+    out = []
+    for date, key, note, new, old in rows:
+        kind, _, arm = str(key).partition(":")
+        one = bool(arm) and kind in ARM_KINDS
+        if one and old == new:
+            continue  # what the next edit is read against: the arm trades as it did
+        scope, kind = (arm, kind) if one else ("*", key)
+        out.append({"break_date": date, "scope": scope, "kind": kind, "reason": note, "new_value": new})
+    return out
 
 
 # --------------------------------------------------------------------------- windows

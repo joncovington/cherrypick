@@ -226,6 +226,23 @@ def test_key_value_breaks_bound_except_roster_and_damage_notes(tmp_path):
     assert {c["kind"] for c in m["era"]["caveats"]} == {"wall_book_added", "partial_session"}
 
 
+def test_a_key_that_names_its_arm_starts_that_arm_alone(tmp_path):
+    path = _bwb_db(tmp_path / "bwb.db")
+    with sqlite3.connect(path) as conn:
+        conn.executemany(
+            "INSERT INTO measurement_breaks (break_date, key, old_value, new_value) VALUES (?, ?, ?, ?)",
+            [
+                ("2026-09-05", "levels:delta", "", "TQQQ: 4% under, 2% over cost"),
+                ("2026-09-06", "symbols:delta", "TQQQ", "TQQQ"),  # a first list of the same funds
+                ("2026-09-06", "symbols:control", "SOXL, TQQQ", "SOXL, TQQQ"),
+            ],
+        )
+    conn.close()
+    era = compare.module_comparison("bwb", db_path=path, session="2026-10-12")["era"]
+    assert era["start"] == "2026-08-28"
+    assert era["arm_starts"] == {"delta": "2026-09-05"}
+
+
 def test_a_multi_day_structure_pairs_on_the_entry_it_shares(tmp_path):
     """Control and delta close on different days for the same entries; on the close they share one
     session, on the entry all three."""

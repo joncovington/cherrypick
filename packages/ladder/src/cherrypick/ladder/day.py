@@ -629,13 +629,16 @@ def _on_fund(params: dict[str, dict], names: dict[str, dict], symbol: str) -> di
     }
 
 
-def _arm_limits(params: dict[str, dict], names: dict[str, dict], arm: str) -> dict | None:
-    """An enabled arm's limits as the config sets them now; None for one it no longer runs."""
+def _arm_limits(params: dict[str, dict], names: dict[str, dict], arm: str, held: list[dict]) -> dict | None:
+    """An enabled arm's limits as the config sets them now; None for one it no longer runs. A lot still held
+    (`held`) on a fund it no longer buys counts under its limit in all, as `held._room` reads it."""
     p = params.get(arm)
     if p is None:
         return None
     funds = p["funds"] if "follows" in p else [f for f in names if paper_loop.buys_fund(p, f)]
-    return _limits(p, [int(paper_loop.name_params(p, names.get(f, {}), f)["max_open_lots"]) for f in funds])
+    out = _limits(p, [int(paper_loop.name_params(p, names.get(f, {}), f)["max_open_lots"]) for f in funds])
+    unlisted = sum(1 for r in held if r["symbol"] not in funds)
+    return {**out, "lots": min(int(p["max_open_lots_total"]), out["lots"] + unlisted)}
 
 
 def _twin_from(conn, twin: str | None) -> str | None:
@@ -767,7 +770,7 @@ def paper_day(config: dict, conn, day: str | None = None) -> dict:
                 # A one-lot-a-session arm that has bought: its steps are empty until the next session.
                 "once_done": a in params and params[a]["entry"] == "once" and arm_rows[a]["bought"] > 0,
                 "steps": steps.get(a, {}),
-                "limits": _arm_limits(params, names, a),
+                "limits": _arm_limits(params, names, a, arm_rows[a]["open_lots"]),
             }
             for a in order
         ],

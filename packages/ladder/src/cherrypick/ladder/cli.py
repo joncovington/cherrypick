@@ -444,7 +444,8 @@ def cmd_check(args) -> int:
     notes = []
     if answer["ok"]:
         with configcheck.silenced(paper_loop):
-            notes = paper_loop.unread_levels(load_config(args.config))
+            notes = paper_loop.skipped_arms(load_config(args.config))
+            notes += paper_loop.unread_levels(load_config(args.config))
         notes += other_accounts.notes(load_config(args.config))
     if notes:
         answer["notes"] = notes

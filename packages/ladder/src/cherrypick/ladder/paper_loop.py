@@ -207,6 +207,22 @@ def unread_levels(config: dict) -> list[str]:
     return out
 
 
+def skipped_arms(config: dict) -> list[str]:
+    """For `cli check`: each enabled arm the loop cannot read, and why. It buys nothing, and nothing it holds
+    is marked or sold."""
+    out = []
+    for arm, block in _declared(config).items():
+        if is_follower(block):
+            continue
+        try:
+            arm_params(config, arm, block)
+        except ValueError as exc:
+            out.append(
+                f"arm {arm}: {exc}; it is skipped, and the lots it holds are not sold until this is mended"
+            )
+    return out
+
+
 #: The keys a follower's block may hold; any other is a hand-kept value the follower would not read.
 FOLLOWER_KEYS = frozenset({"enabled", "follows_live"})
 
@@ -845,9 +861,9 @@ def _note_levels(conn, armset: dict[str, dict], day: str) -> None:
         _log(f"levels journaling failed (non-fatal): {type(exc).__name__}: {exc}")
 
 
-def _funds_until(conn, arm: str, day: str, off: set[str]) -> list[str]:
-    """The funds an arm with no `symbols` row yet was buying before `day`: every one the loop ticked in the
-    last session before it, less those since switched off. None of them for an arm with no record then."""
+def _funds_until(conn, arm: str, day: str) -> list[str]:
+    """Every fund the loop ticked in the last session before `day`, for an arm with no `symbols` row yet: none
+    for an arm with no record then."""
     ran = conn.execute(
         "SELECT 1 FROM ladder_decisions WHERE arm = ? AND trade_date < ? "
         "UNION SELECT 1 FROM ladder_positions WHERE arm = ? AND buy_session < ?",
@@ -862,7 +878,6 @@ def _funds_until(conn, arm: str, day: str, off: set[str]) -> list[str]:
             "(SELECT MAX(trade_date) FROM ladder_snapshots WHERE kind = 'tick' AND trade_date < ?)",
             (day,),
         )
-        if r[0] not in off
     ]
 
 
@@ -873,15 +888,18 @@ def _note_symbols(conn, config: dict, armset: dict[str, dict], day: str) -> None
     (`changes.touches`): it is what the next edit is read against. One row a date, as `_note_levels`."""
     try:
         said = {r["key"]: r["new_value"] or "" for r in db.measurement_breaks(conn)}  # oldest first
-        on, known = stream_request.names(config), stream_request.listed(config)
+        on = stream_request.names(config)
         for arm, p in armset.items():
             key = f"symbols:{arm}"
             if "follows" in p or ("symbols" not in p and key not in said):
                 continue
-            now = ", ".join(sorted(p.get("symbols", on)))
+            mine = p.get("symbols", on)
+            now = ", ".join(sorted(mine))
             was = said.get(key)
             if was is None:
-                was = ", ".join(sorted(_funds_until(conn, arm, day, set(known) - set(on))))
+                # Read on the funds switched on: one off, or taken out with a lot still held, was not bought.
+                before = {f for f in _funds_until(conn, arm, day) if f in on}
+                was = now if before and before == {f for f in mine if f in on} else ", ".join(sorted(before))
             elif was == now:
                 continue
             db.record_measurement_break(
