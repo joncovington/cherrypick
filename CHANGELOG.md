@@ -66,6 +66,12 @@ beyond the latest release.
   the estimate beside the price, and how the estimate adds up, now with a line for leases, preferred shares and other
   owners. Names the model cannot value are counted by reason. Every input and its source is behind one link. The dials,
   the cards view and the filter panel are gone from this tab.
+- **The Automations today tab reads as one day.** It opens with three figures that are never added: how far the open
+  trades moved, what closed after every cost, and the estimate for what has expired and is not booked. Each automation
+  is listed by what happened: it entered, it was already full, its rules said no (with the reading and what it needed),
+  or its data was missing. Pick one to see its underlying against the strikes it sold and the money in each trade. On a
+  tablet or phone, tapping an automation or a group brings its graph into view. The list of what comes next now includes
+  days-left closes and rolls, which were missing.
 - **The ladder can trade a second real account.** An entry under `live_accounts` for another broker login gets
   its own settings, account, ledger and arm, with its own typed YES. It has its own symbols and caps
   and spends only its own cash. Two accounts may trade the same symbol; the ladder says so, with what both hold, and

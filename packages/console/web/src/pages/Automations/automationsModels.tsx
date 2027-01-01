@@ -1,11 +1,13 @@
 import type { ReactNode } from "react";
 import type {
+  AutomationDayPosition,
   AutomationsEntryRow,
   AutomationsHistoryRow,
   AutomationsLeg,
   AutomationsLine,
   AutomationsOpenMark,
   AutomationsPosition,
+  ModelledKind,
 } from "@console/shared";
 import { dollars, fmtCash, fmtMoney } from "../../lib/format";
 import type { TradeCardLeg, TradeCardModel } from "../Live/TradeCard";
@@ -19,6 +21,14 @@ import type { TradeCardLeg, TradeCardModel } from "../Live/TradeCard";
 /** One automation's page. In the automations ledger an arm is the automation's name, so an arm links here too. */
 export function automationHref(name: string): string {
   return `/automations/automation/${encodeURIComponent(name)}`;
+}
+
+/** How a trade's close was modeled rather than measured: the exit's kinds, or a settling estimate at its floor
+ *  (an estimate is counted only as a floor: its own chip says it is an estimate). */
+export function modelledOf(v: AutomationDayPosition): ModelledKind[] {
+  const kinds = new Set<ModelledKind>(v.exit?.modelled ?? []);
+  if (v.exit?.floorSettled === true || v.settling?.floorSettled === true) kinds.add("floor_settled");
+  return [...kinds];
 }
 
 const money = (v: number | null): string => (v === null ? "—" : `$${dollars(v)}`);
@@ -37,7 +47,7 @@ export function floorFoot(line: AutomationsLine | undefined, base: string): stri
   return `${base}; ${String(count)} settled at a floor, ${without}`;
 }
 
-/** The engine's exit kinds (`engine.exit_due`, `settle_position`) in words. */
+/** The engine's exit kinds (`engine.manage`, `settle_position`) in words. */
 const HOW: Record<string, string> = {
   touch: "closed on a spot touch",
   event: "closed ahead of an event",

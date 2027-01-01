@@ -341,8 +341,13 @@ def open_positions(conn, today: date) -> list[OpenPosition]:
             pricing.direction(legs[p["position_id"]]) if legs.get(p["position_id"]) else "",
         )
         for p in db.open_positions(conn)
-        if p["expiration"] > today.isoformat() or (p["expiration"] == today.isoformat() and _rolls(p))
+        if holds_place(p, today)
     ]
+
+
+def holds_place(pos: dict, day: date) -> bool:
+    """Whether a held position counts toward its arm's limit on `day` (`open_positions`)."""
+    return pos["expiration"] > day.isoformat() or (pos["expiration"] == day.isoformat() and _rolls(pos))
 
 
 def _rolls(pos: dict) -> bool:

@@ -1,704 +1,558 @@
-import { Link, useSearchParams } from "react-router-dom";
-import type {
-  AutomationDayCard,
-  AutomationDayLeg,
-  AutomationDayPath,
-  AutomationDayPosition,
-  AutomationDayState,
-  AutomationsDay,
-  ModelledKind,
-} from "@console/shared";
-import { Card } from "../../components/DataTable";
-import { HelpSection, type CardHelpContent } from "../../components/CardHelp";
-import { Section } from "../../components/Section";
-import { useAutomationsDay } from "../../lib/api";
-import { dollars } from "../../lib/format";
-import { automationHref, floorFoot } from "./automationsModels";
-import { ModelledChip, ModelledNote, lineKinds, modelledFoot } from "../../components/ModelledMark";
-
 /**
- * Automations › today, one session as it happened: what each automation did, what it holds, what the
- * book made and what comes next. Every state and figure is the automations module's (`cli day`, read
- * through `/api/automations/day`); this page words and draws them and adds nothing up. The day stepper
- * is `?date=`; no date is today, or the latest session the ledger holds.
+ * Automations › today, one session as it happened: what it made, what each automation did, and what comes next.
+ * Three money figures stand side by side and are never added: open trades are before the cost of closing, closed
+ * ones after every cost, and a settling one is an estimate.
+ *
+ * Every state, count and figure is the automations module's (`cli day`, read through `/api/automations/day`); this
+ * page words and places them. `?date=` is the session (none is today, or the latest the ledger holds), `?auto=` the
+ * automation picked and `?trade=` the trade whose strikes are drawn.
  */
+import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import type { AutomationDayAheadItem, AutomationDayCard, AutomationDayMoney, AutomationsDay, ModelledKind } from "@console/shared";
+import { CardHelpButton } from "../../components/CardHelp";
+import { CardWait } from "../../components/CardWait";
+import { Card } from "../../components/DataTable";
+import { ExperimentalChip } from "../../components/ExperimentalChip";
+import { ModelledChip, ModelledTotalChip, lineKinds, modelledFoot } from "../../components/ModelledMark";
+import { Section } from "../../components/Section";
+import { WarnChip } from "../../components/WarnChip";
+import { useAutomations, useAutomationsDay } from "../../lib/api";
+import { byGroup, firstPick, gaps, isOpen, markedAt, nextUp, openOf, windowStart, type DayGroup } from "../../lib/automationsDay";
+import { clock12 } from "../../lib/earningsToday";
+import { etTimeOfDay } from "../../lib/etTime";
+import { plural } from "../../lib/format";
+import { TESTED_STATUS } from "../../lib/testedStatus";
+import { Legend, NR, help, shortDay } from "../Earnings/EarningsParts";
+import { agoWords } from "../Ladder/LadderHead";
+import { Lead } from "../Live/PortfolioCards";
+import { Cash, Foot, More } from "../Meic/SummarySlide";
+import { DayStep, Empty, Layout } from "../Screeners/IncomeParts";
+import { useParamState } from "../Screeners/ScreenerParts";
+import { AutomationDayPick } from "./AutomationDayPick";
+import { automationHref } from "./automationsModels";
 
-const WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
-const n2w = (n: number): string => WORDS[n] ?? String(n);
-const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
-const plural = (n: number, one: string, many = `${one}s`): string => (n === 1 ? one : many);
+/* --- the header ----------------------------------------------------------------------------- */
 
-/** Signed whole-position dollars: +$560.00, −$5.00 (a true minus), $0.00; a null is a dash. */
-export function money(v: number | null | undefined): string {
-  if (v === null || v === undefined) return "—";
-  if (v === 0) return "$0.00";
-  return `${v > 0 ? "+" : "−"}$${dollars(v)}`;
-}
+const PAGE_HELP = help("Automations today", [
+  ["Paper only", TESTED_STATUS["automations"]!.words],
+  ["One session", "Every figure belongs to the session named on the page. The arrows step through the sessions, and the date lists them."],
+]);
 
-const tone = (v: number | null | undefined): string => (v === null || v === undefined || v === 0 ? "muted" : v > 0 ? "pnl-pos" : "pnl-neg");
-const price = (v: number | null | undefined): string => (v === null || v === undefined ? "—" : v.toFixed(2));
-/** A negative number in the module's words with a true minus ("-0.69%" reads "−0.69%"). */
-const minus = (s: string): string => s.replace(/(^|[\s(])-(?=\d)/g, "$1−");
-
-const DAY_NAMES: Record<string, string> = { Mon: "Mondays", Tue: "Tuesdays", Wed: "Wednesdays", Thu: "Thursdays", Fri: "Fridays" };
-
-function dayLabel(doc: AutomationsDay): string {
-  if (doc.session === null) return "no session";
-  const d = new Date(`${doc.session}T12:00:00`);
-  return d.toLocaleDateString("en-US", { weekday: "short", day: "numeric", month: "short" });
-}
-
-/** The day in one sentence, from the module's counts. */
-export function headline(doc: AutomationsDay): string {
-  const c = doc.counts;
-  const parts: string[] = [];
-  if (c.due === 0) parts.push(doc.isToday && !doc.sessionOver ? "No automation is due today." : "No automation was due.");
-  else {
-    const took =
-      c.entered === 0 ? "None of the automations due entered" : `${cap(n2w(c.entered))} ${plural(c.entered, "automation")} entered`;
-    const rest = [
-      c.passed > 0 ? `${n2w(c.passed)} stayed out` : null,
-      c.noData > 0 ? `${n2w(c.noData)} had no data` : null,
-      c.pending > 0 ? `${n2w(c.pending)} ${plural(c.pending, "is", "are")} still to decide` : null,
-    ].filter((x): x is string => x !== null);
-    const all = [took, ...rest];
-    parts.push(`${all.length === 1 ? took : `${all.slice(0, -1).join(", ")} and ${all[all.length - 1]!}`}.`);
-  }
-  const closed = c.closed + c.settled;
-  if (closed > 0) parts.push(`${cap(n2w(closed))} ${plural(closed, "position")} closed.`);
-  if (c.settling > 0) {
-    parts.push(
-      `${cap(n2w(c.settling))} of the day's positions expired at the close and ${plural(c.settling, "settles", "settle")} when the close posts, usually the next morning.`,
-    );
-  }
-  return parts.join(" ");
-}
-
-/** What else the reader should know: a stretch with no prices, a mark older than the last price. */
-export function subline(doc: AutomationsDay): string[] {
-  const out: string[] = [];
-  // Underlyings missing the same stretch read as one line.
-  const gaps = new Map<string, string[]>();
-  for (const [sym, p] of Object.entries(doc.paths).sort(([a], [b]) => a.localeCompare(b))) {
-    if (p?.gap) gaps.set(`${p.gap.from}|${p.gap.to}`, [...(gaps.get(`${p.gap.from}|${p.gap.to}`) ?? []), sym]);
-  }
-  for (const [key, syms] of gaps) {
-    const [from, to] = key.split("|");
-    out.push(`No ${syms.join(" or ")} prices were recorded from ${from!} to ${to!}, so the rules due then could not be checked.`);
-  }
-  // A settling position's last mark older than the price its estimate uses; positions marked at the same
-  // minute and price read as one line.
-  const stale = new Map<string, string[]>();
-  for (const card of doc.cards) {
-    for (const v of card.positions) {
-      const s = v.settling;
-      if (s !== null && v.mark !== null && v.mark.time !== null && s.time !== null && v.mark.time < s.time && v.mark.spot !== null) {
-        const key = `${v.symbol}|${v.mark.time}|${price(v.mark.spot)}|${price(s.spot)}|${s.time}`;
-        stale.set(key, [...(stale.get(key) ?? []), card.name]);
-      }
-    }
-  }
-  for (const [key, names] of stale) {
-    const [sym, markTime, markSpot, spot, time] = key.split("|");
-    const who = names.length === 1 ? `${names[0]!}'s last mark was` : `The last marks of ${names.join(" and ")} were`;
-    const uses = names.length === 1 ? "which the estimate uses" : "which the estimates use";
-    out.push(`${who} at ${markTime!} with ${sym!} at ${markSpot!}; ${sym!} was ${spot!} at ${time!}, ${uses}.`);
-  }
-  if (doc.halfDay) out.push("An early close: no automation enters on a half day.");
-  return out;
-}
-
-const STATE: Record<AutomationDayState, { label: string; cls: string }> = {
-  settling: { label: "expired · settling", cls: "ad-chip ad-chip-warn" },
-  settled: { label: "settled", cls: "ad-chip ad-chip-done" },
-  closed: { label: "closed", cls: "ad-chip ad-chip-done" },
-  entered: { label: "entered", cls: "ad-chip ad-chip-in" },
-  held: { label: "held", cls: "ad-chip" },
-  passed: { label: "no entry", cls: "ad-chip" },
-  no_data: { label: "no data", cls: "ad-chip ad-chip-warn" },
-  pending: { label: "pending", cls: "ad-chip" },
-};
-
-const RIGHT: Record<string, string> = { P: "put", C: "call" };
-
-/** "2 × sold 7390 put · bought 7380 put", and for a calendar each expiry. */
-export function legWords(v: AutomationDayPosition): string {
-  const leg = (l: AutomationDayLeg): string => {
-    const n = Math.abs(l.side ?? 1);
-    return `${(l.side ?? 0) < 0 ? "sold" : "bought"} ${n > 1 ? `${String(n)} × ` : ""}${price(l.strike).replace(/\.00$/, "")} ${RIGHT[l.right ?? ""] ?? l.right ?? ""}${l.far ? ` (${l.expiry ?? "far"})` : ""}`;
-  };
-  const head = v.quantity > 1 ? `${String(v.quantity)} × ` : "";
-  return `${head}${v.legs.map(leg).join(" · ")}, expiring ${v.expiration}`;
-}
-
-const perShare = (mid: number): string => `${Math.abs(mid).toFixed(2)} ${mid >= 0 ? "credit" : "debit"}`;
-
-function Row({ k, v, cls, strong, dim }: { k: string; v: string; cls?: string; strong?: boolean; dim?: boolean }) {
+/** Whether the loop is running, by what the session asks of it: amber only when it should be and is not. */
+function LoopChip() {
+  const last = useAutomations().data?.lastIteration;
+  const day = useAutomationsDay(null).data;
+  if (last === undefined || day === undefined || !day.ok) return null;
+  if (!day.isToday || !day.tradingDay) return <span className="chip">market closed today</span>;
+  if (day.sessionOver) return <span className="chip">loop done for the day</span>;
+  const now = etTimeOfDay(Date.now());
+  const ran = last === null ? "never ran" : `ran ${agoWords(last.ageSeconds)}`;
+  if (now < "09:30") return <span className="chip">market opens at 9:30 AM</span>;
+  if (last !== null && last.ageSeconds < 900) return <span className="chip">loop {ran}</span>;
+  if (now < "09:35") return <span className="chip">loop starting</span>;
   return (
-    <div className={`ad-money-row${dim ? " muted" : ""}${strong ? " ad-strong" : ""}`}>
-      <span>{k}</span>
-      <span className={`mono ${cls ?? ""}`}>{v}</span>
-    </div>
+    <WarnChip label="loop not running" title="The paper loop">
+      <p>It {last === null ? "never ran" : `last ${ran}`}. Nothing is entered or closed until it runs again.</p>
+    </WarnChip>
   );
 }
 
-function PositionMoney({ v }: { v: AutomationDayPosition }) {
-  const entry = (
-    <Row k={v.entryValue >= 0 ? "Entry, credit received" : "Entry, debit paid"} v={money(v.entryValue)} cls={tone(v.entryValue)} />
-  );
-  if (v.exit !== null) {
-    const x = v.exit;
-    return (
-      <div className="ad-money">
-        {entry}
-        <Row
-          k={x.reason === "settlement" ? `Settled at ${price(x.settlePrice)}` : `Closed${x.time ? ` at ${x.time}` : ""}`}
-          v={money(x.exitValue)}
-          cls={tone(x.exitValue)}
-        />
-        <Row k="Fees" v={money(x.fees === null ? null : -x.fees)} dim />
-        <Row k="Settlement" v={money(x.settlement === null ? null : -x.settlement)} dim />
-        <Row k="Slippage" v={money(x.slippage === null ? null : -x.slippage)} dim />
-        <Row k="Net" v={money(x.net)} cls={tone(x.net)} strong />
+export function AutomationsTodayHead() {
+  return (
+    <>
+      <span className="pf-plain">
+        <CardHelpButton cardTitle="Automations today" help={PAGE_HELP} />
+      </span>
+      <span className="chip">paper</span>
+      <ExperimentalChip id="automations" />
+      <div className="mf-controls ly-head">
+        <LoopChip />
       </div>
-    );
-  }
-  if (v.settling !== null) {
-    const s = v.settling;
-    return (
-      <div className="ad-money">
-        {entry}
-        <Row k={`Worth at ${v.symbol} ${price(s.spot)}`} v={money(s.exitValue)} cls={tone(s.exitValue)} />
-        <Row k="Fees" v={money(-s.fees)} dim />
-        <Row k="Settlement" v={money(-s.settlement)} dim />
-        <Row k="Slippage" v={money(-s.slippage)} dim />
-        <Row k="Estimated net" v={money(s.net)} cls={tone(s.net)} strong />
-      </div>
-    );
-  }
-  return (
-    <div className="ad-money">
-      {entry}
-      <Row
-        k={v.mark?.time ? `Marked at ${v.mark.time}` : "Marked"}
-        v={v.mark === null ? "—" : `$${Math.abs(v.mark.value).toLocaleString("en-US", { minimumFractionDigits: 2 })}`}
-      />
-      <Row k="Change today" v={money(v.changeToday)} cls={tone(v.changeToday)} />
-      <Row k="Unrealized at mid" v={money(v.unrealised)} cls={tone(v.unrealised)} strong />
-      <Row k="Fees paid" v={money(v.entryFees === null ? null : -v.entryFees)} dim />
-    </div>
+    </>
   );
 }
 
-function positionNote(v: AutomationDayPosition, session: string): string | null {
-  if (v.state === "settling")
-    return v.settling === null ? "No price was recorded to estimate its settlement from." : "Estimated: it settles at the posted close.";
-  if (v.state === "settled") return "Settled at the posted close.";
-  if (v.closesAt !== null && (v.state === "entered" || v.state === "held"))
-    return `Closes ${v.expiration === session ? "today" : v.expiration} at ${v.closesAt}.`;
-  return null;
-}
+/* --- what the day made ---------------------------------------------------------------------- */
 
-function when(card: AutomationDayCard, session: string): string {
-  const v = card.positions[0];
-  if (v === undefined) return card.decision?.window ? `checked ${card.decision.window}` : "";
-  const entered = v.entrySession === session ? `in ${v.entryTime ?? ""}` : `in ${v.entrySession} ${v.entryTime ?? ""}`;
-  if (v.state === "settling" || v.state === "settled")
-    return `${entered} · expired ${v.expiration === session ? "at the close" : v.expiration}`;
-  if (v.state === "closed") return `${entered} · out ${v.exit?.time ?? ""}`;
-  return `${entered} · open`;
-}
+const DAY_HELP = help("The day", [
+  ["Three figures", "They are never added together. Each is a different kind of money."],
+  ["Open trades", "How far they moved this session at the middle price, before the cost of closing."],
+  ["Closed", "What closed or settled this session, less fees, settlement fees and slippage."],
+  [
+    "Settling",
+    "Expired this session and not booked yet, worked out at the last price recorded. It becomes the real figure when the close posts.",
+  ],
+]);
 
-/** How its close was modelled rather than measured: the exit's kinds, or a settling estimate at its floor
- * (an estimate is counted only as a floor; its own `estimated` says it is an estimate). */
-function modelledOf(v: AutomationDayPosition): ModelledKind[] {
-  const kinds = new Set<ModelledKind>(v.exit?.modelled ?? []);
-  if (v.exit?.floorSettled === true || v.settling?.floorSettled === true) kinds.add("floor_settled");
-  return [...kinds];
-}
+/** A realized figure with trades settled at a floor in it says what it is without them. */
+const withoutFloor = (m: AutomationDayMoney) => <ModelledTotalChip counts={m.realisedModelled} withoutFloor={m.realisedPriced} />;
 
-/** The kinds an automation's net row counts: its realised closes' kinds, and a floor among its settling estimates. */
-function rowKinds(r: AutomationDayCard): ModelledKind[] {
-  const kinds = lineKinds({ modelled: r.realisedModelled });
-  return r.settlingFloor > 0 && !kinds.includes("floor_settled") ? ["floor_settled", ...kinds] : kinds;
-}
-
-/** The realized tile's foot with the floor closes it counts and the net without them, as the
- * performance tiles give it (`floorFoot`); `base` alone with none. */
-function realisedFoot(m: AutomationDayCard | AutomationsDay["book"], base: string): string {
-  return floorFoot({ floorSettled: m.realisedFloor, netPriced: m.realisedPriced } as Parameters<typeof floorFoot>[0], base);
-}
-
-function AutomationCard({ card, session }: { card: AutomationDayCard; session: string }) {
-  const s = STATE[card.state];
-  const d = card.decision;
+function DayChips({ doc }: { doc: AutomationsDay }) {
+  const marked = markedAt(doc);
+  const stale = doc.cards.flatMap((c) =>
+    c.positions.flatMap((v) => (v.settling?.time && v.mark?.time && v.mark.time < v.settling.time ? [{ name: c.name, v }] : [])),
+  );
   return (
-    <Card
-      title={
-        <span className="ad-card-title">
-          <Link to={automationHref(card.name)}>{card.name}</Link>
-          <span className={s.cls}>{s.label}</span>
+    <>
+      {doc.halfDay ? (
+        <WarnChip label="half day" title="The market closes early">
+          <p>No automation enters on a half day.</p>
+        </WarnChip>
+      ) : null}
+      {gaps(doc).map((g) => (
+        <WarnChip key={`${g.from}${g.symbols.join()}`} label={`no prices to ${clock12(g.to)}`} title="A stretch with no prices">
+          <p>
+            No {g.symbols.join(" or ")} prices were recorded from {clock12(g.from)} to {clock12(g.to)}, so the rules due then could not be
+            checked.
+          </p>
+        </WarnChip>
+      ))}
+      {stale.length > 0 ? (
+        <WarnChip tone="plain" label="older marks" title="The estimate uses a later price">
+          {stale.map(({ name, v }) => (
+            <p key={v.positionId}>
+              {name} was last marked at {clock12(v.mark!.time!)}; its estimate uses {v.symbol} at {clock12(v.settling!.time!)}.
+            </p>
+          ))}
+        </WarnChip>
+      ) : null}
+      {withoutFloor(doc.book)}
+      {marked === null ? null : (
+        <span className="chip" title="The last minute the open trades were priced.">
+          priced {clock12(marked)}
         </span>
-      }
-      collapseKey={`automations-day-${card.name}`}
-      className="lv-4 ad-card"
-      controls={<span className="mono muted ad-when">{when(card, session)}</span>}
-    >
-      {card.positions.length === 0 ? (
-        <>
-          <p className="ad-what">{d?.state === "pending" ? `Due: its window is ${d.window ?? "later today"}.` : "No entry."}</p>
-          {d?.words ? <p className="ad-why">{minus(d.words)}</p> : null}
-          {d?.checks ? (
-            <p className="muted ad-foot">
-              Checked {String(d.checks)} {plural(d.checks, "time")} in its window{d.window ? `, ${d.window}` : ""}.
-            </p>
-          ) : null}
-        </>
+      )}
+    </>
+  );
+}
+
+function DayCard({ doc }: { doc: AutomationsDay }) {
+  const c = doc.counts;
+  const b = doc.book;
+  const closed = c.closed + c.settled;
+  const groups = byGroup(doc.cards).filter((g) => g.id !== "off");
+  const estimated = doc.cards.flatMap((x) => x.positions).filter((v) => v.settling !== null).length;
+  const named = Object.entries(b.realisedModelled).some(([k, n]) => k !== "floor_settled" && (n ?? 0) > 0);
+  return (
+    <Card title="The day" collapseKey="automations-day" className="ad-card lv-12" help={DAY_HELP} warnings={<DayChips doc={doc} />}>
+      <div className="ad-three">
+        <Lead value={c.open === 0 ? "none" : <Cash v={b.change} />} unit={doc.isToday ? "open trades, today" : "open, that day"}>
+          {c.open === 0 ? (
+            "nothing is held"
+          ) : (
+            <>
+              {c.open} open at the middle price, <Cash v={b.unrealised} /> since they opened
+              {b.unmarked > 0 ? `; ${b.unmarked} n/r, not counted` : ""}
+            </>
+          )}
+        </Lead>
+        <Lead
+          value={closed > 0 ? <Cash v={b.realised} /> : b.realised === null ? "none yet" : "none"}
+          unit={doc.isToday ? "closed today, net" : "closed, net"}
+        >
+          {closed === 0
+            ? b.realised === null
+              ? "nothing has closed yet"
+              : "nothing closed"
+            : modelledFoot(named ? b.realisedModelled : {}, `${plural(closed, "trade")}, after every cost`)}
+        </Lead>
+        <Lead value={c.settling === 0 ? "none" : <Cash v={b.settling} />} unit={c.settling === 0 ? "settling" : "settling, estimated"}>
+          {c.settling === 0
+            ? "no expired trade is waiting"
+            : modelledFoot(
+                b.settlingFloor > 0 ? { floor_settled: b.settlingFloor } : {},
+                estimated < c.settling
+                  ? `${estimated} of ${plural(c.settling, "expired trade")} could be estimated`
+                  : `${plural(c.settling, "expired trade")}, booked when the close posts`,
+              )}
+        </Lead>
+      </div>
+      {c.due === 0 ? (
+        <p className="ad-due">No automation {doc.isToday && !doc.sessionOver ? "is" : "was"} due.</p>
       ) : (
-        card.positions.map((v) => (
-          <div key={v.positionId} className="ad-pos">
-            <p className="ad-what">
-              {legWords(v)}, {perShare(v.entryMid)}
-              {modelledOf(v).length > 0 ? (
-                <>
-                  {" "}
-                  <ModelledChip kinds={modelledOf(v)} />
-                </>
-              ) : null}
-            </p>
-            {v.state === "held" ? <p className="ad-why">Held from {v.entrySession}.</p> : null}
-            {v.state === "settling" && v.mark !== null ? (
-              <p className="ad-why">
-                Last mark {money(v.mark.value)} at {v.mark.time}
-                {v.mark.spot !== null ? ` with ${v.symbol} at ${price(v.mark.spot)}` : ""}.
-              </p>
-            ) : null}
-            <PositionMoney v={v} />
-            {positionNote(v, session) !== null ? <p className="muted ad-foot">{positionNote(v, session)}</p> : null}
+        <>
+          <p className="ad-due">
+            <span>What the {c.due} due did</span>
+            <b>
+              {c.entered} of {c.due} entered
+            </b>
+          </p>
+          <div className="pk-bar" role="img" aria-label={groups.map((g) => `${g.label}: ${g.cards.length}`).join(", ")}>
+            {groups.map((g) => (
+              <i key={g.id} className={`ad-g is-${g.id}`} style={{ flexGrow: g.cards.length }} title={`${g.label}: ${g.cards.length}`} />
+            ))}
           </div>
-        ))
+          <ul className="mt-legend" aria-label="legend">
+            {groups.map((g) => (
+              <li key={g.id} title={g.why}>
+                <i className={`ad-g is-${g.id}`} />
+                {g.label.toLowerCase()} <b>{g.cards.length}</b>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
     </Card>
   );
 }
 
-// --------------------------------------------------------------------------- the chart
-const W = 640;
-const H = 150;
-const PAD = 6;
+/* --- what each automation did --------------------------------------------------------------- */
 
-interface Mark {
-  x: number;
-  y: number;
-  cls: string;
-  label: string;
-}
+const LIST_HELP = help("What each automation did", [
+  ["The groups", "What happened when each was due. Pick a group to open its first automation, or an automation to see its trades."],
+  ["Open", "How many trades it holds, of the most it may."],
+  ["Closed net", "What closed or settled this session, after every cost. None means nothing of its own closed."],
+  ["Open, today", "How far its open trades moved this session, at the middle price."],
+]);
 
-/** One underlying through the session: its path, the day's short strikes from the minute each was
- * sold, the entries, the last mark of a settling position and the last price. Drawn to scale. */
-export function DayChart({
-  symbol,
-  path,
-  cards,
-  session,
-}: {
-  symbol: string;
-  path: AutomationDayPath;
-  cards: AutomationDayCard[];
-  session: string;
-}) {
-  const views = cards.flatMap((c) => c.positions.map((v) => ({ c, v }))).filter(({ v }) => v.symbol === symbol);
-  const today = views.filter(({ v }) => v.entrySession === session);
-  const strikes = views
-    .filter(({ v }) => v.expiration === session)
-    .flatMap(({ c, v }) =>
-      v.legs
-        .filter((l) => (l.side ?? 0) < 0 && !l.far && l.strike !== null)
-        .map((l) => ({
-          name: c.name,
-          strike: l.strike as number,
-          from: v.entrySession === session ? (v.entryMinute ?? path.openMinute) : path.openMinute,
-        })),
-    );
-  const values = [...path.points.map((p) => p[1]), ...strikes.map((s) => s.strike)];
-  let lo = Math.min(...values);
-  let hi = Math.max(...values);
-  const span = hi - lo || 1;
-  lo -= span * 0.06;
-  hi += span * 0.06;
-  const x = (m: number): number => PAD + ((W - 2 * PAD) * (m - path.openMinute)) / (path.closeMinute - path.openMinute);
-  const y = (p: number): number => PAD + ((H - 2 * PAD) * (hi - p)) / (hi - lo);
-  const line = path.points.map(([m, s]) => `${x(m).toFixed(1)},${y(s).toFixed(1)}`).join(" ");
-  const toMin = (t: string | null): number | null => (t === null ? null : Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)));
-  const marks: Mark[] = [];
-  for (const { c, v } of today) {
-    if (v.entryMinute !== null && v.entrySpot !== null)
-      marks.push({ x: x(v.entryMinute), y: y(v.entrySpot), cls: "ad-mk-in", label: `${c.name} entered at ${v.entryTime ?? ""}` });
-  }
-  const settling = views.find(({ v }) => v.state === "settling" && v.mark !== null && v.mark.spot !== null);
-  const markMin = settling ? toMin(settling.v.mark!.time) : null;
-  if (settling && markMin !== null)
-    marks.push({ x: x(markMin), y: y(settling.v.mark!.spot!), cls: "ad-mk-mark", label: `last mark at ${settling.v.mark!.time ?? ""}` });
-  marks.push({
-    x: x(path.last.minute),
-    y: y(path.last.spot),
-    cls: "ad-mk-last",
-    label: `last price ${price(path.last.spot)} at ${path.last.time}`,
-  });
-  const ticks = [];
-  for (let m = path.openMinute; m <= path.closeMinute; m += 60) ticks.push(m);
-  const uniq = [...new Map(strikes.map((s) => [`${s.name}-${String(s.strike)}`, s])).values()];
-  const colourOf = (name: string): string => `ad-strike-${String([...new Set(uniq.map((s) => s.name))].indexOf(name) % 4)}`;
-  return (
-    <div className="ad-chart">
-      <div className="ad-chart-head">
-        <span className="mono ad-sym">{symbol}</span>
-        <span className="muted">
-          opened {price(path.first.spot)} · low {price(path.low)} · high {price(path.high)} · last {price(path.last.spot)} at{" "}
-          {path.last.time}
-        </span>
-      </div>
-      <svg
-        viewBox={`0 0 ${String(W)} ${String(H)}`}
-        role="img"
-        aria-label={`${symbol} through the session with the day's entries and short strikes`}
-        className="ad-svg"
+const NONE = <span className="muted">none</span>;
+
+function RowChips({ c, group }: { c: AutomationDayCard; group: DayGroup }) {
+  const d = c.decision;
+  const count = (state: "closed" | "settled") => c.positions.filter((v) => v.state === state).length;
+  const settling = c.positions.filter((v) => v.state === "settling").length;
+  const kinds: ModelledKind[] = lineKinds({ modelled: c.realisedModelled });
+  if (c.settlingFloor > 0 && !kinds.includes("floor_settled")) kinds.push("floor_settled");
+  const missing = c.positions.filter((v) => isOpen(v) && v.changeToday === null).length;
+  const chips = [
+    d !== null && d.brief !== null && (group === "rule" || group === "unplaced" || group === "no_data") ? (
+      <span key="why" className="chip chip-warn" title={d.words ?? undefined}>
+        {d.brief}
+      </span>
+    ) : null,
+    group === "pending" && d?.window ? (
+      <span key="when" className="chip" title="The start of its entry window.">
+        decides at {windowStart(d.window)}
+      </span>
+    ) : null,
+    count("closed") > 0 ? (
+      <span key="closed" className="chip" title="Closed this session by its own rules.">
+        {count("closed")} closed
+      </span>
+    ) : null,
+    count("settled") > 0 ? (
+      <span key="settled" className="chip" title="Expired, and booked at the official close.">
+        {count("settled")} settled
+      </span>
+    ) : null,
+    settling > 0 ? (
+      <span key="settling" className="chip" title="Expired, and estimated from the last price until the close posts.">
+        settling, {c.settling === null ? "n/r" : "about "}
+        {c.settling === null ? null : <Cash v={c.settling} />}
+      </span>
+    ) : null,
+    missing > 0 && c.change !== null ? (
+      <span
+        key="missing"
+        className="chip chip-warn"
+        title="Not in its figure: no price was recorded for it, this session or the one before."
       >
-        {path.gap ? (
-          <rect className="ad-gap" x={x(path.gap.fromMinute)} y={0} width={x(path.gap.toMinute) - x(path.gap.fromMinute)} height={H} />
-        ) : null}
-        {uniq.map((s) => (
-          <line
-            key={`${s.name}-${String(s.strike)}`}
-            className={`ad-strike ${colourOf(s.name)}`}
-            x1={x(s.from)}
-            x2={W - PAD}
-            y1={y(s.strike)}
-            y2={y(s.strike)}
-          />
+        {missing} of {c.open} n/r
+      </span>
+    ) : null,
+    kinds.length > 0 ? <ModelledChip key="modelled" kinds={kinds} /> : null,
+  ].filter((x) => x !== null);
+  return chips.length === 0 ? null : <div className="pk-chips">{chips}</div>;
+}
+
+function ListCard({ doc, picked, onPick }: { doc: AutomationsDay; picked: string; onPick: (name: string) => void }) {
+  return (
+    <Card title="What each automation did" collapseKey="automations-day-list" className="ad-card pk-names" help={LIST_HELP}>
+      <div className="pk-list ad-list">
+        <div className="pk-row pk-row-head" aria-hidden="true">
+          <span>Automation</span>
+          <span>Open</span>
+          <span className="ad-closed">Closed net</span>
+          <span>Open, {doc.isToday ? "today" : "that day"}</span>
+        </div>
+        {byGroup(doc.cards).map((g) => (
+          <section key={g.id} aria-label={g.label}>
+            <h4>
+              <button type="button" className="ad-group" title={g.why} onClick={() => onPick(g.cards[0]!.name)}>
+                <i className={`ad-g is-${g.id}`} />
+                {g.id === "off" && g.cards.every((c) => c.open > 0) ? "Not due, still holding" : g.label} <span>{g.cards.length}</span>
+              </button>
+            </h4>
+            <ul>
+              {g.cards.map((c) => (
+                <li key={c.name} className={c.name === picked ? "is-on" : undefined}>
+                  <button type="button" className="pk-row" aria-pressed={c.name === picked} onClick={() => onPick(c.name)}>
+                    <span>
+                      <b>{c.name}</b>
+                      <small>{[c.structure, c.symbol].filter(Boolean).join(", ") || "no longer in the config"}</small>
+                    </span>
+                    <span>{openOf(c)}</span>
+                    <span className="ad-closed">{c.realised === null ? NONE : <Cash v={c.realised} />}</span>
+                    <b>{c.open === 0 ? NONE : c.change === null ? NR : <Cash v={c.change} />}</b>
+                  </button>
+                  <RowChips c={c} group={g.id} />
+                </li>
+              ))}
+            </ul>
+          </section>
         ))}
-        <polyline className="ad-path" points={line} />
-        {marks.map((m) => (
-          <circle key={m.label} className={m.cls} cx={m.x} cy={m.y} r={5}>
-            <title>{m.label}</title>
-          </circle>
-        ))}
-      </svg>
-      <div className="ad-axis mono" aria-hidden="true">
-        {ticks.map((m) => (
-          <span key={m} style={{ left: `${String((100 * (x(m) - PAD)) / (W - 2 * PAD))}%` }}>
-            {`${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`}
+        <div className="pk-row ad-total">
+          <span>
+            <b>All of them</b>
+            {doc.book.unmarked > 0 ? <small>{doc.book.unmarked} n/r, not counted</small> : null}
           </span>
-        ))}
+          <b>{doc.counts.open}</b>
+          <b className="ad-closed">{doc.counts.closed + doc.counts.settled === 0 ? NONE : <Cash v={doc.book.realised} />}</b>
+          <b>{doc.counts.open === 0 ? NONE : <Cash v={doc.book.change} />}</b>
+        </div>
       </div>
-      <div className="ad-legend">
-        {[...new Set(uniq.map((s) => s.name))].map((name) => (
-          <span key={name} className="ad-leg">
-            <span className={`ad-leg-line ${colourOf(name)}`} />
-            {name} short{" "}
-            {uniq
-              .filter((s) => s.name === name)
-              .map((s) => price(s.strike).replace(/\.00$/, ""))
-              .join(" / ")}
-          </span>
-        ))}
-        {today.length > 0 ? (
-          <span className="ad-leg">
-            <span className="ad-leg-dot ad-mk-in" />
-            entered
-          </span>
-        ) : null}
-        {settling ? (
-          <span className="ad-leg">
-            <span className="ad-leg-dot ad-mk-mark" />
-            last mark {settling.v.mark!.time}
-          </span>
-        ) : null}
-        <span className="ad-leg">
-          <span className="ad-leg-dot ad-mk-last" />
-          last price {path.last.time}
-        </span>
-        {path.gap ? (
-          <span className="ad-leg ad-warn">
-            <span className="ad-leg-band" />
-            no prices {path.gap.from}–{path.gap.to}
-          </span>
-        ) : null}
-      </div>
-    </div>
+      <Foot>
+        <More to="/automations/decisions">Decisions</More>
+        <More to="/automations/positions">Every position</More>
+      </Foot>
+    </Card>
   );
 }
 
-// --------------------------------------------------------------------------- the page
-const HELP: CardHelpContent = {
-  title: "What happened",
-  body: (
-    <HelpSection title="Where the figures come from">
-      <p>
-        Every state and figure is the automations module&apos;s own. Realized net is gross less fees, settlement and slippage on what closed
-        or settled. A position past its expiry&apos;s close that has not settled is estimated by the engine&apos;s own settlement at the
-        last price the loop recorded, and the estimate is replaced by the settled figures once the close posts. Open positions are marked at
-        the mid, before the cost of closing. Each automation holds its own positions, so the book is their sum.
-      </p>
-    </HelpSection>
-  ),
-};
+/** Rows drawn before the rest are asked for. */
+const IDLE = 6;
 
-function Tile({ k, v, foot, cls }: { k: string; v: string; foot: string; cls?: string }) {
+function NotTrading({ doc }: { doc: AutomationsDay }) {
+  const [all, setAll] = useState(false);
+  const rows = all ? doc.notDue : doc.notDue.slice(0, IDLE);
+  const few = doc.notDue.length > IDLE;
   return (
-    <div className="ad-tile">
-      <span className="ad-tile-k">{k}</span>
-      <span className={`mono ad-tile-v ${cls ?? ""}`}>{v}</span>
-      <span className="muted ad-tile-foot">{foot}</span>
-    </div>
+    <Card
+      title={`Not trading ${doc.isToday ? "today" : "that day"}`}
+      collapseKey="automations-day-idle"
+      className="ad-card pk-dropped"
+      help={help("Not trading", [
+        ["Who is here", "Switched on, but not due that day and holding nothing. Then how many are switched off or retired."],
+        ["The reasons", "From each automation's rules as they stand now."],
+      ])}
+    >
+      <ul className="ad-idle">
+        {rows.map((n) => (
+          <li key={n.name}>
+            <Link to={automationHref(n.name)}>{n.name}</Link>
+            <span>{n.why}</span>
+          </li>
+        ))}
+        {doc.off > 0 ? (
+          <li>
+            <b>{doc.off} switched off</b>
+            <span>in their groups</span>
+          </li>
+        ) : null}
+        {doc.retired > 0 ? (
+          <li>
+            <b>{doc.retired} retired</b>
+            <span>their records are kept</span>
+          </li>
+        ) : null}
+      </ul>
+      <Foot>
+        {few ? (
+          <button type="button" className="pf-more" aria-expanded={all} onClick={() => setAll((v) => !v)}>
+            {all ? "Fewer" : `All ${doc.notDue.length}`}
+          </button>
+        ) : null}
+        <More to="/automations/groups">Groups</More>
+        <More to="/automations/builder">Build a new one</More>
+      </Foot>
+    </Card>
   );
+}
+
+/* --- what happens next ---------------------------------------------------------------------- */
+
+const ENDS = {
+  close: (d: string) => `closes its ${d} trade`,
+  roll: (d: string) => `rolls the short of its ${d} trade`,
+  settle: (d: string) => `its ${d} trade expires`,
+} as const;
+
+function NextItem({ i }: { i: AutomationDayAheadItem }) {
+  if (i.kind === "half_day")
+    return (
+      <li className="is-full">
+        <i />
+        <span />
+        <span>{i.words}</span>
+      </li>
+    );
+  const full = i.full === true;
+  const holds =
+    i.maxOpen == null ? ((i.holds ?? 0) > 0 ? `, holds ${i.holds}` : "") : (i.holds ?? 0) > 0 ? `, holds ${i.holds} of ${i.maxOpen}` : "";
+  const from = i.entrySession === undefined ? "open" : shortDay(i.entrySession);
+  const words =
+    i.kind === "settles"
+      ? "books its settlement"
+      : i.kind === "closes"
+        ? ENDS[i.how ?? "close"](from)
+        : full
+          ? holds.slice(2)
+          : `may enter${holds}`;
+  const rules = i.rules ?? [];
+  return (
+    <li className={i.kind !== "due" ? "is-end" : full ? "is-full" : undefined}>
+      <i />
+      <span className="ad-n">{i.time === null ? "–" : i.time === "morning" ? "Before 9:30" : clock12(i.time)}</span>
+      <span>
+        <Link to={automationHref(i.name)}>{i.name}</Link>
+        <small>{words}</small>
+      </span>
+      {i.kind !== "due" ? (
+        <span />
+      ) : full ? (
+        <span className="chip" title="It holds the most trades it may, so it cannot enter unless one closes first.">
+          full
+        </span>
+      ) : rules.length === 0 ? (
+        <span className="chip" title="It has no filter to pass: it enters when its time comes and it has room.">
+          no rules
+        </span>
+      ) : (
+        <WarnChip tone="plain" label={plural(rules.length, "rule")} title="What it checks first">
+          <ul className="ad-checks">
+            {rules.map((r, n) => (
+              <li key={`${r.name}${n}`}>
+                {r.name}: <b>{r.needs}</b>
+              </li>
+            ))}
+          </ul>
+        </WarnChip>
+      )}
+    </li>
+  );
+}
+
+const DAY_NAMES: Record<string, string> = { Mon: "Monday", Tue: "Tuesday", Wed: "Wednesday", Thu: "Thursday", Fri: "Friday" };
+
+function NextCard({ doc }: { doc: AutomationsDay }) {
+  const next = nextUp(doc);
+  if (next === null) return null;
+  const { items, session, weekday } = next.list;
+  const half = Math.ceil(items.length / 2);
+  const kinds = new Set(items.map((i) => (i.kind === "due" ? (i.full ? "full" : "due") : i.kind === "half_day" ? "full" : "end")));
+  const list = (part: AutomationDayAheadItem[], from: number) => (
+    <ol className="ey-clock ad-next" start={from + 1}>
+      {part.map((i, n) => (
+        // One automation can settle or close several trades, so the place in the list keys it.
+        <NextItem key={`${from + n}-${i.kind}-${i.name}`} i={i} />
+      ))}
+    </ol>
+  );
+  return (
+    <Section concept="add" tag={null} question="What happens next?">
+      <Card
+        title={next.today ? "Later today" : `${DAY_NAMES[weekday] ?? weekday}, ${shortDay(session)}`}
+        collapseKey="automations-day-next"
+        className="ad-card lv-12"
+        help={help("What happens next", [
+          ["The order", "In the order it happens. Each automation acts in a short window that starts at the time shown."],
+          ["Ends a trade", "By its dated rules. A profit target, a stop or an event can end a trade sooner, and is not listed."],
+          ["Rules", "What it checks before it enters. The reading is taken then, so nobody knows yet whether it will pass."],
+        ])}
+        warnings={<span className="chip">times are Eastern</span>}
+      >
+        <div className="ad-nexts">
+          {list(items.slice(0, half), 0)}
+          {items.length > 1 ? list(items.slice(half), half) : null}
+        </div>
+        <Legend
+          items={[
+            ...(kinds.has("due") ? [["ad-key is-due", "may open a trade"] as [string, string]] : []),
+            ...(kinds.has("end") ? [["ad-key is-end", "ends a trade"] as [string, string]] : []),
+            ...(kinds.has("full") ? [["ad-key is-full", "cannot enter"] as [string, string]] : []),
+          ]}
+        />
+      </Card>
+    </Section>
+  );
+}
+
+/* --- the page ------------------------------------------------------------------------------- */
+
+/** Where the picked automation sits under the list (a tablet, a phone), a press brings its graph into view. Counted,
+ *  so pressing the one already picked goes there too. Side by side, nothing moves. */
+function usePickJump(): () => void {
+  const [presses, press] = useState(0);
+  const seen = useRef(0);
+  useEffect(() => {
+    if (presses === seen.current) return;
+    seen.current = presses;
+    const list = document.querySelector(".ad-layout .pk-names");
+    const pick = document.querySelector(".ad-layout .pk-trade");
+    if (list === null || pick === null || pick.getBoundingClientRect().left > list.getBoundingClientRect().left + 8) return;
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    pick.scrollIntoView({ block: "start", behavior: still ? "auto" : "smooth" });
+  }, [presses]);
+  return () => press((n) => n + 1);
 }
 
 function Stepper({ doc }: { doc: AutomationsDay }) {
-  const [params] = useSearchParams();
-  const href = (d: string | null): string => {
-    const p = new URLSearchParams(params);
-    if (d === null) p.delete("date");
-    else p.set("date", d);
-    const q = p.toString();
-    return q === "" ? "?" : `?${q}`;
-  };
-  // Past the latest session the ledger holds, the next step is today (no date), until the page is today.
-  const next = doc.next ?? (doc.isToday || params.get("date") === null ? undefined : null);
+  const { set } = useParamState();
+  const day = doc.session ?? "";
+  const days = [...new Set([...doc.sessions, ...(doc.latest === null ? [] : [doc.latest]), day])].sort().reverse();
   return (
-    <nav className="ad-stepper" aria-label="session">
-      {doc.previous ? (
-        <Link className="ad-step" to={href(doc.previous)} aria-label={`previous session, ${doc.previous}`}>
-          ‹
-        </Link>
-      ) : (
-        <span className="ad-step ad-step-off" aria-hidden="true">
-          ‹
-        </span>
-      )}
-      <span className="ad-step-day">
-        <span>{dayLabel(doc)}</span>
-        <span className="mono muted">{doc.session}</span>
-      </span>
-      {next !== undefined ? (
-        <Link className="ad-step" to={href(next)} aria-label={next === null ? "today" : `next session, ${next}`}>
-          ›
-        </Link>
-      ) : (
-        <span className="ad-step ad-step-off" aria-hidden="true">
-          ›
-        </span>
-      )}
-    </nav>
+    <div className="pk-controls">
+      <DayStep days={days} day={day} onDay={(d) => set({ date: d === doc.latest ? null : d, trade: null })} />
+    </div>
   );
 }
 
 export function AutomationsDayView() {
-  const [params] = useSearchParams();
-  const date = params.get("date");
-  const q = useAutomationsDay(date);
-  const doc = q.data;
-  if (doc === undefined) {
+  const { params } = useParamState();
+  const q = useAutomationsDay(params.get("date"));
+  if (q.data === undefined)
     return (
-      <Section concept="stand" tag="the day" question="What happened?">
-        <Card title="the day" className="lv-12" collapseKey="automations-day-loading">
-          <p className="muted">{q.isError ? "the day read failed" : "loading the day…"}</p>
-        </Card>
-      </Section>
+      <Layout>
+        {q.isError ? (
+          <Empty title="The day could not be read">The console did not answer. It tries again by itself.</Empty>
+        ) : (
+          <CardWait shape="page" />
+        )}
+      </Layout>
     );
-  }
-  return <DayView doc={doc} />;
+  return <DayView doc={q.data} />;
 }
 
-/** The day drawn from the module's document: the stepper, the sentence and tiles, the charts, a card per
- * automation, the net table and the next session. */
+/** The day drawn from the module's document. */
 export function DayView({ doc }: { doc: AutomationsDay }) {
-  if (!doc.ok) {
+  const { params, set } = useParamState();
+  const jump = usePickJump();
+  if (!doc.ok)
     return (
-      <Section concept="stand" tag="the day" question="What happened?">
-        <Card title="the day" className="lv-12" collapseKey="automations-day-error">
-          <p className="muted">{doc.error}</p>
-        </Card>
-      </Section>
+      <Layout>
+        <WarnChip tone="bad" label="the day could not be read" title="The automations module did not answer" initiallyOpen>
+          <p>{doc.error ?? "It gave no reason."}</p>
+        </WarnChip>
+      </Layout>
     );
-  }
-  const session = doc.session ?? "";
-  const c = doc.counts;
-  const firstSettling = doc.cards.flatMap((x) => x.positions).find((v) => v.settling !== null)?.settling ?? null;
-  const settlingSym = doc.cards.flatMap((x) => x.positions).find((v) => v.settling !== null)?.symbol ?? "";
-  const chartSymbols = Object.entries(doc.paths).filter(
-    (e): e is [string, AutomationDayPath] => e[1] !== null && doc.cards.some((x) => x.positions.some((v) => v.symbol === e[0])),
-  );
-  const rows = doc.cards.filter((x) => x.realised !== null || x.settling !== null || x.change !== null || x.unrealised !== null);
-  const notDue = doc.notDue.filter((n) => !n.holding);
+  const picked = doc.cards.find((c) => c.name === params.get("auto")) ?? firstPick(doc.cards);
+  const pick = (name: string) => {
+    set({ auto: name, trade: null });
+    jump();
+  };
   return (
-    <>
-      <Section concept="stand" tag="the day" question="What happened?">
-        <Card title="the day" className="lv-12 ad-day" collapseKey="automations-day" help={HELP} controls={<Stepper doc={doc} />}>
-          <p className="ad-headline">{headline(doc)}</p>
-          {subline(doc).map((s) => (
-            <p key={s} className="ad-sub">
-              {s}
-            </p>
-          ))}
-          <div className="ad-tiles">
-            <Tile
-              k="Entered"
-              v={c.due === 0 ? "—" : `${String(c.entered)} of ${String(c.due)}`}
-              foot={
-                [
-                  c.passed ? `${String(c.passed)} stayed out` : null,
-                  c.noData ? `${String(c.noData)} no data` : null,
-                  c.pending ? `${String(c.pending)} pending` : null,
-                ]
-                  .filter(Boolean)
-                  .join(" · ") || "due this session"
-              }
-            />
-            <Tile
-              k="Closed or settled"
-              v={String(c.closed + c.settled)}
-              foot={c.settling > 0 ? `${String(c.settling)} expired, settling` : "nothing waiting to settle"}
-            />
-            <Tile
-              k="Realized net"
-              v={money(doc.book.realised)}
-              cls={tone(doc.book.realised)}
-              foot={realisedFoot(
-                doc.book,
-                doc.book.realised === null
-                  ? "the session is not over"
-                  : c.closed + c.settled === 0
-                    ? "nothing closed or settled"
-                    : "closed and settled today",
-              )}
-            />
-            <Tile
-              k="Settling, estimated"
-              v={doc.book.settling === null ? "—" : money(doc.book.settling)}
-              cls={tone(doc.book.settling)}
-              foot={modelledFoot(
-                doc.book.settlingFloor > 0 ? { floor_settled: doc.book.settlingFloor } : {},
-                firstSettling === null
-                  ? "nothing expired unsettled"
-                  : `at ${settlingSym} ${price(firstSettling.spot)}, ${firstSettling.time ?? ""}`,
-              )}
-            />
-            <Tile
-              k="Open: change today"
-              v={money(doc.book.change)}
-              cls={tone(doc.book.change)}
-              foot={`${String(c.open)} open, at the mid`}
-            />
-          </div>
-          {chartSymbols.map(([sym, path]) => (
-            <DayChart key={sym} symbol={sym} path={path} cards={doc.cards} session={session} />
-          ))}
-        </Card>
-      </Section>
-      <Section concept="add" tag="entries and exits" question="What did each automation do?">
-        {doc.cards.length === 0 ? (
-          <Card title="automations" className="lv-12" collapseKey="automations-day-none">
-            <p className="muted">No automation was due and none held a position.</p>
-          </Card>
-        ) : (
-          doc.cards.map((card) => <AutomationCard key={card.name} card={card} session={session} />)
-        )}
-        <p className="ad-also muted">
-          {notDue.length > 0
-            ? `Not due on ${DAY_NAMES[doc.weekday ?? ""] ?? doc.weekday ?? "this day"}: ${notDue.map((n) => `${n.name} (${n.weekdays})`).join(", ")}. `
-            : ""}
-          {doc.off > 0 ? `${String(doc.off)} ${plural(doc.off, "automation is", "automations are")} switched off` : ""}
-          {doc.retired > 0 ? `${doc.off > 0 ? " and " : ""}${String(doc.retired)} retired` : ""}
-          {doc.off > 0 || doc.retired > 0 ? ". " : ""}
-          <Link to="/automations/groups">Groups ›</Link>
-        </p>
-      </Section>
-      <Section concept="income" tag="net" question="What did the book make today?">
-        <Card title="net by automation" className="lv-12" collapseKey="automations-day-net">
-          <div className="ad-table-wrap">
-            <table className="ad-table">
-              <thead>
-                <tr>
-                  <th scope="col">automation</th>
-                  <th scope="col">realized net</th>
-                  <th scope="col">settling, estimated net</th>
-                  <th scope="col">open: marked change today</th>
-                  <th scope="col">open: unrealized at mid</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r) => (
-                  <tr key={r.name}>
-                    <td>
-                      <Link to={automationHref(r.name)}>{r.name}</Link>
-                      {rowKinds(r).length > 0 ? (
-                        <>
-                          {" "}
-                          <ModelledChip kinds={rowKinds(r)} />
-                        </>
-                      ) : null}
-                    </td>
-                    <td className={`mono ${tone(r.realised)}`}>{money(r.realised)}</td>
-                    <td className={`mono ${tone(r.settling)}`}>{money(r.settling)}</td>
-                    <td className={`mono ${tone(r.change)}`}>{money(r.change)}</td>
-                    <td className={`mono ${tone(r.unrealised)}`}>{money(r.unrealised)}</td>
-                  </tr>
-                ))}
-                <tr className="ad-total">
-                  <td>book</td>
-                  <td className={`mono ${tone(doc.book.realised)}`}>{money(doc.book.realised)}</td>
-                  <td className={`mono ${tone(doc.book.settling)}`}>{money(doc.book.settling)}</td>
-                  <td className={`mono ${tone(doc.book.change)}`}>{money(doc.book.change)}</td>
-                  <td className={`mono ${tone(doc.book.unrealised)}`}>{money(doc.book.unrealised)}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          <ModelledNote counts={doc.book.realisedModelled} scope="today" withoutFloor={doc.book.realisedPriced} />
-          {doc.book.settlingFloor > 0 ? (
-            <p className="modelled-note">
-              ⚑ {String(doc.book.settlingFloor)} {plural(doc.book.settlingFloor, "settling estimate")}{" "}
-              {plural(doc.book.settlingFloor, "settles", "settle")} a far leg at its floor: an estimate of a floor value, not a measured
-              close.
-            </p>
-          ) : null}
-          <p className="muted ad-foot">
-            Each automation holds its own positions, so the rows add up to the book. Net is gross less fees, settlement and slippage. A
-            settling figure is worked out at the last price and becomes the settled one when the close posts. Marks are at the mid, before
-            the cost of closing.
-          </p>
-        </Card>
-      </Section>
-      {doc.ahead !== null && doc.ahead.items.length > 0 ? (
-        <Section concept="stand" tag="next" question="What happens next session?">
-          <Card title={`${doc.ahead.weekday} ${doc.ahead.session}`} className="lv-12" collapseKey="automations-day-ahead">
-            <ul className="ad-ahead">
-              {doc.ahead.items.map((i, n) => (
-                // One automation can settle or close several positions, so the place in the list keys it.
-                <li key={`${String(n)}-${i.kind}-${i.name}`}>
-                  <span className="mono muted ad-ahead-t">{i.time ?? "—"}</span>
-                  {i.name === "" ? null : (
-                    <Link className="mono" to={automationHref(i.name)}>
-                      {i.name}
-                    </Link>
-                  )}
-                  <span className="ad-ahead-w">
-                    {i.kind === "due" && i.maxOpen != null && (i.holds ?? 0) > 0
-                      ? `${i.words} It holds ${String(i.holds)} of ${String(i.maxOpen)}.`
-                      : i.words}
-                  </span>
-                </li>
-              ))}
-            </ul>
-            <div className="pf-mores">
-              <Link to="/automations/positions">Positions ›</Link>
-              <Link to="/automations/history">History ›</Link>
-              <Link to="/automations/decisions">Every decision ›</Link>
-            </div>
-          </Card>
+    <Layout>
+      <div className="ad-layout">
+        <Stepper doc={doc} />
+        <Section concept="stand" tag={null} question={`What did ${doc.isToday ? "the day" : shortDay(doc.session ?? "")} make?`}>
+          <DayCard doc={doc} />
         </Section>
-      ) : null}
-    </>
+        <Section concept="live" tag={null} question="What did each automation do?">
+          {picked === undefined ? (
+            <Card title="What each automation did" collapseKey="automations-day-list" className="ad-card pk-names" help={LIST_HELP}>
+              <Empty title="Nothing to show">No automation was due, and none held a trade.</Empty>
+            </Card>
+          ) : (
+            <>
+              <ListCard doc={doc} picked={picked.name} onPick={pick} />
+              <AutomationDayPick card={picked} doc={doc} trade={params.get("trade")} onTrade={(id) => set("trade", id)} />
+            </>
+          )}
+          <NotTrading doc={doc} />
+        </Section>
+        <NextCard doc={doc} />
+      </div>
+    </Layout>
   );
 }

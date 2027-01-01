@@ -1321,39 +1321,35 @@ An arm that has not begun shows its question and settings, its backtest and the 
 the pick says so; in live it offers the paper record. A live page has no comparison, backtest or regime line.
 Made-up states: `tools/states/meic-arm-*.json`.
 
-**Automations' `today` tab** (`pages/Automations/AutomationsDay.tsx` over `GET /api/automations/day?date=`
-→ `readers/automationsDay.ts` → `python -m cherrypick.automations.cli day`) is one session as it
-happened. Every state and figure is the module's `day.read`; the page words and draws them and adds
-nothing up. `?date=` picks the session (no date is today, or the latest the ledger holds), and the
-stepper's ‹ › step through the sessions the ledger holds.
+**Automations' `today` tab** (`pages/Automations/AutomationsDay.tsx`, the picked automation in
+`AutomationDayPick.tsx`, over `GET /api/automations/day?date=` → `readers/automationsDay.ts` →
+`python -m cherrypick.automations.cli day`) is one session as it happened. Every state, count, reason and
+figure is the module's `day.read`; the page places them and adds nothing up. It brings its own header
+(`SlideDef.head`): paper, experimental and a loop chip, amber only when the session is running and the loop is
+not. `?date=` picks the session (none is today, or the latest the ledger holds), `?auto=` the automation and
+`?trade=` the trade whose strikes are drawn; an automation the stepped-to day does not have falls back to the
+first with a trade.
 
-- **What happened?** A sentence from the module's counts (entered, passed, no data, still to decide,
-  closed, expired and settling), a line for a stretch with no prices (the underlyings that missed the
-  same stretch on one line) and for a settling position whose last mark is older than the price its
-  estimate uses, then five tiles: entered (of those due), closed or settled, realized net, settling
-  estimated and the open positions' change today. Below them, a chart per underlying held: its path a
-  minute at a time, the short strikes of the positions expiring that session from the minute each was
-  sold, the entries, a settling position's last mark, the last price and the stretch with no prices.
-- **What did each automation do?** A card per automation due or holding something, settling first: its
-  state (entered, held, passed, no data, pending, closed, settled, expired · settling), its legs in
-  words, and its money. An open position shows its entry, its last mark, the change today and the
-  unrealized at the mid; a settling one the engine's own settlement at the last recorded price, labelled
-  estimated, with its fees, settlement charge and slippage; a closed or settled one the ledger's exit and
-  net. A decision that did not enter is the module's words for its last reason: a gate in the Builder's
-  words with the value it read, a missing input as no data. One line under the cards names the
-  automations not due that weekday and counts those switched off and retired, with a link to Groups.
-- **What did the book make today?** One row per automation with money: realized net, settling
-  estimated net, the open positions' marked change today and unrealized at the mid, and the book's row.
-- **Modelled closes.** A position that closed by a modelled kind (`modelled` on its exit), or whose
-  estimate settles with a far leg at its floor, carries the chip of each kind on its card and on its
-  automation's name in the net table. The realized tile's foot gives the floor closes' count and the
-  realized net without them (`realisedFloor`, `realisedPriced`); the note under the table counts the
-  realized closes by kind (`realisedModelled`) with that figure for the floor alone. The settling
-  tile's foot and a second note count the floor estimates only, with no figure without them.
-  Each automation holds its own positions, so the rows add up. The book's realized net is $0.00 on a
-  session where nothing closed (a true zero); an automation's own row with no close of its own reads —.
-- **What happens next session?** The module's list: what settles in the morning, what its exit closes
-  and when, and each automation due, with its filter gates in words and what it holds of its limit.
+- **What did the day make?** Three figures that are never added: the open trades' move this session at the
+  middle price, what closed or settled after every cost, and the estimate for what expired and is not booked.
+  Nothing closed reads none, not zero. Under them, what the ones due did, as one bar. Chips carry a half day, a
+  stretch with no prices, a settling trade whose own mark is older than its estimate's price, and the total
+  without trades settled at a floor.
+- **What did each automation do?** One list grouped by `decision.kind`: entered, already full
+  (it or its group holds the most it may), its rules said no, no trade to place (no expiry, strike, price or
+  size), no data, still to decide, and not due but still holding. The reason is a chip: the reading against the rule. The totals
+  are the module's. Beside the list, the picked automation: its open trades' money, its underlying through the
+  session against the strikes the picked trade sold (one too far to draw without flattening the day is named at
+  the edge with an arrow), its open trades to pick from, and each trade's legs and rows. One that stayed out
+  leads with its reading, on a 0 to 100 line where the reading has one, and lists every rule it checks. Where the
+  card sits under the list (a tablet, a phone), pressing an automation or a group's heading brings the card and
+  its graph into view; a heading picks its group's first. Below, who was not trading and why.
+- **What happens next?** What is left of a running session, else the next one, in the order it happens: entries,
+  the trades a dated rule closes or rolls, expiries and settlements. A target, a stop or an event can end a
+  trade sooner and is not listed.
+- **Modeled closes.** A trade closed by a modeled kind, or estimated with a far leg at its floor, carries the
+  chip of each kind on its row and on the trade. The day's figures count them, and the floor's chip gives the
+  realized net without them.
 
 **A summary slide is a module's own.** MEIC's summary slide is the pattern — one-read payload
 computed server-side to the cent, presentation arithmetic only in the component, money in the
