@@ -492,7 +492,7 @@ describe.skipIf(theirSold === null)("the sold bridge passes on what the module i
     const arm = armOf(paper);
     expect(keys(arm)).toEqual("arm enabled held levels lots next_buys next_sale open room rule since sold stages total".split(" "));
     expect(arm).toMatchObject({ since: "2026-11-24", sold: { net: 15.96 }, total: 15.96, stages: { gain: 0, breakeven: 0, floor: 0 } });
-    expect(keys(arm["rule"])).toEqual(["drop", "entry", "levels", "target"]);
+    expect(keys(arm["rule"])).toEqual(["drop", "entry", "levels", "symbols", "target"]);
     expect(keys((arm["rule"] as Record<string, unknown>)["target"])).toEqual("breakeven_days floor gain hold_days rule".split(" "));
     const [levels] = Object.values(arm["levels"] as Record<string, unknown>);
     expect(keys(levels)).toEqual(["from_last_lot", "start", "steps"]);
@@ -566,13 +566,13 @@ describe.skipIf(theirSold === null)("the sold bridge passes on what the module i
     expect(keys(paper)).toEqual("changes date min_sessions mode ok rules to".split(" "));
     const [c] = paper["changes"] as Record<string, Record<string, unknown>>[];
     expect(keys(c)).toEqual(
-      "against arm differs direction gap left_out lots mean path range reached restarted rules sessions since state to to_go total unpriced used".split(
+      "against arm differs direction funds gap left_out lots mean path range reached restarted rules sessions since state to to_go total unpriced used".split(
         " ",
       ),
     );
     expect(keys(c!["left_out"])).toEqual(["against", "own"]);
     expect(keys(c!["rules"])).toEqual(["against", "own"]);
-    expect(keys(c!["rules"]!["own"])).toEqual(["drop", "entry", "levels", "size", "target"]);
+    expect(keys(c!["rules"]!["own"])).toEqual(["drop", "entry", "levels", "size", "symbols", "target"]);
     expect(keys((c!["rules"]!["own"] as Record<string, unknown>)["size"])).toEqual(
       "lot_dollars max_open_lots max_open_lots_total min_shares".split(" "),
     );
