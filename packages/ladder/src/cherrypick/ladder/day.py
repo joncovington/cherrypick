@@ -304,7 +304,7 @@ def _skipped(conn, day: str, params: dict[str, dict], names: dict[str, dict]) ->
             d = json.loads(detail) if detail else {}
         except ValueError:
             d = {}
-        p = paper_loop.name_params(params[arm], names.get(symbol, {})) if arm in params else {}
+        p = paper_loop.name_params(params[arm], names.get(symbol, {}), symbol) if arm in params else {}
         cap_key = CAP_KEYS.get(reason)
         cap = p.get(cap_key) if cap_key else None
         key = (symbol, reason, _hm(first), _hm(last), d.get("level"), d.get("held"))
@@ -455,9 +455,14 @@ STEPS_AHEAD = 2
 
 def _full(p: dict, symbol: str, held: list[tuple[str, float]], shares: int, price: float) -> str | None:
     """Which of the arm's limits one more lot would break, given `held` as (fund, cost), in the paper
-    loop's own order (`paper_loop.run_once`); the group and dollar limits are live's and its follower's."""
+    loop's own order (`paper_loop.run_once`); the group and dollar limits are its follower's. Live's own
+    steps rest together, so only the fund's cap counts one (`_steps` has the account's)."""
+    if "follows" in p and not live_gates.ladder(p, symbol)["enabled"]:
+        return "ladder_off"
     if sum(1 for s, _ in held if s == symbol) >= int(p["max_open_lots"]):
         return "name_cap_full"
+    if p.get("caps_on_fills"):
+        return "lot_too_small" if shares < int(p["min_shares"]) else None
     if len(held) >= int(p["max_open_lots_total"]):
         return "arm_cap_full"
     for members in (p.get("correlated_groups") or {}).values():
@@ -492,6 +497,8 @@ def _steps(
     if p["entry"] == "once" and bought:
         return []
     half_day = _cal.is_early_close(date.fromisoformat(day))
+    # Live's account caps count what is held now, never a step that rests: one answer for every step.
+    full = p.get("caps_on_fills") and live_gates.over_cap({**p["account"], "symbols": p["funds"]}, held)
     out: list[dict] = []
     for k in range(1 if p["entry"] == "once" else ahead):
         price = rules.buy_level(
@@ -500,7 +507,11 @@ def _steps(
         if price is None:
             break
         shares = rules.lot_shares(float(p["lot_dollars"]), price)
-        waits = paper_loop.HALF_DAY_REASON if half_day else _full(p, symbol, held, shares, price)
+        waits = (
+            paper_loop.HALF_DAY_REASON
+            if half_day
+            else _full(p, symbol, held, shares, price) or ("over_cap" if full else None)
+        )
         out.append({"price": price, "shares": shares, "waits": waits})
         held.append((symbol, shares * price))
         if p["entry"] == "chain":
@@ -513,8 +524,8 @@ def _limits(p: dict, per_fund: list[int]) -> dict:
     follower's). `per_fund` is each fund's own cap."""
     lots = min(int(p["max_open_lots_total"]), sum(per_fund))
     if "correlated_groups" in p:
-        reach = live_gates.reachable_dollars({**p, "symbols": p["funds"]})
-        lots = lots if reach is None else round(reach / float(p["lot_dollars"]))
+        reach = live_gates.reachable_lots({**p, "symbols": p["funds"]})
+        lots = lots if reach is None else len(reach)
     return {"lots": lots, "dollars": p.get("max_open_dollars")}
 
 
@@ -542,7 +553,9 @@ def _next_buys(
             all_open = [lot for lot in at_close if lot["status"] == "open"]
             held = sum(1 for lot in lots if lot["status"] == "open")
             ref, anchor, bought_today = _entry_state(p, lots, symbol, day, refs, windows)
-            if p["entry"] == "once" and bought_today:
+            if "follows" in p and not live_gates.ladder(p, symbol)["enabled"]:
+                key = (None, "ladder_off", None)
+            elif p["entry"] == "once" and bought_today:
                 key = (None, "once_done", None)
             elif held >= int(p["max_open_lots"]):
                 key = (None, "name_cap_full", int(p["max_open_lots"]))
@@ -600,7 +613,7 @@ def _reset_windows(conn, config: dict, params: dict, funds: list[str], day: str)
 def _on_fund(params: dict[str, dict], names: dict[str, dict], symbol: str) -> dict[str, dict]:
     """Each arm that buys `symbol`, with the fund's own sizes laid over it: a follower only its live funds."""
     return {
-        arm: paper_loop.name_params(p, names[symbol])
+        arm: paper_loop.name_params(p, names[symbol], symbol)
         for arm, p in params.items()
         if "follows" not in p or symbol in p["funds"]
     }
@@ -612,7 +625,7 @@ def _arm_limits(params: dict[str, dict], names: dict[str, dict], arm: str) -> di
     if p is None:
         return None
     funds = p["funds"] if "follows" in p else list(names)
-    return _limits(p, [int(paper_loop.name_params(p, names.get(f, {}))["max_open_lots"]) for f in funds])
+    return _limits(p, [int(paper_loop.name_params(p, names.get(f, {}), f)["max_open_lots"]) for f in funds])
 
 
 def _twin_from(conn, twin: str | None) -> str | None:
@@ -723,6 +736,8 @@ def paper_day(config: dict, conn, day: str | None = None) -> dict:
         "skipped": _skipped(conn, day, params, names),
         # Each arm's own drop, so the page words the level it worked ("7% under") from the config.
         "drops": {arm: float(p["drop"]) for arm, p in params.items()},
+        # The funds an arm buys and sells by their own drop and gain, where it has any.
+        "levels": {arm: p["levels"] for arm, p in params.items() if "levels" in p},
         "arms": [
             arm_rows[a]
             | {
@@ -860,7 +875,7 @@ def _live_params(config: dict) -> dict | None:
     """What live trades by, as one arm's params: `live.arm`'s rule under the live block's funds, size and
     limits (`paper_loop.follower_params`, the one place that joins them); None when they do not resolve."""
     try:
-        return paper_loop.follower_params(config, "live", {})
+        return paper_loop.follower_params(config, "live", {}) | {"caps_on_fills": True}
     except ValueError:
         return None
 
@@ -875,6 +890,16 @@ def _live_refs(live, p: dict, funds: dict, day: str) -> dict[str, float | None]:
     }
 
 
+def live_on(p: dict, symbol: str) -> dict:
+    """Live's params for one symbol, its own size and depth where its ladder sets one. `account` is what every
+    symbol shares, for the caps: the largest lot is read from it, never from this symbol's own."""
+    return paper_loop.name_params(p, {}, symbol) | {"account": p}
+
+
+def live_limits(p: dict) -> dict:
+    return _limits(p, [int(live_on(p, f)["max_open_lots"]) for f in p["funds"]])
+
+
 def _live_steps(config: dict, live, lots: list[dict], funds: dict, orders: list[dict], day: str) -> dict:
     """Live's next buys: the steps from the reference close it latched for the session (paper's recorded
     one where it latched none), each marked `resting` where a working buy at that price is at the broker;
@@ -887,10 +912,10 @@ def _live_steps(config: dict, live, lots: list[dict], funds: dict, orders: list[
         (o["symbol"], round(o["limit_price"], 2)) for o in orders if o["working"] and o["side"] == "buy"
     }
     steps = {
-        f: [{**s, "resting": (f, s["price"]) in working} for s in _steps(p, lots, f, day, refs)]
+        f: [{**s, "resting": (f, s["price"]) in working} for s in _steps(live_on(p, f), lots, f, day, refs)]
         for f in p["funds"]
     }
-    return {"steps": steps, "limits": _limits(p, [int(p["max_open_lots"])] * len(p["funds"])), "params": p}
+    return {"steps": steps, "limits": live_limits(p), "params": p}
 
 
 def _live_next(config: dict, paper, p: dict, lots: list[dict], day: str) -> dict | None:
@@ -904,7 +929,7 @@ def _live_next(config: dict, paper, p: dict, lots: list[dict], day: str) -> dict
             "date": nxt,
             "half_day": _cal.is_early_close(date.fromisoformat(nxt)),
             "ref_closes": refs,
-            "steps": {f: _steps(p, lots, f, nxt, refs, as_of=day) for f in refs},
+            "steps": {f: _steps(live_on(p, f), lots, f, nxt, refs, as_of=day) for f in refs},
         }
     except Exception:  # noqa: BLE001 - the next session is an extra: its failure never costs the day
         return None

@@ -221,6 +221,18 @@ def test_the_day_carries_each_arms_drop(ledger, cfg):
     assert drops["once"] == 0.05 and drops["chain"] == 0.07
 
 
+def test_the_day_prices_a_fund_by_the_arms_own_level_for_it(ledger, cfg):
+    _tick(ledger, TUE, "10:00", 79.0)
+    assert day.paper_day(cfg, ledger, TUE)["levels"] == {}
+    cfg["arms"]["once"]["levels"] = {"TQQQ": {"drop": 0.04, "gain": 0.02}}
+    out = day.paper_day(cfg, ledger, TUE)
+    assert out["levels"] == {"once": {"TQQQ": {"drop": 0.04, "gain": 0.02}}}
+    steps = {a["arm"]: a["steps"]["TQQQ"] for a in out["arms"] if a["enabled"] and a["steps"].get("TQQQ")}
+    ref = out["funds"]["TQQQ"]["ref_close"]
+    assert steps["once"][0]["price"] == rules.buy_level("once", ref_close=ref, last_buy=None, drop=0.04)
+    assert steps["decay"][0]["price"] == rules.buy_level("once", ref_close=ref, last_buy=None)
+
+
 def test_skips_fold_across_arms_with_the_cap_they_hit(ledger, cfg):
     _full_day(ledger, TUE, [47.0] * 12)
     for arm in ("session", "decay"):
@@ -715,6 +727,29 @@ def test_a_step_past_the_dollar_ceiling_waits_and_one_lot_arms_have_one_step(led
     rows = {a["arm"]: a for a in day.paper_day(tight, ledger, TUE)["arms"]}
     assert rows["once"]["steps"]["TQQQ"] == []
     assert [s["price"] for s in rows["chain"]["steps"]["TQQQ"]] == [46.5, rules.floor_cent(46.5 * 0.93)]
+
+
+def test_lives_steps_rest_together_until_what_is_held_leaves_no_room(follow):
+    def steps(lots, symbol="SOXL", **over):
+        wide = {"max_open_lots": 3, "max_open_lots_total": 9, "max_open_lots_per_group": 9}
+        cfg = {**follow, "live": {**FOLLOW_LIVE, **wide, "lot_dollars": 300, "max_open_dollars": 600, **over}}
+        p = day._live_params(cfg)
+        refs = {"SOXL": 50.0, "TQQQ": 50.0}
+        return [s["waits"] for s in day._steps(day.live_on(p, symbol), lots, symbol, TUE, refs, ahead=3)]
+
+    lot = {
+        "symbol": "SOXL", "status": "open", "buy_session": MON, "sell_session": None, "buy_price": 50.0,
+        "quantity": 6, "buy_time": f"{MON}T10:00:00-05:00", "position_id": f"session:SOXL:{MON}:1",
+    }  # fmt: skip
+    assert steps([]) == [None, None, None]  # 900 may rest under a 600 ceiling
+    assert steps([lot]) == [None, None, "name_cap_full"]
+    assert steps([lot, {**lot, "quantity": 1}]) == ["over_cap", "name_cap_full", "name_cap_full"]
+    assert steps([], ladders={"SOXL": {"enabled": False}}) == ["ladder_off"] * 3
+    # The account's next lot is TQQQ's 300, not SOXL's own 200: with 350 open it fits under 650, not 600.
+    small = {"symbols": ["SOXL", "TQQQ"], "ladders": {"SOXL": {"lot_dollars": 200}}}
+    one = {**lot, "quantity": 7}
+    assert steps([one], **small, max_open_dollars=650)[0] is None
+    assert steps([one], **small)[0] == "over_cap"
 
 
 def test_live_steps_price_from_its_latched_close_and_say_what_rests(live, ledger, follow):

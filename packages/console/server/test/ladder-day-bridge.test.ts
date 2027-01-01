@@ -492,7 +492,7 @@ describe.skipIf(theirSold === null)("the sold bridge passes on what the module i
     const arm = armOf(paper);
     expect(keys(arm)).toEqual("arm enabled held levels lots next_buys next_sale open room rule since sold stages total".split(" "));
     expect(arm).toMatchObject({ since: "2026-11-24", sold: { net: 15.96 }, total: 15.96, stages: { gain: 0, breakeven: 0, floor: 0 } });
-    expect(keys(arm["rule"])).toEqual(["drop", "entry", "target"]);
+    expect(keys(arm["rule"])).toEqual(["drop", "entry", "levels", "target"]);
     expect(keys((arm["rule"] as Record<string, unknown>)["target"])).toEqual("breakeven_days floor gain hold_days rule".split(" "));
     const [levels] = Object.values(arm["levels"] as Record<string, unknown>);
     expect(keys(levels)).toEqual(["from_last_lot", "start", "steps"]);
@@ -572,7 +572,7 @@ describe.skipIf(theirSold === null)("the sold bridge passes on what the module i
     );
     expect(keys(c!["left_out"])).toEqual(["against", "own"]);
     expect(keys(c!["rules"])).toEqual(["against", "own"]);
-    expect(keys(c!["rules"]!["own"])).toEqual(["drop", "entry", "size", "target"]);
+    expect(keys(c!["rules"]!["own"])).toEqual(["drop", "entry", "levels", "size", "target"]);
     expect(keys((c!["rules"]!["own"] as Record<string, unknown>)["size"])).toEqual(
       "lot_dollars max_open_lots max_open_lots_total min_shares".split(" "),
     );
@@ -605,7 +605,7 @@ describe.skipIf(theirSold === null)("the sold bridge passes on what the module i
     const first = (part: string, list: string) => (g[part]![list] as object[])[0];
     expect(keys(first("paper", "arms"))).toEqual("arm entry follows target".split(" "));
     expect(keys(first("paper", "buys"))).toEqual("drop entry".split(" "));
-    expect(keys(first("paper", "funds"))).toEqual("lot_dollars max_open_lots symbol".split(" "));
+    expect(keys(first("paper", "funds"))).toEqual("drop gain lot_dollars max_open_lots symbol".split(" "));
     expect(keys(g["live"])).toEqual(
       "arm dry_run funds halt_cancels hours loss_dollars loss_frac lot_dollars lots max_open_dollars min_shares".split(" "),
     );

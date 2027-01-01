@@ -95,24 +95,32 @@ def _paper(config: dict) -> dict:
     own = [p for p in arms.values() if "follows" not in p]
     names = stream_request.names(config)
     base = paper_loop.defaults(config)
-    on = {f: [paper_loop.name_params(p, spec) for p in own] for f, spec in names.items()}
+    on = {f: [paper_loop.name_params(p, spec, f) for p in own] for f, spec in names.items()}
+
+    def levels(key: str, ps: list[dict]) -> float | None:
+        """The one drop or gain `ps` trade every fund by, or None where an arm or a fund has its own."""
+        every = (x for p in ps for x in (p, *p.get("levels", {}).values()))
+        return _shared(float(x[key]) for x in every)
+
     return {
         "arms": [
             {"arm": a, "entry": p["entry"], "target": p["target"], "follows": "follows" in p}
             for a, p in arms.items()
         ],
         "buys": [
-            {"entry": e, "drop": _shared(float(p["drop"]) for p in arms.values() if p["entry"] == e)}
+            {"entry": e, "drop": levels("drop", [p for p in arms.values() if p["entry"] == e])}
             for e in rules.ENTRY_RULES
             if any(p["entry"] == e for p in arms.values())
         ],
-        "drop": _shared(float(p["drop"]) for p in own),
-        "gain": _shared(float(p["gain"]) for p in own),
+        "drop": levels("drop", own),
+        "gain": levels("gain", own),
         "funds": [
             {
                 "symbol": f,
                 "lot_dollars": _shared(float(p["lot_dollars"]) for p in ps),
                 "max_open_lots": _shared(int(p["max_open_lots"]) for p in ps),
+                "drop": _shared(float(p["drop"]) for p in ps),
+                "gain": _shared(float(p["gain"]) for p in ps),
             }
             for f, ps in on.items()
         ],
@@ -131,7 +139,9 @@ def _live(config: dict) -> dict:
         "funds": p["funds"],
         "lot_dollars": p["lot_dollars"],
         "min_shares": int(p["min_shares"]),
-        "lots": day._limits(p, [int(p["max_open_lots"])] * len(p["funds"]))["lots"],
+        "sizes": {f: float(day.live_on(p, f)["lot_dollars"]) for f in p["funds"]},
+        "off": [f for f in p["funds"] if not live_gates.ladder(p, f)["enabled"]],
+        "lots": day.live_limits(p)["lots"],
         "max_open_dollars": ceiling,
         "loss_dollars": -rules.breaker_state([], {}, ceiling, frac)["limit"],
         "loss_frac": frac,

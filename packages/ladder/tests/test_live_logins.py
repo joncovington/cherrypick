@@ -29,7 +29,6 @@ ENTRY = {
     "max_open_lots_total": 2,
     "max_open_dollars": 600,
 }
-TOTAL = {"max_open_dollars": 1800, "max_open_lots_per_group": 6, "correlated_groups": {}}
 
 
 @pytest.fixture(autouse=True)
@@ -72,7 +71,7 @@ def login_config(name=LOGIN, drop=(), **over) -> dict:
     cfg = live_config()
     cfg["names"]["SOXL"] = {}
     entry = {k: v for k, v in {**ENTRY, **over}.items() if k not in drop}
-    return {**cfg, "live_accounts": {name: entry}, "live_total": dict(TOTAL)}
+    return {**cfg, "live_accounts": {name: entry}}
 
 
 def write_config(tmp_path, cfg) -> str:
@@ -299,35 +298,80 @@ def test_check_names_what_is_wrong_with_a_real_entry(tmp_path, capsys):
     assert "stage" in line
 
 
-def test_check_names_a_fund_two_real_accounts_trade(tmp_path, capsys):
-    [line] = _check(tmp_path, capsys, login_config(symbols=["SOXL", "tqqq"]))
-    assert "TQQQ" in line and "`live`" in line and "SOXL" not in line
+def _notes(tmp_path, capsys, cfg) -> list[str]:
+    cli.main(["--config", write_config(tmp_path, cfg), "check"])
+    answer = json.loads(capsys.readouterr().out)
+    assert answer["ok"] is True and "live_accounts" not in answer
+    return answer.get("notes", [])
+
+
+def _hold(name, symbol, shares, price):
+    folder = _home.home() / "data" / "ladder"
+    path = folder / "live_trades.db" if name == "main" else folder / name / "live_trades.db"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    conn = live_db.connect(str(path))
+    row = {
+        "position_id": f"session:{symbol}:2026-11-20:1", "arm": "session", "symbol": symbol,
+        "entry_rule": "session", "target_rule": "fixed", "quantity": shares, "buy_price": price,
+        "buy_level": price, "buy_session": "2026-11-20", "buy_time": "2026-11-20T10:00:00-05:00",
+        "status": "open", "entry_value": -shares * price,
+    }  # fmt: skip
+    live_db.save_position(conn, row)
+    conn.commit()
+    conn.close()
+
+
+def test_check_says_nothing_of_accounts_that_share_nothing(tmp_path, capsys):
     cfg = login_config()
-    cfg["live_accounts"]["ira2"] = {**ENTRY}
-    lines = _check(tmp_path, capsys, cfg)
-    assert len(lines) == 1 and "SOXL" in lines[0] and "ira2" in lines[0] and "margin" in lines[0]
+    cfg["live"]["correlated_groups"] = cfg["live_accounts"][LOGIN]["correlated_groups"] = {}
+    assert _notes(tmp_path, capsys, cfg) == []
 
 
-@pytest.mark.parametrize(
-    ("total", "why"),
-    [
-        (None, "live_total"),
-        ({**TOTAL, "max_open_dollars": 0}, "live_total.max_open_dollars"),
-        ({**TOTAL, "max_open_lots_per_group": 1.5}, "live_total.max_open_lots_per_group"),
-        ({**TOTAL, "correlated_groups": {"semis": []}}, "live_total.correlated_groups.semis"),
-        ({**TOTAL, "correlated_groups": None}, "live_total.correlated_groups"),
-    ],
-)
-def test_check_names_a_missing_or_bad_total(tmp_path, capsys, total, why):
-    cfg = login_config()
-    cfg.pop("live_total")
-    if total is not None:
-        cfg["live_total"] = total
-    [line] = _check(tmp_path, capsys, cfg)
-    assert why in line
+def test_a_symbol_two_accounts_trade_is_named_with_what_it_holds_and_blocks_nothing(tmp_path, capsys):
+    cfg = login_config(symbols=["SOXL", "tqqq"], correlated_groups={})
+    cfg["live"]["correlated_groups"] = {}
+    _hold("main", "TQQQ", 3, 90.0)
+    _hold(LOGIN, "TQQQ", 2, 80.0)
+    [line] = _notes(tmp_path, capsys, cfg)
+    assert "TQQQ trades in main and margin" in line and "$430.00" in line and "SOXL" not in line
+    live_account.activate(LOGIN)
+    status = live_loop.status(view(cfg), when=at("09:00"))
+    [row] = status["overlap"]
+    assert row["symbols"] == ["TQQQ"] and row["open_dollars"] == 430.0 and row["can_sell_at_a_loss"] == []
+    assert status["unmet_gates"] == ["arm.record"]
 
 
-def test_a_pair_needs_no_total():
-    cfg = {**live_config(), "live_accounts": {PAIR: {**OWN}}}
-    cfg.pop("live_total", None)
-    assert live_account.problems(cfg) == []
+def test_a_correlated_group_two_accounts_trade_is_named(tmp_path, capsys):
+    cfg = login_config(correlated_groups={"semis": ["TQQQ", "SOXL"]})
+    cfg["live"]["correlated_groups"] = {}
+    [line] = _notes(tmp_path, capsys, cfg)
+    assert line.startswith("semis (SOXL, TQQQ) trades in main and margin")
+
+
+def test_an_unreadable_ledger_makes_the_dollars_unknown(tmp_path, capsys):
+    path = _home.home() / "data" / "ladder" / "live_trades.db"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("not a database", encoding="utf-8")
+    lines = _notes(tmp_path, capsys, login_config(symbols=["TQQQ"]))
+    assert "unknown together" in lines[0]
+
+
+@pytest.mark.parametrize("arm", ["session", "decay"])
+def test_a_wash_sale_is_named_only_for_a_rule_that_can_sell_at_a_loss(tmp_path, capsys, arm):
+    cfg = login_config(symbols=["TQQQ"], arm=arm)
+    lines = [line for line in _notes(tmp_path, capsys, cfg) if "wash sale" in line]
+    assert len(lines) == (arm == "decay") and all("margin can sell at a loss" in line for line in lines)
+
+
+def test_an_account_switched_off_counts_only_for_what_it_still_holds(tmp_path, capsys):
+    cfg = login_config(symbols=["TQQQ"], enabled=False, correlated_groups={})
+    cfg["live"]["correlated_groups"] = {}
+    assert _notes(tmp_path, capsys, cfg) == []
+    _hold(LOGIN, "TQQQ", 2, 80.0)
+    assert len(_notes(tmp_path, capsys, cfg)) == 1
+
+
+def test_a_leftover_total_is_said_to_be_unread_once(tmp_path, capsys):
+    cfg = {**login_config(), "live_total": {"max_open_dollars": 1}}
+    lines = _notes(tmp_path, capsys, cfg)
+    assert len([line for line in lines if "live_total is no longer read" in line]) == 1

@@ -2078,16 +2078,25 @@ def _ladder_alert_text(r) -> tuple[str, str]:
             "positions unreadable",
             "The broker's positions could not be read. New buys are stopped on every fund.",
         )
-    if kind == "other_ledger_unreadable:":
+    if kind == "over_cap":
+        cap, held = detail.get("cap", "?"), detail.get("open_dollars")
+        if detail.get("limit") == "max_open_dollars":
+            limit = f"the {float(cap):,.0f} dollar limit"
+        else:
+            group = f" in {detail['group']}" if detail.get("group") else ""
+            limit = f"the limit of {cap} lots{group}"
+        cost = f" costing ${held:,.2f}" if isinstance(held, (int, float)) else ""
         return (
-            "another account unreadable",
-            f"What another real ladder account holds could not be read ({rest}). This account buys nothing "
-            "until it can be.",
+            "ladder account full",
+            f"{detail.get('open_lots', '?')} lots are open{cost}, and one more would pass {limit}. "
+            "This account's resting ladder buys are being cancelled. They return once a sale makes room; "
+            "sells stay.",
         )
-    if kind == "live_total_invalid:":
+    if kind == "not_armed_symbol":
         return (
-            "live total invalid",
-            f"The cap over all the ladder's accounts cannot be read ({rest}). This account buys nothing.",
+            f"{symbol} not armed",
+            f"{symbol} was added to the ladder after it was armed, so it buys no {symbol}. "
+            "Arm the ladder again to cover it. Other symbols trade on, and sells are untouched.",
         )
     if kind == "sell_held_back":
         return (

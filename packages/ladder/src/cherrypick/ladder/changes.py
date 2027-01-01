@@ -98,7 +98,8 @@ def _rule(p: dict) -> dict:
 def _differs(a: dict, b: dict) -> list[str]:
     """Which of the rules two arms do not share."""
     keys = {"entry": ("entry",), "drop": ("drop",), "target": ("target",), "gain": ("gain",), "size": _SIZE}
-    return [name for name, of in keys.items() if any(a[k] != b[k] for k in of)]
+    out = [name for name, of in keys.items() if any(a[k] != b[k] for k in of)]
+    return [*out, "levels"] if a.get("levels", {}) != b.get("levels", {}) else out
 
 
 def _book(lots: list[dict], arm: str, since: str) -> list[dict]:

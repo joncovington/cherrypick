@@ -61,6 +61,8 @@ const live = (over: Partial<LadderGuideLive> = {}): LadderGuideLive => ({
   arm: "session",
   funds: ["SEMX"],
   lot_dollars: 215,
+  sizes: { SEMX: 215 },
+  off: [],
   min_shares: 4,
   lots: 3,
   max_open_dollars: 645,
@@ -338,6 +340,11 @@ describe("paper and live, side by side", () => {
     expect(out).toContain("Open lots 5 per fund, 9 in all 3 in all");
     expect(out).toContain("Dollar ceiling None $645");
     expect(out).toContain("Sends no order on, so no order is sent");
+  });
+
+  it("names each live fund's own lot size where they differ", () => {
+    const own = live({ funds: ["SEMX", "TRIQ"], sizes: { SEMX: 215, TRIQ: 90 } });
+    expect(words(<page.BesideCard g={guide({ live: own })} />)).toContain("Lot size $910 SEMX $215, TRIQ $90");
   });
 
   it("names each fund where their sizes differ, and says orders are real when dry run is off", () => {

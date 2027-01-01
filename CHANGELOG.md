@@ -13,6 +13,17 @@ beyond the latest release.
 
 ### In detail
 
+- **The ladder can run several funds in one account.** Each fund rests its own buys. When the account has no room for
+  another lot, every resting buy there is cancelled, you get an alert, and the buys return once a lot sells. Resting
+  buys used to fill the limits themselves, so the first fund could keep the next from buying. Buys that fill at the
+  same moment can now pass the dollar limit; keep each fund's lot limit low enough that all of them together fit. A
+  fund can have its own lot size, lot limit and off switch (`live.ladders`).
+- **A paper ladder can buy and sell one fund at its own levels.** An arm's `levels` can have it buy TQQQ 4% down and
+  sell it 2% up while its other funds stay at 7% and 4%. Paper only: the arm your live ladder trades by takes none. The
+  tests we ran at these sizes all failed, so this is for watching, not a proven change.
+- **A symbol added to an armed ladder needs its own YES.** It used to start buying on the next check. Now it buys
+  nothing, and you get an alert, until you arm that account again. Symbols already armed trade on as before, and so
+  does an arm you gave before this release.
 - **The puts & calls tab shows what a trade could do.** Each filter is a switch beside the number of names it hides.
   Pick a name to see its profit and loss at expiry on a graph, the cash it ties up and the most it can lose. Credits
   are now after the opening fee, and the smallest-credit filter reads them that way. Older days show credits
@@ -42,9 +53,9 @@ beyond the latest release.
   and no graph. The cards view, the filter panel, the "with earnings only" filter and each width's mid and natural
   prices are gone from this tab.
 - **The ladder can trade a second real account.** An entry under `live_accounts` for another broker login gets
-  its own settings, account, ledger and arm, with its own typed YES. It takes no fund the main account has, stays
-  inside a cap over both accounts (`live_total`) and spends only its own cash. None ships, and the main account's
-  loop is unchanged.
+  its own settings, account, ledger and arm, with its own typed YES. It has its own symbols and caps
+  and spends only its own cash. Two accounts may trade the same symbol; the ladder says so, with what both hold, and
+  stops nothing. None ships, and the main account's loop is unchanged.
 - **The suite reads a second real ladder account.** Its lots, sales and alerts are announced as `LIVE (<login>)`,
   its orders are named as the ladder's instead of manual, and manage shows its lots in its own account. The
   watchdog and the upgrade treat its standing arm as they do the main one. Switching such an account off while

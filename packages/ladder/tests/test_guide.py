@@ -79,8 +79,8 @@ def test_paper_is_read_as_the_loop_reads_it(cfg):
     assert [a["arm"] for a in p["arms"]] == ["chain", "once", "decay", "session"]
     assert [b["entry"] for b in p["buys"]] == ["once", "chain", "session"]
     assert p["funds"] == [
-        {"symbol": "SEMX", "lot_dollars": 1000.0, "max_open_lots": 3},
-        {"symbol": "TRIQ", "lot_dollars": 700.0, "max_open_lots": 3},
+        {"symbol": "SEMX", "lot_dollars": 1000.0, "max_open_lots": 3, "drop": 0.07, "gain": 0.04},
+        {"symbol": "TRIQ", "lot_dollars": 700.0, "max_open_lots": 3, "drop": 0.07, "gain": 0.04},
     ]
     assert (p["drop"], p["gain"], p["max_open_lots_total"]) == (0.07, 0.04, 6)
 
@@ -94,6 +94,15 @@ def test_a_figure_the_arms_do_not_share_is_none_never_one_of_them(cfg):
     assert [f["lot_dollars"] for f in p["funds"]] == [None, 700.0]
 
 
+def test_a_fund_with_its_own_levels_leaves_no_one_figure_to_state(cfg):
+    for arm in ("chain", "once", "decay"):
+        cfg["arms"][arm]["levels"] = {"SEMX": {"drop": 0.04}}
+    p = guide.guide(cfg)["paper"]
+    assert (p["drop"], p["gain"]) == (None, 0.04)
+    assert {b["entry"]: b["drop"] for b in p["buys"]} == {"once": None, "chain": None, "session": 0.07}
+    assert [(f["drop"], f["gain"]) for f in p["funds"]] == [(None, 0.04), (0.07, 0.04)]
+
+
 def test_lives_twin_is_named_by_its_rule_and_its_sizes_are_not_papers(cfg):
     cfg["arms"]["live-shadow"]["enabled"] = True
     p = guide.guide(cfg)["paper"]
@@ -105,6 +114,11 @@ def test_lives_limits_are_the_planners(cfg):
     live = guide.guide(cfg)["live"]
     assert live["lots"] == 2  # one fund, its own cap under the cap in all
     assert (live["lot_dollars"], live["max_open_dollars"], live["min_shares"]) == (210.0, 640.0, 3)
+    assert (live["sizes"], live["off"]) == ({"SEMX": 210.0}, [])
+    cfg["live"]["ladders"] = {"SEMX": {"lot_dollars": 180, "enabled": False}}
+    own = guide.guide(cfg)["live"]
+    assert (own["sizes"], own["off"], own["lots"]) == ({"SEMX": 180.0}, ["SEMX"], 0)
+    del cfg["live"]["ladders"]
     # The planner's own test: down by the loss shown stops buys, a cent less does not.
     block = live_gates.live_block(cfg)
 

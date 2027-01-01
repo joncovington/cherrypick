@@ -174,10 +174,10 @@ def _positive(value) -> float | None:
 
 
 def _shadow_lot_dollars(config: dict, block: dict, arm: str, funds: list) -> dict:
-    """The lot sizes `ladder shadow` shows beside its verdicts, as each side resolves them from the
-    config now: live's `live.lot_dollars`, and paper's for each fund (the arm's, then the fund's own).
-    An arm that is not an enabled one, or a size that is not a positive number, is None."""
-    from cherrypick.ladder import paper_loop, stream_request
+    """The lot sizes `ladder shadow` shows beside its verdicts, for each fund, as each side resolves them
+    from the config now: live's (`live.lot_dollars`, or the fund's ladder's own) and paper's (the arm's, then
+    the fund's own). An arm that is not an enabled one, or a size that is not a positive number, is None."""
+    from cherrypick.ladder import live_gates, paper_loop, stream_request
 
     params = paper_loop.arms(config).get(arm)
     spec = stream_request.names(config)
@@ -185,10 +185,11 @@ def _shadow_lot_dollars(config: dict, block: dict, arm: str, funds: list) -> dic
     paper = {
         n: None
         if params is None
-        else _positive(paper_loop.name_params(params, spec.get(n, {}))["lot_dollars"])
+        else _positive(paper_loop.name_params(params, spec.get(n, {}), n)["lot_dollars"])
         for n in names
     }
-    return {"live_lot_dollars": _positive(block.get("lot_dollars")), "paper_lot_dollars": paper}
+    live = {n: _positive(live_gates.ladder(block, n)["lot_dollars"]) for n in names}
+    return {"live_lot_dollars": live, "paper_lot_dollars": paper}
 
 
 def _twin(config: dict) -> str | None:
@@ -428,7 +429,7 @@ def cmd_check(args) -> int:
     nothing (`core.configcheck`). Exit 0 with the answer either way: the answer is the verdict."""
     from cherrypick.core import configcheck
 
-    from cherrypick.ladder import live_account, paper_loop
+    from cherrypick.ladder import live_account, other_accounts, paper_loop
 
     with configcheck.silenced(paper_loop):
         answer = configcheck.check(
@@ -440,6 +441,9 @@ def cmd_check(args) -> int:
     bad = live_account.problems(load_config(args.config)) if answer["ok"] else []
     if bad:
         answer["live_accounts"] = bad
+    notes = other_accounts.notes(load_config(args.config)) if answer["ok"] else []
+    if notes:
+        answer["notes"] = notes
     return _print(answer)
 
 

@@ -48,16 +48,23 @@ Nothing here says the rule has an edge.
 - **Size:** whole shares, never more than `lot_dollars`; a lot under `min_shares` is refused.
 - **Caps:** `max_open_lots` per arm per fund, `max_open_lots_total` per arm across funds. Each arm
   keeps its own book.
+- **A fund's own levels (`levels`, paper only).** An arm may hold its own `drop` and `gain` for a fund
+  (`paper_loop.fund_levels`): `levels[fund]`, then the arm's own, then `defaults`. `name_params` lays them
+  over the arm with the fund's own sizes, so read an arm on a fund through it. `names.<fund>` takes no
+  level. An arm a live block names (`live.arm`, any `live_accounts` entry's) takes none: its `levels` is
+  dropped before it is checked and logged, so live, its twin and the shadow read never see one. A value
+  outside 0 to 1, or another shape, skips that arm, its held lots unsold until it is mended. No size has
+  shown an edge: items 26 and 175 failed every one they tried.
 - **The follower (`live-shadow`, `follows_live: true`).** An arm block holding only the marker is
   paper's twin of live (`paper_loop.follower_params`): each tick it takes the rule of the arm `live.arm`
-  names and the live block's funds, lot size, caps and buy window (`session_start`..`disarm_at`), with
-  no fund's own size, and also refuses at live's group cap (`group_cap_full`) and dollar ceiling
+  names and the live block's funds, lot size, caps and buy window (`session_start`..`disarm_at`), each
+  symbol's own where `live.ladders` sets one and never `names`', and also refuses at live's group cap (`group_cap_full`) and dollar ceiling
   (`dollar_ceiling`, open cost plus the new lot at its level). It follows the live block as it reads now,
   unpinned, and trades every session, armed or not; it cannot mirror settled cash, the drawdown breaker,
   broker fills or the halt flag. It is skipped, with why, when it cannot resolve (no valid live block, a
   `live.arm` that is not a rule arm, live funds outside `names`, or a value of its own in its block); a
   lot on a fund live left still sells. `live.arm` can never name it. Its first session journals one
-  `arms` measurement break. Ships off in the example.
+  `arms` measurement break, and so does its first with a symbol's own settings. Ships off in the example.
 
 ## What paper adds, and says
 
@@ -151,16 +158,28 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
   enabled paper arm; `live.symbols` non-empty and inside `names`; valid limits. The halt flag and an
   early-close session (`session.half_day`) are reported but block new buys only.
 - **Limits** (validated by the `live.limits` gate, enforced by the order layer): `lot_dollars`,
-  `max_open_lots` per fund, `max_open_lots_total`, `max_open_lots_per_group` over `correlated_groups`,
-  `max_open_dollars` (open lots plus resting buys), `drawdown_breaker_frac` (blocks new buys only) and
+  `max_open_lots` per fund (its resting buys count), `max_open_lots_total`, `max_open_lots_per_group` over
+  `correlated_groups`, `max_open_dollars`, `drawdown_breaker_frac` (blocks new buys only) and
   `hospital_alert_days` (an alert, never an action). The gate stays ok when `max_open_dollars` is more
   than the lot caps can ever hold open, and says so in its reason (`live_gates.unreachable_ceiling`).
+- **The account's caps are checked on fills.** Each symbol rests its own buys, and they take no room under
+  `max_open_dollars`, `max_open_lots_total` or the group cap. Once the open lots leave no room for one more lot,
+  the largest `lot_dollars` among the ladders switched on, every resting buy in the account is cancelled
+  (`over_cap`) and none placed until a sale makes room (`live_gates.over_cap`; worked out each tick, never
+  stored). Buys that fill together before a tick can pass a cap. Never make a resting buy reserve room again:
+  the first symbol's would starve the next. Only cash is reserved, rung by rung across symbols.
+- **One symbol's ladder** (`live.ladders.<SYMBOL>`) sets `lot_dollars`, `max_open_lots` and `enabled` only. Off, its
+  resting buys are cancelled and its sells kept (`ladder_off`), and an arm given meanwhile does not cover it.
 - **Arm:** `live_loop --arm --confirm YES` prints `DISCLAIMER.md` and writes the day's record only on
   exactly `YES` while the first three gates hold; `--install-task` is the same without the prompt
   (`/live-ladder-start`). Both need a running supervisor and refuse while the suite halt flag is up
   (arming never clears a halt; one raised later leaves a standing arm and blocks new buys only). `live.disarm_at` (20:00 ET) ends each
   session's buys, and the supervisor job's `disarm_time` must match it. Every arm and disarm is a row in
   `data/live/arm_events.jsonl`.
+- **An arm covers the symbols it was given for.** Every arm stamps `symbols`. One listed later takes no buy
+  (`not_armed_symbol`, an alert) until the account is armed again, which needs no disarm first; its sells
+  rest as before. A record with no stamp covers the symbols its ledger has traded. Never widen a record
+  without a YES.
 - **Per-day or standing (`live.arm_persists`, guarded, ships false).** Per-day: the record is good for
   its date and `disarm_at` disarms. Standing: an arm given while the key is a literal true is stamped
   `persists` and the `dry_run` it was given under, and holds every trading day until a person disarms
@@ -211,10 +230,10 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
   [docs/reference.md](docs/reference.md#paper-pairs); `pair_compare.py` sets it beside live and `live-shadow`.
 - **A further real account (`live_accounts.<login>`, none ships) runs the same `run_once`**, keyed by broker
   login, with its own credentials, designation, arm record (`live_account.arm_key`, never the module's name) and
-  files; only `SHARED_KEYS` come from `live`. It yields to the other real accounts (`other_accounts.py`): no buy
-  on a fund one of them lists, holds or rests a buy on, and none past `live_total`. It spends its own cash only,
-  and on margin places no new sell for a fund the broker holds fewer shares of than the ledger. The main account
-  reads none of this. Rules in [docs/reference.md](docs/reference.md#a-further-real-account).
+  files; only `SHARED_KEYS` come from `live`. **Each account has its own symbols and its own caps**: no cap spans
+  accounts, and no tick reads another account's ledger. Two accounts on one symbol are allowed and advised against
+  (`other_accounts.py`, words only); two on one broker account are blocked (`account.own`). It spends its own cash
+  only, and on margin places no new sell for a fund the broker holds fewer shares of than the ledger. Rules in [docs/reference.md](docs/reference.md#a-further-real-account).
 - **Guard mutants.** Every live guard has a `ladder-*` mutant in `scripts/guard_mutants_plugin.py`, run
   by the `guards` CI job and the pre-bell `guard-mutants` job. A new live guard adds its own.
 
@@ -224,5 +243,7 @@ Measurement-affecting changes (the drop, the gain, the hours, the fill test, the
 to a declared boundary with a `measurement_breaks` row. The live tick journals a sizing edit itself, one
 `live_limits` row in the live ledger dated the session it first sees it (`live_tick.note_limits_break`);
 a second edit the same day is recorded the next day, one row per date and key.
+Paper journals an edit to an arm's `levels` the same way, one `levels:<arm>` row (`paper_loop._note_levels`).
+It re-prices the lots that arm holds on the fund, and starts that arm's count again and no other's.
 Its first tick with the stale-quote gate journals one `stale_quote_gate` row the same way
 (`live_tick.note_stale_gate_break`), and its first with the part-fill cancel one `part_fill_cancel` row.

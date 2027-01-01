@@ -99,6 +99,7 @@ GUARDED: dict[str, dict[str, str]] = {
         "/live/symbols": "which funds trade live money — hand-edit deliberately, never from here",
         "/live/lot_dollars": "live lot size — hand-edit deliberately, never from here",
         "/live/max_open_lots": "live per-fund cap — hand-edit deliberately, never from here",
+        "/live/ladders": "each symbol's own live size, depth and switch — hand-edit deliberately, never here",
         "/live/max_open_lots_total": "live total cap — hand-edit deliberately, never from here",
         "/live/correlated_groups": "live correlated-group map — hand-edit deliberately, never from here",
         "/live/max_open_lots_per_group": "live group cap — hand-edit deliberately, never from here",
@@ -106,7 +107,6 @@ GUARDED: dict[str, dict[str, str]] = {
         "/live/drawdown_breaker_frac": "live buy breaker — hand-edit deliberately, never from here",
         "/live/on_halt": "what a halt does to a resting buy — hand-edit deliberately, never from here",
         "/live_accounts": "paper pairs and other real accounts, limits included — written by hand",
-        "/live_total": "the cap over every real account's ladder — hand-edit deliberately, never from here",
     },
     # earnings' live path ships off and in dry-run. The whole block is guarded: its times decide which
     # paper trades are seen and when an entry stops, so they are live settings here, not schedule.

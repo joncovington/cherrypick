@@ -16,6 +16,9 @@ close) and `decay` (item 27's fix for long holds: the target falls to breakeven 
 close and its count starts again (paper only). Item 26 failed its history test; this runs it in paper
 to watch it at real quotes. A sixth, `live-shadow`, ships off: paper's twin of the live arm (see CLAUDE.md, The follower).
 
+A paper arm can buy and sell one fund at its own levels, such as 4% down and 2% up on TQQQ: `levels` in the
+arm's block. The arm live trades by takes none. No size has shown an edge.
+
 See [CLAUDE.md](CLAUDE.md) for the rule, what paper adds to it, the money layout and the stream needs.
 
 ```bash
@@ -37,6 +40,7 @@ verdict (no broker call). Arming is one day at a time: `live_loop --arm --confir
 Set `live.arm_persists` to `true` by hand and the next arm stands every trading day until you disarm it
 instead; switching off `live.enabled`, the attestation or the module, or `live.dry_run` going false on
 an arm given in dry-run, ends it.
+An arm covers the symbols listed when you gave it. Add one later and it buys nothing until you arm again.
 The supervisor's `ladder-live` job (from the suite config's `modules.ladder.live`) runs `live_loop --once`
 every minute while the arm record is valid, and not otherwise. In dry-run each buy it would place
 is also checked at the broker, with the sell that buy would lead to (a `sell_check` row in the journal; nothing
@@ -48,8 +52,8 @@ with settled cash in a cash account. The Config page cannot change `live.enabled
 the real one. None ships. [Going live](../../docs/guide/going-live.md#practising-on-an-alpaca-paper-account)
 has the steps.
 
-**A second real account**, on another broker login, can trade its own funds beside the main one, with its own
-limits, arm and ledger. None ships. [Going live](../../docs/guide/going-live.md#trading-the-ladder-in-the-second-login)
+**A second real account**, on another broker login, can trade its own symbols inside
+its own limits, beside the main one, with its own arm and ledger. None ships. [Going live](../../docs/guide/going-live.md#trading-the-ladder-in-the-second-login)
 has the steps.
 
 ## Commands

@@ -340,3 +340,40 @@ def test_the_limits_gate_stays_ok_and_says_when_the_ceiling_cannot_bind():
 def test_the_shipped_example_reports_its_unreachable_ceiling():
     g = by_name(gates(ready_config()))["live.limits"]
     assert g.ok and "1000" in g.reason and "2500" in g.reason
+
+
+# --------------------------------------------------------------------------- a symbol's own ladder
+@pytest.mark.parametrize(
+    "block, says",
+    [
+        (
+            {"SOXL": {"lot_dollars": 150, "max_open_lots": 2, "enabled": False, "_note": "x"}, "_note": "x"},
+            None,
+        ),
+        ({"soxl": {"max_open_lots": 1}}, None),
+        ({}, None),
+        ([], "ladders must be an object"),
+        ({"SOXL": 300}, "ladders.SOXL must be an object"),
+        ({"TECL": {"lot_dollars": 150}}, "ladders.TECL is not in live.symbols"),
+        ({"SOXL": {"max_open_lot": 1}}, "ladders.SOXL sets max_open_lot;"),
+        ({"SOXL": {"dry_run": True}}, "ladders.SOXL sets dry_run;"),
+        ({"SOXL": {"enabled": "no"}}, "ladders.SOXL.enabled must be true or false"),
+        ({"SOXL": {"lot_dollars": 0}}, "ladders.SOXL.lot_dollars must be a positive number"),
+        ({"SOXL": {"lot_dollars": 1300}}, "must cover at least one lot (ladders.SOXL.lot_dollars)"),
+        ({"SOXL": {"max_open_lots": 2.5}}, "ladders.SOXL.max_open_lots must be a whole number"),
+        ({"SOXL": {"max_open_lots": 5}}, "max_open_lots_total must be at least ladders.SOXL.max_open_lots"),
+        ({"SOXL": {}, "soxl": {}}, "ladders.SOXL is written twice"),
+    ],
+)
+def test_a_ladder_sets_three_things_and_anything_else_is_named(block, says):
+    cfg = ready_config()
+    cfg["live"].update(_sized(ladders=block))
+    gate = by_name(gates(cfg))["live.limits"]
+    assert gate.ok is (says is None) and (says is None or says in gate.reason)
+
+
+def test_reachable_lots_take_the_largest_and_leave_out_a_ladder_that_is_off():
+    both = _sized(symbols=["TQQQ", "SOXL"], max_open_lots=2, ladders={"SOXL": {"lot_dollars": 500}})
+    assert live_gates.reachable_lots({**both, "max_open_lots_per_group": 3}) == [500, 500, 300]
+    off = {**both, "ladders": {"SOXL": {"enabled": False}}}
+    assert live_gates.reachable_lots(off) == [300, 300]

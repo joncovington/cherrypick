@@ -115,7 +115,7 @@ def test_the_broker_calls_over_a_day(world):  # noqa: F811
 
 
 def _with_a_second_account(cfg: dict) -> dict:
-    """A further real account and the total across accounts, written beside `live`."""
+    """A further real account, and a total across accounts left from when one was read, beside `live`."""
     entry = {**cfg["live"], "dry_run": False, "symbols": ["SOXL"], "max_open_lots": 2}
     total = {"max_open_dollars": 1, "max_open_lots_per_group": 1, "correlated_groups": {}}
     return {**cfg, "live_accounts": {"margin": entry}, "live_total": total}
@@ -183,6 +183,7 @@ def test_the_status_keys(world):  # noqa: F811
     assert sorted(live_loop.status(live_config(), when=at("09:00"))) == [
         "account",
         "arm_persists",
+        "arm_symbols",
         "armed_for",
         "armed_since",
         "armed_today",
@@ -201,6 +202,7 @@ def test_the_status_keys(world):  # noqa: F811
         "open_lots",
         "order_path",
         "orphaned_orders",
+        "overlap",
         "ready",
         "standing",
         "standing_reason",

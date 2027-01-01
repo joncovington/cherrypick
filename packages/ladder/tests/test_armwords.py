@@ -154,3 +154,17 @@ def test_an_unresolvable_follower_reads_off_with_why():
 def test_every_setting_a_follower_holds_is_worded_or_skipped():
     keys = set(paper_loop.arms(_follower_config())["live-shadow"]) | set(paper_loop.FOLLOWER_KEYS)
     assert unknown_keys(keys, armwords.TABLE, armwords.SKIP) == []
+
+
+def test_a_funds_own_levels_read_after_the_arms(tmp_path):
+    config = copy.deepcopy(EXAMPLE)
+    config["names"]["SOXL"] = {}
+    config["arms"]["once"]["levels"] = {"TQQQ": {"drop": 0.04, "gain": 0.02}, "SOXL": {"gain": 0.03}}
+    config["arms"]["chain"]["levels"] = {"TQQQ": {"drop": 4}}
+    doc = armwords.settings(config)
+    once = _rows(doc, "once")
+    assert once["ladder:drop"] == "7% · TQQQ: 4%"
+    assert once["ladder:gain"] == "4% · TQQQ: 2% · SOXL: 3%"
+    assert _rows(doc, "decay")["ladder:drop"] == "7%"
+    chain = next(a for a in doc["arms"] if a["name"] == "chain")
+    assert chain["state"] == "off" and "levels.TQQQ.drop 4" in json.dumps(chain)

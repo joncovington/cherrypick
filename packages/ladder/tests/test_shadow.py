@@ -8,7 +8,7 @@ from datetime import datetime
 import pytest
 from cherrypick.core.clock import ET
 
-from cherrypick.ladder import cli, db, live_db, shadow
+from cherrypick.ladder import cli, db, live_db, orders, paper_loop, shadow
 
 DAY = "2026-11-20"
 
@@ -103,6 +103,19 @@ def test_a_live_buy_that_paper_bought_agrees_and_a_later_lot_the_cap_blocked_is_
     }
 
 
+def test_levels_on_lives_arm_are_not_read_so_the_two_still_agree(config, cache, ledgers):
+    """Paper buys where live's planner does, whatever `levels` the arm live names holds."""
+    live, paper = ledgers
+    arm = {**config["arms"]["session"], "levels": {"TQQQ": {"drop": 0.04, "gain": 0.02}}}
+    cfg = {**config, "live": {"arm": "session"}, "arms": {"session": arm}}
+    cache.summary("TQQQ", DAY, prev_day_close=100.0).quote("TQQQ", 92.98, 93.00)
+    paper_loop.run_once(cfg, paper, cache_path=cache.path, when=datetime.fromisoformat(_t("10:00")))
+    level = round(100 * (1 - orders.arm_rule(cfg)["drop"]), 2)
+    live_buy(live, "TQQQ", 1, 10, round(level * 100))
+    got, day = verdicts(run(live, paper))
+    assert got == [(93.0, "agree")] and day["consistent"]
+
+
 def test_a_live_buy_paper_never_reached_is_resting(ledgers):
     live, paper = ledgers
     live_buy(live, "TQQQ", 1, 13, 3831)
@@ -141,7 +154,7 @@ def test_a_sizing_gap_the_two_lot_sizes_explain_is_a_note_not_a_mismatch(ledgers
     live, paper = ledgers
     live_buy(live, "TQQQ", 1, 10, 4991)
     paper_lot(paper, "TQQQ", 1, 20, 49.91, "10:05")
-    out = run(live, paper, live_lot_dollars=500, paper_lot_dollars={"TQQQ": 1000})
+    out = run(live, paper, live_lot_dollars={"TQQQ": 500}, paper_lot_dollars={"TQQQ": 1000})
     got, day = verdicts(out)
     row = day["funds"]["TQQQ"]["rows"][0]
     assert got == [(49.91, "agree")] and day["consistent"]
@@ -168,7 +181,7 @@ def test_a_gap_the_lot_sizes_do_not_explain_is_unexplained_and_a_live_size_off_i
     live, paper = ledgers
     live_buy(live, "TQQQ", 1, 22, 4557)  # $1000 at 45.57 is 21 shares, not 22
     paper_lot(paper, "TQQQ", 1, 21, 45.57, "10:37")
-    out = run(live, paper, live_lot_dollars=1000, paper_lot_dollars={"TQQQ": 1000})
+    out = run(live, paper, live_lot_dollars={"TQQQ": 1000}, paper_lot_dollars={"TQQQ": 1000})
     got, day = verdicts(out)
     assert got == [(45.57, "agree")] and day["consistent"]
     assert day["funds"]["TQQQ"]["rows"][0]["sizing"] == "unexplained"
@@ -179,7 +192,7 @@ def test_a_gap_with_a_lot_size_the_config_could_not_give_is_unknown_not_unexplai
     live, paper = ledgers
     live_buy(live, "TQQQ", 1, 10, 4991)
     paper_lot(paper, "TQQQ", 1, 20, 49.91, "10:05")
-    out = run(live, paper, live_lot_dollars=500, paper_lot_dollars={"TQQQ": None})
+    out = run(live, paper, live_lot_dollars={"TQQQ": 500}, paper_lot_dollars={"TQQQ": None})
     assert verdicts(out)[1]["funds"]["TQQQ"]["rows"][0]["sizing"] == "unknown"
     assert out["summary"]["sizing_gaps"] == 1
 
@@ -188,7 +201,7 @@ def test_a_live_size_off_its_config_is_counted_when_paper_never_bought(ledgers):
     live, paper = ledgers
     live_buy(live, "TQQQ", 1, 22, 4557)
     paper_ask(paper, "TQQQ", 50.0)
-    out = run(live, paper, live_lot_dollars=1000)
+    out = run(live, paper, live_lot_dollars={"TQQQ": 1000})
     got, day = verdicts(out)
     assert got == [(45.57, "resting")] and day["consistent"]
     assert "sizing" not in day["funds"]["TQQQ"]["rows"][0]

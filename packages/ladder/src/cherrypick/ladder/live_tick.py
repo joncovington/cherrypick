@@ -52,9 +52,9 @@ read by its fills; its fees are Alpaca's published ones; and no new sell goes ou
 at Alpaca are fewer than the pair's ledgers hold.
 
 **A further real account** (`live_accounts.<login>`) runs this same tick, armed by its own record, on its own
-ledger and credentials. It alone reads the other real accounts' ledgers (`other_accounts`) and buys nothing
-on a fund one of them has or past `live_total`. It spends its own cash and never borrows, and on margin it
-places no new sell for a fund whose shares at the broker are fewer than its ledger holds.
+ledger and credentials, for its own symbols inside its own caps: no tick reads another account. It spends its
+own cash and never borrows, and on margin it places no new sell for a fund whose shares at the broker are
+fewer than its ledger holds.
 """
 
 from __future__ import annotations
@@ -90,7 +90,6 @@ from cherrypick.ladder import (
     live_gates,
     live_loop,
     orders,
-    other_accounts,
     paper_loop,
     provider,
     rules,
@@ -848,9 +847,16 @@ def _limits_value(live: dict) -> str:
         "max_open_lots_per_group",
         "max_open_dollars",
     )
-    return "; ".join(
+    out = [
         f"{k} {live[k]:g}" if isinstance(live.get(k), (int, float)) else f"{k} {live.get(k)}" for k in keys
-    )
+    ]
+    own = live.get("ladders")
+    for symbol in sorted(own) if isinstance(own, dict) else []:
+        sets = own[symbol] if isinstance(own[symbol], dict) else {}
+        said = ",".join(f"{k}={sets[k]}" for k in live_gates.LADDER_KEYS if k in sets)
+        if said and not str(symbol).startswith("_"):
+            out.append(f"{str(symbol).upper()} {said}")
+    return "; ".join(out)
 
 
 def note_limits_break(conn, live: dict, day: str) -> None:
@@ -926,6 +932,28 @@ def note_part_fill_break(conn, day: str) -> None:
         _logger.exception("could not journal the part_fill_cancel break")
 
 
+CAP_ON_FILLS = "cap_on_fills"
+
+
+def note_cap_break(conn, day: str) -> None:
+    """Journal, once, the session the account's caps stopped counting resting buys: more rungs rest from then
+    on, and a full account cancels them. Best-effort: it never raises into the tick."""
+    try:
+        if conn.execute("SELECT 1 FROM measurement_breaks WHERE key = ?", (CAP_ON_FILLS,)).fetchone():
+            return
+        live_db.record_measurement_break(
+            conn,
+            break_date=day,
+            key=CAP_ON_FILLS,
+            old_value="a resting buy counted as a lot under every cap",
+            new_value="only open lots count under the account's caps; a full account cancels its buys",
+            note="From this session each symbol rests its own buys, and the account's caps are checked as "
+            "they fill. Results before and after are not pooled.",
+        )
+    except Exception:  # noqa: BLE001
+        _logger.exception("could not journal the cap_on_fills break")
+
+
 def part_fills_due(working: list[dict], when: datetime) -> set[str]:
     """The client ids of part-filled buys whose rest is to be cancelled now: first seen part-filled at
     least `PART_FILL_WAIT_SECONDS` ago, by the ledger, so a restart does not start the wait again."""
@@ -996,6 +1024,7 @@ def plan_inputs(conn, config: dict, rule: dict, *, when: datetime, cache_path: s
         ],
         "working": [
             {"order_id": r["order_id"], "external_identifier": r["client_id"], "status": r["state"]}
+            | ({k: r.get(k) for k in ("filled_shares", "fill_price")} if r.get("part_filled_at") else {})
             for r in working
         ],
         "part_filled": {r["client_id"] for r in working if r["side"] == "buy" and r.get("part_filled_at")},
@@ -1218,6 +1247,8 @@ def _record_results(
                     "final": 0,
                     "placed_at": now_iso(),
                     "placed_session": day,
+                    # An earlier cancel of this id is not this order's: kept, it would hide the broker's end.
+                    "cancel_requested_at": None,
                 },
             )
             if a["side"] == "sell" and a.get("lot"):
@@ -1244,6 +1275,18 @@ def _record_results(
             detail=detail,
         )
     return intents
+
+
+NOT_ARMED_SYMBOL = "not_armed_symbol"
+
+
+def uncovered(conn, config: dict) -> list[str]:
+    """The listed symbols this account's arm was not given for: added since, they buy nothing until it is
+    armed again. The record is read here, not at the tick's start, so one that ended since covers nothing. A
+    paper pair has no arm."""
+    if live_account.arm_exempt():
+        return []
+    return live_gates.arm_symbols(config, live_loop.arm_record(), live_db.traded_symbols(conn))["new"]
 
 
 def _cycle(
@@ -1302,16 +1345,17 @@ def _cycle(
     if not cash["readable"]:
         note("alert", "-", f"{cash['reason']}; no new buys")
         block.update({f: "cash_unreadable" for f in funds if f not in block})
-    other = None
-    if live_account.login() is not None:
-        other = other_accounts.read(config)
-        theirs, problems = other_accounts.blocks(config, other, funds)
-        block = {**theirs, **block}
-        for problem in problems:
-            note("alert", "-", f"{problem}; no new buys")
+    further = live_account.login() is not None
+    if further and live.get("borrow") is True:
+        block = {**{f: "borrow_not_built" for f in funds}, **block}
+    for fund in uncovered(conn, config):
+        if live_loop.arm_record():  # an arm that ended under this tick is no news about a symbol
+            note("alert", fund, NOT_ARMED_SYMBOL)
+        block.setdefault(fund, NOT_ARMED_SYMBOL)
     note_limits_break(conn, live, day)
     note_stale_gate_break(conn, day)
     note_part_fill_break(conn, day)
+    note_cap_break(conn, day)
     inputs = plan_inputs(conn, config, rule, when=when, cache_path=cache_path)
     the_plan = orders.plan(
         live,
@@ -1323,8 +1367,7 @@ def _cycle(
         cash_limit=cash["limit"],
         stop_buys=stop_buys,
         hold_sells=short_funds(check, [lot["symbol"] for lot in inputs["lots"]], cash["kind"]),
-        together=None if other is None else {"limits": config.get("live_total"), "rows": other["rows"]},
-        own_cash=other is not None and cash["kind"] == "margin",
+        own_cash=further and cash["kind"] == "margin",
         **inputs,
     )
     for alert in the_plan.alerts:
@@ -1346,7 +1389,6 @@ def _cycle(
             "date": day,
             "positions": summary["positions"],
             "cash": cash,
-            **({} if other is None else {"other_accounts": other_accounts.summary(other)}),
             "splits": {
                 "declared": [s.__dict__ for s in live_checks.parse_splits(live)[0]],
                 "problems": split["problems"],

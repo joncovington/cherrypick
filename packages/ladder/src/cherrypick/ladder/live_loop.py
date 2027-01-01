@@ -52,7 +52,7 @@ from cherrypick.core import redact as _redact
 from cherrypick.core.clock import hhmm_to_min, minute_of_day, now_et, now_iso
 
 from cherrypick.ladder import cli as climod
-from cherrypick.ladder import live_account, live_db, live_gates, paper_loop, stream_request
+from cherrypick.ladder import live_account, live_db, live_gates, other_accounts, paper_loop, stream_request
 
 MODULE = "ladder"
 ARMED_BY = "live-ladder-start"
@@ -176,6 +176,22 @@ def resting_buys() -> int | None:
         return None
 
 
+def traded_symbols() -> set[str]:
+    """Every symbol the live ledger has traded, from the file alone. None are known from one that is not
+    there or does not read."""
+    path = live_db.live_db_path()
+    if not os.path.exists(path):
+        return set()
+    try:
+        conn = live_db.connect_ro(path)
+        try:
+            return live_db.traded_symbols(conn)
+        finally:
+            conn.close()
+    except Exception:  # noqa: BLE001 -- unknown covers nothing
+        return set()
+
+
 def _disarm_status(record: dict | None) -> dict | None:
     """The disarm under way, for `--status`: since when, why, and the buys still resting."""
     mark = _live.disarming(record)
@@ -217,6 +233,7 @@ def status(config: dict, *, designated: str | None = None, when=None) -> dict:
         "arm_persists": live_gates.arm_persists(config),
         "standing": standing,
         "standing_reason": live_gates.standing_reason(config, record),
+        "arm_symbols": live_gates.arm_symbols(config, record, traded_symbols()) if record else None,
         "disarming": _disarm_status(record),
         "account": _redact.mask_account(account) if account else None,
         "halt_flag": os.path.exists(halt_flag_path()),
@@ -228,6 +245,8 @@ def status(config: dict, *, designated: str | None = None, when=None) -> dict:
         "unmet_gates": [g.name for g in live_gates.unmet(gates)],
         "gates": [g.as_dict() for g in gates],
     }
+    if not exempt:
+        out["overlap"] = other_accounts.shared(config)
     if exempt:
         from cherrypick.ladder import paper_pair
 
@@ -237,14 +256,25 @@ def status(config: dict, *, designated: str | None = None, when=None) -> dict:
 
 #: What `--status` says of an arm, which a paper pair does not have.
 ARM_KEYS = frozenset(
-    {"armed_today", "armed_for", "armed_since", "arm_persists", "standing", "standing_reason", "disarming"}
+    {
+        "armed_today",
+        "armed_for",
+        "armed_since",
+        "arm_persists",
+        "arm_symbols",
+        "standing",
+        "standing_reason",
+        "disarming",
+    }
 )
 
 
 def install_task(config: dict | None = None) -> dict:
     """Arm: the arm record and nothing else, for today, or standing while `live.arm_persists` is a
-    literal true (the record is stamped `persists` and the `dry_run` it was given under). Refuses,
-    writing nothing, unless the three config gates hold and `live.on_halt` reads. Under a live supervisor only
+    literal true (the record is stamped `persists` and the `dry_run` it was given under). Either is
+    stamped with the symbols it covers, those whose ladder is on: one added later, or off now and switched on
+    later, buys nothing until the next arm. Refuses, writing
+    nothing, unless the three config gates hold and `live.on_halt` reads. Under a live supervisor only
     (`cherrypick.core.live.arm`)."""
     config = config if config is not None else climod.load_config()
     unmet = live_gates.config_unmet(config, module_enabled=_live.suite_module_enabled(MODULE))
@@ -262,7 +292,10 @@ def install_task(config: dict | None = None) -> dict:
 
     dry = live_tick.dry_run(config)
     persists = live_gates.arm_persists(config)
-    stamp = {"persists": True, "dry_run": dry} if persists else None
+    before = live_gates.arm_symbols(config, arm_record(), traded_symbols())
+    stamp: dict = {"symbols": live_gates.on_symbols(config)}
+    if persists:
+        stamp |= {"persists": True, "dry_run": dry}
     out = _live.arm(
         live_account.arm_key(), date=now_et().date().isoformat(), at=now_iso(), armed_by=ARMED_BY, stamp=stamp
     )
@@ -270,6 +303,8 @@ def install_task(config: dict | None = None) -> dict:
         out["order_path"] = True
         out["dry_run"] = dry
         out["standing"] = persists
+        out["symbols"] = before
+        out["overlap"] = other_accounts.notes(config)
         out["note"] = (
             (DRY_RUN_NOTE if dry else LIVE_NOTE) + "; " + (STANDING_NOTE if persists else PER_DAY_NOTE)
         )

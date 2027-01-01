@@ -211,6 +211,16 @@ export function stops(live: LadderGuideLive | null, freshMinutes: number): Stop[
       codes: ["switched_off"],
     },
     {
+      what: "Fund added after arming",
+      means: "The arm covers the funds listed when it was given. A new one buys nothing until the ladder is armed again.",
+      codes: ["not_armed_symbol"],
+    },
+    {
+      what: "Fund switched off",
+      means: "Its live ladder is off in the settings. Waiting buys are cancelled, and its lots keep their sells.",
+      codes: ["ladder_off"],
+    },
+    {
       what: "Outside the hours",
       limit: figures((l) => [clock12(l.hours.start), clock12(l.hours.end)]),
       around: ["", " to ", ""],
@@ -221,15 +231,15 @@ export function stops(live: LadderGuideLive | null, freshMinutes: number): Stop[
       what: "Lot cap reached",
       limit: figures((l) => [String(l.lots)]),
       around: ["", " open"],
-      means: "A waiting buy counts as a lot. Caps count per fund, in all, and across funds that move together.",
+      means: "Per fund, a waiting buy counts as a lot. In all, and across funds that move together, only open lots count.",
       codes: ["name_cap_full", "total_cap_full", "group_cap_full"],
     },
     {
       what: "Dollar ceiling",
       limit: figures((l) => [dollars(l.max_open_dollars)]),
       around: ["", ""],
-      means: "What open lots cost, plus waiting buys, may not pass it.",
-      codes: ["dollar_ceiling"],
+      means: "Once one more lot would take what the open lots cost past it, every waiting buy is cancelled until a lot sells.",
+      codes: ["dollar_ceiling", "over_cap"],
     },
     {
       what: "Loss on open lots",

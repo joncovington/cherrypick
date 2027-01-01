@@ -22,12 +22,12 @@
     "session_end": "20:00"
   },
   "names_header": "===== the funds =====",
-  "_names_note": "One fund per index and leverage. A fund may set its own lot_dollars, min_shares and max_open_lots; enabled false stops new lots and keeps managing the open ones.",
+  "_names_note": "Every arm but a follower buys every fund here. A fund may set its own lot_dollars, min_shares and max_open_lots, and no drop or gain: those are an arm's (levels); enabled false stops new lots and keeps managing the open ones.",
   "names": {
     "TQQQ": {}
   },
   "arms_header": "===== the arms =====",
-  "_arms_note": "entry: once (at most one lot a session, at 93% of the previous close), chain (the first lot at 93% of the previous close, each further lot at 93% of the last lot bought, across sessions while lots are open) or session (each session's n-th lot at 93%^n of the previous close, whatever older lots are held; each level once a session) or close_reset (paper only: session's steps from the latest regular close, latched at the close; its levels and their count reset at each close, so a level bought before the close can buy again after it). target: fixed (104% of cost) or decay (104% to day 30, breakeven after costs to day 120, then 95% of cost). An arm holding only follows_live: true is a follower: each tick it takes the rule of the arm live.arm names and the live block's funds, lot size, caps, dollar ceiling and buy window, so its lots are paper's twin of what live trades; it holds no setting of its own and trades every session, armed or not.",
+  "_arms_note": "entry: once (at most one lot a session, at 93% of the previous close), chain (the first lot at 93% of the previous close, each further lot at 93% of the last lot bought, across sessions while lots are open) or session (each session's n-th lot at 93%^n of the previous close, whatever older lots are held; each level once a session) or close_reset (paper only: session's steps from the latest regular close, latched at the close; its levels and their count reset at each close, so a level bought before the close can buy again after it). target: fixed (104% of cost) or decay (104% to day 30, breakeven after costs to day 120, then 95% of cost). An arm holding only follows_live: true is a follower: each tick it takes the rule of the arm live.arm names and the live block's funds, lot size, caps, dollar ceiling and buy window, so its lots are paper's twin of what live trades; it holds no setting of its own and trades every session, armed or not. levels (paper only) gives an arm its own drop and gain for a fund, as fractions: {\"TQQQ\": {\"drop\": 0.04, \"gain\": 0.02}} buys TQQQ 4% down and sells it at +2% on that arm, and a key left out is the arm's own. An arm a live block names takes none. An edit re-prices the lots held on the fund and journals one levels:<arm> row; a value outside 0 to 1, or another shape, switches the arm off. No size has shown an edge.",
   "arms": {
     "chain": {
       "_summary": "Item 26's chain: lots 7% apart, each 7% under the last lot bought while any is open, each sold at +4%.",
@@ -83,13 +83,15 @@
     "symbols": [
       "TQQQ"
     ],
-    "_symbols_note": "The funds that may trade live. Each must be in `names`. Any fund in the ladder's list may be added on a machine. The caps below are per fund.",
+    "_symbols_note": "The funds that may trade live. Each must be in `names`. Any fund in the ladder's list may be added on a machine. One added while the ladder is armed buys nothing until it is armed again. The caps below are per fund.",
     "lot_dollars": 1000,
     "_lot_dollars_note": "Dollars per lot, in whole shares at the buy level, never more.",
     "max_open_lots": 1,
-    "_max_open_lots_note": "Open lots per fund. A resting buy counts as if filled.",
+    "_max_open_lots_note": "Open lots per fund. A resting buy of the fund counts as one.",
+    "ladders": {},
+    "_ladders_note": "A fund's own lot_dollars, max_open_lots or enabled, under its symbol: {\"SOXL\": {\"lot_dollars\": 500}}. What it leaves out is the value above. enabled false cancels the fund's resting buys, places none and keeps its sells. Any other key, or a fund not in symbols, fails the live.limits gate. Guarded: the Config page cannot write it.",
     "max_open_lots_total": 2,
-    "_max_open_lots_total_note": "Open lots across every fund; at least max_open_lots.",
+    "_max_open_lots_total_note": "Open lots across every fund; at least max_open_lots. Checked as buys fill: resting buys do not count, and with no room for one more lot every resting buy is cancelled until a lot sells.",
     "correlated_groups": {
       "nasdaq-semis": [
         "TQQQ",
@@ -99,11 +101,11 @@
         "USD"
       ]
     },
-    "_correlated_groups_note": "Funds that move together. max_open_lots_per_group caps the lots open across one group, resting buys included.",
+    "_correlated_groups_note": "Funds that move together. max_open_lots_per_group caps the lots open across one group; resting buys do not count.",
     "max_open_lots_per_group": 1,
     "_max_open_lots_per_group_note": "Open lots across one correlated group.",
     "max_open_dollars": 2500,
-    "_max_open_dollars_note": "Ceiling on open lots plus resting buys together, in dollars; at least one lot. The live.limits gate says so when the lot caps can never hold this much open (the ceiling then cannot bind); it still passes.",
+    "_max_open_dollars_note": "Ceiling on what the open lots cost, in dollars; at least one lot. Once one more lot (the largest lot_dollars of the funds switched on) would pass it, every resting buy is cancelled until a sale makes room. Buys that fill together before the next check can pass it. The live.limits gate says so when the lot caps can never hold this much open (the ceiling then cannot bind); it still passes.",
     "drawdown_breaker_frac": 0.5,
     "_drawdown_breaker_frac_note": "New buys stop once the open lots' mark is down this share of the dollar budget (max_open_dollars). It blocks new buys only; held lots keep their resting sells. A held lot is marked at its fund's bid, or at one up to 15 minutes old before the streamer's own session; with no bid that fresh the breaker trips.",
     "on_halt": {
@@ -121,19 +123,5 @@
     "_task_name_note": "The suite config's modules.ladder.live.task_name (shipped in the orchestrator's config.example.json) makes the supervisor derive the ladder-live job: one `live_loop --once` tick a minute, enabled only while the arm record is valid (today's, or a standing arm's on every trading day from 08:00 to disarm_at plus the grace), so an armed day ticks with nothing run by hand."
   },
   "live_accounts": {},
-  "live_total": {
-    "max_open_dollars": 2500,
-    "max_open_lots_per_group": 1,
-    "correlated_groups": {
-      "nasdaq-semis": [
-        "TQQQ",
-        "SOXL",
-        "TECL",
-        "QLD",
-        "USD"
-      ]
-    }
-  },
-  "_live_total_note": "The cap over every real account's ladder together, in dollars and in lots per correlated group. It is needed only beside a further real account in live_accounts, which buys nothing without it and nothing past it. The `live` block never obeys it. Guarded: never edited from the Config page.",
-  "_live_accounts_note": "Other accounts beside `live`. A real one is keyed by its broker login (broker.logins in the suite config), as in {\"margin\": {\"enabled\": false, \"dry_run\": true, \"arm\": \"session\", ...}}: it needs its own YES (`live_loop --arm --login margin`), takes no fund another real account has, stays inside live_total and never borrows. A paper pair is this module's live loop on an Alpaca PAPER account: one entry per account name, written by hand: {\"alpaca.paper\": {\"enabled\": false, \"stage\": \"dry_run\", \"arm\": \"session\", ...}}, the name defined in the suite config's broker.accounts. Each entry is a FULL live block of its own (gate0_confirmed, arm, symbols and every limit): nothing that sizes, selects or permits a trade is taken from `live`; only session_start, disarm_at and splits are, when left out. A paper pair has `stage` (dry_run, trial or on) and never `dry_run` or `arm_persists`; a real account has those two and never `stage`. A tastytrade.* name is refused. Guarded: never edited from the Config page."
+  "_live_accounts_note": "Other accounts beside `live`. A real one is keyed by its broker login (broker.logins in the suite config), as in {\"margin\": {\"enabled\": false, \"dry_run\": true, \"arm\": \"session\", ...}}: it needs its own YES (`live_loop --arm --login margin`), has its own symbols and its own caps, and never borrows. A paper pair is this module's live loop on an Alpaca PAPER account: one entry per account name, written by hand: {\"alpaca.paper\": {\"enabled\": false, \"stage\": \"dry_run\", \"arm\": \"session\", ...}}, the name defined in the suite config's broker.accounts. Each entry is a FULL live block of its own (gate0_confirmed, arm, symbols and every limit): nothing that sizes, selects or permits a trade is taken from `live`; only session_start, disarm_at and splits are, when left out. A paper pair has `stage` (dry_run, trial or on) and never `dry_run` or `arm_persists`; a real account has those two and never `stage`. A tastytrade.* name is refused. Guarded: never edited from the Config page."
 }

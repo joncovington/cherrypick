@@ -16,9 +16,14 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
   early-close session (`session.half_day`) are reported but block new buys only.
 - **Limits** (validated by the `live.limits` gate, enforced by the order layer): `lot_dollars`,
   `max_open_lots` per fund, `max_open_lots_total`, `max_open_lots_per_group` over `correlated_groups` (the
-  shipped group is `nasdaq-semis`), `max_open_dollars` (open lots plus resting buys), `drawdown_breaker_frac`
+  shipped group is `nasdaq-semis`), `max_open_dollars` (what the open lots cost), `drawdown_breaker_frac`
   (blocks new buys only) and `hospital_alert_days` (an alert, never an action). A `max_open_dollars` above
   what the lot caps can hold open passes the gate and is named in its reason.
+- **One symbol's ladder:** `live.ladders.<SYMBOL>` may set `lot_dollars`, `max_open_lots` and `enabled`; all else is
+  the account's. The gate fails on any other key and on a symbol not in `live.symbols`. `enabled: false` cancels
+  the symbol's resting buys, places none and keeps its sells, missing ones included (`ladder_off`). An arm covers
+  the symbols switched on when it is given: `--status` lists the rest as `off`, and one not covered needs a fresh
+  YES once it is back on. A change is journaled as a `live_limits` row.
 - **Arm:** `live_loop --arm --confirm YES` prints `DISCLAIMER.md` and writes the day's record only on
   exactly `YES` while the first three gates hold; `--install-task` is the same without the prompt
   (`/live-ladder-start`). Both need a running supervisor, as every module's arm does, and both refuse
@@ -30,6 +35,19 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
   (`past_disarm_at`, `past_disarm_at_gates_unmet`, `record_not_today`, `gate_off`,
   `dry_run_went_live`) for the tick's own, and `watchdog` with `module_disabled` or, for a further real
   account, `account_disabled`.
+- **No level of a fund's own.** An arm's `levels` (its own `drop` and `gain` for a fund) is paper's alone.
+  `paper_loop.arm_params` drops it from every arm a live block names, before it is checked, so
+  `orders.arm_rule` and the follower read that arm's flat values on every fund and a malformed entry cannot
+  stop the live tick.
+- **The symbols an arm covers.** Every arm, per-day or standing, stamps `symbols`, the funds switched on at the
+  YES (`live_gates.on_symbols`), into the record and the journal's arm row. A symbol listed since is not
+  covered (`live_tick.uncovered`): it takes no buy, a resting one is cancelled, its lots keep and get their
+  sells, and the tick journals `not_armed_symbol` as an alert, which is announced. Arming again covers it, over
+  a standing arm too, with no disarm first. `--status` splits the list in `arm_symbols` (`covered`, `new`;
+  null while nothing is armed) and arming answers with the same split as it stood before (`symbols`). A record
+  with no stamp covers the symbols its ledger has ordered or held, and is never rewritten by a tick. A stamp
+  that is not a list covers nothing. Taking a symbol off the list and putting it back needs no fresh YES while
+  the stamp names it. A paper pair has no arm, so this does not apply. `live-shadow` follows the list, not the arm.
 - **Per-day or standing (`live.arm_persists`, guarded, ships false; only a literal `true` counts).**
   - *Per-day:* the record is good for its date and `live.disarm_at` (20:00 ET) ends the day.
   - *Standing:* an arm given while the key is true writes `persists: true` and the `dry_run` it was
@@ -73,7 +91,7 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
     per-day record stays until `disarm_at`. Switching the whole module off stops the tick, so disarm first.
 - **`--status`** is one JSON object: every gate, the masked account, whether it is armed today
   (`armed_today`; `armed_for` reads today while a standing arm holds and the record's date otherwise),
-  `disarming` (null, or since when, why and how many buys still rest), `armed_since` (the record's date), `arm_persists`, `standing` and `standing_reason`, `mode`
+  `disarming` (null, or since when, why and how many buys still rest), `armed_since` (the record's date), `arm_symbols`, `arm_persists`, `standing` and `standing_reason`, `mode`
   (`dry-run` or `live`), `held` (what an uncertain submit is holding) and `checks` (the last tick's
   positions cross-check, declared splits and dry-run intents), plus `open_lots` and `working_orders`:
   how many lots and unended orders the live ledger holds, `null` when it cannot be read, and
@@ -231,9 +249,20 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
   - Each open lot has one `GTC Ext` limit sell at its target, placed as soon as the lot is known. A
     changed target (`decay`'s days 31 and 121) or a split changes the order's terms: the old order is
     cancelled and the new one placed on the next run, once the broker no longer lists the old one.
-  - Caps hold before every buy, a resting buy counting as if filled: lots per fund, in all and per
-    correlated group, and `max_open_dollars` over open cost plus resting buys. A fund with no
-    reference close places nothing and its resting buys are left alone. The tick latches a fund's
+  - Each symbol rests buys up to its own `max_open_lots`, its open lots included. The account's caps count
+    open lots only: with no room for one more lot under `max_open_dollars`, `max_open_lots_total` or the group
+    cap, every resting buy is cancelled (`over_cap`, one alert) and none placed until a sale makes room, the same
+    session too. One more lot is the largest `lot_dollars` among the ladders switched on; a group counts only
+    while one of its symbols could still buy, and then stops the whole account. Nothing is stored, so only a fill
+    or an edit changes the answer. This outranks a halt that keeps buys and `breaker_no_mark`.
+  - Buys that fill together before the next tick can pass a cap, by at most every resting buy but one. The bound is
+    each symbol's `max_open_lots` times its lot size, added up, or the settled cash.
+  - The shares a part-filled buy has so far count as a lot at their cost. If only they leave no room, every other
+    buy goes and it may still fill, as long as the whole of it fits; else its rest is cancelled at once.
+  - New buys get the cash rung by rung: the next rung of each symbol in the order of `live.symbols`, then the one
+    below. The first tick of these rules records one `cap_on_fills` row in `measurement_breaks`; results either
+    side are not pooled.
+  - A fund with no reference close places nothing and its resting buys are left alone. The tick latches a fund's
     reference close at the first tick inside `session_start` that has one and plans from it all session;
     a split restatement is applied on top each tick.
   - The drawdown breaker compares the open lots' unrealized result with `drawdown_breaker_frac` of the
@@ -293,25 +322,20 @@ below.
 - **Its reads** are the `cli` reads that take `--live`, with `--login <login>` beside it: its ledger, block and arm
   events. A paper pair's name is refused there. Its paper twin is the paper arm its own `arm` names; the
   live-shadow follower stays the main account's.
-- **One fund, one real account.** It takes no buy on a fund another real account lists, holds a lot of or rests a
-  buy on (`fund_in_other_account`). Its resting buys there are cancelled; its lots keep their sells.
-- **The total.** `live_total` caps every real account's ladder together, in dollars and in lots per correlated
-  group, counting open lots at cost and resting buys. This account yields: a buy that would pass it is not placed
-  (`live_total_dollars`, `live_total_group`), and a resting one that no longer fits is cancelled on the next tick.
-  **The main account never reads it**, so the main account alone can pass it. Neither waits for the other: buys
-  both place in the same minute can pass it until this account's next tick.
-- **What it cannot read stops its buys**, and never its sells: another account's ledger that is there but does not
-  read (`other_ledger_unreadable`), or a missing or invalid `live_total` (`live_total_invalid`). Each is an alert.
-  A ledger never written is empty. Ledgers are found by config entry and by folder, so an account taken out of the
-  config still counts.
+- **Its own symbols and caps.** It may list, hold and buy any symbol another account does, and its caps count its
+  own lots and buys only. No cap spans accounts, and no account's tick reads another's ledger.
+- **What accounts share is said, and stops nothing** (`other_accounts.shared`): each symbol, and each correlated
+  group of several, that two real accounts trade, with what their open lots cost together (unknown when a ledger
+  does not read). An account counts while it is switched on or holds a lot. A rule that can sell under cost (any
+  target but `fixed`) adds a wash-sale line: a loss sold in one account and the symbol bought in another within 30
+  days. Shown by `cli check` (`notes`), `--status` (`overlap`) and the arming answer (`overlap`).
 - **Its own cash.** On margin it may spend `core.live.cash.own_cash`: the least of its cash balance, its
   withdrawable cash and its equity buying power, less its resting buys. A buy past it waits (`own_cash_short`).
   `borrow: true` stops every buy (`borrow_not_built`). A resting buy is not cancelled when the cash falls later.
 - **No short sale.** Unless the broker says the account is a cash one, a fund with fewer shares at the broker than
   in the ledger gets no new sell, nor does any fund while the positions cannot be read (`sell_held_back`, an
   alert). A resting sell stays.
-- **`cli check`** names a bad entry, a fund two real accounts both trade, and a `live_total` that is missing or
-  invalid. `--status` shows the other accounts' funds and dollars from the latest tick (`checks.other_accounts`).
+- **`cli check`** names a bad entry, and says once that a `live_total` left in the config is no longer read.
 - **The rest of the suite** reads such an account by its key. The watchdog and the upgrade treat its
   standing arm as they do the main one; its job lasts while it is enabled, or off with an open lot or a working
   order; its lots, sales and alerts are announced as `LIVE (<login>)`; an `ldr.` order on its login is

@@ -26,6 +26,7 @@ _WORDS = {
     "total_cap_full": "cap",
     "group_cap_full": "cap",
     "dollar_ceiling": "cap",
+    "over_cap": "cap",
     "settled_cash_short": "settled_cash",
     "half_day_no_entries": "half_day",
 }

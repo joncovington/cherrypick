@@ -251,6 +251,7 @@ def test_a_rules_numbers_come_from_the_config_and_the_rules(ledger, cfg):
         "entry": "chain",
         "drop": 0.1,
         "target": {"rule": "fixed", "gain": 0.05, "hold_days": None, "breakeven_days": None, "floor": None},
+        "levels": {},
     }
     falling = _arm(out, "decay")["rule"]["target"]
     assert (falling["hold_days"], falling["breakeven_days"], falling["floor"]) == (
@@ -375,3 +376,12 @@ def test_the_nearest_sale_is_the_lot_with_the_least_to_go(ledger, cfg):
     _lot(ledger, "a", "session", "SOXL", 20, 45.0, BEFORE, bid=40.0)
     _lot(ledger, "b", "session", "SOXL", 20, 39.0, BEFORE, bid=40.0)
     assert _arm(arms.paper_arms(cfg, ledger), "session")["next_sale"]["price"] == 40.56
+
+
+def test_a_funds_own_levels_are_in_the_rule_and_the_prices(ledger, cfg):
+    cfg["arms"]["once"]["levels"] = {"SOXL": {"drop": 0.04}}
+    _tick(ledger, TODAY, "14:40", 39.5, symbol="SOXL", ref=40.0)
+    a = _arm(arms.paper_arms(cfg, ledger), "once")
+    assert a["rule"]["drop"] == 0.07 and a["rule"]["levels"] == {"SOXL": {"drop": 0.04, "gain": 0.04}}
+    assert [s["price"] for s in a["levels"]["SOXL"]["steps"]] == [38.4]
+    assert _prices(_levels(ledger, cfg, "decay"))[0][0] == 37.2

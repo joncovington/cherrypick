@@ -35,6 +35,8 @@ const WAITS: Record<string, [string, string]> = {
     "Every lot place for funds that move together is taken. No buy rests at this price until a lot sells.",
   ],
   dollar_ceiling: ["waits for a sale", "This lot would take the open lots past the dollar limit. No buy rests here until a lot sells."],
+  over_cap: ["waits for a sale", "The account has no room for another lot, so no live buy rests until a lot sells."],
+  ladder_off: ["switched off", "This fund's live ladder is switched off. It buys nothing; its lots keep their sells."],
   lot_too_small: ["lot too small", "A lot at this price is fewer shares than the smallest it may buy."],
   half_day_no_entries: ["half day, no buys", "The market closes early that day, so the ladder buys nothing. Open lots can still sell."],
 };

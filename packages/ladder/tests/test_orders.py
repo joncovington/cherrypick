@@ -174,36 +174,195 @@ def test_per_fund_cap_counts_open_lots_and_resting_buys():
     assert len([w for w in b.working if w["spec"]["legs"][0]["action"] == "buy to open"]) == 1
 
 
-def test_total_cap_across_funds():
+TWO = {"symbols": ["TQQQ", "SOXL"], "correlated_groups": {}, "lot_dollars": 300, "max_open_lots": 4}
+REFS = {"TQQQ": 100.0, "SOXL": 50.0}
+
+
+def two(**over) -> dict:
+    return live_block(**{**TWO, "max_open_lots_total": 9, "max_open_dollars": 1200, **over})
+
+
+def buys(p) -> list[tuple[str, int]]:
+    """(symbol, rung) of each buy placed, in the order they go out."""
+    parsed = [orders.parse_id(a.external_identifier) for a in p.places if a.side == "buy"]
+    return [(x["symbol"], x["n"]) for x in parsed]
+
+
+def cancelled(p) -> list[tuple[str, str]]:
+    return [(a.symbol, a.reason) for a in p.cancels]
+
+
+def held_at(*dollars, symbol="TQQQ") -> list[dict]:
+    """One lot of ten shares for each cost in dollars, bought on an earlier day."""
+    return [lot(i, symbol, 10, d / 10) for i, d in enumerate(dollars, 1)]
+
+
+@pytest.mark.parametrize(
+    "caps",
+    [
+        {"max_open_dollars": 600},
+        {"max_open_lots_total": 4},
+        {"max_open_lots_per_group": 1, "correlated_groups": {"semis": ["TQQQ", "SOXL"]}},
+    ],
+)
+def test_each_symbol_rests_its_own_buys_and_they_take_no_room_in_the_account(caps):
+    p, _ = run(live=two(**caps), ref_close=REFS)
+    assert sorted(buys(p)) == [(s, n) for s in ("SOXL", "TQQQ") for n in (1, 2, 3, 4)]
+
+
+@pytest.mark.parametrize("held", [held_at(300, 300, 300), held_at(300, 300, 400)])
+def test_a_second_run_over_the_same_lots_plans_nothing_new_either_side_of_the_cap(held):
+    b, live = FakeBroker(), two()
+    first, _ = run(broker=b, live=live, ref_close=REFS, lots=held)
+    assert bool(buys(first)) is (held[2]["cost"] == 30)
+    again, _ = run(broker=b, live=live, ref_close=REFS, lots=held)
+    assert again.places == again.cancels == [] and again.buys_blocked == first.buys_blocked
+
+
+@pytest.mark.parametrize(
+    "caps, held, names",
+    [
+        ({}, held_at(300, 300, 301), {"limit": "max_open_dollars", "cap": 1200.0}),
+        ({"max_open_lots_total": 4, "max_open_dollars": 9000}, held_at(300, 300, 300, 300, symbol="SOXL"),
+         {"limit": "max_open_lots_total", "cap": 4}),
+        ({"max_open_lots_per_group": 1, "correlated_groups": {"semis": ["TQQQ", "SOXL"]}}, held_at(300),
+         {"limit": "max_open_lots_per_group", "cap": 1, "group": "semis"}),
+    ],
+)  # fmt: skip
+def test_no_room_for_the_next_lot_cancels_every_buy_and_keeps_every_sell(caps, held, names):
+    b, live = FakeBroker(), two(**caps)
+    run(broker=b, live=live, ref_close=REFS)
+    rest = len(b.working)
+    assert rest == 8
+    p, _ = run(broker=b, live=live, ref_close=REFS, lots=held)
+    assert cancelled(p) == [(s, "over_cap") for s in ["TQQQ", "SOXL"] * 4]
+    assert buys(p) == [] and len(p.places) == len(held) and p.buys_blocked == ["over_cap"]
+    [alert] = [a for a in p.alerts if a["kind"] == "over_cap"]
+    assert names.items() <= alert.items() and alert["open_lots"] == len(held)
+    again, _ = run(broker=b, live=live, ref_close=REFS, lots=held)
+    assert again.cancels == again.places == [] and len(again.keeps) == len(held)
+    assert again.buys_blocked == ["over_cap"] and again.alerts == []  # nothing rested, so nothing to say
+
+
+def test_at_exactly_one_lot_under_the_ceiling_the_buys_rest_and_a_sale_brings_them_back():
+    b, live = FakeBroker(), two()
+    run(broker=b, live=live, ref_close=REFS, lots=held_at(300, 300, 300))
+    assert len(b.working) == 3 + 1 + 4  # three sells, TQQQ's one place left and SOXL's four
+    full = held_at(300, 300, 300, 290)
+    p, _ = run(broker=b, live=live, ref_close=REFS, lots=full)
+    assert {r for _, r in cancelled(p)} == {"over_cap"} and len(p.cancels) == 5
+    p, _ = run(broker=b, live=live, ref_close=REFS, lots=full[:3])
+    assert buys(p) == [("TQQQ", 1), ("SOXL", 1), ("SOXL", 2), ("SOXL", 3), ("SOXL", 4)]
+
+
+@pytest.mark.parametrize("held, rest", [((500, 450), False), ((500, 400), True)])
+def test_the_next_lot_is_the_largest_of_the_account_s_ladders(held, rest):
+    """Cap 1,200, lots of 300 and 150: 950 open has no room for a 300 lot, so the 150 ones go too."""
+    live = two(ladders={"SOXL": {"lot_dollars": 150}})
+    p, _ = run(live=live, ref_close=REFS, lots=held_at(*held))
+    assert bool(buys(p)) is rest and ({s for s, _ in buys(p)} == {"TQQQ", "SOXL"}) is rest
+
+
+def test_a_ladder_switched_off_is_not_the_next_lot():
+    live = two(ladders={"SOXL": {"lot_dollars": 600, "enabled": False}})
+    p, _ = run(live=live, ref_close=REFS, lots=held_at(300, 300, 300))
+    assert buys(p) == [("TQQQ", 1)]
+
+
+def test_every_ladder_at_its_own_cap_is_its_own_cap_s_news_not_the_account_s():
+    p, _ = run(live=live_block(max_open_lots=2, max_open_lots_total=2), lots=[lot(1), lot(2)])
+    assert buys(p) == [] and p.buys_blocked == ["TQQQ: name_cap_full"] and p.alerts == []
+
+
+def test_a_full_group_stops_the_account_only_while_one_of_its_funds_could_buy():
+    """SOXL's group is full with its one lot. While SOXL could still buy, TQQQ stops too; at its own cap, or
+    switched off, SOXL is no next lot and TQQQ goes on."""
+    group = {"correlated_groups": {"semis": ["SOXL"]}, "max_open_lots_per_group": 1}
+    for own, stops in (({}, True), ({"max_open_lots": 1}, False), ({"enabled": False}, False)):
+        live = two(**group, ladders={"SOXL": own})
+        p, _ = run(live=live, ref_close=REFS, lots=held_at(300, symbol="SOXL"))
+        assert ("TQQQ", 1) in buys(p) if not stops else buys(p) == [], own
+
+
+@pytest.mark.parametrize("state", [{"halted": True}, {"marks": {}}, {"when": at("07:00")}])
+def test_a_full_account_cancels_where_buys_are_otherwise_kept(state):
+    b, live = FakeBroker(), two(on_halt={"resting_entries": "keep"})
+    run(broker=b, live=live, ref_close=REFS)
+    p, _ = run(broker=b, live=live, ref_close=REFS, lots=held_at(300, 300, 400), **state)
+    assert {r for _, r in cancelled(p)} == {"over_cap"} and len(p.cancels) == 8
+
+
+def part(b, i: int, shares: int) -> str:
+    """Mark the i-th resting order as part-filled at its price, as the tick hands it over."""
+    b.working[i] |= {"filled_shares": shares, "fill_price": b.working[i]["spec"]["price"]}
+    return b.working[i]["external_identifier"]
+
+
+def test_a_full_account_cancels_the_rest_of_a_part_filled_buy_at_once():
+    b, live = FakeBroker(), two()
+    run(broker=b, live=live, ref_close=REFS)
+    first = part(b, 0, 1)
+    p, _ = run(broker=b, live=live, ref_close=REFS, lots=held_at(300, 300, 400), part_filled=[first])
+    assert actions(p, first) == [("cancel", "over_cap")] and len(p.cancels) == 8
+
+
+def test_filled_shares_count_and_the_order_they_belong_to_may_still_fill():
+    """880 open and 93 of a 279 order filled: no room for another 300, but all of this one fits."""
+    b, live = FakeBroker(), two()
+    run(broker=b, live=live, ref_close=REFS)
+    first, held = part(b, 0, 1), held_at(300, 300, 280)
+    p, _ = run(broker=b, live=live, ref_close=REFS, lots=held, part_filled=[first])
+    assert actions(p, first) == [("keep", "resting")]
+    assert len(p.cancels) == 7 and {r for _, r in cancelled(p)} == {"over_cap"} and buys(p) == []
+    p, _ = run(broker=b, live=live, ref_close=REFS, lots=held, part_filled=[first], part_due=[first])
+    assert actions(p, first) == [("cancel", "part_filled")]
+
+
+def test_two_part_filled_buys_that_do_not_both_fit_are_both_cancelled():
+    b, live = FakeBroker(), two()
+    run(broker=b, live=live, ref_close=REFS)
+    ids = [part(b, 0, 1), part(b, 1, 1)]
+    p, _ = run(broker=b, live=live, ref_close=REFS, lots=held_at(300, 300, 280), part_filled=ids)
+    assert [actions(p, i) for i in ids] == [[("cancel", "over_cap")]] * 2
+
+
+def test_cash_for_three_buys_goes_rung_by_rung_and_a_resting_buy_keeps_its_own():
+    b, live = FakeBroker(), two(max_open_lots=2)
+    p, _ = run(broker=b, live=live, ref_close=REFS, cash_limit=850)
+    assert buys(p) == [("TQQQ", 1), ("SOXL", 1), ("TQQQ", 2)]
+    assert [r for r in p.buys_blocked if "settled_cash_short" in r][0].startswith("SOXL: ")
+    b = FakeBroker()
+    run(broker=b, live=two(symbols=["TQQQ"], max_open_lots=2), ref_close=REFS)
+    p, _ = run(broker=b, live=live, ref_close=REFS, cash_limit=850)
+    assert buys(p) == [("SOXL", 1)] and len(p.keeps) == 2
+
+
+def test_a_ladder_has_its_own_size_and_depth():
+    p, _ = run(live=two(ladders={"soxl": {"lot_dollars": 150, "max_open_lots": 1}}), ref_close=REFS)
+    assert sorted(buys(p)) == [("SOXL", 1)] + [("TQQQ", n) for n in (1, 2, 3, 4)]
+    [soxl] = [a.spec for a in p.places if a.symbol == "SOXL"]
+    assert soxl["legs"][0]["quantity"] == rules.lot_shares(150, soxl["price"])
+
+
+@pytest.mark.parametrize(
+    "state", [{}, {"marks": {"SOXL": None}}, {"halted": True}, {"block_buys": {"SOXL": "shortfall"}}]
+)
+def test_a_ladder_switched_off_loses_its_buys_and_keeps_its_sells(state):
+    b, keep = FakeBroker(), {"on_halt": {"resting_entries": "keep"}}
+    held = [lot(1, "SOXL", 5, 46.5)]
+    run(broker=b, live=two(**keep), ref_close=REFS, lots=held)
     p, _ = run(
-        live=live_block(
-            symbols=["TQQQ", "TECL"], max_open_lots=2, max_open_lots_total=2, correlated_groups={}
-        ),
-        ref_close={"TQQQ": 100.0, "TECL": 50.0},
+        broker=b, live=two(**keep, ladders={"SOXL": {"enabled": False}}), ref_close=REFS, lots=held, **state
     )
-    assert [(a.symbol) for a in p.places] == ["TQQQ", "TQQQ"]
-    assert any("TECL: total_cap_full" in r for r in p.buys_blocked)
-
-
-def test_group_cap_holds_across_funds_in_a_group_but_not_outside_it():
-    live = live_block(symbols=["TQQQ", "SOXL", "SPXL"], max_open_lots=2, max_open_lots_per_group=1)
-    p, _ = run(live=live, ref_close={"TQQQ": 100.0, "SOXL": 50.0, "SPXL": 80.0})
-    assert sorted({a.symbol for a in p.places}) == ["SPXL", "TQQQ"]
-    assert [a.symbol for a in p.places].count("TQQQ") == 1
-    assert any("SOXL: group_cap_full" in r for r in p.buys_blocked)
+    assert set(cancelled(p)) == {("SOXL", "ladder_off")} and len(p.cancels) == 3
+    assert [(a.side, a.symbol) for a in p.keeps if a.side == "sell"] == [("sell", "SOXL")]
+    assert not [a for a in p.places if a.symbol == "SOXL"]
 
 
 def test_group_cap_counts_an_open_lot_in_the_group():
     live = live_block(symbols=["SOXL"], max_open_lots=2, max_open_lots_per_group=1)
     p, _ = run(live=live, ref_close={"SOXL": 50.0}, lots=[lot(symbol="TQQQ", cost=93.0)])
     assert [a for a in p.places if a.side == "buy"] == []
-
-
-def test_dollar_ceiling_counts_resting_buys_as_if_filled():
-    live = live_block(max_open_lots=3, max_open_dollars=1500)
-    p, _ = run(live=live)
-    assert len(p.places) == 1  # 930 resting + a second 946 would pass 1500
-    assert any("dollar_ceiling" in r for r in p.buys_blocked)
 
 
 def test_dollar_ceiling_counts_open_lots():
@@ -632,6 +791,18 @@ def test_arm_rule_ignores_a_follower():
 
     assert paper_loop.twin_arm(with_follower) == "live-shadow"  # the follower runs beside live's arm
     assert _orders.arm_rule(with_follower) == _orders.arm_rule(base)
+
+
+@pytest.mark.parametrize("levels", [{"SOXL": {"drop": 0.04, "gain": 0.02}}, {"SOXL": {"drop": 4}}])
+def test_lives_rule_is_the_same_whatever_levels_its_arm_holds(levels):
+    from cherrypick.ladder import day
+    from cherrypick.ladder import orders as _orders
+
+    example = json.loads((SRC.parents[2] / "config.example.json").read_text(encoding="utf-8"))
+    own = json.loads(json.dumps(example))
+    own["arms"][own["live"]["arm"]]["levels"] = {**levels, "TQQQ": levels["SOXL"]}
+    assert _orders.arm_rule(own) == _orders.arm_rule(example) is not None
+    assert day._live_params(own) == day._live_params(example) is not None
 
 
 # -- no new buy on a stale quote (#2186 item 11) ------------------------------------------------------

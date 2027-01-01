@@ -216,14 +216,10 @@ main account trades the same index (SPX beside XSP is one directional bet in two
 
 ### Trading the ladder in the second login
 
-The ladder can trade a second real account the same way, on funds the main account does not trade. In
-`~/.cherrypick/config/ladder.json`, by hand:
-
-1. Add an entry for the login under `live_accounts`. It is a full live block of its own: `enabled`,
-   `gate0_confirmed`, `dry_run`, `arm_persists`, `arm`, `symbols` and every limit. A limit you leave out is
-   refused, never copied from `live`.
-2. Add `live_total`, the cap over both accounts together: `max_open_dollars`, `max_open_lots_per_group` and
-   `correlated_groups`. Without it the second account buys nothing.
+The ladder can trade a second real account the same way, with its own symbols and its own caps. In
+`~/.cherrypick/config/ladder.json`, by hand, add an entry for the login under `live_accounts`. It is a full live block
+of its own: `enabled`, `gate0_confirmed`, `dry_run`, `arm_persists`, `arm`, `symbols` and every limit. A limit you
+leave out is refused, never copied from `live`.
 
 Then choose its account, check it and arm it. It needs its own `YES`; the main account's arm does not cover it:
 
@@ -237,11 +233,25 @@ python -m cherrypick.ladder.live_loop --arm --confirm YES --login margin
 (or `/live-ladder-start --login margin`). Leave its `dry_run` true for the first sessions: it then records the
 orders it would send and sends none.
 
-The second account gives way to the first. It takes no buy on a fund the first one lists, holds or has a buy
-resting on, and cancels its own buys when the two together would pass `live_total`. The main account never looks
-at the total, so set it to at least the main account's own `max_open_dollars` plus what you want the second to
-hold. The second account spends only its own cash, never borrowed money. If you trade in it by hand too, a
-ladder buy already resting there is not cancelled when your cash falls. The halt flag stops new buys in both.
+An arm, here or on the main account, covers the symbols listed when you gave it. If you add one later, the ladder
+buys none of it and alerts you until you arm again. You don't need to disarm first. `--status` lists the added
+ones under `arm_symbols`, as `new`.
+
+**Several funds in one account.** Each fund in `symbols` rests its own buys, up to `max_open_lots` of them, and the
+account's caps are checked as they fill. Once one more lot would not fit, the ladder cancels every resting buy in
+that account and alerts you; they return when a sale makes room. Several buys can fill at once, in a gap down for
+example, and pass the cap: at worst every fund fills all its lots. With $300 lots and a $1,200 cap, two funds at 2
+lots each can't pass it; at 4 each they could reach $2,400. Give one fund its own size under `ladders`, as in
+`{"SOXL": {"lot_dollars": 150, "max_open_lots": 2}}`, or stop it with `"enabled": false`: its buys are cancelled and
+its sells stay.
+
+The accounts trade apart: each buys its own symbols up to its own caps, and nothing caps the two together. They may
+trade the same symbol, but one fall then hits both. `cli check`, `--status` and arming name what they share and what
+it costs in all. If you pick a rule that can sell at a loss, they also warn of wash sales: a loss sold in one account
+is disallowed when the other buys that symbol within 30 days, and for good when the buyer is an IRA.
+
+The second account spends only its own cash, never borrowed money. If you trade in it by hand too, a ladder buy
+already resting there is not cancelled when your cash falls. The halt flag stops new buys in both.
 
 In the console the second account has its own card on the Live page, named `ladder.margin`, with its masked
 account and its own arm switch. On the ladder's pages in live mode, pick the login beside paper and live; every

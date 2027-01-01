@@ -21,7 +21,7 @@ from datetime import date, timedelta
 from cherrypick.core import clock as _et
 
 from cherrypick.ladder import analytics, live_db, live_gates, paper_loop, rules, stream_request
-from cherrypick.ladder.day import _hm, _limits, _live_params, _on_fund
+from cherrypick.ladder.day import _hm, _limits, _live_params, _on_fund, live_on
 
 
 def _next_target(lot: dict, age: int) -> dict | None:
@@ -147,10 +147,11 @@ def _more_lots(p: dict, caps: dict[str, dict], taken: dict[str, int]) -> int:
 
 
 def _room(p: dict, caps: dict[str, dict], rows: list[dict], resting: list[dict] = ()) -> dict:
-    """The arm's limits and what is left of them, a resting buy counted as if filled (as live counts it).
-    `rows` are the lots its limits count; `caps` is each fund's {max_open_lots, lot_dollars}. `lots` is what
-    can be reached: the funds' caps plus what is still held on a fund the arm no longer buys. `more` is how
-    many more full-size lots fit, and `binds` the limit that leaves none (`lots` or `dollars`)."""
+    """The arm's limits and what is left of them. A resting buy takes a place under its fund's own cap and
+    none under the account's, as live counts it: `used_dollars` is what the open lots cost. `rows` are the
+    lots its limits count; `caps` is each fund's {max_open_lots, lot_dollars}. `lots` is what can be reached:
+    the funds' caps plus what is still held on a fund the arm no longer buys. `more` is how many more
+    full-size lots fit, and `binds` the limit that leaves none (`lots` or `dollars`)."""
     limits = _limits(p, [int(c["max_open_lots"]) for c in caps.values()])
     taken = {f: 0 for f in caps}
     for r in [*rows, *resting]:
@@ -159,12 +160,18 @@ def _room(p: dict, caps: dict[str, dict], rows: list[dict], resting: list[dict] 
     held = -sum(r["cost"] for r in rows)
     waiting = sum(o["shares"] * o["limit_price"] for o in resting)
     sizes = {f: float(c["lot_dollars"]) for f, c in caps.items()}
-    more = _more_lots(p, caps, taken)
+    opened = {f: sum(1 for r in rows if r["symbol"] == f) for f in {*caps, *(r["symbol"] for r in rows)}}
+    more = _more_lots(p, caps, opened)
     binds = None if more else "lots"
     if more and limits["dollars"] is not None:
-        left = float(limits["dollars"]) - held - waiting
+        left = float(limits["dollars"]) - held
         more = max(0, min(more, math.floor(left / min(sizes.values()) + 1e-9)))
         binds = binds or (None if more else "dollars")
+    if more and p.get("caps_on_fills"):
+        full = live_gates.over_cap({**p, "symbols": p["funds"]}, [(r["symbol"], -r["cost"]) for r in rows])
+        on = [f for f in caps if live_gates.ladder(p, f)["enabled"]]
+        more = 0 if full else min(more, sum(int(caps[f]["max_open_lots"]) - taken[f] for f in on))
+        binds = None if more else "dollars" if full and full["limit"] == "max_open_dollars" else "lots"
     return {
         "lots": min(int(p["max_open_lots_total"]), limits["lots"] + unlisted),
         "dollars": limits["dollars"],
@@ -180,7 +187,7 @@ def _room(p: dict, caps: dict[str, dict], rows: list[dict], resting: list[dict] 
             }
             for f, c in caps.items()
         ],
-        "used_dollars": round(held + waiting, 2) + 0.0,
+        "used_dollars": round(held, 2) + 0.0,
         "resting_buys": len(resting),
         "resting_dollars": round(waiting, 2) + 0.0,
         "more": more,
@@ -303,7 +310,7 @@ def live_held(config: dict, live, paper, *, quotes: dict | None = None, in_sessi
     if p is not None:
         buys = [o for o in working if o["side"] == "buy"]
         counted = [r for r in rows if r["apart"] is None]
-        room = _room(p, {f: p for f in p["funds"]}, counted, buys)
+        room = _room(p, {f: live_on(p, f) for f in p["funds"]}, counted, buys)
         state = rules.breaker_state(
             [{"symbol": r["symbol"], "cost": r["price"], "shares": r["shares"]} for r in counted],
             {r["symbol"]: r["bid"] for r in counted},
