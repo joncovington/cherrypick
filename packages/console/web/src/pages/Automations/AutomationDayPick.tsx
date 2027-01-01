@@ -38,7 +38,10 @@ export function DayGraph({
   checked?: string;
   session: string;
 }) {
-  if (!path) return <p className="muted ad-nopath">No {symbol} prices were recorded this session.</p>;
+  if (!path)
+    return (
+      <p className="muted ad-nopath">No {symbol} prices are kept for this session. The minute record goes back about seven sessions.</p>
+    );
   const strikes =
     trade === undefined ? [] : sold(trade).flatMap((l) => (l.strike === null ? [] : [{ at: l.strike, right: l.right ?? "" }]));
   const { lo, hi } = graphScale(
@@ -471,7 +474,7 @@ export function AutomationDayPick({
             symbol={symbol}
             path={doc.paths[symbol]}
             trade={drawn}
-            checked={drawn === undefined && out && group !== "pending" ? card.decision?.window?.split("–")[0] : undefined}
+            checked={drawn === undefined && (group === "rule" || group === "unplaced") ? card.decision?.window?.split("–")[0] : undefined}
             session={session}
           />
         </section>
@@ -484,6 +487,7 @@ export function AutomationDayPick({
       {out && card.positions.length > 0 ? <WhyNot card={card} lead={false} /> : null}
       {out ? <RuleList card={card} /> : null}
       <Foot>
+        {out ? <More to={`/automations/entries#${encodeURIComponent(card.name)}`}>How often it enters</More> : null}
         <More to={automationHref(card.name)}>Its page</More>
         <More to={`/automations/groups?group=${encodeURIComponent(card.group ?? "_none")}&automation=${encodeURIComponent(card.name)}`}>
           Its group

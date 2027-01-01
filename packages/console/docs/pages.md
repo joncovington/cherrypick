@@ -1335,9 +1335,9 @@ first with a trade.
   Nothing closed reads none, not zero. Under them, what the ones due did, as one bar. Chips carry a half day, a
   stretch with no prices, a settling trade whose own mark is older than its estimate's price, and the total
   without trades settled at a floor.
-- **What did each automation do?** One list grouped by `decision.kind`: entered, still to decide, already full
+- **What did each automation do?** One list grouped by `decision.kind`: entered, already full
   (it or its group holds the most it may), its rules said no, no trade to place (no expiry, strike, price or
-  size), no data, and not due but still holding. The reason is a chip: the reading against the rule. The totals
+  size), no data, still to decide, and not due but still holding. The reason is a chip: the reading against the rule. The totals
   are the module's. Beside the list, the picked automation: its open trades' money, its underlying through the
   session against the strikes the picked trade sold (one too far to draw without flattening the day is named at
   the edge with an arrow), its open trades to pick from, and each trade's legs and rows. One that stayed out
@@ -1347,7 +1347,7 @@ first with a trade.
 - **What happens next?** What is left of a running session, else the next one, in the order it happens: entries,
   the trades a dated rule closes or rolls, expiries and settlements. A target, a stop or an event can end a
   trade sooner and is not listed.
-- **Modelled closes.** A trade closed by a modelled kind, or estimated with a far leg at its floor, carries the
+- **Modeled closes.** A trade closed by a modeled kind, or estimated with a far leg at its floor, carries the
   chip of each kind on its row and on the trade. The day's figures count them, and the floor's chip gives the
   realized net without them.
 

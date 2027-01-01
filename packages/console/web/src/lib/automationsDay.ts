@@ -1,13 +1,6 @@
 /** Automations › today in words: the groups its list is drawn in, and dates and times as the page writes them.
  *  Every state, count and figure is the module's (`cli day`); these only place and name them. */
-import type {
-  AutomationDayAhead,
-  AutomationDayAheadItem,
-  AutomationDayCard,
-  AutomationDayPosition,
-  AutomationDecisionKind,
-  AutomationsDay,
-} from "@console/shared";
+import type { AutomationDayAhead, AutomationDayCard, AutomationDayPosition, AutomationDecisionKind, AutomationsDay } from "@console/shared";
 import { clock12 } from "./earningsToday";
 
 export type DayGroup = AutomationDecisionKind | "off";
@@ -15,7 +8,6 @@ export type DayGroup = AutomationDecisionKind | "off";
 /** In the order the list draws them. */
 export const DAY_GROUPS: Array<{ id: DayGroup; label: string; why: string }> = [
   { id: "entered", label: "Entered", why: "Its rules passed and it opened a trade." },
-  { id: "pending", label: "Still to decide", why: "Its entry time has not come, or has not passed yet." },
   {
     id: "full",
     label: "Already full",
@@ -25,13 +17,14 @@ export const DAY_GROUPS: Array<{ id: DayGroup; label: string; why: string }> = [
   {
     id: "unplaced",
     label: "No trade to place",
-    why: "Its rules passed, but no expiry or strike matched, a leg had no price, or the trade was too big for its budget.",
+    why: "No expiry or strike matched, a leg had no price, or the trade was too big for its budget.",
   },
   {
     id: "no_data",
     label: "No data",
     why: "It was due, but a price or a reading it needs was missing. This is a fault, not a decision.",
   },
+  { id: "pending", label: "Still to decide", why: "Its entry time has not come, or has not passed yet." },
   { id: "off", label: "Not due", why: "It does not enter on this day, but it had a trade open." },
 ];
 
@@ -90,8 +83,6 @@ export function nextUp(doc: AutomationsDay): { today: boolean; list: AutomationD
   if (doc.later !== null && doc.later.items.length > 0) return { today: true, list: doc.later };
   return doc.ahead === null || doc.ahead.items.length === 0 ? null : { today: false, list: doc.ahead };
 }
-
-export const isFull = (i: AutomationDayAheadItem): boolean => i.kind === "due" && i.maxOpen != null && (i.holds ?? 0) >= i.maxOpen;
 
 /** Where each short strike's label sits, in percent from the top: its own height, moved only as far as it takes
  *  to keep two from overlapping. */

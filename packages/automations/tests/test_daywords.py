@@ -59,6 +59,16 @@ SAME = {"rule": "same_as", "leg": "a"}
             ],
             "Iron condor",
         ),
+        (
+            [
+                leg("a", "P", -1, SPOT),
+                leg("b", "C", -1, SAME),
+                leg("c", "P", 1, off("a", -10)),
+                leg("d", "C", 1, off("b", 10)),
+            ],
+            "Iron fly",
+        ),
+        ([leg("a", "P", 2, SPOT)], "1 leg"),
         ([leg("a", "P", 1, SPOT), leg("b", "P", -2, off("a", -5))], "2 legs"),
     ],
 )
@@ -136,6 +146,26 @@ def test_only_a_reading_with_a_fixed_range_has_a_scale():
     assert dw.gate_reading(arm, "vix_level", 22.4)["scale"] is None
     yes_no = dw.gate_reading(arm, "above_ma", False)
     assert yes_no["scale"] is None and yes_no["read"] is None
+
+
+def stopped_at(arm, reason, value):
+    return [r["stopped"] for r in dw.rules(arm, reason, value)]
+
+
+def test_of_two_gates_of_one_name_the_one_the_reading_is_outside_said_no():
+    arm = {"gates": [{"gate": "stoch", "min": 50}, {"gate": "stoch", "max": 80}]}
+    g = dw.gate_reading(arm, "stoch", 85.0)
+    assert (g["needs"], g["min"], g["max"]) == ("80 or less", None, 80)
+    assert stopped_at(arm, "gate:stoch", 85.0) == [False, True]
+    assert stopped_at(arm, "gate:stoch", 31.0) == [True, False]
+
+
+def test_two_gates_that_could_each_have_said_no_are_neither_named():
+    near = {"gate": "gex_ratio", "mode": "nearest", "min": -1.5}
+    arm = {"gates": [near | {"strikes": 16}, near | {"strikes": 2}]}
+    assert stopped_at(arm, "gate:gex_ratio", -2.0) == [False, False]
+    g = dw.gate_reading(arm, "gex_ratio", -2.0)
+    assert g["rule"] is None and g["needs"] is not None
 
 
 def brief(arm, reason, value=None):

@@ -23,7 +23,7 @@ export function automationHref(name: string): string {
   return `/automations/automation/${encodeURIComponent(name)}`;
 }
 
-/** How a trade's close was modelled rather than measured: the exit's kinds, or a settling estimate at its floor
+/** How a trade's close was modeled rather than measured: the exit's kinds, or a settling estimate at its floor
  *  (an estimate is counted only as a floor: its own chip says it is an estimate). */
 export function modelledOf(v: AutomationDayPosition): ModelledKind[] {
   const kinds = new Set<ModelledKind>(v.exit?.modelled ?? []);
@@ -47,7 +47,7 @@ export function floorFoot(line: AutomationsLine | undefined, base: string): stri
   return `${base}; ${String(count)} settled at a floor, ${without}`;
 }
 
-/** The engine's exit kinds (`engine.exit_due`, `settle_position`) in words. */
+/** The engine's exit kinds (`engine.manage`, `settle_position`) in words. */
 const HOW: Record<string, string> = {
   touch: "closed on a spot touch",
   event: "closed ahead of an event",

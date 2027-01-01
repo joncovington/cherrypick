@@ -1538,7 +1538,8 @@
             "words": "",
             "rules": [],
             "holds": 4,
-            "maxOpen": 5
+            "maxOpen": 5,
+            "full": false
           },
           {
             "time": "10:00",
@@ -1553,7 +1554,8 @@
               }
             ],
             "holds": 3,
-            "maxOpen": 10
+            "maxOpen": 10,
+            "full": false
           },
           {
             "time": "10:30",
@@ -1573,7 +1575,8 @@
               }
             ],
             "holds": 0,
-            "maxOpen": 1
+            "maxOpen": 1,
+            "full": false
           },
           {
             "time": "12:20",
@@ -1593,7 +1596,8 @@
               }
             ],
             "holds": 0,
-            "maxOpen": 2
+            "maxOpen": 2,
+            "full": false
           },
           {
             "time": "13:00",
@@ -1628,7 +1632,8 @@
               }
             ],
             "holds": 0,
-            "maxOpen": 1
+            "maxOpen": 1,
+            "full": false
           },
           {
             "time": "13:45",
@@ -1653,7 +1658,8 @@
               }
             ],
             "holds": 0,
-            "maxOpen": 1
+            "maxOpen": 1,
+            "full": false
           },
           {
             "time": "15:30",
@@ -1670,7 +1676,8 @@
             "words": "",
             "rules": [],
             "holds": 1,
-            "maxOpen": 1
+            "maxOpen": 1,
+            "full": true
           }
         ]
       }

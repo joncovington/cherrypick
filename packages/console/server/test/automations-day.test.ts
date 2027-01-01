@@ -108,7 +108,11 @@ describe("readAutomationsDay", () => {
     const old = {
       ...DOC,
       cards: [
-        { name: "a", decision: { state: "passed" }, positions: [{ state: "held" }, { state: "closed" }] },
+        {
+          name: "a",
+          decision: { state: "passed", gate: { gate: "stoch", label: "Stochastic", value: 31, read: "31", rule: null } },
+          positions: [{ state: "held" }, { state: "closed" }],
+        },
         { name: "b", decision: { state: "no_data" }, positions: [] },
         { name: "c", decision: null, positions: [] },
       ],
@@ -118,6 +122,7 @@ describe("readAutomationsDay", () => {
     expect(d.cards.map((c) => c.decision?.kind)).toEqual(["rule", "no_data", undefined]);
     expect(d.cards.map((c) => c.open)).toEqual([1, 0, 0]);
     expect(d.cards[0]).toMatchObject({ structure: null, maxOpen: null, rules: [], unmarked: 0 });
+    expect(d.cards[0]!.decision!.gate).toMatchObject({ needs: null, min: null, max: null, scale: null });
     expect(d.cards[0]!.positions[0]!.nextExit).toBeNull();
     expect([d.latest, d.later]).toEqual([null, null]);
   });

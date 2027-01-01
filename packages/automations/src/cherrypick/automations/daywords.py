@@ -61,6 +61,17 @@ def _same_strike(legs: list[dict]) -> bool:
     return all(at_near(g.get("strike") or {}) for g in legs if g.get("expiry") == "far")
 
 
+def _one_strike(a: dict, b: dict) -> bool:
+    """Whether two legs of one expiry are sold at one strike: one is placed on the other."""
+
+    def on(x: dict, y: dict) -> bool:
+        s = x.get("strike") or {}
+        at = s.get("rule") == "same_as" or (s.get("rule") == "from_leg" and not s.get("points"))
+        return at and not s.get("pct") and s.get("leg") == y.get("name")
+
+    return on(a, b) or on(b, a)
+
+
 def structure(legs: list[dict]) -> str | None:
     """What these legs make, in a few words; "N legs" where it has no common name."""
     if not legs:
@@ -86,10 +97,10 @@ def structure(legs: list[dict]) -> str | None:
         return f"{'Short' if sold else 'Long'} strangle"
     if single and len(puts) == len(calls) == 2 and len(sold) == 2:
         if len({g["right"] for g in sold}) == 2:
-            return "Iron condor"
+            return "Iron fly" if _one_strike(*sold) else "Iron condor"
     if side and len(legs) == 3 and sum(g["side"] for g in legs) == 0:
         return f"{side.capitalize()} butterfly"
-    return f"{len(legs)} legs"
+    return f"{len(legs)} leg{'' if len(legs) == 1 else 's'}"
 
 
 # --------------------------------------------------------------------------- what it decided
@@ -102,8 +113,18 @@ def verdict(state: str, reason: str | None) -> str:
     return "rule" if reason is not None and entries.by_rule(reason) else "unplaced"
 
 
-def _spec(arm: dict | None, gate: str) -> dict:
-    return next((g for g in (arm or {}).get("gates") or [] if g.get("gate") == gate), {})
+def _stopped(arm: dict | None, gate: str, value) -> list[dict]:
+    """The automation's gates this refusal can be of: the one of that name, or where it has several, those
+    whose range the reading is outside. Two that read different strikes can both be left."""
+    same = [g for g in (arm or {}).get("gates") or [] if g.get("gate") == gate]
+    if len(same) < 2 or not isinstance(value, int | float) or isinstance(value, bool):
+        return same
+    out = [
+        g
+        for g in same
+        if (g.get("min") is not None and value < g["min"]) or (g.get("max") is not None and value > g["max"])
+    ]
+    return out or same
 
 
 def needs(gate: dict) -> str | None:
@@ -158,10 +179,10 @@ def _read(gate: str, value, spec: dict) -> str | None:
 def gate_reading(arm: dict | None, gate: str, value) -> dict:
     """A gate that said no: its label, what it read, what it needs and the numbers to draw it with."""
     w = words.GATES.get(gate, {})
-    spec = _spec(arm, gate)
-    rule = None
-    if spec and "sentence" in w:
-        rule = f"It enters only when {ahead_mod._fill(w['sentence'], spec)}."
+    found = _stopped(arm, gate, value)
+    spec = found[0] if found and len({needs(g) for g in found}) == 1 else {}
+    said = {ahead_mod._fill(w["sentence"], g) for g in found} if "sentence" in w else set()
+    rule = f"It enters only when {said.pop()}." if len(said) == 1 else None
     numeric = isinstance(value, int | float) and not isinstance(value, bool)
     return {
         "gate": gate,
@@ -209,9 +230,10 @@ def brief(reason: str | None, decision: dict) -> str | None:
 
 
 # --------------------------------------------------------------------------- what it checks
-def rules(arm: dict | None, stopped: str | None = None) -> list[dict]:
+def rules(arm: dict | None, stopped: str | None = None, value=None) -> list[dict]:
     """Every rule an automation checks before it enters: the events it skips, then its gates in their
-    order, each with what it needs. `stopped` is the last session's refusal, marked on its rule."""
+    order, each with what it needs. `stopped` is the session's refusal and `value` its reading, marked on
+    its rule; on none where two rules of one name could each have said no."""
     if arm is None:
         return []
     out = []
@@ -227,13 +249,14 @@ def rules(arm: dict | None, stopped: str | None = None) -> list[dict]:
                 "stopped": stopped is not None and stopped.startswith("event:"),
             }
         )
+    no = _stopped(arm, stopped[len("gate:") :], value) if (stopped or "").startswith("gate:") else []
     for g in arm.get("gates") or []:
         w = words.GATES.get(g.get("gate"), {})
         out.append(
             {
                 "name": w.get("label", str(g.get("gate")).replace("_", " ")),
                 "needs": needs(g) or "",
-                "stopped": stopped == f"gate:{g.get('gate')}",
+                "stopped": len(no) == 1 and g is no[0],
             }
         )
     return out

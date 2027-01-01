@@ -201,7 +201,10 @@ export interface AutomationDayAheadItem {
   how?: AutomationDayNextExit["how"];
   entrySession?: string;
   rules?: AutomationDayRule[];
+  /** What it will hold when its window opens, as the engine counts it. */
   holds?: number;
+  /** It then holds the most it may, so it cannot enter unless another rule ends one first. */
+  full?: boolean;
   maxOpen?: number | null;
 }
 

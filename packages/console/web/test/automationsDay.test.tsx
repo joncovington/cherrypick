@@ -20,12 +20,15 @@ const { DayView } = await import("../src/pages/Automations/AutomationsDay");
  * Automations › today draws the module's day as it is: states, words and money come from the document, nothing is
  * added up here. The days are the made-up ones in `tools/states`.
  */
-const state = (name: string): AutomationsDay =>
-  (
-    JSON.parse(fs.readFileSync(new URL(`../../tools/states/automations-today-${name}.json`, import.meta.url), "utf8")) as {
-      api: Record<string, AutomationsDay>;
-    }
-  ).api["/api/automations/day"]!;
+const scenario = (name: string) => {
+  const f = JSON.parse(fs.readFileSync(new URL(`../../tools/states/automations-today-${name}.json`, import.meta.url), "utf8")) as {
+    route: string;
+    expect: string[];
+    api: Record<string, AutomationsDay>;
+  };
+  return { doc: f.api["/api/automations/day"]!, route: f.route, expected: f.expect };
+};
+const state = (name: string): AutomationsDay => scenario(name).doc;
 const CLOSED = state("closed");
 const MIDDAY = state("midday");
 const GAPS = state("gaps");
@@ -127,15 +130,46 @@ describe("Automations › today", () => {
     expect(text(CLOSED)).not.toContain("modelled-chip");
   });
 
+  it("chips a close on a stand-in quote beyond the band with its kinds, and gives no figure without them (#1936)", () => {
+    const c = CLOSED.cards[0]!;
+    const kinds = { estimated: 1, bounded: 1 };
+    const exit = { ...c.positions[0]!.exit!, modelled: ["estimated" as const, "bounded" as const] };
+    const doc = {
+      ...only(CLOSED, c.name, { realisedModelled: kinds, positions: [{ ...c.positions[0]!, exit }, ...c.positions.slice(1)] }),
+      book: { ...CLOSED.book, realisedModelled: kinds },
+    };
+    // On its automation's row and on the trade.
+    expect(text(doc).match(/modelled-chip-word"> stand-in · bounded</g)).toHaveLength(2);
+    const out = words(doc);
+    expect(out).toContain("1 trade, after every cost; counts 1 trade closed on a stand-in quote and 1 trade closed beyond the stored band");
+    expect(out).not.toMatch(/P&L without|at a floor/);
+  });
+
+  it("gives a settled trade the ledger's figures, and no estimate", () => {
+    const c = CLOSED.cards.find((x) => x.name === "condor-1345")!;
+    const s = c.positions[0]!.settling!;
+    const exit = { ...CLOSED.cards[0]!.positions[0]!.exit!, ...s, reason: "settlement", time: null, settlePrice: 2470.5 };
+    const doc = only(CLOSED, c.name, {
+      realised: s.net,
+      settling: null,
+      positions: [{ ...c.positions[0]!, state: "settled", settling: null, exit }],
+    });
+    const out = words(doc, "/automations/summary?auto=condor-1345");
+    expect(out).toContain("Worth at INDX 2,470.50");
+    expect(out).toContain("1 settled");
+    expect(out).not.toContain("Estimated net");
+  });
+
   it("reads n/r where a trade's day is not known, and says the figure is without it", () => {
     expect(words(GAPS)).toContain("1 n/r, not counted");
+    expect(words(GAPS)).toContain("All of them 1 n/r, not counted 9");
     expect(words(GAPS)).toContain("1 of 4 n/r");
     const none = only(CLOSED, "diagonal-monthly", { change: null, unmarked: 1 });
     expect(words(none)).toMatch(/diagonal-monthly Call diagonal, BRDX 1 of 1 none n\/r/);
   });
 
   it("says a graph has no prices rather than drawing an empty one", () => {
-    expect(words(GAPS, "/automations/summary?auto=diagonal-weekly")).toContain("No BRDX prices were recorded this session.");
+    expect(words(GAPS, "/automations/summary?auto=diagonal-weekly")).toContain("No BRDX prices are kept for this session.");
   });
 
   it("calls an earlier session that day, never today", () => {
@@ -152,6 +186,18 @@ describe("Automations › today", () => {
     expect(out).toContain("closes its Jan 14 trade");
     expect(out).toContain("holds 1 of 1 full");
     expect(out).toContain("may enter, holds 4 of 5 no rules");
+  });
+
+  it("calls one full only where the module does", () => {
+    const items = CLOSED.ahead!.items.map((i) => (i.name === "diagonal-monthly" ? { ...i, full: false } : i));
+    expect(words({ ...CLOSED, ahead: { ...CLOSED.ahead!, items } })).toContain("diagonal-monthly may enter, holds 1 of 1 no rules");
+  });
+
+  it("draws each made-up day with the words its file says it must have", () => {
+    for (const name of ["closed", "midday", "gaps", "empty"]) {
+      const { doc, route, expected } = scenario(name);
+      for (const w of expected) expect(words(doc, route), name).toContain(w);
+    }
   });
 
   it("makes a group's heading and every row a button, so either can bring the graph into view", () => {

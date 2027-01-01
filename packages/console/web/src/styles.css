@@ -32378,9 +32378,6 @@ button.pk-row > .pk-best {
 .ad-layout i.ad-g.is-full {
   background: color-mix(in srgb, var(--accent-text) 52%, var(--surface));
 }
-.ad-layout i.ad-g.is-pending {
-  background: var(--pk-r2);
-}
 .ad-layout i.ad-g.is-rule {
   background: var(--warn);
 }
@@ -32390,7 +32387,7 @@ button.pk-row > .pk-best {
 .ad-layout i.ad-g.is-no_data {
   background: color-mix(in srgb, var(--neg) 78%, var(--surface));
 }
-.ad-layout i.ad-g.is-off {
+.ad-layout i.ad-g:is(.is-off, .is-pending) {
   box-shadow: inset 0 0 0 1px var(--text-muted);
 }
 .ad-list .pk-row {

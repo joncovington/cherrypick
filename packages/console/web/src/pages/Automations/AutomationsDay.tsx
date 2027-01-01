@@ -18,7 +18,7 @@ import { ModelledChip, ModelledTotalChip, lineKinds, modelledFoot } from "../../
 import { Section } from "../../components/Section";
 import { WarnChip } from "../../components/WarnChip";
 import { useAutomations, useAutomationsDay } from "../../lib/api";
-import { byGroup, firstPick, gaps, isFull, isOpen, markedAt, nextUp, openOf, windowStart, type DayGroup } from "../../lib/automationsDay";
+import { byGroup, firstPick, gaps, isOpen, markedAt, nextUp, openOf, windowStart, type DayGroup } from "../../lib/automationsDay";
 import { clock12 } from "../../lib/earningsToday";
 import { etTimeOfDay } from "../../lib/etTime";
 import { plural } from "../../lib/format";
@@ -46,9 +46,11 @@ function LoopChip() {
   if (last === undefined || day === undefined || !day.ok) return null;
   if (!day.isToday || !day.tradingDay) return <span className="chip">market closed today</span>;
   if (day.sessionOver) return <span className="chip">loop done for the day</span>;
+  const now = etTimeOfDay(Date.now());
   const ran = last === null ? "never ran" : `ran ${agoWords(last.ageSeconds)}`;
-  if (etTimeOfDay(Date.now()) < "09:35") return <span className="chip">market opens at 9:30 AM</span>;
+  if (now < "09:30") return <span className="chip">market opens at 9:30 AM</span>;
   if (last !== null && last.ageSeconds < 900) return <span className="chip">loop {ran}</span>;
+  if (now < "09:35") return <span className="chip">loop starting</span>;
   return (
     <WarnChip label="loop not running" title="The paper loop">
       <p>It {last === null ? "never ran" : `last ${ran}`}. Nothing is entered or closed until it runs again.</p>
@@ -291,7 +293,10 @@ function ListCard({ doc, picked, onPick }: { doc: AutomationsDay; picked: string
           </section>
         ))}
         <div className="pk-row ad-total">
-          <b>All of them</b>
+          <span>
+            <b>All of them</b>
+            {doc.book.unmarked > 0 ? <small>{doc.book.unmarked} n/r, not counted</small> : null}
+          </span>
           <b>{doc.counts.open}</b>
           <b className="ad-closed">{doc.counts.closed + doc.counts.settled === 0 ? NONE : <Cash v={doc.book.realised} />}</b>
           <b>{doc.counts.open === 0 ? NONE : <Cash v={doc.book.change} />}</b>
@@ -372,7 +377,7 @@ function NextItem({ i }: { i: AutomationDayAheadItem }) {
         <span>{i.words}</span>
       </li>
     );
-  const full = isFull(i);
+  const full = i.full === true;
   const holds =
     i.maxOpen == null ? ((i.holds ?? 0) > 0 ? `, holds ${i.holds}` : "") : (i.holds ?? 0) > 0 ? `, holds ${i.holds} of ${i.maxOpen}` : "";
   const from = i.entrySession === undefined ? "open" : shortDay(i.entrySession);
@@ -425,7 +430,7 @@ function NextCard({ doc }: { doc: AutomationsDay }) {
   if (next === null) return null;
   const { items, session, weekday } = next.list;
   const half = Math.ceil(items.length / 2);
-  const kinds = new Set(items.map((i) => (i.kind === "due" ? (isFull(i) ? "full" : "due") : i.kind === "half_day" ? "full" : "end")));
+  const kinds = new Set(items.map((i) => (i.kind === "due" ? (i.full ? "full" : "due") : i.kind === "half_day" ? "full" : "end")));
   const list = (part: AutomationDayAheadItem[], from: number) => (
     <ol className="ey-clock ad-next" start={from + 1}>
       {part.map((i, n) => (

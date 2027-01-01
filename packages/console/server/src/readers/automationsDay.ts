@@ -67,6 +67,9 @@ function kindOf(d: Partial<AutomationDayDecision>): AutomationDecisionKind {
   return d.state === undefined || d.state === "passed" ? "rule" : d.state;
 }
 
+/** What a gate from before its numbers left out. */
+const EMPTY_GATE = { needs: null, min: null, max: null, scale: null };
+
 const EMPTY_MONEY: AutomationDayMoney = {
   realised: null,
   settling: null,
@@ -109,7 +112,14 @@ function withFloorDefaults(doc: Partial<AutomationsDay>): Partial<AutomationsDay
               maxOpen: c.maxOpen ?? null,
               open: c.open ?? (c.positions ?? []).filter((p) => p.state === "entered" || p.state === "held").length,
               rules: c.rules ?? [],
-              decision: c.decision ? { ...c.decision, kind: kindOf(c.decision), brief: c.decision.brief ?? null } : null,
+              decision: c.decision
+                ? {
+                    ...c.decision,
+                    kind: kindOf(c.decision),
+                    brief: c.decision.brief ?? null,
+                    ...(c.decision.gate ? { gate: { ...EMPTY_GATE, ...c.decision.gate } } : {}),
+                  }
+                : null,
               positions: (c.positions ?? []).map((p) => ({
                 ...p,
                 nextExit: p.nextExit ?? null,
