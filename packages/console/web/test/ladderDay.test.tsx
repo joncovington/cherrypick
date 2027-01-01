@@ -142,9 +142,6 @@ describe("the ladder day's words", () => {
     expect(words.fillWhy(gapBuy)).toBe("Level 30.31 (chain 30.24). The fund was already under it, so the buy filled at the ask.");
     expect(words.sharesText(gapBuy)).toBe("32–33 sh");
     const buy: LadderDayFill = { ...gapBuy, how: "crossed", lots: [{ ...gapBuy.lots[0]! }] };
-    const levels = { once: { SOXL: { drop: 0.04, gain: 0.02 } } };
-    expect(words.fillWhy(buy, { drops: { once: 0.05 }, levels })).toContain(": 4% under the previous close");
-    expect(words.fillWhy(buy, { drops: { once: 0.05 } })).toContain(": 5% under the previous close");
     expect(words.fillWhy(buy)).toMatch(/: under the previous close/);
     expect(words.fillWhy(sell())).toBe("Target 50.72, reached. Bought 2026-11-19 at 48.76, held 11 days.");
     expect(words.fillNet(sell())).toBe("+$39.13 per lot");

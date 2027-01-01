@@ -155,7 +155,8 @@ describe("what a change reads as", () => {
       funds: ["AAAX"],
       rules: { own: rule("session", { symbols: ["AAAX"] }), against: rule("session") },
     });
-    expect(page.changeWords(funds)).toBe("the same rule, on funds of its own");
+    expect(page.changeWords(funds)).toBe("the same rule; compared on AAAX only");
+    expect(page.changeWords({ ...own, funds: ["AAAX", "BBBX"] })).toBe("AAAX: 4% under, 2% over cost; compared on AAAX and BBBX only");
     expect(page.ruleLines(funds)).toContainEqual(["Funds it buys", "every fund", "AAAX"]);
   });
 });

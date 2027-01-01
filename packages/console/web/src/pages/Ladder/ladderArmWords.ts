@@ -2,7 +2,7 @@
 import type { LadderArms, LadderArmsRow, LadderChange, LadderChanges, LadderLotApart, LadderRuleChange } from "@console/shared";
 import { plural } from "../../lib/format";
 import { nearestBuy, stopped } from "./LadderArmsTab";
-import { ownLevels, pct } from "../../lib/ladderWords";
+import { pct, ruleSide } from "../../lib/ladderWords";
 import { buysWords } from "./LadderChangesTab";
 import { lotSize } from "./LadderLots";
 import { spreadLabels } from "./LadderParts";
@@ -17,20 +17,18 @@ export type Said = [head: string, more: string];
 /** Where it buys, when it sells and how much it may hold: a line each, with what goes under it. Null for an arm that is off. */
 export function ruleSaid(a: Pick<LadderArmsRow, "rule" | "room" | "levels" | "lots">): { buys: Said; sells: Said; room: Said } | null {
   if (a.rule === null) return null;
-  const { entry, drop, target } = a.rule;
-  const d = pct(drop);
+  const { entry, target } = a.rule;
+  const [drop, sell] = [ruleSide(a.rule, "drop"), ruleSide(a.rule, "gain")];
+  const d = pct(drop.flat);
   const buys: Record<string, Said> = {
     session: [`${d} steps under yesterday's close`, "one lot at each step, every session"],
     once: [`${d} under yesterday's close`, "at most one buy a day in each fund"],
     chain: [`${d} under the last lot bought`, "under yesterday's close when none is open"],
     close_reset: [`${d} steps under the latest 4 PM close`, "the levels move at 4 PM, not overnight"],
   };
-  const gain = `${pct(target.gain)} over cost`;
+  const gain = `${pct(sell.flat)} over cost`;
   /** With each fund the arm trades by a percentage of its own after it. */
-  const own = ([head, more]: Said, of: "drop" | "gain"): Said => [
-    head,
-    [more, ...ownLevels(a.rule!.levels, of)].filter((x) => x !== "").join("; "),
-  ];
+  const own = ([head, more]: Said, funds: string[]): Said => [head, [more, ...funds].filter((x) => x !== "").join("; ")];
   const sells: Said =
     target.hold_days === null
       ? [gain, "no stop, no time limit"]
@@ -55,7 +53,7 @@ export function ruleSaid(a: Pick<LadderArmsRow, "rule" | "room" | "levels" | "lo
           ].join(", ") || "a limit for each fund",
           `${lotSize(a.room).replace(/\.00\b/g, "")} lots, ${funds.length === 1 ? `${funds[0]!} only` : list(funds)}`,
         ];
-  return { buys: own(buys[entry] ?? [buysWords(a.rule), ""], "drop"), sells: own(sells, "gain"), room };
+  return { buys: own(buys[entry] ?? [buysWords(a.rule), ""], drop.own), sells: own(sells, sell.own), room };
 }
 
 /* ---------------------------------------------------------------- its ladder */

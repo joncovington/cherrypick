@@ -19,7 +19,7 @@ import type {
 import { useLadderChanges, useLadderLive, useLadderLiveChanges } from "../../lib/api";
 import { plural } from "../../lib/format";
 import { clock12 } from "../../lib/earningsToday";
-import { armWords, ownLevels, pct, ruleName } from "../../lib/ladderWords";
+import { armWords, ownLevels, pct, ruleName, ruleSide } from "../../lib/ladderWords";
 import { roundAxis } from "../../lib/meicRecord";
 import { armHref } from "../../components/armpage/ModuleArmPage";
 import { Card } from "../../components/DataTable";
@@ -87,8 +87,8 @@ export function whyWords(c: LadderChange, least: number): string {
 }
 
 /** Where an arm buys, in a few words. */
-export function buysWords(r: Pick<LadderChangeRule, "entry" | "drop">): string {
-  const d = pct(r.drop);
+export function buysWords(r: Pick<LadderChangeRule, "entry" | "drop" | "target" | "levels" | "symbols">): string {
+  const d = pct(ruleSide(r, "drop").flat);
   const words: Record<string, string> = {
     session: `${d} steps under the last close`,
     once: `${d} under the last close, one a day`,
@@ -117,8 +117,10 @@ export function changeWords(c: Pick<LadderChange, "differs" | "rules" | "funds">
     size: () => "other lot sizes or limits",
     levels: () => ownLevels(own.levels).join("; ") || `no percentage of its own on ${Object.keys(against.levels ?? {}).join(" and ")}`,
   };
-  if (c.differs.length === 0 && c.funds) return "the same rule, on funds of its own";
-  return c.differs.length === 0 ? "another setting differs" : c.differs.map((k) => says[k]()).join("; ");
+  // Every figure beside these words leaves out the lots of a fund only one of the two buys.
+  const on = c.funds ? [`compared on ${c.funds.join(" and ")} only`] : [];
+  if (c.differs.length === 0) return c.funds ? ["the same rule", ...on].join("; ") : "another setting differs";
+  return [...c.differs.map((k) => says[k]()), ...on].join("; ");
 }
 
 /* ---------------------------------------------------------------- every change */
@@ -126,7 +128,7 @@ export function changeWords(c: Pick<LadderChange, "differs" | "rules" | "funds">
 const EVERY_HELP = help("Every change under test", [
   [
     "The difference",
-    "What each arm has made, sold and open together, after fees, counting only lots bought since the later of the two began. A lot the older arm already held is one the newer could never have bought.",
+    "What each arm has made, sold and open together, after fees, counting only lots bought since the later of the two began. A lot the older arm already held is one the newer could never have bought. Two arms that buy different funds are compared on the ones both buy.",
   ],
   [
     "Gap per session",

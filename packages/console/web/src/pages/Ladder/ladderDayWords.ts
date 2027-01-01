@@ -9,7 +9,6 @@ import type {
 } from "@console/shared";
 import { fmtCash, fmtMoney } from "../../lib/format";
 import { clock12 } from "../../lib/earningsToday";
-import { pct } from "../../lib/ladderWords";
 import { price } from "./ladderModels";
 
 /**
@@ -69,9 +68,8 @@ function distinct<T>(xs: T[]): T[] {
   return [...new Set(xs)];
 }
 
-/** Why a fill is where it is, in a sentence. The drop is the arm's own for that fund, else the arm's; left out where
- *  the read has neither. */
-export function fillWhy(f: LadderDayFill, { drops, levels }: Pick<LadderDay, "drops" | "levels"> = {}): string {
+/** Why a fill is where it is, in a sentence. No percentage: an arm may have its own for the fund. */
+export function fillWhy(f: LadderDayFill): string {
   if (f.side === "buy") {
     // The level most of the fill's lots rested at leads; an arm at another is named beside it.
     const counts = new Map<number, number>();
@@ -81,11 +79,9 @@ export function fillWhy(f: LadderDayFill, { drops, levels }: Pick<LadderDay, "dr
     const lv = `Level ${p2(main)}${others.length > 0 ? ` (${distinct(others).join(", ")})` : ""}`;
     if (f.how === "gap") return `${lv}. The fund was already under it, so the buy filled at the ask.`;
     const lot = f.lots[0];
-    const drop = lot === undefined ? undefined : (levels?.[lot.arm]?.[f.symbol]?.drop ?? drops?.[lot.arm]);
-    const d = drop === undefined ? "" : `${pct(drop)} `;
-    if (lot?.basis === "last_lot") return `${lv}: ${d}under the last lot bought, ${p2(lot.anchor)}.`;
-    if (lot?.basis === "session_step") return `${lv}: the session's step ${String(lot.step ?? "?")}, ${d}under the step before.`;
-    return `${lv}: ${d}under the previous close${lot?.ref_close != null ? `, ${p2(lot.ref_close)}` : ""}.`;
+    if (lot?.basis === "last_lot") return `${lv}: under the last lot bought, ${p2(lot.anchor)}.`;
+    if (lot?.basis === "session_step") return `${lv}: the session's step ${String(lot.step ?? "?")}, under the step before.`;
+    return `${lv}: under the previous close${lot?.ref_close != null ? `, ${p2(lot.ref_close)}` : ""}.`;
   }
   const targets = distinct(f.lots.map((l) => l.target ?? null).filter((x): x is number => x !== null));
   const t = `Target ${targets.map(p2).join(" / ") || "—"}`;

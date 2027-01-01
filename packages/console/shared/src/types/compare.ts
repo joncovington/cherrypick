@@ -88,7 +88,7 @@ export interface CompareArm {
    *  read on its own, with no control and never one (`core.registry`, #1579). */
   history: boolean;
   start: string | null;
-  start_reason: "era" | "arm_added" | "era_stamp" | "first_row";
+  start_reason: "era" | "arm_added" | "arm_changed" | "era_stamp" | "first_row";
   trades: number;
   /** Closed rows the ledger left without their money (net n/r): in no figure here, only counted.
    *  Optional: absent on a document written before the bridge carried it. */

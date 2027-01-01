@@ -25,7 +25,7 @@ import type {
 import { useLadder, useLadderArms, useLadderLive, useLadderLiveArms, useLadderLiveStatus } from "../../lib/api";
 import { clock12 } from "../../lib/earningsToday";
 import { plural } from "../../lib/format";
-import { armWords, byArmOrder, ownLevels, pct, waitWords } from "../../lib/ladderWords";
+import { armWords, byArmOrder, pct, ruleSide, waitWords } from "../../lib/ladderWords";
 import { Card } from "../../components/DataTable";
 import { CardWait } from "../../components/CardWait";
 import { Section } from "../../components/Section";
@@ -119,10 +119,12 @@ export function ruleRows(t: Pick<LadderArms, "arms" | "funds" | "live_funds">): 
     // A rule that prices from a lot is best shown on a fund where it holds one; the rest share live's fund.
     const symbol = mine.find((s) => a.levels[s]!.from_last_lot) ?? mine.find((s) => t.live_funds.includes(s)) ?? mine[0] ?? null;
     const levels = symbol === null ? null : a.levels[symbol]!;
-    const own = [...(a.rule.symbols ? [`${a.rule.symbols.join(" and ")} only`] : []), ...ownLevels(a.rule.levels, "drop")];
-    const key = [a.rule.entry, a.rule.drop, own.join(), levels?.from_last_lot ? `${symbol} ${String(levels.start)}` : ""].join("|");
+    const { flat: drop, own: steps } = ruleSide(a.rule, "drop");
+    // Of the funds it lists, those switched on: it buys no other.
+    const own = [...(a.rule.symbols && mine.length > 0 ? [`${mine.join(" and ")} only`] : []), ...steps];
+    const key = [a.rule.entry, drop, own.join(), levels?.from_last_lot ? `${symbol} ${String(levels.start)}` : ""].join("|");
     const row = rows.get(key);
-    if (row === undefined) rows.set(key, { key, entry: a.rule.entry, drop: a.rule.drop, own, arms: [a], symbol, levels });
+    if (row === undefined) rows.set(key, { key, entry: a.rule.entry, drop, own, arms: [a], symbol, levels });
     else {
       row.arms.push(a);
       if (symbol === row.symbol && (levels?.steps.length ?? 0) > (row.levels?.steps.length ?? 0)) row.levels = levels;
@@ -385,12 +387,16 @@ const SELL_HELP = help("When they sell", [
 
 function SellCard({ t }: { t: LadderArms }) {
   const groups = new Map<string, Running[]>();
+  const target = (a: Running): Targets => ({ ...a.rule.target, gain: ruleSide(a.rule, "gain").flat });
   for (const a of byArmOrder(running(t.arms))) {
-    const key = JSON.stringify([a.rule.target, ownLevels(a.rule.levels, "gain")]);
+    const key = JSON.stringify([target(a), ruleSide(a.rule, "gain").own]);
     groups.set(key, [...(groups.get(key) ?? []), a]);
   }
   const list = [...groups.values()].sort((a, b) => Number(falls(a[0]!.rule.target)) - Number(falls(b[0]!.rule.target)));
-  const first = (f: boolean) => list.find((g) => falls(g[0]!.rule.target) === f)?.[0]!.rule.target ?? null;
+  const first = (f: boolean) => {
+    const g = list.find((rows) => falls(rows[0]!.rule.target) === f);
+    return g === undefined ? null : target(g[0]!);
+  };
   return (
     <Card
       title="When they sell"
@@ -410,8 +416,8 @@ function SellCard({ t }: { t: LadderArms }) {
     >
       <div className="lr-sell">
         {list.map((g) => {
-          const x = g[0]!.rule.target;
-          const own = ownLevels(g[0]!.rule.levels, "gain");
+          const x = target(g[0]!);
+          const { own } = ruleSide(g[0]!.rule, "gain");
           return (
             <section key={g[0]!.arm}>
               <h4>{falls(x) ? "Falling" : "Fixed"}</h4>
@@ -692,10 +698,16 @@ export function stopped(a: LadderArmsRow, symbol: string, live: readonly string[
   const levels = a.levels[symbol];
   if (levels === undefined) {
     if (!a.enabled) return ["switched off", "it buys nothing"];
-    const mine = a.rule?.symbols ?? null;
+    const mine = a.rule?.symbols ? Object.keys(a.levels) : null;
     return [
       "not traded",
-      mine !== null ? `it buys ${mine.join(" and ")} only` : live.length > 0 ? `live buys ${live.join(" and ")} only` : "",
+      mine !== null
+        ? mine.length > 0
+          ? `it buys ${mine.join(" and ")} only`
+          : "none of its funds is on"
+        : live.length > 0
+          ? `live buys ${live.join(" and ")} only`
+          : "",
     ];
   }
   const fund = a.room?.per_fund.find((f) => f.symbol === symbol);

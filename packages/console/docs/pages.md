@@ -1757,7 +1757,8 @@ answer, with the masked account beside it. "history test failed" always shows. A
 - **Where is the price, and where would it buy next?** Each fund's session by five minutes with the close
   before, its fills, the lots' sell prices (one too far above the session is named over the chart, not
   drawn) and the stretches with no quotes. Under it the next two buys, each with what keeps it from buying
-  (a full limit "waits for a sale"; only on the latest session, since the config holds today's limits) or, on
+  (a full limit "waits for a sale"; only on the latest session, since the config holds today's limits; a fund the arm
+  only holds a lot of says it does not buy it) or, on
   live, whether it rests at the broker. Once the session is over
   and its close has posted they are the next session's. Live records no prices, so both ledgers read the
   paper loop's.
@@ -1897,7 +1898,8 @@ is ahead of the one it changes a rule of, and which rules changed. Every dollar,
 
 - **Every change under test** (paper): each running arm beside the arm it differs from by a rule, worked out from the two
   arms' rules. Both sides count only lots bought since the later of the two began (the day it joined, or its first lot), or since a rule change that restarts
-  the count, sold and open, after fees (owner's call), to the last session that is over. The gap per session has the
+  the count, sold and open, after fees (owner's call), to the last session that is over. Two arms that buy different funds are compared
+  on the ones both buy, and the row says which. The gap per session has the
   suite's 95% range and is read from 10 sessions. A falling target no lot has reached reads "not used yet".
 - **The picked change** (paper; the arm carries over from the other tabs): the two rules line by line, each fund at its
   own percentages and the funds each buys where they list them, and the average

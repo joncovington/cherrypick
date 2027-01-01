@@ -300,6 +300,7 @@ function lineColumn(c: CompareColumn): Column<JoinedArm> {
 
 function armLabel(a: CompareArm): string {
   if (a.start_reason === "arm_added") return `from ${a.start ?? "—"}, when the arm was added`;
+  if (a.start_reason === "arm_changed") return `from ${a.start ?? "—"}, when the arm's own rule changed`;
   if (a.start_reason === "first_row") return `from its first row, ${a.start ?? "—"}`;
   return "";
 }

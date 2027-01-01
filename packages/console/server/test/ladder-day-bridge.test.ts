@@ -603,11 +603,11 @@ describe.skipIf(theirSold === null)("the sold bridge passes on what the module i
     expect(keys(g)).toEqual("example live live_problem ok paper paper_problem rule".split(" "));
     expect(keys(g["paper"])).toEqual("arms buys drop funds gain hours max_open_lots_total".split(" "));
     const first = (part: string, list: string) => (g[part]![list] as object[])[0];
-    expect(keys(first("paper", "arms"))).toEqual("arm entry follows target".split(" "));
+    expect(keys(first("paper", "arms"))).toEqual("arm entry follows levels symbols target".split(" "));
     expect(keys(first("paper", "buys"))).toEqual("drop entry".split(" "));
     expect(keys(first("paper", "funds"))).toEqual("drop gain lot_dollars max_open_lots symbol".split(" "));
     expect(keys(g["live"])).toEqual(
-      "arm dry_run funds halt_cancels hours loss_dollars loss_frac lot_dollars lots max_open_dollars min_shares".split(" "),
+      "arm dry_run funds halt_cancels hours loss_dollars loss_frac lot_dollars lots max_open_dollars min_shares off sizes".split(" "),
     );
     expect(keys(g["live"]!["hours"])).toEqual(["end", "start"]);
     expect(keys(g["rule"])).toEqual("breakeven_days floor fresh_minutes hold_days old_days".split(" "));
