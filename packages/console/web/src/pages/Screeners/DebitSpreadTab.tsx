@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { DebitSpreadAccount, DebitSpreadPayload } from "@console/shared";
+import type { DebitSpreadAccount, DebitSpreadPayload, DebitSpreadRow } from "@console/shared";
 import { CardHelpButton, HelpSection, HelpWarn, type CardHelpContent } from "../../components/CardHelp";
 import { sortRows, useSortChoice } from "../../components/FilterSort";
 import { Card } from "../../components/DataTable";
@@ -56,6 +56,9 @@ export function DebitHead() {
 
 const share = (a: DebitSpreadAccount) => (a.capPct === null ? null : `${(a.capPct * 100).toFixed(1).replace(/\.0$/, "")}%`);
 
+/** Whether the day's list was built before the opening fee was counted, so nothing on it may say it was. */
+const beforeFees = (rows: readonly DebitSpreadRow[]): boolean => rows.some((r) => r.widths.some((w) => w.trade === null));
+
 export function debitHelp(d: DebitSpreadPayload | undefined): CardHelpContent {
   const rule = d?.rule;
   return {
@@ -84,7 +87,8 @@ export function debitHelp(d: DebitSpreadPayload | undefined): CardHelpContent {
         </HelpSection>
         <HelpSection title="The size">
           <p>
-            One contract, the widest the account can spend on after the opening fee:{" "}
+            One contract, the widest the account can spend on
+            {d !== undefined && beforeFees(d.rows) ? ", before fees" : " after the opening fee"}:{" "}
             {d?.account?.dollars != null ? `${amount(d.account.dollars)} that day` : "a set share of net liq"}, and never more than its free
             buying power. How full the account already is is not judged here.
           </p>
@@ -99,7 +103,10 @@ export function debitHelp(d: DebitSpreadPayload | undefined): CardHelpContent {
 
 const FUNNEL_HELP = help("What is left, and why", [
   ["The bar", "Every spread on the day’s list, on the side picked: the ones shown, then the ones each reason hides."],
-  ["The switches", "Turn one off to bring those spreads back, marked with the reason. One another switch also hides stays hidden."],
+  [
+    "The switches",
+    "Turn one off to bring those spreads back, marked with the reason. A spread that a second switch also hides stays hidden.",
+  ],
   ["Counted once", "A spread that fails for two reasons is counted under the first one, from the top."],
   ["Fits", "Within the account’s limit with its opening fee, and no report before expiry."],
   ["What one may cost", "The account’s own limit for one trade, from that day’s reading of it. It is not set here."],
@@ -203,6 +210,7 @@ function Spreads({
   const all = params.get("names") === "all" || rows.indexOf(picked) >= ROWS;
   const most = dollars !== null && dollars > 0 ? dollars : Math.max(1, ...rows.map((s) => costOf(s.width)));
   const expiries = [...new Set(rows.map((s) => s.row.expiry))];
+  const paid = beforeFees(rows.map((s) => s.row)) ? "The price before fees" : "The price and the opening fee";
   return (
     <Card
       title={`Spreads that ${fits ? "fit" : "are left"}`}
@@ -220,8 +228,8 @@ function Spreads({
         [
           "Costs",
           dollars === null
-            ? "The price and the opening fee, which is also the most it can lose. The bar is measured against the largest here."
-            : "The price and the opening fee, which is also the most it can lose. The bar is that against the account’s limit.",
+            ? `${paid}, which is also the most it can lose. The bar is measured against the largest here.`
+            : `${paid}, which is also the most it can lose. The bar is that against the account’s limit.`,
         ],
         ["IV rank", "Where the name’s volatility sits in its own past year, from 0 to 100. Low means its options are cheap for it."],
       ])}
@@ -515,7 +523,7 @@ export function DebitSpreadTab() {
           {
             id: "cost",
             label: costs,
-            why: "Even its narrowest spread that trades enough does, with its opening fee.",
+            why: `Even its narrowest spread that trades enough does, ${beforeFees(data.rows) ? "before fees" : "with its opening fee"}.`,
             hidden: gone("cost"),
             marked: count((s) => s.sizing === "too-big"),
             on: !f.allSizes,
@@ -677,7 +685,7 @@ export function DebitSpreadTab() {
                   key={rowId(picked.row)}
                   r={picked.row}
                   w={byHand ?? picked.width}
-                  rule={{ width: picked.width, fits: picked.sizing === "fits" }}
+                  rule={{ width: picked.width, fits: picked.sizing === "fits" && picked.row.earnings !== "in-trade" }}
                   day={day}
                   dollars={dollars}
                   rankMax={data.rule.ivRankMax}

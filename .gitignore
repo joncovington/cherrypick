@@ -33,6 +33,8 @@ venv/
 # invisible before -- declare them so that stays true regardless of tool version or behavior.
 .pytest_cache/
 .ruff_cache/
+# Vitest run from the root leaves its cache in node_modules/.vite here.
+node_modules/
 # A Windows --basetemp passed through Git Bash loses its backslashes and becomes a relative folder
 # named like "Users<name>AppData...scratchpadbt-1" in whatever folder the command ran from.
 # tools/check_personal.py refuses one in a commit as well (the pre-commit hook and CI).

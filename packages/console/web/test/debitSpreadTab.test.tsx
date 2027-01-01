@@ -329,8 +329,19 @@ describe("turned off, unsized and older lists", () => {
     expect(text(five, "?q=zzz")).toContain("0 of 3 spreads shown the filters beside this hide every one");
     expect(text(five, "?leveraged=hide")).toContain("2 of 3 spreads shown");
     expect(text(base([row({ earnings: "in-trade" })]), "?earnings=all")).toContain("1 of 1 spreads shown");
+    expect(fit(base([row({ earnings: "in-trade" })]), "?earnings=all")).toBe(false);
     // $349 before the fee is over $350 with it, and a list from before the fee cannot say which.
     expect(fit(base([row({ widths: [gross(width(10, 349)), gross(width(15, 420))] })]))).toBe(false);
+  });
+
+  it("does not say a fee was counted on a list built before they were", () => {
+    const old = base([row({ widths: [gross(width(10, 300))] }), big({ widths: [gross(width(20, 900))] })]);
+    for (const p of [old, base([row(), big()])]) {
+      const counted = p !== old;
+      const words = html(p) + plain(at(debitHelp(p).body));
+      expect(words.includes("with its opening fee.")).toBe(counted);
+      expect(words.includes("after the opening fee")).toBe(counted);
+    }
   });
 
   it("before fees says so and draws no graph", () => {

@@ -101,8 +101,8 @@ thresholds.
   Pick a spread to see what it costs, its profit and loss at expiry on a graph, the other widths, how far the
   share must move to break even, and where the name's IV rank sits. If the share does not move, the whole cost is
   lost. Many days have no spread that fits: the page then lists the hidden ones with the reason for each, and
-  links the last day one did. Days built before fees were counted show figures before fees and no graph. A
-  half-day session builds no rows.
+  links the last day one did. Days built before fees were counted show figures before fees and no graph, and are
+  never the day linked. A half-day session builds no rows.
 - **fair value** (`/screeners/valuation`): one DCF estimate per name from the company's own annual
   statements, in views `valued`, `pmcc` and `all`. Each row shows price, fair value, **reach** and
   **stretch**. Opening a name shows the whole model.

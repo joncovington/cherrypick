@@ -556,7 +556,8 @@ board and skate. Then the income lists: short puts, covered calls and credit spr
   rule's with both volatilities, the money and the order in words. Every dollar is the builder's `trade`, after
   the opening fee (list version 9); an older day shows figures before fees and no graph. With none left the page
   lists every spread the switches hide with its cost against the amount and its reason, and links `lastFit`, the newest of
-  the 30 earlier sessions where one fit that day's own amount. Orders are by name, cost or expiry, never by what
+  the 30 earlier sessions where one fit that day's own amount with
+  fees counted (a day before list version 9 is passed over, so there may be no link). Orders are by name, cost or expiry, never by what
   a spread can make. Behind `NeedsDolt`: the setups come from the history store. **No tested edge**: items 17
   and 172 failed.
 - **Time spreads** (`TimeSpreadsTab.tsx`; manage's README, "Time spreads"): the day's
