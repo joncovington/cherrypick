@@ -80,7 +80,7 @@ thresholds.
   The first card counts what each filter hides, with its switch beside the count. Two matter most: names with
   no form your account has the buying power for, and names whose credit does not also cover the opening fee, so they lose a
   little above the calls. Drag **Least kept above** to ask for more room: a
-  slightly worse fill, or the broker's fees for being assigned, can take a few dollars.
+  slightly worse fill can take a few dollars.
 
   Pick a name to see its profit and loss at expiry on a graph, both forms side by side, and its money after the
   opening fee. When nothing fits, the page names the closest one and says what it missed by. Days built before

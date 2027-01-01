@@ -112,10 +112,7 @@ const FUNNEL_HELP = help("What is left, and why", [
   ["The bar", "Every name on the day’s list: the ones shown, then the ones each reason hides."],
   ["The switches", "Turn one off to bring those names back. They return marked with the reason."],
   ["Counted once", "A name that fails for two reasons is counted under the first one, from the top."],
-  [
-    "Above the calls",
-    "The credit has to cover the call spread and the opening fee, or a jump in the share loses money. Fees for being assigned are not counted.",
-  ],
+  ["Above the calls", "The credit has to cover the call spread and the opening fee, or a jump in the share loses money."],
   ["Least kept above", "What one contract must still keep after fees if the share jumps. More leaves room for a worse fill."],
 ]);
 
@@ -188,11 +185,7 @@ function RowChips({ l, available, sized, mixed }: { l: Lizard; available: number
     losesAbove(f)
       ? chip("chip-warn", `loses ${cents(above)} above`, "If the share ends over both calls, the credit does not cover the opening fee.")
       : f.trade !== null && above < THIN_ABOVE
-        ? chip(
-            "chip-warn",
-            `keeps only ${cents(above)} above`,
-            "A slightly worse fill, or the fees for being assigned, would take it if the share ends over both calls.",
-          )
+        ? chip("chip-warn", `keeps only ${cents(above)} above`, "A slightly worse fill would lose money if the share ends over both calls.")
         : null,
     r.leveraged ? chip("chip-warn", `${r.leveraged} fund`, "Resets daily: it can move in ways its delta does not price.") : null,
     mixed && r.window !== null && r.window !== "30-45" ? chip("", "later monthly", "No monthly was listed 30 to 45 days out.") : null,
@@ -592,7 +585,7 @@ export function JadeLizardTab() {
                   lead={
                     <Lead value={`${fmtCount(shown.length)} of ${fmtCount(all.length)}`} unit={fits ? "names fit" : "names shown"}>
                       {safe
-                        ? "none loses money if the share jumps, before assignment fees"
+                        ? "none loses money if the share jumps"
                         : shown.length === 0
                           ? "each is hidden by the first reason it meets"
                           : priced

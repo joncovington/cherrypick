@@ -235,7 +235,7 @@ export function IncomeTrade({
       collapseKey="income-trade"
       className="ss-card pk-trade"
       help={help(`${r.symbol} ${tradeName(r)}`, [
-        ["At expiry", "One contract held to the end. Closing early or being assigned adds its own fees."],
+        ["At expiry", "One contract held to the end. Closing early adds its own fees."],
         ...(call
           ? ([["The shares", "The figures count 100 shares from this list’s price, not from what you paid for yours."]] as Array<
               [string, string]

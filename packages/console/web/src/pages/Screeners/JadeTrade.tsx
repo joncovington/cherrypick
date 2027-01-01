@@ -18,7 +18,7 @@ import { aboveOf, creditOf, holdOf, losesAbove, lossOf, nameOf } from "./jadeRow
 
 export const FORM = { classic: "cash-secured", defined: "put spread" } as const;
 export const cents = (v: number) => `$${Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-/** Under this much kept above the calls, dollars, a slightly worse fill or the assignment fees take it. */
+/** Under this much kept above the calls, dollars, a slightly worse fill takes it. */
 export const THIN_ABOVE = 10;
 const perShare = (v: number) => v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 4 });
 export const dollars = (v: number) => `$${Math.round(v).toLocaleString("en-US")}`;
@@ -231,11 +231,7 @@ export function JadeTrade({
       collapseKey="jade-trade"
       className="ss-card pk-trade"
       help={help(title, [
-        ["At expiry", "One contract held to the end. Closing early or being assigned adds its own fees."],
-        [
-          "Above the calls",
-          "If the share ends over both calls, one is assigned and the other exercised. The broker charges for each, and that is not counted here.",
-        ],
+        ["At expiry", "One contract held to the end. Closing early adds its own fees."],
         [
           "Between two strikes",
           "If the share ends between a strike you sell and the one you buy you can be left holding or short 100 shares, so close it before expiry.",
@@ -259,11 +255,8 @@ export function JadeTrade({
             <span className="chip chip-warn" title="After its opening fee it loses money if the share ends over both calls.">
               loses above
             </span>
-          ) : above < THIN_ABOVE ? null : (
-            <span
-              className="chip chip-ok"
-              title="After its opening fee it does not lose money if the share ends over both calls. Fees for being assigned are not counted."
-            >
+          ) : (
+            <span className="chip chip-ok" title="After its opening fee it does not lose money if the share ends over both calls.">
               no loss above
             </span>
           )}

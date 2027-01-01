@@ -273,10 +273,12 @@ describe("what hides a name", () => {
     expect(text("?above=all&least=5")).toContain("it would lose $1.00");
   });
 
-  it("calls it no loss above only with room for the assignment fees", () => {
-    expect(text()).not.toContain("no loss above");
-    payload = base([row("AAA", { accountForm: "classic" })]);
+  it("says no loss above from $0 kept, and nothing about being assigned", () => {
+    payload = base([row("LEVEL", { defined: loses(0) })]);
     expect(text()).toContain("no loss above");
+    expect(html()).not.toMatch(/assign/i);
+    payload = base([row("LOSE", { defined: loses(-1) })]);
+    expect(text("?above=all")).not.toContain("no loss above");
   });
 
   it("finds a name", () => {
@@ -299,7 +301,7 @@ describe("the list", () => {
   });
 
   it("says they fit, and that none loses above, only when that is so of every one shown", () => {
-    expect(text()).toContain("1 of 1 names fit none loses money if the share jumps, before assignment fees");
+    expect(text()).toContain("1 of 1 names fit none loses money if the share jumps");
     payload = base([row("AAA"), row("BIG", TOO_BIG)]);
     expect(text("?size=all")).toContain("2 of 2 names shown");
     expect(text("?size=all")).toContain("Jade lizards that are left");

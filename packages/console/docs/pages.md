@@ -538,8 +538,7 @@ board and skate. Then the income lists: short puts, covered calls and credit spr
   checks a put spread against it), earnings before expiry, too thin, loses money above the calls, leveraged funds, and the least kept
   above (a slider, `?least=`). The form menu chooses what is counted; it hides nothing. The picked trade
   (`?pick=`, `?way=` for its other form) has the graph at expiry, both forms, the money and the order in
-  words. Every dollar is the builder's `trade`, after the opening fee (list version 8) and before any
-  assignment fee; an older day shows the reader's figures before fees, no graph, and no word on what is lost above. With none left, `closest` names the one a
+  words. Every dollar is the builder's `trade`, after the opening fee (list version 8); an older day shows the reader's figures before fees, no graph, and no word on what is lost above. With none left, `closest` names the one a
   single test hides: first one that loses above or keeps too little, then thin, earnings, and the account.
   Orders are by name, loss, buying power or expiry, never by credit or return. Not behind Dolt. **No tested
   edge**: item 140.
