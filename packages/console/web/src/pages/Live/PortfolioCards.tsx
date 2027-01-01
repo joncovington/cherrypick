@@ -1199,9 +1199,9 @@ export function directionHelp(p: ManagePortfolio): CardHelpContent {
         <HelpSection title="Ideas">
           <p>
             What drives delta, and the rolls that move it either way without closing anything: a time spread's weekly short about to expire
-            rolled to another strike, or a condor's untested side moved toward the money. Each is priced at mid with the delta it moves, its credit
-            and buying power, and flags where it goes against your ruleset or sizing. A new spread comes last. Worked out inside the band as
-            well as outside.
+            rolled to another strike, or a condor's untested side moved toward the money. Each is priced at mid with the delta it moves, its
+            credit and buying power, and flags where it goes against your ruleset or sizing. A new spread comes last. Worked out inside the
+            band as well as outside.
           </p>
         </HelpSection>
         <HelpSection title="The hedge line">
