@@ -1,0 +1,195 @@
+"""Item 175's script (dip_sizes_item175.py): invented bars only, the store never read."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import math
+import sqlite3
+import sys
+from datetime import date, timedelta
+from pathlib import Path
+
+import pytest
+from cherrypick.core import progress, studyresult
+from stall_guard import STEP, StallGuard
+
+from cherrypick.backtest.study import rule as kit_rule
+
+_spec = importlib.util.spec_from_file_location(
+    "dip_sizes_item175", Path(__file__).resolve().parents[1] / "scripts" / "dip_sizes_item175.py"
+)
+m = importlib.util.module_from_spec(_spec)
+sys.modules[_spec.name] = m  # its dataclass looks its module up by name
+_spec.loader.exec_module(m)
+
+CHANCE = {"lots": 40, "p": 0.01}
+
+
+def B(day, o, h, low, c):
+    return m.Bar(f"2024-01-{day:02d}", o, h, low, c)
+
+
+def test_the_declared_rule_is_complete():
+    kit_rule.check_rule(m.RULE)
+
+
+def test_the_result_is_one_the_queue_can_record():
+    rows = [
+        {"date": f"2024-01-{d:02d}", "net": 1.0, "bp": 100.0, "days": 1, "rate": 0.0, "financed": 0.0}
+        for d in range(2, 9)
+    ]
+    doc = json.loads(json.dumps(m.result_doc({"arm": rows}, extra={"arm": CHANCE}), default=str))
+    rule = studyresult.declared_rule(Path(m.__file__).read_text(encoding="utf-8"))
+    assert studyresult.problems(doc, rule) == []
+
+
+def test_the_chain_smokes_then_studies():
+    assert [s["step"] for s in m.CHAIN] == ["smoke", "study"]
+
+
+def test_six_funds_at_three_sizes():
+    assert set(m.FUNDS) == set(m.MATCHED) == {"TQQQ", "TNA", "NAIL", "KORU", "TSLL", "NVDL"}
+    assert all(set(m.sizes(f)) == {"7/4", "4/2", "matched"} for f in m.FUNDS)
+    assert m.sizes("TQQQ")["4/2"] == (0.04, 0.02)
+    for drop, gain in m.MATCHED.values():
+        assert gain == pytest.approx(drop * 4 / 7, abs=0.0006)
+
+
+def test_a_lot_fills_at_the_level_and_sells_at_its_target_a_later_session():
+    # Level 96 and target 97.92. The 3rd's high is over the target, but its lot was bought that session.
+    bars = [B(2, 100, 100, 100, 100), B(3, 99, 99, 95, 96.5), B(4, 97, 98, 96.5, 97)]
+    book = m.ladder(bars, 0.04, 0.02)
+    shares = math.floor(m.TRANCHE / 96.0)
+    cost = shares * 96.0 * (1 + m.COST)
+    assert book.marks[1] == pytest.approx(-cost + shares * 96.5)
+    assert book.marks[2] == pytest.approx(-cost + shares * 97.92 * (1 - m.COST))
+    assert (book.bought, book.holds, book.still_open) == (1, [1], 0)
+
+
+def test_gaps_fill_at_the_open_both_ways():
+    bars = [B(2, 100, 100, 100, 100), B(3, 80, 80, 80, 80), B(4, 90, 90, 90, 90)]
+    book = m.ladder(bars, 0.07, 0.04)
+    shares = math.floor(m.TRANCHE / 80)
+    assert book.marks[-1] == pytest.approx(shares * (90 * (1 - m.COST) - 80 * (1 + m.COST)))
+
+
+def test_the_cap_holds_and_a_freed_slot_opens_the_next_session():
+    fall = [B(2, 100, 100, 100, 100), B(3, 90, 90, 90, 90), B(4, 80, 80, 80, 80), B(5, 70, 70, 70, 70)]
+    assert m.ladder([*fall, B(6, 60, 60, 60, 60)], 0.07, 0.04).bought == 3
+    # The 6th sells the 70 lot at its target and also falls through the level: the slot opens the 7th.
+    swing = [*fall, B(6, 70, 73, 60, 60)]
+    assert m.ladder(swing, 0.07, 0.04).bought == 3
+    assert m.ladder([*swing, B(7, 50, 50, 50, 50)], 0.07, 0.04).bought == 4
+
+
+def test_a_session_after_a_mistrusted_close_takes_no_lot():
+    # The 3rd's close stands still while the 1x fund falls 10%, so the 4th's "dip" is from a false close.
+    bars = [B(2, 100, 100, 100, 100), B(3, 100, 100, 100, 100), B(4, 70, 70, 70, 70), B(5, 69, 69, 69, 69)]
+    one_x = {"2024-01-02": 50.0, "2024-01-03": 45.0, "2024-01-04": 45.0, "2024-01-05": 44.8}
+    barred = m.mistrusted(bars, one_x)
+    assert barred == {2, 3}  # the false close, and the catch-up that follows it
+    assert m.ladder(bars, 0.07, 0.04).bought == 1
+    assert m.ladder(bars, 0.07, 0.04, barred=barred).bought == 0
+    assert m.ladder(bars, 0.07, 0.04, barred=barred, drawn={1, 2, 3}).bought == 1
+    assert m.mistrusted(bars, {}) == frozenset()
+
+
+def test_the_control_buys_the_drawn_opens_with_the_arms_target():
+    bars = [B(2, 100, 100, 100, 100), B(3, 100, 101, 99, 100), B(4, 101, 103, 101, 102)]
+    book = m.ladder(bars, 0.04, 0.02, drawn={1})
+    shares = math.floor(m.TRANCHE / 100)
+    assert book.marks[-1] == pytest.approx(shares * (102 * (1 - m.COST) - 100 * (1 + m.COST)))
+    a = m.control(bars, 0.02, frozenset(), 1, 5, "TQQQ 4/2")
+    assert len(a) == 5 and a == m.control(bars, 0.02, frozenset(), 1, 5, "TQQQ 4/2")
+    assert m.beaten_by_chance(10.0, [1.0, 10.0, 11.0]) == pytest.approx(3 / 4)
+
+
+def test_rows_add_up_to_the_book_and_carry_holding_as_the_baseline():
+    bars = [B(2, 100, 100, 100, 100), B(5, 99, 99, 95, 96.5), B(8, 97, 98, 96.5, 97)]
+    book = m.ladder(bars, 0.04, 0.02)
+    got = m.rows(bars, book.marks, lambda d: 0.05)
+    assert sum(r["net"] for r in got) == pytest.approx(book.marks[-1])
+    assert [r["financed"] for r in got] == pytest.approx([m.BUDGET * -0.035, m.BUDGET * (97 / 96.5 - 1)])
+    assert [r["days"] for r in got] == [3, 3] and {r["bp"] for r in got} == {m.BUDGET}
+
+
+def test_the_report_adds_up_and_reads_the_deepest_fall():
+    got = m.report([{"net": n, "financed": 2.0} for n in (300.0, -900.0, 300.0)])
+    assert (got["sessions"], got["net"], got["held"]) == (3, -300.0, 6.0)
+    assert got["drawdown_share_of_budget"] == pytest.approx(900 / m.BUDGET)
+    assert got["detectable_per_session"]["mde"] > 0
+
+
+def test_the_bill_is_the_last_curve_before_the_session():
+    rate = m.bill([("2024-01-02", 5.0), ("2024-01-03", 4.0)])
+    assert rate("2024-01-03") == 0.05 and rate("2024-01-04") == 0.04
+    with pytest.raises(SystemExit):
+        rate("2024-01-02")
+
+
+@pytest.mark.parametrize(
+    "word, lots, p, want",
+    [
+        ("pass", 40, 0.01, "pass"),
+        ("pass", 40, 0.05, "pass"),
+        ("pass", 40, 0.06, "fail"),
+        ("pass", 29, 0.01, "no verdict"),
+        ("fail", 40, 0.01, "fail"),
+        ("fail", 29, 0.01, "fail"),
+        ("no verdict", 40, 0.01, "no verdict"),
+    ],
+)
+def test_a_pass_needs_the_kit_and_the_random_entries(word, lots, p, want):
+    got, why = m.both(word, "kit", {"lots": lots, "p": p})
+    assert got == want and "\n" not in why
+
+
+def test_the_broker_bar_gives_way_to_yahoo_when_they_disagree(tmp_path):
+    _, db = _small_store(tmp_path, sessions=4)
+    conn = sqlite3.connect(db)
+    days = [r[0] for r in conn.execute("SELECT start FROM bars WHERE symbol='TQQQ' ORDER BY start")]
+    close = dict(conn.execute("SELECT start, close FROM bars WHERE symbol='TQQQ'"))
+    for d, k in ((days[0], 1.005), (days[1], 1.5)):
+        px = close[d] * k
+        conn.execute("INSERT INTO bars VALUES ('TQQQ','broker','1d',?,?,?,?,?,0)", (d, px, px, px, px))
+    got = m.daily(conn, "TQQQ")
+    conn.close()
+    assert [b.c for b in got] == pytest.approx([close[days[0]] * 1.005, *(close[d] for d in days[1:])])
+
+
+def _small_store(tmp_path, sessions=400):
+    """Item 26's table with invented daily bars for every symbol read, and another symbol beside them."""
+    db = tmp_path / "bars.db"
+    conn = sqlite3.connect(db)
+    conn.execute(
+        """CREATE TABLE bars (symbol TEXT, source TEXT, interval TEXT, start TEXT, open REAL, high REAL,
+               low REAL, close REAL, volume REAL, PRIMARY KEY (symbol, source, interval, start))"""
+    )
+    for sym in (*m.FUNDS, *m.ONE_X.values(), "XLK"):
+        d, px = date(2023, 1, 2), 100.0
+        step = 0.02 if sym in m.ONE_X.values() else 0.06
+        for k in range(sessions):
+            d += timedelta(days=1 if d.weekday() < 4 else 3)
+            px *= 1 + step * math.sin(k / 2)
+            conn.execute("INSERT INTO bars VALUES (?,'yahoo','1d',?,?,?,?,?,0)",
+                         (sym, d.isoformat(), px, px * 1.01, px * 0.98, px))  # fmt: skip
+    conn.commit()
+    conn.close()
+    return m.Inputs(smoke=False), db
+
+
+def test_the_study_runs_whole_and_does_not_go_quiet(tmp_path, monkeypatch):
+    monkeypatch.setitem(m.CONTROL_RULE, "draws", 50)
+    inputs, db = _small_store(tmp_path)
+    with StallGuard(limit=5 * STEP) as guard:
+        conn = sqlite3.connect(db)
+        try:
+            with progress.Reporter("item175-stall") as rep:
+                got = m.trades(inputs, conn, rep, rates=[("2001-01-01", 3.0)])
+        finally:
+            conn.close()
+    guard.assert_quiet()
+    assert len(got.model) == 18 and set(got.model) == set(got.extra)
+    assert all(x["lots"] for x in got.extra.values())
+    assert inputs.fingerprint()["sessions"] == 6 * 399
