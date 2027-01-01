@@ -1,21 +1,4 @@
-import json
-from pathlib import Path
-
 from cherrypick.manage import rules as _rules
-
-EXAMPLE = Path(__file__).resolve().parents[1] / "config.example.json"
-
-
-def _strip(node):
-    if isinstance(node, dict):
-        return {k: _strip(v) for k, v in node.items() if not k.startswith("_")}
-    return node
-
-
-def test_example_documents_exactly_the_default():
-    # The example is the operator's reference; a default changed in code but not here would mislead.
-    example = json.loads(EXAMPLE.read_text(encoding="utf-8"))
-    assert _strip(example) == _strip(_rules.DEFAULT_RULES)
 
 
 def test_override_changes_one_threshold_and_keeps_the_rest():

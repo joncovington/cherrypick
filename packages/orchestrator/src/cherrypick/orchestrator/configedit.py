@@ -245,8 +245,9 @@ _MODULE_TARGETS: tuple[str, ...] = (
     "weeklyput",
 )
 
-# Each target's config.example.json, relative to the orchestrator checkout (cfgmod.ROOT). Used by
-# `organize` as the canonical section order. A module's configured `path` wins when present.
+# Each target's shipped example (manage's is its defaults file), relative to the orchestrator checkout
+# (cfgmod.ROOT). Used by `organize` as the canonical section order. A module's configured `path` wins
+# when present.
 _EXAMPLE_REL: dict[str, str] = {
     "orchestrator": "config.example.json",
     "bwb": "../bwb/config.example.json",
@@ -258,7 +259,7 @@ _EXAMPLE_REL: dict[str, str] = {
     "flies": "../flies/config.example.json",
     "gex": "../gex/config.example.json",
     "ladder": "../ladder/config.example.json",
-    "manage": "../manage/config.example.json",
+    "manage": "../manage/src/cherrypick/manage/rules.default.json",
     "meic": "../meic/config.example.json",
     "meic-risk": "../meic/config.risk.example.json",
     "pmcc": "../pmcc/config.example.json",

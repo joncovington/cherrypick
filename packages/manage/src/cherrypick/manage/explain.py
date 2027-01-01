@@ -306,14 +306,14 @@ def _explain(t: dict[str, Any]) -> str:
     elif rule == "credit.take_profit":
         tp = levels.get("take_profit") or {}
         why = (
-            f"You have kept at least {_share(tp.get('target', 0.5))} of the credit. The rule banks it: the "
+            f"You have kept at least {_share(tp['target'])} of the credit. The rule banks it: the "
             "rest of the premium is small, and earning it means carrying the full risk for weeks."
             f"{_target_note(tp)} Close it."
         )
     elif rule == "debit.take_profit":
         tp = levels.get("take_profit") or {}
         why = (
-            f"It has gained {_share(tp.get('target', 0.75))} or more on what you paid. The rule says take "
+            f"It has gained {_share(tp['target'])} or more on what you paid. The rule says take "
             "the profit, roll it to a new position, or add to it, rather than let the gain ride on to "
             f"expiry.{_target_note(tp)}"
         )
@@ -322,7 +322,7 @@ def _explain(t: dict[str, Any]) -> str:
         why = (
             f"The stock has moved outside this calendar's price stop ({_band(ps)}). A calendar earns most "
             "with the stock near its strike when the short expires, and out there it is modelled to have "
-            f"lost {ps.get('loss_share', 0.25):.0%} of what you paid by {_day(ps.get('horizon'))}. Close it "
+            f"lost {ps['loss_share']:.0%} of what you paid by {_day(ps.get('horizon'))}. Close it "
             "if the stock closes beyond the stop; an intraday touch that comes back is not a reason. Rolling "
             "the short to the strike nearest the stock re-centres it instead, if you still want the trade."
         )
@@ -546,7 +546,7 @@ def _diagonal_blocked(rb: dict[str, Any]) -> str:
     if reason == "long_too_short":
         return (
             " Rolling the short side would leave too little life in the long, which expires "
-            f"{_day(rb.get('long_expiration'))}: it should outlast the new short by {rb.get('min_days', 45)} "
+            f"{_day(rb.get('long_expiration'))}: it should outlast the new short by {rb['min_days']} "
             "days or more. "
             "Close, or roll the long out first."
         )

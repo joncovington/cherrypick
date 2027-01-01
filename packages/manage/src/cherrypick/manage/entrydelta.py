@@ -131,7 +131,7 @@ def new_records(
 ) -> dict[str, dict[str, Any]]:
     """{transaction id: record} for the snapshot's fills that have none yet and can be recorded."""
     cfg = rules["pmcc"]["entry_record"]
-    if not cfg.get("enabled", True):
+    if not cfg["enabled"]:
         return {}
     rate = float(rules["pricing"]["rate"])
     out: dict[str, dict[str, Any]] = {}

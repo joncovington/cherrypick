@@ -1140,7 +1140,7 @@ def evaluate_trade(
         # Never roll a short put through earnings: close it, and re-open after the report if still wanted.
         if (
             roll
-            and rp.get("skip_through_earnings", True)
+            and rp["skip_through_earnings"]
             and er_date is not None
             and session <= er_date <= _date(roll["expiration"])
         ):

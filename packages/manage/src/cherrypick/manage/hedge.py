@@ -124,7 +124,7 @@ def _collar(need: float, options: list[dict[str, Any]], cfg: dict[str, Any]) -> 
         return "the chain has no strikes for the bought spread"
     right = "C" if reduce else "P"
     outward = 1.0 if reduce else -1.0
-    floor = float(ccfg.get("min_short_delta", 0.05))
+    floor = float(ccfg["min_short_delta"])
     width = float(cfg["width"])
     best = None
     for short in options:
@@ -140,7 +140,7 @@ def _collar(need: float, options: list[dict[str, Any]], cfg: dict[str, Any]) -> 
             best = (key, credit_half, net)
     if best is None:
         return "the chain has no strike to sell the other side against"
-    tolerance = float(ccfg.get("max_net", 0.25))
+    tolerance = float(ccfg["max_net"])
     if abs(best[2]) > tolerance:
         return (
             f"no strike makes the collar cost-neutral: the nearest is {abs(best[2]):.2f} a share "
