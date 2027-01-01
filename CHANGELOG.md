@@ -13,6 +13,11 @@ beyond the latest release.
 
 ### In detail
 
+- **One place for your tastytrade login.** The suite no longer looks for a login under two old names: `tastytrade-mcp`,
+  from before a rename, and a copy the console once kept for itself. If yours is only under the first, move it before you
+  upgrade: `python -m cherrypick.core.auth migrate --from-service tastytrade-mcp`. If the console loses its quotes after
+  the upgrade, run `python -m cherrypick.core.auth setup`. The console's `credentials clear` command and the
+  `keyring_legacy_services` setting are gone; a leftover setting does nothing.
 - **Calendars and diagonals are closed, not rolled.** When the monthly short is due, the daily review now says to close
   the whole trade, winning or losing. Our own study found no shape where selling the next month beat closing. A trade you
   marked as a PMCC still rolls, and so does a short you sell week by week. If you hold a PMCC and have not marked it,

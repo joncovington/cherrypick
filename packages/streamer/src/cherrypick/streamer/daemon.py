@@ -8,9 +8,9 @@ This is the generic daemon **lifecycle only** — PID guard, ``--status``/``--st
 MEIC's old streamer wrapper (removed 2026-10-18). It carries NONE of MEIC's trading policy: no open-position leg
 subscriptions, no account REST poller, no HTTP API.
 
-Credentials come from the OS keyring under the ``"meicagent"`` service, with read-only fallbacks to the
-pre-rename ``"tastytrade-mcp"`` and the suite's shared broker login (``"cherrypick-broker"``), so a box
-that already has the suite's tastytrade OAuth stored — under any of the three — needs no re-entry.
+Credentials come from the OS keyring under the ``"meicagent"`` service, with a read-only fallback to the
+suite's shared broker login (``"cherrypick-broker"``), so a box that already has the suite's tastytrade
+OAuth stored — under either — needs no re-entry.
 """
 
 from __future__ import annotations
@@ -36,10 +36,10 @@ from cherrypick.streamer import registry as _registry
 logger = logging.getLogger("cherrypick-streamer")
 
 _SERVICE = "meicagent"
-# Read-only fallbacks, in order: the pre-rename service, then the suite's shared broker login
-# (cherrypick-broker) — the same chain the module stores use, so a box whose per-module copies were
-# migrated into the shared service (core.auth migrate deletes the source) still authenticates.
-_LEGACY = ("tastytrade-mcp", SHARED_SERVICE)
+# Read-only fallback: the suite's shared broker login (cherrypick-broker) — the same chain the module
+# stores use, so a box whose per-module copies were migrated into the shared service (core.auth migrate
+# deletes the source) still authenticates.
+_FALLBACKS = (SHARED_SERVICE,)
 
 # Self-reported staleness threshold (mirrors MEIC's 600s). The orchestrator computes its own, tighter age
 # from oldest_event_age_s and does not trust this flag — it exists only for a human running --status.
@@ -95,7 +95,7 @@ def credential_store(instance: str | None = None) -> CredentialStore:
         from cherrypick.core.auth import logins as _logins
 
         return _logins.login_store(instance)
-    return CredentialStore(_SERVICE, legacy_service_names=_LEGACY)
+    return CredentialStore(_SERVICE, legacy_service_names=_FALLBACKS)
 
 
 def make_session_factory(instance: str | None = None):

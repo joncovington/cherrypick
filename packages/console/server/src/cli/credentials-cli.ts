@@ -1,4 +1,4 @@
-import { loadCredentials, clearLegacySlots, mask, resetCredentialCache } from "../auth/credentials.js";
+import { loadCredentials, mask } from "../auth/credentials.js";
 import { probeCredentials } from "../auth/probe.js";
 
 const SETUP_CMD = "python -m cherrypick.core.auth setup";
@@ -47,23 +47,13 @@ async function main(): Promise<number> {
         console.log(`No suite credential found. Set one with: ${SETUP_CMD}`);
         return 0;
       }
-      console.log(`source: ${creds.source === "suite" ? "suite entries (cherrypick-broker, production:*)" : "legacy console slot"}`);
+      console.log("source: suite entries (cherrypick-broker, production:*)");
       console.log(`client secret: ${mask(creds.clientSecret)}`);
       console.log(`refresh token: ${mask(creds.refreshToken)}`);
-      if (creds.source === "legacy-slot") {
-        console.log(`note: the suite entries are absent — populate the single source with: ${SETUP_CMD}`);
-      }
-      return 0;
-    }
-    case "clear": {
-      const cleared = clearLegacySlots();
-      resetCredentialCache();
-      console.log(cleared ? "Legacy console slots cleared." : "No legacy console slots to clear.");
-      console.log(`The suite entries are managed only by: ${SETUP_CMD}`);
       return 0;
     }
     default:
-      console.error("usage: credentials-cli <show|probe|clear>  (set is handled suite-wide — see `set` for the pointer)");
+      console.error("usage: credentials-cli <show|probe>  (set is handled suite-wide — see `set` for the pointer)");
       return 2;
   }
 }

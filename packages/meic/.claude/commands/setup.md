@@ -23,7 +23,7 @@ To update a single key only:
 python -m cherrypick.meic.tt secrets_set --keys refresh_token
 ```
 
-Tell the user: credentials are stored under service name `meicagent` in the OS keyring. `secrets_set`/`get_secret` also fall back to reading the older `tastytrade-mcp` service name and then the suite-wide shared login (`cherrypick-broker`), both read-only, so credentials already stored there don't need re-entering — new writes always go to `meicagent`.
+Tell the user: credentials are stored under service name `meicagent` in the OS keyring. `secrets_set`/`get_secret` also fall back to reading the suite-wide shared login (`cherrypick-broker`), read-only, so credentials already stored there don't need re-entering — new writes always go to `meicagent`.
 
 ## Step 3 — Verify connection
 

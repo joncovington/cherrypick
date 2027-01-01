@@ -55,8 +55,7 @@ python run.py --prune                     # report dead chain rows in the cache;
 Config: `~/.cherrypick/config/streamer.json`, or copy `config.example.json` → `config.json` in this
 package. Credentials live in the OS keyring only, and the daemon needs just the two bearer secrets — it
 never makes an account-scoped call. It reads them from the `meicagent` service first, then the
-pre-rename `tastytrade-mcp`, then the suite's shared broker login, `cherrypick-broker` (where the
-installer's broker login stores them), so a machine onboarded once needs no re-entry. **On a normal
+suite's shared broker login, `cherrypick-broker` (where the installer's broker login stores them), so a machine onboarded once needs no re-entry. **On a normal
 install, connect the broker once with `python run.py connect` from `packages/orchestrator` (or
 `cherrypick connect`)**: it stores the one shared `cherrypick-broker` login every package reads, and the
 streamer needs nothing more. `--secrets-set` writes the `meicagent` service, which the read order above finds.

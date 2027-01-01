@@ -48,7 +48,7 @@ def fake_keyring(monkeypatch):
 
 def test_store_is_configured_for_meic():
     assert credentials.store.service_name == "meicagent"
-    assert credentials._LEGACY_SERVICE_NAME in credentials.store.legacy_service_names
+    assert credentials.store.legacy_service_names == ("cherrypick-broker",)
 
 
 def test_public_api_preserved():
@@ -78,16 +78,16 @@ def test_set_and_get_secret_roundtrip(fake_keyring):
     assert fake_keyring.store[("meicagent", "production:client_secret")] == "sekrit"
 
 
-def test_get_secret_falls_back_to_legacy_service_name(fake_keyring):
-    fake_keyring.store[("tastytrade-mcp", "production:refresh_token")] = "legacy-value"
-    assert credentials.get_secret(credentials.REFRESH_TOKEN) == "legacy-value"
+def test_get_secret_falls_back_to_the_shared_login(fake_keyring):
+    fake_keyring.store[("cherrypick-broker", "production:refresh_token")] = "shared-value"
+    assert credentials.get_secret(credentials.REFRESH_TOKEN) == "shared-value"
 
 
-def test_set_secret_never_writes_to_legacy_service_name(fake_keyring):
-    fake_keyring.store[("tastytrade-mcp", "production:refresh_token")] = "legacy-value"
+def test_set_secret_never_writes_to_the_shared_login(fake_keyring):
+    fake_keyring.store[("cherrypick-broker", "production:refresh_token")] = "shared-value"
     credentials.set_secret(credentials.REFRESH_TOKEN, "new-value")
     assert fake_keyring.store[("meicagent", "production:refresh_token")] == "new-value"
-    assert fake_keyring.store[("tastytrade-mcp", "production:refresh_token")] == "legacy-value"
+    assert fake_keyring.store[("cherrypick-broker", "production:refresh_token")] == "shared-value"
 
 
 def test_present_missing_and_status(fake_keyring):
