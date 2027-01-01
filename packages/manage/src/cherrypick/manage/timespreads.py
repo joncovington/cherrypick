@@ -371,7 +371,10 @@ def suggest(
         }
     cand = rules["portfolio"]["candidates"]
     basis = _candidates.account_basis(account_type)
+    from cherrypick.manage import exitplan as _exitplan  # it judges through evaluate, which imports this
+
     built = build_all(reading, session, rules)
+    built["rows"] = _exitplan.planned(built["rows"], session, rules)
     net_liq, used, bwd = book.get("net_liq"), book.get("buying_power_used"), book.get("bwd")
     limit, cap = float(cfg["delta_limit"]), float(cfg["max_bp_share"])
     held = {t["underlying"] for t in trades}

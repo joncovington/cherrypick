@@ -7,7 +7,7 @@ import math
 
 import pytest
 
-from cherrypick.manage import candidates, limits, portfolio, pricing, timespreads
+from cherrypick.manage import candidates, exitplan, limits, portfolio, pricing, timespreads
 from cherrypick.manage import rules as _rules
 
 RULES = _rules.DEFAULT_RULES
@@ -325,6 +325,7 @@ def test_a_time_spread_is_a_new_idea_too(monkeypatch):
         "sector": None,
     }
     monkeypatch.setattr(timespreads, "build_all", lambda *a: {"rows": [row], "dropped": {}})
+    monkeypatch.setattr(exitplan, "planned", lambda rows, *a: rows)
     from datetime import date
 
     def run(stress):

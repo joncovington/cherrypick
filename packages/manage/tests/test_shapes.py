@@ -472,13 +472,12 @@ def _super_bull_at(expiry):
 
 def test_a_directional_trade_has_no_time_exit_by_default():
     # 17 days to its expiry on the session, inside the credit exit's 21: held to its target, its stop
-    # or the expiry close, with no exit date to show.
+    # or the expiry close, which is the date shown.
     t = run(_super_bull_at("2026-10-30"))
     assert t["kind"] == "directional"
     assert t["nearest_short_dte"] == 17
     assert not {"directional.time_exit", "credit.time_exit", "debit.time_exit"} & set(fired(t))
-    assert "time_exit" not in t["exit_levels"]
-    assert "whatever happens" not in t["explanation"]
+    assert t["exit_levels"]["time_exit"] == {"date": "2026-10-27", "rule": "expiry"}
 
 
 def test_a_directional_time_exit_switched_on_closes_at_its_days():

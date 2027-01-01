@@ -5,6 +5,7 @@
     python -m cherrypick.manage reevaluate [--session YYYY-MM-DD] [--rules PATH]
     python -m cherrypick.manage rules [--rules PATH]
     python -m cherrypick.manage check-roll --trade ID --close LEG ... --open LEG ...
+    python -m cherrypick.manage exit-plans --lists PATH [--rules PATH]
     python -m cherrypick.manage trades [--session YYYY-MM-DD] [--year YYYY] [--apply]
 
 `evaluate` reads a broker snapshot (written by the orchestrator's `manage` verb, the only caller that
@@ -15,7 +16,8 @@ the latest by default -- under the current rules, moved to its stored overlay wh
 changed threshold can be judged on yesterday's positions. `trades` reads a stored snapshot's history as
 trade records (traderecord.py) and totals them by origin and shape with their return on risk; with
 `--apply` it starts or adds to the write-once store, which every later full evaluation then adds to.
-`rules` prints the effective ruleset and
+`exit-plans` reads one day's income lists and writes the exit plan of every trade in them (exitplan.py),
+judged as if opened that day; it needs no snapshot. `rules` prints the effective ruleset and
 anything in the override file that could not be applied. Every command prints one JSON object.
 """
 
@@ -30,6 +32,7 @@ from cherrypick.core.jsonio import write_json_atomic
 
 from cherrypick.manage import entrydelta as _entrydelta
 from cherrypick.manage import evaluate as _evaluate
+from cherrypick.manage import exitplan as _exitplan
 from cherrypick.manage import paths as _paths
 from cherrypick.manage import pnlsource as _pnlsource
 from cherrypick.manage import remark as _remark
@@ -221,6 +224,33 @@ def cmd_rules(args) -> dict:
     return {"ok": not warnings, "source": source, "warnings": warnings, "rules": rules}
 
 
+def cmd_exit_plans(args) -> dict:
+    """One plan per trade in the lists file, in manage's own home. `lists_built_at` is the build it was
+    made from: a reader shows no plan beside a list built since."""
+    doc = json.loads(Path(args.lists).read_text(encoding="utf-8"))
+    rules, warnings, source = _rules.load(Path(args.rules) if args.rules else None)
+    plans = _exitplan.for_lists(doc, rules)
+    target = _paths.exit_plans_path(doc["session"])
+    write_json_atomic(
+        target,
+        {
+            "session": doc["session"],
+            "lists_built_at": doc.get("built_at"),
+            "rules_source": source,
+            "plans": plans,
+        },
+        indent=None,
+    )
+    return {
+        "ok": True,
+        "session": doc["session"],
+        "written": str(target),
+        "plans": sum(p is not None for p in plans.values()),
+        "unpriced": sum(p is None for p in plans.values()),
+        "rule_warnings": warnings,
+    }
+
+
 def cmd_check_roll(args) -> dict:
     """Judge a proposed roll of one trade against the stored snapshot (latest by default)."""
     from datetime import date
@@ -298,6 +328,9 @@ def main() -> None:
     p_re.add_argument("--rules", default=None)
     p_rules = sub.add_parser("rules")
     p_rules.add_argument("--rules", default=None)
+    p_plans = sub.add_parser("exit-plans")
+    p_plans.add_argument("--lists", required=True, help="one day's income-lists file (technicals)")
+    p_plans.add_argument("--rules", default=None)
     p_check = sub.add_parser("check-roll")
     p_check.add_argument("--trade", required=True, help="trade id as the page shows it, e.g. GLD or SOFI#2")
     p_check.add_argument(
@@ -331,6 +364,7 @@ def main() -> None:
         "remark": cmd_remark,
         "reevaluate": cmd_reevaluate,
         "rules": cmd_rules,
+        "exit-plans": cmd_exit_plans,
         "check-roll": cmd_check_roll,
         "model": cmd_model,
     }

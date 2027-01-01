@@ -234,6 +234,17 @@ the same day. It sits beside the 21-day exit, and whichever comes first is the d
 next trading day when the market is shut. A PMCC (marked, or read as one by its long's delta) is held for its
 long and is not judged on it.
 
+**Every pick has its exit plan before it is opened** (`exitplan.py`). Each trade in the day's income lists, and
+each calendar or diagonal the scanner finds, is judged here as if opened that day, and the plan is read off
+the result: the price that takes the gain, the price that cuts the loss, and the last day to hold it, each
+with the rule that sets it and its evidence grade. Once you open the trade, this review uses the same levels.
+Dollars are one contract after opening and closing fees. A trade too short-dated for the 21-day exit shows
+the day it must come off before expiry, when that is sooner than 30 days. A covered call has no stop. These
+exits limit losses; none has a tested edge.
+
+**A calendar or diagonal opened in one day closes whole**, however near its short's expiry. Only a short sold
+later against a long you already held, or one in a trade marked a PMCC, is rolled week by week.
+
 **Same-day SPX and XSP trades are left to you.** They are not evaluated here (`exclude.zero_dte_underlyings`).
 Your rule for them: a stop where the loss equals the credit, or half the debit.
 

@@ -18,10 +18,17 @@ beyond the latest release.
   more. Both move to the next trading day when the market is shut. The most one trade may risk goes from 2% of the
   account (3% for new ideas) to 3.5%. If your `manage.json` sets `risk.max_risk_pct` or
   `portfolio.candidates.per_trade_risk_pct`, your numbers stand.
+- **Every screener pick gets an exit plan, made by the same code that reviews the trade once you open it.** A job
+  after the income lists writes, for each pick, where to take the gain, where to cut the loss and the last day to
+  hold it. The pages that show it come next. Three things change in the daily review. A trade too short-dated for
+  the 21-day exit now shows the day it must come off before expiry. A covered call no longer shows a stop, since it
+  never had one. A calendar or diagonal put on in one day closes whole even when its short is only a week or two out.
+- **The time-spread scanner's target for a diagonal is the review's.** It used to show a target above what most
+  diagonals could make.
 - **Calendars and diagonals are closed, not rolled.** The daily review now says to close the whole trade, winning or
   losing, before its monthly short expires or when that short has little left to give. They no longer have a 21-day
   exit, and a far short is no longer left to expire on its own. Our own study found no shape where selling the next
-  month beat closing. A trade you marked as a PMCC still rolls, and so does a short you sell week by week. If you hold
+  month beat closing. A trade you marked as a PMCC still rolls, and so does a short you sell week by week against a long you already hold. If you hold
   a PMCC and have not marked it, mark it, or it will be told to close. `roll.diagonal_short.marked_pmcc_only` in
   `manage.json` turns this off.
 - **Every position rule's default now sits in one file.** `packages/manage/src/cherrypick/manage/rules.default.json`

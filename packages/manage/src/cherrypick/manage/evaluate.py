@@ -480,7 +480,7 @@ def evaluate_trade(
     held_to = None
     if options and not off("days_held") and not _held_for_its_long(options, intent, rules, pmcc_ctx):
         # A losing covered call is not bought back at a loss the shares have gained.
-        held_to = None if is_covered and pnl <= 0 else _held_to(trade, chain, session, rules["days_held"])
+        held_to = None if is_covered and pnl < 0 else _held_to(trade, chain, session, rules["days_held"])
     too_long = held_to is not None and session >= held_to
     # Past the limit the trade closes: no clock or roll has anything left to say (a wheel put's are reviews).
     past_limit = too_long and not is_wheel_put
@@ -709,7 +709,8 @@ def evaluate_trade(
         if max_loss is not None and max_loss < stop_at * 0.999:
             stop_at = float(cr["stop"]["fallback_max_loss_fraction"]) * max_loss
             stop_basis = "max_loss"
-        trade["exit_levels"]["stop"] = {"close_value": -(credit + stop_at), "basis": stop_basis}
+        if not is_covered:  # a covered call has no stop, so none is shown
+            trade["exit_levels"]["stop"] = {"close_value": -(credit + stop_at), "basis": stop_basis}
         tp_capture, tp_evidence, tp_shaped = _rules.for_shape(cr["take_profit"], trade["shape"], "capture")
         trade["exit_levels"]["take_profit"] = {
             "close_value": -(credit * (1 - tp_capture)),
@@ -1212,6 +1213,19 @@ def evaluate_trade(
                     ),
                 )
             )
+
+    # ---- the day the whole trade comes off before its legs expire, when no earlier exit is shown
+    if (
+        len(expiries) == 1
+        and not off("expiry")
+        and not is_covered
+        and not any(leg["root"] in {r.upper() for r in ex["cash_settled_roots"]} for leg in options)
+    ):
+        last = _close_by_day(_date(expiries[0]), int(ex["close_by_dte"]))
+        # Opened inside that window, it is held to its expiry day.
+        opened = _first_opened(chain)
+        if "time_exit" not in trade["exit_levels"] and (opened is None or opened < last):
+            trade["exit_levels"]["time_exit"] = {"date": last.isoformat(), "rule": "expiry"}
 
     # ---- a trade held too long comes off, whatever its expiry; a roll does not restart the count
     dh = rules["days_held"]
@@ -1721,9 +1735,12 @@ def _closes_whole(
 
     Two keep the roll: a trade the operator marked a PMCC, where selling the next short is the trade
     itself (the mark, not the reading of the long's delta at entry; a mark on the long's own contract
-    beats the trade's or the name's), and a short sold close to its expiry (`short_term`), which the
-    study did not cover."""
-    if not rules["roll"]["diagonal_short"]["marked_pmcc_only"] or short_term:
+    beats the trade's or the name's), and a short sold close to its expiry (`short_term`) against a long
+    already held, which the study did not cover. One sold the day its long was bought is a calendar
+    or diagonal as the screener lists it, and closes whole however near its short is."""
+    if not rules["roll"]["diagonal_short"]["marked_pmcc_only"]:
+        return False
+    if short_term and not short_term["with_long"]:
         return False
     return bool(_later_longs(options)) and not _marked_pmcc(options, intent, rules)
 
@@ -2200,13 +2217,20 @@ def _short_term_short(
     if not any(leg["quantity"] > 0 and leg["expiration"] > front for leg in options):
         return None
     symbols = {_leg_symbol(leg) for leg in shorts if leg["expiration"] == front}
+    longs = {_leg_symbol(leg) for leg in options if leg["quantity"] > 0 and leg["expiration"] > front}
     sold_on = _opened_on(chain, symbols, "sell to open")
     if sold_on is None:
         return None
     days = (_date(front) - sold_on).days
     if days > int(cfg["short_term_short_days"]):
         return None
-    return {"expiration": front, "sold_on": sold_on.isoformat(), "days": days}
+    return {
+        "expiration": front,
+        "sold_on": sold_on.isoformat(),
+        "days": days,
+        # Put on the same day as its long: a calendar or diagonal, not a short sold against a held one.
+        "with_long": _opened_on(chain, longs, "buy to open") == sold_on,
+    }
 
 
 def _monthly_on_or_after(day: date) -> date:
