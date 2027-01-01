@@ -239,10 +239,8 @@ def _status_keys_of_main() -> set[str]:
     return keys
 
 
-def test_status_says_the_login_cannot_trade_yet_and_names_its_own_setup():
+def test_status_names_its_own_setup():
     live_account.activate(LOGIN)
-    out = live_loop.status(view(), when=at("09:00"))
-    assert out["ready"] is False and "live.tick" in out["unmet_gates"]
     out = live_loop.status(view(), designated="", when=at("09:00"))
     [gate] = [g for g in out["gates"] if g["name"] == "account.designated"]
     assert "--module ladder --login margin" in gate["reason"]
@@ -266,27 +264,14 @@ def test_two_real_accounts_on_one_broker_account_block_everything(keyring):
     assert not gate.ok and "ira2" in gate.reason
 
 
-def test_main_has_neither_of_a_login_s_gates():
+def test_main_has_not_a_login_s_gate():
     names = {g.name for g in live_loop.gates_now(live_config(), when=at("09:00"))}
-    assert not names & {"account.own", "live.tick"}
+    assert "account.own" not in names
 
 
-# --------------------------------------------------------------------------- nothing arms or trades yet
-@pytest.mark.parametrize(
-    "command",
-    [["--once"], ["--arm", "--confirm", "YES"], ["--install-task"], ["--disarm"], ["--check"]],
-)
-def test_a_login_cannot_arm_tick_or_disarm_yet(command, capsys, monkeypatch):
-    monkeypatch.setattr(cli, "load_config", lambda *_a: pytest.fail("the ladder's config was read"))
-    monkeypatch.setattr(live_tick, "make_broker", lambda _config: pytest.fail("a broker was built"))
-    _live.write_arm_record("ladder", date="2026-11-23", at="t", armed_by="test")
-    path = _live.arm_record_path("ladder")
-    before = path.read_bytes()
-    assert live_loop.main(["--login", LOGIN, *command]) == 1
-    answer = json.loads(capsys.readouterr().out)
-    assert answer["ok"] is False and "margin" in answer["error"]
-    assert path.read_bytes() == before
-    assert [p.name for p in _home.state_dir().glob("*-live-arm.json")] == ["ladder-live-arm.json"]
+def test_a_session_check_is_a_paper_pair_s(capsys):
+    assert live_loop.main(["--login", LOGIN, "--check"]) == 1
+    assert "paper pair" in json.loads(capsys.readouterr().out)["error"]
 
 
 def test_the_pair_report_takes_no_real_account():

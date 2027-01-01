@@ -1,7 +1,14 @@
 ---
 description: Arm (or disarm) the ladder live gate, for TODAY or standing until stopped when live.arm_persists is set, behind a required literal YES confirmation. The ladder's order path ships in dry-run and off
-argument-hint: [--stop]
+argument-hint: [--login NAME] [--stop]
 ---
+
+`--login NAME` arms (or with `--stop` disarms) the ladder's real account on another broker login instead of the
+main one: its `live_accounts.<NAME>` entry, with its own funds, limits, `dry_run`, `arm_persists` and designated
+account. Add `--login NAME` to every `live_loop` command below, and read `live` below as that entry. Its arm
+record is `~/.cherrypick/state/ladder.<NAME>-live-arm.json` and its job `ladder-live.<NAME>`; the main account's
+arm neither covers it nor changes. Name the login and the masked account from `--status` in the readout, in the
+question and in the report. A YES for one account never covers another.
 
 Arm the ladder's live gate. **The ladder has an order path (issue #1337) that ships in
 dry-run and off.** Arming writes the arm record. While `live.dry_run` is true (the shipped value) a

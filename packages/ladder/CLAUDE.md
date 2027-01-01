@@ -209,11 +209,12 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
   real arm record is never read, written or removed), and gates that stop buys only. What may be sent follows
   the ledger being worked on (`live_account.sends`), never the config's stage. Rules in
   [docs/reference.md](docs/reference.md#paper-pairs); `pair_compare.py` sets it beside live and `live-shadow`.
-- **A further real account (`live_accounts.<login>`, none ships) answers `--status` and `cli check` only.**
-  `live_account.tick_problem` refuses its tick, arm and disarm: `live_tick` still marks and removes the main
-  account's arm record by name. It is keyed by broker login, takes only `SHARED_KEYS` from `live`, and has its
-  own credentials, designation, arm record and files. Rules in
-  [docs/reference.md](docs/reference.md#a-further-real-account).
+- **A further real account (`live_accounts.<login>`, none ships) runs the same `run_once`**, keyed by broker
+  login, with its own credentials, designation, arm record (`live_account.arm_key`, never the module's name) and
+  files; only `SHARED_KEYS` come from `live`. It yields to the other real accounts (`other_accounts.py`): no buy
+  on a fund one of them lists, holds or rests a buy on, and none past `live_total`. It spends its own cash only,
+  and on margin places no new sell for a fund the broker holds fewer shares of than the ledger. The main account
+  reads none of this. Rules in [docs/reference.md](docs/reference.md#a-further-real-account).
 - **Guard mutants.** Every live guard has a `ladder-*` mutant in `scripts/guard_mutants_plugin.py`, run
   by the `guards` CI job and the pre-bell `guard-mutants` job. A new live guard adds its own.
 

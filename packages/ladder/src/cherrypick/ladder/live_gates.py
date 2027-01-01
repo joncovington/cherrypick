@@ -380,12 +380,11 @@ def evaluate(
     return gates
 
 
-def login_gates(*, same_account: str | None, tick: str | None) -> list[Gate]:
-    """The gates only a further real account has: its broker account is no other ladder account's, and the
-    tick can trade it. Each argument is the problem, or None."""
+def login_gates(*, same_account: str | None) -> list[Gate]:
+    """The gate only a further real account has: its broker account is no other ladder account's.
+    `same_account` is the problem, or None."""
     gates: list[Gate] = []
     _add(gates, "account.own", same_account is None, "no other ladder account trades it", same_account or "")
-    _add(gates, "live.tick", tick is None, "the tick trades this account", tick or "")
     return gates
 
 

@@ -7,7 +7,8 @@ may hold two kinds of entry, told apart by the key:
 - **another real account**, keyed by its broker login (`margin`), a login of the suite config's
   `broker.logins`. A `tastytrade.*` name is refused: the suite's readers find a real account by login, so
   one under another spelling would trade unwatched. It has its own credentials, designation, arm record and
-  files, and `dry_run` and `arm_persists` of its own. It cannot tick or arm yet (`tick_problem`).
+  files, and `dry_run` and `arm_persists` of its own. It yields to the other real accounts
+  (`other_accounts`) and spends only its own cash.
 - **a paper pair**, keyed by an Alpaca account name (`alpaca.paper`; the names are
   `cherrypick.core.auth.accountnames`, defined in `broker.accounts`). `stage` says whether its orders are
   sent (`STAGES`), so one that also carries `dry_run` or `arm_persists` is refused. It has no arm record.
@@ -35,6 +36,9 @@ from cherrypick.core.auth import logins as _logins
 MODULE = "ladder"
 STAGES = ("dry_run", "trial", "on")
 SHARED_KEYS = ("session_start", "disarm_at", "splits", "on_halt")
+LEDGER = "live_trades.db"
+#: Where a further real account's view keeps the main account's block, which its own replaced.
+MAIN_BLOCK = "main_live"
 
 _name: str | None = None
 _stage: str | None = None
@@ -116,14 +120,6 @@ def login() -> str | None:
     return None if _name is None or on_paper() else _name
 
 
-def tick_problem() -> str | None:
-    """Why this process may not tick, arm or disarm, or None: the tick does not yet keep a second real
-    account's arm record, funds and cash apart from the main one's."""
-    if login() is None:
-        return None
-    return f"{_name}: the ladder cannot trade a second real account yet; only --status answers for it"
-
-
 def arm_exempt() -> bool:
     """Whether this process trades with no arm record: a paper pair, whose orders are simulated, and never
     the real account. The record in the state folder is the real account's: an exempt process does not
@@ -168,7 +164,12 @@ def log_name() -> str:
 
 def account_dir() -> str:
     """The folder of what belongs to the ACCOUNT, whatever the stage: the hold and the tick lock."""
-    return os.path.join(str(_home.home()), "data", "ladder", *([_name] if _name else []))
+    return os.path.join(main_dir(), *([_name] if _name else []))
+
+
+def main_dir() -> str:
+    """The main account's folder, which holds every other account's."""
+    return os.path.join(str(_home.home()), "data", "ladder")
 
 
 def stage_dir(which: str | None) -> str:
@@ -183,7 +184,7 @@ def data_dir() -> str:
 
 
 def ledger_path(which: str | None) -> str:
-    return os.path.join(stage_dir(which), "live_trades.db")
+    return os.path.join(stage_dir(which), LEDGER)
 
 
 # --------------------------------------------------------------------------- the config
@@ -211,6 +212,7 @@ def config_view(config: dict, name: str) -> dict:
             raise LiveAccountError(
                 f"live_accounts.{name}: `stage` is a paper pair's key; this account is real"
             )
+        view[MAIN_BLOCK] = copy.deepcopy(config.get("live"))
         return view
     for key in ("dry_run", "arm_persists"):
         if key in entry:
@@ -225,6 +227,12 @@ def config_view(config: dict, name: str) -> dict:
 def _real_entries(config: dict) -> dict[str, dict]:
     """The `live_accounts` entries of further real accounts, by login: a paper pair's key has a dot."""
     return {k: v for k, v in _entries(config).items() if "." not in k}
+
+
+def other_blocks(view: dict) -> dict[str, Any]:
+    """The live block of every real account but this process's own, main's first, from its `config_view`."""
+    mine = login()
+    return {"main": view.get(MAIN_BLOCK)} | {k: v for k, v in _real_entries(view).items() if k != mine}
 
 
 def same_account_problem(config: dict, designated: str | None) -> str | None:
@@ -270,7 +278,8 @@ def shared_account_problem(config: dict, name: str) -> str | None:
     return f"the same Alpaca account is also traded by: {', '.join(others)}" if others else None
 
 
-def _funds(block: Any) -> set[str]:
+def funds_of(block: Any) -> set[str]:
+    """The funds a live block lists."""
     listed = block.get("symbols") if isinstance(block, dict) else None
     return {str(f).strip().upper() for f in listed} if isinstance(listed, list) else set()
 
@@ -278,8 +287,8 @@ def _funds(block: Any) -> set[str]:
 def _overlaps(config: dict) -> list[str]:
     """Each fund that two real accounts both trade: the same bet twice, and a loss sold in one while the
     other buys the fund back can be lost for tax."""
-    held = [("`live`", _funds(config.get("live")))]
-    held += [(f"live_accounts.{k}", _funds(v)) for k, v in sorted(_real_entries(config).items())]
+    held = [("`live`", funds_of(config.get("live")))]
+    held += [(f"live_accounts.{k}", funds_of(v)) for k, v in sorted(_real_entries(config).items())]
     out = []
     for i, (where, funds) in enumerate(held):
         for other, theirs in held[:i]:

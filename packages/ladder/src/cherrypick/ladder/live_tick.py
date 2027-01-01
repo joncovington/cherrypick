@@ -50,6 +50,11 @@ has no arm record and never touches the real account's; whether it sends follows
 (`live_account.sends`); its order ids are used once and carry the stage; a part-filled order that ended is
 read by its fills; its fees are Alpaca's published ones; and no new sell goes out for a fund whose shares
 at Alpaca are fewer than the pair's ledgers hold.
+
+**A further real account** (`live_accounts.<login>`) runs this same tick, armed by its own record, on its own
+ledger and credentials. It alone reads the other real accounts' ledgers (`other_accounts`) and buys nothing
+on a fund one of them has or past `live_total`. It spends its own cash and never borrows, and on margin it
+places no new sell for a fund whose shares at the broker are fewer than its ledger holds.
 """
 
 from __future__ import annotations
@@ -85,6 +90,7 @@ from cherrypick.ladder import (
     live_gates,
     live_loop,
     orders,
+    other_accounts,
     paper_loop,
     provider,
     rules,
@@ -786,14 +792,22 @@ def check_positions(conn, broker, funds: list[str]) -> dict:
     return live_checks.cross_check(ledger, rows, funds, filling)
 
 
-def short_funds(check: dict, held: list[str]) -> list[str]:
-    """The funds a paper pair places no new sell for: Alpaca holds fewer shares than the ledgers say, or
-    its shares could not be read. The account is a margin one, where such a sell can open a short."""
-    if not live_account.on_paper():
+def short_funds(check: dict, held: list[str], kind: str | None = None) -> list[str]:
+    """The funds that get no new sell: the broker holds fewer shares than the ledger says, or its shares
+    could not be read, and such a sell could open a short. For a paper pair, whose account is a margin one,
+    and a further real account of any `kind` (`check_cash`) but cash. The main account's sells are never
+    held back."""
+    margin = live_account.on_paper() or (live_account.login() is not None and kind != "cash")
+    if not margin:
         return []
     if not check["readable"]:
         return sorted(set(held))
     return sorted(f for f, row in check["funds"].items() if row["broker"] < row["ledger"])
+
+
+def cash_rule() -> Callable[[dict | None, float], dict]:
+    """How this process's cash is read: a further real account never borrows, whatever kind it is."""
+    return _cash.settled_cash if live_account.login() is None else _cash.own_cash
 
 
 def check_cash(conn, broker, session: str) -> dict:
@@ -805,7 +819,7 @@ def check_cash(conn, broker, session: str) -> dict:
         funds = read() if read else None
     except Exception:  # noqa: BLE001
         funds = None
-    return _cash.settled_cash(funds, live_db.unsettled_proceeds(conn, session))
+    return cash_rule()(funds, live_db.unsettled_proceeds(conn, session))
 
 
 # --------------------------------------------------------------------------- plan inputs
@@ -860,8 +874,8 @@ def note_limits_break(conn, live: dict, day: str) -> None:
             key="live_limits",
             old_value=old,
             new_value=new,
-            note="Live sizing changed by hand; results before and after are not pooled. "
-            "live-shadow follows these limits.",
+            note="Live sizing changed by hand; results before and after are not pooled."
+            + (" live-shadow follows these limits." if live_account.login() is None else ""),
         )
     except Exception:  # noqa: BLE001
         _logger.exception("could not journal the live_limits break")
@@ -1288,6 +1302,13 @@ def _cycle(
     if not cash["readable"]:
         note("alert", "-", f"{cash['reason']}; no new buys")
         block.update({f: "cash_unreadable" for f in funds if f not in block})
+    other = None
+    if live_account.login() is not None:
+        other = other_accounts.read(config)
+        theirs, problems = other_accounts.blocks(config, other, funds)
+        block = {**theirs, **block}
+        for problem in problems:
+            note("alert", "-", f"{problem}; no new buys")
     note_limits_break(conn, live, day)
     note_stale_gate_break(conn, day)
     note_part_fill_break(conn, day)
@@ -1301,7 +1322,9 @@ def _cycle(
         block_buys=block,
         cash_limit=cash["limit"],
         stop_buys=stop_buys,
-        hold_sells=short_funds(check, [lot["symbol"] for lot in inputs["lots"]]),
+        hold_sells=short_funds(check, [lot["symbol"] for lot in inputs["lots"]], cash["kind"]),
+        together=None if other is None else {"limits": config.get("live_total"), "rows": other["rows"]},
+        own_cash=other is not None and cash["kind"] == "margin",
         **inputs,
     )
     for alert in the_plan.alerts:
@@ -1323,6 +1346,7 @@ def _cycle(
             "date": day,
             "positions": summary["positions"],
             "cash": cash,
+            **({} if other is None else {"other_accounts": other_accounts.summary(other)}),
             "splits": {
                 "declared": [s.__dict__ for s in live_checks.parse_splits(live)[0]],
                 "problems": split["problems"],
@@ -1346,7 +1370,9 @@ def end_standing_arm_on_gate_off(off: list[str], when: datetime, log=_log) -> bo
     so real orders resume only after a fresh YES, even if the gate comes back on while the resting buys
     are still being cancelled. True when the record is marked."""
     log(f"disarm: switched off ({', '.join(off)}), ending the standing arm once no ladder buy rests")
-    return _live.mark_disarming("ladder", at=when.isoformat(), actor="ladder-tick", reason="gate_off")
+    return _live.mark_disarming(
+        live_account.arm_key(), at=when.isoformat(), actor="ladder-tick", reason="gate_off"
+    )
 
 
 def _buys_left(conn, broker) -> int | None:
@@ -1495,7 +1521,7 @@ def run_once(
     if live_gates.standing_reason(config, record) == "arm_persists_off" and armed_for != day and not dry:
         # A standing arm whose key a person turned off: it may have buys resting, so it ends as a disarm.
         cancel_only = _live.mark_disarming(
-            "ladder", at=when.isoformat(), actor="ladder-tick", reason="record_not_today"
+            live_account.arm_key(), at=when.isoformat(), actor="ladder-tick", reason="record_not_today"
         )
         record = live_loop.arm_record()
     if armed_for is not None and armed_for != day and not standing and not cancel_only:

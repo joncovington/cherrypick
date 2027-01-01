@@ -277,9 +277,9 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
 ## A further real account
 
 `live_accounts.<login>` is a second real account, on another broker login of the suite config's
-`broker.logins`. None ships, and **it cannot trade yet**: `live_loop --login <login>` answers `--status` and
-refuses every other command before it reads the ladder's config, a ledger or an arm record
-(`live_account.tick_problem`, also the `live.tick` gate).
+`broker.logins`. None ships. `live_loop --login <login>` runs every command for it but `--check`, on its own
+block, and `/live-ladder-start --login <login>` arms it. Its tick is the main account's, with the differences
+below.
 
 - **Its block** is a full live block with its own `enabled`, `gate0_confirmed`, `dry_run`, `arm_persists`, arm,
   funds and limits. Only `SHARED_KEYS` come from `live` when it leaves them out; a limit it leaves out is
@@ -288,13 +288,28 @@ refuses every other command before it reads the ladder's config, a ledger or an 
   the ladder's entry there: `run.py account --module ladder --login <login> --set <last4>`. An account another
   real ladder account is designated to blocks everything (the `account.own` gate).
 - **Its files** are in `data/ladder/<login>/`, its log is `ladder_live.<login>.log`, its arm record
-  `ladder.<login>-live-arm.json` and its key `ladder.<login>`.
+  `ladder.<login>-live-arm.json` and its key `ladder.<login>`. Neither account's tick reads, marks or removes
+  the other's arm.
+- **One fund, one real account.** It takes no buy on a fund another real account lists, holds a lot of or rests a
+  buy on (`fund_in_other_account`). Its resting buys there are cancelled; its lots keep their sells.
+- **The total.** `live_total` caps every real account's ladder together, in dollars and in lots per correlated
+  group, counting open lots at cost and resting buys. This account yields: a buy that would pass it is not placed
+  (`live_total_dollars`, `live_total_group`), and a resting one that no longer fits is cancelled on the next tick.
+  **The main account never reads it**, so the main account alone can pass it. Neither waits for the other: buys
+  both place in the same minute can pass it until this account's next tick.
+- **What it cannot read stops its buys**, and never its sells: another account's ledger that is there but does not
+  read (`other_ledger_unreadable`), or a missing or invalid `live_total` (`live_total_invalid`). Each is an alert.
+  A ledger never written is empty. Ledgers are found by config entry and by folder, so an account taken out of the
+  config still counts.
+- **Its own cash.** On margin it may spend `core.live.cash.own_cash`: the least of its cash balance, its
+  withdrawable cash and its equity buying power, less its resting buys. A buy past it waits (`own_cash_short`).
+  `borrow: true` stops every buy (`borrow_not_built`). A resting buy is not cancelled when the cash falls later.
+- **No short sale.** Unless the broker says the account is a cash one, a fund with fewer shares at the broker than
+  in the ledger gets no new sell, nor does any fund while the positions cannot be read (`sell_held_back`, an
+  alert). A resting sell stays.
 - **`cli check`** names a bad entry, a fund two real accounts both trade, and a `live_total` that is missing or
-  invalid. `live_total` is the cap over every real account's ladder together; no tick reads it yet, and the
-  main account's never will.
-- **`core.live.cash.own_cash`** is what such an account may spend on margin: the least of its cash balance, its
-  withdrawable cash and its equity buying power. No tick reads it yet either.
-- **The rest of the suite** already reads such an account by its key. The watchdog and the upgrade treat its
+  invalid. `--status` shows the other accounts' funds and dollars from the latest tick (`checks.other_accounts`).
+- **The rest of the suite** reads such an account by its key. The watchdog and the upgrade treat its
   standing arm as they do the main one; its job lasts while it is enabled, or off with an open lot or a working
   order; its lots, sales and alerts are announced as `LIVE (<login>)`; an `ldr.` order on its login is
   `ladder.<login>`'s; and manage shows its lots in its own account. The weekly execution report covers no

@@ -161,10 +161,10 @@ the change is refused too, and the message says why. The console's account step 
 
 ## A second tastytrade login
 
-The designation, and every live order, stay on the login you connected first. Another tastytrade
+The main live account of each module stays on the login you connected first. Another tastytrade
 login (one holding a margin account, say) can be added so the suite reads its accounts too: positions,
 balances, reconcile, manage's evaluation, the console's Live pages and the order alerts. Nothing
-trades it.
+trades it until you give MEIC or the ladder an account there, below.
 
 ```bash
 python packages/orchestrator/run.py connect --login margin
@@ -213,6 +213,35 @@ holds a trade, so an account switched off before it ever traded has no job at al
 fewer than `pdt_reserve_day_trades` (default 2) day trades remain, since stopping both sides of one
 IC can take two; a frozen, closing-only or margin-call account opens nothing. Arming warns when the
 main account trades the same index (SPX beside XSP is one directional bet in two accounts).
+
+### Trading the ladder in the second login
+
+The ladder can trade a second real account the same way, on funds the main account does not trade. In
+`~/.cherrypick/config/ladder.json`, by hand:
+
+1. Add an entry for the login under `live_accounts`. It is a full live block of its own: `enabled`,
+   `gate0_confirmed`, `dry_run`, `arm_persists`, `arm`, `symbols` and every limit. A limit you leave out is
+   refused, never copied from `live`.
+2. Add `live_total`, the cap over both accounts together: `max_open_dollars`, `max_open_lots_per_group` and
+   `correlated_groups`. Without it the second account buys nothing.
+
+Then choose its account, check it and arm it. It needs its own `YES`; the main account's arm does not cover it:
+
+```bash
+python packages/orchestrator/run.py account --module ladder --login margin --set 7777
+python -m cherrypick.ladder.cli check
+python -m cherrypick.ladder.live_loop --status --login margin
+python -m cherrypick.ladder.live_loop --arm --confirm YES --login margin
+```
+
+(or `/live-ladder-start --login margin`). Leave its `dry_run` true for the first sessions: it then records the
+orders it would send and sends none.
+
+The second account gives way to the first. It takes no buy on a fund the first one lists, holds or has a buy
+resting on, and cancels its own buys when the two together would pass `live_total`. The main account never looks
+at the total, so set it to at least the main account's own `max_open_dollars` plus what you want the second to
+hold. The second account spends only its own cash, never borrowed money. If you trade in it by hand too, a
+ladder buy already resting there is not cancelled when your cash falls. The halt flag stops new buys in both.
 
 ### Practising on an Alpaca paper account
 
