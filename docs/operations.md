@@ -266,7 +266,13 @@ that runs long delays the later ones instead of leaving them to read yesterday's
   steps never wait for Dolt.
 - **Each pipeline starts at its first step's time and catches up for its longest step.** A failed run
   is retried twice inside that window, from the step that failed: steps that were `ok` that day are
-  not run again. `run.py pipeline <name> --fresh` runs everything again.
+  not run again, unless they read something that has just been fetched. `run.py pipeline <name>
+  --fresh` runs everything again.
+- **A step runs again when what it reads arrives late.** When a fetch fails and then succeeds on a
+  retry, the steps that read it have usually run already, on the old file. They run again, and so do
+  the steps that read those, once each and in order; the reason in their state names the fetch. Which
+  step reads which is `jobspec.STEP_READS`. Two of them write broker watchlists
+  (`technicals-stage-watchlists`, `universe-watchlist`): a rerun makes the write they make every day.
 - **The evening `market-files` fetch is also tried again inside the run**, every 20 minutes between the
   later steps until 20:15, because the SPX risk reversal it reads is gone after that and the run's own
   retry comes only when the last step has ended.

@@ -409,6 +409,52 @@ PIPELINES: dict[str, tuple[tuple[str, bool, str | None], ...]] = {
     ),
 }
 
+# What each step reads that an earlier step of the same pipeline writes: {reader: (writers)}. When a
+# writer succeeds after its readers already ran that day, they run again, and so do theirs
+# (`pipeline.py`). On 2027-01-01 the index bars and the SEC files came on the retry, hours after the
+# landings had read the old ones, and nothing ran the landings again.
+#
+# Left out on purpose: the fetches that take only their list of names from another step (dollar volume,
+# dividends, the Yahoo closes, the revisions). Asking for a thousand names again to add a few is not
+# worth it, and the next night asks for them all. A file another pipeline wrote is not a read here.
+STEP_READS: dict[str, dict[str, tuple[str, ...]]] = {
+    MORNING_PIPELINE: {
+        # `land.land_index_bars`, and the stocks clone.
+        "technicals-land": ("earnings-dolt-pull", "technicals-index-bars"),
+        "technicals-history": ("earnings-dolt-pull",),
+        "technicals-fundamentals": ("earnings-dolt-pull",),
+        # `secfacts.land`, and the earnings clone's statements and estimates.
+        "fundamentals-land": ("earnings-dolt-pull", "fundamentals-sec"),
+        "technicals-report": ("technicals-land",),
+        "technicals-stage-lists": ("technicals-land",),
+        "technicals-stage-watchlists": ("technicals-stage-lists",),
+        # `valuation.build`: the history store's bars, the landed facts, Damodaran's ratings and premium.
+        "fundamentals-valuation": ("fundamentals-damodaran", "technicals-history", "fundamentals-land"),
+        # `board.build` reads the store, `board.fundamentals_on` the estimate snapshots.
+        "technicals-board": ("technicals-land", "technicals-fundamentals"),
+        "technicals-skate": ("technicals-history",),
+        "technicals-adjust-check": ("technicals-land",),
+    },
+    EVENING_PIPELINE: {
+        "universe-watchlist": ("universe-daily",),
+        "technicals-sectors": ("universe-daily",),
+        # OCC's volume and the Nasdaq directory come with the market files.
+        "technicals-securities": ("technicals-dollar-volume", "market-files"),
+        "technicals-iv-rank": ("technicals-securities",),
+        # `tradable.latest_rows` takes the expiry counts from the IV fetch.
+        "technicals-liquidity": ("technicals-dollar-volume", "technicals-securities", "technicals-iv-rank"),
+        "earnings-moves": ("technicals-liquidity",),
+        "technicals-earnings-calendar": (
+            "technicals-earnings-times",
+            "technicals-securities",
+            "technicals-iv-rank",
+            "technicals-liquidity",
+        ),
+        "report-earnings-strikes": ("technicals-earnings-calendar",),
+        "technicals-earnings-history": ("technicals-earnings-calendar",),
+    },
+}
+
 
 def pipeline_command(pythonw: str, launcher: str, name: str) -> tuple[str, ...]:
     return (pythonw, launcher, "pipeline", name)
@@ -465,6 +511,7 @@ def fold_pipelines(jobs: list[JobSpec], pythonw: str, launcher: str) -> list[Job
                     enabled=spec.enabled,
                     enabled_reason=spec.enabled_reason,
                     retry_before=RETRY_IN_RUN_BEFORE.get(job_id) if independent else None,
+                    reads=STEP_READS.get(name, {}).get(job_id, ()),
                 )
             )
         if not steps:
@@ -593,6 +640,8 @@ class PipelineStep:
     enabled_reason: str = ""
     # ET time until which a failure is tried again between later steps (`RETRY_IN_RUN_BEFORE`).
     retry_before: str | None = None
+    # The earlier steps whose output this one reads (`STEP_READS`): it runs again when one succeeds late.
+    reads: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
