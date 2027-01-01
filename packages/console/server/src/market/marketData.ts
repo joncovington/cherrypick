@@ -140,6 +140,17 @@ export class MarketDataService extends EventEmitter {
     }
   }
 
+  /**
+   * Start what was asked for before the login was there. Those quotes returned early and nothing
+   * asks for them again; candles are asked for again once the feed connects, and their refused
+   * attempt is what left the state at "error". With nothing waiting, no connection is opened.
+   */
+  resume(): void {
+    const waiting = [...this.symbols].filter(([, entry]) => entry.refs > 0 && !entry.subscribed);
+    for (const [symbol, entry] of waiting) void this.ensureUpstream(symbol, entry);
+    if (waiting.length === 0 && this.state === "error") void this.ensureConnected().catch(() => undefined);
+  }
+
   private async ensureUpstream(symbol: string, entry: SymbolEntry): Promise<void> {
     if (!hasCredential()) return;
     try {

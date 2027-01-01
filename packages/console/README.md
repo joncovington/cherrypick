@@ -38,6 +38,9 @@ is exactly **one path for setting them**, the suite onboarding CLI:
 python -m cherrypick.core.auth setup      # THE single setting path (hidden input)
 ```
 
+If the store can't be read at startup (a slow or busy machine), the console keeps trying and its quotes start when it
+succeeds. If there is no login at all, set one and restart the console.
+
 The console places no order. At boot it probes the credential's scope live (scope rides on the refresh
 token): a read-only token gets a warning, there and in the top bar. The console has no order path, so
 nothing else changes until a trade-scoped token is rotated in. Inspection commands:

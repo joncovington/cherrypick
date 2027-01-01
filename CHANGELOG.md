@@ -38,6 +38,9 @@ beyond the latest release.
   upgrade: `python -m cherrypick.core.auth migrate --from-service tastytrade-mcp`. If the console loses its quotes after
   the upgrade, run `python -m cherrypick.core.auth setup`. The console's `credentials clear` command and the
   `keyring_legacy_services` setting are gone; a leftover setting does nothing.
+- **The console gets its login back by itself.** If reading it at startup failed or took too long, the console used to
+  go without quotes and broker data until you restarted it. It now keeps trying, and open pages pick up live quotes when it
+  succeeds. `python run.py credentials show` and `probe` print their answers again on Windows.
 - **The daily review closes trades sooner.** A trade open 30 days is told to close, counted from the day you opened
   it; rolling doesn't restart the count. The exit at 21 days to expiry now applies only to trades opened 45 days out or
   more. Both move to the next trading day when the market is shut. The most one trade may risk goes from 2% of the
