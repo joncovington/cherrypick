@@ -129,9 +129,18 @@ def test_a_cash_settled_calendar_closes_whole_too():
     assert fired(t)["expiry"] == ev.CLOSE and len(t["order"]["legs"]) == 2
 
 
-def test_a_limit_past_the_expiry_is_not_shown_as_the_exit():
-    legs = spread(exp="2027-02-26")
-    assert "time_exit" not in run(date(2027, 2, 10), legs)["exit_levels"]
+@pytest.mark.parametrize(
+    "exp,rule,day",
+    [
+        ("2027-02-26", "expiry", "2027-02-23"),
+        ("2027-03-05", "expiry", "2027-03-02"),
+        ("2027-03-12", "days_held", None),
+    ],
+)
+def test_a_trade_opened_near_its_expiry_shows_the_day_it_comes_off_before_it(exp, rule, day):
+    # Too short-dated for the 21-day exit; the limit counts only when it is the earlier day.
+    shown = run(date(2027, 2, 10), spread(exp=exp))["exit_levels"]["time_exit"]
+    assert shown["rule"] == rule and day in (None, shown["date"])
 
 
 def test_a_marked_pmccs_long_on_its_own_between_shorts_is_not_closed():

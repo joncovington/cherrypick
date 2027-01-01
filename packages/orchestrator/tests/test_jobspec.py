@@ -462,6 +462,7 @@ def test_derive_full_suite_job_table():
         "manage-eval-sunday",
         "manage-marks",
         "manage-time-spreads",
+        "manage-exit-plans",
     }
     assert by_id["watchdog"].interval_seconds == 600
     assert by_id["trade-notify"].interval_seconds == 30
@@ -1739,6 +1740,10 @@ def test_our_income_lists_follow_the_chains_and_need_no_dolt():
     assert {j.id: j for j in derive(no_dolt)[0]}["technicals-income-lists"].enabled
     no_chains = {j.id: j for j in derive(suite_cfg(market_report={"income": False}))[0]}
     assert not no_chains["technicals-income-lists"].enabled
+    # Their exit plans are looked for from the same minute, and go off with them.
+    plans = by_id["manage-exit-plans"]
+    assert plans.enabled and plans.argv[-1] == "exit-plans" and plans.window_start == job.at_et
+    assert not no_chains["manage-exit-plans"].enabled
 
 
 def test_the_dividend_fetch_is_a_script_on_by_default():

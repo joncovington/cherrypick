@@ -54,7 +54,7 @@ def test_a_condor_opened_at_18_dte_skips_the_21_day_exit():
     legs = condor()
     t = run(legs, chain("2027-03-01", legs))
     assert "credit.time_exit" not in fired(t)
-    assert "time_exit" not in t["exit_levels"]
+    assert t["exit_levels"]["time_exit"]["rule"] == "expiry"
     assert t["time_exit_skipped"] == {
         "rule": "credit.time_exit",
         "expiration": EXP,
