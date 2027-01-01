@@ -13,10 +13,17 @@ beyond the latest release.
 
 ### In detail
 
-- **Calendars and diagonals are closed, not rolled.** When the monthly short is due, the daily review now says to close
-  the whole trade, winning or losing. Our own study found no shape where selling the next month beat closing. A trade you
-  marked as a PMCC still rolls, and so does a short you sell week by week. If you hold a PMCC and have not marked it,
-  mark it, or it will be told to close. `roll.diagonal_short.marked_pmcc_only` in `manage.json` turns this off.
+- **The daily review closes trades sooner.** A trade open 30 days is told to close, counted from the day you opened
+  it; rolling doesn't restart the count. The exit at 21 days to expiry now applies only to trades opened 45 days out or
+  more. Both move to the next trading day when the market is shut. The most one trade may risk goes from 2% of the
+  account (3% for new ideas) to 3.5%. If your `manage.json` sets `risk.max_risk_pct` or
+  `portfolio.candidates.per_trade_risk_pct`, your numbers stand.
+- **Calendars and diagonals are closed, not rolled.** The daily review now says to close the whole trade, winning or
+  losing, before its monthly short expires or when that short has little left to give. They no longer have a 21-day
+  exit, and a far short is no longer left to expire on its own. Our own study found no shape where selling the next
+  month beat closing. A trade you marked as a PMCC still rolls, and so does a short you sell week by week. If you hold
+  a PMCC and have not marked it, mark it, or it will be told to close. `roll.diagonal_short.marked_pmcc_only` in
+  `manage.json` turns this off.
 - **Every position rule's default now sits in one file.** `packages/manage/src/cherrypick/manage/rules.default.json`
   holds each value with a note on what it does, and replaces manage's `config.example.json`. Your
   `~/.cherrypick/config/manage.json` still overrides it key by key, and no rule changed. If the shipped file is

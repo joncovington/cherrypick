@@ -125,4 +125,4 @@ def test_the_proposed_trade_is_held_to_its_shapes_own_cap():
     shape, cap = trade("+1 2026-12-18 50C @ 2.50", "-1 2026-12-18 55C @ 0.50")
     assert shape == "debit spread" and cap["cap"] == 0.002
     shape, cap = trade("-1 2026-12-18 45P @ 1.05", "+1 2026-12-18 40P @ 0.35")
-    assert shape == "credit spread" and cap["cap"] == 0.03
+    assert shape == "credit spread" and cap["cap"] == 0.035

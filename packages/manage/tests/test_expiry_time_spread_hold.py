@@ -1,4 +1,4 @@
-"""A calendar's far out-of-the-money short is left to expire; one near the money is still closed."""
+"""A marked PMCC's far out-of-the-money short is left to expire; any other time spread closes whole first."""
 
 import copy
 from datetime import date
@@ -6,9 +6,10 @@ from datetime import date
 from cherrypick.manage import evaluate as ev
 from cherrypick.manage import rules as _rules
 
-RULES = _rules.DEFAULT_RULES
 FRONT = "2026-11-27"
 BACK = "2026-12-18"
+# The mark is set on the long's own contract; a put spread stands in for the shape here.
+RULES = _rules.effective({"trades": {f"XYZ261218P{k}000": {"intent": "pmcc"} for k in ("00600", "00590")}})[0]
 
 
 def leg(qty, strike, exp, mid, delta):
@@ -29,10 +30,10 @@ def leg(qty, strike, exp, mid, delta):
     }
 
 
-def run(short_delta, long_strike=600.0, spot=625.0):
+def run(short_delta, long_strike=600.0, spot=625.0, rules=RULES):
     legs = [leg(-1, 600.0, FRONT, 0.66, short_delta), leg(1, long_strike, BACK, 8.13, -0.40)]
     metrics = {"last": spot}
-    return ev.evaluate_trade("XYZ", copy.deepcopy(legs), metrics, date(2026, 11, 24), 100_000.0, RULES, None)
+    return ev.evaluate_trade("XYZ", copy.deepcopy(legs), metrics, date(2026, 11, 24), 100_000.0, rules, None)
 
 
 def expiry_actions(t):
@@ -77,3 +78,20 @@ def test_uncovered_short_is_still_closed():
     # The long's strike sits below the short's: it is no guard, so the close stands.
     t = run(-0.06, long_strike=590.0)
     assert expiry_actions(t) == [ev.CLOSE_LEGS]
+
+
+def test_unmarked_it_closes_whole_however_far_the_short_is():
+    t = run(-0.06, rules=_rules.DEFAULT_RULES)
+    assert expiry_actions(t) == [ev.CLOSE] and "expiry_held" not in t
+    assert t["recommendation"]["rule"] == "expiry" and len(t["order"]["legs"]) == 2
+    assert "Close the whole trade before it does" in t["explanation"]
+
+
+def test_the_hold_can_be_given_back_to_every_time_spread():
+    rules = _rules.effective(
+        {
+            "roll": {"diagonal_short": {"marked_pmcc_only": False}},
+            "expiry": {"time_spread_hold_marked_pmcc_only": False},
+        }
+    )[0]
+    assert run(-0.06, rules=rules)["expiry_held"]["legs"] == ["-1 2026-11-27 600P"]

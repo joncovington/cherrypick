@@ -93,7 +93,7 @@ thresholds.
   can make at least what it costs.
 
   The first card says how many fit and counts what each filter hides, with its switch beside the count. A spread
-  fits when one contract, with its opening fee, costs no more than your per-trade share of net liq (3% unless you
+  fits when one contract, with its opening fee, costs no more than your per-trade share of net liq (3.5% unless you
   set another) and no more than the buying power available. Each name shows the widest spread that fits. How full
   the account already is is not judged. With no account reading for the day, each name shows its narrowest spread,
   marked `not sized`. Spreads on a name that reports before expiry are hidden until you turn that switch off; a

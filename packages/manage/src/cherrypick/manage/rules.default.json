@@ -6,10 +6,16 @@
   "risk": {
     "_comment": "max_risk_pct: the most one trade may lose, as a share of net liquidating value. A trade whose modelled remaining downside is over that budget times oversize_multiple is flagged.",
     "enabled": true,
-    "max_risk_pct": 0.02,
+    "max_risk_pct": 0.035,
     "oversize_multiple": 3.0,
     "oversize_action": "REVIEW",
     "evidence": "practice"
+  },
+  "days_held": {
+    "_comment": "Close a trade open for `days` days or more, counted from the first order of its chain: a roll does not restart the count, and no roll is offered once it is reached. On a weekend or holiday it moves to the next trading day. Not judged without an order chain, on a PMCC (marked, or read as one by its long's delta), or on a losing covered call; a put you wheel is a review. It limits how long a loser is kept; no test supports the number.",
+    "enabled": true,
+    "days": 30,
+    "evidence": "ours"
   },
   "credit": {
     "_comment": "A trade opened for a net credit. capture = share of the credit kept; stop fires when the loss reaches loss_multiple_of_credit x the credit; time_exit acts at the nearest short's DTE (a winner may roll, a loser closes).",
@@ -45,8 +51,10 @@
       "evidence": "contested"
     },
     "time_exit": {
-      "_comment": "skip_if_entered_inside: a trade whose nearest short was opened dte days or fewer before its expiry (read off the order chain) skips this exit and is managed by its take profit, stop and the expiry close. The exit was tested on trades opened about 45 days out; one opened inside it would be told to close on day one.",
+      "_comment": "skip_if_entered_inside: a trade whose nearest short was opened dte days or fewer before its expiry (read off the order chain) skips this exit and is managed by its take profit, stop and the expiry close. The exit was tested on trades opened about 45 days out; one opened inside it would be told to close on day one. min_entry_dte: it applies only to a trade opened that many days or more before expiry; the days-held limit covers one opened nearer. skip_time_spreads: a calendar or diagonal that is closed whole (roll.diagonal_short.marked_pmcc_only) has no 21-day exit; it comes off at the days-held limit or before its short expires.",
       "enabled": true,
+      "min_entry_dte": 45,
+      "skip_time_spreads": true,
       "dte": 21,
       "roll_if_profitable": true,
       "skip_if_entered_inside": true,
@@ -111,8 +119,10 @@
       "evidence": "ours"
     },
     "time_exit": {
-      "_comment": "A diagonal or calendar whose nearest short was sold short_term_short_days or fewer before its expiry (read off the order chain) runs on the long's clock instead: the time exit fires when the long it is sold against reaches time_spread_long_dte. short_term_short_days matches short_leg_dte, so no short sold inside the 21-day clock falls between the two. Without an order chain to say when the short was sold, the short's own clock stands; the short itself is rolled by roll.diagonal_short.",
+      "_comment": "A diagonal or calendar whose nearest short was sold short_term_short_days or fewer before its expiry (read off the order chain) runs on the long's clock instead: the time exit fires when the long it is sold against reaches time_spread_long_dte. short_term_short_days matches short_leg_dte, so no short sold inside the 21-day clock falls between the two. Without an order chain to say when the short was sold, the trade is read as one with a monthly short; the short itself is rolled by roll.diagonal_short. min_entry_dte and skip_time_spreads: as in credit.time_exit; a long option on its own keeps its long_only_dte clock whenever it was opened.",
       "enabled": true,
+      "min_entry_dte": 45,
+      "skip_time_spreads": true,
       "short_leg_dte": 21,
       "long_only_dte": 14,
       "short_term_short_days": 21,
@@ -243,11 +253,12 @@
     }
   },
   "expiry": {
-    "_comment": "Physically-settled legs are closed at or inside close_by_dte; roots listed as cash-settled settle instead. wait_if_entered_inside: legs all opened close_by_dte days or fewer before their expiry (read off the order chain) close on the expiry day, before its close, instead of at the first evaluation. time_spread_hold_max_delta: a calendar's or diagonal's expiring short at or under this delta, with a long of the same right outliving it at or beyond its strike, is left to expire, not closed. The delta is ours: brokers' guides say only well out of the money.",
+    "_comment": "Physically-settled legs are closed at or inside close_by_dte; roots listed as cash-settled settle instead. wait_if_entered_inside: legs all opened close_by_dte days or fewer before their expiry (read off the order chain) close on the expiry day, before its close, instead of at the first evaluation. time_spread_hold_max_delta: a calendar's or diagonal's expiring short at or under this delta, with a long of the same right outliving it at or beyond its strike, is left to expire, not closed. The delta is ours: brokers' guides say only well out of the money. time_spread_hold_marked_pmcc_only: only in a trade you marked a PMCC; any other time spread with a monthly short is closed whole close_by_dte days before its short expires, so the long is never left alone.",
     "enabled": true,
     "close_by_dte": 3,
     "wait_if_entered_inside": true,
     "time_spread_hold_max_delta": 0.1,
+    "time_spread_hold_marked_pmcc_only": true,
     "cash_settled_roots": ["SPX", "SPXW", "XSP", "NDX", "NDXP", "RUT", "RUTW", "MRUT", "VIX", "VIXW", "DJX"],
     "evidence": "mechanics"
   },
@@ -286,8 +297,9 @@
       "evidence": "ours"
     },
     "time_exit": {
-      "_comment": "Off: the 21-day exit is short premium's. A trade like this takes its payoff's shape only near expiry, so closing at 21 days cuts its upside more than its capped downside. On, it closes at dte on the nearest short, as the credit exit does.",
+      "_comment": "Off: the 21-day exit is short premium's. A trade like this takes its payoff's shape only near expiry, so closing at 21 days cuts its upside more than its capped downside. On, it closes at dte on the nearest short, as the credit exit does, for a trade opened min_entry_dte days out or more.",
       "enabled": false,
+      "min_entry_dte": 45,
       "dte": 21,
       "skip_if_entered_inside": true,
       "evidence": "practice"
@@ -515,7 +527,7 @@
       "covered_call_delta": 0.16,
       "delta_tolerance": 0.05,
       "spread_min_credit": 0.0,
-      "per_trade_risk_pct": 0.03,
+      "per_trade_risk_pct": 0.035,
       "per_trade_risk_pct_by_shape": {
         "_comment": "One shape's own share of net liq per trade, e.g. \"debit spread\": 0.01. null, or a shape left out, takes per_trade_risk_pct. Any shape manage names can be added; a variant in brackets (jade lizard (put wing)) follows its base shape unless it has its own entry.",
         "naked put": null,

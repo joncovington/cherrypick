@@ -94,9 +94,16 @@ def _skipped(t: dict[str, Any]) -> str:
     s = t.get("time_exit_skipped")
     text = ""
     if s:
+        near = s["entry_dte"] <= s["limit"]
         text = (
-            f" It was opened {_days(s['entry_dte'])} before its {_day(s['expiration'])} expiry, inside "
-            f"the {s['limit']}-day time exit, so that exit does not apply: it is managed by its take "
+            f" It was opened {_days(s['entry_dte'])} before its {_day(s['expiration'])} expiry, "
+            + (
+                f"inside the {s['limit']}-day time exit"
+                if near
+                else f"and the {s['limit']}-day time exit is for trades opened {s['min_entry']} "
+                "days out or more"
+            )
+            + ", so that exit does not apply: it is managed by its take "
             + (
                 "profit, the wheel breakeven and a review at expiry."
                 if t.get("wheel_put")
@@ -177,7 +184,7 @@ def _hold(t: dict[str, Any]) -> str:
             f"review it on {_day(te['date'])}"
             if t.get("wheel_put")
             else f"close it on {_day(te['date'])} whatever happens"
-            if t.get("closes_not_rolls")
+            if t.get("closes_not_rolls") or te.get("rule") == "days_held"
             else f"close or roll it on {_day(te['date'])} whatever happens"
         )
     tail = (" It is waiting to " + "; ".join(waits) + ".") if waits else ""
@@ -399,6 +406,24 @@ def _explain(t: dict[str, Any]) -> str:
             "fine: in the money at the close, it buys the shares at the strike. Roll or close it if you "
             "would rather not hold them; an exercise can still come after the closing bell."
         )
+    elif rule == "expiry" and t.get("closes_not_rolls") and action == "CLOSE":
+        why = (
+            "The short expires within days. Close the whole trade before it does, the long with the short: "
+            "letting the short go would leave the long as a bet on direction."
+        )
+    elif rule == "days_held":
+        dh = t.get("days_held") or {}
+        why = (
+            f"This trade was opened {_days(dh.get('days'))} ago, and your rule closes a trade after "
+            f"{_days(dh.get('limit'))}. Rolling does not restart the count. "
+            + (
+                "You wheel this name, so it asks for a look rather than an exit."
+                if action == "REVIEW"
+                else "It is ahead, so take the gain and close it."
+                if action == "TAKE_PROFIT"
+                else "Close it."
+            )
+        )
     elif rule == "expiry":
         why = (
             "Some legs expire within days and settle into shares, not cash. Holding them into expiry risks "
@@ -534,6 +559,9 @@ def _explain(t: dict[str, Any]) -> str:
             "the report."
         )
         return f"{pos} {why}{cash}{also}{conflict}{blocked}"
+    if rb.get("rule") == "roll.naked_put" and rb.get("reason") == "days_held":
+        blocked = " Rolling it out is not suggested: a roll does not restart the count."
+        return f"{pos} {why}{cash}{also}{conflict}{blocked}{_earnings(t)}"
     stop = ""
     ps = (t.get("exit_levels") or {}).get("price_stop")
     if ps and rule != "debit.price_stop" and (ps.get("low") or ps.get("high")):
@@ -555,6 +583,8 @@ def _diagonal_blocked(rb: dict[str, Any]) -> str:
         return " Rolling the short is not suggested: our own test found no edge in it over closing." + (
             " If this is a PMCC, mark it as one and its short rolls instead." if rb.get("markable") else ""
         )
+    if reason == "days_held":
+        return " Rolling the short is not suggested: the trade has been open past your limit."
     if reason == "stopped":
         return (
             " Rolling the short side is not on the table: the trade has hit its stop, and selling new shorts "
@@ -589,6 +619,7 @@ PLAIN = {
     "credit.stop": "credit stop",
     "credit.time_exit": "21-day exit (which would roll this winner)",
     "credit.breached": "breached-strike rule",
+    "days_held": "days-held limit",
     "credit.close_before_earnings": "close-before-earnings rule",
     "debit.stop": "50% debit stop",
     "debit.take_profit": "debit take-profit rule",
