@@ -52,7 +52,10 @@ not failed. The pipeline starts at its first enabled step's time, catches up for
 catch-up, and is retried from the failed step (`RETRY_ON_FAILURE`; a same-day run after a failure
 resumes, `--fresh` does not). That retry comes after the last step, so an independent step whose data is
 gone by then is also tried again between later steps, every 20 minutes until its time in
-`RETRY_IN_RUN_BEFORE` (`market-files`, 20:15: the SPX risk reversal). Results: `state/pipeline.<name>.json` (status, exit code, seconds, stderr
+`RETRY_IN_RUN_BEFORE` (`market-files`, 20:15: the SPX risk reversal). When a step succeeds on either
+retry, the steps that read it (`STEP_READS`) run again even if they were `ok`, and then their readers;
+one still owed is saved as `not_run`, so a killed run does not lose it. A new member that reads an
+earlier step's output needs its entry there. Results: `state/pipeline.<name>.json` (status, exit code, seconds, stderr
 tail), the compact form in the registry row's `steps` (`supervisor._record_exit`), a `last_error` whose
 last line is `pipeline <name>: step <id> failed (exit N)`, and the `jobs.failed` finding, which names
 the step (`watchdog._failed_pipeline_step`). `market-files` and `technicals-earnings-calendar` run twice
