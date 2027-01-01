@@ -13,6 +13,9 @@ beyond the latest release.
 
 ### In detail
 
+- **A paper ladder can buy and sell one fund at its own levels.** An arm's `levels` can have it buy TQQQ 4% down and
+  sell it 2% up while its other funds stay at 7% and 4%. Paper only: the arm your live ladder trades by takes none. The
+  tests we ran at these sizes all failed, so this is for watching, not a proven change.
 - **A symbol added to an armed ladder needs its own YES.** It used to start buying on the next check. Now it buys
   nothing, and you get an alert, until you arm that account again. Symbols already armed trade on as before, and so
   does an arm you gave before this release.

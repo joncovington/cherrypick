@@ -74,3 +74,11 @@ def test_the_check_writes_nothing_in_the_home(managed_home, capsys, monkeypatch)
     before = _tree(managed_home)
     assert _answer(capsys)["ok"] is True
     assert _tree(managed_home) == before
+
+
+def test_an_arm_with_levels_of_another_shape_is_a_skip_not_a_stop(managed_home, capsys):
+    doc = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+    doc["arms"]["once"]["levels"] = {"TQQQ": {"drop": 4}}
+    _write(managed_home, json.dumps(doc))
+    assert _answer(capsys)["ok"] is True
+    assert "once" not in paper_loop.arms(doc) and "chain" in paper_loop.arms(doc)

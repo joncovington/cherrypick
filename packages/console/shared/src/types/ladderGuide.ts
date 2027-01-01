@@ -14,9 +14,17 @@ export interface LadderGuidePaper {
   arms: LadderGuideArm[];
   /** Each buy rule an arm runs, and its step as a fraction. */
   buys: Array<{ entry: string; drop: number | null }>;
+  /** Null too where an arm has its own for a fund; each fund's row then says what its arms share. */
   drop: number | null;
   gain: number | null;
-  funds: Array<{ symbol: string; lot_dollars: number | null; max_open_lots: number | null }>;
+  funds: Array<{
+    symbol: string;
+    lot_dollars: number | null;
+    max_open_lots: number | null;
+    /** Absent from an older module. */
+    drop?: number | null;
+    gain?: number | null;
+  }>;
   max_open_lots_total: number | null;
   hours: { start: string; end: string };
 }

@@ -304,7 +304,7 @@ def _skipped(conn, day: str, params: dict[str, dict], names: dict[str, dict]) ->
             d = json.loads(detail) if detail else {}
         except ValueError:
             d = {}
-        p = paper_loop.name_params(params[arm], names.get(symbol, {})) if arm in params else {}
+        p = paper_loop.name_params(params[arm], names.get(symbol, {}), symbol) if arm in params else {}
         cap_key = CAP_KEYS.get(reason)
         cap = p.get(cap_key) if cap_key else None
         key = (symbol, reason, _hm(first), _hm(last), d.get("level"), d.get("held"))
@@ -600,7 +600,7 @@ def _reset_windows(conn, config: dict, params: dict, funds: list[str], day: str)
 def _on_fund(params: dict[str, dict], names: dict[str, dict], symbol: str) -> dict[str, dict]:
     """Each arm that buys `symbol`, with the fund's own sizes laid over it: a follower only its live funds."""
     return {
-        arm: paper_loop.name_params(p, names[symbol])
+        arm: paper_loop.name_params(p, names[symbol], symbol)
         for arm, p in params.items()
         if "follows" not in p or symbol in p["funds"]
     }
@@ -612,7 +612,7 @@ def _arm_limits(params: dict[str, dict], names: dict[str, dict], arm: str) -> di
     if p is None:
         return None
     funds = p["funds"] if "follows" in p else list(names)
-    return _limits(p, [int(paper_loop.name_params(p, names.get(f, {}))["max_open_lots"]) for f in funds])
+    return _limits(p, [int(paper_loop.name_params(p, names.get(f, {}), f)["max_open_lots"]) for f in funds])
 
 
 def _twin_from(conn, twin: str | None) -> str | None:
@@ -723,6 +723,8 @@ def paper_day(config: dict, conn, day: str | None = None) -> dict:
         "skipped": _skipped(conn, day, params, names),
         # Each arm's own drop, so the page words the level it worked ("7% under") from the config.
         "drops": {arm: float(p["drop"]) for arm, p in params.items()},
+        # The funds an arm buys and sells by their own drop and gain, where it has any.
+        "levels": {arm: p["levels"] for arm, p in params.items() if "levels" in p},
         "arms": [
             arm_rows[a]
             | {

@@ -8,7 +8,7 @@ from datetime import datetime
 import pytest
 from cherrypick.core.clock import ET
 
-from cherrypick.ladder import cli, db, live_db, shadow
+from cherrypick.ladder import cli, db, live_db, orders, paper_loop, shadow
 
 DAY = "2026-11-20"
 
@@ -101,6 +101,19 @@ def test_a_live_buy_that_paper_bought_agrees_and_a_later_lot_the_cap_blocked_is_
         "sizing_gaps": 0,
         "live_off_config": 0,
     }
+
+
+def test_levels_on_lives_arm_are_not_read_so_the_two_still_agree(config, cache, ledgers):
+    """Paper buys where live's planner does, whatever `levels` the arm live names holds."""
+    live, paper = ledgers
+    arm = {**config["arms"]["session"], "levels": {"TQQQ": {"drop": 0.04, "gain": 0.02}}}
+    cfg = {**config, "live": {"arm": "session"}, "arms": {"session": arm}}
+    cache.summary("TQQQ", DAY, prev_day_close=100.0).quote("TQQQ", 92.98, 93.00)
+    paper_loop.run_once(cfg, paper, cache_path=cache.path, when=datetime.fromisoformat(_t("10:00")))
+    level = round(100 * (1 - orders.arm_rule(cfg)["drop"]), 2)
+    live_buy(live, "TQQQ", 1, 10, round(level * 100))
+    got, day = verdicts(run(live, paper))
+    assert got == [(93.0, "agree")] and day["consistent"]
 
 
 def test_a_live_buy_paper_never_reached_is_resting(ledgers):

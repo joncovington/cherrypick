@@ -185,7 +185,7 @@ def _shadow_lot_dollars(config: dict, block: dict, arm: str, funds: list) -> dic
     paper = {
         n: None
         if params is None
-        else _positive(paper_loop.name_params(params, spec.get(n, {}))["lot_dollars"])
+        else _positive(paper_loop.name_params(params, spec.get(n, {}), n)["lot_dollars"])
         for n in names
     }
     return {"live_lot_dollars": _positive(block.get("lot_dollars")), "paper_lot_dollars": paper}
