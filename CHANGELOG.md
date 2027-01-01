@@ -13,6 +13,9 @@ beyond the latest release.
 
 ### In detail
 
+- **The console gets its login back by itself.** If reading it at startup failed or took too long, the console used to
+  go without quotes and broker data until you restarted it. It now keeps trying, and open pages pick up live quotes when it
+  succeeds. `python run.py credentials show` and `probe` print their answers again on Windows.
 - **Finished backtest runs can take far less disk.** `python -m cherrypick.backtest compress-runs --apply` has Windows
   compress their session files where they are. Nothing is deleted and everything still opens them. Without `--apply`
   it only says what it would do. Windows only; on Linux the filesystem can do it.

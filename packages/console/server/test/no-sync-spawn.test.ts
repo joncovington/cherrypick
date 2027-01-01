@@ -14,8 +14,6 @@ import { fileURLToPath } from "node:url";
 const ALLOWED: Record<string, string> = {
   // the spawners themselves
   "services/moduleCli.ts": "defines spawnModuleCli and spawnModuleCliAsync",
-  // the credential scope probe, once per process at startup
-  "auth/suiteBridge.ts": "startup credential probe",
   // the sync twins of readAnalysisAsync / readModuleMetricsAsync, kept for their tests; no reader calls them
   "services/analysisBridge.ts": "sync twin definition",
   "services/metricsBridge.ts": "sync twin definition",

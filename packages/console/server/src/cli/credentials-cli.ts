@@ -1,5 +1,6 @@
-import { loadCredentials, mask } from "../auth/credentials.js";
+import { mask } from "../auth/credentials.js";
 import { probeCredentials } from "../auth/probe.js";
+import { readSuiteLogin } from "../auth/suiteBridge.js";
 
 const SETUP_CMD = "python -m cherrypick.core.auth setup";
 
@@ -20,11 +21,16 @@ async function main(): Promise<number> {
       return 2;
     }
     case "probe": {
-      const creds = loadCredentials();
-      if (creds === null) {
+      const login = await readSuiteLogin();
+      if (login.kind === "failed") {
+        console.error(`Could not read the suite credential: ${login.reason}`);
+        return 1;
+      }
+      if (login.kind === "absent") {
         console.error(`No suite credential found. Set one with: ${SETUP_CMD}`);
         return 1;
       }
+      const creds = login.credentials;
       console.log("Validating against the broker…");
       const probe = await probeCredentials(creds);
       if (!probe.ok) {
@@ -42,11 +48,16 @@ async function main(): Promise<number> {
       return 0;
     }
     case "show": {
-      const creds = loadCredentials();
-      if (creds === null) {
+      const login = await readSuiteLogin();
+      if (login.kind === "failed") {
+        console.error(`Could not read the suite credential: ${login.reason}`);
+        return 1;
+      }
+      if (login.kind === "absent") {
         console.log(`No suite credential found. Set one with: ${SETUP_CMD}`);
         return 0;
       }
+      const creds = login.credentials;
       console.log("source: suite entries (cherrypick-broker, production:*)");
       console.log(`client secret: ${mask(creds.clientSecret)}`);
       console.log(`refresh token: ${mask(creds.refreshToken)}`);

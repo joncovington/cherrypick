@@ -114,7 +114,13 @@ def main() -> int:
     if args.command == "credentials":
         cli = HERE / "server" / "dist" / "cli" / "credentials-cli.js"
         return subprocess.call(
-            [node, str(cli), args.action], creationflags=CREATE_NO_WINDOW, env=_child_env()
+            [node, str(cli), args.action],
+            creationflags=CREATE_NO_WINDOW,
+            env=_child_env(),
+            # Explicit, as for the server below: with CREATE_NO_WINDOW node otherwise gets no usable
+            # handles and the command prints nothing.
+            stdout=sys.stdout,
+            stderr=sys.stderr,
         )
 
     if not args.serve:

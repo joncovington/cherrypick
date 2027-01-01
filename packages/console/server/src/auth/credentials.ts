@@ -1,5 +1,3 @@
-import { readSuiteOauthEntries } from "./suiteBridge.js";
-
 /**
  * SINGLE SOURCE of broker auth: the suite's canonical keyring entries
  * (`production:client_secret` / `production:refresh_token` under the
@@ -9,7 +7,8 @@ import { readSuiteOauthEntries } from "./suiteBridge.js";
  * `python -m cherrypick.core.auth setup`, which is the suite's one setting
  * path. So there is one credential set, and exactly one thing that writes it.
  * With none stored the console has no credential; there is no other place it
- * looks.
+ * looks. `login.ts` does the reading, at startup; this module only holds the
+ * answer, so asking for it never starts a process.
  *
  * Scope ("read" | "trade") is detected by a live probe and cached in memory
  * per process — never persisted, so it can't go stale against a rotated
@@ -20,6 +19,7 @@ export interface ConsoleCredentials {
   refreshToken: string;
 }
 
+/** undefined until the store has been read; null when it holds no login. */
 let cached: ConsoleCredentials | null | undefined;
 let currentScope: "read" | "trade" | null = null;
 let scopeValidatedAt: string | null = null;
@@ -33,16 +33,19 @@ export function setScope(scope: "read" | "trade"): void {
   scopeValidatedAt = new Date().toISOString();
 }
 
-/** Drop the per-process caches (after `credentials set` rotates the entries). */
+/** Forget the login and its scope (tests). */
 export function resetCredentialCache(): void {
   cached = undefined;
   currentScope = null;
   scopeValidatedAt = null;
 }
 
-export function loadCredentials(): ConsoleCredentials | null {
-  if (cached !== undefined) return cached;
-  cached = readSuiteOauthEntries();
+export function setCredentials(creds: ConsoleCredentials | null): void {
+  cached = creds;
+}
+
+/** The login, null when there is none, undefined while it has not been read yet. */
+export function loadCredentials(): ConsoleCredentials | null | undefined {
   return cached;
 }
 

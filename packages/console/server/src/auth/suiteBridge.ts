@@ -1,5 +1,16 @@
-import { suitePython } from "@console/shared/paths";
-import { spawnSync } from "node:child_process";
+import { spawnModuleCliAsync } from "../services/moduleCli.js";
+import type { ConsoleCredentials } from "./credentials.js";
+
+/** What one read of the login found. `absent` is an answer: the store was read and holds no login.
+ *  `failed` is not one (a timeout, an unreadable store, no Python), so a caller may ask again. */
+export type LoginRead = { kind: "found"; credentials: ConsoleCredentials } | { kind: "absent" } | { kind: "failed"; reason: string };
+
+const SCRIPT = [
+  "import keyring, json",
+  "cs = keyring.get_password('cherrypick-broker', 'production:client_secret')",
+  "rt = keyring.get_password('cherrypick-broker', 'production:refresh_token')",
+  "print(json.dumps({'cs': cs, 'rt': rt}))",
+].join("\n");
 
 /**
  * Read the suite's canonical broker OAuth entries — the ones the Python side
@@ -7,25 +18,13 @@ import { spawnSync } from "node:child_process";
  * `cherrypick-broker` service). It goes through Python, a suite prerequisite
  * already, so one library owns how the entries are named on every system.
  * Read-only: this module NEVER writes or deletes those entries — they belong
- * to the suite.
- * Called once per process and cached by the caller.
+ * to the suite. Never rejects, and a `reason` never carries the child's output
+ * on stdout, which is where the values are.
  */
-export function readSuiteOauthEntries(): { clientSecret: string; refreshToken: string } | null {
-  const script = [
-    "import keyring, json",
-    "cs = keyring.get_password('cherrypick-broker', 'production:client_secret')",
-    "rt = keyring.get_password('cherrypick-broker', 'production:refresh_token')",
-    "print(json.dumps({'cs': cs, 'rt': rt}))",
-  ].join("\n");
-  try {
-    const out = spawnSync(suitePython(), ["-c", script], { encoding: "utf-8", timeout: 15_000, windowsHide: true });
-    if (out.status !== 0) return null;
-    const parsed = JSON.parse(out.stdout.trim()) as { cs?: string | null; rt?: string | null };
-    if (typeof parsed.cs !== "string" || parsed.cs === "" || typeof parsed.rt !== "string" || parsed.rt === "") {
-      return null;
-    }
-    return { clientSecret: parsed.cs, refreshToken: parsed.rt };
-  } catch {
-    return null;
-  }
+export async function readSuiteLogin(argv: string[] = ["-c", SCRIPT], timeoutMs = 30_000): Promise<LoginRead> {
+  const out = await spawnModuleCliAsync(argv, "login read failed", [0], timeoutMs);
+  if (!out.ok || out.json === null) return { kind: "failed", reason: out.error ?? "login read failed" };
+  const { cs, rt } = out.json;
+  if (typeof cs !== "string" || cs === "" || typeof rt !== "string" || rt === "") return { kind: "absent" };
+  return { kind: "found", credentials: { clientSecret: cs, refreshToken: rt } };
 }
