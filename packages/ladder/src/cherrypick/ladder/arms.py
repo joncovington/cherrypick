@@ -32,7 +32,13 @@ def _targets(p: dict) -> dict:
 
 
 def _rule(p: dict) -> dict:
-    return {"entry": p["entry"], "drop": float(p["drop"]), "target": _targets(p)}
+    """`levels` holds each fund the arm trades by its own drop and gain; empty where it has none."""
+    return {
+        "entry": p["entry"],
+        "drop": float(p["drop"]),
+        "target": _targets(p),
+        "levels": p.get("levels", {}),
+    }
 
 
 def _bids(paper, quotes: dict | None, in_session: bool, funds: list[str]) -> dict[str, dict | None]:

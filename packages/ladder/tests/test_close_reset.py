@@ -260,3 +260,14 @@ def test_each_tick_records_the_closes_type_beside_it(config, ledger, cache):
     _tick(config, ledger, cache, FRI, "16:05")
     rows = ledger.execute("SELECT day_close_type FROM ladder_snapshots ORDER BY id").fetchall()
     assert [r["day_close_type"] for r in rows] == ["REGULAR", "FINAL"]
+
+
+def test_its_steps_take_the_funds_own_drop_and_gain(config, ledger, cache):
+    cfg = _arm(config)
+    cfg["arms"]["close-reset"]["levels"] = {"TQQQ": {"drop": 0.04, "gain": 0.02}}
+    cache.summary("TQQQ", THU, day_close=100.0).quote("TQQQ", 92.10, 92.12)
+    _tick(cfg, ledger, cache, FRI, "10:00")
+    assert [(lot["buy_level"], lot["target_price"]) for lot in _lots(ledger)] == [
+        (96.0, 93.97),
+        (92.16, 93.97),
+    ]

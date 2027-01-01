@@ -66,7 +66,7 @@ export interface LadderChange {
   /** The first day counted: the later of the two starts, or a rule change since. Null before both have run. */
   since: string | null;
   restarted: boolean;
-  differs: Array<"entry" | "drop" | "target" | "gain" | "size">;
+  differs: Array<"entry" | "drop" | "target" | "gain" | "size" | "levels">;
   rules: { own: LadderChangeRule; against: LadderChangeRule };
   sessions: number;
   /** Sessions with no price for a held fund: the next one carries them. */

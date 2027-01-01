@@ -30,6 +30,10 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
   (`past_disarm_at`, `past_disarm_at_gates_unmet`, `record_not_today`, `gate_off`,
   `dry_run_went_live`) for the tick's own, and `watchdog` with `module_disabled` or, for a further real
   account, `account_disabled`.
+- **No level of a fund's own.** An arm's `levels` (its own `drop` and `gain` for a fund) is paper's alone.
+  `paper_loop.arm_params` drops it from every arm a live block names, before it is checked, so
+  `orders.arm_rule` and the follower read that arm's flat values on every fund and a malformed entry cannot
+  stop the live tick.
 - **The symbols an arm covers.** Every arm, per-day or standing, stamps `symbols`, the live block's list at the
   YES (`live_gates.live_symbols`), into the record and the journal's arm row. A symbol listed since is not
   covered (`live_tick.uncovered`): it takes no buy, a resting one is cancelled, its lots keep and get their

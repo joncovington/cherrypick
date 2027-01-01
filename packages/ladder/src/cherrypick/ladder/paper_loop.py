@@ -17,6 +17,10 @@ For each enabled arm and each fund, against one usable quote:
 
 A fund with no usable quote, or no posted reference close, does nothing that tick and says so.
 
+**A fund's own levels.** An arm may hold `levels`, its own drop and gain for a fund (`fund_levels`): on that
+fund it buys and sells by them, and everywhere else by its own. Paper only: an arm a live block names takes
+none (`live_arm_names`), so what live trades by is never a fund's own.
+
 **`close_reset`** (paper only) prices from the latest regular close instead (`close_window`): the
 session's own `day_close`, latched at the first tick at or after its close and held until the next
 close is latched; while the next is not posted, the old one stands. Its window, and so its count of
@@ -88,11 +92,56 @@ def defaults(config: dict) -> dict:
 def arm_params(config: dict, arm: str, block: dict) -> dict:
     """One arm's params: the defaults with its own block laid over them. Raises ValueError when its
     entry or target rule is not one the rules know, as `arms` skips it; the one test of an arm's
-    block, so the console's word on whether an arm runs (`armwords`) is the loop's own."""
+    block, so the console's word on whether an arm runs (`armwords`) is the loop's own. `levels` is there
+    only where the arm sets a listed fund's own (`fund_levels`)."""
     p = {**defaults(config), **{k: v for k, v in block.items() if not k.startswith("_")}, "arm": arm}
+    p.pop("levels", None)  # only the arm's own block holds them, and never unread into the params
     if p.get("entry") not in rules.ENTRY_RULES or p.get("target") not in rules.TARGET_RULES:
         raise ValueError(f"entry {p.get('entry')!r} / target {p.get('target')!r} not a known rule")
+    if "levels" in block:
+        if arm in live_arm_names(config):
+            _log(f"arm {arm}: levels not read, a live block names this arm; every fund takes its own rule")
+        elif own := fund_levels(config, p, block["levels"]):
+            p["levels"] = own
     return p
+
+
+def live_arm_names(config: dict) -> set[str]:
+    """Every arm a live block names: the main account's and each `live_accounts` entry's."""
+    further = config.get("live_accounts")
+    blocks = [config.get("live"), config.get(live_account.MAIN_BLOCK)]
+    blocks += further.values() if isinstance(further, dict) else []
+    return {str(b.get("arm") or "").strip() for b in blocks if isinstance(b, dict)} - {""}
+
+
+#: What a fund may set for itself in an arm's `levels`.
+LEVEL_KEYS = ("drop", "gain")
+
+
+def fund_levels(config: dict, params: dict, levels) -> dict[str, dict[str, float]]:
+    """{fund: {drop, gain}} for each listed fund the arm's `levels` names, a key it leaves out read from
+    the arm. A fund whose two are the arm's own is left out: it changes nothing. Raises ValueError on any
+    other shape: a fund priced by a guess would buy at the wrong level."""
+    if not isinstance(levels, dict):
+        raise ValueError("levels is not an object of fund to {drop, gain}")
+    try:
+        flat = {k: float(params[k]) for k in LEVEL_KEYS}
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"levels needs the arm's own drop and gain as numbers ({exc})") from exc
+    out = {}
+    for fund, own in levels.items():
+        if str(fund).startswith("_"):
+            continue
+        if not isinstance(own, dict):
+            raise ValueError(f"levels.{fund} is not an object with drop or gain")
+        own = {k: v for k, v in own.items() if not str(k).startswith("_")}
+        for key, value in own.items():
+            if key not in LEVEL_KEYS:
+                raise ValueError(f"levels.{fund}.{key} is not drop or gain")
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 < value < 1:
+                raise ValueError(f"levels.{fund}.{key} {value!r} is not a number between 0 and 1")
+        out[str(fund).strip().upper()] = {k: float(own.get(k, flat[k])) for k in LEVEL_KEYS}
+    return {f: out[f] for f in stream_request.names(config) if f in out and out[f] != flat}
 
 
 #: The keys a follower's block may hold; any other is a hand-kept value the follower would not read.
@@ -219,21 +268,22 @@ def config_steps(config: dict) -> None:
     in_hours(now_et(), base)
     float(base["max_quote_age_seconds"])
     armset = arms(config)
-    for spec in stream_request.names(config).values():
+    for symbol, spec in stream_request.names(config).items():
         for params in armset.values():
-            name_params(params, spec)
+            name_params(params, spec, symbol)
 
 
 #: The settings a fund may set for itself, laid over every arm's.
 FUND_KEYS = ("lot_dollars", "min_shares", "max_open_lots")
 
 
-def name_params(params: dict, spec: dict) -> dict:
-    """An arm's params with the fund's own overrides (lot size, cap) laid over them. A follower takes
-    none: its sizes are live's, which no fund overrides."""
+def name_params(params: dict, spec: dict, symbol: str) -> dict:
+    """An arm's params on one fund: the fund's own lot size and cap laid over them, and the arm's own drop
+    and gain for that fund (`levels`). A follower takes none: its sizes are live's."""
     if "follows" in params:
         return dict(params)
-    return {**params, **{k: v for k, v in spec.items() if k in FUND_KEYS}}
+    own = params.get("levels", {}).get(symbol, {})
+    return {**params, **{k: v for k, v in spec.items() if k in FUND_KEYS}, **own}
 
 
 def buys_here(params: dict, symbol: str, when: datetime) -> bool:
@@ -554,6 +604,7 @@ def run_once(
     funds = stream_request.names(config)
     armset = arms(config)
     _note_followers(conn, config, armset, today.isoformat())
+    _note_levels(conn, armset, today.isoformat())
     # One instant for the whole tick, the tick's own: its snapshot and every lot it buys or sells carry
     # it, so the chain anchor's event order is the order ticks happened in and a lot names its tick.
     stamp = when.astimezone(ET).isoformat(timespec="seconds")
@@ -583,7 +634,7 @@ def run_once(
             day_close_type=provider.day_close_type(cache_path, symbol, today),
         )
         for arm, params in armset.items():
-            p = name_params(params, spec)
+            p = name_params(params, spec, symbol)
             if q is None:
                 _refuse(conn, p, symbol, today, "no_fresh_quote")
                 out[f"{arm}:{symbol}"] = {"skipped": "no_fresh_quote"}
@@ -656,19 +707,54 @@ def _note_followers(conn, config: dict, armset: dict[str, dict], day: str) -> No
         _log(f"follower journaling failed (non-fatal): {type(exc).__name__}: {exc}")
 
 
+def levels_words(levels: dict[str, dict[str, float]]) -> str:
+    """An arm's own levels for its funds, as its break row says them: `TQQQ: 4% under, 2% over cost`."""
+    return "; ".join(
+        f"{f}: {round(x['drop'] * 100, 4):g}% under, {round(x['gain'] * 100, 4):g}% over cost"
+        for f, x in sorted(levels.items())
+    )
+
+
+def _note_levels(conn, armset: dict[str, dict], day: str) -> None:
+    """Journal an edit to an arm's `levels`: one `levels:<arm>` row, dated the first session that ticks by
+    it, with the levels before and after. It re-prices the lots the arm holds on the fund, so it starts that
+    arm's count again and no other's (`changes.touches`). One row a date: a second edit the same day is
+    journaled by the next session. Best-effort, as `_note_followers` is."""
+    try:
+        said = {r["key"]: r["new_value"] or "" for r in db.measurement_breaks(conn)}  # oldest first
+        for arm, p in armset.items():
+            if "follows" in p:
+                continue
+            key, now = f"levels:{arm}", levels_words(p.get("levels", {}))
+            if now == said.get(key, ""):
+                continue
+            db.record_measurement_break(
+                conn,
+                break_date=day,
+                key=key,
+                old_value=said.get(key, ""),
+                new_value=now,
+                note=f"{arm}'s own levels for its funds change from {day}; lots it holds on a fund it trades "
+                "are re-priced",
+            )
+    except Exception as exc:  # noqa: BLE001 -- never let telemetry break the loop
+        _log(f"levels journaling failed (non-fatal): {type(exc).__name__}: {exc}")
+
+
 def run_status(config: dict, conn, *, cache_path: str) -> dict:
     """The watchdog's health object: files only, no broker, no network."""
     when = now_et()
     today = when.date()
     base = defaults(config)
     funds = {}
-    for symbol in stream_request.names(config):
+    for symbol, spec in stream_request.names(config).items():
         q = provider.quote(cache_path, symbol, max_quote_age_seconds=float(base["max_quote_age_seconds"]))
         ref = provider.reference_close(cache_path, symbol, today)
         levels = {}
         for arm, params in arms(config).items():
             if "follows" in params and symbol not in params["funds"]:
                 continue
+            params = name_params(params, spec, symbol)
             lots = _all_lots(conn, arm, symbol)
             anchor = chain_anchor(lots) if params["entry"] == "chain" else None
             if params["entry"] == "close_reset":
@@ -795,7 +881,7 @@ def _replay(conn, config: dict, params: dict, ticks: list[dict], *, day: str) ->
             replayed += 1
             db._store.now = lambda ts=t["ts"]: ts  # noqa: SLF001 -- every row the replay writes carries its tick's time
             symbol = str(t["symbol"]).upper()
-            p = name_params(params, names.get(symbol, {}))
+            p = name_params(params, names.get(symbol, {}), symbol)
             if t["status"] != "ok" or t["bid"] is None or t["ask"] is None:
                 _refuse(conn, p, symbol, session, "no_fresh_quote")
                 continue

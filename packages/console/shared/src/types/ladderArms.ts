@@ -4,6 +4,9 @@
 import type { LadderHeldLot, LadderHeldRoom } from "./ladderHeld.js";
 import type { LadderSoldOpen, LadderSoldSums } from "./ladderSold.js";
 
+/** Each fund an arm buys and sells by its own drop and gain, as fractions. */
+export type LadderFundLevels = Record<string, { drop: number; gain: number }>;
+
 export interface LadderRule {
   entry: string;
   /** How far under its starting price each level is, as a fraction. */
@@ -17,6 +20,8 @@ export interface LadderRule {
     breakeven_days: number | null;
     floor: number | null;
   };
+  /** Empty where every fund takes `drop` and the target's gain; absent from an older module. */
+  levels?: LadderFundLevels;
 }
 
 export interface LadderLevel {

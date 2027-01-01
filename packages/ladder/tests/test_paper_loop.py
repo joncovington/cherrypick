@@ -1,5 +1,6 @@
 import json
 
+import pytest
 from conftest import at
 
 from cherrypick.ladder import analytics, db, paper_loop, provider, stream_request
@@ -328,7 +329,7 @@ def test_a_follower_resolves_to_the_live_arms_rule_and_the_live_limits(config):
     assert (p["buy_start"], p["buy_end"]) == ("09:30", "16:00")
     # The rule arm it copies is untouched, and a follower takes no fund's own size.
     assert paper_loop.arms(_follow(config))["session"]["lot_dollars"] == 1000
-    assert paper_loop.name_params(p, {"lot_dollars": 500})["lot_dollars"] == 250.0
+    assert paper_loop.name_params(p, {"lot_dollars": 500}, "SOXL")["lot_dollars"] == 250.0
 
 
 def test_a_follower_buys_only_live_symbols_sized_from_live_lot_dollars(config, ledger, cache):
@@ -437,3 +438,177 @@ def test_a_follower_journals_one_arms_break_when_it_starts(config, ledger, cache
     assert row["old_value"] == "chain, once, decay, session"
     assert row["new_value"] == "chain, once, decay, session, live-shadow"
     assert "session" in row["note"] and "SOXL" in row["note"]
+
+
+# --------------------------------------------------------------------------- a fund's own levels
+OWN = {"TQQQ": {"drop": 0.04, "gain": 0.02}}
+
+
+def _levels(config, arm="once", levels=None, **names):
+    """`arm` with its own levels, beside every other arm of the fixture."""
+    block = {**config["arms"][arm], "levels": OWN if levels is None else levels}
+    return {**config, "names": {"TQQQ": {}, "SOXL": {}, **names}, "arms": {**config["arms"], arm: block}}
+
+
+def _rows(ledger):
+    return [r for r in db.measurement_breaks(ledger) if r["key"].startswith("levels:")]
+
+
+def test_a_fund_trades_at_the_levels_its_arm_sets_for_it_and_nothing_else_moves(config, ledger, cache):
+    cfg = _levels(config)
+    for s in ("TQQQ", "SOXL"):
+        cache.summary(s, DAY, prev_day_close=100.0).quote(s, 95.98, 96.00)
+    _tick(cfg, ledger, cache)
+    (lot,) = db.open_lots(ledger)  # no other arm, and no other fund on this one
+    assert (lot["arm"], lot["symbol"], lot["buy_level"]) == ("once", "TQQQ", 96.0)
+    assert lot["target_price"] == 97.92
+    for s in ("TQQQ", "SOXL"):
+        cache.quote(s, 92.98, 93.00)
+    _tick(cfg, ledger, cache, hhmm="10:01")
+    assert {(x["arm"], x["symbol"], x["buy_level"], x["target_price"]) for x in db.open_lots(ledger)} == {
+        ("once", "TQQQ", 96.0, 97.92),
+        ("once", "SOXL", 93.0, 96.72),
+        *((a, s, 93.0, 96.72) for a in ("chain", "decay", "session") for s in ("TQQQ", "SOXL")),
+    }
+
+
+def test_chain_steps_from_its_last_lot_by_the_funds_own_drop(config, ledger, cache):
+    cfg = _only(_levels(config, "chain"), "chain")
+    cache.summary("TQQQ", DAY, prev_day_close=100.0).quote("TQQQ", 94.98, 95.00)
+    _tick(cfg, ledger, cache)
+    cache.quote("TQQQ", 91.18, 91.20)
+    _tick(cfg, ledger, cache, hhmm="10:01")
+    assert [(x["buy_price"], x["buy_level"]) for x in db.open_lots(ledger)] == [(95.0, 96.0), (91.2, 91.2)]
+
+
+def test_sessions_nth_step_compounds_the_funds_own_drop(config, ledger, cache):
+    cfg = _only(_levels(config, "session"), "session")
+    cache.summary("TQQQ", DAY, prev_day_close=100.0).quote("TQQQ", 88.00, 88.02)
+    _tick(cfg, ledger, cache)
+    assert [x["buy_level"] for x in db.open_lots(ledger)] == [96.0, 92.16, 88.47]
+
+
+def test_a_falling_target_starts_at_the_funds_own_gain_and_falls_as_before(config, ledger, cache):
+    cfg = _only(_levels(config, "decay"), "decay")
+    cache.summary("TQQQ", DAY, prev_day_close=100.0).quote("TQQQ", 95.98, 96.00)
+    _tick(cfg, ledger, cache)
+    seen = {}
+    for day in ("2026-12-11", "2026-12-15", "2027-03-16"):  # days 28, 32 and 123
+        cache.summary("TQQQ", day, prev_day_close=90.0).quote("TQQQ", 90.00, 90.02)
+        _tick(cfg, ledger, cache, day=day)
+        lot = db.positions(ledger)[0]
+        seen[lot["target_stage"]] = lot["target_price"]
+    assert seen["gain"] == 97.92 and 96.0 < seen["breakeven"] < 96.1 and seen["floor"] == 91.2
+
+
+def test_a_fund_that_sets_one_of_the_two_takes_the_arms_other(config):
+    half = {"tqqq": {"drop": 0.04, "_note": "n"}, "SOXL": {"gain": 0.02}, "_note": "n"}
+    p = paper_loop.arms(_levels(config, levels=half))["once"]
+    assert p["levels"] == {"TQQQ": {"drop": 0.04, "gain": 0.04}, "SOXL": {"drop": 0.07, "gain": 0.02}}
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        None,
+        [],
+        {"TQQQ": 0.04},
+        {"TQQQ": {"dip": 0.04}},
+        {"TQQQ": {"drop": 4}},
+        {"TQQQ": {"drop": 0}},
+        {"TQQQ": {"gain": 1}},
+        {"TQQQ": {"gain": True}},
+        {"TQQQ": {"gain": "0.02"}},
+        {"TQQQ": {"gain": float("nan")}},
+    ],
+)
+def test_levels_of_another_shape_skip_that_arm_alone(config, ledger, cache, bad, monkeypatch):
+    said = []
+    monkeypatch.setattr(paper_loop, "_log", said.append)
+    cfg = _levels(config)
+    cfg["arms"]["once"]["levels"] = bad
+    cache.summary("TQQQ", DAY, prev_day_close=100.0).quote("TQQQ", 92.98, 93.00)
+    _tick(cfg, ledger, cache)
+    assert {x["arm"] for x in db.open_lots(ledger)} == {"chain", "decay", "session"}
+    assert any(s.startswith("arm once: levels") and s.endswith("skipped") for s in said)
+
+
+@pytest.mark.parametrize("levels", [OWN, {"TQQQ": {"drop": 4}}])
+@pytest.mark.parametrize("where", ["live", "live_accounts", "main_live"])
+def test_an_arm_a_live_block_names_takes_no_levels(config, ledger, cache, where, levels, monkeypatch):
+    said = []
+    monkeypatch.setattr(paper_loop, "_log", said.append)
+    plain = {**config, where: {"margin": {"arm": "once"}} if where == "live_accounts" else {"arm": "once"}}
+    cfg = _levels(plain, levels=levels)
+    assert paper_loop.arms(cfg) == paper_loop.arms(plain)
+    cache.summary("TQQQ", DAY, prev_day_close=100.0).quote("TQQQ", 95.98, 96.00)
+    _tick(cfg, ledger, cache)
+    assert db.open_lots(ledger) == [] and _rows(ledger) == []
+    assert any("levels not read" in s for s in said)
+
+
+@pytest.mark.parametrize("flat", [None, [], {}, "x"])
+def test_a_flat_value_no_fund_can_take_skips_that_arm_alone(config, flat):
+    """Live reads its rule through `arms`, so another arm's unreadable drop may not raise out of it."""
+    cfg = _levels(config, levels={"TQQQ": {"gain": 0.02}})
+    cfg["arms"]["once"] = {**cfg["arms"]["once"], "drop": flat}
+    assert set(paper_loop.arms(cfg)) == set(paper_loop.arms(config)) - {"once"}
+
+
+@pytest.mark.parametrize("levels", [{"TQQQ": {}}, {"TQQQ": {"drop": 0.07, "gain": 0.04}}])
+def test_levels_that_change_nothing_are_not_an_edit(config, ledger, cache, levels):
+    cfg = _levels(config, levels=levels)
+    assert paper_loop.arms(cfg) == paper_loop.arms(config)
+    cache.summary("TQQQ", DAY, prev_day_close=100.0).quote("TQQQ", 98.98, 99.00)
+    _tick(cfg, ledger, cache)
+    assert _rows(ledger) == []
+
+
+def test_a_follower_takes_nothing_from_levels_on_lives_arm(config):
+    with_levels = _follow(config)
+    with_levels["arms"]["session"] = {**with_levels["arms"]["session"], "levels": {"SOXL": {"drop": 0.04}}}
+    assert paper_loop.arms(with_levels)["live-shadow"] == paper_loop.arms(_follow(config))["live-shadow"]
+
+
+def test_defaults_hold_no_levels(config):
+    config["defaults"]["levels"] = OWN
+    assert all("levels" not in p for p in paper_loop.arms(config).values())
+
+
+def test_an_edit_reprices_the_held_lots_and_journals_one_row(config, ledger, cache):
+    cache.summary("TQQQ", DAY, prev_day_close=100.0).quote("TQQQ", 92.98, 93.00)
+    _tick(config, ledger, cache)
+    assert _rows(ledger) == []  # no arm has levels: nothing to say
+    cfg = _levels(config)
+    for hhmm in ("10:01", "10:02"):
+        _tick(cfg, ledger, cache, hhmm=hhmm)
+    assert {x["arm"]: x["target_price"] for x in db.open_lots(ledger)} == {
+        "chain": 96.72,
+        "decay": 96.72,
+        "session": 96.72,
+        "once": 94.86,
+    }
+    (row,) = _rows(ledger)
+    assert (row["break_date"], row["key"], row["old_value"]) == (DAY, "levels:once", "")
+    assert row["new_value"] == "TQQQ: 4% under, 2% over cost"
+    cache.summary("TQQQ", NEXT, prev_day_close=93.0).quote("TQQQ", 92.98, 93.00)
+    _tick(config, ledger, cache, day=NEXT)  # taken away again
+    assert [(r["old_value"], r["new_value"]) for r in _rows(ledger)][1:] == [(row["new_value"], "")]
+
+
+def test_a_second_edit_the_same_day_is_journaled_by_the_next_session(config, ledger, cache):
+    cache.summary("TQQQ", DAY, prev_day_close=100.0).quote("TQQQ", 99.0, 99.02)
+    _tick(_levels(config), ledger, cache)
+    again = _levels(config, levels={"TQQQ": {"drop": 0.05}})
+    _tick(again, ledger, cache, hhmm="10:01")
+    assert len(_rows(ledger)) == 1
+    _tick(again, ledger, cache, day=NEXT)
+    assert _rows(ledger)[1]["old_value"] == "TQQQ: 4% under, 2% over cost"
+    assert _rows(ledger)[1]["new_value"] == "TQQQ: 5% under, 4% over cost"
+
+
+def test_status_shows_the_funds_own_next_level(config, ledger, cache, monkeypatch):
+    monkeypatch.setattr(paper_loop, "now_et", lambda: at(DAY, "10:00"))
+    cache.summary("TQQQ", DAY, prev_day_close=100.0).quote("TQQQ", 99.0, 99.02)
+    nxt = paper_loop.run_status(_levels(config), ledger, cache_path=cache.path)["funds"]["TQQQ"]["next_buy"]
+    assert nxt == {"chain": 93.0, "once": 96.0, "decay": 93.0, "session": 93.0}

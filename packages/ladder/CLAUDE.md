@@ -48,6 +48,13 @@ Nothing here says the rule has an edge.
 - **Size:** whole shares, never more than `lot_dollars`; a lot under `min_shares` is refused.
 - **Caps:** `max_open_lots` per arm per fund, `max_open_lots_total` per arm across funds. Each arm
   keeps its own book.
+- **A fund's own levels (`levels`, paper only).** An arm may hold its own `drop` and `gain` for a fund
+  (`paper_loop.fund_levels`): `levels[fund]`, then the arm's own, then `defaults`. `name_params` lays them
+  over the arm with the fund's own sizes, so read an arm on a fund through it. `names.<fund>` takes no
+  level. An arm a live block names (`live.arm`, any `live_accounts` entry's) takes none: its `levels` is
+  dropped before it is checked and logged, so live, its twin and the shadow read never see one. A value
+  outside 0 to 1, or another shape, skips that arm, its held lots unsold until it is mended. No size has
+  shown an edge: items 26 and 175 failed every one they tried.
 - **The follower (`live-shadow`, `follows_live: true`).** An arm block holding only the marker is
   paper's twin of live (`paper_loop.follower_params`): each tick it takes the rule of the arm `live.arm`
   names and the live block's funds, lot size, caps and buy window (`session_start`..`disarm_at`), with
@@ -228,5 +235,7 @@ Measurement-affecting changes (the drop, the gain, the hours, the fill test, the
 to a declared boundary with a `measurement_breaks` row. The live tick journals a sizing edit itself, one
 `live_limits` row in the live ledger dated the session it first sees it (`live_tick.note_limits_break`);
 a second edit the same day is recorded the next day, one row per date and key.
+Paper journals an edit to an arm's `levels` the same way, one `levels:<arm>` row (`paper_loop._note_levels`).
+It re-prices the lots that arm holds on the fund, and starts that arm's count again and no other's.
 Its first tick with the stale-quote gate journals one `stale_quote_gate` row the same way
 (`live_tick.note_stale_gate_break`), and its first with the part-fill cancel one `part_fill_cancel` row.
