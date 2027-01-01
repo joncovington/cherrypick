@@ -23,6 +23,9 @@ dollars, `rate` the 3-month bill before the session.
 random entries (`control`). It must also stay above zero at 1.5 times the cost. An arm
 passes only on all of it.
 
+**The matrix** (reported, never judged): every dip of `MATRIX_DROPS` with every recovery of `MATRIX_GAINS`
+on the six funds and five more (`MATRIX_FUNDS`), the same replay, each cell beside its own random entries.
+
 - `study --smoke`: each fund's first `SMOKE_SESSIONS` sessions and `SMOKE_DRAWS` draws (`smoke.json`).
 - `study`: the declared run (`results.json`).
 """
@@ -71,8 +74,16 @@ CHAIN = (
 #: Each fund's first session read (None: its first bar).
 FUNDS = {"TQQQ": None, "TNA": None, "NAIL": "2017-01-03", "KORU": None, "TSLL": None, "NVDL": None}
 THROUGH = "2026-10-28"
-#: The 1x fund of each index fund, all at three times it. TSLL and NVDL have none in the store.
-ONE_X = {"TQQQ": "QQQ", "TNA": "IWM", "NAIL": "ITB", "KORU": "EWY"}
+#: The 1x fund of each index fund, each fund three times it. TSLL and NVDL have none in the store.
+ONE_X = {
+    "TQQQ": "QQQ", "TNA": "IWM", "NAIL": "ITB", "KORU": "EWY",
+    "SOXL": "SOXX", "TECL": "XLK", "SPXL": "SPY", "FAS": "XLF", "LABU": "XBI",
+}  # fmt: skip
+#: The matrix's funds: the judged six, then the live fund and four more, each from its first bar.
+MATRIX_FUNDS = {**FUNDS, "SOXL": None, "TECL": None, "SPXL": None, "FAS": None, "LABU": None}
+MATRIX_DROPS = (0.03, 0.04, 0.05, 0.06, 0.07, 0.08, 0.10)
+MATRIX_GAINS = (0.02, 0.03, 0.04, 0.05, 0.06, 0.08)
+MATRIX_DRAWS = 50
 LEVERAGE = 3
 MISMATCH = 0.10
 SIZES = {"7-4": (0.07, 0.04), "4-2": (0.04, 0.02)}
@@ -201,6 +212,42 @@ def mistrusted(bars: list[Bar], one_x: dict[str, float]) -> frozenset[int]:
     return frozenset(out)
 
 
+def cell(bars: list[Bar], drop: float, gain: float, barred: frozenset[int], draws: int, key: str) -> dict:
+    """One matrix cell, each money figure a percentage of the budget a year: the ladder's net, the same in
+    each half of the one run, and the mean of its random entries; with its lots a year, its longest hold
+    and its deepest fall as a percentage of the budget."""
+    book = ladder(bars, drop, gain, barred=barred)
+    n = len(bars) - 1
+    half = n // 2
+
+    def a_year(net: float, sessions: int) -> float:
+        return round(100 * net / BUDGET / sessions * 252, 2)
+
+    peak = fall = 0.0
+    for mark in book.marks:
+        peak = max(peak, mark)
+        fall = max(fall, peak - mark)
+    chance = control(bars, gain, barred, book.bought, draws, key)
+    return {
+        "drop": drop,
+        "gain": gain,
+        "net": a_year(book.marks[-1], n),
+        "first_half": a_year(book.marks[half], half),
+        "second_half": a_year(book.marks[-1] - book.marks[half], n - half),
+        "random": a_year(sum(chance) / len(chance), n),
+        "lots": round(book.bought / n * 252, 1),
+        "still_open": book.still_open,
+        "longest_days": max(book.holds, default=0),
+        "deepest_fall": round(100 * fall / BUDGET, 1),
+    }
+
+
+def held_a_year(bars: list[Bar]) -> float:
+    """Holding the budget in the fund at constant dollars, as a percentage of it a year."""
+    moves = sum(b.c / a.c - 1 for a, b in zip(bars, bars[1:], strict=False))
+    return round(100 * moves / (len(bars) - 1) * 252, 2)
+
+
 def rows(bars: list[Bar], marks: list[float], rate) -> list[dict]:
     """The arm's one row per session from the second bar on."""
     out = []
@@ -307,7 +354,7 @@ def trades(inputs: Inputs, conn, rep: progress.Reporter, rates=None) -> common.F
     draws = SMOKE_DRAWS if inputs.smoke else CONTROL_RULE["draws"]
     inputs.saw(f"rates:{rates}")
     store = {}
-    wanted = [*FUNDS, *ONE_X.values()]
+    wanted = [*MATRIX_FUNDS, *ONE_X.values()]
     rep.split("read", [s for s in wanted for _ in years()], unit="years")
     for symbol in wanted:
 
@@ -316,8 +363,10 @@ def trades(inputs: Inputs, conn, rep: progress.Reporter, rates=None) -> common.F
 
         store[symbol] = daily(conn, symbol, seen)
     rep.split("draws", [f for f in FUNDS for _ in range(3 * draws)], unit="draws")
-    arms, extra = {}, {}
-    for fund, first in FUNDS.items():
+    cells = [(d, g) for d in MATRIX_DROPS for g in MATRIX_GAINS]
+    rep.split("matrix", [f for f in MATRIX_FUNDS for _ in cells], unit="cells")
+    arms, extra, matrix = {}, {}, {}
+    for fund, first in MATRIX_FUNDS.items():
         bars = [b for b in store[fund] if first is None or b.day >= first]
         one_x = {b.day: b.c for b in store[ONE_X[fund]]} if fund in ONE_X else {}
         if inputs.smoke:
@@ -325,7 +374,14 @@ def trades(inputs: Inputs, conn, rep: progress.Reporter, rates=None) -> common.F
         barred = mistrusted(bars, one_x)
         inputs.saw(f"{fund}:{bars}:{sorted(barred)}")
         inputs.sessions += len(bars) - 1
-        for size, (drop, gain) in sizes(fund).items():
+        matrix[fund] = {"from": bars[0].day, "held": held_a_year(bars), "cells": []}
+        for drop, gain in cells:
+            key = f"{fund} {drop} {gain}"
+            matrix[fund]["cells"].append(
+                cell(bars, drop, gain, barred, SMOKE_DRAWS if inputs.smoke else MATRIX_DRAWS, key)
+            )
+            rep.advance("matrix", key=fund, current=key)
+        for size, (drop, gain) in (sizes(fund) if fund in FUNDS else {}).items():
             arm = f"{fund}-{size}"
             book = ladder(bars, drop, gain, barred=barred)
 
@@ -351,7 +407,7 @@ def trades(inputs: Inputs, conn, rep: progress.Reporter, rates=None) -> common.F
             }
     if not any(x["lots"] for x in extra.values()):
         raise SystemExit("item 175: no arm bought a lot")
-    return common.Fills(arms, extra=extra)
+    return common.Fills(arms, extra={"control": extra, "matrix": matrix})
 
 
 # --------------------------------------------------------------------------- the verdict
@@ -385,14 +441,15 @@ def both(word: str, why: str, chance: dict) -> tuple[str, str]:
     return "fail", f"{why}; does not beat random entries (p {chance['p']:.3f})"
 
 
-def result_doc(arms: dict[str, list[dict]], extra: dict[str, dict]) -> dict:
+def result_doc(arms: dict[str, list[dict]], extra: dict) -> dict:
     doc = common.result_doc(175, RULE, arms, report)
     for arm, block in doc["arms"].items():
         block["kit_verdict"] = block["verdict"]
-        block["verdict"], block["why"] = both(block["verdict"], block["why"], extra[arm])
+        block["verdict"], block["why"] = both(block["verdict"], block["why"], extra["control"][arm])
     doc["verdict"] = {arm: block["verdict"] for arm, block in doc["arms"].items()}
     doc["control_rule"] = CONTROL_RULE
-    doc["control"] = extra
+    doc["control"] = extra["control"]
+    doc["matrix"] = {"reading": "reported, never judged", "funds": extra["matrix"]}
     doc["spec"] = {
         "funds": FUNDS, "through": THROUGH, "cap": CAP, "tranche": TRANCHE, "cost": COST,
         "stresses": STRESSES, "mismatch": MISMATCH,

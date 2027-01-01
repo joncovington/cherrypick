@@ -82,10 +82,21 @@ and its correlation with SOXL, and the bars' errors named below. No fill, hold o
 - **Minimum detectable effect:** computed per arm from its own rows' spread and reported beside the
   verdict. On TSLL and NVDL it will be large: a fail there says little about a small edge.
 - **Name split (B9):** not applied: each fund is its own arm.
+- **The matrix, reported and never judged.** Asked for by the owner on 2026-12-31 "to assist us in ladder
+  selection", and added before any run. Every dip of 3, 4, 5, 6, 7, 8 and 10% with every recovery of 2, 3,
+  4, 5, 6 and 8%, on the six funds and on SOXL, TECL, SPXL, FAS and LABU from their first bars: the same
+  replay, in percent of the budget a year, beside holding the fund and the mean of 50 random-entry draws,
+  with each half of the run, the lots a year, the longest hold and the deepest fall.
+  - The skipped-session rule applies to these five too, against SOXX, XLK, SPY, XLF and XBI. It bars one
+    session on SOXL and on SPXL, two on TECL, five on FAS and none on LABU.
+  - It holds 462 cells, so some will look good by luck. A cell is worth a look when it beats its random
+    entries, holds in both halves and its neighbours agree; the best single number is not a finding.
+  - It is **not evidence for a size**. A size picked from it goes to a paper arm by the owner's choice, and
+    its paper record, or a new declared study on unread sessions, is the test.
 - **Reported, never judged:** lots bought, lots still open, the longest hold, the deepest fall, the net
   held, the mean of the random entries, the net at 1.5, 2 and 3 times the
   cost, and the long run.
-- **Robustness (B13):** the three sizes are neighbours of one another and every one is shown. None is
+- **Robustness (B13):** the matrix holds every judged size's neighbours, and all of it is shown. None is
   re-chosen after the run. The cost stress is part of the pass, and the bootstrap of each arm's drawdown is
   reported (`drawdown_range`). No largest size is given (`max_size`): this study sets no account size, and
   a pass goes to paper first.
@@ -118,7 +129,7 @@ and its correlation with SOXL, and the bars' errors named below. No fill, hold o
   "side": "bullish",
   "structure": "shares",
   "window": "multi-day",
-  "measure": "per arm (fund and size) per session on daily bars, the change in the arm's marked book on the whole budget of three lots, less the bill on it, and less the same budget held in the fund; and the arm's net against the same number of lots bought on random sessions",
+  "measure": "per arm (fund and size) per session on daily bars, the change in the arm's marked book on the whole budget of three lots, less the bill on it, and less the same budget held in the fund; and the arm's net against the same number of lots bought on random sessions; a matrix of dips and recoveries on eleven funds is reported, never judged",
   "expected": "a fail on most arms, the delta bar first",
   "sample": "TQQQ, TNA, NAIL (from 2017-01-03), KORU, TSLL and NVDL from each one's first stored session to 2026-10-28, one read; < 500 sessions or < 30 lots in an arm = no verdict",
   "rule": "both, per arm: RULE, no split, capital, tail and delta bars, t bar 2, min 500 rows, tail 252 rows a year, 10,000 resamples, seed 175, at most two years of mean net (max_ratio 2.0), Holm at 0.05 across eighteen arms on capital and delta; CONTROL_RULE, at most 5% of 1,000 random-entry draws (seed 175) do as well as the arm, and its net above zero at 1.5 times the cost",

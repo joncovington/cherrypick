@@ -40,7 +40,9 @@ def test_the_result_is_one_the_queue_can_record():
         {"date": f"2024-01-{d:02d}", "net": 1.0, "bp": 100.0, "days": 1, "rate": 0.0, "financed": 0.0}
         for d in range(2, 9)
     ]
-    doc = json.loads(json.dumps(m.result_doc({"arm": rows}, extra={"arm": CHANCE}), default=str))
+    doc = json.loads(
+        json.dumps(m.result_doc({"arm": rows}, extra={"control": {"arm": CHANCE}, "matrix": {}}), default=str)
+    )
     rule = studyresult.declared_rule(Path(m.__file__).read_text(encoding="utf-8"))
     assert studyresult.problems(doc, rule) == []
 
@@ -122,6 +124,22 @@ def test_the_report_adds_up_and_reads_the_deepest_fall():
     assert got["detectable_per_session"]["mde"] > 0
 
 
+def test_a_matrix_cell_is_the_same_ladder_in_percent_of_the_budget_a_year():
+    bars = [B(2, 100, 100, 100, 100), B(3, 99, 99, 95, 96.5), B(4, 97, 98, 96.5, 97), B(5, 97, 97, 90, 91),
+            B(8, 91, 91, 88, 89)]  # fmt: skip
+    book = m.ladder(bars, 0.04, 0.02)
+    got = m.cell(bars, 0.04, 0.02, frozenset(), 3, "x")
+    year = 100 / m.BUDGET * 252
+    assert got["net"] == pytest.approx(book.marks[-1] * year / 4, abs=0.01)
+    assert got["first_half"] == pytest.approx(book.marks[2] * year / 2, abs=0.01)
+    assert got["second_half"] == pytest.approx((book.marks[4] - book.marks[2]) * year / 2, abs=0.01)
+    assert got["deepest_fall"] == pytest.approx(
+        100 * (max(book.marks) - min(book.marks[3:])) / m.BUDGET, abs=0.06
+    )
+    assert got["lots"] == pytest.approx(book.bought / 4 * 252, abs=0.1)
+    assert m.held_a_year(bars[:2]) == pytest.approx(-3.5 * 252)
+
+
 def test_the_bill_is_the_last_curve_before_the_session():
     rate = m.bill([("2024-01-02", 5.0), ("2024-01-03", 4.0)])
     assert rate("2024-01-03") == 0.05 and rate("2024-01-04") == 0.04
@@ -155,7 +173,7 @@ def test_the_random_entry_check_reaches_the_recorded_verdict(monkeypatch):
     block = {"arms": {"a": {"n": 1, "verdict": "pass", "why": "kit"}}, "verdict": {"a": "pass"}}
     monkeypatch.setattr(m.common, "result_doc", lambda *a: json.loads(json.dumps(block)))
     for p, want in ((0.01, "pass"), (0.5, "fail")):
-        doc = m.result_doc({"a": rows}, extra={"a": {**CHANCE, "p": p}})
+        doc = m.result_doc({"a": rows}, extra={"control": {"a": {**CHANCE, "p": p}}, "matrix": {}})
         assert doc["verdict"] == {"a": want} and doc["arms"]["a"]["verdict"] == want
         assert doc["arms"]["a"]["kit_verdict"] == "pass" and "random entries" in doc["arms"]["a"]["why"]
 
@@ -195,7 +213,7 @@ def _small_store(tmp_path, sessions=400, start=date(2023, 1, 2), step=0.06):
         """CREATE TABLE bars (symbol TEXT, source TEXT, interval TEXT, start TEXT, open REAL, high REAL,
                low REAL, close REAL, volume REAL, PRIMARY KEY (symbol, source, interval, start))"""
     )
-    for sym in (*m.FUNDS, *m.ONE_X.values(), "XLK"):
+    for sym in (*m.MATRIX_FUNDS, *m.ONE_X.values(), "GDX"):
         d, px = start, 100.0
         move = step / 3 if sym in m.ONE_X.values() else step
         for k in range(sessions):
@@ -210,6 +228,7 @@ def _small_store(tmp_path, sessions=400, start=date(2023, 1, 2), step=0.06):
 
 def test_the_study_runs_whole_and_does_not_go_quiet(tmp_path, monkeypatch):
     monkeypatch.setitem(m.CONTROL_RULE, "draws", 50)
+    monkeypatch.setattr(m, "MATRIX_DRAWS", 2)
     inputs, db = _small_store(tmp_path)
     with StallGuard(limit=5 * STEP) as guard:
         conn = sqlite3.connect(db)
@@ -219,12 +238,15 @@ def test_the_study_runs_whole_and_does_not_go_quiet(tmp_path, monkeypatch):
         finally:
             conn.close()
     guard.assert_quiet()
-    assert len(got.model) == 18 and set(got.model) == set(got.extra)
-    assert all(x["lots"] for x in got.extra.values())
-    assert inputs.fingerprint()["sessions"] == 6 * 399
+    assert len(got.model) == 18 and set(got.model) == set(got.extra["control"])
+    assert all(x["lots"] for x in got.extra["control"].values())
+    assert inputs.fingerprint()["sessions"] == 11 * 399
     # The whole result and its rows file, as the queue and the console read them.
     doc = m.result_doc(got.model, extra=got.extra)
     doc["inputs"] = inputs.fingerprint()
+    grid = doc["matrix"]["funds"]
+    assert set(grid) == set(m.MATRIX_FUNDS) and {len(x["cells"]) for x in grid.values()} == {42}
+    assert not {a for a in doc["verdict"] if a.startswith("SOXL")}  # the matrix's own funds are not judged
     lines = common.rows_file(175, got.model, doc)
     json.dumps(lines)
     read = json.loads(json.dumps(doc, default=str))
