@@ -16,6 +16,9 @@ close) and `decay` (item 27's fix for long holds: the target falls to breakeven 
 close and its count starts again (paper only). Item 26 failed its history test; this runs it in paper
 to watch it at real quotes. A sixth, `live-shadow`, ships off: paper's twin of the live arm (see CLAUDE.md, The follower).
 
+A paper arm can buy and sell one fund at its own levels, such as 4% down and 2% up on TQQQ: `levels` in the
+arm's block. The arm live trades by takes none. No size has shown an edge.
+
 See [CLAUDE.md](CLAUDE.md) for the rule, what paper adds to it, the money layout and the stream needs.
 
 ```bash

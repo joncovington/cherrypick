@@ -736,6 +736,8 @@ def paper_day(config: dict, conn, day: str | None = None) -> dict:
         "skipped": _skipped(conn, day, params, names),
         # Each arm's own drop, so the page words the level it worked ("7% under") from the config.
         "drops": {arm: float(p["drop"]) for arm, p in params.items()},
+        # The funds an arm buys and sells by their own drop and gain, where it has any.
+        "levels": {arm: p["levels"] for arm, p in params.items() if "levels" in p},
         "arms": [
             arm_rows[a]
             | {

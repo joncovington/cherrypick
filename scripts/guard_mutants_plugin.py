@@ -1340,6 +1340,15 @@ MUTANTS: tuple[Mutant, ...] = (
         replacement="buy_level_above",
     ),
     Mutant(
+        id="ladder-live-arm-takes-no-fund-levels",
+        breaks="paper applies a fund's own level on the arm live trades by",
+        package="ladder",
+        tests=("tests/test_paper_loop.py::test_an_arm_a_live_block_names_takes_no_levels",),
+        module="cherrypick.ladder.paper_loop",
+        attr="live_arm_names",
+        replacement="no_blockers",
+    ),
+    Mutant(
         id="ladder-no-buy-on-stale-quote",
         breaks="the ladder places a new live buy on a quote older than the overnight bound",
         package="ladder",

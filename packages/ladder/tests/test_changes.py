@@ -532,3 +532,25 @@ def test_the_verb_reads_either_ledger(tmp_path, capsys, both, live, cfg, monkeyp
     assert len(json.loads(capsys.readouterr().out)["changes"]) == 5
     assert cli.main([*path, "changes", "--live", "--live-db", str(tmp_path / "live_trades.db")]) == 0
     assert json.loads(capsys.readouterr().out)["mode"] == "live"
+
+
+def test_an_edit_to_a_funds_own_levels_restarts_that_arm_alone(both, cfg):  # noqa: F811
+    _buy(both, "decay", FIRST)
+    _brk(both, DAYS[6], "levels:once", "", "SOXL: 4% under, 2% over cost")
+    rows = changes.paper_changes(cfg, both)
+    once, decay = _row(rows, "once"), _row(rows, "decay")
+    assert (once["since"], once["restarted"]) == (DAYS[6], True)
+    assert decay["since"] == DAYS[6]  # it is read against `once`, whose count began again
+    _buy(both, "chain", FIRST)
+    assert _read(both, cfg, "chain")["since"] == FIRST  # against `session`: untouched
+    said = next(r for r in rows["rules"] if r["key"] == "levels:once")
+    assert (said["kind"], said["arms"], said["restarts"]) == ("rule", ["once"], True)
+
+
+def test_two_arms_that_differ_on_a_fund_say_so(cfg):  # noqa: F811
+    own = {"entry": "session", "target": "fixed", "levels": {"SOXL": {"drop": 0.04}}}
+    params = paper_loop.arms({**cfg, "arms": {**cfg["arms"], "small": own}})
+    mine, theirs = changes._rule(params["small"]), changes._rule(params["session"])
+    assert changes.against_of("small", params) == "session"
+    assert changes._differs(params["small"], params["session"]) == ["levels"]
+    assert (mine["levels"], theirs["levels"]) == ({"SOXL": {"drop": 0.04, "gain": 0.04}}, {})

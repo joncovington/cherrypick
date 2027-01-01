@@ -3,6 +3,7 @@
  * passed through in the module's own snake_case inside a `BridgedResult`. The folding of fills
  * across arms, every money figure and every level are the module's (`day.py`); the page words them.
  */
+import type { LadderFundLevels } from "./ladderArms.js";
 
 export interface LadderDaySessions {
   all: string[];
@@ -189,6 +190,8 @@ export interface LadderDay {
   skipped: LadderDaySkip[];
   /** Each enabled arm's drop (0.07 is 7% under), as the config sets it. */
   drops?: Record<string, number>;
+  /** The enabled arms that buy and sell a fund by its own drop and gain. */
+  levels?: Record<string, LadderFundLevels>;
   arms: LadderDayArm[];
   next_buys: Record<string, LadderDayNextBuy[]>;
   /** The next session's levels, from the book at this close, once its reference close (this

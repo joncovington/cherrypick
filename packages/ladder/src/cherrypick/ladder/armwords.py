@@ -7,7 +7,8 @@ that sets one is told its value is not read.
 
 A fund may size its own lots (`lot_dollars`, `min_shares`, `max_open_lots` under `names`), laid over
 every arm alike (`paper_loop.name_params`). Those rows read the arm's value, then each fund's own:
-`$1000 · SOXL: $500`. The arm stays the one identity; there is no row per arm and fund.
+`$1000 · SOXL: $500`. An arm may also set its own drop and gain for a fund (`levels`), worded the same
+way: `7% · TQQQ: 4%`. The arm stays the one identity; there is no row per arm and fund.
 
 A follower (`follows_live: true`, `paper_loop.follower_params`) reads the live block: its funds,
 lot size, caps, dollar ceiling and buy window are live's, with a symbol's own size after them only where
@@ -25,17 +26,20 @@ from cherrypick.ladder import paper_loop, stream_request
 
 MODULE = "ladder"
 
+# The levels an arm may set for a fund (`paper_loop.LEVEL_KEYS`), worded after the arm's own as the sizes are.
+LEVELS = {"drop": "frac", "gain": "frac"}
+
 # How each setting a fund may set for itself (`paper_loop.FUND_KEYS`) is written.
 BY_FUND = {"lot_dollars": "usd", "min_shares": "num", "max_open_lots": "num"}
 
 TABLE = (
     Setting("entry", "ENTRY", "Entry rule", "text"),
-    Setting("drop", "ENTRY", "Buy under the reference", "frac"),
+    Setting("drop", "ENTRY", "Buy under the reference", "text"),
     Setting("session_start", "ENTRY", "Hours from", "time", scope="module"),
     Setting("session_end", "ENTRY", "Hours to", "time", scope="module"),
     Setting("max_quote_age_seconds", "FILTERS", "Oldest quote", "sec", scope="module"),
     Setting("target", "EXITS", "Target rule", "text"),
-    Setting("gain", "EXITS", "Sell at a gain of", "frac"),
+    Setting("gain", "EXITS", "Sell at a gain of", "text"),
     # Worded here with each fund's own value after the arm's (`_by_fund`), so written as text.
     Setting("lot_dollars", "SIZE", "Dollars a lot", "text"),
     Setting("min_shares", "SIZE", "Fewest shares in a lot", "text"),
@@ -54,8 +58,8 @@ TABLE = (
 # not read, so it shows as that arm's own.
 # A follower's marker (`follows_live`, said by its `follows` row), its funds (its `symbol` row) and the
 # correlated groups (the live block's own, read on the Config page) are not rows of their own. Each symbol's
-# own ladder settings are worded on the size rows.
-SKIP = frozenset({"enabled", "arm", "follows_live", "funds", "correlated_groups", "ladders"})
+# own ladder settings are worded on the size rows, and an arm's `levels` on its drop and gain rows.
+SKIP = frozenset({"enabled", "arm", "follows_live", "funds", "correlated_groups", "ladders", "levels"})
 
 
 def _by_fund(params: Mapping, funds: Mapping[str, Mapping]) -> dict:
@@ -64,6 +68,14 @@ def _by_fund(params: Mapping, funds: Mapping[str, Mapping]) -> dict:
     for key, kind in BY_FUND.items():
         if key in params:
             own = [f"{sym}: {words(spec[key], kind)}" for sym, spec in funds.items() if key in spec]
+            out[key] = " · ".join([words(params[key], kind), *own])
+    for key, kind in LEVELS.items():
+        if key in params:
+            own = [
+                f"{sym}: {words(x[key], kind)}"
+                for sym, x in params.get("levels", {}).items()
+                if x[key] != params[key]
+            ]
             out[key] = " · ".join([words(params[key], kind), *own])
     return out
 

@@ -221,6 +221,18 @@ def test_the_day_carries_each_arms_drop(ledger, cfg):
     assert drops["once"] == 0.05 and drops["chain"] == 0.07
 
 
+def test_the_day_prices_a_fund_by_the_arms_own_level_for_it(ledger, cfg):
+    _tick(ledger, TUE, "10:00", 79.0)
+    assert day.paper_day(cfg, ledger, TUE)["levels"] == {}
+    cfg["arms"]["once"]["levels"] = {"TQQQ": {"drop": 0.04, "gain": 0.02}}
+    out = day.paper_day(cfg, ledger, TUE)
+    assert out["levels"] == {"once": {"TQQQ": {"drop": 0.04, "gain": 0.02}}}
+    steps = {a["arm"]: a["steps"]["TQQQ"] for a in out["arms"] if a["enabled"] and a["steps"].get("TQQQ")}
+    ref = out["funds"]["TQQQ"]["ref_close"]
+    assert steps["once"][0]["price"] == rules.buy_level("once", ref_close=ref, last_buy=None, drop=0.04)
+    assert steps["decay"][0]["price"] == rules.buy_level("once", ref_close=ref, last_buy=None)
+
+
 def test_skips_fold_across_arms_with_the_cap_they_hit(ledger, cfg):
     _full_day(ledger, TUE, [47.0] * 12)
     for arm in ("session", "decay"):

@@ -116,6 +116,7 @@ export function changeWords(c: Pick<LadderChange, "differs" | "rules">): string 
         : `after day ${String(own.target.hold_days)}, sells at breakeven`,
     gain: () => `sells at ${pct(own.target.gain)} over cost, not ${pct(against.target.gain)}`,
     size: () => "other lot sizes or limits",
+    levels: () => "its own buy and sell levels on some funds",
   };
   return c.differs.length === 0 ? "another setting differs" : c.differs.map((k) => says[k]()).join("; ");
 }

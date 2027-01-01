@@ -793,6 +793,18 @@ def test_arm_rule_ignores_a_follower():
     assert _orders.arm_rule(with_follower) == _orders.arm_rule(base)
 
 
+@pytest.mark.parametrize("levels", [{"SOXL": {"drop": 0.04, "gain": 0.02}}, {"SOXL": {"drop": 4}}])
+def test_lives_rule_is_the_same_whatever_levels_its_arm_holds(levels):
+    from cherrypick.ladder import day
+    from cherrypick.ladder import orders as _orders
+
+    example = json.loads((SRC.parents[2] / "config.example.json").read_text(encoding="utf-8"))
+    own = json.loads(json.dumps(example))
+    own["arms"][own["live"]["arm"]]["levels"] = {**levels, "TQQQ": levels["SOXL"]}
+    assert _orders.arm_rule(own) == _orders.arm_rule(example) is not None
+    assert day._live_params(own) == day._live_params(example) is not None
+
+
 # -- no new buy on a stale quote (#2186 item 11) ------------------------------------------------------
 # A fund with no quote inside the overnight bound (900 s, the breaker mark's) takes no new buy. Its
 # resting buys stay, as for a missing mark, and sells are planned as before.
