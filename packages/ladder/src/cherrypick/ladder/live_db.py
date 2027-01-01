@@ -224,6 +224,12 @@ def open_lots(conn, arm: str | None = None, symbol: str | None = None) -> list[d
     return [dict(r) for r in conn.execute(sql + " ORDER BY buy_time, id", args)]
 
 
+def traded_symbols(conn) -> set[str]:
+    """Every symbol this ledger has ever ordered or held."""
+    sql = "SELECT symbol FROM ladder_positions UNION SELECT symbol FROM ladder_orders"
+    return {str(r[0]).upper() for r in conn.execute(sql) if r[0]}
+
+
 def lot_splits(conn) -> set[tuple[str, str]]:
     """(position id, ex date) of every split already applied to a lot."""
     return {(r[0], r[1]) for r in conn.execute("SELECT position_id, ex_date FROM ladder_lot_splits")}

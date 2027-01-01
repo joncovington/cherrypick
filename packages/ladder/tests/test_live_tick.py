@@ -221,8 +221,11 @@ def world(managed_home, cache, tmp_path):
     return w
 
 
+COVERED = ["SOXL", "TQQQ"]  # the symbols the test's YES was given for
+
+
 def arm(day: str = DAY) -> None:
-    _live.write_arm_record("ladder", date=day, at="t", armed_by="test")
+    _live.write_arm_record("ladder", date=day, at="t", armed_by="test", stamp={"symbols": COVERED})
 
 
 def disarm() -> None:
@@ -1071,7 +1074,11 @@ BUY_LATER = "ldr.b.TQQQ.20261125.1.10x9300"
 
 def arm_standing(day: str = DAY, *, dry_run: bool = False) -> None:
     _live.write_arm_record(
-        "ladder", date=day, at="t", armed_by="test", stamp={"persists": True, "dry_run": dry_run}
+        "ladder",
+        date=day,
+        at="t",
+        armed_by="test",
+        stamp={"persists": True, "dry_run": dry_run, "symbols": COVERED},
     )
 
 
@@ -1746,3 +1753,81 @@ def test_the_part_fill_rule_journals_its_boundary_once(world):
     tick(world, live_config(), "09:01")
     sql = "SELECT break_date FROM measurement_breaks WHERE key = 'part_fill_cancel'"
     assert [r[0] for r in world.conn.execute(sql)] == [DAY]
+
+
+# --------------------------------------------------------------------------- the symbols the arm covers
+def _arm_for(symbols, *, persists: bool = True) -> None:
+    stamp = ({"persists": True, "dry_run": False} if persists else {}) | (
+        {} if symbols is None else {"symbols": symbols}
+    )
+    _live.write_arm_record("ladder", date=DAY, at="t", armed_by="test", stamp=stamp)
+
+
+def _both(world, **over) -> dict:
+    world.cache.summary("SOXL", DAY, prev_day_close=50.0)
+    world.cache.quote("SOXL", 47.0, 47.1)
+    wide = {"max_open_lots": 1, "max_open_lots_total": 4, "max_open_lots_per_group": 4}
+    return two_fund_config(arm_persists=True, **{**wide, **over})
+
+
+def _bought(world) -> set[str]:
+    return {orders.parse_id(eid)["symbol"] for eid in world.broker.placed() if eid.startswith("ldr.b.")}
+
+
+@pytest.mark.parametrize("persists", [True, False])
+def test_a_symbol_the_arm_does_not_cover_takes_no_buy(world, persists):
+    _arm_for(["TQQQ"], persists=persists)
+    tick(world, _both(world), "09:00")
+    assert _bought(world) == {"TQQQ"}
+    for mode in ("blocked", "alert"):
+        assert [d["symbol"] for d in decisions(world, mode) if d["reason"] == "not_armed_symbol"] == ["SOXL"]
+
+
+def test_a_symbol_the_arm_does_not_cover_loses_its_resting_buy_and_keeps_its_sell(world):
+    cfg = _both(world)
+    _arm_for(["TQQQ", "SOXL"])
+    tick(world, cfg, "09:00")
+    assert _bought(world) == {"TQQQ", "SOXL"}
+    [buy] = [e for e in world.broker.placed() if e.startswith("ldr.b.SOXL")]
+    [order_id] = [k for k, r in world.broker.book.items() if r["external_identifier"] == buy]
+    world.broker.fill(order_id, 46.5)
+    tick(world, cfg, "09:01")
+    sells = [e for e in world.broker.placed() if e.startswith("ldr.s.session-SOXL")]
+    assert len(sells) == 1
+    _arm_for(["SOXL"])
+    tick(world, cfg, "09:02")
+    resting = {w["external_identifier"] for w in world.broker.working_orders()}
+    assert not [e for e in resting if e.startswith("ldr.b.TQQQ")] and set(sells) <= resting
+
+
+def test_a_record_with_no_list_covers_the_symbols_its_ledger_has_traded_and_is_left_alone(world):
+    cfg = _both(world)
+    _arm_for(["SOXL"])
+    tick(world, cfg, "09:00")
+    assert _bought(world) == {"SOXL"}
+    _arm_for(None)
+    before = _live.arm_record_path("ladder").read_bytes()
+    tick(world, cfg, "09:01")
+    assert _bought(world) == {"SOXL"}
+    assert "ldr.b.SOXL" in " ".join(w["external_identifier"] for w in world.broker.working_orders())
+    assert _live.arm_record_path("ladder").read_bytes() == before
+
+
+def test_a_list_that_does_not_read_covers_nothing(world):
+    _arm_for("TQQQ")
+    tick(world, _both(world), "09:00")
+    assert _bought(world) == set()
+
+
+def test_an_arm_that_ends_under_a_tick_stops_its_buys_and_is_no_news_about_a_symbol(world, monkeypatch):
+    _arm_for(["TQQQ", "SOXL"])
+    read = world.broker.positions
+
+    def positions():
+        disarm()
+        return read()
+
+    monkeypatch.setattr(world.broker, "positions", positions)
+    tick(world, _both(world), "09:00")
+    assert _bought(world) == set()
+    assert not [d for d in decisions(world, "alert") if d["reason"] == "not_armed_symbol"]

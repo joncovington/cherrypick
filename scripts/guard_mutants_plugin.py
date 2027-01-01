@@ -2342,6 +2342,18 @@ MUTANTS: tuple[Mutant, ...] = (
         replacement="nothing",
     ),
     Mutant(
+        id="ladder-arm-covers-symbol",
+        breaks="a symbol added to an armed ladder account buys with no fresh YES",
+        package="ladder",
+        tests=(
+            "tests/test_live_tick.py::test_a_symbol_the_arm_does_not_cover_takes_no_buy",
+            "tests/test_live_tick.py::test_a_record_with_no_list_covers_the_symbols_its_ledger_has_traded_and_is_left_alone",
+        ),
+        module="cherrypick.ladder.live_tick",
+        attr="uncovered",
+        replacement="no_groups",
+    ),
+    Mutant(
         id="ladder-arm-persists-literal",
         breaks="an arm stands across days with live.arm_persists anything but a literal true",
         package="ladder",

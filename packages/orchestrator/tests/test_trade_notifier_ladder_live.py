@@ -204,6 +204,8 @@ _KINDS = [
      ["another real ladder account", "main", "buys nothing"]),
     ("alert", "-", "live_total_invalid: live_total is missing; no new buys", None,
      ["cap over all the ladder's accounts", "live_total is missing", "buys nothing"]),
+    ("alert", "TQQQ", "not_armed_symbol", None,
+     ["added to the ladder after it was armed", "buys no TQQQ", "Arm the ladder again"]),
     ("alert", "TQQQ", "sell_held_back session:TQQQ:2026-11-23:1", None,
      ["fewer TQQQ shares", "no new sell was placed", "needs you"]),
     ("alert", "TQQQ", "suspected_split 2:1: broker holds 20, ledger 10", {"ledger": 10, "broker": 20.0},

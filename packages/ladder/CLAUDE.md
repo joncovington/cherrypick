@@ -161,6 +161,10 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
   (arming never clears a halt; one raised later leaves a standing arm and blocks new buys only). `live.disarm_at` (20:00 ET) ends each
   session's buys, and the supervisor job's `disarm_time` must match it. Every arm and disarm is a row in
   `data/live/arm_events.jsonl`.
+- **An arm covers the symbols it was given for.** Every arm stamps `symbols`. One listed later takes no buy
+  (`not_armed_symbol`, an alert) until the account is armed again, which needs no disarm first; its sells
+  rest as before. A record with no stamp covers the symbols its ledger has traded. Never widen a record
+  without a YES.
 - **Per-day or standing (`live.arm_persists`, guarded, ships false).** Per-day: the record is good for
   its date and `disarm_at` disarms. Standing: an arm given while the key is a literal true is stamped
   `persists` and the `dry_run` it was given under, and holds every trading day until a person disarms

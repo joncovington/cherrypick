@@ -1246,6 +1246,18 @@ def _record_results(
     return intents
 
 
+NOT_ARMED_SYMBOL = "not_armed_symbol"
+
+
+def uncovered(conn, config: dict) -> list[str]:
+    """The listed symbols this account's arm was not given for: added since, they buy nothing until it is
+    armed again. The record is read here, not at the tick's start, so one that ended since covers nothing. A
+    paper pair has no arm."""
+    if live_account.arm_exempt():
+        return []
+    return live_gates.arm_symbols(config, live_loop.arm_record(), live_db.traded_symbols(conn))["new"]
+
+
 def _cycle(
     conn, broker, config, rule, *, when, cache_path, account, armed, halted, dry, log, stop_buys=None
 ) -> dict:
@@ -1309,6 +1321,10 @@ def _cycle(
         block = {**theirs, **block}
         for problem in problems:
             note("alert", "-", f"{problem}; no new buys")
+    for fund in uncovered(conn, config):
+        if live_loop.arm_record():  # an arm that ended under this tick is no news about a symbol
+            note("alert", fund, NOT_ARMED_SYMBOL)
+        block.setdefault(fund, NOT_ARMED_SYMBOL)
     note_limits_break(conn, live, day)
     note_stale_gate_break(conn, day)
     note_part_fill_break(conn, day)

@@ -30,6 +30,15 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
   (`past_disarm_at`, `past_disarm_at_gates_unmet`, `record_not_today`, `gate_off`,
   `dry_run_went_live`) for the tick's own, and `watchdog` with `module_disabled` or, for a further real
   account, `account_disabled`.
+- **The symbols an arm covers.** Every arm, per-day or standing, stamps `symbols`, the live block's list at the
+  YES (`live_gates.live_symbols`), into the record and the journal's arm row. A symbol listed since is not
+  covered (`live_tick.uncovered`): it takes no buy, a resting one is cancelled, its lots keep and get their
+  sells, and the tick journals `not_armed_symbol` as an alert, which is announced. Arming again covers it, over
+  a standing arm too, with no disarm first. `--status` splits the list in `arm_symbols` (`covered`, `new`;
+  null while nothing is armed) and arming answers with the same split as it stood before (`symbols`). A record
+  with no stamp covers the symbols its ledger has ordered or held, and is never rewritten by a tick. A stamp
+  that is not a list covers nothing. Taking a symbol off the list and putting it back needs no fresh YES while
+  the stamp names it. A paper pair has no arm, so this does not apply. `live-shadow` follows the list, not the arm.
 - **Per-day or standing (`live.arm_persists`, guarded, ships false; only a literal `true` counts).**
   - *Per-day:* the record is good for its date and `live.disarm_at` (20:00 ET) ends the day.
   - *Standing:* an arm given while the key is true writes `persists: true` and the `dry_run` it was
@@ -73,7 +82,7 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
     per-day record stays until `disarm_at`. Switching the whole module off stops the tick, so disarm first.
 - **`--status`** is one JSON object: every gate, the masked account, whether it is armed today
   (`armed_today`; `armed_for` reads today while a standing arm holds and the record's date otherwise),
-  `disarming` (null, or since when, why and how many buys still rest), `armed_since` (the record's date), `arm_persists`, `standing` and `standing_reason`, `mode`
+  `disarming` (null, or since when, why and how many buys still rest), `armed_since` (the record's date), `arm_symbols`, `arm_persists`, `standing` and `standing_reason`, `mode`
   (`dry-run` or `live`), `held` (what an uncertain submit is holding) and `checks` (the last tick's
   positions cross-check, declared splits and dry-run intents), plus `open_lots` and `working_orders`:
   how many lots and unended orders the live ledger holds, `null` when it cannot be read, and

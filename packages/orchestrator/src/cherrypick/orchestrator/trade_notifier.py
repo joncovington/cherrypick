@@ -2089,6 +2089,12 @@ def _ladder_alert_text(r) -> tuple[str, str]:
             "live total invalid",
             f"The cap over all the ladder's accounts cannot be read ({rest}). This account buys nothing.",
         )
+    if kind == "not_armed_symbol":
+        return (
+            f"{symbol} not armed",
+            f"{symbol} was added to the ladder after it was armed, so it buys no {symbol}. "
+            "Arm the ladder again to cover it. Other symbols trade on, and sells are untouched.",
+        )
     if kind == "sell_held_back":
         return (
             f"{symbol} sell held back",
