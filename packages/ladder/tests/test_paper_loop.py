@@ -547,6 +547,23 @@ def test_an_arm_a_live_block_names_takes_no_levels(config, ledger, cache, where,
     assert any("levels not read" in s for s in said)
 
 
+@pytest.mark.parametrize("flat", [None, [], {}, "x"])
+def test_a_flat_value_no_fund_can_take_skips_that_arm_alone(config, flat):
+    """Live reads its rule through `arms`, so another arm's unreadable drop may not raise out of it."""
+    cfg = _levels(config, levels={"TQQQ": {"gain": 0.02}})
+    cfg["arms"]["once"] = {**cfg["arms"]["once"], "drop": flat}
+    assert set(paper_loop.arms(cfg)) == set(paper_loop.arms(config)) - {"once"}
+
+
+@pytest.mark.parametrize("levels", [{"TQQQ": {}}, {"TQQQ": {"drop": 0.07, "gain": 0.04}}])
+def test_levels_that_change_nothing_are_not_an_edit(config, ledger, cache, levels):
+    cfg = _levels(config, levels=levels)
+    assert paper_loop.arms(cfg) == paper_loop.arms(config)
+    cache.summary("TQQQ", DAY, prev_day_close=100.0).quote("TQQQ", 98.98, 99.00)
+    _tick(cfg, ledger, cache)
+    assert _rows(ledger) == []
+
+
 def test_a_follower_takes_nothing_from_levels_on_lives_arm(config):
     with_levels = _follow(config)
     with_levels["arms"]["session"] = {**with_levels["arms"]["session"], "levels": {"SOXL": {"drop": 0.04}}}

@@ -120,9 +120,14 @@ LEVEL_KEYS = ("drop", "gain")
 
 def fund_levels(config: dict, params: dict, levels) -> dict[str, dict[str, float]]:
     """{fund: {drop, gain}} for each listed fund the arm's `levels` names, a key it leaves out read from
-    the arm. Raises ValueError on any other shape: a fund priced by a guess would buy at the wrong level."""
+    the arm. A fund whose two are the arm's own is left out: it changes nothing. Raises ValueError on any
+    other shape: a fund priced by a guess would buy at the wrong level."""
     if not isinstance(levels, dict):
         raise ValueError("levels is not an object of fund to {drop, gain}")
+    try:
+        flat = {k: float(params[k]) for k in LEVEL_KEYS}
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"levels needs the arm's own drop and gain as numbers ({exc})") from exc
     out = {}
     for fund, own in levels.items():
         if str(fund).startswith("_"):
@@ -135,8 +140,8 @@ def fund_levels(config: dict, params: dict, levels) -> dict[str, dict[str, float
                 raise ValueError(f"levels.{fund}.{key} is not drop or gain")
             if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 < value < 1:
                 raise ValueError(f"levels.{fund}.{key} {value!r} is not a number between 0 and 1")
-        out[str(fund).strip().upper()] = {k: float(own.get(k, params[k])) for k in LEVEL_KEYS}
-    return {f: out[f] for f in stream_request.names(config) if f in out}
+        out[str(fund).strip().upper()] = {k: float(own.get(k, flat[k])) for k in LEVEL_KEYS}
+    return {f: out[f] for f in stream_request.names(config) if f in out and out[f] != flat}
 
 
 #: The keys a follower's block may hold; any other is a hand-kept value the follower would not read.
@@ -729,9 +734,8 @@ def _note_levels(conn, armset: dict[str, dict], day: str) -> None:
                 key=key,
                 old_value=said.get(key, ""),
                 new_value=now,
-                note=f"{arm} trades these funds by their own levels from {day}, the lots it holds included"
-                if now
-                else f"{arm} trades every fund by its own rule from {day}, the lots it holds included",
+                note=f"{arm}'s own levels for its funds change from {day}; lots it holds on a fund it trades "
+                "are re-priced",
             )
     except Exception as exc:  # noqa: BLE001 -- never let telemetry break the loop
         _log(f"levels journaling failed (non-fatal): {type(exc).__name__}: {exc}")
