@@ -342,7 +342,8 @@ def test_no_stress_reading_is_no_size():
 # --------------------------------------------------------------------------- the caps
 def test_per_trade_risk_caps_the_count_and_names_itself():
     # 3% of $60,000 is $1,800: a short put's stress loss of ~$750 fits twice.
-    sp = _rows(_suggest({"AAA": _entry()}, _book(net_liq=60_000.0)), "short_put")[0]
+    rules = _rules.effective({"portfolio": {"candidates": {"per_trade_risk_pct": 0.03}}})[0]
+    sp = _rows(_suggest({"AAA": _entry()}, _book(net_liq=60_000.0), rules=rules), "short_put")[0]
     assert sp["units"] >= 1 and sp["binding"] == "per-trade risk"
     assert (
         sp["units"] * sp["per_unit"]["stress_loss"]
@@ -667,15 +668,15 @@ def test_a_shapes_own_risk_cap_sizes_that_structure_alone():
     assert put["units"] < shared["short_put"]["units"]
     assert put["units"] * put["per_unit"]["stress_loss"] <= 1_200.0
     assert rows["put_spread"]["units"] == shared["put_spread"]["units"]
-    assert rows["put_spread"]["risk_cap_pct"] == shared["short_put"]["risk_cap_pct"] == 0.03
+    assert rows["put_spread"]["risk_cap_pct"] == shared["short_put"]["risk_cap_pct"] == 0.035
 
 
 def test_a_narrowed_spread_is_held_to_the_credit_spreads_cap():
-    # $2,000: the shared 3% is $60, the credit spread's own 5% is $100.
+    # $2,000: the shared 3.5% is $70, the credit spread's own 5% is $100.
     entry = _entry(strikes=[x / 2 for x in range(70, 131)])
     out = _suggest({"AAA": entry}, _book(net_liq=2_000.0), rules=_capped(credit_spread=0.05))
     alt = next(r["alternative"] for r in out["too_big"] if r["kind"] == "short_put" and r.get("alternative"))
-    assert alt["risk_cap_pct"] == 0.05 and 60.0 < alt["per_unit"]["max_loss"] <= 100.0
+    assert alt["risk_cap_pct"] == 0.05 and 70.0 < alt["per_unit"]["max_loss"] <= 100.0
 
 
 # --------------------------------------------------------------------------- the debit-spread budget
@@ -687,23 +688,23 @@ def _budget(net_liq=14_000.0, available=5_000.0, rules=RULES, income=None):
 
 
 def test_a_debit_spreads_budget_is_the_shared_cap_until_it_has_its_own():
-    assert _budget() == {"cap_pct": 0.03, "cap": 420.0, "available_bp": 5_000.0, "dollars": 420.0}
+    assert _budget() == {"cap_pct": 0.035, "cap": 490.0, "available_bp": 5_000.0, "dollars": 490.0}
     own = _budget(rules=_capped(debit_spread=0.02))
     assert (own["cap_pct"], own["dollars"]) == (0.02, 280.0)
     # Another shape's cap is not a debit spread's.
-    assert _budget(rules=_capped(credit_spread=0.01))["dollars"] == 420.0
+    assert _budget(rules=_capped(credit_spread=0.01))["dollars"] == 490.0
 
 
 def test_a_debit_spreads_budget_is_never_more_than_the_buying_power_available():
     low = _budget(available=150.0)
-    assert (low["cap"], low["dollars"]) == (420.0, 150.0)
+    assert (low["cap"], low["dollars"]) == (490.0, 150.0)
     assert _budget(available=0.0)["dollars"] == 0.0
     assert _budget(available=-75.0)["dollars"] == 0.0
 
 
 def test_an_unknown_net_liq_or_buying_power_is_no_budget():
     no_bp = _budget(available=None)
-    assert (no_bp["cap"], no_bp["dollars"]) == (420.0, None)
+    assert (no_bp["cap"], no_bp["dollars"]) == (490.0, None)
     no_nl = _budget(net_liq=None)
     assert (no_nl["cap"], no_nl["dollars"]) == (None, None)
     # A known zero is an account that affords nothing, not an unknown one.
@@ -712,7 +713,7 @@ def test_an_unknown_net_liq_or_buying_power_is_no_budget():
 
 
 def test_the_budget_needs_no_income_reading_and_is_stated_once():
-    assert _budget(income={"error": "no income reading yet"})["dollars"] == 420.0
+    assert _budget(income={"error": "no income reading yet"})["dollars"] == 490.0
     out = _suggest({"AAA": _entry()}, _book(used=1_000.0), trades=[_earnings_trade("NFLX", -500.0)])
     assert out["ex_earnings"]["trades"] == ["NFLX"]
     assert "debit_spread_budget" not in out["ex_earnings"]

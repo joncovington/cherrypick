@@ -96,6 +96,7 @@ RULE_ORDER = (
     "legs.short_take_profit",
     "wheel.take_profit",
     "legs.long_vertical",
+    "days_held",
     "credit.time_exit",
     "debit.time_exit",
     "directional.time_exit",
@@ -110,6 +111,7 @@ RULE_ORDER = (
 
 RULE_IDS = (
     "expiry",
+    "days_held",
     "credit.take_profit",
     "credit.stop",
     "credit.time_exit",

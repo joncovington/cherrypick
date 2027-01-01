@@ -2,7 +2,7 @@
 
 Regression for the 2026-07-29 cutover: `python -m cherrypick.core.auth migrate` moves the per-module
 keyring copies into the shared `cherrypick-broker` service and DELETES the source, so any consumer whose
-CredentialStore chain stops at the pre-rename legacy name silently loses its login. The streamer was the
+CredentialStore chain stops short of that service silently loses its login. The streamer was the
 one consumer missed when the module stores gained the shared fallback — it reconnect-looped all night on
 "Missing credentials" while every module authenticated fine.
 """
@@ -18,15 +18,13 @@ def _shared_service() -> str:
 
 
 def test_daemon_chain_reaches_shared_service():
-    shared = _shared_service()
-    assert shared in _daemon._LEGACY
-    # Own service wins; legacy names are read-only fallbacks tried in order.
-    assert _daemon._SERVICE == "meicagent"
-    assert _daemon._LEGACY.index("tastytrade-mcp") < _daemon._LEGACY.index(shared)
+    # Own service wins; the shared login is the one read-only fallback.
+    store = _daemon.credential_store()
+    assert store.service_name == "meicagent"
+    assert store.legacy_service_names == (_shared_service(),)
 
 
 def test_credentials_tool_uses_the_same_chain():
-    store = _credentials.store()
-    assert store.service_name == _daemon._SERVICE
-    assert store.legacy_service_names == tuple(_daemon._LEGACY)
-    assert _shared_service() in store.legacy_service_names
+    store, daemon_store = _credentials.store(), _daemon.credential_store()
+    assert store.service_name == daemon_store.service_name
+    assert store.legacy_service_names == daemon_store.legacy_service_names

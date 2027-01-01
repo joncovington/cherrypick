@@ -256,10 +256,12 @@ def main(argv: list[str] | None = None) -> int:
     # The structures as manage would build them, unsized, for the Screeners tab (a reader there does
     # no option maths), each with its money after fees. Manage rebuilds them
     # from the chains when it sizes them to the account.
+    from cherrypick.manage import exitplan
     from cherrypick.manage import rules as _rules
 
     rules = _rules.load(None)[0]
     built = ts.build_all(doc, today, rules)
+    built["rows"] = exitplan.planned(built["rows"], today, rules)
     kinds = {s: str(f.get("kind") or "leveraged") for s, f in leveraged_funds().items()}
     doc["structures"] = timespread_terms.add_terms(
         built["rows"], today, float(rules["pricing"]["rate"]), kinds

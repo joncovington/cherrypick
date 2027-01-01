@@ -151,9 +151,7 @@ void (async () => {
     const probe = await probeCredentials(creds);
     if (probe.ok && probe.scope !== undefined) {
       setScope(probe.scope);
-      app.log.info(
-        `suite credential (${creds.source}) scope: ${probe.scope}${probe.scope === "read" ? " — write-oriented functions disabled" : ""}`,
-      );
+      app.log.info(`suite credential scope: ${probe.scope}${probe.scope === "read" ? " — write-oriented functions disabled" : ""}`);
     } else {
       app.log.warn(`credential probe failed: ${probe.error ?? "unknown"}`);
     }

@@ -130,7 +130,9 @@ There are three separate things to remove. Do them in this order.
      `fliesagent` and `bwbagent` for the retired modules);
    - `cherrypick-thetadata`: the ThetaData key, if you set one;
    - `cherrypick-alpaca`: the Alpaca key ID and secret, and the designated paper account's number, if
-     you set them.
+     you set them;
+   - `cherrypick-fred`: the FRED key, if you set one;
+   - `cherrypick-vendor-report`: the market report's username and password, if you set them.
 
    In Windows Credential Manager, open the Windows credentials list and remove the entries that name those
    services. On macOS, search Keychain Access for `cherrypick`. On Linux, use your keyring app (such as

@@ -367,7 +367,7 @@ def test_an_unanswered_diagonal_whose_verdict_the_reading_decides_says_how_it_wa
 
 def test_a_diagonal_whose_verdict_the_reading_does_not_decide_says_nothing():
     # No rule fired: a hold is a hold whichever way the diagonal is read.
-    t = pm.trade_of(pm.evaluate(near_snap()), pm.SHORT)
+    t = pm.trade_of(pm.evaluate(near_snap(), {"days_held": {"enabled": False}}), pm.SHORT)
     assert t["intent_ask"]["asked"] is True and t["recommendation"]["rule"] == "hold"
     assert "no intent set" not in t["recommendation"]["reason"]
     assert "No intent is set" not in t["explanation"]
@@ -394,6 +394,7 @@ def test_only_the_rules_the_reading_decides_are_worded():
         "pmcc.roll_long",
         "debit.diagonal_width",
         "roll.diagonal_short",
+        "days_held",
     ):
         assert intentask.unanswered_note(ask, {"action": "REVIEW", "rule": rule, "reason": "x"}, None)
     for rule in ("hold", "debit.stop", "expiry.close", "pmcc_data", "data"):

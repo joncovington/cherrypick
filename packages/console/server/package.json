@@ -15,7 +15,6 @@
     "@console/shared": "workspace:*",
     "@fastify/static": "^10.1.5",
     "@fastify/websocket": "^11.3.3",
-    "@napi-rs/keyring": "^2.1.0",
     "@tastytrade/api": "^7.0.2",
     "better-sqlite3": "^13.0.3",
     "fastify": "^5.12.5",

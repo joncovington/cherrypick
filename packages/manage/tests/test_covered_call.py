@@ -91,8 +91,8 @@ def test_a_covered_call_is_held_into_expiry():
 
 
 def test_a_losing_covered_call_is_not_bought_back_at_its_time_exit_and_a_winner_still_rolls():
-    mid = occ("2026-10-30", "C", 55)  # 17 days out, sold 35 days before its expiry
-    sold = tx(2, "2026-09-25T15:01:00Z", "Sell to Open", mid, 1, 0.80)
+    mid = occ("2026-10-30", "C", 55)  # 17 days out, sold 46 days before its expiry
+    sold = tx(2, "2026-09-14T15:01:00Z", "Sell to Open", mid, 1, 0.80)
     loser = trade_of(
         evaluate([BOUGHT[0], sold], [share_leg(100, 54.0, 50.0), opt_leg(mid, -1, 1.40, 0.80)], 54.0), mid
     )
@@ -120,3 +120,15 @@ def test_an_assigned_put_delivers_shares_the_call_is_then_covered_by():
     t = trade_of(evaluate(history, [share_leg(100, 49.0, 50.0), opt_leg(CALL, -1, 0.40, 0.50)], 49.0), CALL)
     assert t["covered"] is not None and t["recommendation"]["action"] == ev.HOLD
     assert assigned  # imported for the fixture's provenance
+
+
+def test_a_losing_covered_call_is_not_closed_for_being_held_too_long():
+    call = occ("2026-12-18", "C", 55)
+    sold = tx(2, "2026-09-01T15:01:00Z", "Sell to Open", call, 1, 0.80)  # 42 days before the session
+
+    def at(spot, mid):
+        legs = [share_leg(100, spot, 50.0), opt_leg(call, -1, mid, 0.80)]
+        return fired(trade_of(evaluate([BOUGHT[0], sold], legs, spot), call))
+
+    assert "days_held" in at(52.0, 0.60)
+    assert "days_held" not in at(54.0, 1.40)

@@ -6,7 +6,7 @@
  * every restart it attempts fails. When the port does not answer the shell says which of the four
  * causes it is (see status.ts) and keeps retrying.
  *
- * Because the server runs in its own Node process, `better-sqlite3` and `@napi-rs/keyring` are never
+ * Because the server runs in its own Node process, `better-sqlite3` is never
  * loaded inside Electron — so this needs no `electron-rebuild` step and no native module of its own.
  */
 import { app, BrowserWindow, Menu, Tray, shell, nativeImage } from "electron";

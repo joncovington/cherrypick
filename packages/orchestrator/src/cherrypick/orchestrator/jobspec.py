@@ -2545,6 +2545,24 @@ def derive_jobs(
             else "disabled in config (technicals, or market_report.income, which writes its input)",
         ),
     )
+    # Manage's exit plan for every trade in those lists, made again when a list is. No broker read, so it
+    # follows the lists' switch and not manage's.
+    add(
+        "manage-exit-plans",
+        lambda: JobSpec(
+            id="manage-exit-plans",
+            argv=_run_py(pythonw, launcher, "exit-plans"),
+            kind=KIND_INTERVAL,
+            interval_seconds=300,
+            window_start=tc["income_lists_at"],
+            # Before the evening window the upgrade waits for (`upgrade.quiet_window`).
+            window_end="18:55",
+            trading_days_only=True,
+            keep_stdout=True,
+            enabled=il_on,
+            enabled_reason="" if il_on else "disabled in config (with technicals-income-lists)",
+        ),
+    )
     add(
         "technicals-liquidity",
         lambda: JobSpec(

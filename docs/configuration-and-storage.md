@@ -54,7 +54,7 @@ wholesale with **`$CHERRYPICK_HOME`**. Nothing runtime lands in a source checkou
   data/excursions/store.db        # MEIC condors priced along their quote path (the performance tab's MAE/MFE card)
   data/attribution/store.db       # MEIC condors split into theta, vega, delta, gamma and a residual (the arm page's attribution)
   data/manage/                    # eval-<day>.json evaluations of the real account
-  data/backtest/                  # the licensed vendor store and its results (purgeable; the backup skips it)
+  data/backtest/                  # the licensed vendor store (the backup skips it) and its results (backed up); both purgeable
   data/console/                   # the console's own store
   data/gex/gex_history.db         # GEX spot trail + regime history + the suite-level market-regime
                                   #   series (market_regime_history / daily_closes; read via
