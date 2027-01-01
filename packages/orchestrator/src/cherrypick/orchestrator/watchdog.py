@@ -3222,6 +3222,12 @@ def _failed_steps(st: dict[str, Any]) -> list[dict[str, Any]]:
     return [s for s in steps or [] if s.get("status") == "failed"]
 
 
+def _step_announced(step: dict[str, Any]) -> bool:
+    """Whether a failed step sends its own alert (`jobspec.NOTIFIES_OWN_FAILURE`). One that never started
+    (127) said nothing."""
+    return step.get("exit_code") != 127 and jobspec.notifies_own_failure(str(step.get("id")))
+
+
 def _said_exit(code: Any, word: Any) -> str:
     return f"exit {code}, {word}" if word and word != "failed" else f"exit {code}"
 
@@ -3233,7 +3239,7 @@ def _failed_pipeline_step(st: dict[str, Any]) -> dict[str, Any] | None:
     failed = _failed_steps(st)
     if not failed:
         return None
-    failed = [s for s in failed if not jobspec.notifies_own_failure(str(s.get("id")))] or failed
+    failed = [s for s in failed if not _step_announced(s)] or failed
     wanted = st["steps"].get("failed_step")
     return next((s for s in failed if s.get("id") == wanted), failed[0])
 
@@ -3271,9 +3277,7 @@ def _fixed_time_job_findings(jobs: dict[str, dict[str, Any]], now: datetime) -> 
         code = st.get("last_exit_code")
         retry_pending = not (st.get("last_fire_day") or st.get("last_fire_month"))
         steps = _failed_steps(st)
-        own = jobspec.notifies_own_failure(jid) or (
-            bool(steps) and all(jobspec.notifies_own_failure(str(s.get("id"))) for s in steps)
-        )
+        own = jobspec.notifies_own_failure(jid) or (bool(steps) and all(_step_announced(s) for s in steps))
         if (
             code not in (0, None)
             and not st.get("last_exit_requested")

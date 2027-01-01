@@ -313,10 +313,10 @@ are in `cherrypick.core.exitcodes`.
   unless something it reads was fetched again, or with `--fresh`. 78 from a step is a failed step: it
   does not hold the pipeline.
 - **The pipeline's own code** is 1 while a failed step can be retried, else 75 while one waits for its
-  source, else 65 when what failed will not be tried again that day, else 0. So a morning where only a
-  check disagrees is reported once and not run three times.
-- **A wait that runs out is a warning**, `jobs.failed`, naming the class: `morning-data step
-  technicals-index-bars (exit 75, source down: ...)`.
+  source, else 65 when what failed will not be tried again that day, else 0. Only a listed step can give
+  75 or 65, and no step is listed today, so a run still ends 0 or 1.
+- **A wait that runs out is a warning**, `jobs.failed`, naming the class after the code: `(exit 75,
+  source down: ...)`.
 - **Lost data** is a row in `~/.cherrypick/state/data-gaps.json` (job, part, day, what it said), one per
   part and day. `run.py status` shows the last 14 days under `data_gaps`.
 - **A job made of parts** prints one stderr line beside its code, `outcome: {...}`, naming each part that

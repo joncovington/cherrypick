@@ -13,21 +13,10 @@ beyond the latest release.
 
 ### In detail
 
-- **Every option trade you enter by hand has its exit plan saved.** The first daily-review reading after your order
-  fills keeps its take profit, its stop, the last day to hold it and how much of the account it risks, along with the
-  rules you had that day. The plan is never changed afterwards, and it says whether it was made at entry or late. A
-  later release will compare these with what you did. Same-day SPX and XSP trades are not saved yet.
-  `entry_plan.enabled` in `manage.json` turns it off.
-- **The automation builder opens on a start page and goes one step at a time.** Pick a strategy from cards that show its
-  shape, or find a saved automation. A draft is set up in five steps, with what it will do always beside them: the rules
-  as a sentence, the most one contract can make and lose, and one graph. A saved automation opens to read, with every
-  rule in plain words and whether that part was backtested; to change one you work on a copy. "Today, live" is now
-  **Would it enter now?**, and lists what each rule read, which one stops it, and which were not reached. A draft you
-  leave is offered back until you reload the page.
-- **The morning and evening data runs say what is left to do.** They no longer start again over a problem that a retry
-  can't fix. They can wait for a source that is down without using up their retries, and record data that can no longer
-  be fetched once, in `run.py status` under `data_gaps`. The single fetches start using this in later changes.
-  `evening-data` no longer repeats a warning that its market files step has already sent.
+- **Data jobs can say why they failed.** A fetch can now tell the suite that its source is down, that only part of the
+  data came, or that the data can no longer be had, and the suite waits, retries or stops asking to match. No fetch uses
+  it yet. `run.py status` has a new `data_gaps` list for data that is gone for good. `evening-data` no longer repeats the
+  warning that its market files step sends itself.
 - **Finished backtest runs can take far less disk.** `python -m cherrypick.backtest compress-runs --apply` has Windows
   compress their session files where they are. Nothing is deleted and everything still opens them. Without `--apply`
   it only says what it would do. Windows only; on Linux the filesystem can do it.

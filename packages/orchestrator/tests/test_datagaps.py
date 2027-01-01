@@ -51,7 +51,8 @@ def test_two_writers_at_once_lose_no_row(monkeypatch):
 def test_a_lock_nobody_gives_up_does_not_lose_the_gap(monkeypatch):
     monkeypatch.setattr(datagaps, "LOCK_PAUSE_SECONDS", 0)
     monkeypatch.setattr(looplock, "acquire", lambda *a, **k: False)
-    assert datagaps.record("job", "2026-12-31") == 1
+    datagaps.record("job", "2026-12-31")
+    assert [r["job"] for r in datagaps.load()] == ["job"]
 
 
 def test_status_shows_the_recent_gaps(monkeypatch, capsys):

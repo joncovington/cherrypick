@@ -97,7 +97,8 @@ def test_a_pipeline_whose_failed_steps_all_send_their_own_alert_is_not_repeated(
     assert warnings({"evening-data": _pipe(("market-files", 1, None))}) == []
     (f,) = warnings({"evening-data": _pipe(("market-files", 1, None), ("technicals-land", 1, None))})
     assert "step technicals-land" in f.message  # the one nobody else has announced
-    # A pipeline that failed with no failed step at all still says so.
+    # One that never started could not send its own, and a pipeline with no failed step still says so.
+    assert len(warnings({"evening-data": _pipe(("market-files", 127, None))})) == 1
     assert len(warnings({"evening-data": job(last_exit_code=1, last_exit_at=HOUR_AGO, steps=None)})) == 1
 
 
