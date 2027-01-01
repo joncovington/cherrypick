@@ -302,8 +302,8 @@ describe("the picked name", () => {
   });
 
   it("says over or under when the growth is past what the model looks at", () => {
-    expect(text([row({ impliedGrowth: 2, impliedGrowthEdge: "above" })])).toContain("over 200% or sales growth in 2026");
-    expect(text([under({ impliedGrowth: -0.5, impliedGrowthEdge: "below" })])).toContain("under -50% or sales growth in 2026");
+    expect(text([row({ impliedGrowth: 2, impliedGrowthEdge: "above" })])).toContain("over 200% or sales growth in fiscal 2026");
+    expect(text([under({ impliedGrowth: -0.5, impliedGrowthEdge: "below" })])).toContain("under -50% or sales growth in fiscal 2026");
   });
 
   it("reads as enough, not needed, when the price is under the estimate", () => {
@@ -326,7 +326,7 @@ describe("the picked name", () => {
   it("gives a name with no estimate its reason, and no price it does not have", () => {
     const h = text([row({}), fund()], "?none=show&pick=FND");
     expect(h).toContain("No estimate: a fund");
-    expect(h).not.toContain("Share price");
+    expect(h).toContain("Share price n/r");
     expect(h).not.toContain("Every input and its source");
   });
 
@@ -358,6 +358,8 @@ describe("words that must hold for every name", () => {
     const t = text([fund({ type: "Depository Receipt" })], "?none=show");
     expect(t).toContain("No estimate: an ADR");
     expect(t).not.toContain("only holds other investments");
+    for (const type of ["Fund", "Exchange Traded Fund", null])
+      expect(noEstimate({ reason: "fund", type }).label, String(type)).toBe("Funds");
   });
   it("names the order it is in", () => {
     expect(html([row({})])).toContain("Ordered by what the price needs");

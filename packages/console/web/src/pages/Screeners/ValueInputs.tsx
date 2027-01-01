@@ -62,7 +62,9 @@ function Working({ r, m }: { r: ValuationRow; m: ValuationModel }) {
     const y = cons[i];
     return y
       ? `Analyst consensus for the year to ${y.periodEnd} (${y.analysts ?? "?"} analysts, range ${big(y.low)}–${big(y.high)}), snapshot ${m.consensus.snapshot ?? DASH}`
-      : "no consensus: the line fades from the history";
+      : i > 0 && cons.length > 0
+        ? "No consensus for this year: it fades from the one before"
+        : "No consensus: it starts from the company’s own growth";
   };
   const f = r.forecast ?? [];
   return (
@@ -139,14 +141,14 @@ function Working({ r, m }: { r: ValuationRow; m: ValuationModel }) {
               value={fmtFrac(d.wcPct, 1) + " of revenue"}
               source={
                 d.wcIsLevel
-                  ? "Median level of its yearly reports, from the balance sheet (floored at zero)"
-                  : "Median yearly investment of its yearly reports (no balance-sheet level)"
+                  ? "Median level of those years, from the balance sheet (floored at zero)"
+                  : "Median yearly investment of those years (no balance-sheet level)"
               }
             />
             <Row3
               label="Tax rate"
               value={fmtFrac(d.taxRate, 1)}
-              source="Median effective rate of its yearly reports, loss years excluded, bounded 10–35%"
+              source="Median effective rate of those years, loss years excluded, bounded 10–35%"
             />
             <Row3
               label="Growth after year 10"
@@ -167,7 +169,7 @@ function Working({ r, m }: { r: ValuationRow; m: ValuationModel }) {
             <Row3
               label="Beta"
               value={c.beta === null ? DASH : c.beta.toFixed(2)}
-              source={`5 years of weekly total returns vs SPY, raw ${c.betaRaw?.toFixed(2) ?? DASH}, Blume-adjusted (0.67 × raw + 0.33)`}
+              source={`Up to 5 years of weekly total returns vs SPY, raw ${c.betaRaw?.toFixed(2) ?? DASH}, Blume-adjusted (0.67 × raw + 0.33)`}
             />
             <Row3
               label="Pre-tax cost of debt"

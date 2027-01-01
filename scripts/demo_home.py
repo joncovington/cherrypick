@@ -2578,6 +2578,7 @@ def write_valuation(ctx: Ctx, mk: Market) -> None:
             "terminal": {
                 "fcf": round(forecast[-1]["fcf"] * (1 + tg)),
                 "value": round(terminal),
+                "reinvestment_rate": round(tg / p["wacc"], 4),
                 "roic": p["wacc"],
             },
             "flags": ["terminal_heavy"] if pv_terminal / ev > 0.85 else [],

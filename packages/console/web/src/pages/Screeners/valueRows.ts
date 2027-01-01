@@ -102,7 +102,7 @@ export const fiscalYear = (end: string): number => new Date(Date.parse(`${end}T1
 
 /** The first forecast year, by name: the one after the last yearly report, which may already be over. */
 export const firstYear = (r: ValuationRow): string =>
-  r.fiscalYearEnd === null ? "the year after its last report" : String(fiscalYear(r.fiscalYearEnd) + 1);
+  r.fiscalYearEnd === null ? "the year after its last report" : `fiscal ${fiscalYear(r.fiscalYearEnd) + 1}`;
 
 const COUNTS = ["no", "one", "two", "three", "four", "five"];
 /** How many yearly reports the estimate has, in words; null when the file does not hold them. */
@@ -177,7 +177,7 @@ const NO_ESTIMATE: Array<{ reasons: string[]; label: string; short: string; why:
     reasons: ["no annual statements published by the session", "too_few_years"],
     label: "Too few yearly reports",
     short: "Too few yearly reports",
-    why: "The model needs at least three yearly reports.",
+    why: "The model needs at least three full yearly reports.",
   },
   {
     reasons: ["stale_results"],
@@ -203,7 +203,7 @@ const NO_ESTIMATE: Array<{ reasons: string[]; label: string; short: string; why:
 /** A reason with no words here shows as the file wrote it. */
 export function noEstimate({ reason, type }: Pick<ValuationRow, "reason" | "type">): { label: string; short: string; why: string } {
   // The builder writes "fund" for everything that is not an ordinary share.
-  if (reason === "fund" && type !== null && !type.startsWith("Exchange Traded"))
+  if (reason === "fund" && type !== null && type !== "Fund" && !type.startsWith("Exchange Traded"))
     return {
       label: "Not ordinary shares",
       short: type === "Depository Receipt" ? "An ADR" : "Not ordinary shares",

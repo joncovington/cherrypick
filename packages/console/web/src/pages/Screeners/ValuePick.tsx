@@ -373,7 +373,7 @@ export function ValuePick({
           <Empty title={`No estimate: ${why.short.replace(/^./, (c) => c.toLowerCase())}`}>{why.why}</Empty>
           <Facts
             facts={[
-              ...(r.spot === null ? [] : ([["Share price", fmtGrouped(r.spot)]] as Array<[string, string]>)),
+              ["Share price", r.spot === null ? NR : fmtGrouped(r.spot)],
               ["Kind", kind],
               ...(r.sector === null ? [] : ([["Sector", r.sector]] as Array<[string, string]>)),
             ]}

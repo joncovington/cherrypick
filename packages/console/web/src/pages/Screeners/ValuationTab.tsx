@@ -178,9 +178,11 @@ function Needs({
                 : `${beyond === 1 ? "price needs" : "prices need"} more than the company’s best of five years`
             }
           >
-            {mine
-              ? `of your ${fmtCount(rows.length)} PMCC names, the model can value ${fmtCount(valued)}`
-              : `of the ${fmtCount(valued)} names the model can value`}
+            {valued === 0
+              ? "so there is nothing to compare"
+              : mine
+                ? `of your ${fmtCount(rows.length)} PMCC names, the model can value ${fmtCount(valued)}`
+                : `of the ${fmtCount(valued)} names the model can value`}
           </Lead>
           <div className="pk-bar" role="img" aria-label={bar.map((g) => `${GROUP_NAME[g]}: ${count(g)}`).join(", ")}>
             {bar.map((g) => (count(g) > 0 ? <i key={g} className={`is-${g}`} style={{ flexGrow: count(g) }} /> : null))}
@@ -308,7 +310,7 @@ function Names({
       warnings={
         <span
           className="chip"
-          title={`${sort === "symbol" ? "Each group is in name order" : "Ordered by what the price needs against the company’s best year"}, never by how cheap it looks: cheap names did no better.`}
+          title={`${sort === "symbol" ? "Each group is in name order" : "Ordered by what the price needs against the company’s best year"}, never in order of how cheap it looks: cheap names did no better.`}
         >
           {VALUE_SORTS.find((s) => s.id === sort)!.label.replace(/^[LM]/, (c) => c.toLowerCase())}
         </span>
