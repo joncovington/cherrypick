@@ -47,6 +47,7 @@ from zoneinfo import ZoneInfo
 from cherrypick.core import calendar as cal
 from cherrypick.core import chaindelta, fees, robustness, volindex
 from cherrypick.core import progress as core_progress
+from cherrypick.core.intradaychains import IntradayChains
 
 from cherrypick.backtest.fullset import NEAR_DAYS, weekly_expiry
 from cherrypick.backtest.study import checks as ck
@@ -292,12 +293,6 @@ def row(week: dict, pos: dict, out: dict, rate: float) -> dict:
 
 
 # --------------------------------------------------------------------------- the stores
-QUOTES_SQL = (
-    "SELECT strike, right, bid, ask, delta FROM intraday_chain_quotes "
-    "WHERE symbol = ? AND session = ? AND expiration = ? AND bar = ?"
-)
-
-
 def _right(r) -> str:
     return "C" if str(r).upper().startswith("C") else "P"
 
@@ -321,25 +316,17 @@ class Stores:
         return chain
 
     def nearest_expiry(self, session: str) -> str | None:
-        got = self.near.execute(
-            "SELECT MIN(expiration) FROM intraday_chain_quotes WHERE symbol = ? AND session = ? "
-            "AND expiration > ?",
-            (ROOT, session, session),
-        ).fetchone()
-        return got[0] if got else None
+        return self.near.next_expiration(ROOT, session, after=session)
 
     def near_chain(self, session: str, expiry: str, bar: str, strikes=None, band=None) -> dict:
-        sql, args = QUOTES_SQL, [ROOT, session, expiry, bar]
         if strikes is not None:
-            ks = sorted({k for k, _ in strikes})
-            sql += f" AND strike IN ({','.join('?' * len(ks))})"
-            args += ks
-        elif band is not None:
-            sql += " AND strike BETWEEN ? AND ?"
-            args += list(band)
+            narrowed = {"strikes": {k for k, _ in strikes}}
+        else:
+            narrowed = {"band": band}
+        columns = ("strike", "right", "bid", "ask", "delta")
         chain = {
             (float(k), _right(r)): {"bid": b, "ask": a, "delta": dl}
-            for k, r, b, a, dl in self.near.execute(sql, args)
+            for k, r, b, a, dl in self.near.quotes(ROOT, session, expiry, bar, columns, **narrowed)
         }
         return self._seen(f"n{session}{expiry}{bar}", chain)
 
@@ -664,7 +651,7 @@ def cmd_study(args) -> int:
     if not series:
         raise SystemExit("no Cboe VIX history in the market files: item 146 reports its IV split from it")
     vendor = paths.vendor_dir(s)
-    near = sqlite3.connect(f"file:{vendor / WINDOW['near']}?mode=ro", uri=True)
+    near = IntradayChains.open(vendor / WINDOW["near"])
     zero = sqlite3.connect(f"file:{vendor / WINDOW['zero']}?mode=ro", uri=True)
     try:
         through = zero.execute("SELECT MAX(trade_date) FROM daily_closes WHERE symbol = 'SPX'").fetchone()[0]
