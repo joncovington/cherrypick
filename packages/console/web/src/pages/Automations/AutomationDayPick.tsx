@@ -44,7 +44,7 @@ export function DayGraph({
     return (
       <p className="muted ad-nopath">
         {isToday
-          ? `No ${symbol} prices recorded yet this session.`
+          ? `No ${symbol} prices recorded so far today.`
           : `No ${symbol} prices for this session: none were recorded, or it is older than the minute record, which goes back about seven sessions.`}
       </p>
     );

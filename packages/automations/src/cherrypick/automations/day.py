@@ -196,14 +196,16 @@ def next_exit(pos: dict) -> dict:
     rules = json.loads(pos.get("exit_json") or "{}")
     entry, expiry = date.fromisoformat(pos["entry_session"]), date.fromisoformat(pos["expiration"])
     found: list[tuple[date, int, str]] = [(expiry, _close_minute(expiry), "settle")]
-    if rules.get("close_before_expiry_min") is not None:
+    by_days_left = None
+    if rules.get("close_at_dte") is not None:
+        by_days_left = cal.next_trading_day(entry)
+        while (expiry - by_days_left).days > rules["close_at_dte"]:
+            by_days_left = cal.next_trading_day(by_days_left)
+        found.append(_rolls_or_closes(pos, rules, "dte", by_days_left, RTH_OPEN_MIN))
+    # The engine reads the days-left rule first, so once that is due the clock before expiry is never read.
+    if rules.get("close_before_expiry_min") is not None and (by_days_left is None or by_days_left > expiry):
         at = _close_minute(expiry) - int(rules["close_before_expiry_min"])
         found.append(_rolls_or_closes(pos, rules, "time", expiry, at))
-    if rules.get("close_at_dte") is not None:
-        day = cal.next_trading_day(entry)
-        while (expiry - day).days > rules["close_at_dte"]:
-            day = cal.next_trading_day(day)
-        found.append(_rolls_or_closes(pos, rules, "dte", day, RTH_OPEN_MIN))
     if rules.get("hold_sessions"):
         day = entry
         for _ in range(int(rules["hold_sessions"])):

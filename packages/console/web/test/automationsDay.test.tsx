@@ -174,7 +174,7 @@ describe("Automations › today", () => {
 
   it("never blames the record's age for a session still running", () => {
     const out = words({ ...MIDDAY, paths: { ...MIDDAY.paths, BRDX: null } }, "/automations/summary?auto=diagonal-weekly");
-    expect(out).toContain("No BRDX prices recorded yet this session.");
+    expect(out).toContain("No BRDX prices recorded so far today.");
   });
 
   it("calls an earlier session that day, never today", () => {

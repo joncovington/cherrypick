@@ -349,6 +349,14 @@ def test_a_roll_due_on_a_half_day_expiry_closes_in_its_last_minutes(tmp_path):
         assert exit_of(w) == {"session": friday, "time": "12:55", "how": "close"}
 
 
+def test_the_days_left_rule_is_read_before_the_clock_as_the_engine_does(tmp_path):
+    friday = "2026-11-27"  # closes at 13:00
+    rules = {"close_at_dte": 0, "close_before_expiry_min": 30, "roll": {"on": ["dte"], "far_min_dte": 7}}
+    w = held_world(tmp_path, expiration=friday, rules=rules)
+    _far(w, "2026-12-31")
+    assert exit_of(w) == {"session": friday, "time": "12:55", "how": "close"}
+
+
 def test_a_close_already_due_still_holds_its_place_until_it_fills(tmp_path):
     w = held_world(tmp_path, expiration="2026-11-20", rules={"close_at_dte": 3})
     w.arms["iron-fly-1000"]["weekdays"] = [0, 1, 2, 3, 4]
