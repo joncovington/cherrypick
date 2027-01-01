@@ -27,6 +27,11 @@ the results, and one that then works is `ok`.
 window. The next run of the same day resumes: steps that were `ok` are not run again, and the first
 failed one, and everything after it, runs. A pipeline that finished `ok` starts afresh the next time it
 is run (`--fresh` forces that after a failure too).
+
+**Readers run again.** A step that succeeds on either kind of retry may already have been read, as it was
+before. So every step that reads it (`jobspec.STEP_READS`) runs again, and then the steps that read those,
+once each and in order. A reader still to run again is saved as `not_run`, so a run killed before it is
+reached leaves it for the next resume.
 """
 
 from __future__ import annotations
@@ -177,6 +182,10 @@ def _wait_for_dolt(
 RETRY_IN_RUN_SECONDS = 20 * 60
 
 
+def _again_reason(writer: str) -> str:
+    return f"reads {writer}, which was fetched again"
+
+
 def run(
     name: str,
     cfg: dict[str, Any] | None = None,
@@ -216,12 +225,18 @@ def run(
     stopped_by: str | None = None
     dolt_allowance = {"left": float(DOLT_WAIT_SECONDS)}
     again: list[tuple[datetime, jobspec.PipelineStep, dict[str, Any]]] = []  # failed steps, when next due
+    by_id = {s.id: s for s in spec.steps}
+    worked: set[str] = set()  # the steps that ran in this process and succeeded
+    owed: set[str] = set()  # steps that ran before something they read succeeded
 
-    def attempt(step: jobspec.PipelineStep, entry: dict[str, Any]) -> None:
-        """Run one step, record it, and note when to try it again if it failed and may be."""
+    def attempt(step: jobspec.PipelineStep, entry: dict[str, Any], why: str | None = None) -> None:
+        """Run one step, record it, and note when to try it again if it failed and may be. `why` is
+        kept as its reason: a step run again because of what it reads."""
         entry.update(status="running", started_at=now_fn().isoformat())
         for stale in ("reason", "stderr_tail"):
             entry.pop(stale, None)
+        if why:
+            entry["reason"] = why
         _write(name, doc)
         clock = time.monotonic()
         log = step_log_path(name, step.id)
@@ -229,7 +244,15 @@ def run(
         entry["seconds"] = round(time.monotonic() - clock, 1)
         entry["exit_code"] = code
         entry["status"] = "ok" if code == 0 else "failed"
-        if code != 0:
+        if code == 0:
+            worked.add(step.id)
+            # A reader is in the document already only when this was a retry: it ran on the old file.
+            # Marked before the write below, so a kill from here on cannot lose it.
+            for other in doc["steps"]:
+                if step.id in by_id[other["id"]].reads and other["status"] in ("ok", "failed"):
+                    other.update(status="not_run", reason=_again_reason(step.id))
+                    owed.add(other["id"])
+        else:
             entry["stderr_tail"] = tail_of(log)
             due = now_fn() + timedelta(seconds=RETRY_IN_RUN_SECONDS)
             if step.independent and step.retry_before and due < _at(started, step.retry_before):
@@ -245,6 +268,23 @@ def run(
             if now_fn() < _at(started, step.retry_before):
                 entry["retries"] = entry.get("retries", 0) + 1
                 attempt(step, entry)
+                run_owed()
+
+    def run_owed() -> None:
+        """Run again, in order, the earlier steps that read one that has just succeeded, and then the
+        steps that read those. One that fails stops the run, as it would have the first time."""
+        nonlocal stopped_by
+        for entry in list(doc["steps"]):
+            if entry["id"] not in owed or stopped_by is not None:
+                continue
+            owed.discard(entry["id"])
+            step, why = by_id[entry["id"]], entry["reason"]
+            again[:] = [a for a in again if a[1].id != step.id]
+            if jobspec.argv_reads_dolt(step.argv):
+                _wait_for_dolt(cfg, name, doc, entry, sleep, now_fn, dolt_allowance)
+            attempt(step, entry, why)
+            if entry["status"] == "failed" and not step.independent:
+                stopped_by = step.id
 
     for step in spec.steps:
         entry: dict[str, Any] = {"id": step.id, "status": "not_run", "independent": step.independent}
@@ -252,7 +292,8 @@ def run(
         if stopped_by is not None:
             entry["reason"] = f"stopped after {stopped_by} failed"
             continue
-        if step.id in done:
+        fed_by = next((r for r in step.reads if r in worked), None) if step.id in done else None
+        if step.id in done and fed_by is None:
             entry.update({k: v for k, v in done[step.id].items() if k != "id"})
             entry["reason"] = "ok in the earlier run today"
             continue
@@ -263,15 +304,18 @@ def run(
             entry.update(status="skipped", reason="not a trading day")
             continue
         retry_due()
-        while (wait := (_at(started, step.at_et) - now_fn()).total_seconds()) > 0:
+        while stopped_by is None and (wait := (_at(started, step.at_et) - now_fn()).total_seconds()) > 0:
             entry.update(status="waiting", reason=f"until {step.at_et} ET")
             _write(name, doc)
             # Woken early by a failed step that comes due before this one may start.
             sleep(min([wait, *((due - now_fn()).total_seconds() for due, _, _ in again)]))
             retry_due()
+        if stopped_by is not None:
+            entry.update(status="not_run", reason=f"stopped after {stopped_by} failed")
+            continue
         if jobspec.argv_reads_dolt(step.argv):
             _wait_for_dolt(cfg, name, doc, entry, sleep, now_fn, dolt_allowance)
-        attempt(step, entry)
+        attempt(step, entry, _again_reason(fed_by) if fed_by else None)
         if entry["status"] == "failed" and not step.independent:
             stopped_by = step.id
     failed = [s for s in doc["steps"] if s["status"] == "failed"]
