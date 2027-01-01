@@ -1401,13 +1401,13 @@ def test_a_wait_never_reaches_into_the_next_day(coded):
     assert "last_fire_day" not in coded.finish(75)
     assert coded.start()
     coded.now = EVENING.replace(hour=23, minute=55)
-    assert coded.finish(75)["last_fire_day"] == "2026-08-10"
+    assert coded.finish(75).get("last_fire_day") == "2026-08-10"
 
 
 def test_a_job_with_no_window_is_not_waited_for(coded):
     coded.add(_daily("x", "x.py", catchup=0)).read()
     assert coded.start()
-    assert coded.finish(75)["last_fire_day"] and not coded.start()
+    assert coded.finish(75).get("last_fire_day") and not coded.start()
 
 
 def test_a_slot_waits_inside_its_own_window_only(coded):
@@ -1417,7 +1417,7 @@ def test_a_slot_waits_inside_its_own_window_only(coded):
     assert "last_fire_day" not in coded.finish(75)
     assert coded.start()
     coded.now = _at(8, 20)
-    assert coded.finish(75)["last_fire_day"] == "2026-08-10@07:45"
+    assert coded.finish(75).get("last_fire_day") == "2026-08-10@07:45"
 
 
 def test_a_partial_fetch_is_retried_as_a_failure_is(coded):
