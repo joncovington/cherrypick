@@ -57,14 +57,14 @@ Nothing here says the rule has an edge.
   shown an edge: items 26 and 175 failed every one they tried.
 - **The follower (`live-shadow`, `follows_live: true`).** An arm block holding only the marker is
   paper's twin of live (`paper_loop.follower_params`): each tick it takes the rule of the arm `live.arm`
-  names and the live block's funds, lot size, caps and buy window (`session_start`..`disarm_at`), with
-  no fund's own size, and also refuses at live's group cap (`group_cap_full`) and dollar ceiling
+  names and the live block's funds, lot size, caps and buy window (`session_start`..`disarm_at`), each
+  symbol's own where `live.ladders` sets one and never `names`', and also refuses at live's group cap (`group_cap_full`) and dollar ceiling
   (`dollar_ceiling`, open cost plus the new lot at its level). It follows the live block as it reads now,
   unpinned, and trades every session, armed or not; it cannot mirror settled cash, the drawdown breaker,
   broker fills or the halt flag. It is skipped, with why, when it cannot resolve (no valid live block, a
   `live.arm` that is not a rule arm, live funds outside `names`, or a value of its own in its block); a
   lot on a fund live left still sells. `live.arm` can never name it. Its first session journals one
-  `arms` measurement break. Ships off in the example.
+  `arms` measurement break, and so does its first with a symbol's own settings. Ships off in the example.
 
 ## What paper adds, and says
 
@@ -158,10 +158,18 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
   enabled paper arm; `live.symbols` non-empty and inside `names`; valid limits. The halt flag and an
   early-close session (`session.half_day`) are reported but block new buys only.
 - **Limits** (validated by the `live.limits` gate, enforced by the order layer): `lot_dollars`,
-  `max_open_lots` per fund, `max_open_lots_total`, `max_open_lots_per_group` over `correlated_groups`,
-  `max_open_dollars` (open lots plus resting buys), `drawdown_breaker_frac` (blocks new buys only) and
+  `max_open_lots` per fund (its resting buys count), `max_open_lots_total`, `max_open_lots_per_group` over
+  `correlated_groups`, `max_open_dollars`, `drawdown_breaker_frac` (blocks new buys only) and
   `hospital_alert_days` (an alert, never an action). The gate stays ok when `max_open_dollars` is more
   than the lot caps can ever hold open, and says so in its reason (`live_gates.unreachable_ceiling`).
+- **The account's caps are checked on fills.** Each symbol rests its own buys, and they take no room under
+  `max_open_dollars`, `max_open_lots_total` or the group cap. Once the open lots leave no room for one more lot,
+  the largest `lot_dollars` among the ladders switched on, every resting buy in the account is cancelled
+  (`over_cap`) and none placed until a sale makes room (`live_gates.over_cap`; worked out each tick, never
+  stored). Buys that fill together before a tick can pass a cap. Never make a resting buy reserve room again:
+  the first symbol's would starve the next. Only cash is reserved, rung by rung across symbols.
+- **One symbol's ladder** (`live.ladders.<SYMBOL>`) sets `lot_dollars`, `max_open_lots` and `enabled` only. Off, its
+  resting buys are cancelled and its sells kept (`ladder_off`), and an arm given meanwhile does not cover it.
 - **Arm:** `live_loop --arm --confirm YES` prints `DISCLAIMER.md` and writes the day's record only on
   exactly `YES` while the first three gates hold; `--install-task` is the same without the prompt
   (`/live-ladder-start`). Both need a running supervisor and refuse while the suite halt flag is up

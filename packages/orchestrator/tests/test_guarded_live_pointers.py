@@ -302,6 +302,14 @@ def test_ladder_guards_arm_persists():
     assert guard_violations("ladder", base, {"live": {"arm_persists": True}}) == ["/live/arm_persists"]
 
 
+def test_ladder_guards_each_symbol_s_own_live_settings():
+    from cherrypick.orchestrator.configedit import guard_violations
+
+    old, new = ({"live": {"ladders": {"SOXL": {"lot_dollars": n}}}} for n in (300, 3000))
+    assert guard_violations("ladder", old, new) == ["/live/ladders"]
+    assert guard_violations("ladder", {"live": {}}, new) == ["/live/ladders"]
+
+
 def test_ladder_guards_its_other_accounts():
     """A further real account is written by hand, its limits included."""
     from cherrypick.orchestrator.configedit import guard_violations

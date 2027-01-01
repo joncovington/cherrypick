@@ -99,6 +99,7 @@ GUARDED: dict[str, dict[str, str]] = {
         "/live/symbols": "which funds trade live money — hand-edit deliberately, never from here",
         "/live/lot_dollars": "live lot size — hand-edit deliberately, never from here",
         "/live/max_open_lots": "live per-fund cap — hand-edit deliberately, never from here",
+        "/live/ladders": "each symbol's own live size, depth and switch — hand-edit deliberately, never here",
         "/live/max_open_lots_total": "live total cap — hand-edit deliberately, never from here",
         "/live/correlated_groups": "live correlated-group map — hand-edit deliberately, never from here",
         "/live/max_open_lots_per_group": "live group cap — hand-edit deliberately, never from here",

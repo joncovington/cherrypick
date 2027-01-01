@@ -272,7 +272,8 @@ ARM_KEYS = frozenset(
 def install_task(config: dict | None = None) -> dict:
     """Arm: the arm record and nothing else, for today, or standing while `live.arm_persists` is a
     literal true (the record is stamped `persists` and the `dry_run` it was given under). Either is
-    stamped with the symbols it covers: one added later buys nothing until the next arm. Refuses, writing
+    stamped with the symbols it covers, those whose ladder is on: one added later, or off now and switched on
+    later, buys nothing until the next arm. Refuses, writing
     nothing, unless the three config gates hold and `live.on_halt` reads. Under a live supervisor only
     (`cherrypick.core.live.arm`)."""
     config = config if config is not None else climod.load_config()
@@ -292,7 +293,7 @@ def install_task(config: dict | None = None) -> dict:
     dry = live_tick.dry_run(config)
     persists = live_gates.arm_persists(config)
     before = live_gates.arm_symbols(config, arm_record(), traded_symbols())
-    stamp: dict = {"symbols": live_gates.live_symbols(config)}
+    stamp: dict = {"symbols": live_gates.on_symbols(config)}
     if persists:
         stamp |= {"persists": True, "dry_run": dry}
     out = _live.arm(

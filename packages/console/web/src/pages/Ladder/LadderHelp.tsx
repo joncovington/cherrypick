@@ -640,6 +640,12 @@ const paperSide = (p: LadderGuidePaper): Record<string, ReactNode> => ({
     </>
   ),
 });
+/** One size when every live fund shares it, else each fund's own. */
+const liveSizes = (l: LadderGuideLive): string => {
+  const sizes = Object.entries(l.sizes);
+  const one = new Set(sizes.map(([, v]) => v)).size === 1;
+  return one ? dollars(sizes[0]![1]) : sizes.map(([f, v]) => `${f} ${dollars(v)}`).join(", ");
+};
 const liveSide = (l: LadderGuideLive): Record<string, ReactNode> => ({
   arms: (
     <>
@@ -651,7 +657,7 @@ const liveSide = (l: LadderGuideLive): Record<string, ReactNode> => ({
       <Set_>{l.funds.join(", ")}</Set_> only
     </>
   ),
-  size: <Set_>{dollars(l.lot_dollars)}</Set_>,
+  size: <Set_>{liveSizes(l)}</Set_>,
   open: (
     <>
       <Set_>{l.lots}</Set_> in all

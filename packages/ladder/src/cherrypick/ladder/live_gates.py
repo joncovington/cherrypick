@@ -17,6 +17,7 @@ The first three gates (`CONFIG_GATES`) are the ones `--arm` checks before it wri
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import asdict, dataclass
 from datetime import date
 
@@ -74,30 +75,100 @@ def attested(value) -> bool:
     return isinstance(value, str) and value.strip() != ""
 
 
-def reachable_dollars(live: dict) -> float | None:
-    """The most the lot caps let the ladder hold open: reachable lots times `lot_dollars`. A fund outside
-    every group counts `max_open_lots`; a group counts the lesser of `max_open_lots_per_group` and its
-    listed funds' per-fund caps (a fund in two groups counts once, in the first); the sum is held to
-    `max_open_lots_total`. None when the limits do not read."""
-    lot, per_fund = live.get("lot_dollars"), live.get("max_open_lots")
-    total, per_group = live.get("max_open_lots_total"), live.get("max_open_lots_per_group")
-    if not (
-        _is_number(lot) and lot > 0 and _is_count(per_fund) and _is_count(total) and _is_count(per_group)
-    ):
+#: What one symbol's ladder may set for itself under `live.ladders.<SYMBOL>`. All else is the account's.
+LADDER_KEYS = ("enabled", "lot_dollars", "max_open_lots")
+
+
+def own_settings(live: dict) -> dict[str, dict]:
+    """`live.ladders` by symbol: what each sets for itself. {} when it does not read, which
+    `limit_problems` says."""
+    block = live.get("ladders")
+    return {
+        str(s).strip().upper(): {k: v[k] for k in LADDER_KEYS if k in v}
+        for s, v in (block.items() if isinstance(block, dict) else [])
+        if not str(s).startswith("_") and isinstance(v, dict)
+    }
+
+
+def ladder(live: dict, symbol: str) -> dict:
+    """One symbol's ladder: {enabled, lot_dollars, max_open_lots}, its own settings over the account's."""
+    own = own_settings(live).get(symbol.upper(), {})
+    return {
+        "enabled": own.get("enabled", True) is True,
+        "lot_dollars": own.get("lot_dollars", live.get("lot_dollars")),
+        "max_open_lots": own.get("max_open_lots", live.get("max_open_lots")),
+    }
+
+
+def ladders(live: dict) -> dict[str, dict]:
+    """Every listed symbol's ladder, in the order of `live.symbols`."""
+    return {s: ladder(live, s) for s in live_symbols({"live": live})}
+
+
+def on_symbols(config: dict) -> list[str]:
+    """The listed symbols whose ladder is not switched off (`live.ladders.<SYMBOL>.enabled`)."""
+    return [s for s, x in ladders(live_block(config)).items() if x["enabled"]]
+
+
+def over_cap(live: dict, lots: list[tuple[str, float]]) -> dict | None:
+    """Why the account has no room for its next lot, or None. `lots` are its open lots as (symbol, cost).
+
+    The next lot is the largest `lot_dollars` among the ladders switched on, so one test covers every buy
+    in the account. No room means it would pass `max_open_dollars`, `max_open_lots_total`, or
+    `max_open_lots_per_group` in a group where a ladder could still buy. Only open lots count, never a
+    resting buy. With every ladder at its own `max_open_lots` there is no next lot, and that cap says so."""
+    on = {s: x for s, x in ladders(live).items() if x["enabled"]}
+    count = Counter(s for s, _ in lots)
+    could = {s for s, x in on.items() if count[s] < int(x["max_open_lots"])}
+    if not could:
         return None
-    symbols = [str(s).strip().upper() for s in live.get("symbols") or [] if str(s).strip()]
+    held, lot = sum(c for _, c in lots), max(float(x["lot_dollars"]) for x in on.values())
+    facts = {"open_lots": len(lots), "open_dollars": round(held, 2), "next_lot": lot}
+    if held + lot > float(live["max_open_dollars"]) + 1e-9:
+        return {"limit": "max_open_dollars", "cap": float(live["max_open_dollars"]), **facts}
+    if len(lots) + 1 > int(live["max_open_lots_total"]):
+        return {"limit": "max_open_lots_total", "cap": int(live["max_open_lots_total"]), **facts}
+    cap = int(live["max_open_lots_per_group"])
+    for name, members in correlated_groups(live).items():
+        if could & members and sum(count[m] for m in members) + 1 > cap:
+            return {"limit": "max_open_lots_per_group", "cap": cap, "group": name, **facts}
+    return None
+
+
+def correlated_groups(live: dict) -> dict[str, set[str]]:
     groups = live.get("correlated_groups")
-    left = list(dict.fromkeys(symbols))
-    lots = 0
-    for name, members in groups.items() if isinstance(groups, dict) else []:
-        if str(name).startswith("_") or not isinstance(members, list):
-            continue
-        mine = [s for s in left if s in {str(m).strip().upper() for m in members}]
-        if mine:
-            lots += min(per_group, len(mine) * per_fund)
-            left = [s for s in left if s not in mine]
-    lots += len(left) * per_fund
-    return min(lots, total) * float(lot)
+    return {
+        str(name): {str(m).strip().upper() for m in members}
+        for name, members in (groups.items() if isinstance(groups, dict) else [])
+        if not str(name).startswith("_") and isinstance(members, list)
+    }
+
+
+def reachable_lots(live: dict) -> list[float] | None:
+    """The `lot_dollars` of each lot the lot caps let the ladder hold open, the largest first: each ladder's
+    own `max_open_lots`, at most `max_open_lots_per_group` from a group (a symbol in two groups counts once,
+    in the first) and `max_open_lots_total` in all. None when the limits do not read."""
+    total, per_group = live.get("max_open_lots_total"), live.get("max_open_lots_per_group")
+    if not (_is_count(total) and _is_count(per_group)):
+        return None
+    left: dict[str, list[float]] = {}
+    for symbol, x in ladders(live).items():
+        if not (_is_number(x["lot_dollars"]) and x["lot_dollars"] > 0 and _is_count(x["max_open_lots"])):
+            return None
+        if x["enabled"]:
+            left[symbol] = [float(x["lot_dollars"])] * x["max_open_lots"]
+    lots: list[float] = []
+    for members in correlated_groups(live).values():
+        mine = [size for s in list(left) if s in members for size in left.pop(s)]
+        lots += sorted(mine, reverse=True)[:per_group]
+    lots += [size for sizes in left.values() for size in sizes]
+    return sorted(lots, reverse=True)[:total]
+
+
+def reachable_dollars(live: dict) -> float | None:
+    """The most the lot caps let the ladder hold open (`reachable_lots`), in dollars."""
+    lots = reachable_lots(live)
+    return None if lots is None else sum(lots)
 
 
 def unreachable_ceiling(live: dict) -> str | None:
@@ -125,6 +196,47 @@ def _group_problems(groups) -> list[str]:
     ]
 
 
+def _ladder_problems(live: dict) -> list[str]:
+    """What is wrong with `live.ladders`. A key it does not take is refused rather than passed over: a
+    mistyped smaller size would trade the account's."""
+    block = live.get("ladders")
+    if block is None:
+        return []
+    if not isinstance(block, dict):
+        return ["ladders must be an object of symbol to its own settings"]
+    bad, listed = [], live_symbols({"live": live})
+    names = [str(s).strip().upper() for s in block if not str(s).startswith("_")]
+    bad += [f"ladders.{s} is written twice" for s in sorted({s for s in names if names.count(s) > 1})]
+    total, ceiling = live.get("max_open_lots_total"), live.get("max_open_dollars")
+    for name, own in block.items():
+        at = f"ladders.{name}"
+        if str(name).startswith("_"):
+            continue
+        if str(name).strip().upper() not in listed:
+            bad.append(f"{at} is not in live.symbols")
+        if not isinstance(own, dict):
+            bad.append(f"{at} must be an object")
+            continue
+        extra = sorted(k for k in map(str, own) if not k.startswith("_") and k not in LADDER_KEYS)
+        if extra:
+            bad.append(f"{at} sets {', '.join(extra)}; a ladder sets only {', '.join(LADDER_KEYS)}")
+        if "enabled" in own and not isinstance(own["enabled"], bool):
+            bad.append(f"{at}.enabled must be true or false")
+        if "lot_dollars" in own:
+            lot = own["lot_dollars"]
+            if not (_is_number(lot) and lot > 0):
+                bad.append(f"{at}.lot_dollars must be a positive number")
+            elif _is_number(ceiling) and ceiling < lot:
+                bad.append(f"max_open_dollars must cover at least one lot ({at}.lot_dollars)")
+        if "max_open_lots" in own:
+            lots = own["max_open_lots"]
+            if not _is_count(lots):
+                bad.append(f"{at}.max_open_lots must be a whole number of at least 1")
+            elif _is_count(total) and total < lots:
+                bad.append(f"max_open_lots_total must be at least {at}.max_open_lots")
+    return bad
+
+
 def limit_problems(live: dict) -> list[str]:
     """Every way the numeric limits and the clock settings are invalid; empty means valid."""
     bad: list[str] = []
@@ -144,6 +256,7 @@ def limit_problems(live: dict) -> list[str]:
         bad.append("max_open_dollars must be a positive number")
     elif _is_number(lot) and lot > 0 and ceiling < lot:
         bad.append("max_open_dollars must cover at least one lot (lot_dollars)")
+    bad += _ladder_problems(live)
     if not _is_count(live.get("max_open_lots_per_group")):
         bad.append("max_open_lots_per_group must be a whole number of at least 1")
     frac = live.get("drawdown_breaker_frac")
@@ -212,11 +325,15 @@ def armed_symbols(record: dict | None, traded: set[str]) -> set[str]:
 
 
 def arm_symbols(config: dict, record: dict | None, traded: set[str]) -> dict[str, list[str]]:
-    """The listed symbols, split into those the arm covers and those added since, which buy nothing until
-    the account is armed again."""
+    """The listed symbols: those the arm covers, those added since, which buy nothing until the account is
+    armed again, and those whose ladder is switched off, which buy nothing either way."""
     covers = armed_symbols(record, traded)
-    listed = live_symbols(config)
-    return {"covered": [s for s in listed if s in covers], "new": [s for s in listed if s not in covers]}
+    listed, on = live_symbols(config), on_symbols(config)
+    return {
+        "covered": [s for s in on if s in covers],
+        "new": [s for s in on if s not in covers],
+        "off": [s for s in listed if s not in on],
+    }
 
 
 def switched_off(config: dict, *, suite_switch: bool | None) -> list[str]:

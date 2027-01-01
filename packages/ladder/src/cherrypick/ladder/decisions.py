@@ -45,6 +45,8 @@ HALF_DAY_AFTER = 4 * 60
 CANCEL_ENDS = {
     "after_disarm_at": "day_end",
     "blocked": "stopped",
+    "ladder_off": "stopped",
+    "over_cap": "full",
     "halted": "stopped",
     "half_day_no_entries": "stopped",
     "drawdown_breaker": "stopped",

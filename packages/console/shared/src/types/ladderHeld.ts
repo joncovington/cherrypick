@@ -66,9 +66,9 @@ export interface LadderHeldRoom {
   /** The lots the limits count, and the same with the buys resting. */
   open: number;
   taken: number;
-  /** `taken` counts a resting buy as if filled, as the live loop does. */
+  /** `taken` counts a resting buy, as the live loop does under a fund's own cap only. */
   per_fund: Array<{ symbol: string; open: number; taken: number; lots: number; lot_dollars: number }>;
-  /** The counted lots' cost and the resting buys'. */
+  /** The counted lots' cost. Resting buys take no room under the account's limits. */
   used_dollars: number;
   resting_buys: number;
   resting_dollars: number;

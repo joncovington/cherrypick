@@ -386,6 +386,25 @@ def test_a_buy_the_ladder_cancelled_itself_is_placed_again_when_it_is_wanted_aga
     assert not any(d["reason"] == "ended_today" for d in decisions(world, "blocked"))
 
 
+def test_a_buy_placed_again_that_the_broker_then_ends_is_not_placed_a_third_time(world):
+    """The ladder's earlier cancel of the same id must not pass for the broker ending the second order."""
+    cfg = live_config()
+    tick(world, cfg, "09:00")
+    flag = _home.halt_flag_path()
+    flag.parent.mkdir(parents=True, exist_ok=True)
+    flag.write_text("", encoding="utf-8")
+    tick(world, cfg, "09:01")
+    flag.unlink()
+    tick(world, cfg, "09:02")
+    tick(world, cfg, "09:03")
+    assert world.broker.placed("buy").count(BUY1) == 2
+    [last] = [w for w in world.broker.working_orders() if w["external_identifier"] == BUY1]
+    world.broker.book[last["order_id"]].update(status="Cancelled", terminal=True)  # by hand at the broker
+    tick(world, cfg, "09:04")
+    tick(world, cfg, "09:05")
+    assert world.broker.placed("buy").count(BUY1) == 2
+
+
 def test_an_unreadable_order_status_stops_the_plan(world):
     cfg = live_config()
     tick(world, cfg, "09:00")
@@ -837,12 +856,115 @@ def test_each_fund_has_its_own_orders_lots_and_ledger_rows(world):
     assert live_db.bought_in_session(world.conn, "session", "SOXL", DAY) == 1
 
 
-def test_the_total_cap_holds_across_funds(world):
-    cfg = two_fund_config(max_open_lots_total=1)
+CAPPED = {"lot_dollars": 300, "max_open_lots": 4, "max_open_lots_total": 9, "max_open_dollars": 1200}
+
+
+def capped(world, **over) -> dict:
+    """Two symbols of four 300 lots each under a 1,200 cap, and TQQQ's price held over its steps."""
     world.cache.summary("SOXL", DAY, prev_day_close=50.0)
     world.cache.quote("SOXL", 47.0, 47.1)  # SOXL needs a quote to buy (no_fresh_quote)
+    return two_fund_config(**{**CAPPED, **over})
+
+
+def fill_rung(world, symbol, n) -> None:
+    [eid] = [e for e in world.broker.placed("buy") if e.startswith(f"ldr.b.{symbol}.20261123.{n}.")][-1:]
+    world.broker.fill(world.broker.order_id_of(eid), orders.parse_id(eid)["price"])
+
+
+def resting(world, side="buy") -> list[tuple[str, int]]:
+    found = [orders.parse_id(w["external_identifier"]) for w in world.broker.working_orders()]
+    return sorted((p.get("symbol", p.get("lot")), p.get("n", 0)) for p in found if p["side"] == side)
+
+
+def over_cap_alerts(world) -> list[dict]:
+    return [d for d in decisions(world, "alert") if d["reason"] == "over_cap"]
+
+
+def test_the_total_cap_holds_across_funds(world):
+    cfg = capped(world, max_open_lots=1, max_open_lots_total=1)
     tick(world, cfg, "09:00")
-    assert len(world.broker.placed("buy")) == 1
+    assert resting(world) == [("SOXL", 1), ("TQQQ", 1)]
+    fill_rung(world, "TQQQ", 1)
+    tick(world, cfg, "09:01")
+    assert resting(world) == [] and len(lots(world, "open")) == 1
+
+
+def test_buys_filled_between_two_ticks_pass_the_cap_once_then_wait_for_a_sale(world):
+    """Under 900 open of 1,200 with two more filling before the next tick: both become lots with their sells,
+    every other buy is cancelled with one alert, and a sale that makes room brings rungs back that session."""
+    cfg = capped(world)
+    tick(world, cfg, "09:00")
+    assert len(resting(world)) == 8
+    for symbol, n in (("TQQQ", 1), ("SOXL", 1), ("TQQQ", 2)):
+        fill_rung(world, symbol, n)
+    tick(world, cfg, "09:01")
+    assert len(resting(world)) == 5 and over_cap_alerts(world) == []  # about 820 open: one more lot fits
+    fill_rung(world, "SOXL", 2)
+    fill_rung(world, "TQQQ", 3)
+    tick(world, cfg, "09:02")
+    assert resting(world) == [] and len(lots(world, "open")) == 5
+    assert len(resting(world, "sell")) == 5
+    [alert] = over_cap_alerts(world)
+    assert json.loads(alert["detail"])["limit"] == "max_open_dollars" and alert["occurrences"] == 1
+    calls = len([c for c in world.broker.calls if c[0] in ("place", "cancel")])
+    tick(world, cfg, "09:03")
+    tick(world, cfg, "09:04")
+    assert len([c for c in world.broker.calls if c[0] in ("place", "cancel")]) == calls
+    for sold, back in ((1, False), (2, True)):
+        [sell, *_] = [
+            w for w in world.broker.working_orders() if w["external_identifier"].startswith("ldr.s.")
+        ]
+        world.broker.fill(sell["order_id"], orders.parse_id(sell["external_identifier"])["price"])
+        tick(world, cfg, f"09:{10 + sold}")
+        assert bool(resting(world)) is back, sold
+    assert resting(world)[0][1] > 1 and len(over_cap_alerts(world)) == 1
+    again = {e for e in world.broker.placed("buy") if world.broker.placed("buy").count(e) == 2}
+    assert again and not any(d["reason"] == "ended_today" for d in decisions(world, "blocked"))
+
+
+def test_a_cancel_that_fails_over_the_cap_is_asked_again(world, monkeypatch):
+    cfg = capped(world, max_open_dollars=600, max_open_lots=2)
+    tick(world, cfg, "09:00")
+    fill_rung(world, "TQQQ", 1)
+    fill_rung(world, "SOXL", 1)
+    with monkeypatch.context() as m:
+        m.setattr(world.broker, "cancel", lambda _oid: {"ok": False, "error": "busy"})
+        tick(world, cfg, "09:01")
+    assert resting(world) == [("SOXL", 2), ("TQQQ", 2)]
+    fill_rung(world, "TQQQ", 2)  # and one fills while its cancel is refused
+    tick(world, cfg, "09:02")
+    assert resting(world) == [] and len(lots(world, "open")) == len(resting(world, "sell")) == 3
+
+
+def test_over_the_cap_a_part_filled_buy_does_not_wait(world):
+    cfg = capped(world, max_open_dollars=600, max_open_lots=2)
+    tick(world, cfg, "09:00")
+    [eid] = [e for e in world.broker.placed("buy") if e.startswith("ldr.b.TQQQ.20261123.2.")]
+    fill_rung(world, "TQQQ", 1)
+    fill_rung(world, "SOXL", 1)
+    world.broker.part_fill(world.broker.order_id_of(eid), orders.parse_id(eid)["price"], 1)
+    tick(world, cfg, "09:01")
+    assert resting(world) == []
+    tick(world, cfg, "09:02")
+    assert sorted(x["quantity"] for x in lots(world, "open"))[0] == 1 and len(resting(world, "sell")) == 3
+
+
+def test_the_cap_rule_journals_its_boundary_once(world):
+    tick(world, live_config(), "09:00")
+    tick(world, live_config(), "09:01")
+    sql = "SELECT break_date FROM measurement_breaks WHERE key = 'cap_on_fills'"
+    assert [r[0] for r in world.conn.execute(sql)] == [DAY]
+
+
+def test_a_ladder_of_its_own_is_in_the_sizing_journal_and_none_leaves_it_as_it_was(world):
+    from cherrypick.ladder import changes
+
+    live = live_config()["live"]
+    plain = live_tick._limits_value(live)
+    assert plain == live_tick._limits_value({**live, "ladders": {"_note": "none"}})
+    own = live_tick._limits_value({**live, "ladders": {"TQQQ": {"lot_dollars": 150, "enabled": False}}})
+    assert own == plain + "; TQQQ enabled=False,lot_dollars=150"
+    assert changes._limits(own) == changes._limits(plain)
 
 
 # --------------------------------------------------------------------------- the ledger
@@ -1772,6 +1894,13 @@ def _both(world, **over) -> dict:
 
 def _bought(world) -> set[str]:
     return {orders.parse_id(eid)["symbol"] for eid in world.broker.placed() if eid.startswith("ldr.b.")}
+
+
+def test_a_ladder_switched_off_is_no_news_about_the_arm(world):
+    _arm_for(["TQQQ"])
+    tick(world, _both(world, ladders={"SOXL": {"enabled": False}}), "09:00")
+    assert _bought(world) == {"TQQQ"} and decisions(world, "alert") == []
+    assert [d["reason"] for d in decisions(world, "blocked") if d["symbol"] == "SOXL"] == ["ladder_off"]
 
 
 @pytest.mark.parametrize("persists", [True, False])

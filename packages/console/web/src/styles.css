@@ -29417,6 +29417,9 @@ span.ec-name {
 .lc-end-replaced {
   background: var(--refused-candidate);
 }
+.lc-end-full {
+  background: color-mix(in srgb, var(--refused-cadence) 55%, var(--track));
+}
 .lc-end-stopped {
   background: var(--refused-cadence);
 }

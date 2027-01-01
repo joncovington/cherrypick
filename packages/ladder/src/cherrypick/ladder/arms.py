@@ -304,7 +304,7 @@ def live_arms(config: dict, live, paper, *, quotes: dict | None = None, in_sessi
         if refs is None:
             refs = day._live_refs(live, p, read["fund_days"], session["date"])
         lots = [dict(r) for r in live.execute("SELECT * FROM ladder_positions ORDER BY buy_time, id")]
-        levels = {f: _levels(p, lots, f, session["date"], refs, {}, paper) for f in funds}
+        levels = {f: _levels(day.live_on(p, f), lots, f, session["date"], refs, {}, paper) for f in funds}
     return {
         "ok": True,
         "mode": "live",

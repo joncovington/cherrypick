@@ -114,6 +114,11 @@ def test_lives_limits_are_the_planners(cfg):
     live = guide.guide(cfg)["live"]
     assert live["lots"] == 2  # one fund, its own cap under the cap in all
     assert (live["lot_dollars"], live["max_open_dollars"], live["min_shares"]) == (210.0, 640.0, 3)
+    assert (live["sizes"], live["off"]) == ({"SEMX": 210.0}, [])
+    cfg["live"]["ladders"] = {"SEMX": {"lot_dollars": 180, "enabled": False}}
+    own = guide.guide(cfg)["live"]
+    assert (own["sizes"], own["off"], own["lots"]) == ({"SEMX": 180.0}, ["SEMX"], 0)
+    del cfg["live"]["ladders"]
     # The planner's own test: down by the loss shown stops buys, a cent less does not.
     block = live_gates.live_block(cfg)
 

@@ -163,7 +163,7 @@ export interface LadderDayArm {
 export interface LadderDayNextBuy {
   /** Null when the arm buys nothing next: a cap, `once` done for the session, no reference close. */
   price: number | null;
-  basis: "prev_close" | "last_lot" | "session_step" | "once_done" | "name_cap_full" | "arm_cap_full" | "no_reference_close";
+  basis: "prev_close" | "last_lot" | "session_step" | "once_done" | "ladder_off" | "name_cap_full" | "arm_cap_full" | "no_reference_close";
   arms: string[];
   held: number;
   anchor?: number;

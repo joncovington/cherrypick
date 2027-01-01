@@ -48,6 +48,8 @@ LIVE_LIMITS = frozenset(
         "total_cap_full",
         "group_cap_full",
         "dollar_ceiling",
+        "over_cap",
+        "ladder_off",
         "lot_too_small",
         "settled_cash_short",
         "halted",
@@ -238,13 +240,13 @@ def report(
     arm: str,
     funds: list[str],
     since: str | None = None,
-    live_lot_dollars: float | None = None,
+    live_lot_dollars: dict[str, float | None] | None = None,
     paper_lot_dollars: dict[str, float | None] | None = None,
 ) -> dict:
     """Every day the live loop journaled, from `since`: per fund the live pilot trades (`live.symbols`),
     each live buy (dry-run or placed) and each paper lot of `arm`, with a verdict, and whether the day is
     consistent.
-    The lot sizes (live's, and paper's per fund) are the config's today, shown beside and never judged.
+    The lot sizes (each side's, per fund) are the config's today, shown beside and never judged.
     With no pilot funds there is nothing to compare, and that is a refusal, not an empty agreement."""
     pilot = sorted({str(f).strip().upper() for f in funds if str(f).strip()})
     if not pilot:
@@ -266,7 +268,7 @@ def report(
                 day=day,
                 fund=f,
                 buys=buys.get(f, {}),
-                live_dollars=live_lot_dollars,
+                live_dollars=(live_lot_dollars or {}).get(f),
                 paper_dollars=(paper_lot_dollars or {}).get(f),
             )
             for f in compared

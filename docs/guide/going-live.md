@@ -237,6 +237,14 @@ An arm, here or on the main account, covers the symbols listed when you gave it.
 buys none of it and alerts you until you arm again. You don't need to disarm first. `--status` lists the added
 ones under `arm_symbols`, as `new`.
 
+**Several funds in one account.** Each fund in `symbols` rests its own buys, up to `max_open_lots` of them, and the
+account's caps are checked as they fill. Once one more lot would not fit, the ladder cancels every resting buy in
+that account and alerts you; they return when a sale makes room. Several buys can fill at once, in a gap down for
+example, and pass the cap: at worst every fund fills all its lots. With $300 lots and a $1,200 cap, two funds at 2
+lots each can't pass it; at 4 each they could reach $2,400. Give one fund its own size under `ladders`, as in
+`{"SOXL": {"lot_dollars": 150, "max_open_lots": 2}}`, or stop it with `"enabled": false`: its buys are cancelled and
+its sells stay.
+
 The accounts trade apart: each buys its own symbols up to its own caps, and nothing caps the two together. They may
 trade the same symbol, but one fall then hits both. `cli check`, `--status` and arming name what they share and what
 it costs in all. If you pick a rule that can sell at a loss, they also warn of wash sales: a loss sold in one account

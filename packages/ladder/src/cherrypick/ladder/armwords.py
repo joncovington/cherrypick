@@ -11,7 +11,8 @@ every arm alike (`paper_loop.name_params`). Those rows read the arm's value, the
 way: `7% · TQQQ: 4%`. The arm stays the one identity; there is no row per arm and fund.
 
 A follower (`follows_live: true`, `paper_loop.follower_params`) reads the live block: its funds,
-lot size, caps, dollar ceiling and buy window are live's, with no fund's own size after them.
+lot size, caps, dollar ceiling and buy window are live's, with a symbol's own size after them only where
+its live ladder sets one.
 """
 
 from __future__ import annotations
@@ -56,9 +57,9 @@ TABLE = (
 # live block, the funds and the source are top-level, never in an arm's params; one set on an arm is
 # not read, so it shows as that arm's own.
 # A follower's marker (`follows_live`, said by its `follows` row), its funds (its `symbol` row) and the
-# correlated groups (the live block's own, read on the Config page) are not rows of their own. An arm's
-# `levels` are worded on its drop and gain rows.
-SKIP = frozenset({"enabled", "arm", "follows_live", "funds", "correlated_groups", "levels"})
+# correlated groups (the live block's own, read on the Config page) are not rows of their own. Each symbol's
+# own ladder settings are worded on the size rows, and an arm's `levels` on its drop and gain rows.
+SKIP = frozenset({"enabled", "arm", "follows_live", "funds", "correlated_groups", "ladders", "levels"})
 
 
 def _by_fund(params: Mapping, funds: Mapping[str, Mapping]) -> dict:
@@ -112,7 +113,8 @@ def settings(config: Mapping) -> dict:
         try:
             own = dict(block or {})
             if paper_loop.is_follower(own):
-                params = _by_fund(paper_loop.follower_params(config, arm, own), {})  # no fund overrides
+                params = paper_loop.follower_params(config, arm, own)
+                params = _by_fund(params, params.get("ladders", {}))  # live's own, never `names`'
             else:
                 params = _by_fund(paper_loop.arm_params(config, arm, own), funds)
         except Exception as exc:  # noqa: BLE001 - any shape of block; the arm reads off, the rest read

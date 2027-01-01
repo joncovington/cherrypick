@@ -13,6 +13,11 @@ beyond the latest release.
 
 ### In detail
 
+- **The ladder can run several funds in one account.** Each fund rests its own buys. When the account has no room for
+  another lot, every resting buy there is cancelled, you get an alert, and the buys return once a lot sells. Resting
+  buys used to fill the limits themselves, so the first fund could keep the next from buying. Buys that fill at the
+  same moment can now pass the dollar limit; keep each fund's lot limit low enough that all of them together fit. A
+  fund can have its own lot size, lot limit and off switch (`live.ladders`).
 - **A paper ladder can buy and sell one fund at its own levels.** An arm's `levels` can have it buy TQQQ 4% down and
   sell it 2% up while its other funds stay at 7% and 4%. Paper only: the arm your live ladder trades by takes none. The
   tests we ran at these sizes all failed, so this is for watching, not a proven change.

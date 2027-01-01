@@ -16,9 +16,14 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
   early-close session (`session.half_day`) are reported but block new buys only.
 - **Limits** (validated by the `live.limits` gate, enforced by the order layer): `lot_dollars`,
   `max_open_lots` per fund, `max_open_lots_total`, `max_open_lots_per_group` over `correlated_groups` (the
-  shipped group is `nasdaq-semis`), `max_open_dollars` (open lots plus resting buys), `drawdown_breaker_frac`
+  shipped group is `nasdaq-semis`), `max_open_dollars` (what the open lots cost), `drawdown_breaker_frac`
   (blocks new buys only) and `hospital_alert_days` (an alert, never an action). A `max_open_dollars` above
   what the lot caps can hold open passes the gate and is named in its reason.
+- **One symbol's ladder:** `live.ladders.<SYMBOL>` may set `lot_dollars`, `max_open_lots` and `enabled`; all else is
+  the account's. The gate fails on any other key and on a symbol not in `live.symbols`. `enabled: false` cancels
+  the symbol's resting buys, places none and keeps its sells, missing ones included (`ladder_off`). An arm covers
+  the symbols switched on when it is given: `--status` lists the rest as `off`, and one not covered needs a fresh
+  YES once it is back on. A change is journaled as a `live_limits` row.
 - **Arm:** `live_loop --arm --confirm YES` prints `DISCLAIMER.md` and writes the day's record only on
   exactly `YES` while the first three gates hold; `--install-task` is the same without the prompt
   (`/live-ladder-start`). Both need a running supervisor, as every module's arm does, and both refuse
@@ -34,8 +39,8 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
   `paper_loop.arm_params` drops it from every arm a live block names, before it is checked, so
   `orders.arm_rule` and the follower read that arm's flat values on every fund and a malformed entry cannot
   stop the live tick.
-- **The symbols an arm covers.** Every arm, per-day or standing, stamps `symbols`, the live block's list at the
-  YES (`live_gates.live_symbols`), into the record and the journal's arm row. A symbol listed since is not
+- **The symbols an arm covers.** Every arm, per-day or standing, stamps `symbols`, the funds switched on at the
+  YES (`live_gates.on_symbols`), into the record and the journal's arm row. A symbol listed since is not
   covered (`live_tick.uncovered`): it takes no buy, a resting one is cancelled, its lots keep and get their
   sells, and the tick journals `not_armed_symbol` as an alert, which is announced. Arming again covers it, over
   a standing arm too, with no disarm first. `--status` splits the list in `arm_symbols` (`covered`, `new`;
@@ -244,9 +249,20 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
   - Each open lot has one `GTC Ext` limit sell at its target, placed as soon as the lot is known. A
     changed target (`decay`'s days 31 and 121) or a split changes the order's terms: the old order is
     cancelled and the new one placed on the next run, once the broker no longer lists the old one.
-  - Caps hold before every buy, a resting buy counting as if filled: lots per fund, in all and per
-    correlated group, and `max_open_dollars` over open cost plus resting buys. A fund with no
-    reference close places nothing and its resting buys are left alone. The tick latches a fund's
+  - Each symbol rests buys up to its own `max_open_lots`, its open lots included. The account's caps count
+    open lots only: with no room for one more lot under `max_open_dollars`, `max_open_lots_total` or the group
+    cap, every resting buy is cancelled (`over_cap`, one alert) and none placed until a sale makes room, the same
+    session too. One more lot is the largest `lot_dollars` among the ladders switched on; a group counts only
+    while one of its symbols could still buy, and then stops the whole account. Nothing is stored, so only a fill
+    or an edit changes the answer. This outranks a halt that keeps buys and `breaker_no_mark`.
+  - Buys that fill together before the next tick can pass a cap, by at most every resting buy but one. The bound is
+    each symbol's `max_open_lots` times its lot size, added up, or the settled cash.
+  - The shares a part-filled buy has so far count as a lot at their cost. If only they leave no room, every other
+    buy goes and it may still fill, as long as the whole of it fits; else its rest is cancelled at once.
+  - New buys get the cash rung by rung: the next rung of each symbol in the order of `live.symbols`, then the one
+    below. The first tick of these rules records one `cap_on_fills` row in `measurement_breaks`; results either
+    side are not pooled.
+  - A fund with no reference close places nothing and its resting buys are left alone. The tick latches a fund's
     reference close at the first tick inside `session_start` that has one and plans from it all session;
     a split restatement is applied on top each tick.
   - The drawdown breaker compares the open lots' unrealized result with `drawdown_breaker_frac` of the
