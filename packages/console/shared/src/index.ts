@@ -8,6 +8,7 @@ export * from "./setApart.js";
 export * from "./modelled.js";
 export * from "./earningsReaction.js";
 export * from "./types/overview.js";
+export * from "./types/exitPlan.js";
 export * from "./types/status.js";
 export * from "./types/modules.js";
 export * from "./types/nav.js";

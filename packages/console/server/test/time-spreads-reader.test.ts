@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import type { ConsoleConfig } from "../src/config.js";
 import { manageTimeSpreads, readTimeSpreads } from "../src/readers/timeSpreads.js";
+import { PLAN, writePlans } from "./exitPlanFixture.js";
 
 /**
  * The time-spread scanner's file and the account's rows: the reader renames the producers' fields and
@@ -243,5 +244,15 @@ describe("manageTimeSpreads", () => {
     expect(got.deltaFilter).toEqual({ bookBwd: 150, limit: 100, bullishHeldBack: true });
     expect(got.fits[0]).toMatchObject({ units: 2, heldSector: true, bpAfterPct: 0.35 });
     expect(got.edge).toBe("no tested edge");
+  });
+});
+
+describe("the exit plan of a time spread", () => {
+  it("is the one the scan wrote on the row, and null on an older scan", () => {
+    writePlans(path.join(tmp, "manage"), "2026-11-06", "b", {});
+    write("2026-11-06", { rows: [], structures: [{ ...STRUCTURE, exit_plan: PLAN(3.2) }, STRUCTURE] });
+    const got = readTimeSpreads(config, null);
+    expect(got.structures.map((s) => s.exitPlan?.takeProfit?.price ?? null)).toEqual([3.2, null]);
+    expect(got.planAccount).toEqual({ name: "****1234", netLiq: 13850 });
   });
 });

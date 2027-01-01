@@ -170,6 +170,18 @@ def test_a_credit_over_half_the_width_stops_at_half_the_most_it_can_lose():
     w["credit"] = w["credit_mid"] = 2.75
     p = next(v for k, v in exitplan.for_lists(doc, RULES).items() if k.startswith("credit"))
     assert p["stop"]["basis"] == "max_loss" and p["stop"]["price"] == pytest.approx(3.875)
+    assert p["stop"]["share"] == 0.5
+
+
+def test_each_line_says_what_share_of_what():
+    made = plans(out(50))
+    for name, gain, basis, loss in (
+        ("credit-spreads", 0.5, "credit", 1),
+        ("debit-spreads", 0.75, "debit", 0.5),
+    ):
+        p = made[name]
+        assert (p["take_profit"]["share"], p["stop"]["basis"], p["stop"]["share"]) == (gain, basis, loss)
+        assert p["risk_cap"] == RULES["portfolio"]["candidates"]["per_trade_risk_pct"]
 
 
 def test_the_rules_pick_and_each_selection_have_a_plan_of_their_own():
@@ -234,6 +246,7 @@ def test_a_diagonals_target_is_capped_as_the_review_caps_it():
     row = time_spread("call diagonal", "2027-01-15", "2027-02-19", 90.0, 105.0, 12.0, 1.0)
     (r,) = exitplan.planned([row], SESSION, RULES)
     assert r["exit_plan"]["take_profit"]["capped"] is True
+    assert r["exit_plan"]["take_profit"]["share"] == RULES["debit"]["take_profit"]["max_gain_cap"]["share"]
     assert r["take_profit"] < round(11.0 * 1.75, 2)
 
 

@@ -183,16 +183,24 @@ def plan(
     gain, stop = line("take_profit", tp_evidence), line("stop", block["stop"]["evidence"])
     if gain:
         level = levels["take_profit"]
-        gain["share"] = level.get("target")
-        gain["capped"] = bool(level.get("capped_by_max_gain"))
+        cap = level.get("capped_by_max_gain")
+        # The share of the credit, the debit or (`capped`, and a directional trade) the most it can make.
+        gain["share"] = cap["share"] if cap else level.get("target")
+        gain["capped"] = bool(cap)
     if stop:
-        stop["basis"] = levels["stop"].get("basis") or "debit"
+        stop["basis"] = basis = levels["stop"].get("basis") or "debit"
+        # How much of its basis the trade may lose: of the credit, the debit or the most it can lose.
+        name = {"credit": "loss_multiple_of_credit", "debit": "loss_fraction"}.get(basis)
+        name = name or ("fallback_max_loss_fraction" if prefix == "credit" else "share_of_max_loss")
+        stop["share"] = float(block["stop"][name])
     out = _time_exit(trade, session, rules)
     report = _evaluate._date(earnings_date)
     return {
         "kind": trade["kind"],
         "shape": trade["shape"],
         "price": round(abs(price), 4),
+        # The most of net liq one trade of this shape may risk.
+        "risk_cap": _rules.per_trade_risk_pct(rules["portfolio"]["candidates"], trade["shape"]),
         "fee_open": fee_open,
         "fee_close": fee_close,
         "take_profit": gain,

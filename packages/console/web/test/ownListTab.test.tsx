@@ -3,6 +3,7 @@ import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import type { IncomeListPayload, IncomeListRow } from "@console/shared";
 import { sortRows } from "../src/components/FilterSort";
+import { exitPlan } from "./fixtures/exitPlan";
 
 /**
  * Our own income lists on the page: what the defaults hide, the order, and the standing note. The
@@ -420,5 +421,27 @@ describe("one tab, two lists", () => {
     ).replace(/<!-- -->/g, "");
     expect(html).toMatch(/class="mode-btn active" aria-pressed="true">covered calls</);
     expect(html).toContain("AAA 110 call");
+  });
+});
+
+describe("the exit plan on the card", () => {
+  const WHY = "Why you sell this put";
+
+  it("asks a put's seller whether they would own the shares, and starts at no", () => {
+    payload = base([row({ exitPlan: exitPlan() })]);
+    const h = render();
+    expect(h).toMatch(/aria-pressed="true"[^>]*>Premium only</);
+    expect(h).toMatch(/aria-pressed="false"[^>]*>Willing to own</);
+    expect(h).toContain("can lose more");
+    expect(h).toContain("exit at 0.78 or 3.12, out by Jan 29");
+  });
+
+  it("asks nothing of a covered call, or of a put with no plan", () => {
+    payload = base([row({ delta: 0.16, strike: 110, exitPlan: exitPlan({ stop: null }) })]);
+    expect(render()).not.toContain(WHY);
+    expect(render()).toContain("the shares carry the loss");
+    payload = base([row({})]);
+    expect(render()).not.toContain(WHY);
+    expect(render()).toContain("No plan saved for this trade");
   });
 });

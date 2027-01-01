@@ -5,13 +5,14 @@
  */
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import type { IncomeListPayload, IncomeListRow, IncomeTradeTerms, SkateBand } from "@console/shared";
+import type { IncomeListPayload, IncomeListRow, IncomeTradeTerms, PlanAccount, SkateBand } from "@console/shared";
 import { Card } from "../../components/DataTable";
 import { fmtCount, fmtGrouped } from "../../lib/format";
 import { chartHref } from "../Chart/chartRoute";
 import { Legend, NR, Rows, help, shortDay, whole, type Row } from "../Earnings/EarningsParts";
 import { Lead } from "../Live/PortfolioCards";
 import { Cash, Foot } from "../Meic/SummarySlide";
+import { ExitPlanBox, exitNote } from "./ExitPlanBox";
 import { fairText, isCash, tooMuch } from "./OwnListTab";
 import { SkateBlock, skateHref } from "./SkateLine";
 import type { SkateLens } from "./skateRows";
@@ -177,11 +178,15 @@ function moneyRows(r: IncomeListRow, t: IncomeTradeTerms, basis: IncomeListPaylo
 
 export const KIND: Record<string, string> = { "Exchange Traded Fund": "Fund", "Depository Receipt": "ADR" };
 
-export function CopyOrder({ text }: { text: string }) {
+/** `note` is shown under the order and never copied: it is what to do later. */
+export function CopyOrder({ text, note = null }: { text: string; note?: string | null }) {
   const [said, setSaid] = useState<"Copy" | "Copied" | "Not copied">("Copy");
   return (
     <div className="pk-order">
-      <span>{text}</span>
+      <span>
+        {text}
+        {note === null ? null : <small>{note}</small>}
+      </span>
       <button
         type="button"
         className="btn"
@@ -207,16 +212,20 @@ export function IncomeTrade({
   r,
   day,
   basis,
+  account,
   skate,
   onBand,
 }: {
   r: IncomeListRow;
   day: string;
   basis: IncomeListPayload["fitBasis"];
+  account: PlanAccount | null | undefined;
   skate: { lens: SkateLens | undefined; band: SkateBand; run: boolean; cut: boolean; failed: boolean; waiting: boolean };
   onBand: (b: SkateBand) => void;
 }) {
   const call = isCall(r);
+  const [willing, setWilling] = useState(false);
+  const own = willing && !call;
   const t = r.trade;
   const p = t?.probPastStrike ?? null;
   const past = call ? "above" : "below";
@@ -278,6 +287,29 @@ export function IncomeTrade({
             {p !== null && call ? ", and your shares are sold there" : null}
           </Lead>
           <Payoff r={r} t={t} day={day} />
+          {!call && r.exitPlan ? (
+            <div className="mode-toggle pk-own" role="group" aria-label="Why you sell this put">
+              {([false, true] as const).map((v) => (
+                <button
+                  key={String(v)}
+                  type="button"
+                  className={v === willing ? "mode-btn active" : "mode-btn"}
+                  aria-pressed={v === willing}
+                  title={v ? "You would buy the 100 shares at the strike" : "You want the credit, not the shares"}
+                  onClick={() => setWilling(v)}
+                >
+                  {v ? "Willing to own" : "Premium only"}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          <ExitPlanBox
+            plan={r.exitPlan}
+            account={account}
+            atRisk={null}
+            expiry={r.expiry}
+            own={own ? { price: t.breakeven, cash: r.strike * 100 } : null}
+          />
           <Rows rows={moneyRows(r, t, basis)} />
         </>
       ) : r.premium !== null ? (
@@ -300,7 +332,7 @@ export function IncomeTrade({
         ))}
       </dl>
       <SkateBlock {...skate} onBand={onBand} />
-      <CopyOrder text={orderText(r)} />
+      <CopyOrder text={orderText(r)} note={exitNote(r.exitPlan, own)} />
       <Foot>
         <Link className="pf-more" to={chartHref(r.symbol, "1d")}>
           Chart <span aria-hidden="true">›</span>

@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import type { ConsoleConfig } from "../src/config.js";
 import { readCreditSpreadList } from "../src/readers/incomeLists.js";
+import { PLAN, writePlans } from "./exitPlanFixture.js";
 
 /**
  * Our credit-spread list: the reader renames `technicals income-lists`' credit-spread rows
@@ -115,6 +116,7 @@ describe("readCreditSpreadList", () => {
       grossCredit: 74,
       grossLoss: 126,
       trade: null, // a list from before version 7
+      exitPlan: null, // no plans made that day
     });
     expect(r.widths.map((w) => [w.unit, w.size, w.price?.long ?? null])).toEqual([
       ["strikes", 1, 95],
@@ -230,5 +232,31 @@ describe("the credit-spread selections (2026-10-25)", () => {
     const sel = p.rows[0]!.selections!;
     expect(sel["credit-share"]).toBeNull();
     expect(sel["reversion-d20-s5"]).toMatchObject({ short: { strike: 88, delta: -0.2 }, price: { long: 83, width: 5 } });
+  });
+});
+
+describe("the exit plan of a credit spread", () => {
+  it("is each width's, the rule's pick's and each selection's own, by the strike it sells", () => {
+    const manage = path.join(tmp, "manage");
+    config = { paths: { technicalsDir: path.join(tmp, "technicals"), manageDir: manage } } as unknown as ConsoleConfig;
+    const other = { ...ROW.short, strike: 95, option: "AAA   261120P00095000" };
+    const row = {
+      ...ROW,
+      widths: [{ unit: "strikes", size: 1, ...SPREAD, long: 95, long_option: "L95" }],
+      selections: { far: { ...SPREAD, short: other, long_option: "L93" } },
+    };
+    write("2026-10-23.json", doc("2026-10-23", [row]));
+    const key = (sold: string, bought: string) => `credit-spreads|${sold}|${bought}`;
+    writePlans(manage, "2026-10-23", "2026-10-23T19:10:00Z", {
+      [key(ROW.short.option, "L95")]: PLAN(1),
+      [key(ROW.short.option, SPREAD.long_option)]: PLAN(2),
+      [key(other.option, "L93")]: PLAN(3),
+    });
+    const got = readCreditSpreadList(config, null);
+    const r = got.rows[0]!;
+    expect(r.widths[0]!.price!.exitPlan!.takeProfit!.price).toBe(1);
+    expect(r.pick!.exitPlan!.takeProfit!.price).toBe(2);
+    expect(JSON.stringify(r.selections)).toContain('"price":3,');
+    expect(got.planAccount!.netLiq).toBe(13850);
   });
 });

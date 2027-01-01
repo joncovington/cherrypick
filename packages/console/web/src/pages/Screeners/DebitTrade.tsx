@@ -4,7 +4,7 @@
  * against is manage's. It sends nothing: Copy copies the order without a price.
  */
 import { Link } from "react-router-dom";
-import type { DebitSpreadRow, DebitSpreadWidth } from "@console/shared";
+import type { DebitSpreadRow, DebitSpreadWidth, PlanAccount } from "@console/shared";
 import { CardHelpButton } from "../../components/CardHelp";
 import { Card } from "../../components/DataTable";
 import { fmtGrouped } from "../../lib/format";
@@ -13,6 +13,7 @@ import { Legend, NR, Rows, help, shortDay } from "../Earnings/EarningsParts";
 import { Lead } from "../Live/PortfolioCards";
 import { Cash, Foot } from "../Meic/SummarySlide";
 import { SpreadPayoff, setupWords } from "./CreditTrade";
+import { ExitPlanBox, exitNote } from "./ExitPlanBox";
 import { CopyOrder, KIND, earningsWords, exDividendWords, fairWords, odds } from "./IncomeTrade";
 import { costOf, madeOf } from "./debitRows";
 
@@ -166,6 +167,7 @@ export function DebitTrade({
   rule,
   day,
   dollars,
+  account,
   rankMax,
   onWidth,
 }: {
@@ -175,6 +177,7 @@ export function DebitTrade({
   day: string;
   /** What the account may spend on one; null is unknown. */
   dollars: number | null;
+  account: PlanAccount | null | undefined;
   rankMax: number | null;
   onWidth: (w: DebitSpreadWidth) => void;
 }) {
@@ -247,6 +250,7 @@ export function DebitTrade({
           day={day}
         />
       ) : null}
+      <ExitPlanBox plan={w.exitPlan} account={account} atRisk={costOf(w)} expiry={r.expiry} />
       <Widths r={r} w={w} rule={rule} dollars={dollars} onWidth={onWidth} />
       <WhyListed r={r} rankMax={rankMax} />
       {t !== null ? (
@@ -269,7 +273,7 @@ export function DebitTrade({
           </div>
         ))}
       </dl>
-      <CopyOrder key={w.short.strike} text={spreadOrder(r, w)} />
+      <CopyOrder key={w.short.strike} text={spreadOrder(r, w)} note={exitNote(w.exitPlan)} />
       <Foot>
         <Link className="pf-more" to={chartHref(r.symbol, "1d")}>
           Chart <span aria-hidden="true">›</span>

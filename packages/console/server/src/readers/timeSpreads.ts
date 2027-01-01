@@ -19,6 +19,7 @@ import type { ConsoleConfig } from "../config.js";
 import { accountName } from "./accountName.js";
 import { counts, num, str, obj as rec } from "./db.js";
 import { readEvalDoc } from "./evalDoc.js";
+import { planAccount, planOf } from "./exitPlans.js";
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -137,6 +138,7 @@ export function structureOf(v: unknown): TimeSpreadStructure {
     heldSector: r["held_sector"] === true,
     bpAfterPct: num(r["bp_after_pct"]),
     trade: tradeOf(r["trade"]),
+    exitPlan: planOf(r["exit_plan"]),
     leveraged: str(r["leveraged"]),
   };
 }
@@ -271,6 +273,7 @@ export function readTimeSpreads(config: ConsoleConfig, day: string | null): Time
     rule: { minRatio: num(rec(doc["rule"])["min_ratio"]), minIvRank: num(rec(doc["rule"])["min_iv_rank"]) },
     history: historyTo(dir, listed, want),
     ...readAccountTimeSpreads(config, want),
+    planAccount: planAccount(config, want),
     error: null,
   };
 }

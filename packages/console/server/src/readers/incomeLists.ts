@@ -39,6 +39,7 @@ import type { ConsoleConfig } from "../config.js";
 import { num, str, obj as rec, readJsonObject as readJson } from "./db.js";
 import { readEvalDoc } from "./evalDoc.js";
 import { accountName } from "./accountName.js";
+import { planAccount, readExitPlans, type PlanLookup } from "./exitPlans.js";
 
 export const INCOME_LISTS: readonly IncomeList[] = ["short-puts", "covered-calls"];
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -107,7 +108,7 @@ function tradeOf(v: unknown): IncomeTradeTerms | null {
   };
 }
 
-function toRow(v: unknown): IncomeListRow | null {
+function toRow(v: unknown, list: IncomeList, plans: PlanLookup): IncomeListRow | null {
   const r = rec(v);
   const symbol = str(r["symbol"]);
   const spot = num(r["spot"]);
@@ -149,6 +150,7 @@ function toRow(v: unknown): IncomeListRow | null {
     fit: null, // joined from manage's evaluation in readIncomeList, with cashNeeded
     cashNeeded: null,
     trade: tradeOf(r["trade"]),
+    exitPlan: plans(list, [str(r["option"])]),
     fair: fairOf(r),
   };
 }
@@ -208,7 +210,8 @@ export function readIncomeList(config: ConsoleConfig, list: IncomeList, dayParam
   }
   const rawRows = rec(doc["lists"])[list];
   const judged = screenFit(config, day);
-  const rows = (Array.isArray(rawRows) ? rawRows : []).map(toRow).filter((r): r is IncomeListRow => r !== null);
+  const plans = readExitPlans(config, day, str(doc["built_at"]));
+  const rows = (Array.isArray(rawRows) ? rawRows : []).map((v) => toRow(v, list, plans)).filter((r): r is IncomeListRow => r !== null);
   return {
     list,
     day,
@@ -222,6 +225,7 @@ export function readIncomeList(config: ConsoleConfig, list: IncomeList, dayParam
     targetDelta: num(rule[list === "short-puts" ? "short_put_delta" : "covered_call_delta"]),
     rows: judged === null ? rows : rows.map((r) => ({ ...r, ...fitOf(list, r, judged.fit) })),
     fitBasis: judged?.basis ?? null,
+    planAccount: planAccount(config, day),
   };
 }
 
@@ -243,7 +247,7 @@ function spreadTerms(v: unknown): CreditSpreadTerms | null {
 
 const contract = (perShare: number) => Math.round(perShare * 10000) / 100;
 
-function toPrice(v: unknown): CreditSpreadPrice | null {
+function toPrice(v: unknown, sold: unknown, plans: PlanLookup): CreditSpreadPrice | null {
   const p = rec(v);
   const long = num(p["long"]);
   const width = num(p["width"]);
@@ -262,16 +266,17 @@ function toPrice(v: unknown): CreditSpreadPrice | null {
     grossCredit: contract(credit),
     grossLoss: contract(num(p["max_loss"]) ?? width - credit),
     trade: spreadTerms(p["trade"]),
+    exitPlan: plans(CREDIT_SPREADS, [str(rec(sold)["option"]), str(p["long_option"])]),
   };
 }
 
-function toWidth(v: unknown): CreditSpreadWidth | null {
+function toWidth(v: unknown, sold: unknown, plans: PlanLookup): CreditSpreadWidth | null {
   const w = rec(v);
   const unit = str(w["unit"]);
   const size = num(w["size"]);
   if ((unit !== "strikes" && unit !== "move") || size === null) return null;
   // The builder writes a width's figures flat beside its unit; one the chain does not reach has none.
-  return { unit, size, price: toPrice(w) };
+  return { unit, size, price: toPrice(w, sold, plans) };
 }
 
 function toShort(v: unknown): CreditSpreadShort | null {
@@ -288,12 +293,12 @@ function toShort(v: unknown): CreditSpreadShort | null {
   };
 }
 
-function toSelections(v: unknown): Record<string, CreditSpreadSelectionPick | null> | undefined {
+function toSelections(v: unknown, plans: PlanLookup): Record<string, CreditSpreadSelectionPick | null> | undefined {
   if (v === undefined || v === null) return undefined;
   const out: Record<string, CreditSpreadSelectionPick | null> = {};
   for (const [k, x] of Object.entries(rec(v))) {
     const short = toShort(rec(x)["short"]);
-    const price = toPrice(x);
+    const price = toPrice(x, rec(x)["short"], plans);
     out[k] = short !== null && price !== null ? { short, price } : null;
   }
   return out;
@@ -307,7 +312,7 @@ function signalsOf(v: unknown): CreditSpreadSignal[] {
   });
 }
 
-function toSpread(v: unknown): CreditSpreadRow | null {
+function toSpread(v: unknown, plans: PlanLookup): CreditSpreadRow | null {
   const r = rec(v);
   const symbol = str(r["symbol"]);
   const spot = num(r["spot"]);
@@ -328,10 +333,12 @@ function toSpread(v: unknown): CreditSpreadRow | null {
     dte: num(r["dte"]) ?? 0,
     move: num(r["move"]),
     short,
-    pick: toPrice(r["pick"]),
+    pick: toPrice(r["pick"], r["short"], plans),
     window: r["window"] === "28-63" || r["window"] === "45-60" ? r["window"] : "30-45",
-    selections: toSelections(r["selections"]),
-    widths: (Array.isArray(r["widths"]) ? r["widths"] : []).map(toWidth).filter((w): w is CreditSpreadWidth => w !== null),
+    selections: toSelections(r["selections"], plans),
+    widths: (Array.isArray(r["widths"]) ? r["widths"] : [])
+      .map((w) => toWidth(w, r["short"], plans))
+      .filter((w): w is CreditSpreadWidth => w !== null),
     // An unknown spelling is unknown, never clear.
     earnings: earnings !== null && EARNINGS.includes(earnings) ? earnings : "unknown",
     earningsDate: str(r["earnings_date"]),
@@ -377,6 +384,7 @@ export function readCreditSpreadList(config: ConsoleConfig, dayParam: string | n
     if (n !== null) dropped[k] = n;
   }
   const raw = lists[CREDIT_SPREADS];
+  const plans = readExitPlans(config, day, str(doc["built_at"]));
   return {
     day,
     days: all,
@@ -387,6 +395,7 @@ export function readCreditSpreadList(config: ConsoleConfig, dayParam: string | n
     names: num(doc["names"]) ?? 0,
     dropped,
     built: Array.isArray(raw),
+    planAccount: planAccount(config, day),
     rule: {
       shortDelta: num(rule["short_delta"]),
       creditShare: share.length === 2 && lo !== null && hi !== null ? [lo, hi] : null,
@@ -400,7 +409,7 @@ export function readCreditSpreadList(config: ConsoleConfig, dayParam: string | n
         rule: str(rec(s)["rule"]) ?? "",
       })),
     },
-    rows: (Array.isArray(raw) ? raw : []).map(toSpread).filter((r): r is CreditSpreadRow => r !== null),
+    rows: (Array.isArray(raw) ? raw : []).map((v) => toSpread(v, plans)).filter((r): r is CreditSpreadRow => r !== null),
   };
 }
 
@@ -433,7 +442,7 @@ function lizardTerms(v: unknown): JadeLizardTerms | null {
   return { feeOpen, netCredit, maxLoss, hold, keptAbove, breakeven, breakevenHigh: num(t["breakeven_high"]), points };
 }
 
-function toForm(v: unknown): JadeLizardForm | null {
+function toForm(v: unknown, plans: PlanLookup): JadeLizardForm | null {
   const r = rec(v);
   const callShort = num(r["call_short"]);
   const callLong = num(r["call_long"]);
@@ -442,6 +451,7 @@ function toForm(v: unknown): JadeLizardForm | null {
   const low = num(r["breakeven_low"]);
   if (callShort === null || callLong === null || credit === null || maxLoss === null || low === null) return null;
   const callWidth = num(r["call_width"]) ?? callLong - callShort;
+  const legs = (Array.isArray(r["legs"]) ? r["legs"] : []).map(toLeg).filter((l): l is JadeLizardLeg => l !== null);
   return {
     putLong: num(r["put_long"]),
     putWidth: num(r["put_width"]),
@@ -457,20 +467,24 @@ function toForm(v: unknown): JadeLizardForm | null {
     breakevenLow: low,
     breakevenHigh: num(r["breakeven_high"]),
     passes: bool(r["passes"]),
-    legs: (Array.isArray(r["legs"]) ? r["legs"] : []).map(toLeg).filter((l): l is JadeLizardLeg => l !== null),
+    legs,
     grossCredit: contract(credit),
     grossAbove: contract(credit - callWidth),
     trade: lizardTerms(r["trade"]),
+    exitPlan: plans(
+      JADE_LIZARDS,
+      legs.map((l) => l.option),
+    ),
   };
 }
 
-function toLizard(v: unknown, fit: Record<string, unknown> | null): JadeLizardRow | null {
+function toLizard(v: unknown, fit: Record<string, unknown> | null, plans: PlanLookup): JadeLizardRow | null {
   const r = rec(v);
   const symbol = str(r["symbol"]);
   const spot = num(r["spot"]);
   const sp = rec(r["short_put"]);
   const strike = num(sp["strike"]);
-  const classic = toForm(r["classic"]);
+  const classic = toForm(r["classic"], plans);
   if (symbol === null || spot === null || strike === null || classic === null) return null;
   const earnings = str(r["earnings"]) as IncomeEarnings | null;
   // Keyed as manage writes a strike (`f"{strike:g}"`).
@@ -493,7 +507,7 @@ function toLizard(v: unknown, fit: Record<string, unknown> | null): JadeLizardRo
       probPast: num(sp["prob_past"]),
     },
     classic,
-    defined: toForm(r["defined"]),
+    defined: toForm(r["defined"], plans),
     earnings: earnings !== null && EARNINGS.includes(earnings) ? earnings : "unknown",
     earningsDate: str(r["earnings_date"]),
     earningsEstimated: bool(r["earnings_estimated"]),
@@ -535,6 +549,7 @@ export function readJadeLizardList(config: ConsoleConfig, dayParam: string | nul
     if (n !== null) dropped[k] = n;
   }
   const judged = screenFit(config, day);
+  const plans = readExitPlans(config, day, str(doc["built_at"]));
   const evalDir = config.paths.manageDir;
   const evalDoc = judged && evalDir ? readEvalDoc(evalDir, day) : null;
   const acct = rec(Array.isArray(evalDoc?.["accounts"]) ? (evalDoc!["accounts"] as unknown[])[0] : null);
@@ -549,9 +564,12 @@ export function readJadeLizardList(config: ConsoleConfig, dayParam: string | nul
     names: num(doc["names"]) ?? 0,
     dropped,
     built: Array.isArray(raw),
+    planAccount: planAccount(config, day),
     account: judged ? { name: accountName(acct), basis: judged.basis.basis, availableBp: judged.basis.availableBp } : null,
     rule: { putDelta: num(rule["put_delta"]), maxLoss: num(rule["max_loss"]), tested: str(rule["tested"]) },
-    rows: (Array.isArray(raw) ? raw : []).map((r) => toLizard(r, judged ? judged.fit : null)).filter((r): r is JadeLizardRow => r !== null),
+    rows: (Array.isArray(raw) ? raw : [])
+      .map((r) => toLizard(r, judged ? judged.fit : null, plans))
+      .filter((r): r is JadeLizardRow => r !== null),
   };
 }
 
@@ -578,7 +596,7 @@ function debitTerms(v: unknown): DebitSpreadTerms | null {
   return { feeOpen, cost, maxProfit, profitPerDollar, breakeven, move, probPast: num(t["prob_past"]) };
 }
 
-function toDebitWidth(v: unknown): DebitSpreadWidth | null {
+function toDebitWidth(v: unknown, bought: unknown, plans: PlanLookup): DebitSpreadWidth | null {
   const r = rec(v);
   const short = toDebitLeg(r["short"]);
   const width = num(r["width"]);
@@ -601,17 +619,20 @@ function toDebitWidth(v: unknown): DebitSpreadWidth | null {
     maxProfitDollars,
     passes: bool(r["passes"]),
     trade: debitTerms(r["trade"]),
+    exitPlan: plans(DEBIT_SPREADS, [str(rec(bought)["option"]), str(rec(r["short"])["option"])]),
   };
 }
 
-function toDebitSpread(v: unknown): DebitSpreadRow | null {
+function toDebitSpread(v: unknown, plans: PlanLookup): DebitSpreadRow | null {
   const r = rec(v);
   const symbol = str(r["symbol"]);
   const spot = num(r["spot"]);
   const spread = str(r["spread"]);
   const ivRank = num(r["iv_rank"]);
   const long = toDebitLeg(r["long"]);
-  const widths = (Array.isArray(r["widths"]) ? r["widths"] : []).map(toDebitWidth).filter((w): w is DebitSpreadWidth => w !== null);
+  const widths = (Array.isArray(r["widths"]) ? r["widths"] : [])
+    .map((w) => toDebitWidth(w, r["long"], plans))
+    .filter((w): w is DebitSpreadWidth => w !== null);
   if (symbol === null || spot === null || ivRank === null || long === null || widths.length === 0) return null;
   if (spread !== "call" && spread !== "put") return null;
   const earnings = str(r["earnings"]) as IncomeEarnings | null;
@@ -657,8 +678,8 @@ function debitBudget(config: ConsoleConfig, day: string): DebitSpreadAccount | n
   return { name: accountName(acct), capPct: num(b["cap_pct"]), availableBp: num(b["available_bp"]), dollars: num(b["dollars"]) };
 }
 
-const debitRows = (raw: unknown): DebitSpreadRow[] =>
-  (Array.isArray(raw) ? raw : []).map(toDebitSpread).filter((r): r is DebitSpreadRow => r !== null);
+const debitRows = (raw: unknown, plans: PlanLookup = () => null): DebitSpreadRow[] =>
+  (Array.isArray(raw) ? raw : []).map((v) => toDebitSpread(v, plans)).filter((r): r is DebitSpreadRow => r !== null);
 
 /** Whether any spread could be bought on its session: a width that trades, within the account's amount after
  *  its fee, with no report before expiry; a list from before the fee was counted cannot say. What the page shows with its switches as they start. */
@@ -715,7 +736,7 @@ export function readDebitSpreadList(config: ConsoleConfig, dayParam: string | nu
     if (n !== null) dropped[k] = n;
   }
   const raw = rec(doc["lists"])[DEBIT_SPREADS];
-  const rows = debitRows(raw);
+  const rows = debitRows(raw, readExitPlans(config, day, str(doc["built_at"])));
   const account = debitBudget(config, day);
   return {
     day,
@@ -728,6 +749,7 @@ export function readDebitSpreadList(config: ConsoleConfig, dayParam: string | nu
     dropped,
     built: Array.isArray(raw),
     account,
+    planAccount: planAccount(config, day),
     lastFit: anyFits(rows, account) ? null : lastFit(config, dir, all.slice(all.indexOf(day) + 1)),
     rule: {
       recentSessions: num(rule["recent_sessions"]),

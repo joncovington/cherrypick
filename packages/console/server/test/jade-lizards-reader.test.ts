@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import type { ConsoleConfig } from "../src/config.js";
 import { readJadeLizardList } from "../src/readers/incomeLists.js";
+import { PLAN, writePlans } from "./exitPlanFixture.js";
 
 /**
  * The jade lizard list: the reader renames `technicals income-lists`' lizard rows
@@ -164,5 +165,25 @@ describe("readJadeLizardList", () => {
     const p = readJadeLizardList(config, null);
     expect(p.built).toBe(false);
     expect(p.rows).toEqual([]);
+  });
+});
+
+describe("the exit plan of a jade lizard", () => {
+  it("is each form's own, by its options in the list's order", () => {
+    const named = (form: typeof CLASSIC, ...options: string[]) => ({
+      ...form,
+      legs: options.map((option, i) => ({ ...form.legs[Math.min(i, 2)]!, option })),
+    });
+    const row = { ...ROW, classic: named(CLASSIC, "P95", "C107", "C108"), defined: named(DEFINED, "P95", "P90", "C107", "C108") };
+    write("2026-12-11.json", doc([row, ROW]));
+    writePlans(manage, "2026-12-11", "2026-12-11T20:10:00Z", {
+      "jade-lizards|P95|C107|C108": PLAN(1),
+      "jade-lizards|P95|P90|C107|C108": PLAN(2),
+    });
+    const got = readJadeLizardList(config, null);
+    expect(got.rows[0]!.classic.exitPlan!.takeProfit!.price).toBe(1);
+    expect(got.rows[0]!.defined!.exitPlan!.takeProfit!.price).toBe(2);
+    expect(got.rows[1]!.classic.exitPlan).toBeNull();
+    expect(got.planAccount!.netLiq).toBe(13850);
   });
 });

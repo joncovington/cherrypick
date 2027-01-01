@@ -792,6 +792,7 @@ export function TimeSpreadsTab() {
                   term={d.terms.find((t) => t.symbol === at.v.s.underlying) ?? null}
                   day={day}
                   limit={limit}
+                  account={d.planAccount}
                   minRatio={d.rule.minRatio}
                   onSpread={(v) => set({ pick: at.v.s.underlying, spread: v === at.v ? null : spreadId(v.s) })}
                 />

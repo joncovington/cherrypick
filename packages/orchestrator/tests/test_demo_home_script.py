@@ -134,6 +134,9 @@ def test_the_screener_files_name_only_the_demo_symbols(homes):
     )
     names = {r["symbol"] for rows in income["lists"].values() for r in rows}
     assert names and names <= ALLOWED_TRADE_NAMES
+    plans = read(home, "data", "manage", f"exit-plans-{income['session']}.json")
+    assert plans["lists_built_at"] == income["built_at"]
+    assert {k.split("|")[0] for k, v in plans["plans"].items() if v} == set(income["lists"])
 
 
 def test_the_demo_names_are_not_real_listed_symbols():
@@ -161,6 +164,7 @@ def test_the_market_pages_are_populated(homes):
     assert not (home / "data" / "technicals" / "earnings-calendar" / "record.json").exists()
     scan = read(home, "data", "time-spreads", f"{day}.json")
     assert scan["shortlist"] and scan["structures"] and scan["passing"] == len(scan["shortlist"])
+    assert all(s["exit_plan"] for s in scan["structures"])
     fair = read(home, "data", "fundamentals", "valuation", f"{day}.json")
     for row in fair["rows"].values():
         if row["state"] != "valued":
