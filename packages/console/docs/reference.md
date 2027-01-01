@@ -6,7 +6,9 @@ Detail moved out of CLAUDE.md's Data rules. The rules there outrank it.
   `/save`, configcli `automation_draft` / `automation_save`). The route sends a name and an
   automation and nothing else; the orchestrator runs the module's own check and writes the entry it
   returned, which is always off. The Builder never turns an automation on, and never writes its
-  register label. A saved automation opens read-only; a change to one is a copy.
+  register label. A saved automation opens to read (`SavedView.tsx`); a change to one is a copy.
+  The view is the address: none is the start page (`StartPage.tsx`), `?automation=` a saved one, `?copy=`
+  and `?new=<strategy>` a draft. One unsaved draft is kept in memory (`draftKeep.ts`), never on disk.
 - **Automations › Groups writes the groups and the switches by the same path**
   (`/api/automations/groups/edit`, `/check`, `/save`; configcli `automation_groups*`,
   `orchestrator.groupedit`). Three levels (every group, `?group=`, `?group=&automation=`), each
@@ -93,17 +95,20 @@ Detail moved out of CLAUDE.md's Data rules. The rules there outrank it.
   `flag`).
 - **Ladder and weeklyput are in `PERFORMANCE_MODULE_SCHEMA`, so the shared performance and analysis slides,
   Compare and the P&L calendar read them.**
-- **The Builder's form reads the module's schema and "Today, live"; neither writes.** The Builder
+- **The Builder's form reads the module's schema and "Would it enter now?"; neither writes.** The Builder
   is Automations' `builder` tab (`/builder` redirects there; `g u` is its tab chord,
   `navLinks.TAB_SHORTCUTS`). The form's choices are `cli builder-schema`
   (`/api/automations/builder/schema`, the engine's own tables), so the page spells no gate, strike
   rule or exit of its own, and its words are the schema's `words` (`words.py`): each section's line,
   the summary paragraph and Groups' block lines are the module's sentences with each slot filled
-  (`sentence.tsx`, `specWords.ts`), and the page adds only the joins between sentences. "Today, live" is configcli
+  (`sentence.tsx`, `specWords.ts`), and the page adds only the joins between sentences and the plain leg lines (`legWords.legLine`). A
+  strategy's rows are the schema's `strategy_rows`. "Would it enter now?" is configcli
   `automation_today` (`/api/automations/builder/today`, a POST only because it may carry an
-  unsaved edit): the module decides the automation now on a read-only snapshot and writes nothing.
-  The shape and chain example under the legs (and on the Groups tab's automation page,
-  `TradeShape.tsx`) are configcli `automation_payoff` (`/api/automations/builder/payoff`, the same
+  unsaved edit): the module decides the automation now on a read-only snapshot and writes nothing. It
+  returns each check with its label, what it read and what it needs, and as `rest` the rules it never
+  reached; the page marks them and judges nothing.
+  The money and the graph (`WhatItDoes.tsx`, `PayGraph.tsx`; the shape and chain example on an
+  automation's own page, `TradeShape.tsx`) are configcli `automation_payoff` (`/api/automations/builder/payoff`, the same
   body): the module returns the generic shape from the rule (`sketch`: each leg's position and
   label, the curve in nominal units) and, where live quotes or our own last recorded session place
   the legs, the chain example with each row's offset from the money and the example's money; the
@@ -115,16 +120,17 @@ Detail moved out of CLAUDE.md's Data rules. The rules there outrank it.
   own keys, `action` (BTO, STO), `qty` and `side` (put, call), which the module checks; the form
   reads the older spelling too (`parts`: `side` as signed contracts, `right`) and writes any leg it
   edits back in the page's (`writtenLeg`). The module's editor and saves convert as well.
-  The strategy rail (section 1 of `BuilderForm.tsx`) is configcli
+  The strategy cards (step 1 of `BuilderForm.tsx`, `StrategyTiles.tsx`; their small shapes are fixed
+  drawings, not prices) are configcli
   `automation_strategy` (`/api/automations/builder/strategy`: a strategy's name and plain settings,
   checked by shape): the module builds the legs and the expiry (`strategies.py`) and the page writes
   them into the edit; the list and the settings are the schema's (`strategy`). It writes no config.
   A calendar or a diagonal also writes the far expiry, and the close before the near expiry where
   the automation has none (`withStrategy`); a one-expiry strategy leaves no far rule behind.
-  Section 1 shows the far expiry under the near one (`FarExpiry`: its rules are the schema's
+  Step 1 shows the far expiry under the near one (`FarExpiry`: its rules are the schema's
   `far_expiry`, a button adds it, removing it puts every leg back on near), and once there is one,
   each leg picks Near or Far in an expiry column (`has-expiry`).
-  The entry preset rail (section 2) is configcli
+  The entry preset rail (step 2) is configcli
   `automation_entry` (`/api/automations/builder/entry`: a preset's name and plain settings, and
   each stacked filter's name and plain settings, checked by shape): the module builds the `entry`
   and the filters' gates (`entrypresets.py`); the page sets the entry and adds the gates, and a
