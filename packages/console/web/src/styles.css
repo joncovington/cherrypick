@@ -196,7 +196,7 @@
   outline-offset: 2px;
 }
 
-:is(.study-tab, .bt-row, .vr-row, .al-row, .al-fold, .th-sort, .row-open, .sc-c, .er-slot, .tape-item, .tape-pause, .b-sec > summary):focus-visible {
+:is(.study-tab, .bt-row, .al-row, .al-fold, .th-sort, .row-open, .sc-c, .er-slot, .tape-item, .tape-pause, .b-sec > summary):focus-visible {
   outline-offset: -2px;
 }
 
@@ -10921,83 +10921,6 @@ a.lk-sub {
   margin-top: 6px;
   height: 4px;
 }
-.vr-list {
-  border: 1px solid var(--border);
-  border-radius: var(--r-l);
-  overflow: hidden;
-  container: vrlist / inline-size;
-}
-.vr-list > [role="listitem"] + [role="listitem"] {
-  border-top: 1px solid var(--border);
-}
-.vr-row {
-  width: 100%;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1.6fr) minmax(0, 1fr);
-  gap: var(--sp-8);
-  align-items: center;
-  padding: 8px 12px;
-  border: 0;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  font-size: var(--fs-12);
-  text-align: left;
-  cursor: pointer;
-}
-.vr-row:hover {
-  background: var(--surface-hover);
-}
-.vr-sym {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 var(--sp-6);
-  min-width: 0;
-  font-family: var(--num-face);
-  font-weight: var(--fw-strong);
-}
-.vr-px {
-  font-family: var(--num-face);
-}
-.vr-stretch {
-  display: grid;
-  gap: var(--sp-2);
-}
-.vr-xs {
-  font-size: var(--fs-11);
-}
-.vr-meter {
-  height: 5px;
-}
-.pos-bar-fill.vr-warn {
-  background: var(--warn);
-}
-@container vrlist (max-width: 620px) {
-  .vr-row {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-areas:
-      "s s"
-      "p p"
-      "r t";
-  }
-  .vr-sym {
-    grid-area: s;
-  }
-  .vr-px {
-    grid-area: p;
-  }
-  .vr-reach {
-    grid-area: r;
-  }
-  .vr-stretch {
-    grid-area: t;
-  }
-}
-.vr-card .pos-card-foot > span:first-child {
-  white-space: normal;
-}
-
 /* redesign: flies-a */
 /* Flies session, forest, timeline, positions, books, history and opening range, laid out in the portfolio
    tab's sections (pf-layout / pf-sec / pf-row). A flies card names its width: w3 four to a row, w4 and
@@ -32132,5 +32055,350 @@ button.pk-width {
   .pk-near-list.is-debit li,
   .pk-near-head.is-debit {
     grid-template-columns: 52px minmax(0, 1fr) 80px;
+  }
+}
+
+/* Screeners > fair value: what each price needs, the names by it, and the picked one beside its own record. */
+.pk-layout i.is-under {
+  background: var(--accent-text);
+}
+.pk-layout i.is-done {
+  background: color-mix(in srgb, var(--accent-text) 52%, var(--surface));
+}
+.pk-layout i.is-beyond {
+  background: var(--warn);
+}
+.pk-layout i.is-unread {
+  background: var(--pk-r3);
+}
+.pk-layout i.pk-key.is-none {
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+.pk-layout i.pk-key.is-year {
+  background: var(--pk-r1);
+}
+.pk-layout .mt-legend i.pk-key.is-best {
+  width: 2px;
+  height: 12px;
+  border-radius: 0;
+  background: var(--text);
+}
+.pk-layout .mt-legend i.pk-key.is-needed {
+  width: 14px;
+  height: 0;
+  border-top: 2px dashed var(--warn);
+  border-radius: 0;
+}
+.pk-list.is-value .pk-row {
+  grid-template-columns: 52px 64px 64px minmax(0, 1fr) 48px 60px;
+}
+.pk-list.is-value .pk-row > :not(:first-child, :nth-child(4)) {
+  text-align: right;
+}
+.pk-list.is-value button.pk-row {
+  min-height: 44px;
+}
+.pk-list.is-value .pk-chips {
+  padding-left: 76px;
+}
+.pk-list.is-value .pk-buttons {
+  margin: 12px;
+}
+button.pk-row > .pk-est,
+button.pk-row > .pk-best {
+  color: var(--text-muted);
+}
+.pk-list.is-value .pk-row.is-none {
+  grid-template-columns: 52px 64px minmax(0, 1fr);
+}
+.pk-list.is-value .pk-row.is-none > :last-child {
+  color: var(--text-muted);
+  font-family: var(--text-face);
+  text-align: left;
+}
+.pk-group {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+  margin: 20px 0 8px;
+  padding: 0 12px;
+  font-size: var(--fs-12);
+  font-weight: var(--fw-strong);
+}
+.pk-row-head + section > .pk-group {
+  margin-top: 8px;
+}
+.pk-group > .pk-key {
+  width: 10px;
+  height: 10px;
+  border-radius: var(--r-bar);
+}
+.pk-group > span {
+  color: var(--text-muted);
+  font-family: var(--num-face);
+  font-weight: 400;
+}
+.pk-need {
+  position: relative;
+  height: 6px;
+  border-radius: var(--r-bar);
+  background: var(--track);
+}
+.pk-need > i {
+  display: block;
+  height: 6px;
+  border-radius: var(--r-bar);
+}
+.pk-need > i.is-best {
+  position: absolute;
+  top: -5px;
+  width: 2px;
+  height: 16px;
+  margin-left: -1px;
+  border-radius: 0;
+  background: var(--text);
+}
+.fv-h {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+  margin: 0 0 12px;
+  font-size: var(--fs-13);
+  font-weight: var(--fw-strong);
+}
+.fv-two {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: var(--sp-24);
+  margin-top: 24px;
+}
+.fv-part {
+  margin-top: 28px;
+}
+.fv-plot {
+  position: relative;
+  display: flex;
+  gap: var(--sp-8);
+  height: 130px;
+  margin-top: 28px;
+}
+.fv-bars.has-need > * {
+  margin-right: 60px;
+}
+.fv-bars.has-below .fv-years {
+  margin-top: 24px;
+}
+.fv-plot > div:not(.fv-need) {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+}
+.fv-plot > div > i {
+  position: absolute;
+  right: 0;
+  left: 0;
+  min-height: 1px;
+  border-radius: var(--r-bar);
+  background: var(--pk-r1);
+}
+.fv-plot > div > i.is-best-year {
+  background: var(--accent-text);
+}
+.fv-plot > div:not(.fv-need) > span {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  padding: 0 2px;
+  transform: translateX(-50%);
+  border-radius: var(--r-bar);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-family: var(--num-face);
+  font-size: var(--fs-11);
+  white-space: nowrap;
+}
+.fv-zero {
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: 1px;
+  background: var(--border-strong);
+}
+.fv-need {
+  position: absolute;
+  right: 0;
+  left: 0;
+  border-top: 2px dashed var(--warn);
+}
+.fv-need > span {
+  position: absolute;
+  top: 0;
+  left: 100%;
+  width: 60px;
+  padding-left: 12px;
+  transform: translateY(-50%);
+  color: var(--warn);
+  font-size: var(--fs-11);
+  line-height: 1.25;
+}
+.fv-need b {
+  display: block;
+  font-family: var(--num-face);
+  font-size: var(--fs-12);
+}
+.fv-years {
+  display: flex;
+  gap: var(--sp-8);
+  margin-top: 6px;
+  color: var(--text-muted);
+  font-family: var(--num-face);
+  font-size: var(--fs-11);
+}
+.fv-years > span {
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: center;
+}
+.fv-range {
+  position: relative;
+  height: 72px;
+}
+.fv-range > i {
+  position: absolute;
+}
+.fv-line {
+  top: 55px;
+  right: 0;
+  left: 0;
+  height: 2px;
+  background: var(--border-strong);
+}
+.fv-span {
+  top: 52px;
+  height: 8px;
+  border-radius: var(--r-bar);
+  background: color-mix(in srgb, var(--accent-text) 42%, var(--surface));
+}
+.fv-at {
+  top: 50px;
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  border-radius: 50%;
+  background: var(--accent-text);
+}
+.fv-price {
+  top: 44px;
+  width: 2px;
+  height: 24px;
+  margin-left: -1px;
+  background: var(--text);
+}
+.fv-range > span {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  color: var(--text-muted);
+  font-size: var(--fs-11);
+  text-align: center;
+  white-space: nowrap;
+}
+.fv-range > span.is-left {
+  transform: translateX(calc(-100% - 2px));
+  text-align: right;
+}
+.fv-range > span.is-right {
+  transform: translateX(2px);
+  text-align: left;
+}
+.fv-range b {
+  display: block;
+  color: var(--text);
+  font-family: var(--num-face);
+  font-size: var(--fs-12);
+  font-weight: var(--fw-strong);
+}
+.fv-range .is-est b {
+  color: var(--accent-text);
+}
+.fv-notes {
+  margin: 0;
+  padding-left: 16px;
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+}
+.fv-part:has(> .fv-notes) {
+  margin-bottom: 20px;
+}
+.fv-notes li + li {
+  margin-top: 4px;
+}
+.fv-inputs {
+  display: grid;
+  gap: var(--sp-24);
+  min-width: 0;
+}
+.fv-input {
+  min-width: 0;
+}
+.fv-input .data-table {
+  width: 100%;
+  font-size: var(--fs-12);
+}
+.fv-input .data-table th:not(.num) {
+  text-align: left;
+}
+.fv-input .data-table td:not(.num) {
+  font-family: var(--text-face);
+  white-space: normal;
+}
+/* A filing's tag is one long word. Only it may break inside. */
+.fv-input .data-table td.fv-source {
+  min-width: 120px;
+  overflow-wrap: anywhere;
+}
+.fv-input .num {
+  font-family: var(--num-face);
+  text-align: right;
+}
+/* The card is half the page here, too narrow for both graphs side by side. */
+@container pf (min-width: 861px) and (max-width: 1120px) {
+  .fv-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container pf (max-width: 520px) {
+  .pk-list.is-value .pk-row {
+    grid-template-columns: 48px 60px minmax(0, 1fr) 44px 40px;
+    gap: var(--sp-8);
+  }
+  .pk-list.is-value .pk-est,
+  .pk-list.is-value .pk-best > i {
+    display: none;
+  }
+  .pk-list.is-value .pk-row-head > :nth-child(4) {
+    text-align: left;
+  }
+  .pk-list.is-value .pk-row.is-none {
+    grid-template-columns: 48px 60px minmax(0, 1fr);
+  }
+  .pk-list.is-value .pk-chips {
+    padding-left: 12px;
+  }
+  .fv-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fv-plot,
+  .fv-years {
+    gap: var(--sp-4);
+  }
+  .fv-bars:not(.has-need) .fv-plot > div:last-child > span {
+    right: 0;
+    left: auto;
+    transform: none;
+  }
+  .fv-bars:not(.has-need) .fv-plot > div:nth-child(2) > span {
+    left: 0;
+    transform: none;
   }
 }

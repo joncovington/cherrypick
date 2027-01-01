@@ -10,7 +10,8 @@ of our own. The next six are lists of option trades, with fair value as the odd 
 ## What you see
 
 Most tabs are one card with a title, a small amber flag, a `?` button and a `filter & sort` button
-(puts & calls, credit spreads, time spreads and jade lizards keep their filters on the page, below). Most show
+(puts & calls, credit spreads, time spreads, jade lizards, debit spreads and fair value keep their filters on
+the page, below). Most show
 trade cards (a card per name, with the order that would open it written out as legs) and a switch for rows
 instead. Most tabs also have a session picker for earlier days.
 
@@ -103,9 +104,15 @@ thresholds.
   lost. Many days have no spread that fits: the page then lists the hidden ones with the reason for each, and
   links the last day one did. Days built before fees were counted show figures before fees and no graph, and are
   never the day linked. A half-day session builds no rows.
-- **fair value** (`/screeners/valuation`): one DCF estimate per name from the company's own annual
-  statements, in views `valued`, `pmcc` and `all`. Each row shows price, fair value, **reach** and
-  **stretch**. Opening a name shows the whole model.
+- **fair value** (`/screeners/valuation`): what each share price needs the company to do. The model works back
+  from the price to the profit margin it would take, or the sales growth next year, and puts each name in one
+  group: `Under the estimate`, `It has done this before` or `More than its best of five years`. Each group has a
+  switch. `PMCC names` shows only the names your PMCC arms trade.
+
+  Each row has a bar for the margin the price needs and a line at the company's best year. Pick a name to see its
+  margin and growth year by year against what the price needs, the estimate beside the price, the cash the model
+  expects, and how that adds up to a value per share. `Every input and its source` opens the rest of the model.
+  Names the model cannot value, such as funds and banks, are counted by reason and hidden until you switch them on.
 
 On a new install, and on the demo, the earnings calendar, time spreads and fair value
 tabs are empty until the first nightly runs have written them. They say what they are waiting for, for
@@ -132,8 +139,7 @@ only; jade lizards use the afternoon income chains).
 | signal board | `not a tested signal` |
 | skate | `not a tested edge` |
 | puts & calls | `no tested edge` (short puts), `not refuted, not an edge` (covered calls) |
-| credit spreads, time spreads, jade lizards, debit spreads | `no tested edge` |
-| fair value | `no edge` |
+| credit spreads, time spreads, jade lizards, debit spreads, fair value | `no tested edge` |
 
 The `?` behind each flag gives the study it rests on. For example, the earnings screen's suggested spread
 lost on risk over 2020 to 2026 and its direction read called the reaction about as often as a coin. The
@@ -160,10 +166,11 @@ send anything; nothing here places an order. Money follows the suite's layout: o
 debit, whole-position dollars, fees and slippage apart (see [money-layout.md](../conventions/money-layout.md)).
 
 **Fair value is a description.** Cheap names did no better than rich ones in the test, so it is not a reason
-to pick a name. **Reach** says whether the business has ever done what the price needs (`below value`,
-`within history`, `beyond history`), and **stretch** is the margin the price needs over the company's own
-best year, so under 1x is inside its record. The default order is by reach then stretch, not by the gap.
-A fund, a bank or a REIT reads "no fair value".
+to pick a name. Use it to see how much has to go right for today's price to hold, before you buy a long call or
+sell a put that could leave you with the shares. Either the margin or the growth is enough on its own, so a name
+can need more margin than it has ever earned and still be one that `has done this before`; its row then says
+`growth would do it`. The list opens with the prices that ask least of the company, never the cheapest. A fund,
+a bank or a property company has no estimate, which says nothing for or against it.
 
 ## What to do
 

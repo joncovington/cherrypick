@@ -2462,7 +2462,7 @@ def write_valuation(ctx: Ctx, mk: Market) -> None:
         "BBB": dict(rev=21.5e9, g=0.04, margin=0.15, wacc=0.071, beta=0.62, gap=0.12, debt=9.0e9, cash=2.2e9),
         "CCC": dict(rev=14.2e9, g=0.03, margin=0.19, wacc=0.088, beta=1.1, gap=0.03, debt=6.5e9, cash=1.4e9),
     }
-    tg, years = 0.025, 5
+    tg, years = 0.025, 10
     rows: dict[str, dict] = {}
     for sym, p in inputs.items():
         spot = mk.close[sym][D]
@@ -2479,7 +2479,7 @@ def write_valuation(ctx: Ctx, mk: Market) -> None:
             pv_forecast += pv
             forecast.append(
                 {
-                    "year": D.year + y - 1,
+                    "year": y,
                     "revenue": round(rev),
                     "growth": round(g, 4),
                     "ebit_margin": p["margin"],
@@ -2503,9 +2503,25 @@ def write_valuation(ctx: Ctx, mk: Market) -> None:
         )  # sized so the invented price sits `gap` from the value
         p = {**p, "shares": shares}
         fair = round(equity / shares, 2)
+        # Five reported years around the margin the forecast uses: their middle is it, their best the row's.
+        sold = [p["rev"]]
+        for k in (1.1, 1.2, 0.9, 1.8):
+            sold.insert(0, sold[0] / (1 + p["g"] * k))
+        history = [
+            {
+                "end": f"{D.year - 5 + i}-12-31",
+                "revenue": round(r),
+                "ebit_margin": round(p["margin"] * k, 4),
+                "da_pct": 0.045,
+                "capex_pct": 0.055,
+                "wc_pct": 0.004,
+                "tax_rate": 0.21,
+            }
+            for i, (r, k) in enumerate(zip(sold, (0.92, 1.0, 1.15, 0.97, 1.04), strict=True))
+        ]
         rows[sym] = {
             "symbol": sym,
-            "type": "Common Stock",
+            "type": "Stock",
             "sector": SECTORS[sym],
             "state": "valued",
             "reason": None,
@@ -2544,14 +2560,17 @@ def write_valuation(ctx: Ctx, mk: Market) -> None:
                 "equity": round(equity),
                 "shares": p["shares"],
             },
-            "flags": ["terminal_heavy"] if pv_terminal / ev > 0.75 else [],
+            "capital": {"rf": 0.041, "erp": 0.046, "beta": p["beta"], "wacc": p["wacc"]},
+            "drivers": {"ebit_margin": p["margin"], "history_years": len(history)},
+            "history": history,
+            "flags": ["terminal_heavy"] if pv_terminal / ev > 0.85 else [],
         }
     rows["DDD"] = {
         "symbol": "DDD",
-        "type": "Common Stock",
+        "type": "Stock",
         "sector": SECTORS["DDD"],
         "state": "no-statements",
-        "reason": "no annual statements filed yet (a recent listing)",
+        "reason": "no annual statements published by the session",
         "spot": mk.close["DDD"][D],
         "spot_date": D.isoformat(),
     }
