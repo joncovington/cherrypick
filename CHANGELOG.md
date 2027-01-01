@@ -26,11 +26,16 @@ beyond the latest release.
   more. Both move to the next trading day when the market is shut. The most one trade may risk goes from 2% of the
   account (3% for new ideas) to 3.5%. If your `manage.json` sets `risk.max_risk_pct` or
   `portfolio.candidates.per_trade_risk_pct`, your numbers stand.
+- **Every trade you pick on a screener shows its exit plan.** Puts & calls, credit spreads, debit spreads, jade
+  lizards and time spreads each say where to take the gain, where to cut the loss and the last day to hold it. Where a
+  trade has a fixed largest loss, a chip gives that as a share of your account. On a short put you can say you would
+  own the shares, and the stop goes away. Days from before this have no plan. The plans limit losses; no test shows
+  they earn more.
 - **Every screener pick gets an exit plan, made by the same code that reviews the trade once you open it.** A job
-  after the income lists writes, for each pick, where to take the gain, where to cut the loss and the last day to
-  hold it. The pages that show it come next. Three things change in the daily review. A trade too short-dated for
-  the 21-day exit now shows the day it must come off before expiry. A covered call no longer shows a stop, since it
-  never had one. A calendar or diagonal put on in one day closes whole even when its short is only a week or two out.
+  after the income lists writes, for each pick, where to take the gain, where to cut the loss and the last day to hold
+  it. Three things change in the daily review. A trade too short-dated for the 21-day exit now shows the day it must
+  come off before expiry. A covered call no longer shows a stop, since it never had one. A calendar or diagonal put on
+  in one day closes whole even when its short is only a week or two out.
 - **The time-spread scanner's target for a diagonal is the review's.** It used to show a target above what most
   diagonals could make.
 - **Calendars and diagonals are closed, not rolled.** The daily review now says to close the whole trade, winning or

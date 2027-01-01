@@ -796,10 +796,11 @@ export function OwnListTab({ list }: { list: IncomeList }) {
               }}
             />
             <IncomeTrade
-              key={picked.symbol}
+              key={`${picked.symbol}|${day}`}
               r={picked}
               day={day}
               basis={data.fitBasis}
+              account={data.planAccount}
               skate={{
                 lens: lens?.get(picked.symbol),
                 band,

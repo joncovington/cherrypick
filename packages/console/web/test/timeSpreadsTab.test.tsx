@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import type { ManageTimeSpreads, TimeSpreadStructure, TimeSpreadTerm, TimeSpreadTrade, TimeSpreadsPayload } from "@console/shared";
 import { joinAccount } from "../src/lib/timeSpreadView";
 import { writePref } from "../src/lib/prefs";
+import { exitPlan } from "./fixtures/exitPlan";
 
 /**
  * The time-spreads tab: the join to the account's sizing, what each switch hides, which spread a name is read by,
@@ -507,5 +508,16 @@ describe("the picked trade's words", () => {
 
   it("shows a cap it does not know as manage wrote it", () => {
     expect(capWords("a new cap")).toBe("a new cap");
+  });
+});
+
+describe("the exit plan on the card", () => {
+  it("takes the place of the old levels, and names the option that expires", () => {
+    const plan = exitPlan({ kind: "debit", timeExit: { ...exitPlan().timeExit!, rule: "expiry", count: 3 } });
+    payload = base({ structures: [{ ...A1, exitPlan: plan }] });
+    const t = page();
+    expect(t).toMatch(/Exit plan .*Take the gain buy back at 0\.78/);
+    expect(t).toMatch(/before the short (put|call) expires/);
+    expect(t).not.toMatch(/Take profit at|Give up at|Close or roll by/);
   });
 });

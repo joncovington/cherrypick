@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import type { ConsoleConfig } from "../src/config.js";
 import { readIncomeList } from "../src/readers/incomeLists.js";
+import { PLAN, writePlans } from "./exitPlanFixture.js";
 
 /**
  * Our own income lists: the reader renames `technicals income-lists`' file and decides nothing.
@@ -234,5 +235,51 @@ describe("readIncomeList", () => {
       ["OLD", null],
       ["JUNK", { fairValue: null, fairLow: null, fairHigh: null, fairGap: null, fairState: null, fairFlags: [] }],
     ]);
+  });
+});
+
+describe("the exit plan of a put or call", () => {
+  const PUT = { ...ROW, option: "AAA   261218P00088000" };
+  const BUILT = "2026-10-20T19:10:00Z";
+  beforeEach(() => {
+    config = { paths: { technicalsDir: path.join(tmp, "technicals"), manageDir: path.join(tmp, "manage") } } as unknown as ConsoleConfig;
+    write("2026-10-20.json", doc("2026-10-20", [PUT, { ...PUT, symbol: "BBB", option: "BBB" }]));
+  });
+  const read = () => readIncomeList(config, "short-puts", "2026-10-20");
+
+  it("is handed over as manage wrote it, for its own list and option", () => {
+    writePlans(path.join(tmp, "manage"), "2026-10-20", BUILT, {
+      [`short-puts|${PUT.option}`]: PLAN(),
+      "covered-calls|BBB": PLAN(),
+    });
+    const got = read();
+    expect(got.rows.map((r) => r.exitPlan === null)).toEqual([false, true]);
+    expect(got.rows[0]!.exitPlan).toEqual({
+      kind: "credit",
+      shape: "put credit spread",
+      riskCap: 0.035,
+      takeProfit: { price: 0.78, side: "buy", dollars: 75.44, rule: "credit.take_profit", evidence: "tested", share: 0.5, capped: false },
+      stop: { price: 3.12, side: "buy", dollars: -158.56, rule: "credit.stop", evidence: "practice", basis: "credit", share: 1 },
+      timeExit: { date: "2027-02-22", days: 32, rule: "days_held", count: 30, fallsOn: "2027-02-20", evidence: "ours" },
+      earnings: null,
+    });
+    expect(got.planAccount).toEqual({ name: "****1234", netLiq: 13850 });
+  });
+
+  it("is null on a day with no plans, and for plans of another build of the list", () => {
+    expect([read().rows[0]!.exitPlan, read().planAccount]).toEqual([null, null]);
+    writePlans(path.join(tmp, "manage"), "2026-10-20", "2026-10-20T19:25:00Z", { [`short-puts|${PUT.option}`]: PLAN() });
+    expect(read().rows[0]!.exitPlan).toBeNull();
+  });
+
+  it("is null rather than half a plan; a covered call has no stop to miss", () => {
+    const at = (over: object) => {
+      writePlans(path.join(tmp, "manage"), "2026-10-20", BUILT, { [`short-puts|${PUT.option}`]: { ...PLAN(), ...over } });
+      return read().rows[0]!.exitPlan;
+    };
+    expect(at({ take_profit: null })).toBeNull();
+    expect(at({ stop: { price: 3.12 } })).toBeNull();
+    expect(at({ time_exit: { date: "2027-02-22" } })).toBeNull();
+    expect(at({ stop: null, time_exit: null })).toMatchObject({ stop: null, timeExit: null });
   });
 });

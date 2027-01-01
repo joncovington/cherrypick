@@ -4,7 +4,7 @@
  * takes is manage's. It sends nothing: Copy copies the order without a price.
  */
 import { Link } from "react-router-dom";
-import type { JadeLizardForm, JadeLizardRow, JadeLizardTerms } from "@console/shared";
+import type { JadeLizardForm, JadeLizardRow, JadeLizardTerms, PlanAccount } from "@console/shared";
 import { CardHelpButton } from "../../components/CardHelp";
 import { Card } from "../../components/DataTable";
 import { fmtGrouped } from "../../lib/format";
@@ -12,6 +12,7 @@ import { chartHref } from "../Chart/chartRoute";
 import { Legend, Rows, help, shortDay, whole } from "../Earnings/EarningsParts";
 import { Lead } from "../Live/PortfolioCards";
 import { Cash, Foot } from "../Meic/SummarySlide";
+import { ExitPlanBox, exitNote } from "./ExitPlanBox";
 import { CopyOrder, KIND, earningsWords, fairWords, odds, priceTicks } from "./IncomeTrade";
 import { crossed } from "./TimeTrade";
 import { aboveOf, creditOf, holdOf, losesAbove, lossOf, nameOf } from "./jadeRows";
@@ -196,6 +197,7 @@ export function JadeTrade({
   day,
   fits,
   basis,
+  account,
   onForm,
 }: {
   r: JadeLizardRow;
@@ -204,6 +206,7 @@ export function JadeTrade({
   /** False when the form the account takes is not on the list, or needs more than the account has free. */
   fits: boolean;
   basis: string | null;
+  account: PlanAccount | null | undefined;
   onForm: (f: JadeLizardForm) => void;
 }) {
   const t = f.trade;
@@ -276,6 +279,7 @@ export function JadeTrade({
         </Lead>
       </div>
       {t !== null ? <Payoff r={r} f={f} t={t} day={day} /> : null}
+      <ExitPlanBox plan={f.exitPlan} account={account} atRisk={f.putLong === null ? null : lossOf(f)} expiry={r.expiry} />
       <Forms r={r} picked={f} onForm={onForm} />
       {t !== null ? (
         <Rows
@@ -304,7 +308,7 @@ export function JadeTrade({
           </div>
         ))}
       </dl>
-      <CopyOrder key={nameOf(f)} text={lizardOrder(r, f)} />
+      <CopyOrder key={nameOf(f)} text={lizardOrder(r, f)} note={exitNote(f.exitPlan)} />
       <Foot>
         <Link className="pf-more" to={chartHref(r.symbol, "1d")}>
           Chart <span aria-hidden="true">›</span>

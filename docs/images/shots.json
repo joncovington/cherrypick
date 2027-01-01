@@ -77,10 +77,11 @@
       "file": "screeners-income.png",
       "route": "screeners/income",
       "card": null,
-      "viewport": "1500x1000",
+      "viewport": "1500x1600",
       "sources": [
         "packages/console/web/src/pages/Screeners/OwnListTab.tsx",
         "packages/console/web/src/pages/Screeners/IncomeTrade.tsx",
+        "packages/console/web/src/pages/Screeners/ExitPlanBox.tsx",
         "packages/console/web/src/pages/Screeners/IncomeParts.tsx",
         "packages/console/web/src/pages/Screeners/ScreenerParts.tsx",
         "packages/console/web/src/lightbox/manifests/ScreenersLightbox.tsx"

@@ -6,6 +6,7 @@
  * figure is the producers'; the readers rename and decide nothing. NO TESTED EDGE: rows are ordered by
  * the front/back IV ratio, an untested hypothesis (item 54).
  */
+import type { ExitPlan, PlanAccount } from "./exitPlan.js";
 
 /** One name's term-structure read and its prefilter verdict. */
 export interface TimeSpreadTerm {
@@ -93,6 +94,8 @@ export interface TimeSpreadStructure {
   heldName: boolean;
   heldSector: boolean;
   bpAfterPct: number | null;
+  /** Made by manage for this trade; null on a scan with none. */
+  exitPlan?: ExitPlan | null;
   /** The scan's own rows only, and null on a scan from before it was recorded. */
   trade?: TimeSpreadTrade | null;
   /** The kind of daily-reset fund the name is; null when it is none or the scan did not say. */
@@ -101,6 +104,8 @@ export interface TimeSpreadStructure {
 
 /** The Screeners tab's payload: one session's file. */
 export interface TimeSpreadsPayload {
+  /** What a plan's risk is read against; null with no evaluation that day. */
+  planAccount?: PlanAccount | null;
   day: string | null;
   days: string[];
   takenAt: string | null;

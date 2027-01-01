@@ -1754,7 +1754,8 @@ def write_screeners(ctx: Ctx, mk: Market) -> None:
     """Skate bands, our short-put / covered-call / credit-spread lists, written in the builders' file shapes."""
     use_this_checkout()
     from cherrypick.core import bs
-    from cherrypick.manage import pricing
+    from cherrypick.manage import exitplan, pricing
+    from cherrypick.manage import rules as manage_rules
     from cherrypick.technicals import creditspreads
     from cherrypick.technicals.incomelists import LIST_VERSION, trade_terms
 
@@ -1886,6 +1887,7 @@ def write_screeners(ctx: Ctx, mk: Market) -> None:
             "dte": dte,
             "window": window,
             "strike": strike,
+            "option": occ(sym, expiry, right, strike),
             "delta": delta,
             "iv": iv,
             "bid": bid,
@@ -1941,6 +1943,7 @@ def write_screeners(ctx: Ctx, mk: Market) -> None:
                     "unit": "strikes",
                     "size": n,
                     "long": long_k,
+                    "long_option": occ(sym, expiry, "P", long_k),
                     "long_delta": l_delta,
                     "width": width,
                     "credit": credit,
@@ -1968,6 +1971,7 @@ def write_screeners(ctx: Ctx, mk: Market) -> None:
                 "move": round(spot * iv * math.sqrt(dte / 365.0), 2),
                 "short": {
                     "strike": short_k,
+                    "option": occ(sym, expiry, "P", short_k),
                     "delta": s_delta,
                     "iv": iv,
                     "bid": round(s_mid - 0.03, 2),
@@ -1986,6 +1990,7 @@ def write_screeners(ctx: Ctx, mk: Market) -> None:
         )
     income_doc = {
         "version": LIST_VERSION,
+        "session": D.isoformat(),
         "built_at": ctx.iso(D, "16:20"),
         "chain_taken_at": ctx.iso(D, "15:55"),
         "chain_complete": True,
@@ -2004,6 +2009,14 @@ def write_screeners(ctx: Ctx, mk: Market) -> None:
         "lists": {"short-puts": puts, "covered-calls": calls, "credit-spreads": spreads},
     }
     write_json(ctx.p("data", "technicals", "income-lists", f"{D.isoformat()}.json"), income_doc)
+    write_json(
+        ctx.p("data", "manage", f"exit-plans-{D.isoformat()}.json"),
+        {
+            "session": D.isoformat(),
+            "lists_built_at": income_doc["built_at"],
+            "plans": exitplan.for_lists(income_doc, manage_rules.effective(None)[0]),
+        },
+    )
 
     # --- the signal board ---------------------------------------------------------------------------------
     tags = {
@@ -2374,7 +2387,7 @@ def write_time_spreads(ctx: Ctx, mk: Market) -> None:
     """The scanner's day (Screeners, time spreads): term rows, quoted chains for the shortlist, and the
     structures manage's own `timespreads.build_all` makes from them."""
     use_this_checkout()
-    from cherrypick.manage import pricing, timespread_terms, timespreads
+    from cherrypick.manage import exitplan, pricing, timespread_terms, timespreads
     from cherrypick.manage import rules as manage_rules
 
     D = ctx.day
@@ -2449,7 +2462,8 @@ def write_time_spreads(ctx: Ctx, mk: Market) -> None:
     }
     built = timespreads.build_all(doc, D, rules)
     doc.pop("chains")  # the file the console reads keeps the structures, not every quote
-    structures = timespread_terms.add_terms(built["rows"], D, float(rules["pricing"]["rate"]), {})
+    planned = exitplan.planned(built["rows"], D, rules)
+    structures = timespread_terms.add_terms(planned, D, float(rules["pricing"]["rate"]), {})
     doc.update({"structures": structures, "structures_dropped": built["dropped"], "order": built["order"]})
     write_json(ctx.p("data", "time-spreads", f"{D.isoformat()}.json"), doc)
 

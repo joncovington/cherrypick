@@ -49,7 +49,7 @@ thresholds.
   name passes all its limits, a chip says so on the row; the picked trade shows what skate found. `Copy` copies the order in words, without a
   price: get a new one and place it yourself. A day built before fees were counted shows its credits before fees.
 
-  ![The puts & calls tab on short puts: what each filter hides, and the list of names beside the picked put with its profit and loss at expiry](../images/screeners-income.png)
+  ![The puts & calls tab on short puts: what each filter hides, and the list of names beside the picked put with its profit and loss at expiry and its exit plan](../images/screeners-income.png)
 
 - **credit spreads** (`/screeners/credit-spreads`): chart setups that just entered, as spreads on the 30 to
   45 day monthly. A setup that points up is a put spread and one that points down a call spread. The first
@@ -58,7 +58,7 @@ thresholds.
   $350 per contract; drag it to change it, and the page remembers. Where a narrower width would fit, a button shows it.
 
   Pick a setup to see what one contract makes or loses at expiry after the opening fee, and every width priced for it.
-  Picking a width redraws the graph. Days built before fees were counted show figures before fees. The menu beside the
+  Picking a width redraws the graph and the exit plan. Days built before fees were counted show figures before fees. The menu beside the
   order reads the list by another rule.
 - **time spreads** (`/screeners/time-spreads`): the day's calendars and diagonals on names whose front week
   is priced rich to the back month, one row per name by its cheapest spread. The first card counts what each filter
@@ -121,6 +121,31 @@ tabs are empty until the first nightly runs have written them. They say what the
 example "No calendar written yet: the earnings-calendar job runs at 19:10 ET on trading days." The skate
 quotes are taken at 12:00 and 15:05 ET, the income chains at 14:45 ET (list built at 15:10), and the board at
 06:45.
+
+### The exit plan
+
+Every picked trade on the five option lists carries an **Exit plan** box. Read it before you send the order:
+
+- **Take the gain**: the price to close at for the profit, and what one contract makes there.
+- **Cut the loss**: the price to close at for the loss, and what one contract loses there. A covered call has none,
+  because the shares carry the loss.
+- **Out by**: the last day to hold it, moved to the next trading day when the market is shut. Under the day is the
+  limit that set it: days left to expiry, days held, or the day before expiry a trade must come off.
+
+The dollars are after the fees to open and to close. Hover a label, or press `?`, for how well tested its rule is.
+`risks 2.5% of account` is the most one contract can lose against the value of your account; it turns amber past the
+most one trade may risk. `can lose more` marks a trade whose only limit is the stop, which a gap can pass.
+`earnings` and a date mean the name reports before the last day. The line under the order repeats the plan; `Copy`
+leaves it out.
+
+On a short put, choose `Premium only` or `Willing to own`. If you would take the shares there is no stop: the box
+shows what they would cost you, the cash it needs, and the day to decide by.
+
+Manage judges the trade by the same plan once you open it. The plan limits a loss. No test shows that it earns more.
+Its numbers are manage's rules, which you can change in `~/.cherrypick/config/manage.json`.
+
+Plans are made a few minutes after the afternoon lists, and with each time-spread scan. An older day has none, and
+the box says so.
 
 ### Which tabs need Dolt
 

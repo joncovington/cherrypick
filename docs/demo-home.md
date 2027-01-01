@@ -37,7 +37,7 @@ configs name the checkout as `/opt/cherrypick`.
 What you get: configs for the modules the release ships (MEIC, earnings, weekly put and
 automations on; the retired modules off), thirty sessions of paper ledgers for each, a manage evaluation
 for the Live tabs (one wheel cycle with a put assigned into shares and a covered call suggested, one
-PMCC, and a few ordinary positions), skate, put, call and credit-spread screener files, the signal
+PMCC, and a few ordinary positions), skate, put, call and credit-spread screener files with their exit plans, the signal
 board, the end-of-day reviews and a morning pack, GEX history with a one-expiry chain, a stream cache,
 and the supervisor and watchdog files that make System read healthy.
 

@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import type { ConsoleConfig } from "../src/config.js";
 import { readDebitSpreadList } from "../src/readers/incomeLists.js";
+import { PLAN, writePlans } from "./exitPlanFixture.js";
 
 /**
  * The debit-spread list: the reader renames `technicals income-lists`' rows (`debitspreads.build_rows`,
@@ -189,5 +190,18 @@ describe("readDebitSpreadList", () => {
     write([], "2026-12-29.json");
     expect(readDebitSpreadList(config, "2026-12-28").rows).toHaveLength(1);
     expect(readDebitSpreadList(config, "2026-01-01").day).toBe("2026-12-29");
+  });
+});
+
+describe("the exit plan of a debit spread", () => {
+  it("is each width's own, the option bought first", () => {
+    write([ROW]);
+    writePlans(manage, "2026-12-29", "2026-12-29T20:10:00Z", {
+      "debit-spreads|X105|X110": PLAN(1),
+      "debit-spreads|X115|X105": PLAN(2),
+    });
+    const got = readDebitSpreadList(config, null);
+    expect(got.rows[0]!.widths.map((w) => w.exitPlan?.takeProfit?.price ?? null)).toEqual([1, null]);
+    expect(got.planAccount!.netLiq).toBe(13850);
   });
 });

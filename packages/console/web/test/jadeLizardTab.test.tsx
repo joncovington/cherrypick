@@ -2,6 +2,7 @@ import { beforeEach, describe, it, expect, vi } from "vitest";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import type { JadeLizardForm, JadeLizardPayload, JadeLizardRow, JadeLizardTerms } from "@console/shared";
+import { exitPlan } from "./fixtures/exitPlan";
 
 /**
  * The jade lizard tab: the form each name is read in, what each switch hides, the picked trade's money, and a day
@@ -513,5 +514,16 @@ describe("the standing words", () => {
     const h = renderToString(<MemoryRouter>{lizardHelp(payload).body}</MemoryRouter>).replace(/<!-- -->/g, "");
     expect(h).toContain("Item 140");
     expect(h).toContain("$350 before fees");
+  });
+});
+
+describe("the exit plan on the card", () => {
+  it("is the picked form's; only the cash-secured one can lose more than its stop", () => {
+    const of = (form: JadeLizardForm) => ({ ...form, exitPlan: exitPlan() });
+    payload = base([row("AAA", { classic: of(secured()), defined: of(spread()) })], { planAccount: { name: null, netLiq: 10000 } });
+    expect(text()).toMatch(/Exit plan .*risks \d\.\d% of account .*Take the gain buy back at 0\.78/);
+    expect(text()).not.toContain("can lose more");
+    expect(text("?pick=AAA&way=classic")).toContain("can lose more");
+    expect(text()).toContain("exit at 0.78 or 3.12, out by Jan 29");
   });
 });

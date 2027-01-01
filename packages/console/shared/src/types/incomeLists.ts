@@ -4,6 +4,7 @@
  * builder's; the reader renames and decides nothing.
  */
 
+import type { ExitPlan, PlanAccount } from "./exitPlan.js";
 import type { FairValueFields } from "./valuation.js";
 
 export type IncomeList = "short-puts" | "covered-calls";
@@ -90,12 +91,16 @@ export interface IncomeListRow {
   cashNeeded: number | null;
   /** The trade after its opening fee; null on a list built before version 6, or with no working price. */
   trade: IncomeTradeTerms | null;
+  /** Made by manage for this trade; null on a day with none. */
+  exitPlan?: ExitPlan | null;
   /** The session's DCF estimate (income-lists version 3, 2026-10-27; `types/valuation.ts`): a model
    *  estimate of value, tested 2018-26 with no edge, shown beside the row and never ordering the list. */
   fair: FairValueFields | null;
 }
 
 export interface IncomeListPayload {
+  /** What a plan's risk is read against; null with no evaluation that day. */
+  planAccount?: PlanAccount | null;
   list: IncomeList;
   /** The session shown; null when no list has been built. */
   day: string | null;
@@ -157,6 +162,8 @@ export interface CreditSpreadPrice {
   grossLoss: number;
   /** After the opening fee; null on a list built before version 7. */
   trade: CreditSpreadTerms | null;
+  /** Made by manage for this trade; null on a day with none. */
+  exitPlan?: ExitPlan | null;
 }
 
 /** The option sold. `probPast` is a model's chance of ending past its strike, not its delta; null on a
@@ -232,6 +239,8 @@ export interface CreditSpreadSelection {
 }
 
 export interface CreditSpreadPayload {
+  /** What a plan's risk is read against; null with no evaluation that day. */
+  planAccount?: PlanAccount | null;
   day: string | null;
   days: string[];
   builtAt: string | null;
@@ -311,6 +320,8 @@ export interface JadeLizardForm {
   grossAbove: number;
   /** After the opening fee; null on a list built before version 8. */
   trade: JadeLizardTerms | null;
+  /** Made by manage for this trade; null on a day with none. */
+  exitPlan?: ExitPlan | null;
 }
 
 export type JadeLizardFormName = "classic" | "defined";
@@ -346,6 +357,8 @@ export interface JadeLizardRow {
 }
 
 export interface JadeLizardPayload {
+  /** What a plan's risk is read against; null with no evaluation that day. */
+  planAccount?: PlanAccount | null;
   day: string | null;
   days: string[];
   builtAt: string | null;
@@ -401,6 +414,8 @@ export interface DebitSpreadWidth {
   passes: boolean | null;
   /** Null on a list built before version 9: the figures above are before the fee. */
   trade: DebitSpreadTerms | null;
+  /** Made by manage for this trade; null on a day with none. */
+  exitPlan?: ExitPlan | null;
 }
 
 export interface DebitSpreadRow {
@@ -443,6 +458,8 @@ export interface DebitSpreadAccount {
 }
 
 export interface DebitSpreadPayload {
+  /** What a plan's risk is read against; null with no evaluation that day. */
+  planAccount?: PlanAccount | null;
   day: string | null;
   days: string[];
   builtAt: string | null;

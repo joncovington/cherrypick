@@ -581,6 +581,13 @@ board and skate. Then the income lists: short puts, covered calls and credit spr
   (`TimeSpreadsCard.tsx`, manage's `book.time_spreads`), under the income card.
 - **The income lists are OURS only**: no outside source is shown and there is no source toggle. All three tabs read `technicals income-lists`' file through
   `readers/incomeLists.ts` (`GET /api/screeners/own/:list[?day=]`); the reader and page decide nothing.
+- **The exit plan** (`ExitPlanBox.tsx`) is on the picked trade of every option list and of the time spreads: where to
+  take the gain, where to cut the loss, the last day to hold it, and the most it can lose as a share of the account.
+  Manage makes it (`exitplan.py`), by the code that judges the open trade. `readers/exitPlans.ts` reads
+  `manage/exit-plans-<day>.json` by the trade's options and shows none made from another build of the list; a time
+  spread carries its own. Nothing here works one out: a trade with no plan says so, an older scan's levels included.
+  The box always says the exits limit losses and have no tested edge. A short put starts at `Premium only`;
+  `Willing to own` drops the stop and is not saved.
 - **Short puts and covered calls** (`OwnListTab.tsx`, `IncomeTrade.tsx`): our options-tradable universe, the
   strike nearest 16 delta (put on the cycle monthly, call on the monthly 30-45 days out), at the
   working price. **The rows are in name order and are never ranked by credit or yield**, and the "no

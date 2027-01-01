@@ -675,6 +675,7 @@ export function CreditSpreadTab() {
                   source={byHand === undefined || byHand.long === picked.price?.long ? picked.source : null}
                   day={day}
                   limit={limit}
+                  account={data.planAccount}
                   share={band(share)}
                   onWidth={(p) => set({ pick: rowId(picked.row), width: p.long === picked.price?.long ? null : String(p.long) })}
                 />
