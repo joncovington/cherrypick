@@ -88,17 +88,21 @@ thresholds.
 - **debit spreads** (`/screeners/debit-spreads`): the credit-spread tab's chart setups bought instead of
   sold, on names whose own IV rank is under 20, when options are cheap for that name. A long setup buys a
   call spread and a short one a put spread. The bought option is the one nearest 0.45 delta on the 30 to 45
-  day monthly, and the sold one goes no further out than the strike nearest 0.25 delta. Each width's most it
-  can make is at least what it costs.
-  - **Size.** A card shows the widest spread your account can take: one contract costing at most your
-    per-trade share of net liq (3% unless you set another) and never more than the buying power available.
-    The filter line names the account and the dollars. `Fits the account` hides a name whose narrowest width
-    costs more; turn it off and those show with a `too big` chip. With no account reading for the session
-    every card shows its narrowest width, marked `not sized`. How full the account already is is not judged.
-  - **Earnings.** `Earnings in the cycle` picks `without` (the default), `with` or `any`. The cycle runs to
-    this spread's expiry. A name with no known date stays shown under `without`, marked `earnings unknown`.
-  - The blue chip opens every width, with its cost at the mid and at the natural fill. A half-day session
-    builds no rows.
+  day monthly, and the sold one goes no further out than the strike nearest 0.25 delta. Before fees, each width
+  can make at least what it costs.
+
+  The first card says how many fit and counts what each filter hides, with its switch beside the count. A spread
+  fits when one contract, with its opening fee, costs no more than your per-trade share of net liq (3% unless you
+  set another) and no more than the buying power available. Each name shows the widest spread that fits. How full
+  the account already is is not judged. With no account reading for the day, each name shows its narrowest spread,
+  marked `not sized`. Spreads on a name that reports before expiry are hidden until you turn that switch off; a
+  name with no known date stays, marked `earnings date?`.
+
+  Pick a spread to see what it costs, its profit and loss at expiry on a graph, the other widths, how far the
+  share must move to break even, and where the name's IV rank sits. If the share does not move, the whole cost is
+  lost. Many days have no spread that fits: the page then lists the hidden ones with the reason for each, and
+  links the last day one did. Days built before fees were counted show figures before fees and no graph. A
+  half-day session builds no rows.
 - **fair value** (`/screeners/valuation`): one DCF estimate per name from the company's own annual
   statements, in views `valued`, `pmcc` and `all`. Each row shows price, fair value, **reach** and
   **stretch**. Opening a name shows the whole model.

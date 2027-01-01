@@ -1,6 +1,6 @@
 """The debit-spread list: the chart setups' fresh entries as bought verticals, on names whose own IV
-rank is low. Untested edge: no setup passed item 17, and item 172 is the test of these entries by IV
-rank.
+rank is low. No tested edge: no setup passed item 17, and item 172 failed these entries bought on a
+low IV rank.
 
 - **Names and signal:** the credit-spread list's (`creditspreads.py`), read the other way round. A
   long setup buys a call spread, its short mirror a put spread. One row per name and side; a name
@@ -17,16 +17,17 @@ rank.
   fits manage's `debit_spread_budget`.
 
 Prices are per share at the WORKING price (`legbars.structure_prices`), mid and natural beside it,
-before fees. `debit` is what is paid, stored positive. `max_loss` and `max_profit_dollars` are
-whole-position dollars for one contract. `iv_index` and `hv_30` are fractions, shown and never a gate.
-Earnings in the trade are flagged, never dropped. No row is a recommendation: rows are by symbol.
+before fees, and every rule here reads them so. `debit` is what is paid, stored positive. `max_loss` and
+`max_profit_dollars` are whole-position dollars for one contract. Each width also carries `trade`, that
+contract after the fee to open it (`trade_terms`). `iv_index` and `hv_30` are fractions, shown and never
+a gate. Earnings in the trade are flagged, never dropped. No row is a recommendation: rows are by symbol.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-from cherrypick.core import incomerules, legbars
+from cherrypick.core import bs, fees, incomerules, legbars
 
 from . import creditspreads
 
@@ -35,14 +36,37 @@ LONG_DELTA = 0.45
 SHORT_DELTA = 0.25  # the furthest short: item 172's, 0.20 under the long
 MIN_REWARD = 1.0
 TESTED = (
-    "no tested edge: no setup passed item 17 (2026-10-25); item 172 is the test of these entries by IV rank"
+    "no tested edge: no setup passed item 17 (2026-10-25), and item 172 (2026-12-24) failed these "
+    "entries bought on a low IV rank"
 )
 HALF_DAY = "half-day session"
 # The credit side a setup sells (`creditspreads.SPREAD_SIDE`) -> the right its debit spread buys.
 BUYS = {"P": "C", "C": "P"}
 
 
-def rung(long: dict, short: dict, bars: dict | None) -> dict | None:
+def trade_terms(symbol: str, long: dict, short: dict, debit: float, spot: float, dte: int) -> dict:
+    """One contract held to expiry, whole dollars after the opening fee; closing early costs more and is
+    not in it. `cost` is the debit and the fee, the most it can lose, as a size. `move` is how far the
+    share must go to break even, a fraction of `spot` the spread's way. `prob_past` is the model's chance
+    of ending past the strike sold (`bs.prob_itm` on its own IV), where it makes the most."""
+    fee = fees.ic_open_fee(symbol, 1, legs=2, sell_legs=1)
+    cost = round(debit * 100 + fee, 2)
+    profit = round(abs(short["strike"] - long["strike"]) * 100 - cost, 2)
+    sign = 1 if long["right"] == "C" else -1
+    breakeven = long["strike"] + sign * cost / 100
+    p = bs.prob_itm(spot, short["strike"], dte / 365.0, short["iv"], short["right"], incomerules.RATE)
+    return {
+        "fee_open": fee,
+        "cost": cost,
+        "max_profit": profit,
+        "profit_per_dollar": round(profit / cost, 2),
+        "breakeven": round(breakeven, 4),
+        "move": round(sign * (breakeven - spot) / spot, 4),
+        "prob_past": None if p is None else round(p, 4),
+    }
+
+
+def rung(symbol: str, long: dict, short: dict, bars: dict | None, spot: float, dte: int) -> dict | None:
     """One width's figures, or None when it does not price as a debit."""
     legs = [(long, 1), (short, -1)]
     p = legbars.structure_prices(legs)
@@ -64,6 +88,7 @@ def rung(long: dict, short: dict, bars: dict | None) -> dict | None:
         "max_loss": round(debit * 100, 2),
         "max_profit_dollars": round(profit * 100, 2),
         "passes": legbars.structure_passes(legs, bars) if bars else None,
+        "trade": trade_terms(symbol, long, short, debit, spot, dte),
     }
 
 
@@ -79,9 +104,9 @@ def shorts(long: dict, pool: list[dict]) -> list[dict]:
     return [o for o in out if abs(o["delta"]) >= floor]
 
 
-def ladder(long: dict, pool: list[dict], bars: dict | None) -> list[dict]:
+def ladder(symbol: str, long: dict, pool: list[dict], bars: dict | None, spot: float, dte: int) -> list[dict]:
     """Every width to one of `pool`'s shorts that pays the reward floor, narrowest first."""
-    rungs = (rung(long, o, bars) for o in pool)
+    rungs = (rung(symbol, long, o, bars, spot, dte) for o in pool)
     return [r for r in rungs if r is not None and r["max_profit"] >= MIN_REWARD * r["debit"]]
 
 
@@ -138,7 +163,7 @@ def build_rows(
         if not pool:
             drops.append(f"no short near {SHORT_DELTA:g} delta or over")
             continue
-        widths = ladder(long, pool, bars)
+        widths = ladder(sym, long, pool, bars, spot, cs["dte"])
         if not widths:
             drops.append("no width pays the reward floor")
             continue

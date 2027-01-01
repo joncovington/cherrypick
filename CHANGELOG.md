@@ -34,6 +34,13 @@ beyond the latest release.
   a name to see its profit and loss at expiry on a graph and both forms side by side. When nothing fits, the page
   names the closest one. Older days show figures before fees and no graph. The cards view, the filter panel, the
   return on capital and the reversed order are gone from this tab.
+- **The debit spreads tab shows what a trade could do.** Each name shows the widest spread the account can spend
+  on, now counted with its opening fee. Spreads that cost more, or that report before expiry, are hidden and counted,
+  with a switch for each. Pick a name to see its profit and loss at expiry on a graph, the other widths, how far the
+  share must move, and where its IV rank sits. When nothing fits, the page lists what was hidden and why, and links
+  the last day one fit. The page now says that our study of these spreads failed. Older days show figures before fees
+  and no graph. The cards view, the filter panel, the "with earnings only" filter and each width's mid and natural
+  prices are gone from this tab.
 - **The ladder can trade a second real account.** An entry under `live_accounts` for another broker login gets
   its own settings, account, ledger and arm, with its own typed YES. It takes no fund the main account has, stays
   inside a cap over both accounts (`live_total`) and spends only its own cash. None ships, and the main account's

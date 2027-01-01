@@ -5,7 +5,7 @@ import { IncomeHead, IncomeListsTab } from "../../pages/Screeners/OwnListTab";
 import { SignalBoardTab } from "../../pages/Screeners/SignalBoardTab";
 import { SkateTab } from "../../pages/Screeners/SkateTab";
 import { TimeHead, TimeSpreadsTab } from "../../pages/Screeners/TimeSpreadsTab";
-import { DebitSpreadTab } from "../../pages/Screeners/DebitSpreadTab";
+import { DebitHead, DebitSpreadTab } from "../../pages/Screeners/DebitSpreadTab";
 import { JadeHead, JadeLizardTab } from "../../pages/Screeners/JadeLizardTab";
 import { ValuationTab } from "../../pages/Screeners/ValuationTab";
 import { ModuleFrame } from "../ModuleFrame";
@@ -42,6 +42,7 @@ export const slides: SlideDef[] = [
         <DebitSpreadTab />
       </NeedsDolt>
     ),
+    head: () => <DebitHead />,
   },
   // The fair-value file (2026-10-27) is built from Dolt's annual statements in the history store.
   {

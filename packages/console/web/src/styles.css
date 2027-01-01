@@ -31213,7 +31213,7 @@ span.ec-name {
 }
 .pk-layout .pf-row > .card.pk-names,
 .pk-layout .pf-row > .card.pk-often:not(.lv-12, .lv-6),
-.pk-layout .pf-row > .card.pk-dropped:not(.lv-12) {
+.pk-layout .pf-row > .card.pk-dropped:not(.lv-12, .lv-6) {
   grid-column: 1 / span 6;
 }
 .pk-layout .pf-row > .card.pk-trade {
@@ -31659,6 +31659,44 @@ button.pk-width {
 .pk-list.is-lizard .pk-row > :nth-child(n + 3) {
   text-align: right;
 }
+/* The debit spreads: the name's IV rank beside its spread, what it costs and what it can make. */
+.pk-list.is-debit .pk-row {
+  grid-template-columns: 56px minmax(0, 1.15fr) 48px minmax(0, 1fr) 80px;
+}
+.pk-list.is-debit .pk-rank {
+  text-align: right;
+}
+.pk-iv.is-rank li.is-front > i {
+  position: relative;
+}
+.pk-iv.is-rank li.is-front > i > i.is-rule {
+  position: absolute;
+  top: -5px;
+  width: 2px;
+  height: 16px;
+  border-radius: 0;
+  background: var(--warn);
+}
+.pk-iv.is-rank .mt-legend {
+  margin-top: 8px;
+}
+.pk-iv.is-rank .mt-legend li {
+  display: flex;
+  gap: var(--sp-8);
+}
+.pk-near-list.is-debit li,
+.pk-near-head.is-debit {
+  grid-template-columns: 56px minmax(0, 1.3fr) minmax(0, 1fr) 80px;
+}
+.pk-near-list.is-debit li {
+  min-height: 56px;
+}
+.pk-near-list.is-debit small {
+  display: block;
+}
+.pk-near-head.is-debit > :last-child {
+  text-align: right;
+}
 .pk-width.is-forms {
   grid-template-columns: minmax(0, 1fr) 80px 84px 72px;
 }
@@ -31933,7 +31971,7 @@ button.pk-width {
 @container pf (max-width: 860px) {
   .pk-layout .pf-row > .card.pk-names,
   .pk-layout .pf-row > .card.pk-often:not(.lv-12, .lv-6),
-  .pk-layout .pf-row > .card.pk-dropped:not(.lv-12),
+  .pk-layout .pf-row > .card.pk-dropped:not(.lv-12, .lv-6),
   .pk-layout .pf-row > .card.pk-trade {
     grid-column: 1 / -1;
     grid-row: auto;
@@ -32065,7 +32103,31 @@ button.pk-width {
   .pk-near-list li > small {
     grid-column: 2 / -1;
   }
-  .pk-near-head > :last-child {
+  .pk-near-head:not(.is-debit) > :last-child {
     display: none;
+  }
+  .pk-list.is-debit .pk-row {
+    grid-template-columns: 44px minmax(0, 1fr) 68px 68px;
+  }
+  .pk-list.is-debit .pk-rank,
+  .pk-near-list.is-debit .pk-gap,
+  .pk-near-head.is-debit > :nth-child(3) {
+    display: none;
+  }
+  .pk-list.is-debit .pk-row-head > :nth-child(4) {
+    text-align: right;
+  }
+  .pk-list.is-debit .pk-spread,
+  .pk-list.is-debit .pk-spread small {
+    white-space: normal;
+  }
+  .pk-width.is-debit {
+    grid-template-columns: 32px 40px minmax(0, 1fr) minmax(0, 1.2fr) 34px;
+    gap: var(--sp-4);
+    font-size: var(--fs-11);
+  }
+  .pk-near-list.is-debit li,
+  .pk-near-head.is-debit {
+    grid-template-columns: 52px minmax(0, 1fr) 80px;
   }
 }

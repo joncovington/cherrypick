@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 
 import pytest
-from cherrypick.core import bs, incomerules
+from cherrypick.core import bs, fees, incomerules
 
 from cherrypick.technicals import debitspreads, incomelists, paths, store
 
@@ -134,6 +134,36 @@ def test_the_long_is_nearest_its_delta_and_every_rung_adds_up(signals):
         assert w["max_profit_dollars"] == pytest.approx(w["max_profit"] * 100)
         assert w["reward_risk"] == pytest.approx(w["max_profit"] / w["debit"], abs=1e-3)
         assert w["breakeven"] == pytest.approx(row["long"]["strike"] + sign * w["debit"])
+
+
+@pytest.mark.parametrize("signals", [LONG, SHORT])
+def test_a_widths_trade_is_the_contract_after_its_opening_fee(signals):
+    row = _row(signals=signals)
+    fee = fees.ic_open_fee("AAA", 1, legs=2, sell_legs=1)
+    sign = 1 if row["spread"] == "call" else -1
+    assert fee > 0
+    for w in row["widths"]:
+        t = w["trade"]
+        assert t["fee_open"] == fee
+        assert t["cost"] == pytest.approx(w["max_loss"] + fee, abs=0.006)
+        assert t["cost"] + t["max_profit"] == pytest.approx(w["width"] * 100)
+        assert t["profit_per_dollar"] == pytest.approx(t["max_profit"] / t["cost"], abs=0.006)
+        # At its breakeven the long is worth exactly what was paid, fee included.
+        worth = sign * (t["breakeven"] - row["long"]["strike"]) * 100
+        assert worth == pytest.approx(t["cost"], abs=0.006)
+        assert t["move"] == pytest.approx(sign * (t["breakeven"] / row["spot"] - 1), abs=1e-4)
+        assert t["move"] > 0
+    # The further the strike sold, the less likely the share ends past it.
+    past = [w["trade"]["prob_past"] for w in row["widths"]]
+    assert past == sorted(past, reverse=True) and 0.1 < past[-1] < past[0] < 0.5
+
+
+def test_the_reward_floor_reads_the_debit_before_the_fee(monkeypatch):
+    first = _row()["widths"][0]
+    after = first["trade"]["max_profit"] / first["trade"]["cost"]
+    assert after < first["reward_risk"]
+    monkeypatch.setattr(debitspreads, "MIN_REWARD", (after + first["reward_risk"]) / 2)
+    assert _row()["widths"][0]["width"] == first["width"]
 
 
 def test_a_width_paying_less_than_the_reward_floor_is_no_rung(monkeypatch):

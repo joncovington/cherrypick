@@ -27,6 +27,7 @@ const WIDTH = {
   max_loss: 200.5,
   max_profit_dollars: 299.5,
   passes: true,
+  trade: { fee_open: 2.24, cost: 202.74, max_profit: 297.26, profit_per_dollar: 1.47, breakeven: 107.0274, move: 0.0391, prob_past: 0.28 },
 };
 const ROW = {
   symbol: "AAA",
@@ -120,6 +121,60 @@ describe("readDebitSpreadList", () => {
   it("reads an unknown earnings spelling as unknown, and gives a put spread no ex-dividend state", () => {
     write([{ ...ROW, spread: "put", earnings: "later", ex_dividend: null }]);
     expect(readDebitSpreadList(config, null).rows[0]).toMatchObject({ spread: "put", earnings: "unknown", exDividend: null });
+  });
+
+  it("carries each setup's close, and a width's trade only whole: one from before version 9 has none", () => {
+    const { trade, ...old } = WIDTH;
+    write([{ ...ROW, widths: [WIDTH, old, { ...WIDTH, trade: { ...trade, cost: null } }] }]);
+    const r = readDebitSpreadList(config, null).rows[0]!;
+    expect(r.signals).toEqual([{ setup: "breakout", date: "2026-12-28", ago: 0 }]);
+    expect(r.widths.map((w) => w.trade)).toEqual([
+      { feeOpen: 2.24, cost: 202.74, maxProfit: 297.26, profitPerDollar: 1.47, breakeven: 107.0274, move: 0.0391, probPast: 0.28 },
+      null,
+      null,
+    ]);
+  });
+
+  describe("the last session one fit", () => {
+    const CLEAR = { ...ROW, earnings: "clear", widths: [WIDTH] };
+    const on = (day: string, rows: unknown[] | undefined, dollars: number | null) => {
+      write(rows, `${day}.json`);
+      fs.mkdirSync(manage, { recursive: true });
+      const doc = { accounts: [{ account: "****1234", portfolio: { candidates: { debit_spread_budget: { ...BUDGET, dollars } } } }] };
+      fs.writeFileSync(path.join(manage, `eval-${day}.json`), JSON.stringify(doc));
+    };
+    const last = () => readDebitSpreadList(config, "2026-12-29").lastFit;
+
+    it("is the newest earlier one, each judged by its own day's amount, and is not said while one fits", () => {
+      on("2026-12-24", [CLEAR], 420);
+      on("2026-12-28", [CLEAR], 100);
+      on("2026-12-29", [], 420);
+      on("2026-12-30", [CLEAR], 420);
+      expect(last()).toBe("2026-12-24");
+      on("2026-12-29", [CLEAR], 420);
+      expect(last()).toBeNull();
+    });
+
+    it("counts the cost with its fee, a width that trades, and no report before expiry", () => {
+      on("2026-12-29", [], 420);
+      on("2026-12-28", [CLEAR], 202.74);
+      expect(last()).toBe("2026-12-28");
+      on("2026-12-28", [CLEAR], 202);
+      expect(last()).toBeNull();
+      on("2026-12-28", [{ ...CLEAR, widths: [{ ...WIDTH, passes: false }] }], 420);
+      expect(last()).toBeNull();
+      on("2026-12-28", [{ ...CLEAR, earnings: "in-trade" }], 420);
+      expect(last()).toBeNull();
+      on("2026-12-28", [CLEAR], null);
+      expect(last()).toBeNull();
+    });
+
+    it("stops at the first session from before the list existed", () => {
+      on("2026-12-23", [CLEAR], 420);
+      on("2026-12-28", undefined, 420);
+      on("2026-12-29", [], 420);
+      expect(last()).toBeNull();
+    });
   });
 
   it("an older file has no list: built false, never an empty list", () => {

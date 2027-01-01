@@ -4,7 +4,7 @@
  * `income-lists`' own. It sends nothing: Copy copies the order without a price.
  */
 import { Link } from "react-router-dom";
-import type { CreditSpreadPrice, CreditSpreadRow, CreditSpreadTerms } from "@console/shared";
+import type { CreditSpreadPrice, CreditSpreadRow } from "@console/shared";
 import { CardHelpButton } from "../../components/CardHelp";
 import { Card } from "../../components/DataTable";
 import { fmtGrouped, plural } from "../../lib/format";
@@ -35,7 +35,7 @@ const SETUP: Record<string, string> = {
 };
 
 /** Each setup behind the row and the close it entered on: "pullback, 2 sessions ago". */
-export const setupWords = (r: CreditSpreadRow): string[] =>
+export const setupWords = (r: Pick<CreditSpreadRow, "signals">): string[] =>
   r.signals.map((s) => `${SETUP[s.setup] ?? s.setup}, ${s.ago === 0 ? "last close" : `${plural(s.ago, "session")} ago`}`);
 
 /** To a tenth: a whole percent would show one just short of the rule's 30% as reaching it. */
@@ -43,29 +43,48 @@ export const sharePct = (p: CreditSpreadPrice) => (p.creditWidth === null ? null
 
 /* --- the payoff --------------------------------------------------------------------------- */
 
-/** Profit or loss at expiry by share price, through the builder's own points: the most it loses at the strike
- *  bought, breakeven, and the credit at the strike sold, flat beyond both. */
-function Payoff({ r, p, t, day }: { r: CreditSpreadRow; p: CreditSpreadPrice; t: CreditSpreadTerms; day: string }) {
-  const put = r.spread === "put";
-  const sold = r.short.strike;
-  const pad = 0.45 * p.width;
-  const lo = Math.min(p.long, sold, r.spot) - pad;
-  const hi = Math.max(p.long, sold, r.spot) + pad;
-  const range = Math.max(t.netCredit, 0) + t.maxLoss;
-  const top = Math.max(t.netCredit, 0) + 0.12 * range;
-  const bottom = -t.maxLoss - 0.12 * range;
+/** Profit or loss at expiry by share price for a spread sold or bought, through the builder's own points: the
+ *  most it loses at the strike bought, breakeven, and the most it makes at the strike sold, flat beyond both. */
+export function SpreadPayoff({
+  bought,
+  sold,
+  made,
+  loss,
+  breakeven,
+  spot,
+  expiry,
+  day,
+}: {
+  bought: number;
+  sold: number;
+  made: number;
+  /** As a size: +. */
+  loss: number;
+  breakeven: number;
+  spot: number;
+  expiry: string;
+  day: string;
+}) {
+  // It makes its most past the strike sold, away from the one bought.
+  const above = sold > bought;
+  const pad = 0.45 * Math.abs(sold - bought);
+  const lo = Math.min(bought, sold, spot) - pad;
+  const hi = Math.max(bought, sold, spot) + pad;
+  const range = Math.max(made, 0) + loss;
+  const top = Math.max(made, 0) + 0.12 * range;
+  const bottom = -loss - 0.12 * range;
   const x = (v: number) => ((v - lo) / (hi - lo)) * 100;
   const y = (v: number) => ((top - v) / (top - bottom)) * 100;
-  const [near, far] = put ? [100, 0] : [0, 100];
+  const [near, far] = above ? [100, 0] : [0, 100];
   const zero = y(0);
-  const kept = y(t.netCredit);
-  const lost = y(-t.maxLoss);
-  const gain = t.netCredit > 0;
-  const be = x(t.breakeven);
+  const kept = y(made);
+  const lost = y(-loss);
+  const gain = made > 0;
+  const be = x(breakeven);
   const marks = [
-    { key: "strike", at: x(p.long), value: `${p.long}`, words: "you buy" },
+    { key: "strike", at: x(bought), value: `${bought}`, words: "you buy" },
     { key: "strike", at: x(sold), value: `${sold}`, words: "you sell" },
-    { key: "spot", at: x(r.spot), value: fmtGrouped(r.spot), words: `on ${shortDay(day)}` },
+    { key: "spot", at: x(spot), value: fmtGrouped(spot), words: `on ${shortDay(day)}` },
   ];
   // The two strikes can stand too near for their labels: each leans away from the other.
   const close = Math.abs(marks[0]!.at - marks[1]!.at) < 20;
@@ -75,12 +94,12 @@ function Payoff({ r, p, t, day }: { r: CreditSpreadRow; p: CreditSpreadPrice; t:
       <div
         className="pk-pay is-spread"
         role="img"
-        aria-label={`At expiry: ${whole(t.netCredit)} at ${sold} or ${put ? "above" : "below"}, ${gain ? `zero at ${t.breakeven.toFixed(2)}, ` : ""}${whole(-t.maxLoss)} at ${p.long} or ${put ? "below" : "above"}`}
+        aria-label={`At expiry: ${whole(made)} at ${sold} or ${above ? "above" : "below"}, ${gain ? `zero at ${breakeven.toFixed(2)}, ` : ""}${whole(-loss)} at ${bought} or ${above ? "below" : "above"}`}
       >
         <div className="pk-pay-y">
-          <span style={{ top: `${kept}%` }}>{whole(t.netCredit)}</span>
+          <span style={{ top: `${kept}%` }}>{whole(made)}</span>
           {Math.abs(zero - kept) > 9 ? <span style={{ top: `${zero}%` }}>$0</span> : null}
-          <span style={{ top: `${lost}%` }}>{whole(-t.maxLoss)}</span>
+          <span style={{ top: `${lost}%` }}>{whole(-loss)}</span>
         </div>
         <div className="pk-pay-plot">
           <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
@@ -89,12 +108,12 @@ function Payoff({ r, p, t, day }: { r: CreditSpreadRow; p: CreditSpreadPrice; t:
               className="is-loss"
               points={
                 gain
-                  ? `${be},${zero} ${x(p.long)},${lost} ${far},${lost} ${far},${zero}`
-                  : `${near},${zero} ${near},${kept} ${x(sold)},${kept} ${x(p.long)},${lost} ${far},${lost} ${far},${zero}`
+                  ? `${be},${zero} ${x(bought)},${lost} ${far},${lost} ${far},${zero}`
+                  : `${near},${zero} ${near},${kept} ${x(sold)},${kept} ${x(bought)},${lost} ${far},${lost} ${far},${zero}`
               }
             />
             <line className="is-zero" x1="0" x2="100" y1={zero} y2={zero} />
-            <polyline className="is-line" points={`${far},${lost} ${x(p.long)},${lost} ${x(sold)},${kept} ${near},${kept}`} />
+            <polyline className="is-line" points={`${far},${lost} ${x(bought)},${lost} ${x(sold)},${kept} ${near},${kept}`} />
           </svg>
           {marks.map((m, i) => (
             <span
@@ -121,7 +140,7 @@ function Payoff({ r, p, t, day }: { r: CreditSpreadRow; p: CreditSpreadPrice; t:
         items={[
           ["pk-key is-gain", "you make money"],
           ["pk-key is-loss", "you lose money"],
-          ["pk-key is-none", `share price on ${shortDay(r.expiry)}`],
+          ["pk-key is-none", `share price on ${shortDay(expiry)}`],
         ]}
       />
     </>
@@ -309,7 +328,18 @@ export function CreditTrade({
               the most one contract can lose
             </Lead>
           </div>
-          {t !== null ? <Payoff r={r} p={p} t={t} day={day} /> : null}
+          {t !== null ? (
+            <SpreadPayoff
+              bought={p.long}
+              sold={sold}
+              made={t.netCredit}
+              loss={t.maxLoss}
+              breakeven={t.breakeven}
+              spot={r.spot}
+              expiry={r.expiry}
+              day={day}
+            />
+          ) : null}
           <Widths r={r} p={p} limit={limit} share={share} onWidth={onWidth} />
           {t !== null ? (
             <Rows
