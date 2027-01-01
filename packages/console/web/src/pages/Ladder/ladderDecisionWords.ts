@@ -36,6 +36,7 @@ export const REASONS: Record<string, string> = {
   before_session_start: "Before buying hours",
   unarmed: "Not armed",
   not_armed: "Not armed",
+  not_armed_symbol: "Fund added after arming",
   limits_invalid: "The live limits are not valid",
   ended_today: "That order had already ended today",
   waiting_for_cancel: "Waiting for an old order to cancel",

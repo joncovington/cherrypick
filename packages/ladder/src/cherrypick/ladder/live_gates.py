@@ -208,6 +208,32 @@ def standing_reason(config: dict, record: dict | None) -> str:
     return "standing"
 
 
+def live_symbols(config: dict) -> list[str]:
+    """The symbols the live block lists, each once, in its order."""
+    listed = live_block(config).get("symbols")
+    return list(dict.fromkeys(str(s).strip().upper() for s in listed)) if isinstance(listed, list) else []
+
+
+def armed_symbols(record: dict | None, traded: set[str]) -> set[str]:
+    """The symbols the YES was given for: the ones the arm stamped. A record from before the stamp covers
+    what its ledger has `traded` already, so it neither ends nor widens. A list that does not read covers
+    nothing."""
+    if not record:
+        return set()
+    if "symbols" not in record:
+        return set(traded)
+    listed = record["symbols"]
+    return {str(s).upper() for s in listed} if isinstance(listed, list) else set()
+
+
+def arm_symbols(config: dict, record: dict | None, traded: set[str]) -> dict[str, list[str]]:
+    """The listed symbols, split into those the arm covers and those added since, which buy nothing until
+    the account is armed again."""
+    covers = armed_symbols(record, traded)
+    listed = live_symbols(config)
+    return {"covered": [s for s in listed if s in covers], "new": [s for s in listed if s not in covers]}
+
+
 def switched_off(config: dict, *, suite_switch: bool | None) -> list[str]:
     """The switches a person turned off, by gate name: what ends a standing arm. Only `live.enabled`,
     the `gate0_confirmed` attestation and `modules.ladder.enabled` count, and the last only when the

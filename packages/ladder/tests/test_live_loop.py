@@ -509,3 +509,39 @@ def test_status_names_the_halt_rule_and_a_bad_one(capsys, suite, write_config):
     doc = parse(out)
     assert doc["on_halt"]["problem"] and "live.on_halt" in doc["unmet_gates"]
     assert doc["new_buys_allowed"] is False
+
+
+# --------------------------------------------------------------------------- the symbols the arm covers
+def _record() -> dict:
+    return json.loads(armed_file().read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("persists", [False, True])
+@pytest.mark.parametrize("flags", [("--arm", "--confirm", "YES"), ("--install-task",)])
+def test_arming_stamps_the_symbols_it_covers_and_says_which_are_new(
+    capsys, suite, write_config, flags, persists
+):
+    one = write_config(live_config(arm_persists=persists, symbols=["SOXL"]))
+    _, out = run(capsys, "--config", one, *flags)
+    assert _record()["symbols"] == ["SOXL"]
+    assert parse(out)["symbols"] == {"covered": [], "new": ["SOXL"]}
+    two = write_config(live_config(arm_persists=persists, symbols=["soxl", "TQQQ"]))
+    _, out = run(capsys, "--config", two, "--status")
+    assert json.loads(out)["arm_symbols"] == {"covered": ["SOXL"], "new": ["TQQQ"]}
+    code, out = run(capsys, "--config", two, *flags)
+    assert code == 0 and parse(out)["symbols"] == {"covered": ["SOXL"], "new": ["TQQQ"]}
+    assert _record()["symbols"] == ["SOXL", "TQQQ"]
+    _, out = run(capsys, "--config", two, "--status")
+    assert json.loads(out)["arm_symbols"] == {"covered": ["SOXL", "TQQQ"], "new": []}
+
+
+def test_arming_again_leaves_another_account_s_record_alone(capsys, suite, write_config):
+    other = _live.write_arm_record("ladder.margin", date="2026-11-20", at="t", armed_by="test")
+    before = other.read_bytes()
+    run(capsys, "--config", write_config(live_config()), "--install-task")
+    assert other.read_bytes() == before
+
+
+def test_status_names_no_symbols_while_nothing_is_armed(capsys, suite, write_config):
+    _, out = run(capsys, "--config", write_config(live_config()), "--status")
+    assert json.loads(out)["arm_symbols"] is None

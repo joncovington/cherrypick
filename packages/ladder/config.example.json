@@ -83,7 +83,7 @@
     "symbols": [
       "TQQQ"
     ],
-    "_symbols_note": "The funds that may trade live. Each must be in `names`. Any fund in the ladder's list may be added on a machine. The caps below are per fund.",
+    "_symbols_note": "The funds that may trade live. Each must be in `names`. Any fund in the ladder's list may be added on a machine. One added while the ladder is armed buys nothing until it is armed again. The caps below are per fund.",
     "lot_dollars": 1000,
     "_lot_dollars_note": "Dollars per lot, in whole shares at the buy level, never more.",
     "max_open_lots": 1,

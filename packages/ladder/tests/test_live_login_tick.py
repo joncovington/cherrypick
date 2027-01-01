@@ -46,7 +46,8 @@ def margin(cache, monkeypatch, tmp_path):
 
 
 def arm(key=KEY, day=DAY, **stamp):
-    _live.write_arm_record(key, date=day, at="t", armed_by="test", stamp=stamp or None)
+    stamp = {"symbols": ["SOXL", "TQQQ"], **stamp}
+    _live.write_arm_record(key, date=day, at="t", armed_by="test", stamp=stamp)
 
 
 def config(drop=(), **over) -> dict:

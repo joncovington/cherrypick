@@ -183,6 +183,7 @@ def test_the_status_keys(world):  # noqa: F811
     assert sorted(live_loop.status(live_config(), when=at("09:00"))) == [
         "account",
         "arm_persists",
+        "arm_symbols",
         "armed_for",
         "armed_since",
         "armed_today",

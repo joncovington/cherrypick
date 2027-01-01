@@ -13,6 +13,9 @@ beyond the latest release.
 
 ### In detail
 
+- **A symbol added to an armed ladder needs its own YES.** It used to start buying on the next check. Now it buys
+  nothing, and you get an alert, until you arm that account again. Symbols already armed trade on as before, and so
+  does an arm you gave before this release.
 - **The puts & calls tab shows what a trade could do.** Each filter is a switch beside the number of names it hides.
   Pick a name to see its profit and loss at expiry on a graph, the cash it ties up and the most it can lose. Credits
   are now after the opening fee, and the smallest-credit filter reads them that way. Older days show credits

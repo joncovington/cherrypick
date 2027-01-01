@@ -237,6 +237,10 @@ python -m cherrypick.ladder.live_loop --arm --confirm YES --login margin
 (or `/live-ladder-start --login margin`). Leave its `dry_run` true for the first sessions: it then records the
 orders it would send and sends none.
 
+An arm, here or on the main account, covers the symbols listed when you gave it. If you add one later, the ladder
+buys none of it and alerts you until you arm again. You don't need to disarm first. `--status` lists the added
+ones under `arm_symbols`, as `new`.
+
 The second account gives way to the first. It takes no buy on a fund the first one lists, holds or has a buy
 resting on, and cancels its own buys when the two together would pass `live_total`. The main account never looks
 at the total, so set it to at least the main account's own `max_open_dollars` plus what you want the second to

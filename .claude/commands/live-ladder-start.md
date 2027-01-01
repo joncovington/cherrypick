@@ -53,7 +53,8 @@ the live config's `arm_persists`, which `--status` reports:
    console's Config page or in the settings tool, and runs this command again. Never delete the file,
    and never send the clearing phrase on their behalf. A standing arm already in force is not ended
    by a halt); the
-   live block's `arm`, `symbols`, `lot_dollars`, the lot caps, `max_open_dollars`
+   symbols the arm covers and the ones added since (`arm_symbols`: `covered` and `new`; a `new` one buys nothing
+   until this run arms it, which needs no disarm first); the live block's `arm`, `symbols`, `lot_dollars`, the lot caps, `max_open_dollars`
    and the drawdown breaker. A failing config gate, an unset account or an unknown arm is not
    fixed here: report it.
    Check `~/.cherrypick/state/supervisor.last.json` is fresh (under about 90 s old). A stale or absent
@@ -61,7 +62,7 @@ the live config's `arm_persists`, which `--status` reports:
 
 3. **Show the disclaimer, verbatim, every time** (`DISCLAIMER.md` at the repo root; never paraphrase
    or shorten it). Then ask for explicit confirmation with the AskUserQuestion tool, naming the masked
-   account, the arm, the symbols and the self-disarm time, with exactly two options: **"YES, I accept
+   account, the arm, every symbol (saying which are new to the arm) and the self-disarm time, with exactly two options: **"YES, I accept
    the disclaimer; arm the ladder for today"** (or, while `arm_persists` is true, **"YES, I accept the
    disclaimer; arm the ladder standing until stopped"**) and **"No, cancel"**. Say plainly in the
    question whether the loop is in dry-run (it sends nothing) or live (`live.dry_run` false: it places
