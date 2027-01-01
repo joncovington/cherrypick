@@ -193,6 +193,9 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   ruinous loss. `Inputs.sessions` returns only trading days, so a study on the kit never reads one;
   a study that reads the store another way keeps only trading days itself, and reads this list before
   it trusts a store.
+- **A finished run's ledgers are compressed in place** (`compressruns.py`, the `compress-runs` verb): same
+  bytes, size and modified time, less disk. It takes only a run whose report is written and that no pending
+  file names. No study may import it, or a change there marks finished results stale.
 - **The data must stay purgeable.** It lives in one directory carrying a marker file
   (`paths.LICENSED_MARKER`); `purge` removes only marked directories (dry run by default), and the
   nightly backup skips any marked directory (`orchestrator/backup.py` spells the same name; a test
