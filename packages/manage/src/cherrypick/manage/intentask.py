@@ -36,7 +36,7 @@ PMCC_OPTIONS = ("pmcc", "diagonal")
 #: diagonal is read, so it needs no word about the missing intent. A time exit or a captured short closes the
 #: trade unless it is marked a PMCC, whatever its delta reads as: the explanation says so itself
 #: (`roll_blocked`, explain.py).
-DIAGONAL_READING_RULES = ("debit.diagonal_width", "roll.diagonal_short")
+DIAGONAL_READING_RULES = ("debit.diagonal_width", "roll.diagonal_short", "days_held")
 
 
 def _reading_rule(rule: Any) -> bool:

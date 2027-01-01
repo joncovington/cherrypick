@@ -63,6 +63,14 @@ REPLAY_CORRECTIONS = (
         "decided": "user asked for the fix after the cause was shown",
         "before_read": False,
     },
+    {
+        "on": "2027-01-01",
+        "what": "The per-trade risk is the declaration's own 2% of net liq, no longer read from manage.",
+        "why": "manage's shipped share moved, and the declared value is what the study judged. "
+        "The figure used is unchanged.",
+        "decided": "user",
+        "before_read": False,
+    },
 )
 
 #: The pass rule as data, fixed by the declaration before any run. Not the kit's three bars (this
@@ -176,7 +184,7 @@ def shipped(rules: dict | None = None) -> dict:
         "volexp_iv": p["vol_expansion"]["iv_shift"],
         "expiry": p["expiry_concentration"]["max_pct_nlv"],
         "earnings": p["earnings_exposure"]["max_pct_nlv"],
-        "risk_pct": r["risk"]["max_risk_pct"],
+        "risk_pct": DECLARED["risk_pct"],  # the declaration's own: manage's has moved since
         "capture": c["take_profit"]["capture"],
         "stop_multiple": c["stop"]["loss_multiple_of_credit"],
         "stop_fallback": c["stop"]["fallback_max_loss_fraction"],
