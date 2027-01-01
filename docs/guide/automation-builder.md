@@ -32,94 +32,97 @@ settles what it holds.
 
 | Part of the page | Effect |
 | --- | --- |
-| Opening, copying, every field you edit | Nothing is written. Edits live in the page until you save. |
-| **Check** | Reads. Asks the automations module whether the paper loop would accept the automation. |
-| The trade's shape and chain example | Reads. Drawn from the rules, no order. |
-| **Today, live** | Reads. Decides the automation as the paper loop would, writes no decision, no record and no order. |
+| Opening, copying, every field you edit | Nothing is written. A draft lives in the page until you save; if you leave, the start page offers it back until you reload. |
+| **Check it** | Reads. Asks the automations module whether the paper loop would accept the automation. |
+| The sentence, the money and the graph | Reads. An example placed by the rules, no order. |
+| **Would it enter now?** | Reads. Decides the automation as the paper loop would, writes no decision, no record and no order. |
 | **Test it ›** | A link. It opens the automation's row in Backtest › library, where it is tested. |
 | **Explore run**, **Find ideas**, **Try settings**, **Suggest variants** (in Backtest › library) | Queue a backtest or a search on the research queue. They write results under `~/.cherrypick`, never the config, and turn nothing on. |
 | **Add and backtest** (an underlying outside the full set) | Queues data fetches, then this automation's run. Writes data and results, not the config. |
 | **Use as reference** and **Unpin** | Write the `references` block of `automations.json` only. The paper loop reads nothing from it. |
 | **Declare** | Writes a research register row. Not the automation. |
 | **Test once on held-out** | Reads the later sessions for one declared idea, one time, and logs the use. |
-| **Save (off)** | Writes the automation into `automations.json` through the suite's config editor, with a backup, always switched off. |
+| **Save, switched off** | Writes the automation into `automations.json` through the suite's config editor, with a backup, always switched off. |
 | Switching on, in **groups** | Writes the group's and the automation's switches and start date. This is what starts paper entries. |
 
 ## Open the Builder
 
-Open **Automations** and its `builder` tab, at `/automations/builder` (`g u` also opens it). The page
-starts on nothing: no form shows until you choose.
+Open **Automations** and its `builder` tab, at `/automations/builder` (`g u` also opens it). It opens on a
+start page with two parts.
 
-![The Builder after New: the name bar, the plain-English paragraph with Check, Save (off) and Today, live under it, and section 1, Trade, open on its strategy list](../images/automations-builder.png)
+![A new iron condor in the Builder: the five steps on the left, the Trade step open on its strategy cards, and the card that says what it will do](../images/automations-builder.png)
 
-- **Open** picks a saved automation from a list. A saved automation opens read-only.
-- **New** starts an empty automation. It begins as SPX, a 0-day expiry, a time entry at 10:00 on every
-  weekday, no legs, one contract, and limits of one open and one a day. The page names it `my-automation`;
-  change that first.
-- **Copy as new** starts from the saved automation that is open, under the name `<name>-copy`. A copy is
-  not backtested, whatever it was copied from.
+- **Start a new one** shows the strategies as cards, each with the shape it makes. Picking one starts a draft
+  with its legs filled in; **Custom** starts one with none. A draft begins as SPX, entering at 10:00 on every
+  weekday, one contract, and limits of one open and one a day. The page names it `my-automation`; change
+  that first (lower case letters, digits and hyphens).
+- **Open a saved one** lists the saved automations that are on, off or retired. Type any part of a name, a
+  trade, a symbol or a group to find one. Each row says what its backtest found, or that it has none.
 
-To change a saved automation you copy it, edit the copy and save. The bar under the picker holds the name
-(lower case letters, digits and hyphens), a chip saying `on`, `off` or `draft · off`, and for a saved
-automation its group, its start date and its research item and verdict if it has a register label. **Open
-every section** and **Close every section** open and close the five numbered sections together.
+If you left a draft unsaved, the start page offers to pick it up. It is kept in this browser window only, and
+only the last one.
 
-Under the bar is **This automation**: the whole automation in one paragraph, each value you set marked,
-with the trade's shape beside it. Under that paragraph: **Check**, **Save (off)**, **Today, live** and
-**Edit as JSON** (a saved automation shows **View as JSON**, and **Test it ›** where it has no research
-item). A saved automation's readiness chips sit at the right of the bar. For a new automation, a strip
-reads "After you save: Test it, Add to a group, Switched on from its next entry".
+### Reading a saved automation
 
-## How the form reads
+A saved automation opens to read and is never changed in place, so its record stays true to its rules.
 
-Five numbered sections follow, each closing to its sentence. Each section carries a state beside its
-heading:
+- On the left: its rules as a sentence, the most one contract can make and lose, and one graph. Chips say
+  whether it is on, since when, what its backtest found (`then changed` when it was edited after), and whether
+  it is ready to trade.
+- On the right: every rule as a row, by section, each section marked `backtested`, `changed` (since its
+  backtest) or `not backtested`.
+- **Change a copy** starts a draft named `<name>-copy`. A copy is not backtested, whatever it was copied from.
+- **Would it enter now?** asks the engine ([below](#would-it-enter-now)). The links open its own page, its
+  tests, its group and its code.
 
-- `editing` while it is open;
-- otherwise the label of its block's backtest: `backtested` while it stands as the research study ran it,
-  `changed since its backtest` once you edit it, `not backtested` when no study ran it.
+## How a draft reads
 
-A **?** beside a section opens a short note on what it means. **Next** closes a section and opens the one
-after. A new automation or a copy opens at section 1.
+Five steps, one open at a time: Trade, Entry, Filters, Exits, Size and limits. The list of steps says what
+each one says now, on a wide screen; a tablet shows the names and a phone the numbers. A tick means you have
+opened that step, not that it is right. **Next** and **Back** walk through them, and a click opens any.
 
-Each line is a sentence with a box or a choice where a value goes. The automations module words the
-sentences, not the page, and the Groups page shows the same words. A choice with a default shows the
-default chosen and writes nothing until you change it. **More options** under a line holds the settings
-the line leaves out, each in its own phrase, and says how many are set. Every choice comes from the
-engine's own tables, so the form offers nothing the engine would refuse by name.
+Beside the steps (under them on a tablet or a phone) is **What it will do**: the automation as a sentence,
+the most one contract can make and lose, one graph, and **Save, switched off** and **Check it**.
 
-**Edit as JSON** shows the automation as text, for anything the lines do not lay out. The name, register
-label and on/off switch are not in it: a save is always off, and a register label belongs to a study.
+Each step has a **?** that opens a short note on what it means. After a check, a step says whether its part
+is `backtested`, `changed` since its backtest, or `not backtested`.
 
-## Section 1: Trade
+Each line has a box or a choice where a value goes. The automations module words the lines, not the page, and
+the Groups page shows the same words. A choice with a default shows the default chosen and writes nothing
+until you change it. **More options** holds the settings a line leaves out, each in its own phrase, and says
+how many are set. Every choice comes from the engine's own tables, so the form offers nothing the engine
+would refuse by name.
 
-### Presets: pick a strategy
+**As code** shows the automation as text, for anything the lines do not lay out. The name, register label and
+on/off switch are not in it: a save is always off, and a register label belongs to a study.
 
-On the left is a strategy rail, grouped as one option, spreads, both sides, two expiries, stock, then
-**Custom**. The strategies are option, vertical, butterfly, broken-wing butterfly, ratio spread, straddle,
-strangle, iron condor, iron fly, jade lizard, calendar and diagonal. Covered call is listed but waits for
-stock legs, and says so on the rail.
+## Step 1: Trade
 
-Picking one fills in the legs and the expiry. Its line reads as the trade, for example "Sell an iron
-condor on SPY with short strikes at 0.16 delta and wings 5 points wide", and each value in it is a
-control: short or long, put or call, DTE and which expiries, how the first strikes are placed (delta, %
-from the spot, standard deviations or points) and its target, the width, and a broken wing's far wing or a
-ratio. Changing one rebuilds the legs at once and keeps the expiry line's rule. A calendar or diagonal adds
-the far expiry and a close before the near one.
+### Pick a strategy
 
-The page marks every strategy "a starting point, not a recommendation". The automations module writes the
+The strategies are cards, each with the shape it makes: option, vertical, butterfly, broken-wing butterfly,
+ratio spread, straddle, strangle, iron condor, iron fly, jade lizard, calendar and diagonal, then **Custom**.
+Covered call is shown but waits for stock legs, and says so on hover. On a phone the cards fold to the one
+picked, with **Change** beside it.
+
+Picking one fills in the legs and the expiry. Each of its settings then has a row: buy or sell it, put or
+call, which expiries, how the first strikes are placed (delta, % from the spot, standard deviations or
+points), the width, and a broken wing's far wing or a ratio. Changing one rebuilds the legs at once and
+keeps the expiry rule. A calendar or diagonal adds the far expiry and a close before the near one.
+
+The page marks every strategy **a starting point**, not a recommendation. The automations module writes the
 legs, by the engine's own strike rules, and never a trading rule of its own. Picking a strategy over legs
 you wrote asks first (**Replace them** or **Keep my legs**).
 
 ### Symbol
 
-The symbol is the underlying, in a box inside the strategy's line. It decides which chains and which data
+**Trade on** is the underlying. It decides which chains and which data
 the automation reads. A symbol outside the full set's underlyings that our data does not cover cannot be
 backtested until it is added (see [Add an underlying](#add-an-underlying-to-the-full-set)).
 
 ### Expiry
 
-**Expiring** is the expiry rule: its kind, then its days.
+**Expires** is the expiry rule: its kind, then its days.
 
 - **dte** or **calendar**: the listed expiry that many calendar days out, within its tolerance.
 - **market days**: the expiry that many trading days out.
@@ -129,15 +132,15 @@ backtested until it is added (see [Add an underlying](#add-an-underlying-to-the-
 With `monthly` set, only standard monthlies count. **More expiry options** holds the tolerance, monthlies,
 a far expiry (for calendars and diagonals) and a table of what each event is and when it next falls.
 
-**On** ticks the weekdays it may enter. **Skip** lists the events to skip by name, as tags, with **+ Add an
+**Days** are the weekdays it may enter. **Skips** lists the events to skip by name, as tags, with **+ Add an
 event**. A day carrying a ticked event is not entered. A day the event calendar has no data for passes and
 is recorded as unknown, never read as quiet.
 
 ### Legs and strike rules
 
-**The legs it makes** shows each leg read-only in columns: leg, action, qty, side, its expiry once there
-are two, strike, placed by, from, and match. Legs are named L1, L2 and so on, and a leg keeps its ID: a
-removed ID is not given again.
+**The legs it makes** says each leg in plain words, "Sell 1 put, at 0.16 delta", "Buy 1 put, 5 points below
+it", with the strike it lands on in the example. **Edit each leg** turns them into boxes. Legs are named L1,
+L2 and so on, and a leg keeps its ID: a removed ID is not given again.
 
 - **Action** is `STO` (sell to open) or `BTO` (buy to open). **Side** is put or call. **Qty** is the leg's
   contracts per structure, so a 1-2-1 fly is three legs.
@@ -147,28 +150,29 @@ removed ID is not given again.
 - **Match** is how a target meets the listed strikes: exact, nearest, above or below. Left at the default,
   the rule's own default is used.
 
-**Edit legs** turns the columns into boxes. An edited leg makes the trade Custom (from the strategy): its
-line goes grey and **Rebuild from …** offers to rebuild, after asking.
+An edited leg makes the trade your own: the strategy's rows go, and **Rebuild from …** offers to rebuild them,
+after asking.
 
 A structure whose sold leg has no bid is unpriced and skipped, never filled at a guess.
 
-### The trade's shape and the chain example
+### The money and the graph
 
-Under the legs, the **shape** is drawn from the rule alone, with no session and no price: each leg is
-named where it sits, at its distance from the spot (spot is 0) or at its delta, and the vertical axis is in
-words (max profit, 0, max loss), never dollars. Where a leg is placed by delta or a multiple, the order is
-true and the spacing is not, and a line under the drawing says so.
+**What it will do** places the legs by the automation's own rules, as its decision would, and gives the most
+one contract can make and lose, with a graph of what it makes or loses at each price when it expires. The
+strikes you sell and buy and the price are marked. It is an example, at the middle of the bid and ask and
+before fees and slippage, not a trade. A side with no limit says **no limit**. A calendar or a diagonal is
+drawn at its first expiry, and its best result is a model's estimate.
 
-The **chain example** beside it shows where the rules land on a real chain. Each row is a distance from
-the strike nearest the spot, with each side's delta, and every leg is marked on its own side as the order
-that opens it (`STO 2 · L2 · Short Put`). The line above it starts "For example", names the session it came
-from, and gives the credit or debit at the mid and the most it can make and lose.
+A chip says where the prices are from: live quotes when the stream cache holds them, else the last session
+our own recorder holds, at the first stored minute of the entry window. A later expiry is placed on live
+quotes only. With no prices the graph is the rule's shape alone, each leg at its distance from the price or
+at its delta, and no money is shown.
 
-The chain comes from live quotes when the stream cache holds them, else from the last session our own
-recorder holds, at the first stored minute of the entry window. A later expiry is placed on live quotes
-only. Out of hours the chain says so and the shape still shows. On a phone the two stack.
+**On the chain ›** opens where each leg lands on that example's chain: a row per strike by its distance from
+the one nearest the price, each side's delta, and every leg on its own side as the order that opens it
+(`STO 2 · L2 · Short Put`).
 
-## Section 2: Entry
+## Step 2: Entry
 
 An entry preset rail fills in the entry: time, trend and mean reversion, intraday, events, then
 **Custom**. A preset made for the strategy you chose is marked **suits**. A starting point, never a tested
@@ -197,24 +201,25 @@ sessions), daily bars and the bar width. **Edit as rule** shows the entry as the
 editable.
 
 A trigger's signal or an `only_when` filter can also be a reference to a saved version of a signal in the
-signal library. The lines do not lay one out; write it under **Edit as JSON**, naming the version.
+signal library. The lines do not lay one out; write it under **As code**, naming the version.
 
 **Cadence matters for backtests.** Paper reads every minute. A backtest reads every stored minute where our
 data holds them, but for monthly expiries our history holds one end-of-day chain at 15:59. A time entry
 whose window misses 15:59 there is counted "needs intraday" and never moved to the close. The form says so
 beside a time entry that misses it.
 
-## Section 3: Filters
+## Step 3: Filters
 
 Every filter must pass. They are listed in order and run before any leg is chosen (price filters, after the
 legs). The first that fails stops the entry for that day, and the entry records which filter and the value
 it read. A filter's minimum and maximum are inclusive: leave one blank to bound one side only, and the line
 reads "at least" or "at most".
 
-Each filter is a line (`VIX is between 14 and 30`, `RSI(14) is at most 30`) with a tag for when it is
-read: before the order, on the chain, or on the priced trade. **+ Add a filter** opens the filters by group:
-price move, trend, volatility, dealer positioning, the trade's price, and other automations. A preset's
-filters land here as ordinary lines.
+Each filter is a line (`VIX is between 14 and 30`, `RSI(14) is at most 30`). Under them, **Add a filter** lists
+the rest by group with a line on what each reads: price move, trend, volatility, dealer positioning, the
+trade's price, and other automations. Type in **Find a filter** to narrow it. An entry preset's filters land
+here as ordinary lines. After **Check it**, a chip beside each filter the engine reached says what it read
+and whether it passes.
 
 What they read:
 
@@ -229,7 +234,7 @@ Each filter is a rule you chose, and enough of them can make any backtest look g
 saying nothing about the future. Add one for a reason you believed before you saw a result, and expect each
 to cut the number of trades.
 
-## Section 4: Exits
+## Step 4: Exits
 
 It closes at the first exit reached. None set holds it to expiry. Start from the module's **Credit-trade
 rules** (offered unless the trade enters for a debit) or **Hold to expiry**; anything else reads Custom,
@@ -263,7 +268,7 @@ the posted close, at intrinsic value.
 **Edit as rule** shows the exits as the engine reads them. It stays closed while the lines show everything
 and opens by itself, naming what they cannot show, when the exits set something more.
 
-## Section 5: Size and limits
+## Step 5: Size and limits
 
 **Size** chooses how many contracts each entry takes. A choice at the left of the line picks the mode:
 
@@ -443,27 +448,27 @@ group's budget as it stood on each session. Two things differ from paper:
 
 ## Check and Save
 
-**Check** asks the automations module whether the paper loop would accept the automation: every setting
-known, every value of the right kind, every leg placeable. It lists each problem, or says there are none,
-updates each section's label, and says whether our data covers a backtest. A pass says the automation will
-run. It says nothing about whether it will make money.
+**Check it** asks the automations module whether the paper loop would accept the automation: every setting
+known, every value of the right kind, every leg placeable. It lists each problem, or says **no problems
+found**, marks each step, says whether our data covers a backtest, and answers **Would it enter now?**. A
+pass says the automation will run. It says nothing about whether it will make money.
 
-**Save (off)** runs the same check and, if it passes, writes the automation through the config editor into
-`automations.json`, with a backup of the previous file. It is always off, so building never starts trading
-by accident.
+**Save, switched off** runs the same check and, if it passes, writes the automation through the config editor
+into `automations.json`, with a backup of the previous file, and opens it to read. It is always off, so
+building never starts trading by accident.
 
 If the name is already saved, the page asks first: "NAME is already saved. Saving replaces it". It lists
-what would change and, if the automation was on, says it will be off afterwards. **Replace NAME (off)**
+what would change and, if the automation was on, says it will be off afterwards. **Replace it, switched off**
 confirms. Its trades and runs stay with the name, and its register label stays as stored. Typing a new name
 saves a new automation.
 
-## Today, live
+## Would it enter now?
 
-**Today, live** decides the automation now, the way the paper loop would, on today's stream cache and a
-read-only copy of the paper ledger. An unsaved edit is decided as it stands. It shows the entry window,
-then every check the engine read with its value and a pass or fail, then either **Would enter now**, with
-the mid and the legs as an order chain, or **Would skip now** with the check that stopped it. Outside its
-entry window, or without a quote, it says why it could not decide.
+This decides the automation now, the way the paper loop would, on today's stream cache and a read-only copy
+of the paper ledger. A draft is decided as it stands. It lists every check the engine read, in order, with
+what it read and what it needs. The engine stops at the first check that says no, so that one says **stops
+it** and the rules behind it say **not reached**. When it would enter, it shows the price at the mid and the
+legs as an order chain. Without a quote, it says why it could not decide.
 
 It writes nothing: no decision, no register row, no replay record, no order.
 
@@ -473,8 +478,8 @@ A backtest replays the saved automation through the same engine paper runs, over
 possible past, not a forecast. The suite judges an idea only through a research item whose test and pass
 bar are written down before it runs.
 
-A saved automation is tested in Backtest › library, not in the Builder. **Test it ›**, under its
-paragraph, opens the library's **Hand-built** tab with the automation's row open
+A saved automation is tested in Backtest › library, not in the Builder. **Test it ›**, at the
+foot of its card, opens the library's **Hand-built** tab with the automation's row open
 (`/backtest/library?tab=hand-built&automation=<name>`). The tab lists every saved automation that is
 not retired. Everything from here to "Declare a change as
 research" is on that row's **Test it** panel.
@@ -657,10 +662,10 @@ never a verdict. Declaring changes nothing the automation trades. See [Research]
 
 ## Save it, then switch it on
 
-1. **Save (off).** The automation is in `automations.json`, off, with a backup.
+1. **Save, switched off.** The automation is in `automations.json`, off, with a backup.
 2. **Test it ›**, then **Explore run** in Backtest › library, over one contract first, to see whether
    the trade works at all.
-3. **Add it to a group.** Open `/automations/groups` (the strip's **Add to a group** link goes there). In
+3. **Add it to a group.** Open `/automations/groups` (**Its group ›** on the saved automation goes there). In
    the group's drill-in, **+ Add automations** brings it in. A new group starts off.
 4. **Switch it on.** Switch the automation on in its group, and the group on if it is off, then **Review**
    and **Save** in the bar along the bottom. **Review** lists each change and asks the automations module
@@ -708,21 +713,21 @@ earning its place.
 
 | What you see | What it means |
 | --- | --- |
-| "Not saved as it stands:" with a list | **Check** or **Save** refused it. Each line names the setting and why. Fix each and check again. |
-| "The automation is not a JSON object." | The JSON text under **Edit as JSON** does not parse as an object. |
+| "Not saved as it stands:" with a list | **Check it** or **Save, switched off** refused it. Each line names the setting and why. Fix each and check again. |
+| "The automation is not a JSON object." | The JSON text under **As code** does not parse as an object. |
 | "Could not read the saved NAME to compare, so nothing was changed." | The page could not read the saved copy to show what a replace would change, so it saved nothing. |
 | "every block is backtested already" | No block is unbacktested, so there is nothing for an explore run to add. |
 | "our data does not cover it (see the coverage above)" | No store holds the data this automation reads. The coverage line names the nearest store and why it falls short. Switch to monthlies, change the entry time, or add the underlying to the full set. |
 | `needs intraday` | A time entry outside 15:59 on end-of-day chains: the store cannot price it. Paper is not affected. |
 | A failed run with **Run anyway** | The pre-flight found that most sessions could not be priced. The failed line gives the reason. Fix the rule, or run anyway to read it with that caveat. |
 | "Few entries: …" | The run entered under half the sessions open to it. Read the skipped-session reasons. |
-| "No stream settings for its symbol" (in **Today, live**) | The automations module has no stream window for that underlying. |
-| "No paper ledger on this machine yet" | The paper loop has not run here, so **Today, live** has no ledger to read. |
-| "No snapshot to decide on" | The stream cache holds no usable quotes right now (out of hours, or the streamer is down). |
+| "Its symbol has no stream settings" (in **Would it enter now?**) | The automations module has no stream window for that underlying. |
+| "There is no paper ledger on this machine yet" | The paper loop has not run here, so there is no ledger to read. |
+| "There are no prices to decide on" | The stream cache holds no usable quotes right now (out of hours, or the streamer is down). |
 | "The automation as edited would not load" | The edit has a problem the check would list. |
-| "The engine took no decision" | **Today, live** could not decide, and gives a detail. |
-| A struck-through or empty strategy | Covered call waits for stock legs. |
-| The strategy's line is grey with **Rebuild from …** | You edited a leg, so the trade is Custom. Rebuild, or keep your legs. |
+| "The engine took no decision" | **Would it enter now?** could not decide, and gives a detail. |
+| A strategy card that is grayed out | Covered call waits for stock legs. |
+| **Rebuild from …** in place of the strategy's rows | You edited a leg, so the trade is your own. Rebuild, or keep your legs. |
 | "Not testable on our history" | The later sessions cannot detect that idea. It is not a failure of the filter, only a limit of the data. |
 | "N licensed result(s) not shown" | A run read the vendor's store and licensed results are not on. |
 

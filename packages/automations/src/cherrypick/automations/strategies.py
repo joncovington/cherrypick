@@ -28,6 +28,9 @@ stock) is listed with `available: false` and the reason; the engine has none yet
 
 from __future__ import annotations
 
+import itertools
+from collections import Counter
+
 from . import arms as arms_mod
 
 PLACE_BY = ("delta", "pct", "sd", "points")
@@ -240,6 +243,127 @@ def build(name: str, given: dict | None = None) -> dict:
         if s["expiries"] == "monthly":
             out["far_expiry"]["monthly"] = True
     return out
+
+
+# --------------------------------------------------------------------------- the other way
+def _at(leg: dict, legs: dict[str, dict], matched: bool, seen: tuple = ()) -> tuple | None:
+    """Where a leg's strike sits, as one value two legs at one strike share: a leg placed on another
+    leg's strike is where that leg is, and a distance of 0 is none. `matched` keeps the match mode. None
+    where it refers to a leg that is not there, or to itself."""
+    s = {k: v for k, v in leg["strike"].items() if matched or k != "match"}
+    rule = s.get("rule")
+    if rule in ("same_as", "from_leg"):
+        other = legs.get(s.get("leg"))
+        if other is None or s["leg"] in seen:
+            return None
+        base = _at(other, legs, matched, (*seen, s["leg"]))
+        away = {k: v for k, v in s.items() if k not in ("rule", "leg") and v != 0}
+        if base is None or not set(away) - {"match"}:
+            return base
+        return ("from", base, tuple(sorted(away.items())))
+    away = {k: v for k, v in s.items() if k not in ("points", "pct") or v != 0}
+    # A delta or a premium is read off the leg's own right and expiry; a distance from the price is not.
+    own = (leg["right"], leg.get("expiry", "near")) if rule in ("delta", "premium") else ()
+    return (*own, tuple(sorted((k, str(v) if isinstance(v, (dict, list)) else v) for k, v in away.items())))
+
+
+def _shape(legs: list[dict], matched: bool = False) -> Counter | None:
+    """The legs whatever they are called and whatever order they are in."""
+    got = [arms_mod.internal_leg(g)[0] for g in legs]
+    if any(g is None or not isinstance(g.get("strike"), dict) for g in got):
+        return None
+    named = {g["name"]: g for g in got}
+    at = [_at(g, named, matched, (g["name"],)) for g in got]
+    if any(a is None for a in at):
+        return None
+    return Counter((g["right"], g["side"], g.get("expiry", "near"), a) for g, a in zip(got, at, strict=True))
+
+
+def _placings(legs: list[dict]) -> list[tuple[str, float]]:
+    """Every (place_by, target) one of these legs is placed by."""
+    out = []
+    for g in legs:
+        s = g["strike"]
+        if s.get("rule") == "delta":
+            out.append(("delta", s.get("target")))
+        elif s.get("rule") == "std_dev" and not s.get("points") and not s.get("pct"):
+            out.append(("sd", abs(s.get("sd", 0))))
+        elif s.get("rule") == "spot" and s.get("pct"):
+            out.append(("pct", abs(s["pct"])))
+        elif s.get("rule") == "spot":
+            out.append(("points", abs(s.get("points") or 0)))
+    return list(dict.fromkeys(out))
+
+
+def _expiry_settings(arm: dict, name: str) -> dict:
+    """The expiry settings that write this automation's expiry rules, empty where none do."""
+    rule = arm.get("expiry") or {}
+    if rule == {"kind": "dte", "days": 0}:
+        out = {"dte": 0, "expiries": "all"}
+    elif rule.get("kind") == "at_least" and rule.get("days"):
+        out = {"dte": rule["days"], "expiries": "monthly" if rule.get("monthly") else "all"}
+    else:
+        return {}
+    if name in TWO_EXPIRIES:
+        out["far_days"] = (arm.get("far_expiry") or {}).get("days")
+    return out
+
+
+def recognize(arm: dict) -> dict | None:
+    """The strategy and settings that write `arm`'s legs, `build` read backwards, or None where no
+    strategy does. {"strategy", "settings", "exact"}: `exact` is whether building it again gives this
+    automation's legs (their match modes too) and its expiry, so the form may edit it by its settings;
+    where it is not, the settings name the legs and leave the expiry to its own rule."""
+    got = [arms_mod.internal_leg(g)[0] for g in arm.get("legs") or []]
+    if not got or any(g is None or not isinstance(g.get("strike"), dict) for g in got):
+        return None
+    want = _shape(arm["legs"])
+    if want is None:
+        return None
+    widths = list(
+        dict.fromkeys(abs(g["strike"]["points"]) for g in got
+                      if g["strike"].get("rule") == "from_leg" and g["strike"].get("points"))
+    ) or [None]  # fmt: skip
+    ratios = list(dict.fromkeys(abs(g["side"]) for g in got if abs(g["side"]) > 1)) or [None]
+    offered = {
+        "direction": ["short", "long"],
+        "right": ["put", "call"],
+        "placing": _placings(got) or [None],
+        "width": widths,
+        "width2": widths,
+        "ratio": ratios,
+    }
+    for name, s in STRATEGIES.items():
+        if name == "custom" or s.get("available") is False:
+            continue
+        keys = ["placing" if k == "place_by" else k for k in s["settings"]]
+        keys = [k for k in keys if k in offered]
+        for values in itertools.product(*(offered[k] for k in keys)):
+            given = {k: v for k, v in zip(keys, values, strict=True) if v is not None}
+            if "placing" in given:
+                given["place_by"], given["target"] = given.pop("placing")
+            try:
+                built = build(name, given)
+            except Refused:
+                continue
+            if _shape(built["legs"]) != want:
+                continue
+            said = {k: v for k, v in built["settings"].items() if k not in _WHEN and k != "far_days"}
+            when = _expiry_settings(arm, name)
+            exact = False
+            if when:
+                try:
+                    again = build(name, {**said, **when})
+                except Refused:
+                    when = {}
+                else:
+                    exact = (
+                        again["expiry"] == arm.get("expiry")
+                        and again.get("far_expiry") == arm.get("far_expiry")
+                        and _shape(again["legs"], True) == _shape(arm["legs"], True)
+                    )
+            return {"strategy": name, "settings": {**said, **(when if exact else {})}, "exact": exact}
+    return None
 
 
 def schema() -> dict:

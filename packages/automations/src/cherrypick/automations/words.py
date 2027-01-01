@@ -1058,6 +1058,44 @@ STRATEGIES: dict[str, Words] = {
     "custom": {"group": "Custom", "sentence": "Any legs on {symbol}"},
 }
 
+_SIDE = ("direction", "Side", "{direction} it")
+_RIGHT = ("right", "Option", "a {right}")
+_WIDE = "{width} points wide"
+
+
+def _placed(label: str) -> tuple[str, str, str]:
+    return ("target", label, "at {target} {place_by}")
+
+
+#: A strategy's settings as rows of their own, each (setting, label, sentence), where the form gives every
+#: value a line instead of one sentence. The expiry settings are the expiry row's, and a strike's
+#: `place_by` sits beside its target. `tests/test_words.py` holds them to `strategies.STRATEGIES`.
+STRATEGY_ROWS: dict[str, tuple[tuple[str, str, str], ...]] = {
+    "option": (_SIDE, _RIGHT, _placed("Strike")),
+    "vertical": (_SIDE, _RIGHT, _placed("First strike"), ("width", "Width", "{width} points further out")),
+    "ratio": (
+        _RIGHT,
+        _placed("Bought strike"),
+        ("width", "Sold strike", "{width} points further out"),
+        ("ratio", "Sold for each bought", "{ratio}"),
+    ),
+    "butterfly": (_SIDE, _RIGHT, _placed("Body"), ("width", "Wings", _WIDE)),
+    "broken_wing": (
+        _SIDE,
+        _RIGHT,
+        _placed("Body"),
+        ("width", "Near wing", _WIDE),
+        ("width2", "Far wing", "{width2} points wide"),
+    ),
+    "straddle": (_SIDE,),
+    "strangle": (_SIDE, _placed("Strikes")),
+    "iron_condor": (_SIDE, _placed("Strikes"), ("width", "Wings", _WIDE)),
+    "iron_fly": (_SIDE, ("width", "Wings", _WIDE)),
+    "jade_lizard": (_placed("Sold strikes"), ("width", "Call spread", _WIDE)),
+    "calendar": (_RIGHT, _placed("Strike")),
+    "diagonal": (_RIGHT, _placed("Sold strike"), ("width", "Bought strike", "{width} points further out")),
+}
+
 #: The order the strategy list's groups are shown in.
 STRATEGY_GROUPS = ("One option", "Spreads", "Both sides", "Two expiries", "Stock", "Custom")
 
@@ -1091,4 +1129,8 @@ def schema() -> dict:
         "strategy_values": STRATEGY_VALUES,
         "strategy_expiry_settings": list(STRATEGY_EXPIRY_SETTINGS),
         "strategy_groups": list(STRATEGY_GROUPS),
+        "strategy_rows": {
+            k: [{"setting": s, "label": label, "sentence": said} for s, label, said in rows]
+            for k, rows in STRATEGY_ROWS.items()
+        },
     }

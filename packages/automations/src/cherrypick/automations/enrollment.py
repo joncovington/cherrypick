@@ -666,13 +666,22 @@ def windows(arm: dict, inventory: dict, today: date, coverage, *, licensed_ok: b
 
 def builder_view(arm: dict, suggestion_row: dict | None) -> dict:
     """One automation as the Builder page shows it: its identity, each block with its keys and label,
-    its start and forward rule, and the backtest suggestion when it has one."""
+    its start and forward rule, and the backtest suggestion when it has one. `structure` names what it
+    trades and `strategy` is the one whose settings write its legs (`strategies.recognize`), or None."""
+    from . import arms, daywords, strategies
+
+    strategy = strategies.recognize(arm)
+    named = daywords.structure(arms.internal_legs(arm))
+    if strategy is not None and (named is None or " legs" in named):
+        named = strategies.STRATEGIES[strategy["strategy"]]["label"]
     lab = labels(arm)
     reg = arm.get("register") or {}
     return {
         "name": arm["name"],
         "group": arm.get("group"),
         "symbol": arm["symbol"],
+        "structure": named,
+        "strategy": strategy,
         "enabled": bool(arm.get("enabled", True)),
         "note": arm.get("note"),
         "start": arm.get("start"),

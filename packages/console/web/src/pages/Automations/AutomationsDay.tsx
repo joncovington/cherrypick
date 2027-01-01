@@ -40,7 +40,7 @@ const PAGE_HELP = help("Automations today", [
 ]);
 
 /** Whether the loop is running, by what the session asks of it: amber only when it should be and is not. */
-function LoopChip() {
+export function LoopChip() {
   const last = useAutomations().data?.lastIteration;
   const day = useAutomationsDay(null).data;
   if (last === undefined || day === undefined || !day.ok) return null;

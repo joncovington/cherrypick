@@ -16,6 +16,12 @@ beyond the latest release.
 - **The console gets its login back by itself.** If reading it at startup failed or took too long, the console used to
   go without quotes and broker data until you restarted it. It now keeps trying, and open pages pick up live quotes when it
   succeeds. `python run.py credentials show` and `probe` print their answers again on Windows.
+- **The automation builder opens on a start page and goes one step at a time.** Pick a strategy from cards that show its
+  shape, or find a saved automation. A draft is set up in five steps, with what it will do always beside them: the rules
+  as a sentence, the most one contract can make and lose, and one graph. A saved automation opens to read, with every
+  rule in plain words and whether that part was backtested; to change one you work on a copy. "Today, live" is now
+  **Would it enter now?**, and lists what each rule read, which one stops it, and which were not reached. A draft you
+  leave is offered back until you reload the page.
 - **Finished backtest runs can take far less disk.** `python -m cherrypick.backtest compress-runs --apply` has Windows
   compress their session files where they are. Nothing is deleted and everything still opens them. Without `--apply`
   it only says what it would do. Windows only; on Linux the filesystem can do it.

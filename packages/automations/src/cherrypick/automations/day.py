@@ -63,6 +63,8 @@ REASON_WORDS = {
     "no_expiry": "No listed expiry matched its expiry rule.",
     "no_far_expiry": "No listed expiry matched its far leg's rule.",
     "one_per_expiry": "It already holds a position on that expiry.",
+    "weekday": "It does not enter on this weekday.",
+    "off_cycle": "Its cycle has no entry today.",
     "entry_not_due": "Its entry did not fire.",
     "no_breakout": "The price did not break out of its opening range.",
     "unpriced": "The legs did not price.",

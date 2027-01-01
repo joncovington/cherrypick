@@ -277,3 +277,15 @@ def test_a_groups_limits_and_refusals_are_worded_as_config_and_groupread_name_th
     assert set(words.GROUP_REFUSED_DETAIL) <= named
     assert words.schema()["group_limits"] is words.GROUP_LIMITS
     assert words.schema()["group_refused"] is words.GROUP_REFUSED
+
+
+def test_a_strategys_rows_hold_each_of_its_settings_once():
+    from cherrypick.automations import strategies
+
+    for name, s in strategies.STRATEGIES.items():
+        if name == "custom" or not s.get("available", True):
+            assert name not in words.STRATEGY_ROWS
+            continue
+        slots = [k for _, _, said in words.STRATEGY_ROWS[name] for k in re.findall(r"{(\w+)}", said)]
+        want = [k for k in s["settings"] if k not in words.STRATEGY_EXPIRY_SETTINGS]
+        assert sorted(slots) == sorted(want), name

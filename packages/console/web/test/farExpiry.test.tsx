@@ -3,7 +3,7 @@ import { renderToString } from "react-dom/server";
 import type { BuilderSchema } from "@console/shared";
 import FIXTURE from "./fixtures/builderSchema.json";
 import { FarExpiry, LegFields, withStrategy } from "../src/pages/Builder/BuilderFields";
-import { LegTable } from "../src/pages/Builder/BuilderForm";
+import { LegList } from "../src/pages/Builder/BuilderForm";
 import { strategyStart as startSettings } from "../src/pages/Builder/presets";
 
 const html = (el: React.ReactElement) => renderToString(el).replace(/<!--\s*-->/g, "");
@@ -80,11 +80,10 @@ describe("the far expiry", () => {
 describe("the legs read-only", () => {
   const W = (FIXTURE as unknown as BuilderSchema).words!;
 
-  it("name the expiry each leg sits on once there are two", () => {
-    const out = html(<LegTable schema={SCHEMA} W={W} legs={CAL.legs} far />);
-    expect(out).toContain("<th>Side</th><th>Expiry</th><th>Strike</th>");
-    expect(out).toMatch(/<td>put<\/td><td>far<\/td>/);
-    expect(html(<LegTable schema={SCHEMA} W={W} legs={[CAL.legs[0]!]} far={false} />)).not.toContain("<th>Expiry</th>");
+  it("name the legs on the far expiry", () => {
+    const out = html(<LegList W={W} legs={CAL.legs} />);
+    expect(out.match(/, on the far expiry</g)).toHaveLength(1);
+    expect(html(<LegList W={W} legs={[CAL.legs[0]!]} />)).not.toContain("far expiry");
   });
 });
 

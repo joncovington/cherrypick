@@ -33,6 +33,50 @@ def test_every_strategy_at_every_setting_is_an_automation_the_engine_loads(name)
         assert all(g["label"] != "?" for g in s["legs"]), (name, given)
 
 
+@pytest.mark.parametrize("name", [k for k in AVAILABLE if k != "custom"])
+def test_what_a_strategy_writes_is_recognized_as_it_at_its_settings(name):
+    for given in _combos(name):
+        built = strategies.build(name, given)
+        arm = {k: built[k] for k in ("legs", "expiry", "far_expiry") if k in built}
+        got = strategies.recognize(arm)
+        assert got["strategy"] == name and got["exact"], (name, given, got)
+        again = strategies.build(name, got["settings"])
+        assert again["legs"] == built["legs"] and again["expiry"] == built["expiry"], (name, given)
+
+
+def test_legs_are_recognized_by_where_they_sit_not_by_name_or_order():
+    built = strategies.build("iron_condor", {"target": 0.2, "width": 25})
+    names = {"L1": "sp", "L2": "lp", "L3": "sc", "L4": "lc"}
+    legs = []
+    for g in reversed(built["legs"]):
+        strike = {k: names.get(v, v) for k, v in g["strike"].items() if k != "match"}
+        legs.append({**g, "name": names[g["name"]], "strike": strike})
+    got = strategies.recognize({"legs": legs, "expiry": {"kind": "between", "min": 30, "max": 60}})
+    assert got["strategy"] == "iron_condor"
+    assert got["settings"] == {"direction": "short", "place_by": "delta", "target": 0.2, "width": 25}
+    assert got["exact"] is False  # its expiry and match modes are not ones the settings write
+
+
+def test_it_is_exact_only_where_its_settings_write_the_same_legs_and_expiry():
+    built = strategies.build("iron_condor", {"target": 0.2, "width": 25})
+    arm = {"legs": built["legs"], "expiry": built["expiry"]}
+    assert strategies.recognize(arm)["exact"] is True
+    matched = [{**g, "strike": {**g["strike"], "match": "exact"}} for g in built["legs"]]
+    assert matched != built["legs"] and strategies.recognize({**arm, "legs": matched})["exact"] is False
+    other = {**built["expiry"], "tolerance": 3}  # a key no setting writes
+    assert strategies.recognize({**arm, "expiry": other})["exact"] is False
+
+
+def test_legs_no_strategy_writes_are_not_given_a_name():
+    legs = strategies.build("iron_condor", {"width": 25})["legs"]
+    legs[1]["strike"]["points"] = -20  # the put wing is not the call wing's width
+    assert strategies.recognize({"legs": legs, "expiry": {"kind": "dte", "days": 0}}) is None
+    loop = [{**legs[0], "strike": {"rule": "same_as", "leg": "L1"}}]
+    assert strategies.recognize({"legs": loop}) is None
+    assert strategies.recognize({"legs": []}) is None
+    assert strategies.recognize({"legs": [{"name": "x"}]}) is None
+
+
 def test_the_legs_are_named_by_id_in_the_written_spelling():
     for name in AVAILABLE:
         legs = strategies.build(name)["legs"]
