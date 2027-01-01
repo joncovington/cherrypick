@@ -906,3 +906,7 @@ file. The early items' provisional looks and pass tests are in
 ### 174. METF: six afternoon SPX 0DTE credit spreads on the side a one-minute EMA pair picks, against no view
 
 [Declaration](items/item174.md)
+
+### 175. The share dip ladder on six leveraged funds at three dip and recovery sizes, against random entries, holding the fund and bills: a retest of items 26, 27, 28, 95, 129 and 135
+
+[Declaration](items/item175.md)
