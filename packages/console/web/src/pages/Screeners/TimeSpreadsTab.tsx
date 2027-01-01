@@ -1,177 +1,112 @@
-import { useMemo, useState } from "react";
-import { HelpSection, HelpWarn, type CardHelpContent } from "../../components/CardHelp";
-import { FilterGroup, FilterSwitch, SortSection, sortRows, useSortChoice, type SortOption } from "../../components/FilterSort";
+import { useMemo, type ReactNode } from "react";
 import type { TimeSpreadsPayload } from "@console/shared";
-import { useViewChoice } from "../../components/ViewSwitch";
-import { bandText } from "../../components/TimeSpreadTable";
-import { fmtCash } from "../../lib/format";
-import { useTimeSpreads } from "../../lib/api";
-import {
-  applyFilters,
-  groupByName,
-  joinAccount,
-  type Direction,
-  type Right,
-  type StructureKind,
-  type TimeSpreadFilters,
-  type TimeSpreadView,
-} from "../../lib/timeSpreadView";
-import { TradeCards, timeSpreadModel, type TradeCardModel } from "../Live/TradeCard";
-import { PanelChoice, ScreenerCard, ScreenerLayout, SessionSelect, useParamState } from "./ScreenerParts";
-import { Section } from "../../components/Section";
+import { CardHelpButton, HelpSection, HelpWarn, type CardHelpContent } from "../../components/CardHelp";
+import { CardWait } from "../../components/CardWait";
+import { Card } from "../../components/DataTable";
+import { sortRows, useSortChoice } from "../../components/FilterSort";
 import { GuideLink } from "../../components/GuideLink";
+import { Section } from "../../components/Section";
+import { WarnChip } from "../../components/WarnChip";
+import { useTimeSpreads } from "../../lib/api";
+import { fmtCount, fmtGrouped, plural } from "../../lib/format";
+import { getPref, usePrefsVersion, writePref } from "../../lib/prefs";
+import { joinAccount, type Direction, type StructureKind, type TimeSpreadView } from "../../lib/timeSpreadView";
+import { Legend, NR, at12, help, shortDay } from "../Earnings/EarningsParts";
+import { Lead } from "../Live/PortfolioCards";
+import { Cash, Pick, dayLabel } from "../Meic/SummarySlide";
+import { DayStep, Drops, Empty, FindName, FunnelBody, Layout, Switch, useTradeJump, type Reason } from "./IncomeParts";
+import { TimeTrade, capWords, reportUnknown } from "./TimeTrade";
+import { useParamState } from "./ScreenerParts";
+import { LOSS_STEPS, lossLimit } from "./creditRows";
+import {
+  START_LIMIT,
+  TIME_SORTS,
+  applyFilters,
+  byName,
+  flatOf,
+  losesFlat,
+  lossOf,
+  namesDropped,
+  nearestNames,
+  ofKind,
+  shortReason,
+  spreadId,
+  spreadsOf,
+  strikesOf,
+  tooBig,
+  type NameRow,
+  type TimeFilters,
+} from "./timeRows";
 
 /**
- * The time-spread scanner: the day's calendars and diagonals on the
- * names whose front week is priced rich to the back month. Each card says whether the account's sizing
- * (the same day's manage evaluation) fits it, or which cap stops it. The filters live in the URL as the
- * other Screeners tabs' do. Every figure is the scan's or manage's; this formats and decides nothing,
- * and nothing here stages or sends an order.
- *
- * NO TESTED EDGE: rows are ordered by the front/back IV ratio, the hypothesis item 54 tests.
- *
- * Redesign (2026-11-06): each structure is the same trade card as adding trades on the portfolio tab,
- * with its management levels (the expanded row before) in the card. The structure, right, direction,
- * account and max-debit filters and the sort sit behind filter & sort; group by name is a view choice
- * beside cards / rows. The amber flag says no tested edge; the left-out and did-not-pass audit is in
- * the ?.
+ * The time-spread scanner: the day's calendars and diagonals on the names whose front week is priced rich to
+ * the back month, one row a name by its cheapest spread. Every figure is the scan's, and whether one is too big is
+ * manage's sizing of the same day. NO TESTED EDGE (item 54), so the list is in name order, never by the volatility
+ * gap or the estimate. A day with no spread says how near the names came and how often the scan finds any.
  */
 
-const DEFAULT_SORT = "ratio";
+const LIMIT_PREF = "maxLoss.time-spreads";
+const KINDS = ["all", "calendars", "diagonals"] as const;
+const DIRECTIONS: readonly Direction[] = ["bullish", "neutral", "bearish"];
+const QUESTION = "Which time spreads fit?";
+const money = (v: number) => `$${Math.round(v).toLocaleString("en-US")}`;
 
-function pick<T extends string>(v: string | null, allowed: readonly T[]): T | null {
-  return allowed.find((a) => a === v) ?? null;
-}
-
-function pct0(v: number): string {
-  return `${Math.round(v * 100)}%`;
-}
-
-export function filtersFromParams(p: URLSearchParams): TimeSpreadFilters {
-  const raw = p.get("maxdb");
-  const max = Number(raw);
-  return {
-    structure: pick<StructureKind>(p.get("structure"), ["calendar", "diagonal"]),
-    right: pick<Right>(p.get("right"), ["put", "call"]),
-    direction: pick<Direction>(p.get("direction"), ["bullish", "neutral", "bearish"]),
-    maxDebit: raw !== null && raw !== "" && Number.isFinite(max) && max > 0 ? max : null,
-    fitsOnly: p.get("fits") === "1",
-  };
-}
-
-/** The sorts: the scan's own order (the front/back IV ratio, untested) by default, then name, timing,
- *  size. Never by the take-profit or theta: with no tested edge that would read as a ranking. */
-export const SPREAD_VIEW_SORTS: SortOption<TimeSpreadView>[] = [
-  { id: DEFAULT_SORT, label: "IV ratio (untested)", hint: "the scan's order", key: () => 0 },
-  { id: "symbol", label: "symbol", hint: "A to Z", key: (v) => v.s.underlying },
-  { id: "front", label: "front expiry", hint: "soonest first", key: (v) => v.s.front },
-  { id: "debit", label: "debit", hint: "smallest first", key: (v) => v.s.debitMid },
-  { id: "maxloss", label: "max loss", hint: "largest first", key: (v) => (v.s.maxLoss === null ? null : -Math.abs(v.s.maxLoss)) },
-];
-
-function chipsFor(v: TimeSpreadView) {
+/** The tab's header beside its title: the ?, and the standing word that nothing here has an edge. */
+export function TimeHead() {
+  const { params } = useParamState();
+  const { data } = useTimeSpreads(params.get("day"));
   return (
     <>
-      {v.state === "fits" ? <span className="chip chip-ok">fits ×{v.units}</span> : null}
-      {v.state === "stopped" ? (
-        <span className="chip chip-warn" title="the cap that stops the first unit">
-          {v.binding ?? "too big"}
-        </span>
-      ) : null}
-      {v.state === "stopped-unlisted" ? (
-        <span className="chip chip-warn" title="the evaluation stopped this row but itemises only some of them">
-          too big
-        </span>
-      ) : null}
-      {v.state === "absent" ? (
-        <span className="chip" title="the evaluation holds time spreads but not this row">
-          not sized
-        </span>
-      ) : null}
-      {v.heldName ? <span className="chip">held name</span> : null}
-      {!v.heldName && v.heldSector ? <span className="chip">sector held</span> : null}
+      <span className="pf-plain">
+        <CardHelpButton cardTitle="time spreads" help={timeHelp(data)} />
+      </span>
+      <div className="mf-controls ly-head">
+        <WarnChip label="no tested edge" title="No tested edge">
+          <p>The idea is that a pricey front week is overpriced. Our study of it found no edge.</p>
+          <p>Use the list to price a trade you already want. It is in name order on purpose.</p>
+        </WarnChip>
+      </div>
     </>
   );
 }
 
-/**
- * A scan structure as the adding-trades card draws it, at the size the account's sizing fits (one
- * unit where it fits none), with the levels a person manages it by on the card's lines: take profit,
- * value stop, the break-even and price-stop bands. The bar is the max loss against the largest on the
- * list (the scan carries no per-trade cap).
- */
-export function scanModel(v: TimeSpreadView, largest: number): TradeCardModel {
-  const s = v.s;
-  const m = timeSpreadModel({ ...s, units: v.state === "fits" ? v.units : null }, null);
-  const n = v.state === "fits" && v.units ? v.units : 1;
-  const maxLoss = s.maxLoss === null ? null : Math.abs(s.maxLoss) * n;
-  return {
-    ...m,
-    chips: chipsFor(v),
-    // The roll date is a level a person manages it by: the model's foot names it only where no earnings
-    // date comes first.
-    foot: [!s.earningsDate || !s.rollBy ? m.foot[0] : `${m.foot[0]} · roll by ${s.rollBy}`, m.foot[1]],
-    faded: v.state === "stopped" || v.state === "stopped-unlisted",
-    bar: maxLoss === null || largest <= 0 ? null : (maxLoss / largest) * 100,
-    barTitle: "the debit at risk, against the largest on this list: the scan carries no per-trade cap",
-    label: `max loss ${maxLoss === null ? "—" : `$${Math.round(maxLoss).toLocaleString("en-US")}`}${v.binding ? ` · stopped by ${v.binding}` : ""}`,
-    after: [
-      m.after[0] ?? "",
-      `${m.after[1] ?? ""} · +5% ${fmtCash(s.pnlUp5 === null ? null : s.pnlUp5 * n)} · −10% ${fmtCash(s.pnlDown10 === null ? null : s.pnlDown10 * n)}${s.losesUnchanged ? " · loses flat" : ""}`,
-      `take profit ${s.takeProfit === null ? "—" : `${s.takeProfit.toFixed(2)} cr`} · value stop ${s.valueStop === null ? "—" : `${s.valueStop.toFixed(2)} cr`}`,
-      `break-even ${bandText(s.breakeven)} · price stop ${bandText(s.priceStop)} (close beyond it)`,
-    ],
-  };
-}
-
-/** The ? behind the card: no tested edge, where the structures come from, how the account sized them,
- *  and the audit of what was left out and which names did not pass. */
-export function scanHelp(d: TimeSpreadsPayload): CardHelpContent {
-  const dropped = Object.entries(d.dropped).map(([why, n]) => `${n} ${why}`);
-  const failing = d.terms.filter((t) => !t.passes);
-  const why: Record<string, number> = {};
-  for (const t of failing) for (const w of t.why) why[w] = (why[w] ?? 0) + 1;
-  const a = d.account;
+export function timeHelp(d: TimeSpreadsPayload | undefined): CardHelpContent {
+  const left = Object.entries(d?.dropped ?? {}).sort((a, b) => b[1] - a[1]);
   return {
     title: "Where these come from",
     body: (
       <>
         <HelpWarn title="No tested edge">
-          <p>{d.order ?? "Ordered by the front/back IV ratio, an untested hypothesis"} (item 54).</p>
+          <p>The study of this idea (item 54) failed: the gap did not predict profit after costs. It is not a reason to trade.</p>
         </HelpWarn>
-        <HelpSection title="Where they come from">
+        <HelpSection title="The trade">
           <p>
-            Calendars at the money and one strike either side, and put and call diagonals, on the {d.shortlist.length} best ratios of{" "}
-            {d.passing ?? "—"} names that passed ({d.read ?? "—"} read of {d.universe ?? "—"} tradable). Modelled at mid from the {d.day}{" "}
-            scan: re-quote before sending.
-            {d.problem ? ` The scan is incomplete: ${d.problem}.` : ""}
+            Sell an option that expires in a week or two and buy one that expires in a month or two. A calendar uses one strike for both; a
+            diagonal uses two.
           </p>
         </HelpSection>
-        <HelpSection title="Sized to the account">
+        <HelpSection title="The names">
           <p>
-            {a
-              ? `Marked against the account's sizing${a.sourceSession ? ` (the ${a.sourceSession} evaluation)` : ""}: ${a.fitsTotal} fit, ${a.tooBigTotal} too big${
-                  a.bpCapPct !== null ? `, buying-power cap ${pct0(a.bpCapPct)}` : ""
-                }.`
-              : `${d.accountNote ?? "no account sizing"}: cards are shown unmarked.`}{" "}
-            Sized to the account on Live, portfolio. Nothing here is placed.
+            Every stock and fund whose options trade enough. One passes when its front week’s volatility is at least{" "}
+            {d?.rule.minRatio ?? 1.15} times the back month’s, its options are not cheap for the name, it does not report before the back
+            expiry, and it is not a small company.
           </p>
         </HelpSection>
-        {dropped.length > 0 ? (
-          <HelpSection title="Left out">
+        <HelpSection title="The money">
+          <p>
+            For one spread, after fees. The profit and loss are a model’s, for the day the first option expires: the later option is still
+            open then, and what it is worth depends on volatility that day.
+          </p>
+        </HelpSection>
+        <HelpSection title="Too big for the account">
+          <p>Manage sizes each spread against the account’s own limits. One it did not size stays on the list, marked.</p>
+        </HelpSection>
+        {left.length > 0 ? (
+          <HelpSection title="Spreads left out before the list">
             <ul>
-              {dropped.map((x) => (
-                <li key={x}>{x}</li>
-              ))}
-            </ul>
-          </HelpSection>
-        ) : null}
-        {Object.keys(why).length > 0 ? (
-          <HelpSection title="Names that did not pass">
-            <ul>
-              {Object.entries(why).map(([w, n]) => (
-                <li key={w}>
-                  {n} {w}
+              {left.map(([why, n]) => (
+                <li key={why}>
+                  {fmtCount(n)} {why}
                 </li>
               ))}
             </ul>
@@ -183,171 +118,690 @@ export function scanHelp(d: TimeSpreadsPayload): CardHelpContent {
   };
 }
 
+/* --- what is left, and why --------------------------------------------------------------- */
+
+const FUNNEL_HELP = help("What is left, and why", [
+  ["The bar", "Every spread the scan built: the ones shown, then the ones each reason hides."],
+  ["The switches", "Turn one off to bring those spreads back. They return marked with the reason."],
+  ["Counted once", "A spread that fails for two reasons is counted under the first one, from the top."],
+  ["Loss limit", "The most one spread may lose at the middle of the quotes. Remembered for next time."],
+]);
+
+function ScanChips({ d }: { d: TimeSpreadsPayload }) {
+  const a = d.account;
+  const moved = a !== null && a.sourceSession !== null && a.sourceSession !== d.day;
+  return (
+    <>
+      {d.accountName ? (
+        <span className="chip" title="This account’s own limits decide what is too big.">
+          {d.accountName}
+        </span>
+      ) : null}
+      {!d.complete || d.problem ? (
+        <WarnChip label="scan cut short" title="Some names are missing">
+          <p>The scan did not finish{d.problem ? ` (${d.problem})` : ""}.</p>
+        </WarnChip>
+      ) : null}
+      {a === null && d.structures.length > 0 ? (
+        <WarnChip label="not sized" title="No account sizing that day">
+          <p>Nothing here has been checked against the account’s limits{d.accountNote ? `: ${d.accountNote}` : ""}.</p>
+        </WarnChip>
+      ) : null}
+      {moved ? (
+        <WarnChip label={`sized on ${shortDay(a.sourceSession!)}`} title="Sized from another day’s scan">
+          <p>The account’s sizing read the {shortDay(a.sourceSession!)} scan, so what is too big may differ.</p>
+        </WarnChip>
+      ) : null}
+      {a?.stressHold ? (
+        <WarnChip label="account over its stress limit" title="New ideas are held back">
+          <p>The account is over its own stress limit, so manage holds back every new trade.</p>
+        </WarnChip>
+      ) : null}
+      {d.takenAt ? (
+        <WarnChip label={`priced ${shortDay(d.day!)}, ${at12(d.takenAt)}`} title="Not a live price">
+          <p>These are that morning’s prices. Get a new one before you send an order.</p>
+        </WarnChip>
+      ) : null}
+    </>
+  );
+}
+
+/* --- the names --------------------------------------------------------------------------- */
+
+/** Rows drawn before the rest are asked for. */
+const ROWS = 12;
+
+function RowChips({ v, d, limit }: { v: TimeSpreadView; d: TimeSpreadsPayload; limit: number | null }) {
+  const { s } = v;
+  const loss = lossOf(s);
+  const term = d.terms.find((t) => t.symbol === s.underlying) ?? null;
+  const chip = (cls: string, words: string, title: string) => (
+    <span key={words} className={`chip ${cls}`} title={title}>
+      {words}
+    </span>
+  );
+  const chips = [
+    limit !== null && loss !== null && loss > limit
+      ? chip("chip-warn", "over limit", `One spread can lose more than your ${money(limit)} limit.`)
+      : null,
+    tooBig(v) ? chip("chip-warn", "too big", `Too big for the account: ${capWords(v.binding)}.`) : null,
+    v.state === "absent" ? chip("chip-warn", "not sized", "The account’s sizing does not hold this spread.") : null,
+    losesFlat(s)
+      ? chip("chip-warn", "loses if it stays put", `The estimate is a loss if the share has not moved by ${shortDay(s.front)}.`)
+      : null,
+    reportUnknown(s, term) ? chip("chip-warn", "earnings date?", "No next date is posted, so it may fall inside the trade.") : null,
+    v.heldName
+      ? chip("", "you hold this name", "An open position already uses this name.")
+      : v.heldSector
+        ? chip("", "you hold this sector", "An open position is in the same sector.")
+        : null,
+    s.leveraged ? chip("chip-warn", `${s.leveraged} fund`, "Resets daily: it can move in ways the estimate does not price.") : null,
+  ].filter((c) => c !== null);
+  return chips.length === 0 ? null : <div className="pk-chips">{chips}</div>;
+}
+
+function Names({
+  rows,
+  at,
+  d,
+  limit,
+  sorted,
+  fits,
+  onPick,
+}: {
+  rows: NameRow[];
+  at: NameRow;
+  d: TimeSpreadsPayload;
+  limit: number | null;
+  sorted: string;
+  fits: boolean;
+  onPick: (symbol: string) => void;
+}) {
+  const { params, set } = useParamState();
+  // The picked name is always in view: a link to one past the fold opens the whole list.
+  const past = rows.indexOf(at) >= ROWS;
+  const all = params.get("names") === "all" || past;
+  const most = limit ?? Math.max(1, ...rows.map((r) => lossOf(r.v.s) ?? 0));
+  const pairs = [...new Set(rows.map((r) => `sell ${shortDay(r.v.s.front)}, buy ${shortDay(r.v.s.back)}`))];
+  return (
+    <Card
+      title={fits ? "Names with a spread that fits" : "Names with a spread left"}
+      collapseKey="time-names"
+      className="ss-card pk-names"
+      help={help("The names", [
+        ["Each row", "One name, by its cheapest spread that is shown. Pick it to see its graph and its other spreads."],
+        ["59/50C", "A diagonal: the first strike is sold for the first expiry, the second bought for the later one. C is a call, P a put."],
+        ["Most it can lose", limit === null ? "The bar is measured against the largest here." : "The bar is measured against your limit."],
+        ["If it stays put", "A model’s estimate for the day the first option expires, with the share where the scan found it."],
+      ])}
+      warnings={
+        <>
+          {rows.some((r) => !r.v.s.trade) ? (
+            <WarnChip label="before fees" title="An older scan">
+              <p>This day was scanned before fees were counted, so its figures are before fees and it has no graph.</p>
+            </WarnChip>
+          ) : null}
+          <span className="chip" title="Never ordered by the size of the gap or the estimate: neither has passed a test.">
+            {sorted}
+          </span>
+          {pairs.length === 1 ? (
+            <span className="chip" title="Every spread here sells the first expiry and buys the second.">
+              {pairs[0]}
+            </span>
+          ) : null}
+        </>
+      }
+    >
+      <div className="pk-list is-spread">
+        <div className="pk-row pk-row-head" aria-hidden="true">
+          <span>Name</span>
+          <span>
+            Cheapest<i> spread</i>
+          </span>
+          <span>
+            <i>Most it can lose{limit === null ? "" : `, of ${money(limit)}`}</i>
+            <em>Can lose</em>
+          </span>
+          <span>Stays put</span>
+        </div>
+        <ul>
+          {(all ? rows : rows.slice(0, ROWS)).map((r) => {
+            const { s } = r.v;
+            const loss = lossOf(s);
+            const flat = flatOf(s);
+            return (
+              <li key={s.underlying} className={r === at ? "is-on" : undefined}>
+                <button
+                  type="button"
+                  className="pk-row"
+                  aria-pressed={r === at}
+                  aria-label={`${s.underlying}: ${strikesOf(s)} ${s.kind}`}
+                  onClick={() => onPick(s.underlying)}
+                >
+                  <span>
+                    <b>{s.underlying}</b>
+                    <small>{s.spot === null ? "" : fmtGrouped(s.spot)}</small>
+                  </span>
+                  <span className="pk-spread">
+                    {strikesOf(s)}
+                    <small>
+                      {s.kind}
+                      {r.more > 0 ? `, +${r.more}` : ""}
+                      {pairs.length > 1 ? ` · ${shortDay(s.front)} / ${shortDay(s.back)}` : ""}
+                    </small>
+                  </span>
+                  <span className="pk-far">
+                    <i>
+                      <i style={{ width: `${loss === null ? 0 : Math.min(100, (loss / most) * 100)}%` }} />
+                    </i>
+                    {loss === null ? NR : <Cash v={-loss} />}
+                  </span>
+                  <b>{flat === null ? NR : <Cash v={flat} />}</b>
+                </button>
+                <RowChips v={r.v} d={d} limit={limit} />
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+      {rows.length > ROWS ? (
+        <div className="pf-mores pf-push">
+          <button
+            type="button"
+            className="pf-more"
+            aria-expanded={all}
+            onClick={() => (all && past ? set({ names: null, pick: null, spread: null }) : set("names", all ? null : "all"))}
+          >
+            {all ? "Fewer" : `All ${fmtCount(rows.length)}`}
+          </button>
+        </div>
+      ) : null}
+    </Card>
+  );
+}
+
+/* --- the names with none, how near they came, and how often there are any ------------------ */
+
+const listedNames = (d: TimeSpreadsPayload) => new Set(d.structures.map((s) => s.underlying));
+
+/** Why each name of the day's universe has no spread; one the scan never reached is counted as that. */
+function dropsOf(d: TimeSpreadsPayload): Record<string, number> {
+  const unread = (d.universe ?? d.terms.length) - d.terms.length;
+  return { ...namesDropped(d.terms, listedNames(d), d.shortlist), ...(unread > 0 ? { "Not read that day": unread } : {}) };
+}
+
+function NamesLead({ d }: { d: TimeSpreadsPayload }) {
+  return (
+    <Lead value={`${fmtCount(listedNames(d).size)} of ${fmtCount(d.universe ?? d.terms.length)}`} unit="names have a spread">
+      every stock and fund whose options trade enough
+    </Lead>
+  );
+}
+
+const DROPS_HELP = help("Names with no spread", [
+  ["The names", "Every stock and fund whose options trade enough."],
+  ["The reasons", "A name is counted once, under the first test it did not pass."],
+  ["No spread was usable", "The name passed, but each spread cost too much for what it could make or was too thin to trade."],
+]);
+
+function NoSpread({ d, wide }: { d: TimeSpreadsPayload; wide: boolean }) {
+  return (
+    <Card title="Names with no spread" collapseKey="time-dropped" className={`ss-card pk-dropped ${wide ? "lv-12" : ""}`} help={DROPS_HELP}>
+      <NamesLead d={d} />
+      <Drops dropped={dropsOf(d)} words={{}} />
+      <div className="pf-mores pf-push">
+        <GuideLink to="/help/screeners#the-income-lists" />
+      </div>
+    </Card>
+  );
+}
+
+function Closest({ d }: { d: TimeSpreadsPayload }) {
+  const near = nearestNames(d.terms, 8);
+  const rule = d.rule.minRatio;
+  const values = [...near.map((t) => t.ratio), ...(rule === null ? [] : [rule])];
+  const lo = Math.min(...values) - 0.05;
+  const hi = Math.max(...values) + 0.05;
+  const x = (v: number) => `${((v - lo) / (hi - lo)) * 100}%`;
+  return (
+    <Card
+      title="Closest names"
+      collapseKey="time-near"
+      className="ss-card lv-6"
+      help={help("Closest names", [
+        ["The ratio", "The front week’s volatility over the back month’s. Above 1, the next week is priced for more movement."],
+        [
+          "The order",
+          "The highest ratio first, not how good a trade it is. One past the rule failed another test, or had no usable spread.",
+        ],
+      ])}
+      warnings={
+        <span className="chip" title="Sorted by the ratio, not by how good a trade it is.">
+          highest first
+        </span>
+      }
+    >
+      {near.length === 0 ? (
+        <Empty title="No name had both volatilities">The scan could not compare a front week with a back month that day.</Empty>
+      ) : (
+        <>
+          <div className="pk-near-head" aria-hidden="true">
+            <span>Name</span>
+            <span />
+            <span>Ratio</span>
+            <span>Why there is no spread</span>
+          </div>
+          <ul className="pk-near-list">
+            {near.map((t) => (
+              <li key={t.symbol}>
+                <b>{t.symbol}</b>
+                <span className="pk-gap" aria-hidden="true">
+                  <i className="is-reach" style={{ width: x(t.ratio) }} />
+                  {rule === null ? null : <i className="is-rule" style={{ left: x(rule) }} />}
+                  <i className="is-at" style={{ left: x(t.ratio) }} />
+                </span>
+                <b>{t.ratio.toFixed(2)}</b>
+                <small>{t.passes ? "passed, no usable spread" : t.why.map(shortReason).join(", ")}</small>
+              </li>
+            ))}
+          </ul>
+          <Legend
+            items={[
+              ["pk-key is-shown", "front week’s volatility over the back month’s"],
+              ...(rule === null ? [] : [["pk-key is-rule", `${rule}, what the rule needs`] as [string, string]]),
+            ]}
+          />
+        </>
+      )}
+    </Card>
+  );
+}
+
+function History({ d, cls }: { d: TimeSpreadsPayload; cls: string }) {
+  const h = d.history;
+  if (h.length === 0) return null;
+  const most = Math.max(1, ...h.map((x) => x.names));
+  const some = h.filter((x) => x.names > 0).length;
+  return (
+    <Card
+      title="How often there is one"
+      collapseKey="time-history"
+      className={`ss-card pk-often ${cls}`}
+      help={help("How often there is one", [
+        ["The bars", "How many names had at least one spread, on each scan up to the day shown. Hover one for its day."],
+        ["No bar", "A day the scan ran and found none. A day it did not run is left out."],
+      ])}
+    >
+      <Lead value={`${some} of ${h.length}`} unit="sessions had at least one">
+        {some < h.length ? "days with none are normal for this screen" : "every scan here found at least one"}
+      </Lead>
+      <div className="pk-hist">
+        <div className="pk-hist-y" aria-hidden="true">
+          <span>{most}</span>
+          <span>0</span>
+        </div>
+        <div
+          className="pk-hist-bars"
+          role="img"
+          aria-label={`names with a spread on each of the last ${h.length} sessions, ${most} at most`}
+        >
+          {h.map((x) => (
+            <i
+              key={x.day}
+              className={x.names === 0 ? "is-none" : x.day === d.day ? "is-now" : undefined}
+              style={{ height: `${(x.names / most) * 100}%` }}
+              title={`${shortDay(x.day)}: ${plural(x.names, "name")}`}
+            />
+          ))}
+        </div>
+        <div className="pk-hist-x" aria-hidden="true">
+          <span>{shortDay(h[0]!.day)}</span>
+          {h.length > 1 ? <span>{shortDay(h[h.length - 1]!.day)}</span> : null}
+        </div>
+      </div>
+      <Legend items={[["pk-key is-shown", "names with a spread, by session"]]} />
+    </Card>
+  );
+}
+
+/* --- the tab ----------------------------------------------------------------------------- */
+
+function Unread({ children }: { children: ReactNode }) {
+  return (
+    <Section concept="add" tag={null} question={QUESTION}>
+      <Card title="What is left, and why" collapseKey="time-funnel" className="lv-12 ss-card" help={FUNNEL_HELP}>
+        {children}
+      </Card>
+    </Section>
+  );
+}
+
+/** A day the scan built nothing: why, the last day it did, how near the names came, and how often it finds any. */
+function Quiet({ d }: { d: TimeSpreadsPayload }) {
+  const { set } = useParamState();
+  const last = d.history.filter((x) => x.names > 0 && x.day !== d.day).pop();
+  return (
+    <>
+      <Section concept="add" tag={null} question={QUESTION}>
+        <Card
+          title="What is left, and why"
+          collapseKey="time-funnel"
+          className="lv-12 ss-card"
+          help={DROPS_HELP}
+          warnings={<ScanChips d={d} />}
+        >
+          <div className="pk-funnel">
+            <div>
+              <Lead value={`0 of ${fmtCount(d.universe ?? d.terms.length)}`} unit="names have a spread">
+                {d.passing
+                  ? `${plural(d.passing, "name")} passed, but no spread was usable`
+                  : "no name passed, so there is nothing to show"}
+              </Lead>
+              {last ? (
+                <div className="pk-buttons">
+                  <button type="button" className="btn" onClick={() => set({ day: last.day, pick: null, spread: null })}>
+                    Go to {dayLabel(last.day)}, the last day with spreads
+                  </button>
+                </div>
+              ) : null}
+            </div>
+            <Drops dropped={dropsOf(d)} words={{}} />
+          </div>
+        </Card>
+      </Section>
+      <Section concept="add" tag={null} question="How close did any come?">
+        <Closest d={d} />
+        <History d={d} cls="lv-6" />
+      </Section>
+    </>
+  );
+}
+
 export function TimeSpreadsTab() {
   const { params, set, clear } = useParamState();
-  const [day, setDay] = useState<string | null>(null);
-  const [sort, setSort] = useSortChoice("time-spreads", DEFAULT_SORT);
-  const [view, setView] = useViewChoice("time-spreads");
-  const q = useTimeSpreads(day);
-  const d = q.data;
+  const { data: d, isLoading, isError } = useTimeSpreads(params.get("day"));
+  const [sort, setSort] = useSortChoice("time-spreads", "symbol");
+  usePrefsVersion();
+  const pick = params.get("pick");
+  const jump = useTradeJump(pick);
   const views = useMemo(() => joinAccount(d?.structures ?? [], d?.account ?? null), [d]);
-  if (!d) return <p className="muted">{q.isError ? "the time-spread scan could not be read" : "loading…"}</p>;
-  const filters = filtersFromParams(params);
-  const grouped = params.get("group") === "1";
-  const shown = sortRows(
-    applyFilters(views, filters),
-    SPREAD_VIEW_SORTS.find((s) => s.id === sort.id),
-    sort.reversed,
+  const structure = params.get("structure");
+  const kind: StructureKind | null = structure === "calendar" || structure === "diagonal" ? structure : null;
+  const kinds = (
+    <Pick
+      label="kind"
+      options={KINDS}
+      value={kind === null ? "all" : kind === "calendar" ? "calendars" : "diagonals"}
+      onPick={(k) =>
+        set({ structure: k === "calendars" ? "calendar" : k === "diagonals" ? "diagonal" : null, pick: null, spread: null, names: null })
+      }
+    />
   );
-  const groups = grouped ? groupByName(shown) : [];
-  const a = d.account;
-  const largest = Math.max(
-    0,
-    ...views.map((v) => (v.s.maxLoss === null ? 0 : Math.abs(v.s.maxLoss) * (v.state === "fits" && v.units ? v.units : 1))),
-  );
-  const model = (v: TimeSpreadView) => scanModel(v, largest);
-
-  const changed =
-    (sort.id !== DEFAULT_SORT || sort.reversed ? 1 : 0) +
-    (filters.structure !== null ? 1 : 0) +
-    (filters.right !== null ? 1 : 0) +
-    (filters.direction !== null ? 1 : 0) +
-    (filters.maxDebit !== null ? 1 : 0) +
-    (filters.fitsOnly ? 1 : 0);
-  const reset = () => {
-    void setSort({ id: DEFAULT_SORT, reversed: false });
-    clear(["structure", "right", "direction", "maxdb", "fits"]);
-  };
-  const sortLabel = SPREAD_VIEW_SORTS.find((s) => s.id === sort.id)?.label ?? sort.id;
-  const help = scanHelp(d);
-
-  return (
-    <ScreenerLayout>
-      <Section concept="add" tag="structures" question="Which calendars and diagonals fit?">
-        <ScreenerCard
-          title="time spreads"
-          help={help}
-          flag="no tested edge"
-          updatedAt={q.dataUpdatedAt}
-          extra={
-            d.days.length > 1 ? (
-              <SessionSelect days={d.days} day={d.day} latest={d.days[0] ?? null} label="scan day" onChange={(x) => setDay(x)} />
+  const day = d?.day ?? null;
+  if (d === undefined || day === null || d.error !== null)
+    return (
+      <Layout>
+        <div className="pk-controls">
+          {kinds}
+          {d && day !== null && d.days.includes(day) ? (
+            <DayStep days={d.days} day={day} onDay={(x) => set({ day: x, spread: null })} />
+          ) : null}
+        </div>
+        <Unread>
+          {d === undefined ? (
+            isError ? (
+              <Empty title="The scan could not be read">The console asks again on its own.</Empty>
+            ) : isLoading ? (
+              <CardWait shape="table" rows={6} />
             ) : null
-          }
-          tabs={
-            <span className="mode-toggle" role="group" aria-label="grouping">
-              <button
-                type="button"
-                className={grouped ? "mode-btn active" : "mode-btn"}
-                aria-pressed={grouped}
-                title="One block a name, with its ratio, IV rank, spot and earnings"
-                onClick={() => set("group", grouped ? null : "1")}
-              >
-                by name
-              </button>
-            </span>
-          }
-          view={{ value: view, onChange: setView }}
-          filter={{
-            changed,
-            parts: [
-              ...(filters.fitsOnly ? ["fits only"] : []),
-              ...(filters.structure ? [`${filters.structure}s`] : []),
-              ...(filters.right ? [`${filters.right}s`] : []),
-              ...(filters.direction ? [filters.direction] : []),
-              ...(filters.maxDebit !== null ? [`debit ≤ ${filters.maxDebit.toFixed(2)}`] : []),
-              `by ${sortLabel}${sort.reversed ? ", reversed" : ""}`,
-            ],
-            note: `${shown.length} of ${views.length}${a && a.sourceSession && a.sourceSession !== d.day ? ` · that evaluation sized the ${a.sourceSession} scan, so cards may not match` : ""}${a ? "" : " · unmarked: no account sizing"}${d.accountName ? ` · sized to ${d.accountName}` : ""}`,
-            onReset: reset,
-            panel: (
-              <>
-                <SortSection sorts={SPREAD_VIEW_SORTS} choice={sort} fallback={DEFAULT_SORT} onChange={setSort} />
-                <FilterGroup title="structure">
-                  <PanelChoice
-                    label="Structure"
-                    value={filters.structure ?? "all"}
-                    options={[
-                      { id: "all", label: "both" },
-                      { id: "calendar", label: "calendars" },
-                      { id: "diagonal", label: "diagonals" },
-                    ]}
-                    onChange={(v) => set("structure", v === "all" ? null : v)}
-                  />
-                </FilterGroup>
-                <FilterGroup title="right and direction">
-                  <PanelChoice
-                    label="Right"
-                    value={filters.right ?? "all"}
-                    options={[
-                      { id: "all", label: "puts and calls" },
-                      { id: "put", label: "puts" },
-                      { id: "call", label: "calls" },
-                    ]}
-                    onChange={(v) => set("right", v === "all" ? null : v)}
-                  />
-                  <PanelChoice
-                    label="Direction"
-                    value={filters.direction ?? "all"}
-                    options={[
-                      { id: "all", label: "any" },
-                      { id: "bullish", label: "bullish" },
-                      { id: "neutral", label: "neutral" },
-                      { id: "bearish", label: "bearish" },
-                    ]}
-                    onChange={(v) => set("direction", v === "all" ? null : v)}
-                  />
-                </FilterGroup>
-                <FilterGroup title="account">
-                  <FilterSwitch
-                    label="Fits only"
-                    description={a ? "Only structures the account's sizing fits." : "Needs the account's sizing, which is missing."}
-                    on={filters.fitsOnly}
-                    disabled={!a}
-                    onChange={(on) => set("fits", on ? "1" : null)}
-                  />
-                  <label className="chip" title="Largest debit at the mid, per share">
-                    max debit{" "}
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.25"
-                      aria-label="Maximum debit per share"
-                      style={{ width: "5em" }}
-                      value={params.get("maxdb") ?? ""}
-                      onChange={(e) => set("maxdb", e.target.value === "" ? null : e.target.value)}
-                    />
-                  </label>
-                </FilterGroup>
-              </>
-            ),
-          }}
-        >
-          {d.error ? (
-            <p className="muted">{d.error}</p>
-          ) : d.structures.length === 0 ? (
-            <p className="muted">no structure cleared its gates today</p>
-          ) : shown.length === 0 ? (
-            <p className="muted">no structure matches these filters</p>
-          ) : grouped ? (
-            groups.map((g) => (
-              <details key={g.underlying} open style={{ marginBottom: 8 }}>
-                <summary>
-                  <strong>{g.underlying}</strong>{" "}
-                  <span className="muted">
-                    ratio ×{g.ratio?.toFixed(2) ?? "—"} · IV rank {g.ivRank === null ? "—" : pct0(g.ivRank)} · spot{" "}
-                    {g.spot === null ? "—" : `$${g.spot.toFixed(2)}`} · earnings {g.earningsDate ?? "—"} ·{" "}
-                    {a ? `${g.fitCount} of ${g.rows.length} fit` : `${g.rows.length} rows`}
-                  </span>
-                </summary>
-                <TradeCards models={g.rows.map(model)} />
-              </details>
-            ))
+          ) : d.days.length === 0 ? (
+            <Empty title="No scan yet">The scan runs at about 10:30 ET on a trading day.</Empty>
           ) : (
-            <TradeCards models={shown.map(model)} />
+            <Empty title="This day’s scan could not be read">{d.error}</Empty>
           )}
-        </ScreenerCard>
-      </Section>
-    </ScreenerLayout>
+        </Unread>
+      </Layout>
+    );
+
+  const direction = DIRECTIONS.find((x) => x === params.get("direction")) ?? null;
+  const limit = lossLimit(params.get("loss"), getPref(LIMIT_PREF), START_LIMIT);
+  const all = ofKind(views, kind, direction);
+  const f: TimeFilters = {
+    allRisk: params.get("risk") === "all",
+    allSizes: params.get("size") === "all",
+    hideFlatLosers: params.get("flat") === "hide",
+    hideLeveraged: params.get("leveraged") === "hide",
+    limit,
+    q: (params.get("q") ?? "").trim().toUpperCase(),
+  };
+  const { shown, hidden, over, big } = applyFilters(all, f);
+  const by = TIME_SORTS.find((s) => s.id === sort.id) ?? TIME_SORTS[0]!;
+  const rows = sortRows(byName(shown), by, false);
+  const at = rows.find((r) => r.v.s.underlying === pick) ?? rows[0] ?? null;
+  const mine = at === null ? [] : spreadsOf(views, at.v.s.underlying);
+  // A spread belongs to the name it was picked on, never to the row that takes its place once that one is hidden.
+  const byHand = at === null || at.v.s.underlying !== pick ? undefined : mine.find((v) => spreadId(v.s) === params.get("spread"));
+  const picked = byHand ?? at?.v ?? null;
+  const count = (test: (v: TimeSpreadView) => boolean) => shown.filter(test).length;
+  const isOver = (v: TimeSpreadView) => limit !== null && (lossOf(v.s) ?? 0) > limit;
+  // Said to fit only while the limit and the account's sizing both hold for everything shown.
+  const fits = limit !== null && shown.length > 0 && shown.every((v) => v.state === "fits" && lossOf(v.s) !== null && !isOver(v));
+  const capped = limit !== null && shown.every((v) => lossOf(v.s) !== null && !isOver(v));
+
+  const gross = all.some((v) => !v.s.trade);
+  const counted = gross ? "at the middle of the quotes, before fees" : "at the middle of the quotes, with the opening fee";
+
+  const reasons: Reason[] = [
+    ...(limit === null
+      ? []
+      : [
+          {
+            id: "risk",
+            label: `Can lose more than ${money(limit)}`,
+            why: `One spread, ${counted}.`,
+            hidden: hidden.over,
+            marked: count(isOver),
+            on: !f.allRisk,
+            control: (
+              <Switch label={`can lose more than ${money(limit)}`} on={!f.allRisk} onChange={(on) => set("risk", on ? null : "all")} />
+            ),
+          },
+        ]),
+    {
+      id: "size",
+      label: "Too big for the account",
+      why: "The account’s own sizing stops it: its risk per trade, its delta, or the buying power left.",
+      hidden: hidden.big,
+      marked: count(tooBig),
+      on: !f.allSizes,
+      control: <Switch label="too big for the account" on={!f.allSizes} onChange={(on) => set("size", on ? null : "all")} />,
+    },
+    {
+      id: "flat",
+      label: "Loses if the share stays put",
+      why: "The estimate is a loss if the share is in the same place when the first option expires.",
+      hidden: hidden.flat,
+      marked: count((v) => losesFlat(v.s)),
+      on: f.hideFlatLosers,
+      control: <Switch label="loses if the share stays put" on={f.hideFlatLosers} onChange={(on) => set("flat", on ? "hide" : null)} />,
+    },
+    {
+      id: "leveraged",
+      label: "Leveraged funds",
+      why: "Funds that reset daily: leveraged, inverse and volatility.",
+      hidden: hidden.leveraged,
+      marked: count((v) => Boolean(v.s.leveraged)),
+      // A scan from before the marks existed cannot say which names are such funds.
+      ...(all.length > 0 && all.every((v) => !v.s.trade) ? { off: "not known" } : {}),
+      on: f.hideLeveraged,
+      control: <Switch label="leveraged funds" on={f.hideLeveraged} onChange={(on) => set("leveraged", on ? "hide" : null)} />,
+    },
+    ...(f.q === ""
+      ? []
+      : [
+          {
+            id: "search",
+            label: `Not matching “${f.q}”`,
+            why: "The name search above.",
+            hidden: hidden.unmatched,
+            marked: 0,
+            on: true,
+            control: (
+              <button type="button" className="pf-more" onClick={() => clear(["q"])}>
+                Clear
+              </button>
+            ),
+          },
+        ]),
+    {
+      id: "limit",
+      label: "Loss limit",
+      off: limit === null ? "none" : money(limit),
+      why: `The most one spread may lose, ${counted}. Remembered for next time.`,
+      hidden: 0,
+      marked: 0,
+      on: false,
+      control: (
+        <input
+          type="range"
+          className="pk-slide"
+          aria-label="Loss limit per spread"
+          aria-valuetext={limit === null ? "no limit" : money(limit)}
+          min={0}
+          max={LOSS_STEPS.length - 1}
+          step={1}
+          value={LOSS_STEPS.indexOf(limit ?? 0)}
+          onChange={(e) => {
+            const v = LOSS_STEPS[Number(e.target.value)] ?? 0;
+            void writePref(LIMIT_PREF, v);
+            set("loss", null);
+          }}
+        />
+      ),
+    },
+  ];
+
+  const nearest = over.reduce<TimeSpreadView | null>((a, b) => (a === null || lossOf(b.s)! < lossOf(a.s)! ? b : a), null);
+  const whys = [...new Set(big.map((v) => capWords(v.binding)))];
+  const bigWhy = whys.length === 1 ? whys[0]! : "more than one of its limits stops them";
+  const showAll = () => set({ risk: "all", size: "all", flat: null, leveraged: null, q: null });
+  return (
+    <Layout>
+      <div className="pk-controls">
+        {kinds}
+        <DayStep days={d.days} day={day} onDay={(x) => set({ day: x, spread: null })} />
+        <FindName value={params.get("q") ?? ""} onChange={(v) => set("q", v === "" ? null : v)} />
+        <span className="pk-ends">
+          <select
+            className="pk-sort"
+            aria-label="direction"
+            value={direction ?? ""}
+            onChange={(e) => set({ direction: e.target.value || null, pick: null, spread: null })}
+          >
+            <option value="">Any direction</option>
+            <option value="bullish">Gains if it rises</option>
+            <option value="neutral">Wants it to stay put</option>
+            <option value="bearish">Gains if it falls</option>
+          </select>
+          <select className="pk-sort" aria-label="order" value={by.id} onChange={(e) => setSort({ id: e.target.value, reversed: false })}>
+            {TIME_SORTS.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+        </span>
+      </div>
+      {d.structures.length === 0 ? (
+        <Quiet d={d} />
+      ) : (
+        <>
+          <Section concept="add" tag={null} question={QUESTION}>
+            <Card
+              title="What is left, and why"
+              collapseKey="time-funnel"
+              className="lv-12 ss-card"
+              help={FUNNEL_HELP}
+              warnings={<ScanChips d={d} />}
+            >
+              <FunnelBody
+                shown={shown.length}
+                total={all.length}
+                noun="Spreads"
+                reasons={reasons}
+                lead={
+                  <Lead value={`${fmtCount(shown.length)} of ${fmtCount(all.length)}`} unit={fits ? "spreads fit" : "spreads shown"}>
+                    {`on ${plural(rows.length, "name")}${capped && shown.length > 0 ? `, losing ${money(limit)} at most each${gross ? ", before fees" : ""}` : ""}`}
+                  </Lead>
+                }
+              />
+            </Card>
+          </Section>
+          <Section concept="add" tag={null} question="Which one, and what could it do?">
+            {at === null || picked === null ? (
+              <Card title="Names with a spread left" collapseKey="time-names" className="lv-12 ss-card">
+                {all.length === 0 ? (
+                  <Empty title="No spread of this kind on this day’s list">
+                    The scan built {plural(views.length, "spread")} that day, of other kinds or directions.
+                  </Empty>
+                ) : (
+                  <>
+                    <Empty title="No spread fits">
+                      {big.length > 0
+                        ? `${plural(big.length, "spread")} ${big.length === 1 ? "is" : "are"} ${limit === null || f.allRisk ? "left" : `inside your ${money(limit)} limit`}, but too big for the account: ${bigWhy}.`
+                        : nearest !== null && limit !== null
+                          ? `${nearest.s.underlying} comes closest to your limit: one of its spreads can lose $${fmtGrouped(lossOf(nearest.s)!)}, over ${money(limit)}.`
+                          : "The switches above say why each one is hidden."}
+                    </Empty>
+                    <div className="pk-buttons">
+                      {big.length > 0 && big.length < all.length ? (
+                        <button type="button" className="btn" onClick={() => set("size", "all")}>
+                          Show the {fmtCount(big.length)} too big for the account
+                        </button>
+                      ) : null}
+                      {over.length > 0 && over.length < all.length ? (
+                        <button type="button" className="btn" onClick={() => set("risk", "all")}>
+                          Show the {fmtCount(over.length)} over your limit
+                        </button>
+                      ) : null}
+                      <button type="button" className="btn" onClick={showAll}>
+                        {all.length === 1 ? "Show it anyway" : `Show all ${fmtCount(all.length)}`}
+                      </button>
+                    </div>
+                  </>
+                )}
+              </Card>
+            ) : (
+              <>
+                <Names
+                  rows={rows}
+                  at={at}
+                  d={d}
+                  limit={limit}
+                  sorted={by.label}
+                  fits={fits}
+                  onPick={(symbol) => {
+                    jump();
+                    set({ pick: symbol, spread: null });
+                  }}
+                />
+                <TimeTrade
+                  key={at.v.s.underlying}
+                  v={picked}
+                  all={mine}
+                  term={d.terms.find((t) => t.symbol === at.v.s.underlying) ?? null}
+                  day={day}
+                  limit={limit}
+                  minRatio={d.rule.minRatio}
+                  onSpread={(v) => set({ pick: at.v.s.underlying, spread: v === at.v ? null : spreadId(v.s) })}
+                />
+              </>
+            )}
+            <NoSpread d={d} wide={picked === null} />
+            <History d={d} cls={picked === null ? "lv-12" : ""} />
+          </Section>
+        </>
+      )}
+    </Layout>
   );
 }

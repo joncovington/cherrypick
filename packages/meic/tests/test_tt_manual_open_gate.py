@@ -81,43 +81,6 @@ def test_a_halt_refuses_an_open_and_lets_a_close_through(submit):
     assert reached == [True]
 
 
-def _adjust(action, *, dry_run=False):
-    args = type(
-        "Args", (), {"dry_run": dry_run, "order": _order(action, 1), "account_number": None, "order_id": "1"}
-    )()
-    return asyncio.run(tt.cmd_adjust_order(args))
-
-
-def test_a_halt_refuses_an_opening_replacement_and_lets_a_closing_one_through(submit):
-    _, reached = submit
-    _halt()
-    out = _adjust("Sell to Open")
-    assert reached == []
-    assert out["ok"] is False and out["reason"] == "manual_open_refused" and "halt flag" in out["error"]
-    _adjust("Buy to Close")
-    assert reached == [True]
-
-
-def test_a_halt_refuses_a_replacement_that_names_no_legs(submit):
-    """The broker keeps the old order's legs, so a bare new price could be moving an entry."""
-    _, reached = submit
-    _halt()
-    order = json.dumps({"price": 1.2, "price_effect": "credit"})
-    args = type("Args", (), {"dry_run": False, "order": order, "account_number": None, "order_id": "1"})()
-    out = asyncio.run(tt.cmd_adjust_order(args))
-    assert reached == []
-    assert out["reason"] == "manual_open_refused" and "name its legs" in out["error"]
-
-
-def test_an_opening_replacement_goes_through_unhalted_and_as_a_dry_run_under_a_halt(submit):
-    _, reached = submit
-    _adjust("Sell to Open")
-    assert reached == [True]
-    _halt()
-    _adjust("Sell to Open", dry_run=True)
-    assert reached == [True, True]
-
-
 def test_an_unarmed_day_refuses_an_open(submit, monkeypatch):
     run, reached = submit
     monkeypatch.setattr(live_loop, "should_disarm", lambda config, now_min, today: "no arm record for today")

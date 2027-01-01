@@ -129,7 +129,7 @@ their first step (see `.claude/commands/meic-start.md`); the console is already 
 
 ### 7. Enable live trading (when ready)
 
-Tastytrade operations go direct via the Python SDK in `tt.py` — there is no MCP server involved. Live order submission is gated by a single `config.json` key, checked by `tt.py`'s `_live_trading_enabled()` before any `execute_trade`/`adjust_order`/`close_position` call:
+Tastytrade operations go direct via the Python SDK in `tt.py` — there is no MCP server involved. Live order submission is gated by a single `config.json` key, checked by `tt.py`'s `_live_trading_enabled()` before any `execute_trade`/`close_position` call:
 
 ```json
 {
@@ -137,7 +137,7 @@ Tastytrade operations go direct via the Python SDK in `tt.py` — there is no MC
 }
 ```
 
-By default this is `false`, so `execute_trade`/`adjust_order` calls without `--live` always dry-run regardless of this setting, and calls with `--live` are rejected outright. To go live, set `enable_live_trading` to `true` in `config.json` — no restart of the running session is required, since `tt.py` reads `config.json` fresh on every invocation.
+By default this is `false`, so `execute_trade` calls without `--live` always dry-run regardless of this setting, and calls with `--live` are rejected outright. To go live, set `enable_live_trading` to `true` in `config.json` — no restart of the running session is required, since `tt.py` reads `config.json` fresh on every invocation.
 
 That key is the master switch. The deterministic live loop also needs `live.symbol`, a non-empty
 `live.gate0_confirmed` attestation and a designated account, and trades only on a day armed with

@@ -1831,17 +1831,6 @@ MUTANTS: tuple[Mutant, ...] = (
         replacement="always_false",
     ),
     Mutant(
-        id="meic-halt-refuses-opening-replacement",
-        breaks="a working entry can be replaced by hand while the suite is halted",
-        package="meic",
-        tests=(
-            "tests/test_tt_manual_open_gate.py::test_a_halt_refuses_an_opening_replacement_and_lets_a_closing_one_through",
-        ),
-        module="cherrypick.meic.tt",
-        attr="_halt_refusal",
-        replacement="nothing",
-    ),
-    Mutant(
         id="meic-live-daily-loss-breaker",
         breaks="the daily-loss breaker never trips, even on an unreadable ledger",
         package="meic",
@@ -1958,8 +1947,6 @@ MUTANTS: tuple[Mutant, ...] = (
         package="meic",
         tests=(
             "tests/test_tt_designated_account.py::test_an_explicit_account_number_must_be_the_designated_one",
-            "tests/test_tt_designated_account.py::"
-            "test_a_mutating_command_refuses_without_a_designated_account[adjust_order]",
             "tests/test_tt_designated_account.py::"
             "test_a_mutating_command_refuses_without_a_designated_account[close_position]",
             "tests/test_tt_designated_account.py::"

@@ -1,8 +1,8 @@
 """`tt`'s order and account-mutating commands act on the DESIGNATED account or refuse (2026-10-12).
 
 They used to resolve through `core.broker.resolve_account`, whose last resort is the login's first
-account: with the designation unset or the keyring unreadable, `execute_trade` (dry run or live),
-`adjust_order` and `close_position` would have acted on whichever account the broker listed first.
+account: with the designation unset or the keyring unreadable, `execute_trade` (dry run or live)
+and `close_position` would have acted on whichever account the broker listed first.
 Read-only commands keep the fallback. No broker or keyring is touched here: `_get_account` is a fake
 that records what it was asked for, and the designation is pinned per test (conftest pins a fake).
 """
@@ -62,9 +62,6 @@ _MUTATING = {
     ),
     "execute_trade live": lambda: tt.cmd_execute_trade(
         SimpleNamespace(dry_run=False, order=_OPEN, account_number=None)
-    ),
-    "adjust_order": lambda: tt.cmd_adjust_order(
-        SimpleNamespace(dry_run=False, order=_OPEN, order_id="1", account_number=None)
     ),
     "close_position": lambda: tt.cmd_close_position(SimpleNamespace(order_id="1", account_number=None)),
 }

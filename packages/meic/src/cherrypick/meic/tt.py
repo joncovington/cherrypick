@@ -14,7 +14,6 @@ Usage:
       [--short_delta F] [--around_price F]
   python src/tt.py get_working_orders [--account_number X]
   python src/tt.py execute_trade --order '<JSON>' [--account_number X] [--live | --deploy_limit_pct P]
-  python src/tt.py adjust_order --order_id N --order '<JSON>' [--account_number X] [--live]
   python src/tt.py close_position --order_id N [--account_number X]
   python src/tt.py stream_status
   python src/tt.py stream_subscribe --symbols XSP .XSP260630C745 ...
@@ -391,7 +390,7 @@ async def _trading_account(account_number: str | None = None):
 
     `_get_account` resolves through `core.broker.resolve_account`, whose last resort is the first
     account on the login -- right for a read, wrong for an order: with the designation unset or the
-    keyring unreadable, `execute_trade`, `adjust_order` and `close_position` would have acted on
+    keyring unreadable, `execute_trade` and `close_position` would have acted on
     whichever account the broker happened to list first. They now refuse, as the live loop's adapter
     does (`core.execution.AccountNotDesignated`). An explicit `--account_number` must BE the designated
     one; otherwise typing a number would walk around the refusal. Read-only commands keep the fallback."""
@@ -1107,13 +1106,6 @@ def _opens_position(spec: dict) -> bool:
     return any("to open" in str(leg.get("action", "")).lower() for leg in spec.get("legs") or [])
 
 
-def _halt_refusal() -> str | None:
-    """Why an order that opens a position is refused under the halt flag, or None."""
-    if _home.halt_flag_path().exists():
-        return "halt flag present -- no new live position while the suite is halted (closes are unaffected)"
-    return None
-
-
 def _manual_open_refusal(config: dict, spec: dict) -> str | None:
     """Why a hand-placed live OPENING order is refused, or None (2026-10-27). The loop's entry rules,
     applied to the manual door: the suite halt flag, today's arm record (`/live-meic-start`, read
@@ -1123,9 +1115,8 @@ def _manual_open_refusal(config: dict, spec: dict) -> str | None:
     arm could still be opened by hand. Closing orders never reach this."""
     from cherrypick.meic import live_loop  # lazy: live_loop's imports are heavy and reach tt's helpers
 
-    halted = _halt_refusal()
-    if halted:
-        return halted
+    if _home.halt_flag_path().exists():
+        return "halt flag present -- no new live position while the suite is halted (closes are unaffected)"
     now = datetime.now(_ET)
     reason = live_loop.should_disarm(config, now.hour * 60 + now.minute, now.date().isoformat())
     if reason:
@@ -1258,46 +1249,6 @@ async def cmd_execute_trade(args) -> dict:
         out = _error(exc)
         out["external_identifier"] = ext
         return out
-
-
-async def cmd_adjust_order(args) -> dict:
-    if not _live_trading_enabled():
-        return {
-            "ok": False,
-            "error": "Live trading is disabled. Set enable_live_trading=true in config.json.",
-        }
-    try:
-        spec = json.loads(args.order)
-        try:
-            spec = _occ_legs(spec)  # a replacement names its legs to the broker too
-        except ValueError as exc:
-            return _leg_refusal(exc)
-        dry_run = getattr(args, "dry_run", True)
-        # Under a halt a replacement that opens is refused, and the order it would have replaced stays as
-        # it is. The broker keeps the old order's legs whatever these say, so one that names none is not
-        # known to be a close and is refused too. One that names closing legs always gets through.
-        if not dry_run and (_opens_position(spec) or not spec.get("legs")):
-            refusal = _halt_refusal()
-            if refusal:
-                if not spec.get("legs"):
-                    refusal += "; to replace a closing order, name its legs"
-                return {"ok": False, "reason": "manual_open_refused", "error": refusal}
-        account = await _trading_account(getattr(args, "account_number", None))
-        session = get_session()
-        order = _build_order(spec)
-        # Through the shared seam since 2026-09-17: the same preflight-then-submit path and the
-        # same deploy governor as execute_trade. This used to call the SDK's replace directly.
-        return await _broker.replace_order(
-            account,
-            session,
-            args.order_id,
-            order,
-            live=not dry_run,
-            serialize=_serialize,
-            deploy_limit_pct=_load_config().get("account_deploy_limit_pct") or None,
-        )
-    except Exception as exc:
-        return _error(exc)
 
 
 async def cmd_close_position(args) -> dict:
@@ -1925,12 +1876,6 @@ def main():
         help="Dry run only: the deploy governor's limit for this preflight, in place of config's",
     )
 
-    p_ao = sub.add_parser("adjust_order")
-    p_ao.add_argument("--order_id", required=True, type=int)
-    p_ao.add_argument("--order", required=True, help="JSON order spec")
-    p_ao.add_argument("--account_number", default=None)
-    p_ao.add_argument("--live", dest="dry_run", action="store_false")
-
     p_cp = sub.add_parser("close_position")
     p_cp.add_argument("--order_id", required=True, type=int)
     p_cp.add_argument("--account_number", default=None)
@@ -2035,7 +1980,6 @@ def main():
         "get_gex": cmd_get_gex,
         "get_working_orders": cmd_get_working_orders,
         "execute_trade": cmd_execute_trade,
-        "adjust_order": cmd_adjust_order,
         "close_position": cmd_close_position,
         "stream_subscribe": cmd_stream_subscribe,
     }

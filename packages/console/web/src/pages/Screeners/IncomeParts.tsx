@@ -1,0 +1,171 @@
+/** The pieces the income-list tabs share: the bar of what each filter hides with its switches, the reasons no
+ *  row was built, the day stepper and the name search. They place counts and words, and decide nothing. */
+import { useEffect, useRef, type ReactNode } from "react";
+import { fmtCount } from "../../lib/format";
+import { dayLabel } from "../Meic/SummarySlide";
+
+export function Layout({ children }: { children: ReactNode }) {
+  return <div className="pf-layout pf-plain pa-layout mt-layout pk-layout">{children}</div>;
+}
+
+export function Empty({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="po-none">
+      <b>{title}</b>
+      <p>{children}</p>
+    </div>
+  );
+}
+
+export interface Reason {
+  id: string;
+  label: string;
+  why: string;
+  hidden: number;
+  /** Names it would hide that are showing: said while its switch is off. */
+  marked: number;
+  on: boolean;
+  /** Said in place of that count, for a reason that is no switch. */
+  off?: string;
+  control: ReactNode;
+}
+
+export function Switch({ label, on, onChange }: { label: string; on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} aria-label={`hide: ${label}`} className="fs-switch" onClick={() => onChange(!on)}>
+      <span className="fs-track" aria-hidden="true" />
+    </button>
+  );
+}
+
+/** Every row on the day's list as one bar, the shown ones first, beside why the rest are hidden. */
+export function FunnelBody({
+  shown,
+  total,
+  noun,
+  lead,
+  reasons,
+  children,
+}: {
+  shown: number;
+  total: number;
+  /** What a count counts: "Names", "Setups". */
+  noun: string;
+  lead: ReactNode;
+  reasons: Reason[];
+  children?: ReactNode;
+}) {
+  return (
+    <div className="pk-funnel">
+      <div>
+        {lead}
+        <div className="pk-bar" role="img" aria-label={`${shown} of ${total} shown`}>
+          {shown > 0 ? <i className="is-shown" style={{ flexGrow: shown }} /> : null}
+          {reasons.map((r, i) =>
+            r.hidden > 0 ? <i key={r.id} className={`is-r${i}`} style={{ flexGrow: r.hidden }} title={`${r.label}: ${r.hidden}`} /> : null,
+          )}
+        </div>
+        <ul className="mt-legend" aria-label="legend">
+          <li>
+            <i className="pk-key is-shown" />
+            shown
+          </li>
+          <li>
+            <i className="pk-key is-r1" />
+            hidden, by the reason beside it
+          </li>
+        </ul>
+        {children}
+      </div>
+      <div>
+        <div className="pk-why-head" aria-hidden="true">
+          <span />
+          <span>Hidden because</span>
+          <span>{noun}</span>
+          <span>Hide</span>
+        </div>
+        <ul className="pk-why">
+          {reasons.map((r, i) => (
+            <li key={r.id}>
+              <i className={`pk-key ${r.on ? `is-r${i}` : "is-off"}`} />
+              <span title={r.why}>{r.label}</span>
+              <span className={`pk-n ${r.on ? "" : "muted"}`}>{r.on ? fmtCount(r.hidden) : (r.off ?? `${fmtCount(r.marked)} shown`)}</span>
+              {r.control}
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+/** Why the rest of the names have no row, the largest count first; a reason with no words here shows as written. */
+export function Drops({ dropped, words }: { dropped: Record<string, number>; words: Record<string, string> }) {
+  const rows = Object.entries(dropped).sort((a, b) => b[1] - a[1]);
+  const most = rows[0]?.[1] ?? 0;
+  if (rows.length === 0) return null;
+  return (
+    <ul className="pk-drops">
+      {rows.map(([why, n]) => (
+        <li key={why}>
+          <span>{words[why] ?? why}</span>
+          <i>
+            <i style={{ width: `${Math.max(1, (n / most) * 100)}%` }} />
+          </i>
+          <b>{fmtCount(n)}</b>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The day the list was built, newest first in `days`; null means the newest. */
+export function DayStep({ days, day, onDay }: { days: string[]; day: string; onDay: (day: string | null) => void }) {
+  const at = days.indexOf(day);
+  const go = (i: number) => onDay(i === 0 ? null : days[i]!);
+  return (
+    <span className="mt-day">
+      <button type="button" aria-label="previous session" disabled={at >= days.length - 1} onClick={() => go(at + 1)}>
+        ‹
+      </button>
+      <select aria-label="session" value={day} onChange={(e) => go(days.indexOf(e.target.value))}>
+        {days.map((d) => (
+          <option key={d} value={d}>
+            {dayLabel(d)}
+          </option>
+        ))}
+      </select>
+      <button type="button" aria-label="next session" disabled={at <= 0} onClick={() => go(at - 1)}>
+        ›
+      </button>
+    </span>
+  );
+}
+
+export function FindName({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <input
+      className="pk-find"
+      type="search"
+      placeholder="Find a name"
+      aria-label="Find a name"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+    />
+  );
+}
+
+/** Where the picked trade sits under the list (a phone), a press on a row brings it into view. Call the
+ *  returned function on the press, before `pick` changes. */
+export function useTradeJump(pick: string | null): () => void {
+  const jump = useRef(false);
+  useEffect(() => {
+    if (!jump.current) return;
+    jump.current = false;
+    const el = document.querySelector(".pk-trade");
+    if (el && el.getBoundingClientRect().top > window.innerHeight * 0.6) el.scrollIntoView({ block: "start" });
+  }, [pick]);
+  return () => {
+    jump.current = true;
+  };
+}

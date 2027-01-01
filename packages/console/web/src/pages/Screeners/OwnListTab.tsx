@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
 import type { FairValueFields, IncomeList, IncomeListPayload, IncomeListRow, SkateBand } from "@console/shared";
 import { CardHelpButton, HelpSection, HelpWarn, type CardHelpContent } from "../../components/CardHelp";
@@ -14,7 +14,8 @@ import { fmtCount, fmtGrouped, plural } from "../../lib/format";
 import { writePref } from "../../lib/prefs";
 import { at12, help, shortDay } from "../Earnings/EarningsParts";
 import { Lead } from "../Live/PortfolioCards";
-import { Cash, Pick, dayLabel } from "../Meic/SummarySlide";
+import { Cash, Pick } from "../Meic/SummarySlide";
+import { DayStep, Drops, Empty, FindName, FunnelBody, Layout, Switch, useTradeJump, type Reason } from "./IncomeParts";
 import { IncomeTrade, tradeName } from "./IncomeTrade";
 import { useParamState } from "./ScreenerParts";
 import { sameSessionRun, skateLens, type SkateLens } from "./skateRows";
@@ -234,27 +235,6 @@ const FUNNEL_HELP = help("What is left, and why", [
   ["Smallest credit", "One contract, after its opening fee (before it, on a day marked before fees). Remembered for each list."],
 ]);
 
-interface Reason {
-  id: string;
-  label: string;
-  why: string;
-  hidden: number;
-  /** Names it would hide that are showing: said while its switch is off. */
-  marked: number;
-  on: boolean;
-  /** Said in place of that count, for a reason that is no switch. */
-  off?: string;
-  control: ReactNode;
-}
-
-function Switch({ label, on, onChange }: { label: string; on: boolean; onChange: (on: boolean) => void }) {
-  return (
-    <button type="button" role="switch" aria-checked={on} aria-label={`hide: ${label}`} className="fs-switch" onClick={() => onChange(!on)}>
-      <span className="fs-track" aria-hidden="true" />
-    </button>
-  );
-}
-
 function Funnel({
   data,
   shown,
@@ -312,52 +292,18 @@ function Funnel({
         </>
       }
     >
-      <div className="pk-funnel">
-        <div>
+      <FunnelBody
+        shown={shown}
+        total={data.rows.length}
+        noun="Names"
+        reasons={reasons}
+        lead={
           <Lead value={`${fmtCount(fits)} of ${fmtCount(data.rows.length)}`} unit={judged && fitOn ? `${word} fit` : `${word} shown`}>
             {sub}
             {unchecked}
           </Lead>
-          <div className="pk-bar" role="img" aria-label={`${shown} of ${data.rows.length} shown`}>
-            {shown > 0 ? <i className="is-shown" style={{ flexGrow: shown }} /> : null}
-            {reasons.map((r, i) =>
-              r.hidden > 0 ? (
-                <i key={r.id} className={`is-r${i}`} style={{ flexGrow: r.hidden }} title={`${r.label}: ${r.hidden}`} />
-              ) : null,
-            )}
-          </div>
-          <ul className="mt-legend" aria-label="legend">
-            <li>
-              <i className="pk-key is-shown" />
-              shown
-            </li>
-            <li>
-              <i className="pk-key is-r1" />
-              hidden, by the reason beside it
-            </li>
-          </ul>
-        </div>
-        <div>
-          <div className="pk-why-head" aria-hidden="true">
-            <span />
-            <span>Hidden because</span>
-            <span>Names</span>
-            <span>Hide</span>
-          </div>
-          <ul className="pk-why">
-            {reasons.map((r, i) => (
-              <li key={r.id}>
-                <i className={`pk-key ${r.on ? `is-r${i}` : "is-off"}`} />
-                <span title={r.why}>{r.label}</span>
-                <span className={`pk-n ${r.on ? "" : "muted"}`}>
-                  {r.on ? fmtCount(r.hidden) : (r.off ?? `${fmtCount(r.marked)} shown`)}
-                </span>
-                {r.control}
-              </li>
-            ))}
-          </ul>
-        </div>
-      </div>
+        }
+      />
     </Card>
   );
 }
@@ -611,8 +557,6 @@ const DROPPED: Record<string, string> = {
 };
 
 function NeverListed({ data, wide }: { data: IncomeListPayload; wide: boolean }) {
-  const dropped = Object.entries(data.dropped).sort((a, b) => b[1] - a[1]);
-  const most = dropped[0]?.[1] ?? 0;
   return (
     <Card
       title="Names that never made the list"
@@ -629,19 +573,7 @@ function NeverListed({ data, wide }: { data: IncomeListPayload; wide: boolean })
       <Lead value={`${fmtCount(data.rows.length)} of ${fmtCount(data.names)}`} unit="names listed">
         every stock and fund with weekly options and $100M traded per day
       </Lead>
-      {dropped.length > 0 ? (
-        <ul className="pk-drops">
-          {dropped.map(([why, n]) => (
-            <li key={why}>
-              <span>{DROPPED[why] ?? why}</span>
-              <i>
-                <i style={{ width: `${Math.max(1, (n / most) * 100)}%` }} />
-              </i>
-              <b>{fmtCount(n)}</b>
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      <Drops dropped={data.dropped} words={DROPPED} />
       <div className="pf-mores pf-push">
         <GuideLink to="/help/screeners#the-income-lists" />
       </div>
@@ -652,10 +584,6 @@ function NeverListed({ data, wide }: { data: IncomeListPayload; wide: boolean })
 /* --- the tab ----------------------------------------------------------------------------- */
 
 const LISTS = ["short puts", "covered calls"] as const;
-
-function Layout({ children }: { children: ReactNode }) {
-  return <div className="pf-layout pf-plain pa-layout mt-layout pk-layout">{children}</div>;
-}
 
 export function OwnListTab({ list }: { list: IncomeList }) {
   const { params, set, clear } = useParamState();
@@ -669,15 +597,8 @@ export function OwnListTab({ list }: { list: IncomeList }) {
   const skate = useSkate(day, day !== null);
   const run = sameSessionRun(skate.data, day);
   const lens = run === null ? null : skateLens(run.rows, calls ? "C" : "P", band);
-  const jump = useRef(false);
   const pick = params.get("pick");
-  // Where the trade sits under the list (a phone), a press on a row brings it into view.
-  useEffect(() => {
-    if (!jump.current) return;
-    jump.current = false;
-    const el = document.querySelector(".pk-trade");
-    if (el && el.getBoundingClientRect().top > window.innerHeight * 0.6) el.scrollIntoView({ block: "start" });
-  }, [pick]);
+  const jump = useTradeJump(pick);
 
   const choose = (
     <Pick
@@ -720,7 +641,6 @@ export function OwnListTab({ list }: { list: IncomeList }) {
   const picked = rows.find((r) => r.symbol === pick) ?? rows[0] ?? null;
   const count = (test: (r: IncomeListRow) => boolean) => shown.filter(test).length;
   const flip = (key: string, off: string) => (on: boolean) => set(key, on ? null : off);
-  const at = data.days.indexOf(day);
 
   const reasons: Reason[] = [
     {
@@ -826,39 +746,8 @@ export function OwnListTab({ list }: { list: IncomeList }) {
     <Layout>
       <div className="pk-controls">
         {choose}
-        <span className="mt-day">
-          <button
-            type="button"
-            aria-label="previous session"
-            disabled={at >= data.days.length - 1}
-            onClick={() => set("day", data.days[at + 1]!)}
-          >
-            ‹
-          </button>
-          <select aria-label="session" value={day} onChange={(e) => set("day", e.target.value === data.days[0] ? null : e.target.value)}>
-            {data.days.map((d) => (
-              <option key={d} value={d}>
-                {dayLabel(d)}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            aria-label="next session"
-            disabled={at <= 0}
-            onClick={() => set("day", at - 1 === 0 ? null : data.days[at - 1]!)}
-          >
-            ›
-          </button>
-        </span>
-        <input
-          className="pk-find"
-          type="search"
-          placeholder="Find a name"
-          aria-label="Find a name"
-          value={params.get("q") ?? ""}
-          onChange={(e) => set("q", e.target.value === "" ? null : e.target.value)}
-        />
+        <DayStep days={data.days} day={day} onDay={(d) => set("day", d)} />
+        <FindName value={params.get("q") ?? ""} onChange={(v) => set("q", v === "" ? null : v)} />
         <select className="pk-sort" aria-label="order" value={by.id} onChange={(e) => setSort({ id: e.target.value, reversed: false })}>
           {INCOME_LIST_SORTS.map((s) => (
             <option key={s.id} value={s.id}>
@@ -902,7 +791,7 @@ export function OwnListTab({ list }: { list: IncomeList }) {
               sorted={by.label}
               lens={lens}
               onPick={(s) => {
-                jump.current = true;
+                jump();
                 set("pick", s);
               }}
             />
@@ -926,14 +815,5 @@ export function OwnListTab({ list }: { list: IncomeList }) {
         <NeverListed data={data} wide={picked === null || noLot} />
       </Section>
     </Layout>
-  );
-}
-
-function Empty({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className="po-none">
-      <b>{title}</b>
-      <p>{children}</p>
-    </div>
   );
 }

@@ -31198,16 +31198,31 @@ span.ec-name {
   margin-left: auto;
   background: var(--surface);
 }
+.pk-ends {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-8);
+  margin-left: auto;
+}
+.pk-ends > .pk-sort {
+  max-width: 280px;
+  margin-left: 0;
+}
 .pk-layout .pf-row > .card {
   align-self: start;
 }
 .pk-layout .pf-row > .card.pk-names,
+.pk-layout .pf-row > .card.pk-often:not(.lv-12, .lv-6),
 .pk-layout .pf-row > .card.pk-dropped:not(.lv-12) {
   grid-column: 1 / span 6;
 }
 .pk-layout .pf-row > .card.pk-trade {
   grid-column: 7 / -1;
   grid-row: 1 / span 2;
+}
+/* A third card beside it. Its weight is the rule's above, so the one-column layout below still undoes both. */
+.pk-layout .pf-row > .card.pk-trade:where(:has(~ .pk-often)) {
+  grid-row: 1 / span 3;
 }
 .pk-layout .pf-row:has(> .pk-trade) {
   grid-template-rows: auto 1fr;
@@ -31344,6 +31359,22 @@ span.ec-name {
 }
 .pk-list.is-nocash .pk-row {
   grid-template-columns: 64px 56px minmax(0, 1fr) 80px;
+}
+.pk-list.is-spread .pk-row {
+  grid-template-columns: 64px minmax(0, 1.1fr) minmax(0, 1fr) 80px;
+}
+.pk-list.is-spread .pk-far {
+  grid-template-columns: minmax(0, 1fr) 76px;
+}
+.pk-spread small {
+  font-family: var(--text-face);
+}
+.pk-row-head i {
+  font-style: normal;
+}
+.pk-row-head em {
+  display: none;
+  font-style: normal;
 }
 .pk-list {
   margin: 0 -12px;
@@ -31525,6 +31556,88 @@ button.pk-row:hover {
   transform: translateX(-8px);
   text-align: left;
 }
+/* A spread's two strikes and the share price stand close together, so the price has a line of its own above. */
+.pk-pay.is-spread {
+  margin-top: 88px;
+}
+.pk-pay.is-spread .pk-mark.is-spot {
+  top: -42px;
+}
+.pk-two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-8) var(--sp-24);
+}
+.pk-widths {
+  margin: 24px 0 16px;
+}
+.pk-widths h4 {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+  margin: 0 0 12px;
+  font-size: var(--fs-13);
+  font-weight: var(--fw-strong);
+}
+.pk-widths ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pk-width,
+.pk-widths li {
+  display: grid;
+  align-items: center;
+  font-size: var(--fs-12);
+}
+.pk-width {
+  grid-template-columns: 48px 64px minmax(0, 1fr) minmax(0, 1fr) 48px;
+  gap: var(--sp-12);
+  min-width: 0;
+  padding: 0 0 0 12px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-12);
+  text-align: left;
+}
+.pk-width > :nth-child(n + 3) {
+  text-align: right;
+}
+.pk-width-head {
+  margin-right: 124px;
+  padding-bottom: 8px;
+  color: var(--text-muted);
+}
+button.pk-width {
+  min-height: 40px;
+  font-family: var(--num-face);
+  cursor: pointer;
+}
+.pk-widths li {
+  grid-template-columns: minmax(0, 1fr) 124px;
+  border-top: 1px solid var(--border);
+}
+.pk-widths li:hover {
+  background: var(--surface-raised);
+}
+.pk-widths li.is-on {
+  border-top-color: transparent;
+  border-radius: var(--r-m);
+  background: color-mix(in srgb, var(--accent-text) 12%, var(--surface));
+  box-shadow: inset 2px 0 0 var(--accent-text);
+}
+.pk-widths li.is-on + li {
+  border-top-color: transparent;
+}
+.pk-width-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--sp-4);
+  padding: 4px 8px 4px 12px;
+}
 .pk-mark b {
   display: block;
   color: var(--text);
@@ -31534,6 +31647,182 @@ button.pk-row:hover {
 }
 .pk-mark.is-spot b {
   color: var(--accent-text);
+}
+/* The time spreads: every spread on the name, the two volatilities that list it, and the names that came near. */
+.pk-width.is-time {
+  grid-template-columns: 64px minmax(0, 1fr) 76px 76px;
+}
+.pk-width.is-time > :nth-child(2) {
+  font-family: var(--text-face);
+}
+.pk-pay .is-lower {
+  fill: none;
+  stroke: var(--warn);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+.mt-legend i.pk-key.is-lower {
+  width: 14px;
+  height: 0;
+  border-top: 2px dashed var(--warn);
+  border-radius: 0;
+  background: none;
+}
+.mt-legend i.pk-key.is-rule {
+  width: 2px;
+  height: 12px;
+  border-radius: 0;
+  background: var(--warn);
+}
+.pk-iv {
+  margin: 24px 0 16px;
+  padding: 12px 16px;
+  border-radius: var(--r-m);
+  background: var(--surface-raised);
+  font-size: var(--fs-12);
+}
+.pk-iv h4 {
+  margin: 0 0 8px;
+  font-size: var(--fs-13);
+  font-weight: var(--fw-strong);
+}
+.pk-iv ul,
+.pk-near-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pk-iv li {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr) 40px;
+  gap: var(--sp-12);
+  align-items: center;
+  min-height: 28px;
+}
+.pk-iv li > i,
+.pk-iv li > i > i {
+  display: block;
+  height: 6px;
+  border-radius: var(--r-bar);
+}
+.pk-iv li > i {
+  background: var(--border-strong);
+}
+.pk-iv li > i > i {
+  background: var(--text-muted);
+}
+.pk-iv li.is-front > i > i {
+  background: var(--accent-text);
+}
+.pk-iv b {
+  font-family: var(--num-face);
+  text-align: right;
+}
+.pk-iv p {
+  margin: 8px 0 0;
+  color: var(--text-muted);
+}
+.pk-iv p b {
+  color: var(--text);
+}
+.pk-near-list li,
+.pk-near-head {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) 40px minmax(0, 1fr);
+  gap: var(--sp-12);
+  align-items: center;
+  font-size: var(--fs-12);
+}
+.pk-near-head {
+  padding-bottom: 8px;
+  color: var(--text-muted);
+}
+.pk-near-head > :nth-child(3) {
+  text-align: right;
+}
+.pk-near-list li {
+  min-height: 44px;
+  border-top: 1px solid var(--border);
+}
+.pk-near-list li > b {
+  font-family: var(--num-face);
+}
+.pk-near-list li > b:nth-of-type(2) {
+  text-align: right;
+}
+.pk-near-list small {
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+}
+.pk-gap {
+  position: relative;
+  height: 20px;
+}
+.pk-gap i {
+  position: absolute;
+}
+.pk-gap .is-reach {
+  top: 9px;
+  left: 0;
+  height: 2px;
+  background: color-mix(in srgb, var(--accent-text) 55%, transparent);
+}
+.pk-gap .is-at {
+  top: 5px;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  border-radius: var(--r-pill);
+  background: var(--accent-text);
+}
+.pk-gap .is-rule {
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--warn);
+}
+.pk-hist {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: var(--sp-6) var(--sp-8);
+  margin-top: 24px;
+  color: var(--text-muted);
+  font-family: var(--num-face);
+  font-size: var(--fs-11);
+}
+.pk-hist-y,
+.pk-hist-x {
+  display: flex;
+  justify-content: space-between;
+}
+.pk-hist-y {
+  flex-direction: column;
+  text-align: right;
+}
+.pk-hist-x {
+  grid-column: 2;
+}
+.pk-hist-bars {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: flex-end;
+  height: 96px;
+  border-bottom: 1px solid var(--border-strong);
+}
+.pk-hist-bars i {
+  flex: 1;
+  min-height: 2px;
+  border-radius: var(--r-bar) var(--r-bar) 0 0;
+  background: color-mix(in srgb, var(--accent-text) 55%, var(--surface));
+}
+.pk-hist-bars i.is-none {
+  background: var(--border-strong);
+}
+.pk-hist-bars i.is-now {
+  background: var(--accent-text);
+}
+.pk-layout .pf-row:has(> .pk-trade ~ .pk-often) {
+  grid-template-rows: auto auto 1fr;
 }
 .pk-facts {
   display: grid;
@@ -31615,6 +31904,7 @@ button.pk-row:hover {
 }
 @container pf (max-width: 860px) {
   .pk-layout .pf-row > .card.pk-names,
+  .pk-layout .pf-row > .card.pk-often:not(.lv-12, .lv-6),
   .pk-layout .pf-row > .card.pk-dropped:not(.lv-12),
   .pk-layout .pf-row > .card.pk-trade {
     grid-column: 1 / -1;
@@ -31653,6 +31943,54 @@ button.pk-row:hover {
   .pk-far {
     grid-template-columns: minmax(0, 1fr);
   }
+  .pk-ends {
+    flex: 1 1 100%;
+    margin-left: 0;
+  }
+  .pk-ends > .pk-sort {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .pk-list.is-spread .pk-row {
+    grid-template-columns: 48px minmax(0, 1fr) 68px 68px;
+    gap: var(--sp-8);
+  }
+  .pk-list.is-spread .pk-far {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pk-list.is-spread button.pk-row {
+    align-items: start;
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+  .pk-spread small {
+    white-space: nowrap;
+  }
+  .pk-list.is-spread .pk-row-head i {
+    display: none;
+  }
+  .pk-row-head em {
+    display: inline;
+  }
+  .pk-two,
+  .pk-widths li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pk-width-head {
+    margin-right: 0;
+  }
+  .pk-width {
+    grid-template-columns: 36px 48px minmax(0, 1fr) minmax(0, 1fr) 36px;
+    gap: var(--sp-6);
+    padding: 0 4px;
+  }
+  .pk-width-chips {
+    justify-content: flex-start;
+    padding: 0 4px 8px;
+  }
+  .pk-width-chips:empty {
+    display: none;
+  }
   .pk-row-head > :nth-child(3) {
     text-align: right;
   }
@@ -31662,5 +32000,25 @@ button.pk-row:hover {
   .pk-drops li {
     grid-template-columns: 150px minmax(0, 1fr) 32px;
     gap: var(--sp-8);
+  }
+  .pk-width.is-time {
+    grid-template-columns: 70px minmax(0, 1fr) 62px 62px;
+  }
+  .pk-iv li {
+    grid-template-columns: 104px minmax(0, 1fr) 40px;
+  }
+  .pk-near-list li,
+  .pk-near-head {
+    grid-template-columns: 52px minmax(0, 1fr) 40px;
+  }
+  .pk-near-list li {
+    row-gap: 0;
+    padding: 8px 0;
+  }
+  .pk-near-list li > small {
+    grid-column: 2 / -1;
+  }
+  .pk-near-head > :last-child {
+    display: none;
   }
 }

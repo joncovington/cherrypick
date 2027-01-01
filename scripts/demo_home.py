@@ -1753,7 +1753,9 @@ def _strike_step(spot: float) -> float:
 def write_screeners(ctx: Ctx, mk: Market) -> None:
     """Skate bands, our short-put / covered-call / credit-spread lists, written in the builders' file shapes."""
     use_this_checkout()
+    from cherrypick.core import bs
     from cherrypick.manage import pricing
+    from cherrypick.technicals import creditspreads
     from cherrypick.technicals.incomelists import LIST_VERSION, trade_terms
 
     D = ctx.day
@@ -1919,33 +1921,46 @@ def write_screeners(ctx: Ctx, mk: Market) -> None:
         if s not in ("DDD",)
     ]
     spreads = []
+    credit_rule = creditspreads.rule()
+    lowest, highest = credit_rule["credit_share"]
     for sym in ("AAA", "BBB", "CCC", "SPY", "QQQ", "IWM"):
         spot = mk.px(sym, D)
         iv = SCREEN_IV[sym]
-        short_k = snap(spot, 0.915)
+        step = _strike_step(spot)
+        strikes = [snap(spot, 1 - n / 200) for n in range(21)]
+        short_k = min(strikes, key=lambda k: abs(abs(opt(spot, k, iv, "P")[1]) - credit_rule["short_delta"]))
         s_mid, s_delta = opt(spot, short_k, iv, "P")
-        width = _strike_step(spot) * (5 if spot < 100 else 5)
-        long_k = round(short_k - width, 2)
-        l_mid, l_delta = opt(spot, long_k, iv, "P")
-        credit = round(max(s_mid - l_mid - 0.04, 0.05), 2)
-        price = {
-            "long": long_k,
-            "long_delta": l_delta,
-            "width": width,
-            "credit": credit,
-            "credit_mid": round(s_mid - l_mid, 2),
-            "credit_width": round(credit / width, 3),
-            "max_loss": round(width - credit, 2),
-            "credit_max_loss": round(credit / (width - credit), 3),
-            "passes": True,
-        }
+        widths = []
+        for n in (1, 2, 3, 5):
+            width = step * n
+            long_k = round(short_k - width, 2)
+            l_mid, l_delta = opt(spot, long_k, iv, "P")
+            credit = round(max(s_mid - l_mid - 0.04, 0.05), 2)
+            widths.append(
+                {
+                    "unit": "strikes",
+                    "size": n,
+                    "long": long_k,
+                    "long_delta": l_delta,
+                    "width": width,
+                    "credit": credit,
+                    "credit_mid": round(s_mid - l_mid, 2),
+                    "credit_width": round(credit / width, 3),
+                    "max_loss": round(width - credit, 2),
+                    "credit_max_loss": round(credit / (width - credit), 3),
+                    "passes": True,
+                    "trade": creditspreads.trade_terms(sym, "P", short_k, width, credit),
+                }
+            )
+        paying = [w for w in widths if lowest <= w["credit_width"] <= highest]
+        price = {k: v for k, v in paying[-1].items() if k not in ("unit", "size")} if paying else None
         spreads.append(
             {
                 "symbol": sym,
                 "type": SCREEN_NAMES[sym],
                 "spread": "put",
-                "setups": [],
-                "signals": [],
+                "setups": ["pullback"],
+                "signals": [{"setup": "pullback", "side": "P", "date": D.isoformat(), "ago": 0}],
                 "conflict": False,
                 "spot": spot,
                 "expiry": expiry.isoformat(),
@@ -1957,10 +1972,11 @@ def write_screeners(ctx: Ctx, mk: Market) -> None:
                     "iv": iv,
                     "bid": round(s_mid - 0.03, 2),
                     "ask": round(s_mid + 0.03, 2),
+                    "prob_past": round(bs.prob_itm(spot, short_k, years, iv, "P", rate), 4),
                 },
                 "pick": price,
-                "window": "45-60",
-                "widths": [{"unit": "strikes", "size": 5, **price}],
+                "window": "28-63",
+                "widths": widths,
                 "earnings": "clear" if SCREEN_NAMES[sym] == "Stock" else "none",
                 "earnings_date": None,
                 "earnings_estimated": False,
@@ -1978,18 +1994,12 @@ def write_screeners(ctx: Ctx, mk: Market) -> None:
         "dropped": {
             "short-puts": {"thin": 2},
             "covered-calls": {"thin": 2},
-            "credit-spreads": {"no_signal": 1},
+            "credit-spreads": {"no fresh setup entry": 1},
         },
         "rule": {
             "short_put_delta": 0.16,
             "covered_call_delta": 0.16,
-            "credit_spreads": {
-                "short_delta": 0.16,
-                "credit_share": [0.2, 0.4],
-                "recent_sessions": 10,
-                "tested": "provisional",
-                "selections": {},
-            },
+            "credit_spreads": credit_rule,
         },
         "lists": {"short-puts": puts, "covered-calls": calls, "credit-spreads": spreads},
     }
@@ -2364,7 +2374,7 @@ def write_time_spreads(ctx: Ctx, mk: Market) -> None:
     """The scanner's day (Screeners, time spreads): term rows, quoted chains for the shortlist, and the
     structures manage's own `timespreads.build_all` makes from them."""
     use_this_checkout()
-    from cherrypick.manage import pricing, timespreads
+    from cherrypick.manage import pricing, timespread_terms, timespreads
     from cherrypick.manage import rules as manage_rules
 
     D = ctx.day
@@ -2439,7 +2449,8 @@ def write_time_spreads(ctx: Ctx, mk: Market) -> None:
     }
     built = timespreads.build_all(doc, D, rules)
     doc.pop("chains")  # the file the console reads keeps the structures, not every quote
-    doc.update({"structures": built["rows"], "structures_dropped": built["dropped"], "order": built["order"]})
+    structures = timespread_terms.add_terms(built["rows"], D, float(rules["pricing"]["rate"]), {})
+    doc.update({"structures": structures, "structures_dropped": built["dropped"], "order": built["order"]})
     write_json(ctx.p("data", "time-spreads", f"{D.isoformat()}.json"), doc)
 
 

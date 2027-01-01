@@ -10,7 +10,7 @@ of our own. The next six are lists of option trades, with fair value as the odd 
 ## What you see
 
 Most tabs are one card with a title, a small amber flag, a `?` button and a `filter & sort` button
-(puts & calls keeps its filters on the page, below). Most show
+(puts & calls, credit spreads and time spreads keep their filters on the page, below). Most show
 trade cards (a card per name, with the order that would open it written out as legs) and a switch for rows
 instead. Most tabs also have a session picker for earlier days.
 
@@ -51,11 +51,26 @@ thresholds.
   ![The puts & calls tab on short puts: what each filter hides, and the list of names beside the picked put with its profit and loss at expiry](../images/screeners-income.png)
 
 - **credit spreads** (`/screeners/credit-spreads`): chart setups that just entered, as spreads on the 30 to
-  45 day monthly. A long setup is a put spread and a short one a call spread. A card shows the chosen width,
-  the credit, the maximum loss and credit over maximum loss; its other widths open from the card.
+  45 day monthly. A setup that points up is a put spread and one that points down a call spread. The first
+  card counts what each filter hides, with its switch beside the count: thin spreads, earnings before expiry, setups
+  where no width pays 30 to 40% of itself, and spreads that can lose more than your loss limit. The limit starts at
+  $350 per contract; drag it to change it, and the page remembers. Where a narrower width would fit, a button shows it.
+
+  Pick a setup to see what one contract makes or loses at expiry after the opening fee, and every width priced for it.
+  Picking a width redraws the graph. Days built before fees were counted show figures before fees. The menu beside the
+  order reads the list by another rule.
 - **time spreads** (`/screeners/time-spreads`): the day's calendars and diagonals on names whose front week
-  is priced rich to the back month, ordered by the front over back IV ratio. Each card says whether your
-  account's sizing fits it (`fits ×1`) or which cap stops it.
+  is priced rich to the back month, one row per name by its cheapest spread. The first card counts what each filter
+  hides, with its switch beside the count: spreads that can lose more than your loss limit, and ones too big for
+  your account. The limit starts at $300 per spread; drag it to change it, and the page remembers.
+
+  Pick a name to see what one spread is estimated to make or lose on the day its first option expires, after fees,
+  and every other spread on the name. The dashed line is the same trade if volatility has fallen 5 points. It is a
+  model's estimate: the later option is still open that day. Days scanned before fees were counted show figures before
+  fees and no graph.
+
+  Many days have none. The page then shows how near the closest names came, how often the scan finds any, and a
+  button to the last day that had some.
 - **jade lizards** (`/screeners/jade-lizards`): a short put near 0.25 delta and a call spread one strike
   wide whose whole credit covers the call width, so nothing is lost above, on the 30 to 45 day monthly.
   Each card leads with the form your account takes. A margin account always takes the **put spread**, which
@@ -124,7 +139,7 @@ pass the same test are included. On the Setups watchlist the same verdict is the
 
 **Liquidity also shows on each trade.** A `thin` chip on a card means that trade's own option fails the leg
 bars (each leg two-sided, its spread within the bars, enough open interest), so the `Liquid trade` filter
-hides it by default. A `Hide leveraged funds` switch on the income lists hides the leveraged, inverse and volatility funds; it starts off. An `unquoted` chip means there was no quote to judge, so it stays shown, marked.
+(`Too thin to trade` on puts & calls and credit spreads) hides it by default. A `Hide leveraged funds` switch on the income lists hides the leveraged, inverse and volatility funds; it starts off. An `unquoted` chip means there was no quote to judge, so it stays shown, marked.
 
 **Other chips.** `fits` or `does not fit` is against your account's buying power (or, for calls, whether you
 hold an uncovered 100-share lot). `earnings in the trade` warns of an announcement before expiry. A

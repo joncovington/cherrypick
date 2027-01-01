@@ -1,4 +1,4 @@
-"""`tt execute_trade` / `adjust_order` name every leg by its OCC symbol (2026-10-12).
+"""`tt execute_trade` names every leg by its OCC symbol (2026-10-12).
 
 The agent builds the order from `get_strategies` legs or a ledger row, whose option key is the DXLink
 streamer symbol (`.XSP261012P580`); tastytrade orders take OCC (`XSP   261012P00580000`). The command
@@ -47,17 +47,13 @@ class _Preflight:
 
 @pytest.fixture
 def placed(monkeypatch):
-    """The leg symbols of every order the fake account was asked to place or replace with."""
+    """The leg symbols of every order the fake account was asked to place."""
     seen: list[list[str]] = []
 
     class _Account:
         account_number = "TEST0001"
 
         async def place_order(self, session, order, dry_run):
-            seen.append([leg.symbol for leg in order.legs])
-            return _Preflight()
-
-        async def replace_order(self, session, order_id, order, dry_run=True):
             seen.append([leg.symbol for leg in order.legs])
             return _Preflight()
 
@@ -104,20 +100,5 @@ def test_a_leg_with_no_symbol_at_all_is_refused(placed):
     spec = json.loads(_order(_SHORT_PUT_STREAMER))
     del spec["legs"][0]["symbol"]
     result = _execute(json.dumps(spec))
-    assert result["ok"] is False and result["reason"] == "leg_symbol_not_orderable"
-    assert placed == []
-
-
-def test_adjust_order_converts_its_legs_too(placed):
-    args = SimpleNamespace(
-        dry_run=True, order=_order(_SHORT_PUT_STREAMER, _LONG_PUT_STREAMER), order_id="1", account_number=None
-    )
-    asyncio.run(tt.cmd_adjust_order(args))
-    assert placed == [[_SHORT_PUT_OCC, _LONG_PUT_OCC]]
-
-
-def test_adjust_order_refuses_a_leg_with_no_occ_form(placed):
-    args = SimpleNamespace(dry_run=True, order=_order("XSP_C"), order_id="1", account_number=None)
-    result = asyncio.run(tt.cmd_adjust_order(args))
     assert result["ok"] is False and result["reason"] == "leg_symbol_not_orderable"
     assert placed == []

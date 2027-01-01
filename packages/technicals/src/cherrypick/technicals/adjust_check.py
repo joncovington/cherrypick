@@ -17,7 +17,8 @@ spike, not a step, and the medians below ignore it.
 **A step** at session i is the median log ratio over the `WINDOW` sessions from i against the median
 over the `WINDOW` before it. Near either end of the overlap the windows shrink to what there is, and
 a step there must clear the wider `EDGE_TOLERANCE`, so a split Dolt has not caught up with is seen
-the morning after it lands, while a stray print at the end is not. A move beyond 3x restarts our
+the morning after it lands, while a stray print at the end is not. A smaller step two sessions from
+an end is read one session further in and dated where the ratio moved. A move beyond 3x restarts our
 series (`adjust.series_break`) and leaves no step in the overlap, so it is read from the raw closes
 (`series_restart`).
 
@@ -187,7 +188,16 @@ def steps(dates: list[str], ours: list[float], theirs: list[float], tolerance: f
     def place(run: list[dict]) -> dict:
         # A step clears the medians at several neighbouring sessions with the same size; the means'
         # difference peaks exactly on the session the ratio moved.
-        return max(run, key=lambda c: (abs(c["mean"]), -c["i"]))
+        best = max(run, key=lambda c: (abs(c["mean"]), -c["i"]))
+        # A step two sessions from either end is too close to it to be read there under
+        # EDGE_TOLERANCE, and shows one session further in, on the first MIN_WINDOW can read. It is
+        # dated by the larger one-session move of the two, or a declared step (`KNOWN_STEPS`) would
+        # come back undeclared on the day it nears the start of Yahoo's year.
+        i = best["i"]
+        outer = {MIN_WINDOW: i - 1, n - MIN_WINDOW: i + 1}.get(i)
+        if outer is not None and abs(logs[outer] - logs[outer - 1]) > abs(logs[i] - logs[i - 1]):
+            return {**best, "i": outer}
+        return best
 
     found: list[dict] = []
     run: list[dict] = []

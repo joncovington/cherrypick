@@ -182,8 +182,10 @@ def main(argv: list[str] | None = None) -> int:
     from cherrypick.core import calendar as cal
     from cherrypick.core import progress
     from cherrypick.core.auth import SHARED_SERVICE, CredentialStore, SessionManager
+    from cherrypick.manage import timespread_terms
     from cherrypick.manage import timespreads as ts
     from cherrypick.technicals import liquidity
+    from cherrypick.technicals.skate import leveraged_funds
 
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("--limit", type=int, default=None, help="only the first N names (a trial file)")
@@ -252,12 +254,17 @@ def main(argv: list[str] | None = None) -> int:
         "chains": chains,
     }
     # The structures as manage would build them, unsized, for the Screeners tab (a reader there does
-    # no option maths). Manage rebuilds them from the chains when it sizes them to the account.
+    # no option maths), each with its money after fees. Manage rebuilds them
+    # from the chains when it sizes them to the account.
     from cherrypick.manage import rules as _rules
 
     rules = _rules.load(None)[0]
     built = ts.build_all(doc, today, rules)
-    doc["structures"], doc["structures_dropped"] = built["rows"], built["dropped"]
+    kinds = {s: str(f.get("kind") or "leveraged") for s, f in leveraged_funds().items()}
+    doc["structures"] = timespread_terms.add_terms(
+        built["rows"], today, float(rules["pricing"]["rate"]), kinds
+    )
+    doc["structures_dropped"] = built["dropped"]
     path = out_path(today, bool(args.limit))
     ub._write_json(path, doc)
     summary = {

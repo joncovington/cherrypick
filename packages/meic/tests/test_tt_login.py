@@ -46,7 +46,6 @@ def _run(monkeypatch, capsys, argv):
     "verb,extra",
     [
         ("execute_trade", ["--order", "{}", "--live"]),
-        ("adjust_order", ["--order_id", "1", "--order", "{}", "--live"]),
         ("close_position", ["--order_id", "1"]),
         ("get_quote", ["--symbol", "SPX"]),
     ],
