@@ -1,103 +1,105 @@
-"""What the ladder's other real accounts hold, for a further one, which yields to them.
+"""What the ladder's real accounts share, for a person to see. Each account trades its own symbols inside its
+own caps, and nothing here stops a trade: no tick reads this, and no gate does.
 
-Read by a further account's tick only. It takes no buy on a fund another real account has, and none that
-would take every account's ladder together past `live_total`. The main account reads none of this and
-never yields. No lock is held: a buy another account places in the same minute is seen on the next tick,
-which cancels whatever of this account's no longer fits.
-
-The other ledgers are opened read-only. They are found by config entry and by folder, so an account taken
-out of the config while it holds still counts. One that was never written holds nothing. One that cannot
-be read is unknown, never empty, and stops this account's buys.
+It is shown by `cli check`, by `--status` (`overlap`) and when an account is armed. The ledgers are opened
+read-only. One that was never written holds nothing; one that cannot be read makes the dollars unknown.
 """
 
 from __future__ import annotations
 
 import os
-from typing import Any
 
 from cherrypick.ladder import live_account, live_db, live_gates
 
 MAIN = "main"
 
 
-def _ledgers(config: dict) -> dict[str, str]:
-    """{account: ledger file} for every real account but this process's own."""
-    base = live_account.main_dir()
-    names = set(live_account.other_blocks(config)) - {MAIN}
-    if os.path.isdir(base):
-        names |= {e.name for e in os.scandir(base) if e.is_dir() and "." not in e.name}
-    names.discard(live_account.login())
-    return {MAIN: os.path.join(base, live_account.LEDGER)} | {
-        n: os.path.join(base, n, live_account.LEDGER) for n in sorted(names)
-    }
-
-
-def _rows(path: str) -> list[dict]:
-    """Each open lot and each resting buy of a ledger: its fund, its shares and what they cost."""
-    conn = live_db.connect_ro(path)
+def _open_dollars(name: str) -> dict[str, float] | None:
+    """{symbol: what the account's open lots cost}, or None when its ledger cannot be read."""
+    folder = live_account.main_dir()
+    path = os.path.join(folder, *([] if name == MAIN else [name]), live_account.LEDGER)
+    if not os.path.exists(path):
+        return {}
+    out: dict[str, float] = {}
     try:
-        lots = [(r["symbol"], r["quantity"], r["buy_price"]) for r in live_db.open_lots(conn)]
-        buys = [
-            (r["symbol"], r["shares"], r["limit_price"])
-            for r in live_db.open_orders(conn)
-            if r["side"] == "buy"
-        ]
-    finally:
-        conn.close()
-    return [{"symbol": str(s).upper(), "shares": int(n), "price": float(p)} for s, n, p in lots + buys]
-
-
-def read(config: dict) -> dict[str, Any]:
-    """{"funds": {fund: account}, "rows": open lots and resting buys, "unreadable": accounts}."""
-    out: dict[str, Any] = {"funds": {}, "rows": [], "unreadable": []}
-    for name, block in live_account.other_blocks(config).items():
-        for fund in sorted(live_account.funds_of(block)):
-            out["funds"].setdefault(fund, name)
-    for name, path in _ledgers(config).items():
-        if not os.path.exists(path):
-            continue
+        conn = live_db.connect_ro(path)
         try:
-            rows = _rows(path)
-        except Exception:  # noqa: BLE001 -- unknown is not empty
-            out["unreadable"].append(name)
-            continue
-        out["rows"] += rows
-        for row in rows:
-            out["funds"].setdefault(row["symbol"], name)
+            for lot in live_db.open_lots(conn):
+                symbol = str(lot["symbol"]).upper()
+                out[symbol] = out.get(symbol, 0.0) + int(lot["quantity"]) * float(lot["buy_price"])
+        finally:
+            conn.close()
+    except Exception:  # noqa: BLE001 -- unknown is not nothing
+        return None
     return out
 
 
-def summary(other: dict) -> dict:
-    """What the tick keeps for `--status`."""
-    dollars = round(sum(r["shares"] * r["price"] for r in other["rows"]), 2)
-    return {"funds": other["funds"], "open_dollars": dollars, "unreadable": other["unreadable"]}
+def _groups(block: dict) -> dict[str, set[str]]:
+    groups = block.get("correlated_groups")
+    return {
+        str(name): {str(m).strip().upper() for m in members}
+        for name, members in (groups.items() if isinstance(groups, dict) else [])
+        if not str(name).startswith("_") and isinstance(members, list)
+    }
 
 
-# --------------------------------------------------------------------------- what stops a buy
-def _fund_blocks(other: dict) -> dict[str, str]:
-    return {fund: "fund_in_other_account" for fund in other["funds"]}
+def _sells_at_a_loss(config: dict, block: dict) -> bool:
+    """Whether the account's rule can sell under cost: any target but the fixed gain."""
+    rules = config.get("arms")
+    rule = rules.get(str(block.get("arm") or "").strip()) if isinstance(rules, dict) else None
+    return isinstance(rule, dict) and rule.get("target") not in (None, "fixed")
 
 
-def _ledger_problem(other: dict) -> str | None:
-    bad = other["unreadable"]
-    if not bad:
-        return None
-    return f"other_ledger_unreadable: {', '.join(bad)}: what it holds is unknown"
+def shared(config: dict) -> list[dict]:
+    """One row for each symbol, and each correlated group of several, that two real accounts trade: the
+    accounts, what their open lots cost together (None when a ledger cannot be read), and the accounts whose
+    rule can sell at a loss. An account counts while it is switched on or holds a lot."""
+    listed, held, lossy, groups = {}, {}, [], {}
+    for name, block in live_account.real_blocks(config).items():
+        block = block if isinstance(block, dict) else {}
+        held[name] = _open_dollars(name)
+        on = set(live_gates.live_symbols({"live": block})) if block.get("enabled") is True else set()
+        listed[name] = on | set(held[name] or {})
+        if _sells_at_a_loss(config, block):
+            lossy.append(name)
+        for group, members in _groups(block).items():
+            groups[group] = groups.get(group, set()) | members
+
+    def row(symbols: set[str], group: str | None) -> dict | None:
+        who = [n for n, mine in listed.items() if mine & symbols]
+        if len(who) < 2:
+            return None
+        unknown = any(h is None for h in held.values())
+        dollars = None if unknown else sum(h.get(s, 0.0) for h in held.values() for s in symbols)
+        return {
+            "group": group,
+            "symbols": sorted(symbols),
+            "accounts": who,
+            "open_dollars": None if dollars is None else round(dollars, 2),
+            "can_sell_at_a_loss": [n for n in who if n in lossy],
+        }
+
+    traded = set().union(*listed.values())
+    rows = [row({s}, None) for s in sorted(traded)]
+    rows += [row(traded & m, g) for g, m in sorted(groups.items()) if len(traded & m) > 1]
+    return [r for r in rows if r is not None]
 
 
-def _total_problem(config: dict) -> str | None:
-    bad = live_gates.total_problems(config)
-    return f"live_total_invalid: {'; '.join(bad)}" if bad else None
-
-
-def blocks(config: dict, other: dict, funds: list[str]) -> tuple[dict[str, str], list[str]]:
-    """({fund: why it takes no buy}, the alerts to journal). `funds` are this account's own."""
-    alerts = [p for p in (_ledger_problem(other), _total_problem(config)) if p]
-    out: dict[str, str] = {}
-    for problem in alerts:
-        for fund in funds:
-            out.setdefault(fund, problem.partition(":")[0])
-    if live_gates.live_block(config).get("borrow") is True:
-        for fund in funds:
-            out.setdefault(fund, "borrow_not_built")
-    return {**_fund_blocks(other), **out}, alerts
+def notes(config: dict) -> list[str]:
+    """`shared` in words, and a cap over every account left in the config from when one was read."""
+    out = []
+    for r in shared(config):
+        what = f"{r['group']} ({', '.join(r['symbols'])})" if r["group"] else r["symbols"][0]
+        open_now = "unknown" if r["open_dollars"] is None else f"${r['open_dollars']:,.2f}"
+        out.append(
+            f"{what} trades in {' and '.join(r['accounts'])}: open lots cost {open_now} together. "
+            "Allowed, and one fall hits them all."
+        )
+        if r["can_sell_at_a_loss"] and not r["group"]:
+            out.append(
+                f"{what}: {' and '.join(r['can_sell_at_a_loss'])} can sell at a loss. Bought in another "
+                "account within 30 days, that loss is a wash sale."
+            )
+    if "live_total" in config:
+        out.append("live_total is no longer read: each account has its own caps. Remove it.")
+    return out

@@ -52,7 +52,7 @@ from cherrypick.core import redact as _redact
 from cherrypick.core.clock import hhmm_to_min, minute_of_day, now_et, now_iso
 
 from cherrypick.ladder import cli as climod
-from cherrypick.ladder import live_account, live_db, live_gates, paper_loop, stream_request
+from cherrypick.ladder import live_account, live_db, live_gates, other_accounts, paper_loop, stream_request
 
 MODULE = "ladder"
 ARMED_BY = "live-ladder-start"
@@ -245,6 +245,8 @@ def status(config: dict, *, designated: str | None = None, when=None) -> dict:
         "unmet_gates": [g.name for g in live_gates.unmet(gates)],
         "gates": [g.as_dict() for g in gates],
     }
+    if not exempt:
+        out["overlap"] = other_accounts.shared(config)
     if exempt:
         from cherrypick.ladder import paper_pair
 
@@ -301,6 +303,7 @@ def install_task(config: dict | None = None) -> dict:
         out["dry_run"] = dry
         out["standing"] = persists
         out["symbols"] = before
+        out["overlap"] = other_accounts.notes(config)
         out["note"] = (
             (DRY_RUN_NOTE if dry else LIVE_NOTE) + "; " + (STANDING_NOTE if persists else PER_DAY_NOTE)
         )

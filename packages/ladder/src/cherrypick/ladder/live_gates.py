@@ -112,32 +112,17 @@ def unreachable_ceiling(live: dict) -> str | None:
     )
 
 
-def _group_problems(groups, where: str = "correlated_groups") -> list[str]:
+def _group_problems(groups) -> list[str]:
     if not isinstance(groups, dict):
-        return [f"{where} must be an object of group name to fund list"]
+        return ["correlated_groups must be an object of group name to fund list"]
     return [
-        f"{where}.{name} must be a non-empty list of symbols"
+        f"correlated_groups.{name} must be a non-empty list of symbols"
         for name, members in groups.items()
         if not str(name).startswith("_")
         and not (
             isinstance(members, list) and members and all(isinstance(m, str) and m.strip() for m in members)
         )
     ]
-
-
-def total_problems(config: dict) -> list[str]:
-    """What is wrong with `live_total`, the cap over every real account's ladder together. It is needed
-    only beside a further real account."""
-    total = (config or {}).get("live_total")
-    if not isinstance(total, dict):
-        return ["live_total is missing: a second real account needs the cap over all of them"]
-    bad = []
-    ceiling = total.get("max_open_dollars")
-    if not (_is_number(ceiling) and ceiling > 0):
-        bad.append("live_total.max_open_dollars must be a positive number")
-    if not _is_count(total.get("max_open_lots_per_group")):
-        bad.append("live_total.max_open_lots_per_group must be a whole number of at least 1")
-    return bad + _group_problems(total.get("correlated_groups"), "live_total.correlated_groups")
 
 
 def limit_problems(live: dict) -> list[str]:

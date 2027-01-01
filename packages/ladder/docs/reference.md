@@ -302,25 +302,20 @@ below.
 - **Its reads** are the `cli` reads that take `--live`, with `--login <login>` beside it: its ledger, block and arm
   events. A paper pair's name is refused there. Its paper twin is the paper arm its own `arm` names; the
   live-shadow follower stays the main account's.
-- **One fund, one real account.** It takes no buy on a fund another real account lists, holds a lot of or rests a
-  buy on (`fund_in_other_account`). Its resting buys there are cancelled; its lots keep their sells.
-- **The total.** `live_total` caps every real account's ladder together, in dollars and in lots per correlated
-  group, counting open lots at cost and resting buys. This account yields: a buy that would pass it is not placed
-  (`live_total_dollars`, `live_total_group`), and a resting one that no longer fits is cancelled on the next tick.
-  **The main account never reads it**, so the main account alone can pass it. Neither waits for the other: buys
-  both place in the same minute can pass it until this account's next tick.
-- **What it cannot read stops its buys**, and never its sells: another account's ledger that is there but does not
-  read (`other_ledger_unreadable`), or a missing or invalid `live_total` (`live_total_invalid`). Each is an alert.
-  A ledger never written is empty. Ledgers are found by config entry and by folder, so an account taken out of the
-  config still counts.
+- **Its own symbols and caps.** It may list, hold and buy any symbol another account does, and its caps count its
+  own lots and buys only. No cap spans accounts, and no account's tick reads another's ledger.
+- **What accounts share is said, and stops nothing** (`other_accounts.shared`): each symbol, and each correlated
+  group of several, that two real accounts trade, with what their open lots cost together (unknown when a ledger
+  does not read). An account counts while it is switched on or holds a lot. A rule that can sell under cost (any
+  target but `fixed`) adds a wash-sale line: a loss sold in one account and the symbol bought in another within 30
+  days. Shown by `cli check` (`notes`), `--status` (`overlap`) and the arming answer (`overlap`).
 - **Its own cash.** On margin it may spend `core.live.cash.own_cash`: the least of its cash balance, its
   withdrawable cash and its equity buying power, less its resting buys. A buy past it waits (`own_cash_short`).
   `borrow: true` stops every buy (`borrow_not_built`). A resting buy is not cancelled when the cash falls later.
 - **No short sale.** Unless the broker says the account is a cash one, a fund with fewer shares at the broker than
   in the ledger gets no new sell, nor does any fund while the positions cannot be read (`sell_held_back`, an
   alert). A resting sell stays.
-- **`cli check`** names a bad entry, a fund two real accounts both trade, and a `live_total` that is missing or
-  invalid. `--status` shows the other accounts' funds and dollars from the latest tick (`checks.other_accounts`).
+- **`cli check`** names a bad entry, and says once that a `live_total` left in the config is no longer read.
 - **The rest of the suite** reads such an account by its key. The watchdog and the upgrade treat its
   standing arm as they do the main one; its job lasts while it is enabled, or off with an open lot or a working
   order; its lots, sales and alerts are announced as `LIVE (<login>)`; an `ldr.` order on its login is

@@ -2078,17 +2078,6 @@ def _ladder_alert_text(r) -> tuple[str, str]:
             "positions unreadable",
             "The broker's positions could not be read. New buys are stopped on every fund.",
         )
-    if kind == "other_ledger_unreadable:":
-        return (
-            "another account unreadable",
-            f"What another real ladder account holds could not be read ({rest}). This account buys nothing "
-            "until it can be.",
-        )
-    if kind == "live_total_invalid:":
-        return (
-            "live total invalid",
-            f"The cap over all the ladder's accounts cannot be read ({rest}). This account buys nothing.",
-        )
     if kind == "not_armed_symbol":
         return (
             f"{symbol} not armed",

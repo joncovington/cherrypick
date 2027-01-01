@@ -45,9 +45,9 @@ beyond the latest release.
   and no graph. The cards view, the filter panel, the "with earnings only" filter and each width's mid and natural
   prices are gone from this tab.
 - **The ladder can trade a second real account.** An entry under `live_accounts` for another broker login gets
-  its own settings, account, ledger and arm, with its own typed YES. It takes no fund the main account has, stays
-  inside a cap over both accounts (`live_total`) and spends only its own cash. None ships, and the main account's
-  loop is unchanged.
+  its own settings, account, ledger and arm, with its own typed YES. It has its own symbols and caps
+  and spends only its own cash. Two accounts may trade the same symbol; the ladder says so, with what both hold, and
+  stops nothing. None ships, and the main account's loop is unchanged.
 - **The suite reads a second real ladder account.** Its lots, sales and alerts are announced as `LIVE (<login>)`,
   its orders are named as the ladder's instead of manual, and manage shows its lots in its own account. The
   watchdog and the upgrade treat its standing arm as they do the main one. Switching such an account off while

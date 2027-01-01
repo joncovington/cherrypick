@@ -428,7 +428,7 @@ def cmd_check(args) -> int:
     nothing (`core.configcheck`). Exit 0 with the answer either way: the answer is the verdict."""
     from cherrypick.core import configcheck
 
-    from cherrypick.ladder import live_account, paper_loop
+    from cherrypick.ladder import live_account, other_accounts, paper_loop
 
     with configcheck.silenced(paper_loop):
         answer = configcheck.check(
@@ -440,6 +440,9 @@ def cmd_check(args) -> int:
     bad = live_account.problems(load_config(args.config)) if answer["ok"] else []
     if bad:
         answer["live_accounts"] = bad
+    notes = other_accounts.notes(load_config(args.config)) if answer["ok"] else []
+    if notes:
+        answer["notes"] = notes
     return _print(answer)
 
 

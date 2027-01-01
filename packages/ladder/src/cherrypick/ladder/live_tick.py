@@ -52,9 +52,9 @@ read by its fills; its fees are Alpaca's published ones; and no new sell goes ou
 at Alpaca are fewer than the pair's ledgers hold.
 
 **A further real account** (`live_accounts.<login>`) runs this same tick, armed by its own record, on its own
-ledger and credentials. It alone reads the other real accounts' ledgers (`other_accounts`) and buys nothing
-on a fund one of them has or past `live_total`. It spends its own cash and never borrows, and on margin it
-places no new sell for a fund whose shares at the broker are fewer than its ledger holds.
+ledger and credentials, for its own symbols inside its own caps: no tick reads another account. It spends its
+own cash and never borrows, and on margin it places no new sell for a fund whose shares at the broker are
+fewer than its ledger holds.
 """
 
 from __future__ import annotations
@@ -90,7 +90,6 @@ from cherrypick.ladder import (
     live_gates,
     live_loop,
     orders,
-    other_accounts,
     paper_loop,
     provider,
     rules,
@@ -1314,13 +1313,9 @@ def _cycle(
     if not cash["readable"]:
         note("alert", "-", f"{cash['reason']}; no new buys")
         block.update({f: "cash_unreadable" for f in funds if f not in block})
-    other = None
-    if live_account.login() is not None:
-        other = other_accounts.read(config)
-        theirs, problems = other_accounts.blocks(config, other, funds)
-        block = {**theirs, **block}
-        for problem in problems:
-            note("alert", "-", f"{problem}; no new buys")
+    further = live_account.login() is not None
+    if further and live.get("borrow") is True:
+        block = {**{f: "borrow_not_built" for f in funds}, **block}
     for fund in uncovered(conn, config):
         if live_loop.arm_record():  # an arm that ended under this tick is no news about a symbol
             note("alert", fund, NOT_ARMED_SYMBOL)
@@ -1339,8 +1334,7 @@ def _cycle(
         cash_limit=cash["limit"],
         stop_buys=stop_buys,
         hold_sells=short_funds(check, [lot["symbol"] for lot in inputs["lots"]], cash["kind"]),
-        together=None if other is None else {"limits": config.get("live_total"), "rows": other["rows"]},
-        own_cash=other is not None and cash["kind"] == "margin",
+        own_cash=further and cash["kind"] == "margin",
         **inputs,
     )
     for alert in the_plan.alerts:
@@ -1362,7 +1356,6 @@ def _cycle(
             "date": day,
             "positions": summary["positions"],
             "cash": cash,
-            **({} if other is None else {"other_accounts": other_accounts.summary(other)}),
             "splits": {
                 "declared": [s.__dict__ for s in live_checks.parse_splits(live)[0]],
                 "problems": split["problems"],
