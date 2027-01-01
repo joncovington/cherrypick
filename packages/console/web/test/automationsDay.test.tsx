@@ -169,7 +169,12 @@ describe("Automations › today", () => {
   });
 
   it("says a graph has no prices rather than drawing an empty one", () => {
-    expect(words(GAPS, "/automations/summary?auto=diagonal-weekly")).toContain("No BRDX prices are kept for this session.");
+    expect(words(GAPS, "/automations/summary?auto=diagonal-weekly")).toContain("No BRDX prices for this session: none were recorded, or");
+  });
+
+  it("never blames the record's age for a session still running", () => {
+    const out = words({ ...MIDDAY, paths: { ...MIDDAY.paths, BRDX: null } }, "/automations/summary?auto=diagonal-weekly");
+    expect(out).toContain("No BRDX prices recorded yet this session.");
   });
 
   it("calls an earlier session that day, never today", () => {

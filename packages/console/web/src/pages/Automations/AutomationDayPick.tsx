@@ -29,6 +29,7 @@ export function DayGraph({
   trade,
   checked,
   session,
+  isToday,
 }: {
   symbol: string;
   path: AutomationDayPath | null | undefined;
@@ -37,10 +38,15 @@ export function DayGraph({
   /** The start of the entry window of one that stayed out. */
   checked?: string;
   session: string;
+  isToday: boolean;
 }) {
   if (!path)
     return (
-      <p className="muted ad-nopath">No {symbol} prices are kept for this session. The minute record goes back about seven sessions.</p>
+      <p className="muted ad-nopath">
+        {isToday
+          ? `No ${symbol} prices recorded yet this session.`
+          : `No ${symbol} prices for this session: none were recorded, or it is older than the minute record, which goes back about seven sessions.`}
+      </p>
     );
   const strikes =
     trade === undefined ? [] : sold(trade).flatMap((l) => (l.strike === null ? [] : [{ at: l.strike, right: l.right ?? "" }]));
@@ -476,6 +482,7 @@ export function AutomationDayPick({
             trade={drawn}
             checked={drawn === undefined && (group === "rule" || group === "unplaced") ? card.decision?.window?.split("–")[0] : undefined}
             session={session}
+            isToday={doc.isToday}
           />
         </section>
       )}

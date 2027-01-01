@@ -198,17 +198,12 @@ def next_exit(pos: dict) -> dict:
     found: list[tuple[date, int, str]] = [(expiry, _close_minute(expiry), "settle")]
     if rules.get("close_before_expiry_min") is not None:
         at = _close_minute(expiry) - int(rules["close_before_expiry_min"])
-        found.append((expiry, at, _rolls_or_closes(pos, rules, "time", expiry)))
+        found.append(_rolls_or_closes(pos, rules, "time", expiry, at))
     if rules.get("close_at_dte") is not None:
         day = cal.next_trading_day(entry)
         while (expiry - day).days > rules["close_at_dte"]:
             day = cal.next_trading_day(day)
-        how = _rolls_or_closes(pos, rules, "dte", day)
-        # A short is not rolled on an early close: the rule waits for the next session, or the expiry's.
-        while how == "roll" and cal.is_early_close(day) and day < expiry:
-            day = cal.next_trading_day(day)
-            how = _rolls_or_closes(pos, rules, "dte", day)
-        found.append((day, RTH_OPEN_MIN, how))
+        found.append(_rolls_or_closes(pos, rules, "dte", day, RTH_OPEN_MIN))
     if rules.get("hold_sessions"):
         day = entry
         for _ in range(int(rules["hold_sessions"])):
@@ -218,16 +213,23 @@ def next_exit(pos: dict) -> dict:
     return {"session": day.isoformat(), "time": _hhmm(minute), "how": how}
 
 
-def _rolls_or_closes(pos: dict, rules: dict, kind: str, day: date) -> str:
-    """What a dated exit of this kind does on `day`: it rolls only where the rules name it, the long still
-    has more than `far_min_dte` days left, and its expiry is not that day's early close."""
+def _rolls_or_closes(pos: dict, rules: dict, kind: str, day: date, minute: int) -> tuple[date, int, str]:
+    """What a dated exit of this kind due at `minute` of `day` does, (day, minute, how). It rolls only where
+    the rules name it and the long still has more than `far_min_dte` days left. A short is not rolled on an
+    early close: it waits for the next session, and on the near expiry's own it closes the whole trade in
+    the last `engine.HOLD_CLOSE_MIN` minutes."""
     roll = rules.get("roll") or {}
     if kind not in (roll.get("on") or []):
-        return "close"
+        return day, minute, "close"
     far = min((g["expiry"] for g in _legs(pos) if g["far"]), default=None)
-    if far is not None and (date.fromisoformat(far) - day).days <= roll.get("far_min_dte", 0):
-        return "close"
-    return "close" if cal.is_early_close(day) and day.isoformat() == pos["expiration"] else "roll"
+    while True:
+        if far is not None and (date.fromisoformat(far) - day).days <= roll.get("far_min_dte", 0):
+            return day, minute, "close"
+        if not cal.is_early_close(day):
+            return day, minute, "roll"
+        if day.isoformat() >= pos["expiration"]:
+            return day, max(minute, _close_minute(day) - engine.HOLD_CLOSE_MIN), "close"
+        day = cal.next_trading_day(day)
 
 
 def position_view(conn, pos: dict, session: str, *, session_over: bool) -> dict:
@@ -441,13 +443,14 @@ _ENDS = {
 }
 
 
-def _items(day: date, open_now: list[dict], due: dict) -> list[dict]:
+def _items(day: date, open_now: list[dict], due: dict, *, now: int | None = None) -> list[dict]:
     """What is still to come on `day`, in order: what its dated rules end, then who may enter. A rule whose
     time has passed while its trade is still open stays on the list: it is waiting for prices. An early close
     enters nobody.
 
     `holds` is what an automation will hold when its window opens, as the engine counts it
-    (`feed.holds_place`): a trade expiring that day is not counted, nor one a dated rule closes by then.
+    (`feed.holds_place`): a trade expiring that day is not counted, nor one a dated rule closes by then. A
+    close already due at `now`, on a running session, is still waiting, so its trade still holds its place.
     `full` says it then holds the most it may."""
     items: list[dict] = []
     closes: dict[str, str] = {}
@@ -458,7 +461,7 @@ def _items(day: date, open_now: list[dict], due: dict) -> list[dict]:
         if end["session"] > iso or p["expiration"] < iso:
             continue
         time = end["time"] if end["session"] == iso else _hhmm(RTH_OPEN_MIN)
-        if end["how"] == "close":
+        if end["how"] == "close" and (now is None or time > _hhmm(now)):
             closes[p["position_id"]] = time
         items.append(
             {
@@ -654,7 +657,7 @@ def read(arms: dict[str, dict], conn, *, session: str | None, today: date, now_m
         later = {
             "session": session,
             "weekday": DAY_ABBR[day.weekday()],
-            "items": _items(day, open_after, {n: arms[n] for n in waiting if n in arms}),
+            "items": _items(day, open_after, {n: arms[n] for n in waiting if n in arms}, now=now_minute),
         }
     return {
         "ok": True,
