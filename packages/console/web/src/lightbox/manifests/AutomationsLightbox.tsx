@@ -15,7 +15,7 @@ import { AutomationsTodayHead } from "../../pages/Automations/AutomationsDay";
 import { AutomationsGroupsPage } from "../../pages/Automations/AutomationsGroups";
 import { AutomationsEntriesPage } from "../../pages/Automations/AutomationEntries";
 import { AutomationsVsBacktestPage } from "../../pages/Automations/AutomationsVsBacktest";
-import { BuilderPage } from "../../pages/Builder/BuilderPage";
+import { AutomationsBuilderHead, BuilderPage } from "../../pages/Builder/BuilderPage";
 import { ModuleFrame } from "../ModuleFrame";
 import { AUTOMATIONS_SLIDES, type AutomationsSlideId } from "../navGroups";
 import type { SlideDef } from "../types";
@@ -41,7 +41,7 @@ export function AutomationsLightbox({ slide }: { slide: string }) {
       head: () => <AutomationsTodayHead />,
       render: () => <AutomationsToday data={data} loading={isLoading} />,
     },
-    { id: "builder", label: LABEL.builder, render: () => <BuilderPage /> },
+    { id: "builder", label: LABEL.builder, head: () => <AutomationsBuilderHead />, render: () => <BuilderPage /> },
     { id: "groups", label: LABEL.groups, render: () => <AutomationsGroupsPage /> },
     { id: "positions", label: LABEL.positions, render: () => <AutomationsPositions data={data} /> },
     { id: "history", label: LABEL.history, render: () => <AutomationsHistory data={data} /> },

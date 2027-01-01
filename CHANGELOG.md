@@ -13,6 +13,12 @@ beyond the latest release.
 
 ### In detail
 
+- **The automation builder opens on a start page and goes one step at a time.** Pick a strategy from cards that show its
+  shape, or find a saved automation. A draft is set up in five steps, with what it will do always beside them: the rules
+  as a sentence, the most one contract can make and lose, and one graph. A saved automation opens to read, with every
+  rule in plain words and whether that part was backtested; to change one you work on a copy. "Today, live" is now
+  **Would it enter now?**, and lists what each rule read, which one stops it, and which were not reached. A draft you
+  leave is offered back until you reload the page.
 - **Calendars and diagonals are closed, not rolled.** When the monthly short is due, the daily review now says to close
   the whole trade, winning or losing. Our own study found no shape where selling the next month beat closing. A trade you
   marked as a PMCC still rolls, and so does a short you sell week by week. If you hold a PMCC and have not marked it,

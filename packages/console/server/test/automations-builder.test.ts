@@ -63,6 +63,15 @@ describe("the automation builder read", () => {
     expect(shapeBuilder(null)).toEqual([]);
   });
 
+  it("keeps what it trades and the strategy its legs are, plain settings only", () => {
+    const strategy = { strategy: "iron_condor", settings: { target: 0.16, direction: "short", odd: { a: 1 } }, exact: "yes" };
+    const [got] = shapeBuilder({ automations: [{ ...ROW, structure: "Iron condor", strategy }] });
+    expect(got!.structure).toBe("Iron condor");
+    expect(got!.strategy).toEqual({ strategy: "iron_condor", settings: { target: 0.16, direction: "short" }, exact: false });
+    const [older] = shapeBuilder(CLI);
+    expect([older!.structure, older!.strategy]).toEqual([null, null]);
+  });
+
   it("keeps the windows a run may take and each need's reason, end and monthly alternative", () => {
     const window = { key: "vendor-mid-spx-to36:2025-12-02:2026-11-16", start: "2025-12-02", end: "2026-11-16", source: "vendor-mid-spx-to36",
       licensed: true, density: 0.99, thin: false, holds: "SPX every expiry 29-36 days out" }; // prettier-ignore

@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import type {
   BuilderAutomation,
@@ -14,6 +14,7 @@ import { changedParts, replaceKey } from "./replaceDiff";
 import {
   builderDraft,
   builderSave,
+  builderStrategy,
   builderToday,
   fullSetAdd,
   fullSetPlan,
@@ -24,36 +25,40 @@ import {
   type FullSetAdded,
   type FullSetPlan,
 } from "../../lib/api";
-import { BuilderForm, type OpenSections, type Preset, type Spec, type Strategy } from "./BuilderForm";
-import { Coverage } from "./builderTips";
-import { Marked } from "./sentence";
-import { automationWords } from "./specWords";
-import { groupAllocationOf } from "./sizeNotes";
-import { ShapeZoom, usePayoff } from "./TradeShape";
-import { TodayView } from "./BuilderToday";
 import { CardHelpButton } from "../../components/CardHelp";
-import { SECTION_HELP } from "./BuilderHelp";
-import { ReadinessFor } from "../Automations/Readiness";
-import { retiredNames } from "../Backtest/libraryView";
 import { CardWait } from "../../components/CardWait";
+import { Card } from "../../components/DataTable";
+import { ExperimentalChip } from "../../components/ExperimentalChip";
+import { Section } from "../../components/Section";
+import { WarnChip } from "../../components/WarnChip";
+import { LoopChip } from "../Automations/AutomationsDay";
+import { help } from "../Earnings/EarningsParts";
+import { Layout } from "../Screeners/IncomeParts";
+import { withStrategy } from "./BuilderFields";
+import { BuilderForm, type Preset, type SectionId, type Spec, type Strategy } from "./BuilderForm";
+import { TodayView } from "./BuilderToday";
+import { Coverage } from "./builderTips";
+import { keepDraft, keptDraft, type KeptDraft } from "./draftKeep";
+import { strategyStart } from "./presets";
+import { SavedView } from "./SavedView";
+import { groupAllocationOf } from "./sizeNotes";
+import { automationWords } from "./specWords";
+import { StartPage } from "./StartPage";
+import { usePayoff } from "./TradeShape";
+import { WhatItDoes } from "./WhatItDoes";
 
 /**
- * The Builder (Automations' Builder tab, 2026-11-20): one automation at a time on one page. A summary
- * paragraph in the module's own words sits above the five sections (the trade, the entry, the filters,
- * the exits, the size and limits; `BuilderForm`), with Check, Save (off) and the engine's decision of
- * it today. Every line writes the spec the paper loop reads; Check is the module's own rule, Save goes
- * through the orchestrator's config editor and is always off. A saved automation is tested from
- * Backtest › library's Hand-built tab, which its "Test it" link opens: the coverage line, the window
- * picker and the label of a window below are that panel's, kept here beside what they read. Adding a
- * register row and turning an automation on happen outside the page: on the Groups tab beside it.
+ * Automations › builder. It opens on a start page (a strategy to begin from, or a saved automation to read);
+ * a draft is set up one step at a time with what it will do beside the steps; a saved automation opens to read
+ * and is changed by working on a copy. The address says which: `?automation=` is a saved one, `?copy=` a copy of
+ * one and `?new=` a new one from a strategy (`custom` for none).
+ *
+ * The module owns every word, check and figure. Saving writes the home automations config through the
+ * orchestrator's config editor and is always off. A saved automation is tested from Backtest › library's
+ * Hand-built tab, which its "Test it" link opens: the coverage line and the label of a window below are that
+ * panel's, kept here beside what they read. Adding a register row and turning an automation on happen outside
+ * the page: on the Groups tab beside it.
  */
-
-/** What each block label says, in words. */
-export const STATE_TEXT: Record<BuilderBlock["state"], string> = {
-  backtested: "backtested",
-  changed: "changed since its backtest",
-  not_backtested: "not backtested",
-};
 
 /** "Our data covers a backtest" (naming a licensed store when it is one) or which need falls short,
  *  and the nearest store. */
@@ -257,35 +262,6 @@ function ReplaceNote({ name, replaces }: { name: string; replaces: Replaces }) {
   );
 }
 
-/** "Today, live", read when asked: an unsaved edit is decided as it stands. */
-function TodayPanel({ name, spec, dirty }: { name: string; spec: Spec | null; dirty: boolean }) {
-  const [t, setT] = useState<BuilderToday | null>(null);
-  const [busy, setBusy] = useState(false);
-  const read = async () => {
-    setBusy(true);
-    const r = await builderToday(name, dirty && spec ? editableSpec(spec) : undefined);
-    setBusy(false);
-    setT(r.error ? { name, state: "not_decided", reason: r.error } : r);
-  };
-  return (
-    <>
-      <div className="builder-run-section-head">
-        <h4>Today, live</h4>
-        <CardHelpButton cardTitle="Today, live" help={SECTION_HELP["today"]!} />
-        <button type="button" className="btn" disabled={busy || !spec} onClick={() => void read()}>
-          {t ? "Read again" : "Read now"}
-        </button>
-        <span className="muted">{dirty ? "the edit as it stands" : "as saved"}</span>
-      </div>
-      {t ? (
-        <TodayView t={t} />
-      ) : (
-        <p className="muted">The engine's checks for this automation on today's stream cache, as paper would read them.</p>
-      )}
-    </>
-  );
-}
-
 /** One window as the picker lists it: its dates, its store, and what to know before choosing it. */
 export function windowLabel(w: BuilderWindow): string {
   const bits = [`${w.start} → ${w.end}`, w.source];
@@ -303,92 +279,145 @@ export function runBlocked(a: BuilderAutomation | null, dirty: boolean, mode: Mo
   return null;
 }
 
-/** Which sections a workspace opens with: a new automation or a copy at section 1, a saved one closed. */
-export function firstOpen(mode: Mode): OpenSections {
-  const open = mode.kind !== "saved";
-  return { trade: open, entry: false, filters: false, exits: false, size: false };
+const PAGE_HELP = help("Automations builder", [
+  ["Paper only", "It builds rules the paper loop can trade. Nothing here places a live order."],
+  ["Saved switched off", "A new automation never trades until its group turns it on."],
+  ["Nothing is lost", "Leave a draft and it waits on the start page until you save it, discard it or reload the console."],
+]);
+
+/** The page's header: a draft says it is one, where the loop's state says nothing about it. */
+export function AutomationsBuilderHead() {
+  const [params] = useSearchParams();
+  const draft = params.has("new") || params.has("copy");
+  return (
+    <>
+      <span className="pf-plain">
+        <CardHelpButton cardTitle="Automations builder" help={PAGE_HELP} />
+      </span>
+      <span className="chip">paper</span>
+      <ExperimentalChip id="automations" />
+      <div className="mf-controls ly-head">{draft ? <span className="chip">draft, not saved</span> : <LoopChip />}</div>
+    </>
+  );
 }
 
+const NO_LEGS: Spec = { legs: [] };
+
+/** A draft: a new automation or a copy of a saved one, set up a step at a time. */
 export function Workspace({
-  a,
   schema,
   mode,
+  from = null,
+  start = "custom",
+  kept = null,
   onSaved,
-  onCopy,
+  onLeave,
 }: {
-  a: BuilderAutomation | null;
   schema: BuilderSchema;
-  mode: Mode;
-  onSaved: (name: string) => void;
-  /** Start a copy of this saved automation under a new name: the one way to change it. */
-  onCopy?: () => void;
+  mode: Exclude<Mode, { kind: "saved" }>;
+  /** The saved automation a copy starts from. */
+  from?: BuilderAutomation | null;
+  /** The strategy a new one starts from. */
+  start?: string;
+  /** The draft left here before, picked up where it was. */
+  kept?: KeptDraft | null;
+  onSaved: (name: string, note: string) => void;
+  onLeave: () => void;
 }) {
   const qc = useQueryClient();
-  // A saved automation is shown, never edited here: a change is a new automation, copied from it.
-  const readOnly = mode.kind === "saved";
-  const source = mode.kind === "saved" ? mode.name : mode.kind === "copy" ? mode.from : null;
-  const [name, setName] = useState(mode.kind === "saved" ? mode.name : mode.kind === "copy" ? `${mode.from}-copy` : "my-automation");
-  const [spec, setSpec] = useState<Spec | null>(mode.kind === "new" ? { ...NEW_SPEC } : null);
-  const [dirty, setDirty] = useState(mode.kind !== "saved");
+  const source = mode.kind === "copy" ? mode.from : null;
+  const fills = mode.kind === "new" && start !== "custom" && schema.strategy?.strategies[start] !== undefined;
+  const [name, setName] = useState(kept?.name ?? (source === null ? "my-automation" : `${source}-copy`));
+  const [spec, setSpec] = useState<Spec | null>(kept?.spec ?? (source !== null || fills ? null : { ...NEW_SPEC }));
   const [json, setJson] = useState<string | null>(null);
-  const [labels, setLabels] = useState<Record<string, BuilderBlock["state"]>>(
-    mode.kind === "saved" && a ? Object.fromEntries(a.blocks.map((b) => [b.block, b.state])) : {},
-  );
+  const [labels, setLabels] = useState<Record<string, BuilderBlock["state"]>>({});
   const [outcome, setOutcome] = useState<Outcome>({ kind: "idle" });
   const [coverage, setCoverage] = useState<BuilderSuggestion | null>(null);
+  const [today, setToday] = useState<BuilderToday | null>(null);
   const [busy, setBusy] = useState(false);
-  const [open, setOpen] = useState<OpenSections>(() => firstOpen(mode));
-  const [strategy, setStrategy] = useState<Strategy | null>(null);
+  const [step, setStep] = useState<SectionId>("trade");
+  const [strategy, setStrategy] = useState<Strategy | null>(kept?.strategy ?? null);
   // A new automation's entry is the page's starting point, not the person's: a preset replaces it unasked.
   const [preset, setPreset] = useState<Preset | null>(
-    mode.kind === "new" ? { name: "custom", entry: JSON.stringify(NEW_SPEC["entry"]), gates: [] } : null,
+    kept?.preset ?? (source === null ? { name: "custom", entry: JSON.stringify(NEW_SPEC["entry"]), gates: [] } : null),
   );
-  const [today, setToday] = useState(false);
+  // The legs a copy arrived with: while they stand, the module's name for them does too.
+  const [copied, setCopied] = useState<string | null>(null);
   // The note on turning compounding on counts the trades this name has closed. It is for the saved
   // automation being edited (not another name typed over a copy) and not once it compounds as saved.
   // null until the saved automation of this name has been read: unknown is not "not compounding".
   const [wasCompounding, setWasCompounding] = useState<boolean | null>(null);
   const traded = useAutomationsPerformance().data?.arms?.[name]?.trades ?? null;
   const closedTrades = name === source && wasCompounding === false ? traded : null;
-  const groupsRead = useGroupsEdit().data;
-  const groupAllocation = groupAllocationOf(groupsRead?.groups, spec?.["group"]);
-  // Backtest › library lists every saved automation but a retired one, so only those link there.
-  const tested = mode.kind === "saved" && a !== null && !retiredNames(groupsRead).has(a.name);
-  const payoff = usePayoff(name, dirty && spec ? spec : undefined);
+  const groupAllocation = groupAllocationOf(useGroupsEdit().data?.groups, spec?.["group"]);
+  const payoff = usePayoff(spec === null && source !== null ? source : name, spec ?? (source === null ? NO_LEGS : undefined));
+  // Each ask for the engine's read: an edit makes an answer still on its way one of another automation.
+  const asked = useRef(0);
+
+  // Kept from the first change on, so the start page already has it when this one is left; a save clears it.
+  const touched = useRef(kept !== null);
+  useEffect(() => {
+    if (touched.current && spec !== null) keepDraft({ name, from: source, spec, strategy, preset });
+  }, [name, source, spec, strategy, preset]);
 
   useEffect(() => {
     if (source === null) return;
     let live = true;
-    setWasCompounding(null);
     void builderDraft(source).then((r) => {
       if (!live) return;
-      if (r.ok && r.automation) {
-        setSpec(editableSpec(r.automation));
-        setWasCompounding(compoundsAsSaved(r.automation));
-      } else setOutcome({ kind: "error", text: r.error ?? `${source} could not be read` });
+      if (!r.ok || !r.automation) return setOutcome({ kind: "error", text: r.error ?? `${source} could not be read` });
+      setWasCompounding(compoundsAsSaved(r.automation));
+      const legs = JSON.stringify(r.automation["legs"] ?? []);
+      setCopied(legs);
+      if (kept) return;
+      setSpec(editableSpec(r.automation));
+      const s = from?.strategy;
+      if (s?.exact) setStrategy({ name: s.strategy, settings: s.settings, legs });
     });
     return () => {
       live = false;
     };
+    // Read once for a source: the row arriving again must not undo an edit.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [source]);
 
+  useEffect(() => {
+    if (!fills || kept || !schema.strategy) return;
+    let live = true;
+    const settings = strategyStart(schema.strategy, start);
+    void builderStrategy(start, settings).then((r) => {
+      if (!live) return;
+      const problem = r.error ?? (r.problems?.length ? r.problems.join("; ") : null);
+      if (problem) {
+        setSpec({ ...NEW_SPEC });
+        return setOutcome({ kind: "error", text: problem });
+      }
+      setSpec(withStrategy({ ...NEW_SPEC }, r));
+      setStrategy({ name: start, settings, legs: JSON.stringify(r.legs ?? []) });
+    });
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [start]);
+
+  const changed = () => {
+    touched.current = true;
+    asked.current += 1;
+    setOutcome({ kind: "idle" });
+    setToday(null);
+  };
   const edit = (next: Spec) => {
     setSpec(next);
-    setDirty(true);
-    setOutcome({ kind: "idle" });
+    changed();
   };
 
-  /** The spec as it stands, from the JSON text when that is open. */
+  /** The spec as it stands, from the code when that is open. */
   const current = (): Spec | null => {
     if (json === null) return spec;
-    try {
-      const v = JSON.parse(json) as unknown;
-      if (typeof v === "object" && v !== null && !Array.isArray(v)) return v as Spec;
-    } catch {
-      /* reported below */
-    }
-    setOutcome({ kind: "error", text: "The automation is not a JSON object." });
-    return null;
+    const v = parsed(json);
+    if (v === null) setOutcome({ kind: "error", text: "The automation is not a JSON object." });
+    return v;
   };
 
   /** The module's check of the spec as it stands, and, when the name is already saved, what a save over it
@@ -411,16 +440,21 @@ export function Workspace({
   const check = async () => {
     const s = current();
     if (!s) return;
+    const mine = ++asked.current;
     setBusy(true);
     try {
       const got = await inspect(s);
+      if (mine !== asked.current) return;
       if ("fail" in got) {
         setOutcome(got.fail);
+        setToday(null);
         return;
       }
       setLabels(viewBlocks(got.r.view));
       setCoverage((got.r.view as { suggestion?: BuilderSuggestion | null } | undefined)?.suggestion ?? null);
       setOutcome({ kind: "checked", isNew: got.replaces === null, replaces: got.replaces });
+      const t = await builderToday(name, editableSpec(s));
+      if (mine === asked.current) setToday(t.error ? { name, state: "not_decided", reason: t.error } : t);
     } finally {
       setBusy(false);
     }
@@ -450,188 +484,208 @@ export function Workspace({
         setOutcome({ kind: "error", text: r.problems?.length ? "Not saved:" : (r.error ?? "the save failed"), problems: r.problems });
         return;
       }
-      setOutcome({ kind: "saved", added: r.added === true, backup: r.backup ?? null });
-      if (name === source) setWasCompounding(compoundsAsSaved(s));
-      setDirty(false);
+      touched.current = false;
+      keepDraft(null);
       void qc.invalidateQueries({ queryKey: ["automations-builder"] });
       void qc.invalidateQueries({ queryKey: ["automations-readiness"] });
-      onSaved(name);
+      onSaved(
+        name,
+        `Saved, switched off${r.added ? "" : ", in place of the one it replaced"}${r.backup ? "; the previous file is backed up" : ""}. Next: test it, then turn it on in a group.`,
+      );
     } finally {
       setBusy(false);
     }
   };
 
   const W = schema.words;
-  const paragraph = W && spec ? automationWords(W, schema, spec, strategy).paragraph : null;
-  const sketch = (payoff.data ?? payoff.last)?.sketch;
-  const all = (v: boolean): OpenSections => ({ trade: v, entry: v, filters: v, exits: v, size: v });
+  const known =
+    strategy === null && from?.strategy && copied !== null && JSON.stringify(spec?.["legs"] ?? []) === copied
+      ? { name: from.strategy.strategy, settings: from.strategy.settings }
+      : null;
+  const named = strategy && JSON.stringify(spec?.["legs"] ?? []) === strategy.legs ? strategy : known;
+  const paragraph = W && spec ? automationWords(W, schema, spec, named).paragraph : null;
+  const back = () => {
+    if (json !== null && current() === null) return;
+    setJson(null);
+  };
   return (
     <>
-      <div className="b-top">
-        <div className="b-name">
+      <div className="bld-bar">
+        <button type="button" className="btn" onClick={onLeave}>
+          <span aria-hidden="true">‹</span> All automations
+        </button>
+        <label className="bld-name">
+          <span>Name</span>
           <input
             id="builder-name"
-            className="ctl b-name-input"
-            aria-label="Automation name"
             value={name}
-            disabled={mode.kind === "saved"}
-            onChange={(e) => setName(e.target.value)}
+            spellCheck={false}
+            autoComplete="off"
+            onChange={(e) => {
+              setName(e.target.value);
+              changed();
+            }}
           />
-          <span className="chip">{mode.kind === "saved" ? (a?.enabled ? "on" : "off") : "draft · off"}</span>
-          {a?.group && mode.kind === "saved" && <span className="chip">group {a.group}</span>}
-          {mode.kind === "saved" && <span className="chip">start {a?.start || "not set"}</span>}
-          {a?.register && mode.kind === "saved" && (
-            <span className="chip">
-              item {a.register.item}: {a.register.verdict.replace("_", " ")}
-            </span>
+        </label>
+        {source !== null && <span className="chip">a copy of {source}</span>}
+      </div>
+      <Section concept="stand" question="Set it up, one step at a time" tag={null}>
+        {json !== null ? (
+          <Card title="As code" collapseKey="automations-builder-code" className="bld-code-card">
+            <textarea
+              className="builder-editor-text"
+              aria-label="automation"
+              spellCheck={false}
+              rows={Math.min(40, json.split("\n").length + 1)}
+              value={json}
+              onChange={(e) => {
+                setJson(e.target.value);
+                const v = parsed(e.target.value);
+                if (v) setSpec(v);
+                changed();
+              }}
+            />
+            <div className="bld-walk">
+              <button type="button" className="btn btn-primary" onClick={back}>
+                Back to the steps
+              </button>
+            </div>
+          </Card>
+        ) : spec === null ? (
+          <div className="bld-code-card">{outcome.kind !== "error" && <CardWait shape="lines" rows={6} />}</div>
+        ) : (
+          <BuilderForm
+            schema={schema}
+            spec={spec}
+            labels={labels}
+            onChange={edit}
+            step={step}
+            onStep={setStep}
+            strategy={strategy}
+            setStrategy={setStrategy}
+            preset={preset}
+            setPreset={setPreset}
+            payoff={payoff}
+            said={known}
+            today={today}
+            closedTrades={closedTrades}
+            groupAllocation={groupAllocation}
+          />
+        )}
+        <WhatItDoes
+          said={paragraph}
+          payoff={payoff}
+          chips={
+            outcome.kind === "checked" ? (
+              <WarnChip tone="ok" label="no problems found" title="Checked">
+                The same check the paper loop runs before it loads an automation. It says it will run, not that it will make money.
+              </WarnChip>
+            ) : (
+              <span className="chip">draft</span>
+            )
+          }
+          foot={
+            <button
+              type="button"
+              className="pf-more"
+              disabled={spec === null}
+              onClick={() => (json === null ? setJson(editorText(spec ?? {})) : back())}
+            >
+              {json === null ? "As code" : "As steps"} <span aria-hidden="true">›</span>
+            </button>
+          }
+        >
+          {today && <TodayView t={today} />}
+          <Result
+            name={name}
+            outcome={outcome}
+            coverage={coverage}
+            busy={busy}
+            onReplace={(key) => void save(key)}
+            onKeep={() => setOutcome({ kind: "idle" })}
+          />
+          {outcome.kind !== "replace" && (
+            <div className="bld-act">
+              <button type="button" className="btn btn-primary" disabled={busy || spec === null} onClick={() => void save()}>
+                Save, switched off
+              </button>
+              <button type="button" className="btn" disabled={busy || spec === null} onClick={() => void check()}>
+                {busy ? "Checking…" : outcome.kind === "checked" ? "Read again" : "Check it"}
+              </button>
+            </div>
           )}
-        </div>
-        <div className="b-tools">
-          {mode.kind === "saved" && <span className="card-warns">{<ReadinessFor name={mode.name} />}</span>}
-          <button type="button" className="btn" disabled={json !== null} onClick={() => setOpen(all(true))}>
-            Open every section
+        </WhatItDoes>
+      </Section>
+    </>
+  );
+}
+
+/** The code as an automation, or null when it is not a JSON object. */
+function parsed(text: string): Spec | null {
+  try {
+    const v = JSON.parse(text) as unknown;
+    return typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Spec) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** What Check or Save answered: the problems, what a save would replace, or what data could test it. */
+function Result({
+  name,
+  outcome,
+  coverage,
+  busy,
+  onReplace,
+  onKeep,
+}: {
+  name: string;
+  outcome: Outcome;
+  coverage: BuilderSuggestion | null;
+  busy: boolean;
+  onReplace: (key: string) => void;
+  onKeep: () => void;
+}) {
+  if (outcome.kind === "error")
+    return (
+      <div className="error" role="alert">
+        {outcome.text}
+        {outcome.problems && (
+          <ul>
+            {outcome.problems.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ul>
+        )}
+      </div>
+    );
+  if (outcome.kind === "replace")
+    return (
+      <div className="builder-check" role="alert">
+        <ReplaceNote name={name} replaces={outcome.replaces} />
+        <div className="bld-act">
+          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => onReplace(outcome.key)}>
+            Replace it, switched off
           </button>
-          <button type="button" className="btn" disabled={json !== null} onClick={() => setOpen(all(false))}>
-            Close every section
+          <button type="button" className="btn" disabled={busy} onClick={onKeep}>
+            Cancel
           </button>
         </div>
       </div>
-      {readOnly && (
-        <p className="builder-readonly" role="note">
-          A saved automation is read-only here. For a similar one, copy it as new: the copy opens under its own name, and this one stays as
-          it was backtested.
-          {onCopy && (
-            <button type="button" className="btn" onClick={onCopy}>
-              Copy as new
-            </button>
-          )}
-        </p>
-      )}
-
-      <section className="b-summary" aria-label="This automation">
-        <div>
-          <h3 className="b-h3">This automation</h3>
-          <p className="b-para">{paragraph ? <Marked segs={paragraph} /> : spec === null ? `Reading ${source ?? ""}…` : ""}</p>
-          <div className="b-actions">
-            {!readOnly && (
-              <>
-                <button type="button" className="btn" disabled={busy || spec === null} onClick={() => void check()}>
-                  Check
-                </button>
-                <button type="button" className="btn btn-primary" disabled={busy || spec === null} onClick={() => void save()}>
-                  Save (off)
-                </button>
-              </>
-            )}
-            <button type="button" className="btn" aria-expanded={today} onClick={() => setToday(!today)}>
-              Today, live
-            </button>
-            <button type="button" className="btn btn-quiet" onClick={() => setJson(json === null ? editorText(spec ?? {}) : null)}>
-              {json === null ? (readOnly ? "View as JSON" : "Edit as JSON") : "Back to the sections"}
-            </button>
-            {tested && a !== null && (
-              <Link className="btn" to={`/backtest/library?tab=hand-built&automation=${encodeURIComponent(a.name)}`}>
-                Test it ›
-              </Link>
-            )}
-          </div>
-          {outcome.kind === "error" && (
-            <div className="error" role="alert">
-              {outcome.text}
-              {outcome.problems && (
-                <ul>
-                  {outcome.problems.map((p) => (
-                    <li key={p}>{p}</li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
-          {outcome.kind === "replace" && (
-            <div className="builder-check" role="alert">
-              <ReplaceNote name={name} replaces={outcome.replaces} />
-              <div className="b-actions">
-                <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void save(outcome.key)}>
-                  Replace {name} (off)
-                </button>
-                <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => setOutcome({ kind: "idle" })}>
-                  Cancel
-                </button>
-              </div>
-            </div>
-          )}
-          {outcome.kind === "checked" && (
-            <div className="builder-check" role="status">
-              No problems. {outcome.isNew ? "A new automation" : "This edit"} would save off, with the labels shown on each section.
-              {outcome.replaces && <ReplaceNote name={name} replaces={outcome.replaces} />}
-              {coverage && (
-                <div className="b-coverage">
-                  <Coverage s={coverage} />
-                </div>
-              )}
-            </div>
-          )}
-          {outcome.kind === "saved" && (
-            <div className="builder-check" role="status">
-              Saved {name} off ({outcome.added ? "added" : "replaced"}){outcome.backup ? "; the previous file is backed up" : ""}.
-            </div>
-          )}
-          {mode.kind !== "saved" && (
-            <div className="b-after">
-              <span>After you save:</span>
-              <span className="b-step">Test it</span>→
-              <Link className="b-step" to="/automations/groups">
-                Add to a group
-              </Link>
-              →<span className="b-step">Switched on from its next entry</span>
-            </div>
-          )}
-        </div>
-        {sketch && (
-          <div className="b-sum-shape" aria-label="The trade's shape">
-            <ShapeZoom s={sketch} />
-          </div>
-        )}
-      </section>
-      {today && (
-        <div className="builder-section">
-          <TodayPanel name={name} spec={spec} dirty={dirty} />
+    );
+  if (outcome.kind !== "checked") return null;
+  return (
+    <>
+      {outcome.replaces && (
+        <div className="builder-check" role="status">
+          <ReplaceNote name={name} replaces={outcome.replaces} />
         </div>
       )}
-
-      {spec === null ? (
-        <CardWait shape="lines" rows={6} />
-      ) : json !== null ? (
-        <textarea
-          className="builder-editor-text"
-          aria-label="automation"
-          spellCheck={false}
-          rows={Math.min(40, json.split("\n").length + 1)}
-          value={json}
-          readOnly={readOnly}
-          onChange={(e) => {
-            setJson(e.target.value);
-            setDirty(true);
-            setOutcome({ kind: "idle" });
-          }}
-        />
-      ) : (
-        <BuilderForm
-          schema={schema}
-          spec={spec}
-          labels={labels}
-          onChange={edit}
-          readOnly={readOnly}
-          open={open}
-          onOpen={setOpen}
-          strategy={strategy}
-          setStrategy={setStrategy}
-          preset={preset}
-          setPreset={setPreset}
-          payoff={payoff}
-          closedTrades={closedTrades}
-          groupAllocation={groupAllocation}
-        />
+      {coverage && (
+        <div className="bld-cover">
+          <h4 className="bld-h">Can it be backtested?</h4>
+          <Coverage s={coverage} />
+        </div>
       )}
     </>
   );
@@ -640,10 +694,15 @@ export function Workspace({
 export function BuilderPage() {
   const q = useAutomationsBuilder();
   const s = useBuilderSchema();
-  // `?automation=<name>` opens that saved automation (read-only, as every saved one opens); else nothing.
-  const [params] = useSearchParams();
-  const asked = params.get("automation");
-  const [mode, setMode] = useState<Mode | null>(asked ? { kind: "saved", name: asked } : null);
+  const [params, setParams] = useSearchParams();
+  // The save that opened a saved automation, said once on it.
+  const [note, setNote] = useState<{ name: string; text: string } | null>(null);
+  const go = (to: { automation?: string; copy?: string; new?: string }) => {
+    const next = new URLSearchParams(params);
+    for (const k of ["automation", "copy", "new", "kept"]) next.delete(k);
+    for (const [k, v] of Object.entries(to)) next.set(k, v);
+    setParams(next);
+  };
   if (q.isLoading || s.isLoading) return <CardWait shape="page" />;
   if (q.error) return <div className="error">Could not read the automations: {String(q.error)}</div>;
   const data = q.data;
@@ -651,70 +710,63 @@ export function BuilderPage() {
   if (data.error) return <div className="error">{data.error}</div>;
   const schema = s.data?.schema;
   if (!schema) return <div className="error">The form's choices could not be read{s.data?.error ? `: ${s.data.error}` : "."}</div>;
-  // The page opens on nothing: no automation is chosen for you, and no form shows until one is.
-  const current: Mode | null = mode;
-  const a = current?.kind === "saved" ? (data.automations.find((x) => x.name === current.name) ?? null) : null;
-  const key = !current
-    ? ""
-    : current.kind === "saved"
-      ? `saved:${current.name}`
-      : current.kind === "copy"
-        ? `copy:${current.from}`
-        : `new:${current.n}`;
-  return (
-    <div className="builder-page">
-      <div className="builder-picker">
-        <label className="builder-lbl" htmlFor="builder-pick">
-          open
-        </label>
-        <select
-          id="builder-pick"
-          className="builder-input"
-          value={current?.kind === "saved" ? current.name : ""}
-          onChange={(e) => {
-            const v = e.currentTarget.value;
-            setMode(v ? { kind: "saved", name: v } : null);
-          }}
-        >
-          {current?.kind !== "saved" && (
-            <option value="">
-              {!current ? "choose an automation…" : current.kind === "copy" ? `a copy of ${current.from}` : "a new automation"}
-            </option>
-          )}
-          {data.automations.map((x) => (
-            <option key={x.name} value={x.name}>
-              {x.name}
-            </option>
-          ))}
-        </select>
-        <button type="button" className="btn" onClick={() => setMode({ kind: "new", n: (current?.kind === "new" ? current.n : 0) + 1 })}>
-          New
-        </button>
-        <button
-          type="button"
-          className="btn"
-          disabled={current?.kind !== "saved"}
-          onClick={() => current?.kind === "saved" && setMode({ kind: "copy", from: current.name })}
-        >
-          Copy as new
-        </button>
-      </div>
-      {!current && (
-        <p className="muted b-start">
-          Open a saved automation to read it, or start a new one: pick a strategy, then its entry, filters, exits and size, each in its own
-          section. A new automation saves off.
-        </p>
-      )}
-      {current && (
+  const row = (name: string) => data.automations.find((x) => x.name === name) ?? null;
+  const [saved, copy, fresh] = [params.get("automation"), params.get("copy"), params.get("new")];
+  if (copy !== null || fresh !== null) {
+    const waiting = keptDraft();
+    // The draft is picked up only where the address is its own: a copy of the same one, or a new one's `kept`.
+    const kept = params.has("kept") && waiting && waiting.from === copy ? waiting : null;
+    return (
+      <Layout>
         <Workspace
-          key={key}
-          a={a}
+          key={copy !== null ? `copy:${copy}` : `new:${fresh!}:${String(params.has("kept"))}`}
           schema={schema}
-          mode={current}
-          onSaved={(n) => setMode({ kind: "saved", name: n })}
-          onCopy={current.kind === "saved" ? () => setMode({ kind: "copy", from: current.name }) : undefined}
+          mode={copy !== null ? { kind: "copy", from: copy } : { kind: "new", n: 1 }}
+          from={copy === null ? null : row(copy)}
+          start={fresh ?? "custom"}
+          kept={kept}
+          onLeave={() => go({})}
+          onSaved={(name, text) => {
+            setNote({ name, text });
+            go({ automation: name });
+          }}
         />
-      )}
-    </div>
+      </Layout>
+    );
+  }
+  if (saved !== null)
+    return (
+      <Layout>
+        <div className="bld-bar">
+          <button type="button" className="btn" onClick={() => go({})}>
+            <span aria-hidden="true">‹</span> All automations
+          </button>
+          <button type="button" className="btn" onClick={() => go({ new: "custom" })}>
+            New
+          </button>
+        </div>
+        <SavedView
+          key={saved}
+          name={saved}
+          a={row(saved)}
+          schema={schema}
+          note={note?.name === saved ? note.text : null}
+          onCopy={() => go({ copy: saved })}
+        />
+      </Layout>
+    );
+  return (
+    <Layout>
+      <StartPage
+        schema={schema}
+        automations={data.automations}
+        onStrategy={(name) => go({ new: name })}
+        onOpen={(name) => go({ automation: name })}
+        onDraft={(d) => go(d.from === null ? { new: "custom", ...KEPT } : { copy: d.from, ...KEPT })}
+      />
+    </Layout>
   );
 }
+
+/** Marks the address of a draft picked up again, so a fresh start is never mistaken for it. */
+const KEPT = { kept: "1" };

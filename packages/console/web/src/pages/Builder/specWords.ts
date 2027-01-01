@@ -1,5 +1,5 @@
 import type { BuilderSchema, BuilderWords } from "@console/shared";
-import { legPlain } from "./legWords";
+import { legLine, legPlain, signedQty } from "./legWords";
 import { say, type Seg } from "./sentence";
 
 /**
@@ -204,19 +204,27 @@ export function limitEntries(W: BuilderWords, limits: Obj): Array<[string, Seg[]
     .map((k): [string, Seg[]] => [k, say(W.limits[k]!.sentence, limits, W.limits[k])]);
 }
 
-/** The structure's line: the strategy filled in, or each leg's. */
-export function tradeSegs(W: BuilderWords, spec: Obj, strategy: { name: string; settings: Obj } | null): Seg[] {
+/** The structure's line: the strategy filled in, or each leg's, led by the name the module gives the
+ *  legs (`structure`) where it has one. */
+export function tradeSegs(W: BuilderWords, spec: Obj, strategy: { name: string; settings: Obj } | null, structure?: string | null): Seg[] {
   if (strategy) return strategySegs(W, strategy.name, strategy.settings, spec["symbol"]);
   const legs = list(spec["legs"]).map(obj);
   const byName = Object.fromEntries(legs.map((l) => [String(l["name"] ?? ""), l]));
   const custom = W.strategies["custom"];
-  const head = custom ? say(custom.sentence, { symbol: spec["symbol"] }, custom) : [];
+  const head = structure
+    ? [{ t: structure, v: true }, t(" on "), { t: String(spec["symbol"] ?? ""), v: true }]
+    : custom
+      ? say(custom.sentence, { symbol: spec["symbol"] }, custom)
+      : [];
   return legs.length
     ? [
         ...head,
         t(": "),
         ...joined(
-          legs.map((l) => legSegs(W, l, byName)),
+          legs.map((l, i) => {
+            const [what, ...where] = legLine(l, byName, legs[i - 1]).split(", ");
+            return [t(signedQty(l) < 0 ? "sell " : "buy "), { t: what!, v: true }, t(` ${where.join(", ")}`)];
+          }),
           "; ",
         ),
       ]
@@ -241,12 +249,24 @@ export function blockWords(
   };
 }
 
+const DAY_NAMES = ["Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays"];
+
+/** The weekdays it enters on, or null for every one. */
+export function dayNames(weekdays: unknown): string | null {
+  const on = [...new Set(list(weekdays).map(Number))].filter((d) => DAY_NAMES[d] !== undefined).sort();
+  if (weekdays === undefined || on.length === DAY_NAMES.length) return null;
+  if (on.length === 0) return "no day";
+  const names = on.map((d) => DAY_NAMES[d]!);
+  return names.length === 1 ? names[0]! : `${names.slice(0, -1).join(", ")} and ${names.at(-1)!}`;
+}
+
 /** Every section's line and the paragraph they make. */
 export function automationWords(
   W: BuilderWords,
   schema: BuilderSchema,
   spec: Obj,
   strategy: { name: string; settings: Obj } | null,
+  structure?: string | null,
 ): {
   trade: Seg[];
   expiry: Seg[];
@@ -258,7 +278,7 @@ export function automationWords(
   limits: Seg[][];
   paragraph: Seg[];
 } {
-  const trade = tradeSegs(W, spec, strategy);
+  const trade = tradeSegs(W, spec, strategy, structure);
   const expiry = expirySegs(W, schema, obj(spec["expiry"]));
   const skip = eventNames(schema, obj(spec["skip_events"])["labels"]);
   const entry = entrySegs(W, schema, obj(spec["entry"]));
@@ -269,6 +289,8 @@ export function automationWords(
   const p: Seg[] = [...capital(trade), t(", "), ...lower(expiry), t(". "), ...capital(entry)];
   if (filters.length) p.push(t(", if "), ...joined(filters, ", ", " and "));
   p.push(t(". "));
+  const days = dayNames(spec["weekdays"]);
+  if (days !== null) p.push(t("Only on "), { t: days, v: true }, t(". "));
   if (exits.length) p.push(...capital(joined(exits.map(lower), "; ")), t(". "));
   p.push(...capital(size), ...(limits.length ? [t(", "), ...joined(limits)] : []), t("."));
   if (skip.length) p.push(t(" Skips "), { t: skip.join(", "), v: true }, t("."));

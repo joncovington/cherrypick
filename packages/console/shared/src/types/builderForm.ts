@@ -147,6 +147,8 @@ export interface BuilderWords {
   /** A strategy's settings its expiry line shows rather than its own sentence. */
   strategy_expiry_settings: string[];
   strategy_groups: string[];
+  /** A strategy's settings as rows, each with its label and its own short sentence; absent from an older module. */
+  strategy_rows?: Record<string, Array<{ setting: string; label: string; sentence: string }>>;
 }
 
 /** One setting an entry preset or a filter takes, from the module. */
@@ -236,6 +238,10 @@ export interface BuilderTodayCheck {
   check: string;
   passed: boolean;
   value: unknown;
+  /** The check's name, what it read and what it needs, in the module's words; absent from an older module. */
+  label?: string;
+  read?: string | null;
+  needs?: string | null;
 }
 
 /** One side of one strike in the chain example: the quote the structure was placed on. */
@@ -314,6 +320,10 @@ export interface BuilderToday {
   problems?: string[];
   spot?: number | null;
   checks?: BuilderTodayCheck[];
+  /** The rules behind the check that stopped it: the engine never reached them, so they have no reading. */
+  rest?: Array<{ label: string; needs: string | null }>;
+  /** Why it would not enter, in the module's words. */
+  words?: string | null;
   entry?: {
     expiry: string;
     quantity: number;

@@ -1,9 +1,12 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect } from "vitest";
 import { renderToString } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import type { AutomationsReadiness, BuilderAutomation, BuilderSchema, BuilderWindow } from "@console/shared";
-import { firstOpen, NEW_SPEC, runBlocked, SuggestionLine, windowLabel, Workspace } from "../src/pages/Builder/BuilderPage";
+import { BuilderPage, NEW_SPEC, runBlocked, SuggestionLine, windowLabel, Workspace } from "../src/pages/Builder/BuilderPage";
+import { keepDraft } from "../src/pages/Builder/draftKeep";
+import { ruleRows, SavedView, testedWords } from "../src/pages/Builder/SavedView";
+import { found, StartPage } from "../src/pages/Builder/StartPage";
 import FIXTURE from "./fixtures/builderSchema.json";
 
 const html = (el: React.ReactElement) =>
@@ -67,154 +70,220 @@ const DOLT_YEAR = win("dolt-chains", "2025-11-13");
 const DOLT_ALL = win("dolt-chains", "2019-02-11", false, 0.673);
 const VENDOR = win("vendor-eod-chains", "2016-01-04", true);
 
-describe("the workspace", () => {
-  it("names a saved automation's switch, group, start and register label, and offers JSON", () => {
-    const out = html(<Workspace a={BASE} schema={SCHEMA} mode={{ kind: "saved", name: "mine" }} onSaved={() => {}} />);
-    expect(out).toContain('value="mine"');
-    expect(out).toContain('class="chip">off</span>');
-    expect(out).toContain("group default");
-    expect(out).toContain("start not set");
-    expect(out).toContain("item 75: no verdict");
-    expect(out).toContain(">View as JSON</button>");
-    expect(out).toContain('aria-expanded="false">Today, live</button>');
+/** Rendered with the reads it makes already in hand. */
+const read = (el: React.ReactElement, reads: Array<[string, unknown]>, at = "/automations/builder") => {
+  const client = new QueryClient();
+  for (const [key, data] of reads) client.setQueryData([key], data);
+  return renderToString(
+    <MemoryRouter initialEntries={[at]}>
+      <QueryClientProvider client={client}>{el}</QueryClientProvider>
+    </MemoryRouter>,
+  ).replace(/<!--\s*-->/g, "");
+};
+const READY: AutomationsReadiness = {
+  date: "2030-01-02",
+  error: null,
+  automations: {
+    mine: {
+      run: { state: "none", run: null, generated_at: null, blocks: [] },
+      reference: { state: "none", run: null },
+      events: { state: "none_read", labels: [] },
+    },
+  },
+};
+const GROUPS = { groups: [{ name: "default", enabled: true, members: [] }], ungrouped: [] };
+
+describe("a saved automation", () => {
+  const view = (a = BASE, reads: Array<[string, unknown]> = []) =>
+    read(<SavedView a={a} name="mine" schema={WORDED} onCopy={() => {}} />, reads);
+
+  it("names its switch, its start and what its backtest says, and offers a copy, a read and the code", () => {
+    const out = view({ ...BASE, start: "2026-11-23" });
+    expect(out).toMatch(/>off</);
+    expect(out).toContain("since Nov 23");
+    expect(out).toMatch(/>no verdict, then changed</);
+    expect(out).toContain("Change a copy");
+    expect(out).toContain("Would it enter now?");
+    expect(out).toContain("As code");
+    expect(view()).toContain("no start date");
   });
 
-  it("tests nothing itself: a saved automation has no run, search or declare control (#1774)", () => {
+  it("is never on while its group is off", () => {
+    const on = { ...BASE, enabled: true };
+    expect(view(on, [["automations-groups-edit", GROUPS]])).toMatch(/class="[^"]*chip-ok[^"]*"[^>]*>on</);
+    const off = view(on, [["automations-groups-edit", { groups: [{ name: "default", enabled: false, members: [] }], ungrouped: [] }]]);
+    expect(off).toContain("on, group off");
+    expect(off).not.toMatch(/chip-ok[^>]*>on, group off/);
+  });
+
+  it("has nothing that changes, saves, runs or declares it (#1774)", () => {
     const a = { ...BASE, suggestion: { ...POSSIBLE, windows: [DOLT_YEAR, DOLT_ALL] } };
-    const out = html(<Workspace a={a} schema={SCHEMA} mode={{ kind: "saved", name: "mine" }} onSaved={() => {}} onCopy={() => {}} />);
+    const out = view(a);
     for (const gone of [
+      "Save",
+      "Check it",
       "Explore run",
-      "one contract",
-      "builder-window",
       "Find ideas",
       "Try settings",
       "Suggest variants",
-      "Ideas · entry filters",
-      "Settings · exits and width",
-      "Variants · changes a model",
       "Declare…",
       "Promote to paper",
-      "Our own data covers a backtest",
-    ]) {
+    ])
       expect(out).not.toContain(gone);
-    }
-    // What stays: the read-only note and its copy, the paragraph's card, today and the JSON view.
-    expect(out).toContain(">Copy as new</button>");
-    expect(out).toContain("This automation");
-    expect(out).toContain(">Today, live</button>");
-    expect(out).toContain(">View as JSON</button>");
+    expect(out).not.toMatch(/<(input|select|textarea)/);
   });
 
-  it("links a saved automation to its tests in Backtest › library, and no draft, copy or retired one", () => {
-    const hand = { ...BASE, register: null };
-    const out = html(<Workspace a={hand} schema={SCHEMA} mode={{ kind: "saved", name: "mine" }} onSaved={() => {}} />);
-    expect(out).toMatch(/<a class="btn"[^>]*href="\/backtest\/library\?tab=hand-built&amp;automation=mine"[^>]*>Test it ›<\/a>/);
-    expect(out.match(/Test it ›/g)).toHaveLength(1);
-    // One with a register row is on that tab too.
-    expect(html(<Workspace a={BASE} schema={SCHEMA} mode={{ kind: "saved", name: "mine" }} onSaved={() => {}} />)).toContain("Test it ›");
-    // A retired one is not: the tab lists none.
-    const client = new QueryClient();
-    client.setQueryData(["automations-groups-edit"], { groups: [], ungrouped: [{ name: "mine", state: "retired" }] });
-    const retired = renderToString(
-      <MemoryRouter>
-        <QueryClientProvider client={client}>
-          <Workspace a={hand} schema={SCHEMA} mode={{ kind: "saved", name: "mine" }} onSaved={() => {}} />
-        </QueryClientProvider>
-      </MemoryRouter>,
-    );
-    expect(retired).not.toContain("Test it ›");
-    for (const mode of [
-      { kind: "new" as const, n: 1 },
-      { kind: "copy" as const, from: "mine" },
-    ]) {
-      expect(html(<Workspace a={hand} schema={SCHEMA} mode={mode} onSaved={() => {}} />)).not.toContain("Test it ›");
-    }
+  it("links to its tests in Backtest › library, and no retired one", () => {
+    const link = 'href="/backtest/library?tab=hand-built&amp;automation=mine"';
+    expect(view().split(link)).toHaveLength(2);
+    expect(view({ ...BASE, register: null })).toContain(link);
+    const retired = view(BASE, [["automations-groups-edit", { groups: [], ungrouped: [{ name: "mine", state: "retired" }] }]]);
+    expect(retired).not.toContain(link);
+    expect(retired).toMatch(/>retired</);
   });
 
-  it("shows a saved automation's readiness at the top right, and none on a draft or a copy", () => {
-    const read: AutomationsReadiness = {
-      date: "2030-01-02",
-      error: null,
-      automations: {
-        mine: {
-          run: { state: "none", run: null, generated_at: null, blocks: [] },
-          reference: { state: "none", run: null },
-          events: { state: "none_read", labels: [] },
-        },
-      },
-    };
-    const withRead = (el: React.ReactElement) => {
-      const client = new QueryClient();
-      client.setQueryData(["automations-readiness"], read);
-      return renderToString(
-        <MemoryRouter>
-          <QueryClientProvider client={client}>{el}</QueryClientProvider>
-        </MemoryRouter>,
-      );
-    };
-    const out = withRead(<Workspace a={BASE} schema={SCHEMA} mode={{ kind: "saved", name: "mine" }} onSaved={() => {}} />);
-    expect(out).toContain("no finished run");
-    expect(out).toContain("no reference pinned");
-    for (const mode of [
-      { kind: "new" as const, n: 1 },
-      { kind: "copy" as const, from: "mine" },
-    ]) {
-      expect(withRead(<Workspace a={BASE} schema={SCHEMA} mode={mode} onSaved={() => {}} />)).not.toContain("no finished run");
-    }
+  it("carries its readiness", () => {
+    expect(view(BASE, [["automations-readiness", READY]])).toContain("not ready");
+  });
+});
+
+describe("what a saved automation's backtest says", () => {
+  const blocks = [{ block: "exit" as const, state: "backtested" as const, keys: {} }];
+  it("gives the register's verdict as the module records it, and says when it was changed since", () => {
+    const passed = { register: { item: 75, verdict: "passed" }, blocks };
+    expect(testedWords(passed, undefined)).toMatchObject({ label: "passed", tone: "ok" });
+    expect(testedWords({ ...passed, blocks: [{ ...blocks[0]!, state: "changed" }] }, undefined)).toMatchObject({
+      label: "passed, then changed",
+      tone: "warn",
+    });
+    expect(testedWords({ register: { item: 75, verdict: "failed" }, blocks }, undefined)).toMatchObject({ label: "failed", tone: "warn" });
   });
 
-  it("starts a new automation from the keys the loop requires, and has no runs yet", () => {
-    const out = html(<Workspace a={null} schema={WORDED} mode={{ kind: "new", n: 1 }} onSaved={() => {}} />);
-    expect(out).toMatch(/<details class="b-sec" id="b-sec-trade" open="">/);
-    expect(out).toContain('class="chip">draft · off</span>');
-    expect(out).toContain("This automation");
-    expect(out).toContain("After you save:");
-    expect(out).toMatch(/After you save:<\/span><span class="b-step">Test it<\/span>/);
-    expect(out).toContain("Switched on from its next entry");
-    expect(out).toMatch(/<a class="b-step" href="\/automations\/groups"[^>]*>Add to a group<\/a>/);
+  it("never calls a finished run a pass, and says when its runs were not read", () => {
+    const run = { ...READY.automations["mine"]!.run };
+    const none = { register: null, blocks };
+    expect(testedWords(none, { ...run, state: "ready" })).toMatchObject({ label: "run finished", tone: "plain" });
+    expect(testedWords(none, run).label).toBe("not tested");
+    expect(testedWords(none, undefined).label).toBe("not known");
+  });
+});
+
+describe("a saved automation's rules", () => {
+  const spec = {
+    symbol: "INDX",
+    expiry: { kind: "dte", days: 7 },
+    weekdays: [1],
+    entry: { kind: "time", at: "10:00" },
+    legs: [
+      { name: "short_put", action: "STO", qty: 1, side: "put", strike: { rule: "delta", target: 0.16 } },
+      { name: "long_put", action: "BTO", qty: 1, side: "put", strike: { rule: "from_leg", leg: "short_put", points: -25 } },
+    ],
+    gates: [{ gate: "vix_level", max: 25 }],
+    exit: {},
+    size: { contracts: 1 },
+    limits: { max_open: 1 },
+  };
+  const rows = ruleRows(WORDED.words!, WORDED, spec, "Put credit spread");
+
+  it("gives a row for each rule in plain words, by section", () => {
+    expect(rows["structure"]).toEqual([
+      ["Strategy", "Put credit spread"],
+      ["Trades on", "INDX"],
+      ["Expires", "7 days out"],
+      ["Sells", "1 put, at 0.16 delta"],
+      ["Buys", "1 put, 25 points below it"],
+    ]);
+    expect(rows["entry"]!.slice(0, 2)).toEqual([
+      ["Days", "Tuesdays"],
+      ["Enters", "at 10:00 ET"],
+    ]);
+    expect(rows["gates"]).toEqual([["VIX level", "VIX is at most 25"]]);
+    expect(rows["exit"]).toEqual([]);
+    expect(rows["size"]!.map((r) => r[1])).toEqual(["1 contract each time", "at most 1 open at once"]);
+  });
+});
+
+describe("a draft", () => {
+  const draft = (p: Partial<React.ComponentProps<typeof Workspace>> = {}) =>
+    html(<Workspace schema={WORDED} mode={{ kind: "new", n: 1 }} onSaved={() => {}} onLeave={() => {}} {...p} />);
+
+  it("starts a new automation at the trade, from the keys the loop requires", () => {
+    const out = draft();
+    expect(out).toMatch(/aria-current="step" aria-label="Trade"/);
+    expect(out).toContain('value="my-automation"');
+    expect(out).toContain("Any legs on ");
+    expect(out).toContain("Save, switched off");
+    expect(out).toContain("Check it");
     expect(out).not.toContain("Explore run");
     expect(Object.keys(NEW_SPEC).sort()).toEqual(["entry", "expiry", "legs", "limits", "size", "symbol", "weekdays"]);
   });
 
-  it("shows a saved automation read-only: no Check or Save, and a copy is the way to change it", () => {
-    const out = html(<Workspace a={BASE} schema={SCHEMA} mode={{ kind: "saved", name: "mine" }} onSaved={() => {}} onCopy={() => {}} />);
-    expect(out).toContain("A saved automation is read-only here. For a similar one, copy it as new");
-    expect(out).toContain(">Copy as new</button>");
-    expect(out).not.toContain(">Check</button>");
-    expect(out).not.toContain(">Save (off)</button>");
-  });
-
-  it("keeps a new automation and a copy editable", () => {
-    for (const mode of [
-      { kind: "new" as const, n: 1 },
-      { kind: "copy" as const, from: "mine" },
-    ]) {
-      const out = html(<Workspace a={BASE} schema={SCHEMA} mode={mode} onSaved={() => {}} />);
-      expect(out).toContain(">Check</button>");
-      expect(out).toContain(">Save (off)</button>");
-      expect(out).not.toContain("read-only");
-    }
-  });
-
-  it("offers a copy under a new name", () => {
-    const out = html(<Workspace a={BASE} schema={SCHEMA} mode={{ kind: "copy", from: "mine" }} onSaved={() => {}} />);
+  it("offers a copy under a new name, and no form until the saved one is read", () => {
+    const out = draft({ mode: { kind: "copy", from: "mine" }, from: BASE });
     expect(out).toContain('value="mine-copy"');
-    expect(out).not.toMatch(/<input id="builder-name"[^>]*disabled/);
+    expect(out).toContain("a copy of mine");
+    expect(out).not.toContain('aria-label="Steps"');
+    expect(out).toMatch(/<button[^>]*disabled=""[^>]*>Save, switched off/);
+  });
+
+  it("is picked up where it was left", () => {
+    const spec = { ...NEW_SPEC, symbol: "GLDR" };
+    const out = draft({ kept: { name: "half-done", from: null, spec, strategy: null, preset: null } });
+    expect(out).toContain('value="half-done"');
+    expect(out).toContain('value="GLDR"');
   });
 });
 
-describe("the sections a workspace opens with", () => {
-  it("opens a new automation and a copy at the trade, and a saved one closed", () => {
-    expect(firstOpen({ kind: "new", n: 1 })).toEqual({ trade: true, entry: false, filters: false, exits: false, size: false });
-    expect(firstOpen({ kind: "copy", from: "mine" }).trade).toBe(true);
-    expect(Object.values(firstOpen({ kind: "saved", name: "mine" })).some(Boolean)).toBe(false);
+describe("the start page", () => {
+  const ALL: BuilderAutomation[] = [
+    { ...BASE, name: "condor-tuesday", structure: "Iron condor", symbol: "INDX", enabled: true },
+    { ...BASE, name: "diagonal-weekly", structure: "Call diagonal", symbol: "BRDX", group: "income" },
+    { ...BASE, name: "old-put", structure: "Long put", symbol: "INDX", enabled: true },
+  ];
+  const start = () =>
+    read(<StartPage schema={WORDED} automations={ALL} onStrategy={() => {}} onOpen={() => {}} onDraft={() => {}} />, [
+      ["automations-groups-edit", { groups: [], ungrouped: [{ name: "old-put", state: "retired" }] }],
+    ]);
+  afterEach(() => keepDraft(null));
+
+  it("finds by any words of the name, the trade, the symbol or the group, and counts a retired one once", () => {
+    const names = (find: string) => Object.values(found(ALL, new Set(["old-put"]), find)).map((l) => l.map((a) => a.name));
+    expect(names("")).toEqual([["condor-tuesday"], ["diagonal-weekly"], ["old-put"]]);
+    expect(names("INDX condor")).toEqual([["condor-tuesday"], [], []]);
+    expect(names("income")).toEqual([[], ["diagonal-weekly"], []]);
+    expect(names("condor brdx")).toEqual([[], [], []]);
   });
 
-  it("says the automation in the module's words above the sections", () => {
-    const out = html(<Workspace a={null} schema={WORDED} mode={{ kind: "new", n: 1 }} onSaved={() => {}} />);
-    expect(out).toMatch(
-      /<p class="b-para">Any legs on <span class="said">SPX<\/span>, expiring <span class="said">0<\/span> days out\. Enter at <span class="said">10:00<\/span> ET/,
+  it("offers the strategies and the saved ones that are on", () => {
+    const out = start();
+    expect(out).toContain('aria-label="Strategies"');
+    for (const t of ["on 1", "off 1", "retired 1"]) expect(out).toContain(`>${t}</button>`);
+    expect(out).toContain("<b>condor-tuesday</b><small>Iron condor, INDX</small>");
+    expect(out).not.toContain("diagonal-weekly");
+    expect(out).not.toContain("is not saved yet");
+  });
+
+  it("offers a draft that was left", () => {
+    keepDraft({ name: "half-done", from: null, spec: {}, strategy: null, preset: null });
+    expect(start()).toMatch(/<b>half-done<\/b> is not saved yet\./);
+  });
+});
+
+describe("which view the address opens", () => {
+  const page = (at: string) =>
+    read(
+      <BuilderPage />,
+      [
+        ["automations-builder", { date: "2030-01-02", automations: [BASE], error: null }],
+        ["automations-builder-schema", { schema: WORDED, error: null }],
+      ],
+      at,
     );
+  it("opens the start page, a saved one, a copy or a new one", () => {
+    expect(page("/automations/builder")).toContain("What do you want to build?");
+    expect(page("/automations/builder?automation=mine")).toContain("What does it do?");
+    expect(page("/automations/builder?copy=mine")).toContain("a copy of mine");
+    expect(page("/automations/builder?new=custom")).toContain('aria-label="Steps"');
   });
 });
 

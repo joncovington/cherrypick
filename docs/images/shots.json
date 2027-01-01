@@ -124,11 +124,10 @@
     },
     {
       "file": "automations-builder.png",
-      "route": "automations/builder",
-      "clicks": ["New"],
+      "route": "automations/builder?new=iron_condor",
       "card": null,
       "viewport": "1500x1000",
-      "sources": ["packages/console/web/src/pages/Builder/BuilderPage.tsx", "packages/console/web/src/pages/Builder/BuilderForm.tsx", "packages/console/web/src/pages/Builder/BuilderFields.tsx"]
+      "sources": ["packages/console/web/src/pages/Builder/BuilderPage.tsx", "packages/console/web/src/pages/Builder/BuilderForm.tsx", "packages/console/web/src/pages/Builder/WhatItDoes.tsx", "packages/console/web/src/pages/Builder/StrategyTiles.tsx"]
     }
   ],
   "manual": [

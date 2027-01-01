@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import type { BuilderFieldType, BuilderSchema, BuilderWords } from "@console/shared";
+import type { BuilderFieldType, BuilderSchema, BuilderToday, BuilderTodayCheck, BuilderWords } from "@console/shared";
 import { eventName, withKey, type Spec } from "./BuilderFields";
 import { FormSelect, TriggerLines } from "./lines";
 import { at, Line, setAt, Slot } from "./sentence";
@@ -8,9 +8,9 @@ import { list, obj } from "./specWords";
 /**
  * The Builder's filters (section 3) and exits (section 4) as the module's sentences (`words.py`).
  *
- * **Filters:** one list for every gate, each a line with its stage's tag (read before the order, on
- * the chain, on the priced trade). A filter's min and max read as one band; either side left blank
- * reads "at least" or "at most". **+ Add a filter** opens the module's gates by group.
+ * **Filters:** one list for every gate, each a line with the reading the engine last took of it. A filter's
+ * min and max read as one band; either side left blank reads "at least" or "at most". Under it, the
+ * module's gates by group, with a search.
  *
  * **Exits:** a starting set (the module's credit-trade rules, or held to expiry), then a row for each
  * of the module's exit rows (profit, loss, time, events) with its exits as lines, more than one where
@@ -46,7 +46,7 @@ function RangeControl({
           label={slot === "min" ? "at least" : "at most"}
           t={t?.[slot] ?? { type: "number" }}
           value={g[slot]}
-          width={64}
+          width={52}
           onChange={(v) => onChange(withKey(g, slot, v))}
         />
       )}
@@ -61,79 +61,107 @@ function byGroup(W: BuilderWords, names: string[]): Array<[string, string[]]> {
   return [...out.entries()];
 }
 
+/** Each filter's check from the engine's read of this edit, in the filters' order: the nth check of a name
+ *  is the nth filter of it. Undefined where the engine never reached it, or nothing has been read. */
+export function readings(gates: Obj[], today: BuilderToday | null | undefined): Array<BuilderTodayCheck | undefined> {
+  const left = [...(today?.checks ?? [])];
+  return gates.map((g) => {
+    const i = left.findIndex((c) => c.check === `gate:${String(g["gate"])}`);
+    return i < 0 ? undefined : left.splice(i, 1)[0];
+  });
+}
+
 export function FiltersSection({
   schema,
   W,
   spec,
   onChange,
+  today,
 }: {
   schema: BuilderSchema;
   W: BuilderWords;
   spec: Spec;
   onChange: (s: Spec) => void;
+  /** The engine's read of this edit as it stands, once asked for. */
+  today?: BuilderToday | null;
 }) {
-  const [picking, setPicking] = useState(false);
+  const [find, setFind] = useState("");
   const gates = list(spec["gates"]).map(obj);
   const defs = Object.fromEntries(schema.gates.map((g) => [g.gate, g]));
   const setGates = (next: Obj[]) => onChange(withKey(spec, "gates", next.length ? next : undefined));
   const setGate = (i: number, g: Obj) => setGates(gates.map((x, j) => (j === i ? g : x)));
+  const read = readings(gates, today);
+  const want = find.trim().toLowerCase();
+  const offered = schema.gates
+    .map((g) => g.gate)
+    .filter((k) => [W.gates[k]?.label ?? k, W.gates[k]?.about ?? "", W.gates[k]?.group ?? ""].join(" ").toLowerCase().includes(want));
   return (
     <>
-      <p className="b-sub">Every filter must pass. Leave one side of a band blank for "at least" or "at most".</p>
       <div className="b-filters">
-        {gates.length === 0 && <p className="muted">No filters: every day the entry allows is entered.</p>}
+        {gates.length === 0 && <p className="bld-hint">No filters: every day the entry allows is entered.</p>}
         {gates.map((g, i) => {
           const name = String(g["gate"] ?? "");
           const w = W.gates[name];
           const t = schema.types?.gates[name];
           const stage = defs[name]?.stage;
+          const when = stage ? W.stages?.[stage] : undefined;
+          const c = read[i];
           return (
             <div key={`${name}-${i}`} className="b-filter">
-              <span className="b-filter-name" title={w?.about}>
+              <b className="b-filter-name" title={[w?.about, when ? `Read ${when}.` : ""].filter(Boolean).join(" ")}>
                 {w?.label ?? name}
-              </span>
-              {w ? (
-                <Line
-                  template={w.sentence}
-                  control={(slot) =>
-                    slot === "range" ? (
-                      <RangeControl W={W} g={g} t={t} id={`g-${i}`} onChange={(next) => setGate(i, next)} />
-                    ) : (
-                      <Slot
-                        id={`g-${i}-${slot}`}
-                        label={slot.replaceAll("_", " ")}
-                        wordKey={slot}
-                        t={t?.[slot]}
-                        w={w}
-                        value={g[slot]}
-                        width={60}
-                        onChange={(v) => setGate(i, withKey(g, slot, v))}
-                      />
-                    )
-                  }
-                />
-              ) : (
-                <code>{JSON.stringify(g)}</code>
-              )}
-              {Object.entries(w?.more ?? {}).map(([k, phrase]) => (
-                <span key={k} className="b-filter-more">
+              </b>
+              <div className="bld-filter-say">
+                {w ? (
                   <Line
-                    template={phrase}
-                    control={(slot) => (
-                      <Slot
-                        id={`g-${i}-${slot}`}
-                        label={slot.replaceAll("_", " ")}
-                        t={t?.[slot]}
-                        w={w}
-                        value={g[slot]}
-                        width={52}
-                        onChange={(v) => setGate(i, withKey(g, slot, v))}
-                      />
-                    )}
+                    template={w.sentence}
+                    control={(slot) =>
+                      slot === "range" ? (
+                        <RangeControl W={W} g={g} t={t} id={`g-${i}`} onChange={(next) => setGate(i, next)} />
+                      ) : (
+                        <Slot
+                          id={`g-${i}-${slot}`}
+                          label={slot.replaceAll("_", " ")}
+                          wordKey={slot}
+                          t={t?.[slot]}
+                          w={w}
+                          value={g[slot]}
+                          width={60}
+                          onChange={(v) => setGate(i, withKey(g, slot, v))}
+                        />
+                      )
+                    }
                   />
+                ) : (
+                  <code>{JSON.stringify(g)}</code>
+                )}
+                {Object.entries(w?.more ?? {}).map(([k, phrase]) => (
+                  <span key={k} className="b-filter-more">
+                    <Line
+                      template={phrase}
+                      control={(slot) => (
+                        <Slot
+                          id={`g-${i}-${slot}`}
+                          label={slot.replaceAll("_", " ")}
+                          t={t?.[slot]}
+                          w={w}
+                          value={g[slot]}
+                          width={52}
+                          onChange={(v) => setGate(i, withKey(g, slot, v))}
+                        />
+                      )}
+                    />
+                  </span>
+                ))}
+              </div>
+              {c && (
+                <span
+                  className={c.passed ? "chip chip-ok" : "chip chip-warn"}
+                  title={c.passed ? "It passes now." : "It stops the entry now."}
+                >
+                  {c.read ? `${c.read} now` : c.passed ? "passes now" : "stops it now"}
                 </span>
-              ))}
-              {stage && W.stages?.[stage] && <span className="chip b-stage">{W.stages[stage]}</span>}
+              )}
               <button
                 type="button"
                 className="b-x"
@@ -146,37 +174,37 @@ export function FiltersSection({
           );
         })}
       </div>
-      <div>
-        <button type="button" className="btn" aria-expanded={picking} onClick={() => setPicking(!picking)}>
-          + Add a filter
-        </button>
+      <h4 className="bld-h">Add a filter</h4>
+      <input
+        type="search"
+        className="bld-find"
+        aria-label="Find a filter"
+        placeholder="Find a filter"
+        value={find}
+        onChange={(e) => setFind(e.currentTarget.value)}
+      />
+      <div className="b-picker" role="group" aria-label="Filters to add">
+        {offered.length === 0 && <p className="bld-hint">No filter matches “{find.trim()}”.</p>}
+        {byGroup(W, offered).map(([group, names]) => (
+          <div key={group} className="b-pgroup">
+            <h5>{group}</h5>
+            {names.map((k) => (
+              <button
+                key={k}
+                type="button"
+                className="b-pitem"
+                onClick={() => {
+                  setGates([...gates, { gate: k }]);
+                  setFind("");
+                }}
+              >
+                <b>{W.gates[k]?.label ?? k}</b>
+                <span>{W.gates[k]?.about}</span>
+              </button>
+            ))}
+          </div>
+        ))}
       </div>
-      {picking && (
-        <div className="b-picker" role="group" aria-label="Filters to add">
-          {byGroup(
-            W,
-            schema.gates.map((g) => g.gate),
-          ).map(([group, names]) => (
-            <div key={group} className="b-pgroup">
-              <h3 className="b-h3">{group}</h3>
-              {names.map((k) => (
-                <button
-                  key={k}
-                  type="button"
-                  className="b-pitem"
-                  onClick={() => {
-                    setGates([...gates, { gate: k }]);
-                    setPicking(false);
-                  }}
-                >
-                  <b>{W.gates[k]?.label ?? k}</b>
-                  <span>{W.gates[k]?.about}</span>
-                </button>
-              ))}
-            </div>
-          ))}
-        </div>
-      )}
     </>
   );
 }

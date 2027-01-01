@@ -1,4 +1,4 @@
-"""The Builder's form schema and its "Today, live" read: the schema is the engine's own tables, and a
+"""The Builder's form schema and its "Would it enter now?" read: the schema is the engine's own tables, and a
 decision now is paper's, on a read-only snapshot, writing nothing."""
 
 from __future__ import annotations
@@ -152,6 +152,51 @@ def test_today_names_the_check_that_blocks_it(tmp_path):
     assert out["state"] == "would_skip" and out["reason"] == "gate:sd_change"
     assert out["checks"][-1]["check"].endswith("sd_change") and out["checks"][-1]["passed"] is False
     assert "entry" not in out
+    row = out["checks"][-1]
+    assert row["label"] == "Move today in standard deviations" and row["read"] and row["needs"]
+    assert out["words"].startswith("Move today in standard deviations was ")
+
+
+def test_a_check_has_its_reading_and_what_the_engine_never_reached_has_none():
+    from cherrypick.automations import daywords
+
+    arm = {
+        "name": "mine",
+        "weekdays": [0, 2],
+        "limits": {"max_open": 2, "per_day": 1},
+        "skip_events": {"labels": ["FOMC", "CPI"]},
+        "gates": [
+            {"gate": "mid_price", "min": 0.5},
+            {"gate": "vix_level", "max": 30},
+            {"gate": "rsi", "max": 30},
+        ],
+    }
+    read = [
+        ("weekday", True, 2),
+        ("entry_due", True, 600),
+        ("limits", True, None),
+        ("expiry", True, "2030-01-04"),
+        ("event:FOMC", True, False),
+        ("event:CPI", True, "unknown"),
+        ("gate:vix_level", False, 34.2),
+    ]
+    got = daywords.checks(arm, read, held=1, window="10:00–10:04", clock="10:02")
+    rows = {r["label"]: (r["read"], r["needs"], r["passed"]) for r in got["checks"]}
+    assert rows["Weekday"] == ("Wednesday", "Monday, Wednesday", True)
+    assert rows["Entry time"] == ("10:02", "10:00–10:04", True)
+    assert rows["Open positions"] == ("1", "fewer than 2", True)
+    assert rows["VIX level"] == ("34.2", "30 or less", False)
+    assert [r["read"] for r in got["checks"] if r["check"].startswith("event:")] == ["none", "not known"]
+    # The engine stopped at the VIX: the two behind it are listed with no reading, in its own order.
+    assert [(r["label"], "read" in r) for r in got["rest"]] == [("RSI", False), ("Price of the trade", False)]
+
+
+def test_outside_its_window_it_says_so_and_lists_every_rule_as_not_reached(tmp_path):
+    w = world(tmp_path, keep=())
+    arm = w.arms["iron-fly-1000"]
+    out = builderform.today(w.config, arm, at(11, 0), conn=w.conn, cache_path=w.cache_path, evts=CALENDAR)
+    assert out["reason"] == "entry_not_due" and out["words"] == "Its entry is not due now."
+    assert len(out["rest"]) == len(arm["gates"]) + len((arm.get("skip_events") or {}).get("labels", []))
 
 
 def test_without_a_spot_it_says_there_is_no_snapshot(tmp_path):
@@ -210,3 +255,24 @@ def test_the_credit_trade_rules_are_the_engines_own_exits():
     assert s["credit_rules"] == {"profit_target_pct": 50, "stop_credit_multiple": 1, "close_at_dte": 21}
     assert set(s["credit_rules"]) <= arms_mod.EXIT_KEYS
     assert "shapes" not in s, "the wizard is retired; strategies start an automation"
+
+
+def test_why_there_was_nothing_to_read_is_said_in_words():
+    assert builderform._unread({"refusal": "no_spot", "detail": "XYZ"}, "XYZ") == "no fresh XYZ price"
+    held = builderform._unread({"refusal": "no_prev_close", "detail": "2030-01-02"}, "XYZ")
+    assert held == "no XYZ close held for 2030-01-02"
+    assert builderform._unread({"refusal": "some_other"}, "XYZ") == "some other"
+
+
+def test_every_check_the_engine_can_stop_at_has_a_name():
+    import re
+
+    from cherrypick.automations import daywords, engine
+
+    source = inspect.getsource(engine.decide)
+    named = set(re.findall(r'(?:fail|ok)\("(\w+)"', source))
+    assert {"entered_today", "group_max_open", "size"} <= named
+    assert named - set(daywords.CHECKS) == set()
+    arm = {"weekdays": [0], "limits": {"max_open": 2, "per_day": 1, "every_days": 14}}
+    (gap,) = daywords.checks(arm, [("every_days", False, 3)])["checks"]
+    assert (gap["label"], gap["read"], gap["needs"]) == ("Days since its last entry", "3", "14 or more")

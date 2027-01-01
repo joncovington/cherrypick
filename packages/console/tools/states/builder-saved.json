@@ -1,16 +1,13 @@
 {
   "route": "/automations/builder?automation=xyz-put-spread",
-  "note": "The Builder on a made-up saved automation: read-only, with its readiness chips and one Test it link to Backtest › library, and no run, search or declare control. Its form reads the module's own draft and payoff, which a fixture run refuses as writes, so the sections stay on their reading line; the same file serves a new draft (click New).",
-  "widths": [
-    1440,
-    768,
-    390
-  ],
+  "note": "The Builder on a made-up saved automation, opened to read: its switch, what its backtest says, its readiness and its links, with nothing that changes, runs or declares it. Its rules, money and graph read the module's own draft and payoff, which a fixture run refuses as writes, so that part says it could not be read. The same file serves the start page: click All automations.",
+  "widths": [1440, 768, 390],
   "expect": [
-    "This automation",
+    "What does it do?",
+    "Change a copy",
+    "Would it enter now?",
     "Test it",
-    "no reference pinned",
-    "Copy as new"
+    "not ready"
   ],
   "api": {
     "/api/automations/builder": {
@@ -67,13 +64,7 @@
                   "kind": "time",
                   "at": "10:15"
                 },
-                "weekdays": [
-                  0,
-                  1,
-                  2,
-                  3,
-                  4
-                ]
+                "weekdays": [0, 1, 2, 3, 4]
               }
             },
             {
@@ -102,17 +93,8 @@
           ],
           "forward": null,
           "suggestion": {
-            "blocks": [
-              "structure",
-              "entry",
-              "gates",
-              "exit",
-              "size"
-            ],
-            "window": [
-              "2029-01-02",
-              "2030-01-02"
-            ],
+            "blocks": ["structure", "entry", "gates", "exit", "size"],
+            "window": ["2029-01-02", "2030-01-02"],
             "needs": [],
             "possible": true,
             "licensed": false,
@@ -130,7 +112,9 @@
               }
             ]
           },
-          "reference": null
+          "reference": null,
+          "structure": "Put credit spread",
+          "strategy": null
         },
         {
           "name": "xyz-call-spread",
@@ -183,13 +167,7 @@
                   "kind": "time",
                   "at": "15:30"
                 },
-                "weekdays": [
-                  0,
-                  1,
-                  2,
-                  3,
-                  4
-                ]
+                "weekdays": [0, 1, 2, 3, 4]
               }
             },
             {
@@ -218,17 +196,8 @@
           ],
           "forward": null,
           "suggestion": {
-            "blocks": [
-              "structure",
-              "entry",
-              "gates",
-              "exit",
-              "size"
-            ],
-            "window": [
-              "2029-01-02",
-              "2030-01-02"
-            ],
+            "blocks": ["structure", "entry", "gates", "exit", "size"],
+            "window": ["2029-01-02", "2030-01-02"],
             "needs": [],
             "possible": true,
             "licensed": false,
@@ -246,7 +215,9 @@
               }
             ]
           },
-          "reference": "builder-xyz-call-spread-3001011200"
+          "reference": "builder-xyz-call-spread-3001011200",
+          "structure": "Call credit spread",
+          "strategy": null
         },
         {
           "name": "xyz-iron-condor",
@@ -319,13 +290,7 @@
                   "kind": "time",
                   "at": "09:45"
                 },
-                "weekdays": [
-                  0,
-                  1,
-                  2,
-                  3,
-                  4
-                ]
+                "weekdays": [0, 1, 2, 3, 4]
               }
             },
             {
@@ -354,17 +319,8 @@
           ],
           "forward": null,
           "suggestion": {
-            "blocks": [
-              "structure",
-              "entry",
-              "gates",
-              "exit",
-              "size"
-            ],
-            "window": [
-              "2029-01-02",
-              "2030-01-02"
-            ],
+            "blocks": ["structure", "entry", "gates", "exit", "size"],
+            "window": ["2029-01-02", "2030-01-02"],
             "needs": [],
             "possible": true,
             "licensed": false,
@@ -382,7 +338,9 @@
               }
             ]
           },
-          "reference": null
+          "reference": null,
+          "structure": "Iron condor",
+          "strategy": null
         },
         {
           "name": "xyz-weekly-put",
@@ -425,13 +383,7 @@
                   "kind": "time",
                   "at": "15:45"
                 },
-                "weekdays": [
-                  0,
-                  1,
-                  2,
-                  3,
-                  4
-                ]
+                "weekdays": [0, 1, 2, 3, 4]
               }
             },
             {
@@ -460,17 +412,8 @@
           ],
           "forward": null,
           "suggestion": {
-            "blocks": [
-              "structure",
-              "entry",
-              "gates",
-              "exit",
-              "size"
-            ],
-            "window": [
-              "2029-01-02",
-              "2030-01-02"
-            ],
+            "blocks": ["structure", "entry", "gates", "exit", "size"],
+            "window": ["2029-01-02", "2030-01-02"],
             "needs": [],
             "possible": true,
             "licensed": false,
@@ -488,7 +431,9 @@
               }
             ]
           },
-          "reference": null
+          "reference": null,
+          "structure": "Short put",
+          "strategy": null
         },
         {
           "name": "xyz-registered",
@@ -534,13 +479,7 @@
                   "kind": "time",
                   "at": "15:45"
                 },
-                "weekdays": [
-                  0,
-                  1,
-                  2,
-                  3,
-                  4
-                ]
+                "weekdays": [0, 1, 2, 3, 4]
               }
             },
             {
@@ -569,17 +508,8 @@
           ],
           "forward": null,
           "suggestion": {
-            "blocks": [
-              "structure",
-              "entry",
-              "gates",
-              "exit",
-              "size"
-            ],
-            "window": [
-              "2029-01-02",
-              "2030-01-02"
-            ],
+            "blocks": ["structure", "entry", "gates", "exit", "size"],
+            "window": ["2029-01-02", "2030-01-02"],
             "needs": [],
             "possible": true,
             "licensed": false,
@@ -597,7 +527,9 @@
               }
             ]
           },
-          "reference": null
+          "reference": null,
+          "structure": "Short put",
+          "strategy": null
         },
         {
           "name": "xyz-retired",
@@ -640,13 +572,7 @@
                   "kind": "time",
                   "at": "15:45"
                 },
-                "weekdays": [
-                  0,
-                  1,
-                  2,
-                  3,
-                  4
-                ]
+                "weekdays": [0, 1, 2, 3, 4]
               }
             },
             {
@@ -675,17 +601,8 @@
           ],
           "forward": null,
           "suggestion": {
-            "blocks": [
-              "structure",
-              "entry",
-              "gates",
-              "exit",
-              "size"
-            ],
-            "window": [
-              "2029-01-02",
-              "2030-01-02"
-            ],
+            "blocks": ["structure", "entry", "gates", "exit", "size"],
+            "window": ["2029-01-02", "2030-01-02"],
             "needs": [],
             "possible": true,
             "licensed": false,
@@ -703,7 +620,9 @@
               }
             ]
           },
-          "reference": null
+          "reference": null,
+          "structure": "Short put",
+          "strategy": null
         }
       ],
       "error": null

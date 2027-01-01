@@ -1,16 +1,19 @@
 import { useRef, useState, type ReactNode } from "react";
-import type { BuilderBlock, BuilderFieldType, BuilderPayoff, BuilderSchema, BuilderWords } from "@console/shared";
+import type { BuilderBlock, BuilderFieldType, BuilderPayoff, BuilderSchema, BuilderToday, BuilderWords } from "@console/shared";
 import { builderEntry, builderStrategy } from "../../lib/api";
 import { FarExpiry, LegFields, eventName, withFilterGates, withKey, withStrategy, type Spec } from "./BuilderFields";
 import { ExitsSection, FiltersSection } from "./FiltersExits";
-import { Line, Marked, Slot, without, type Seg } from "./sentence";
+import { Line, plain, Slot, without, type Seg } from "./sentence";
 import { FormSelect, More, Row, TriggerLines, type MoreItem } from "./lines";
-import { automationWords, joined, list, lower, obj, strategySegs } from "./specWords";
+import { automationWords, capital, dayNames, joined, list, lower, obj } from "./specWords";
 import { grouped, presetStart, presetSuits, strategyStart } from "./presets";
-import { TradeShapeView } from "./TradeShape";
+import { StrategyShape } from "./PayGraph";
+import { StrategyTiles } from "./StrategyTiles";
 import { Tip, TipText, holdsCloseSnapshot, useTips } from "./builderTips";
-import { isLegId, legPlain, writtenLeg } from "./legWords";
+import { legLine, signedQty } from "./legWords";
 import { CardHelpButton } from "../../components/CardHelp";
+import { Card } from "../../components/DataTable";
+import { WarnChip } from "../../components/WarnChip";
 import { SECTION_HELP } from "./BuilderHelp";
 import { allocationHint, compoundNote } from "./sizeNotes";
 
@@ -18,13 +21,12 @@ export { parseValue, showValue, withKey } from "./BuilderFields";
 export type { Spec } from "./BuilderFields";
 
 /**
- * The Builder as one page (2026-11-20, replacing the full form and the wizard): five sections in order
- * (the trade, the entry, the filters, the exits, the size and limits), each a disclosure that closes
- * to its sentence. Every line is the module's own (`words.py`, the schema's `words`) with a control in
- * each slot, so the page words no rule of its own; a line writes the same spec the JSON editor holds
- * and the paper loop reads. The strategy and the entry preset fill in the trade and the entry through
- * the module (`cli builder-strategy`, `cli builder-entry`) and every value stays editable. Filters and
- * exits are lines too (`FiltersExits.tsx`).
+ * The Builder's five steps (the trade, the entry, the filters, the exits, the size and limits), one open
+ * at a time: a list of the steps with what each says now, then the open step's card. Every line is the
+ * module's own (`words.py`, the schema's `words`) with a control in each slot, so the page words no rule of
+ * its own; a line writes the same spec the code view holds and the paper loop reads. The strategy and the
+ * entry preset fill in the trade and the entry through the module (`cli builder-strategy`, `cli
+ * builder-entry`) and every value stays editable. Filters and exits are lines too (`FiltersExits.tsx`).
  */
 
 type Obj = Record<string, unknown>;
@@ -37,7 +39,6 @@ export const SECTIONS = [
   { id: "size", n: 5, name: "Size and limits", blocks: ["size"], help: "exits" },
 ] as const;
 export type SectionId = (typeof SECTIONS)[number]["id"];
-export type OpenSections = Record<SectionId, boolean>;
 
 /** The strategy that filled the legs: its settings, and the legs as filled, so an edit reads Custom. */
 export interface Strategy {
@@ -68,70 +69,79 @@ const STATE_WORDS: Record<BuilderBlock["state"], string> = {
 };
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"];
 
-/** A section: its number, name, its line while closed, and its state. */
-function Sec({
+/** One step's card: its controls, and the way back and on. Every step stays on the page while another is
+ *  open, so a half-filled line is still there on the way back; only the open one is drawn. */
+function Step({
   id,
   n,
   name,
-  line,
-  state,
-  open,
-  onToggle,
-  readOnly,
-  next,
-  onNext,
   help,
+  state,
+  current,
+  onStep,
+  chips,
   children,
 }: {
   id: SectionId;
   n: number;
   name: string;
   help: string;
-  line: Seg[];
-  state: string;
-  open: boolean;
-  onToggle: (open: boolean) => void;
-  readOnly: boolean;
-  next?: string;
-  onNext?: () => void;
+  /** Its blocks' backtest label, once Check has read it. */
+  state: BuilderBlock["state"] | undefined;
+  current: SectionId;
+  onStep: (id: SectionId) => void;
+  chips?: ReactNode;
   children: ReactNode;
 }) {
+  const before = SECTIONS[n - 2];
+  const next = SECTIONS[n];
   return (
-    <details
-      className="b-sec"
-      id={`b-sec-${id}`}
-      open={open}
-      onToggle={(e) => {
-        if (e.currentTarget.open !== open) onToggle(e.currentTarget.open);
-      }}
+    <Card
+      id={`bld-step-${id}`}
+      title={`${String(n)}. ${name}`}
+      collapseKey={`automations-builder-${id}`}
+      className={current === id ? "bld-step" : "bld-step bld-off"}
+      help={SECTION_HELP[help]}
+      warnings={
+        <>
+          {chips}
+          {state && <StateChip state={state} />}
+        </>
+      }
     >
-      <summary>
-        <span className="b-sec-n">{n}</span>
-        <span className="b-sec-name">{name}</span>
-        <span className="b-sec-line">
-          <Marked segs={line} />
-        </span>
-        <span className={`b-sec-state${state === "editing" ? " is-cur" : state === "backtested" ? " is-ok" : ""}`}>{state}</span>
-        {SECTION_HELP[help] && (
-          // The ? opens its help without opening or closing the section.
-          <span className="b-sec-help" onClick={(e) => e.preventDefault()}>
-            <CardHelpButton cardTitle={`${String(n)} · ${name}`} help={SECTION_HELP[help]} />
-          </span>
+      <div className="bld-body">{children}</div>
+      <div className="bld-walk">
+        {before && (
+          <button type="button" className="btn" onClick={() => onStep(before.id)}>
+            Back: {before.name}
+          </button>
         )}
-      </summary>
-      <div className="b-sec-body">
-        <fieldset className="builder-lock" disabled={readOnly}>
-          {children}
-        </fieldset>
-        {next && onNext && !readOnly && (
-          <div className="b-next">
-            <button type="button" className="btn" onClick={onNext}>
-              Next: {next}
-            </button>
-          </div>
+        {next && (
+          <button type="button" className="btn btn-primary" onClick={() => onStep(next.id)}>
+            Next: {next.name}
+          </button>
         )}
       </div>
-    </details>
+    </Card>
+  );
+}
+
+const STATE_WHY: Record<BuilderBlock["state"], string> = {
+  backtested: "These settings are the ones its backtest ran.",
+  changed: "Changed since its backtest, so that result no longer describes it.",
+  not_backtested: "No backtest has run these settings.",
+};
+
+/** A part's backtest label, as the module gives it. */
+export function StateChip({ state }: { state: BuilderBlock["state"] }) {
+  return (
+    <WarnChip
+      tone={state === "backtested" ? "ok" : state === "changed" ? "warn" : "plain"}
+      label={state === "changed" ? "changed" : STATE_WORDS[state]}
+      title={STATE_WORDS[state]}
+    >
+      {STATE_WHY[state]}
+    </WarnChip>
   );
 }
 
@@ -142,56 +152,33 @@ function settingType(schema: BuilderSchema, k: string): BuilderFieldType | undef
   return { type: s.type, options: s.options, min: s.min, max: s.max, above: s.above } as BuilderFieldType;
 }
 
-/** The legs as the strategy left them, in aligned columns: what each leg does and how its strike is placed. */
-export function LegTable({ schema, W, legs, far }: { schema: BuilderSchema; W: BuilderWords; legs: Obj[]; far: boolean }) {
-  if (legs.length === 0) return <p className="muted">No legs yet: pick a strategy, or Edit legs to add them.</p>;
+/** The legs, one plain line each, with the strike each lands on in the example. */
+export function LegList({ W, legs, payoff }: { W: BuilderWords; legs: Obj[]; payoff?: Payoff }) {
+  if (legs.length === 0) return <p className="bld-hint">No legs yet: pick a strategy, or edit the legs to add your own.</p>;
   const byName = Object.fromEntries(legs.map((l) => [String(l["name"] ?? ""), l]));
-  const ref = (n: unknown) =>
-    (Array.isArray(n) ? n : [n]).map((x) => (byName[String(x)] ? legPlain(byName[String(x)]!) : String(x))).join(" and ");
+  const p = payoff?.stale ? null : payoff?.data;
+  const landed = p?.state === "placed" ? p : null;
+  const when = landed?.source?.kind === "live" ? "now" : "then";
   return (
-    <div className="b-legtable-wrap">
-      <table className="b-legtable">
-        <thead>
-          <tr>
-            <th>Leg</th>
-            <th>Action</th>
-            <th>Qty</th>
-            <th>Side</th>
-            {far && <th>Expiry</th>}
-            <th>Strike</th>
-            <th>Placed by</th>
-            <th>From</th>
-            <th>Match</th>
-          </tr>
-        </thead>
-        <tbody>
-          {legs.map((leg, i) => {
-            const w = writtenLeg(leg);
-            const strike = obj(leg["strike"]);
-            const rule = String(strike["rule"] ?? "");
-            const def = schema.strike_rules[rule];
-            const key = ["target", "points", "pct", "times", "sd", "minutes", "strikes"].find((k) => strike[k] !== undefined);
-            const name = String(leg["name"] ?? "");
-            const from = strike["leg"] ?? strike["from"];
-            return (
-              <tr key={`${name}-${i}`}>
-                <td>{isLegId(name) ? <span className="b-leg-id">{name}</span> : legPlain(leg)}</td>
-                <td>{W.strategy_values["direction"]?.[w["action"] === "STO" ? "short" : "long"] ?? String(w["action"])}</td>
-                <td className="num">{String(w["qty"] ?? 1)}</td>
-                <td>{String(w["side"] ?? "")}</td>
-                {far && <td>{leg["expiry"] === "far" ? "far" : "near"}</td>}
-                <td className="num">{key ? `${String(strike[key])}${key === "pct" ? "%" : ""}` : "—"}</td>
-                <td>{W.strikes[rule]?.label ?? rule}</td>
-                <td className={from === undefined ? "dim" : undefined}>{from === undefined ? "—" : ref(from)}</td>
-                <td className={strike["match"] === undefined ? "dim" : undefined}>
-                  {String(strike["match"] ?? def?.default_match ?? "—")}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+    <ul className="bld-legs">
+      {legs.map((leg, i) => {
+        const sold = signedQty(leg) < 0;
+        const at = landed?.legs?.find((g) => g.name === leg["name"]);
+        const match = String(obj(leg["strike"])["match"] ?? "");
+        const how = W.matches.price[match] ?? W.matches.value[match];
+        return (
+          <li key={`${String(leg["name"])}-${i}`}>
+            <span className={sold ? "is-sold" : "is-bought"}>{sold ? "Sell" : "Buy"}</span>
+            <b title={how ? `Takes ${how}` : undefined}>{legLine(leg, byName, legs[i - 1])}</b>
+            {at && (
+              <span className="num">
+                {at.strike} <small>{when}</small>
+              </span>
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -235,11 +222,14 @@ function TradeSection({
   setStrategy,
   payoff,
   tips,
+  said,
 }: {
   schema: BuilderSchema;
   W: BuilderWords;
   spec: Spec;
   onChange: (s: Spec) => void;
+  /** The strategy that names legs the form did not fill itself. */
+  said: { name: string } | null;
   strategy: Strategy | null;
   setStrategy: (s: Strategy | null) => void;
   payoff: Payoff;
@@ -249,6 +239,8 @@ function TradeSection({
   specRef.current = spec;
   const legs = list(spec["legs"]).map(obj);
   const [editing, setEditing] = useState(legs.length === 0);
+  // On a phone the cards fold to the one picked; wider, they always show.
+  const [choosing, setChoosing] = useState(legs.length === 0);
   const [confirm, setConfirm] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const ss = schema.strategy;
@@ -305,228 +297,209 @@ function TradeSection({
   const skipping = list(skip["labels"]).map(String);
   const setSkip = (next: string[]) => onChange(withKey(spec, "skip_events", next.length ? { ...skip, labels: next } : undefined));
   const weekdays = list(spec["weekdays"]).map(Number);
-  const far = spec["far_expiry"] !== undefined || legs.some((l) => l["expiry"] === "far");
+  // Legs of your own that a strategy would write are shown as that strategy, and still edited leg by leg.
+  const shown = strategy?.name ?? said?.name ?? "custom";
+  const rows = strategy && !edited ? W.strategy_rows?.[name] : undefined;
+  const setting = (slot: string) => (
+    <Slot
+      id={`t-${slot}`}
+      label={slot.replaceAll("_", " ")}
+      t={settingType(schema, slot)}
+      w={{ sentence: "", ...sw, values: { ...W.strategy_values, ...(sw?.values ?? {}) } }}
+      wordKey={slot}
+      value={strategy?.settings[slot]}
+      onChange={(v) => setSetting(slot, v)}
+      width={60}
+    />
+  );
 
   return (
     <>
-      <div className="b-split">
-        <nav className="b-rail" aria-label="Strategies">
-          <div className="b-rail-h">Strategy · fills in the legs</div>
-          {ss &&
-            W.strategy_groups.map((g) => {
-              const items = Object.entries(ss.strategies).filter(([k]) => (W.strategies[k]?.group ?? "Custom") === g);
-              if (items.length === 0) return null;
-              return (
-                <div key={g} role="group" aria-label={g}>
-                  {g !== "Custom" && <div className="b-rail-g">{g}</div>}
-                  {items.map(([k, s]) => (
-                    <button
-                      key={k}
-                      type="button"
-                      className={`b-rail-i${name === k ? " is-on" : ""}${k === "custom" ? " is-custom" : ""}`}
-                      aria-pressed={name === k}
-                      disabled={!s.available}
-                      title={s.available ? s.about : (s.why ?? undefined)}
-                      onClick={() => pick(k)}
-                    >
-                      {s.label}
-                      {!s.available && <small>{s.why}</small>}
-                    </button>
-                  ))}
-                </div>
-              );
-            })}
-        </nav>
-        <div className="b-main">
-          <div className="b-head">
-            <h2>{def?.label ?? "Custom"}</h2>
-            {name !== "custom" && <span className="chip chip-warn">a starting point, not a recommendation</span>}
-          </div>
-          {def?.about && <p className="b-sub">{def.about}</p>}
-          {confirm && ss?.strategies[confirm] && (
-            <div className="b-confirm" role="alert">
-              <span>The legs below are your own. Replace them with {ss.strategies[confirm]!.label}?</span>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => void apply(confirm, strategyStart(ss, confirm), confirm !== strategy?.name)}
-              >
-                Replace them
-              </button>
-              <button type="button" className="btn" onClick={() => setConfirm(null)}>
-                Keep my legs
-              </button>
-            </div>
-          )}
-          <Row lead="Trade">
-            {strategy && sw ? (
-              edited ? (
-                <>
-                  <span className="word b-greyed">
-                    <Marked segs={strategySegs(W, strategy.name, strategy.settings, spec["symbol"])} />
-                  </span>
-                  <button type="button" className="btn btn-ghost" onClick={() => setConfirm(strategy.name)}>
-                    Rebuild from {def?.label}
-                  </button>
-                </>
-              ) : (
-                <Line
-                  template={sw.sentence}
-                  control={(slot) =>
-                    slot === "symbol" ? (
-                      symbol
-                    ) : (
-                      <Slot
-                        id={`t-${slot}`}
-                        label={slot.replaceAll("_", " ")}
-                        t={settingType(schema, slot)}
-                        w={{ ...sw, values: { ...W.strategy_values, ...(sw.values ?? {}) } }}
-                        wordKey={slot}
-                        value={strategy.settings[slot]}
-                        onChange={(v) => setSetting(slot, v)}
-                        width={60}
-                      />
-                    )
-                  }
-                />
-              )
-            ) : (
-              <Line template={W.strategies["custom"]?.sentence ?? "{symbol}"} control={() => symbol} />
-            )}
-            <Tip id="sym" open={tips.open} onToggle={tips.toggle} label="What is the underlying?" />
-          </Row>
-          <TipText id="sym" open={tips.open} />
-          {problem && (
-            <p className="error" role="alert">
-              {problem}
-            </p>
-          )}
-          <Row lead="Expiring">
-            <select
-              className="ctl"
-              aria-label="expiry rule"
-              value={ek}
-              onChange={(e) => {
-                const k = e.currentTarget.value;
-                const keys = schema.expiry[k] ?? {};
-                onChange(withKey(spec, "expiry", { kind: k, ...Object.fromEntries(Object.entries(ex).filter(([x]) => x in keys)) }));
-              }}
-            >
-              {Object.keys(schema.expiry).map((k) => (
-                <option key={k} value={k}>
-                  {W.expiry[k]?.label ?? k}
-                </option>
-              ))}
-            </select>
-            {ew && (
-              <Line
-                template={without(ew.sentence, "Expiring", ew.label ?? "")}
-                control={(slot) => (
-                  <Slot
-                    id={`t-exp-${slot}`}
-                    label={slot}
-                    t={schema.types?.expiry[slot]}
-                    w={ew}
-                    value={ex[slot]}
-                    width={56}
-                    onChange={(v) => onChange(withKey(spec, "expiry", withKey(ex, slot, v)))}
-                  />
-                )}
-              />
-            )}
-            <Tip id="exp" open={tips.open} onToggle={tips.toggle} label="What is the expiry?" />
-          </Row>
-          <TipText id="exp" open={tips.open} />
-          <Row lead="On">
-            {schema.weekdays.map((d) => (
-              <button
-                key={d}
-                type="button"
-                className={`b-day${weekdays.includes(d) ? " is-on" : ""}`}
-                aria-pressed={weekdays.includes(d)}
-                onClick={() =>
-                  onChange(withKey(spec, "weekdays", (weekdays.includes(d) ? weekdays.filter((x) => x !== d) : [...weekdays, d]).sort()))
-                }
-              >
-                {DAYS[d]}
-              </button>
-            ))}
-          </Row>
-          <Row lead="Skip">
-            {skipping.map((l) => (
-              <span key={l} className="b-tag" title={schema.event_about?.[l]?.when}>
-                {eventName(schema, l)}
-                <button
-                  type="button"
-                  aria-label={`Stop skipping ${eventName(schema, l)}`}
-                  onClick={() => setSkip(skipping.filter((x) => x !== l))}
-                >
-                  ×
-                </button>
-              </span>
-            ))}
-            <select
-              className="ctl b-add"
-              aria-label="Add an event to skip"
-              value=""
-              onChange={(e) => e.currentTarget.value && setSkip([...skipping, e.currentTarget.value])}
-            >
-              <option value="">+ Add an event</option>
-              {[...schema.event_labels]
-                .filter((l) => !skipping.includes(l))
-                .sort((a, b) => eventName(schema, a).localeCompare(eventName(schema, b)))
-                .map((l) => (
-                  <option key={l} value={l}>
-                    {eventName(schema, l)}
-                  </option>
-                ))}
-            </select>
-            <Tip id="ev" open={tips.open} onToggle={tips.toggle} label="Why skip an event?" />
-          </Row>
-          <TipText id="ev" open={tips.open} />
-          <More
-            title="More expiry options"
-            id="t-more"
-            items={Object.entries(ew?.more ?? {}).map(([k, phrase]) => ({
-              key: k,
-              phrase,
-              t: schema.types?.expiry[k],
-              w: ew,
-              value: ex[k],
-              set: (v: unknown) => onChange(withKey(spec, "expiry", withKey(ex, k, v))),
-            }))}
-            extra={
-              <>
-                {schema.far_expiry && (
-                  <div className="b-opt b-far">
-                    <FarExpiry schema={schema} spec={spec} onChange={onChange} />
-                  </div>
-                )}
-                <EventKey schema={schema} />
-              </>
-            }
-          />
-        </div>
+      <h4 className="bld-h">Strategy</h4>
+      <div className="bld-picked">
+        <StrategyShape name={shown} />
+        <b>{ss?.strategies[shown]?.label ?? "Custom"}</b>
+        <button type="button" className="btn" aria-expanded={choosing} onClick={() => setChoosing(!choosing)}>
+          {choosing ? "Close" : "Change"}
+        </button>
       </div>
-
-      <div className="b-legs">
-        <div className="b-legs-h">
-          <h3>The legs it makes</h3>
-          {SECTION_HELP["structure"] && <CardHelpButton cardTitle="The legs" help={SECTION_HELP["structure"]} />}
-          <span className="b-gap" />
-          <button type="button" className="btn" onClick={() => setEditing(!editing)}>
-            {editing ? "Done editing" : "Edit legs"}
+      <div className={choosing ? "bld-choose is-open" : "bld-choose"}>
+        <StrategyTiles
+          schema={schema}
+          picked={shown}
+          onPick={(k) => {
+            pick(k);
+            setChoosing(false);
+          }}
+        />
+      </div>
+      {confirm && ss?.strategies[confirm] && (
+        <div className="b-confirm" role="alert">
+          <span>The legs below are your own. Replace them with {ss.strategies[confirm]!.label}?</span>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => void apply(confirm, strategyStart(ss, confirm), confirm !== strategy?.name)}
+          >
+            Replace them
+          </button>
+          <button type="button" className="btn" onClick={() => setConfirm(null)}>
+            Keep my legs
           </button>
         </div>
-        {editing && strategy && <p className="b-note">Editing makes this Custom (from {def?.label}).</p>}
-        {editing ? <LegFields schema={schema} spec={spec} onChange={onChange} /> : <LegTable schema={schema} W={W} legs={legs} far={far} />}
+      )}
+      {strategy && edited && (
+        <div className="bld-rebuild">
+          <span>You changed the legs {def?.label} made.</span>
+          <button type="button" className="btn" onClick={() => setConfirm(strategy.name)}>
+            Rebuild from {def?.label}
+          </button>
+        </div>
+      )}
+      <Row lead="Trade on">
+        {symbol}
+        <Tip id="sym" open={tips.open} onToggle={tips.toggle} label="What is the underlying?" />
+      </Row>
+      <TipText id="sym" open={tips.open} />
+      {problem && (
+        <p className="error" role="alert">
+          {problem}
+        </p>
+      )}
+      <Row lead="Expires">
+        <select
+          className="ctl"
+          aria-label="expiry rule"
+          value={ek}
+          onChange={(e) => {
+            const k = e.currentTarget.value;
+            const keys = schema.expiry[k] ?? {};
+            onChange(withKey(spec, "expiry", { kind: k, ...Object.fromEntries(Object.entries(ex).filter(([x]) => x in keys)) }));
+          }}
+        >
+          {Object.keys(schema.expiry).map((k) => (
+            <option key={k} value={k}>
+              {W.expiry[k]?.label ?? k}
+            </option>
+          ))}
+        </select>
+        {ew && (
+          <Line
+            template={without(ew.sentence, "Expiring", ew.label ?? "")}
+            control={(slot) => (
+              <Slot
+                id={`t-exp-${slot}`}
+                label={slot}
+                t={schema.types?.expiry[slot]}
+                w={ew}
+                value={ex[slot]}
+                width={56}
+                onChange={(v) => onChange(withKey(spec, "expiry", withKey(ex, slot, v)))}
+              />
+            )}
+          />
+        )}
+        <Tip id="exp" open={tips.open} onToggle={tips.toggle} label="What is the expiry?" />
+      </Row>
+      <TipText id="exp" open={tips.open} />
+      {rows
+        ? rows.map((r) => (
+            <Row key={r.setting} lead={r.label}>
+              <Line template={r.sentence} control={setting} />
+            </Row>
+          ))
+        : strategy &&
+          sw &&
+          !edited && (
+            <Row lead="Trade">
+              <Line
+                template={sw.sentence}
+                control={(slot) => (slot === "symbol" ? <b>{String(spec["symbol"] ?? "")}</b> : setting(slot))}
+              />
+            </Row>
+          )}
+      <Row lead="Days">
+        {schema.weekdays.map((d) => (
+          <button
+            key={d}
+            type="button"
+            className={`b-day${weekdays.includes(d) ? " is-on" : ""}`}
+            aria-pressed={weekdays.includes(d)}
+            onClick={() =>
+              onChange(withKey(spec, "weekdays", (weekdays.includes(d) ? weekdays.filter((x) => x !== d) : [...weekdays, d]).sort()))
+            }
+          >
+            {DAYS[d]}
+          </button>
+        ))}
+      </Row>
+      <Row lead="Skips">
+        {skipping.map((l) => (
+          <span key={l} className="b-tag" title={schema.event_about?.[l]?.when}>
+            {eventName(schema, l)}
+            <button
+              type="button"
+              aria-label={`Stop skipping ${eventName(schema, l)}`}
+              onClick={() => setSkip(skipping.filter((x) => x !== l))}
+            >
+              ×
+            </button>
+          </span>
+        ))}
+        <select
+          className="ctl b-add"
+          aria-label="Add an event to skip"
+          value=""
+          onChange={(e) => e.currentTarget.value && setSkip([...skipping, e.currentTarget.value])}
+        >
+          <option value="">+ Add an event</option>
+          {[...schema.event_labels]
+            .filter((l) => !skipping.includes(l))
+            .sort((a, b) => eventName(schema, a).localeCompare(eventName(schema, b)))
+            .map((l) => (
+              <option key={l} value={l}>
+                {eventName(schema, l)}
+              </option>
+            ))}
+        </select>
+        <Tip id="ev" open={tips.open} onToggle={tips.toggle} label="Why skip an event?" />
+      </Row>
+      <TipText id="ev" open={tips.open} />
+      <More
+        title="More expiry options"
+        id="t-more"
+        items={Object.entries(ew?.more ?? {}).map(([k, phrase]) => ({
+          key: k,
+          phrase,
+          t: schema.types?.expiry[k],
+          w: ew,
+          value: ex[k],
+          set: (v: unknown) => onChange(withKey(spec, "expiry", withKey(ex, k, v))),
+        }))}
+        extra={
+          <>
+            {schema.far_expiry && (
+              <div className="b-opt b-far">
+                <FarExpiry schema={schema} spec={spec} onChange={onChange} />
+              </div>
+            )}
+            <EventKey schema={schema} />
+          </>
+        }
+      />
+      <div className="bld-legs-head">
+        <h4 className="bld-h">The legs it makes</h4>
+        {SECTION_HELP["structure"] && <CardHelpButton cardTitle="The legs" help={SECTION_HELP["structure"]} />}
+        <button type="button" className="btn" onClick={() => setEditing(!editing)}>
+          {editing ? "Done" : "Edit each leg"}
+        </button>
       </div>
-      {payoff.empty ? (
-        <p className="muted">Add legs to see the trade's shape and where it lands on the chain.</p>
-      ) : (payoff.data ?? payoff.last) ? (
-        <TradeShapeView p={(payoff.data ?? payoff.last)!} stale={payoff.stale} />
+      {editing ? (
+        <div className="bld-legs-edit">
+          <LegFields schema={schema} spec={spec} onChange={onChange} />
+        </div>
       ) : (
-        <p className="muted">Placing the legs…</p>
+        <LegList W={W} legs={legs} payoff={payoff} />
       )}
     </>
   );
@@ -933,19 +906,57 @@ function SizeSection({
 }
 
 // --------------------------------------------------------------------------- the form
+/** The five steps with what each says now. A tick means the step was opened, and nothing more. */
+function Steps({
+  lines,
+  labels,
+  step,
+  seen,
+  onStep,
+}: {
+  lines: Record<SectionId, Seg[]>;
+  labels: Record<string, BuilderBlock["state"]>;
+  step: SectionId;
+  seen: ReadonlySet<SectionId>;
+  onStep: (id: SectionId) => void;
+}) {
+  return (
+    <ol className="bld-steps" aria-label="Steps">
+      {SECTIONS.map((s) => {
+        const cur = s.id === step;
+        const was = !cur && seen.has(s.id);
+        const label = labels[s.blocks[0]];
+        return (
+          <li key={s.id} className={cur ? "is-cur" : was ? "is-seen" : undefined}>
+            <button type="button" aria-current={cur ? "step" : undefined} aria-label={s.name} onClick={() => onStep(s.id)}>
+              <i aria-hidden="true">{was ? "✓" : s.n}</i>
+              <span>
+                <b>{s.name}</b>
+                <small>{plain(lines[s.id])}</small>
+                {label === "changed" && <small className="is-changed">{STATE_WORDS.changed}</small>}
+              </span>
+            </button>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 export function BuilderForm({
   schema,
   spec,
   labels,
   onChange,
-  readOnly = false,
-  open,
-  onOpen,
+  step,
+  onStep,
   strategy,
   setStrategy,
   preset,
   setPreset,
   payoff,
+  said,
+  today = null,
   closedTrades,
   groupAllocation,
 }: {
@@ -953,15 +964,18 @@ export function BuilderForm({
   spec: Spec;
   labels: Record<string, BuilderBlock["state"]>;
   onChange: (next: Spec) => void;
-  /** A saved automation: every line shown and none changeable. */
-  readOnly?: boolean;
-  open: OpenSections;
-  onOpen: (next: OpenSections) => void;
+  /** The step that is open: one at a time. */
+  step: SectionId;
+  onStep: (next: SectionId) => void;
   strategy: Strategy | null;
   setStrategy: (s: Strategy | null) => void;
   preset: Preset | null;
   setPreset: (p: Preset | null) => void;
   payoff: Payoff;
+  /** The strategy that names the legs in the steps' lines, where the form has none to edit by. */
+  said?: { name: string; settings: Obj } | null;
+  /** The engine's checks of this edit as it stands, for each filter's reading. */
+  today?: BuilderToday | null;
   /** Closed paper trades under this name, for the note on turning compounding on. */
   closedTrades?: number | null;
   /** Its group's allocation today (`groupAllocationOf`): null offers no percent of the group's. Required,
@@ -969,44 +983,46 @@ export function BuilderForm({
   groupAllocation: number | null;
 }) {
   const tips = useTips();
+  const [seen, setSeen] = useState<ReadonlySet<SectionId>>(() => new Set([step]));
   const W = schema.words;
   if (!W) return <p className="error">The automations module sends no words for the form: it is older than this page.</p>;
-  const said = automationWords(W, schema, spec, strategy);
-  const state = (id: SectionId, blocks: readonly string[]): string => {
-    if (open[id] && !readOnly) return "editing";
-    const b = blocks.map((x) => labels[x]).find((x) => x !== undefined);
-    return b ? STATE_WORDS[b] : "";
+  const named = strategy ?? said ?? null;
+  const w = automationWords(W, schema, spec, named);
+  const legs = list(spec["legs"]).length;
+  const trade = named
+    ? (schema.strategy?.strategies[named.name]?.label ?? named.name)
+    : legs === 0
+      ? "No legs yet"
+      : `${String(legs)} ${legs === 1 ? "leg" : "legs"}`;
+  const days = dayNames(spec["weekdays"]);
+  const go = (to: SectionId) => {
+    setSeen(new Set([...seen, to]));
+    onStep(to);
   };
-  const go = (from: SectionId, to: SectionId) => {
-    onOpen({ ...open, [from]: false, [to]: true });
-    setTimeout(() => document.getElementById(`b-sec-${to}`)?.scrollIntoView({ block: "start", behavior: "smooth" }), 0);
+  const lines: Record<SectionId, Seg[]> = {
+    trade: [{ t: `${trade} on ${String(spec["symbol"] ?? "…")}, ` }, ...lower(w.expiry)],
+    entry: [...w.entry, ...(days === null ? [] : [{ t: `, on ${days}` }])],
+    filters: [{ t: w.filters.length === 0 ? "None" : w.filters.length === 1 ? "1 rule" : `${String(w.filters.length)} rules` }],
+    exits: w.exits.length ? capital(joined(w.exits.map(lower), ", ")) : [{ t: "Held to expiry" }],
+    size: [...w.size, ...(w.limits.length ? [{ t: ", " }, ...joined(w.limits, ", ")] : [])],
   };
-  const toggle = (id: SectionId) => (v: boolean) => onOpen({ ...open, [id]: v });
-  const sec = (i: number) => {
+  const props = (i: number) => {
     const s = SECTIONS[i]!;
-    const next = SECTIONS[i + 1];
-    return {
-      id: s.id,
-      n: s.n,
-      name: s.name,
-      help: s.help,
-      state: state(s.id, s.blocks),
-      open: open[s.id],
-      onToggle: toggle(s.id),
-      readOnly,
-      next: next?.name,
-      onNext: next ? () => go(s.id, next.id) : undefined,
-    };
+    return { id: s.id, n: s.n, name: s.name, help: s.help, state: labels[s.blocks[0]], current: step, onStep: go };
   };
-  const tradeLine: Seg[] = [
-    ...said.trade,
-    { t: ", " },
-    ...lower(said.expiry),
-    ...(said.skip.length ? [{ t: " · skip " }, { t: said.skip.join(", "), v: true }] : []),
-  ];
   return (
-    <section className="b-form" aria-label="The automation, section by section">
-      <Sec {...sec(0)} line={tradeLine}>
+    <>
+      <Steps lines={lines} labels={labels} step={step} seen={seen} onStep={go} />
+      <Step
+        {...props(0)}
+        chips={
+          strategy && (
+            <WarnChip tone="plain" label="a starting point" title="A starting point">
+              The strategy fills in the legs. It is not a recommendation, and every value stays yours to change.
+            </WarnChip>
+          )
+        }
+      >
         <TradeSection
           schema={schema}
           W={W}
@@ -1016,9 +1032,10 @@ export function BuilderForm({
           setStrategy={setStrategy}
           payoff={payoff}
           tips={tips}
+          said={said ?? null}
         />
-      </Sec>
-      <Sec {...sec(1)} line={said.entry}>
+      </Step>
+      <Step {...props(1)}>
         <EntrySection
           schema={schema}
           W={W}
@@ -1029,14 +1046,29 @@ export function BuilderForm({
           tips={tips}
           strategy={strategy}
         />
-      </Sec>
-      <Sec {...sec(2)} line={said.filters.length ? joined(said.filters, " · ") : [{ t: "none · optional" }]}>
-        <FiltersSection schema={schema} W={W} spec={spec} onChange={onChange} />
-      </Sec>
-      <Sec {...sec(3)} line={said.exits.length ? joined(said.exits, " · ") : [{ t: "held to expiry" }]}>
+      </Step>
+      <Step
+        {...props(2)}
+        chips={
+          <WarnChip tone="plain" label="all must pass" title="All must pass">
+            If any one says no, it does not enter that day.
+          </WarnChip>
+        }
+      >
+        <FiltersSection schema={schema} W={W} spec={spec} onChange={onChange} today={today} />
+      </Step>
+      <Step {...props(3)}>
         <ExitsSection schema={schema} W={W} spec={spec} onChange={onChange} kind={(payoff.data ?? payoff.last)?.entry_kind} />
-      </Sec>
-      <Sec {...sec(4)} line={[...said.size, ...(said.limits.length ? [{ t: " · " }, ...joined(said.limits, " · ")] : [])]}>
+      </Step>
+      <Step
+        {...props(4)}
+        chips={
+          <WarnChip tone="plain" label="fees and fills" title="Fees and fills">
+            Paper fills at the middle price with the suite&apos;s slippage, and fees are the suite&apos;s own. Neither is set here, and
+            P&amp;L is after both.
+          </WarnChip>
+        }
+      >
         <SizeSection
           schema={schema}
           W={W}
@@ -1047,10 +1079,7 @@ export function BuilderForm({
           closedTrades={closedTrades}
           groupAllocation={groupAllocation}
         />
-        <p className="muted">
-          Fills are paper's (mid with the suite's slippage model) and fees are core's: neither is set here. P&amp;L is net.
-        </p>
-      </Sec>
-    </section>
+      </Step>
+    </>
   );
 }

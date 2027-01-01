@@ -1,4 +1,4 @@
-"""The Builder page's form and its "Today, live" read, both from the engine's own tables.
+"""The Builder page's form and its "Would it enter now?" read, both from the engine's own tables.
 
 **The schema** (`schema`, `cli builder-schema`) is what the form offers, read from the tables the
 engine validates against, so a field the page shows is one `arms.validate` accepts and nothing is
@@ -13,7 +13,7 @@ signal's `a` or `b` can be with their keys (`sources`), and how each choice read
 type is core's validator, which the schema cannot state, so the form takes the value as typed and the
 module's check says what is wrong.
 
-**Today, live** (`today`, `cli builder-today`) decides one automation once, now, as the paper loop
+**Would it enter now?** (`today`, `cli builder-today`) decides one automation once, now, as the paper loop
 would: the snapshot `feed.snapshot_for` builds from the stream cache and the paper ledger, opened
 read-only, then `paper.decide_all` on a copy of the automation switched on. It returns the engine's
 own answer: the entry and the legs it would take, or the first failing check, with every check it
@@ -211,16 +211,31 @@ def resolve(config: dict, name: str, automation: dict | None) -> tuple[dict | No
         return None, mine or [str(exc)]
 
 
-def _check(c) -> dict:
-    name, passed, value = c
-    return {"check": name, "passed": bool(passed), "value": value}
+def _why(arm: dict, d, symbol: str) -> str:
+    """Why it would not enter now, in the day read's words."""
+    if d.reason == "entry_not_due":
+        return "Its entry is not due now."
+    from . import day
+
+    value = d.checks[-1][2] if d.checks else None
+    return day.why_not(arm, d.reason, {"value": value}, symbol)["words"]
+
+
+def _unread(info: dict, symbol: str) -> str:
+    """Why there was nothing to decide or price on, in words: `feed.market`'s refusals."""
+    why = str(info.get("refusal") or "no snapshot")
+    if why == "no_spot":
+        return f"no fresh {symbol} price"
+    if why == "no_prev_close":
+        return f"no {symbol} close held for {info.get('detail')}"
+    return why.replace("_", " ")
 
 
 def today(config: dict, arm: dict, when: datetime, *, conn, cache_path: str, evts) -> dict:
     """One automation decided now, as paper would decide it, on a read-only snapshot. `arm` is the
     resolved automation (saved, or a draft the module's check returned)."""
     from . import config as config_mod
-    from . import feed, paper
+    from . import daywords, feed, paper
 
     live = {**arm, "enabled": True}
     sym = live["symbol"].upper()
@@ -247,12 +262,30 @@ def today(config: dict, arm: dict, when: datetime, *, conn, cache_path: str, evt
         "in_window": window[0] <= minute <= window[1],
     }
     if snap is None:
-        return {**out, "state": "no_snapshot", "reason": info.get("refusal"), "detail": info.get("detail")}
+        return {
+            **out,
+            "state": "no_snapshot",
+            "reason": info.get("refusal"),
+            "detail": info.get("detail"),
+            "words": _unread(info, sym),
+        }
     (d,) = paper.decide_all({live["name"]: live}, snap, costs=config) or (None,)
     if d is None:
         return {**out, "state": "not_decided", "reason": "the engine took no decision for it"}
-    res = {**out, "state": "would_enter" if d.enter else "would_skip", "reason": d.reason,
-           "checks": [_check(c) for c in d.checks], "spot": snap.spot}  # fmt: skip
+    res = {
+        **out,
+        "state": "would_enter" if d.enter else "would_skip",
+        "reason": d.reason,
+        "words": None if d.enter else _why(live, d, sym),
+        **daywords.checks(
+            live,
+            d.checks,
+            held=sum(1 for p in snap.open_positions if p.arm == live["name"]),
+            window="–".join(out["window"]),
+            clock=when.strftime("%H:%M"),
+        ),
+        "spot": snap.spot,
+    }
     if d.enter and d.entry is not None:
         e = d.entry
         res["entry"] = {
@@ -305,7 +338,7 @@ def payoff(config: dict, arm: dict, when: datetime, *, conn, cache_path: str, ev
         params = config_mod.defaults(config)
         snap, info = feed.snapshot_for(cache_path, conn, spec, sym, when, params, [live], events=evts)
         if snap is None:
-            live_why = str(info.get("refusal") or "no snapshot")
+            live_why = _unread(info, sym)
         else:
             got = engine.structure(live, snap)
             if "prices" in got:
