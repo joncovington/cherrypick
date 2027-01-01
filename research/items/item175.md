@@ -7,7 +7,7 @@ profit is computed at these sizes.*
 
 **A retest, said out loud.**
 - **Item 26** failed every arm of the 7%/4% ladder on 17 funds, TQQQ and TNA among them. Its `scaled` arm
-  sized the dip and the recovery to each fund's own volatility, which is close to what `4/2` and
+  sized the dip and the recovery to each fund's own volatility, which is close to what `4-2` and
   `matched` do here. It lost to random entries in both design halves and in the holdout.
 - **Item 95** failed the paper rules at one-minute bars, **item 129** at real quotes against holding the
   fund, and **item 135** failed four changes to the SOXL ladder. **Item 28** found no verdict before 2011
@@ -35,7 +35,7 @@ and its correlation with SOXL, and the bars' errors named below. No fill, hold o
   next, one lot a session, no stop and no time limit. Each side pays 0.05% of the fill.
 - **Arms, all judged:** each fund at three sizes, eighteen in all.
 
-  | Fund | `7/4` | `4/2` | `matched` |
+  | Fund | `7-4` | `4-2` | `matched` |
   |---|---|---|---|
   | TQQQ | 7% / 4% | 4% / 2% | 3.4% / 1.9% |
   | TNA | 7% / 4% | 4% / 2% | 3.7% / 2.1% |
@@ -49,8 +49,11 @@ and its correlation with SOXL, and the bars' errors named below. No fill, hold o
 - **Bars:** item 26's merge, the broker's daily candle unless it is missing or its close is over 1% from
   Yahoo's. **A close nobody should buy from:** after a session whose close moved over 10 points away from
   three times its 1x fund's move (QQQ, IWM, ITB, EWY), the next session takes no new lot, in the arm and
-  in its random entries. NAIL's close of 2020-03-16 is the case that raised it: it shows no fall on a day
-  its index fell hard, so the next session looks like a far deeper dip than it was. TSLL and NVDL have no
+  in its random entries. NAIL's close of 2020-03-16 raised it: it shows no fall on a day its index fell
+  hard, so the next session looks like a far deeper dip than it was. On the stored bars it bars five
+  sessions: NAIL and KORU on 2020-03-17 and 2020-03-18, and TNA on 2009-11-23. KORU's two closes
+  together do match its index, so its case is the two closing at different prices on a wild day, not a
+  false print. TSLL and NVDL have no
   such check in the store; their largest falls were compared by hand with their stocks' and agree.
 - **Rows:** one per arm per session, a quiet session a row. `net` is the change in the arm's marked book,
   `bp` the budget of three lots, `rate` the 3-month bill before the session (item 28's stored curves),

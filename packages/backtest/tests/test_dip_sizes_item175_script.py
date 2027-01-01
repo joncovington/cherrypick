@@ -14,6 +14,7 @@ import pytest
 from cherrypick.core import progress, studyresult
 from stall_guard import STEP, StallGuard
 
+from cherrypick.backtest.study import common
 from cherrypick.backtest.study import rule as kit_rule
 
 _spec = importlib.util.spec_from_file_location(
@@ -50,8 +51,8 @@ def test_the_chain_smokes_then_studies():
 
 def test_six_funds_at_three_sizes():
     assert set(m.FUNDS) == set(m.MATCHED) == {"TQQQ", "TNA", "NAIL", "KORU", "TSLL", "NVDL"}
-    assert all(set(m.sizes(f)) == {"7/4", "4/2", "matched"} for f in m.FUNDS)
-    assert m.sizes("TQQQ")["4/2"] == (0.04, 0.02)
+    assert all(set(m.sizes(f)) == {"7-4", "4-2", "matched"} for f in m.FUNDS)
+    assert m.sizes("TQQQ")["4-2"] == (0.04, 0.02)
     for drop, gain in m.MATCHED.values():
         assert gain == pytest.approx(drop * 4 / 7, abs=0.0006)
 
@@ -100,8 +101,8 @@ def test_the_control_buys_the_drawn_opens_with_the_arms_target():
     book = m.ladder(bars, 0.04, 0.02, drawn={1})
     shares = math.floor(m.TRANCHE / 100)
     assert book.marks[-1] == pytest.approx(shares * (102 * (1 - m.COST) - 100 * (1 + m.COST)))
-    a = m.control(bars, 0.02, frozenset(), 1, 5, "TQQQ 4/2")
-    assert len(a) == 5 and a == m.control(bars, 0.02, frozenset(), 1, 5, "TQQQ 4/2")
+    a = m.control(bars, 0.02, frozenset(), 1, 5, "TQQQ-4-2")
+    assert len(a) == 5 and a == m.control(bars, 0.02, frozenset(), 1, 5, "TQQQ-4-2")
     assert m.beaten_by_chance(10.0, [1.0, 10.0, 11.0]) == pytest.approx(3 / 4)
 
 
@@ -158,7 +159,7 @@ def test_the_broker_bar_gives_way_to_yahoo_when_they_disagree(tmp_path):
     assert [b.c for b in got] == pytest.approx([close[days[0]] * 1.005, *(close[d] for d in days[1:])])
 
 
-def _small_store(tmp_path, sessions=400):
+def _small_store(tmp_path, sessions=400, start=date(2023, 1, 2), step=0.06):
     """Item 26's table with invented daily bars for every symbol read, and another symbol beside them."""
     db = tmp_path / "bars.db"
     conn = sqlite3.connect(db)
@@ -167,11 +168,11 @@ def _small_store(tmp_path, sessions=400):
                low REAL, close REAL, volume REAL, PRIMARY KEY (symbol, source, interval, start))"""
     )
     for sym in (*m.FUNDS, *m.ONE_X.values(), "XLK"):
-        d, px = date(2023, 1, 2), 100.0
-        step = 0.02 if sym in m.ONE_X.values() else 0.06
+        d, px = start, 100.0
+        move = step / 3 if sym in m.ONE_X.values() else step
         for k in range(sessions):
             d += timedelta(days=1 if d.weekday() < 4 else 3)
-            px *= 1 + step * math.sin(k / 2)
+            px *= 1 + move * math.sin(k / 2)
             conn.execute("INSERT INTO bars VALUES (?,'yahoo','1d',?,?,?,?,?,0)",
                          (sym, d.isoformat(), px, px * 1.01, px * 0.98, px))  # fmt: skip
     conn.commit()
@@ -193,3 +194,38 @@ def test_the_study_runs_whole_and_does_not_go_quiet(tmp_path, monkeypatch):
     assert len(got.model) == 18 and set(got.model) == set(got.extra)
     assert all(x["lots"] for x in got.extra.values())
     assert inputs.fingerprint()["sessions"] == 6 * 399
+    # The whole result and its rows file, as the queue and the console read them.
+    doc = m.result_doc(got.model, extra=got.extra)
+    doc["inputs"] = inputs.fingerprint()
+    lines = common.rows_file(175, got.model, doc)
+    json.dumps(lines)
+    read = json.loads(json.dumps(doc, default=str))
+    rule = studyresult.declared_rule(Path(m.__file__).read_text(encoding="utf-8"))
+    assert studyresult.problems(read, rule) == []
+    assert set(read["verdict"]) == {f"{f}-{s}" for f in m.FUNDS for s in ("7-4", "4-2", "matched")}
+
+
+def _read(tmp_path, **store):
+    _, db = _small_store(tmp_path, **store)
+    conn = sqlite3.connect(db)
+    try:
+        with progress.Reporter("item175-edges") as rep:
+            return m.trades(m.Inputs(smoke=True), conn, rep, rates=[("2001-01-01", 3.0)])
+    finally:
+        conn.close()
+
+
+def test_nail_starts_in_2017_and_the_others_at_their_first_bar(tmp_path):
+    got = _read(tmp_path, sessions=200, start=date(2016, 9, 1)).model
+    assert got["NAIL-4-2"][0]["date"] == "2017-01-04"  # the second bar read: a row needs a close before it
+    assert got["KORU-4-2"][0]["date"] < "2016-09-10"
+
+
+def test_no_session_after_the_declared_end_is_read(tmp_path):
+    got = _read(tmp_path, sessions=200, start=date(2026, 6, 1)).model
+    assert {rows[-1]["date"] for rows in got.values()} == {m.THROUGH}
+
+
+def test_a_run_that_buys_nothing_is_refused(tmp_path):
+    with pytest.raises(SystemExit, match="no arm bought a lot"):
+        _read(tmp_path, sessions=60, step=0.0001)

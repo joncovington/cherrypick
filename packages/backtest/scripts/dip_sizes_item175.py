@@ -10,7 +10,7 @@ opens through it, else at the level when the session's range reaches it; nothing
 sells in it; a slot freed in a session opens the next; one lot a session, at most `CAP` open. Each side
 pays `COST` of the fill.
 
-**The arms**, one per fund and size (`TQQQ 7/4`): `7/4`, `4/2` and `matched` (`MATCHED`).
+**The arms**, one per fund and size (`TQQQ-7-4`): `7-4`, `4-2` and `matched` (`MATCHED`).
 
 **A close nobody should buy from.** A session whose close moved over `MISMATCH` away from three times its
 1x fund's move (`ONE_X`) takes no new lot the next session, in the arm and in its random entries alike.
@@ -74,7 +74,7 @@ THROUGH = "2026-10-28"
 ONE_X = {"TQQQ": "QQQ", "TNA": "IWM", "NAIL": "ITB", "KORU": "EWY"}
 LEVERAGE = 3
 MISMATCH = 0.10
-SIZES = {"7/4": (0.07, 0.04), "4/2": (0.04, 0.02)}
+SIZES = {"7-4": (0.07, 0.04), "4-2": (0.04, 0.02)}
 #: Each fund's own size: the dip it reached as often as SOXL reached 7% from 2024-01-02 to 2026-10-29,
 #: and four sevenths of it.
 MATCHED = {
@@ -315,7 +315,7 @@ def trades(inputs: Inputs, conn, rep: progress.Reporter, rates=None) -> common.F
         inputs.saw(f"{fund}:{bars}:{sorted(barred)}")
         inputs.sessions += len(bars) - 1
         for size, (drop, gain) in sizes(fund).items():
-            arm = f"{fund} {size}"
+            arm = f"{fund}-{size}"
             book = ladder(bars, drop, gain, barred=barred)
 
             def tick(key=fund, arm=arm):
