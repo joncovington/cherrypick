@@ -536,8 +536,7 @@ board and skate. Then the income lists: short puts, covered calls and credit spr
   `unmarked`. Filter by form, earnings, liquidity and credit cushion (the credit over the call width,
   any, at least 0.05 or at least 0.10; off by default); sort by symbol, max loss, capital or expiry, never
   by credit or return. Warnings are chips, no caption line. A fallback-window chip (`28-63`) sits once at
-  the top when every row shares it, and on each card only when the rows mix windows; credit spreads do
-  the same. Not behind Dolt. **No tested edge**: item 140.
+  the top when every row shares it, and on each card only when the rows mix windows. Not behind Dolt. **No tested edge**: item 140.
 - **Debit spreads** (`DebitSpreadTab.tsx`): technicals' `debit-spreads` list (income-lists version 5,
   `debitspreads.py`) through `readDebitSpreadList` (`GET /api/screeners/own/debit-spreads[?day=]`), beside
   manage's `debit_spread_budget` for the evaluation's first account, the account the jade lizards are sized
@@ -553,9 +552,21 @@ board and skate. Then the income lists: short puts, covered calls and credit spr
 - **Time spreads** (`TimeSpreadsTab.tsx`; manage's README, "Time spreads"): the day's
   calendars and diagonals on the names whose front week is priced rich to the back month, unsized,
   from `scripts/fetch_time_spreads.py`'s file through `readers/timeSpreads.ts`
-  (`GET /api/screeners/time-spreads[?day=]`). Broker reads only, so no Dolt card. **No tested edge**:
-  rows are in the scan's order, by the front/back IV ratio, labelled an untested hypothesis (item 54),
-  and every figure is modelled. Live, portfolio shows the same rows sized to the account
+  (`GET /api/screeners/time-spreads[?day=]`). Broker reads only, so no Dolt card. **No tested edge**: item 54
+  failed, so the chip beside the title (`TimeHead`) stays in every state, and the rows are in name order, never
+  by the front/back IV ratio, theta or the estimate. `timeRows.ts` holds the cuts, `TimeTrade.tsx` the picked trade.
+  - **What is left, and why**: each spread is counted once, under the first reason that hides it: can lose more than
+    the limit after the opening fee (`?risk=all` brings them back), too big for the account by manage's sizing
+    (`?size=all`), then two that start off: loses if the share stays put (`?flat=hide`) and leveraged funds
+    (`?leveraged=hide`). The limit is the reader's own (`maxLoss.time-spreads`, `?loss=`), from $300. One the
+    account did not size is never hidden for size. `?structure=` and `?direction=` choose the list, so what they leave out
+    is not counted as hidden.
+  - **One row a name**, by its cheapest spread shown; `?pick=` is the name and `?spread=` a spread of that name, dropped
+    when another name takes the row's place. The money is the row's `trade` (manage's `timespread_terms.py`); a day
+    scanned before it existed shows figures before fees, says so and has no graph.
+  - **A day with none** shows why each name has none, the names with the highest ratio, and the last
+    day that had some. `history` counts the names with a spread on each of the 30 scans up to the day shown.
+  Live, portfolio shows the same rows sized to the account
   (`TimeSpreadsCard.tsx`, manage's `book.time_spreads`), under the income card.
 - **The income lists are OURS only**: no outside source is shown and there is no source toggle. All three tabs read `technicals income-lists`' file through
   `readers/incomeLists.ts` (`GET /api/screeners/own/:list[?day=]`); the reader and page decide nothing.
@@ -582,18 +593,31 @@ board and skate. Then the income lists: short puts, covered calls and credit spr
     there is none. `?skate=by-expiry` picks the other band. It changes nothing about the list's rows, filters or
     order, and links to the Skate tab.
   - **Names that never made the list**: the builder's `dropped` counts in plain words.
-- **Credit spreads** (`CreditSpreadTab.tsx`, `readCreditSpreadList`): the chart setups'
-  fresh entries as spreads, built by `technicals creditspreads.py`. A long setup is a put spread, its
-  mirror a call spread, on the 30-45 day monthly. The short is nearest 0.40 delta and the pick is the
-  widest long giving 30-40% of the width. **"Not yet tested"** heads the table for as long as the
-  builder's rule says so (item 17). A row with no width in the band stays, marked, and is hidden only by
-  the "With a 30-40% width" filter, never by "Liquid trade". Each row opens its width table (1/2/3/5
-  strikes, 0.25/0.5/0.75 of the move). Credits are per share (`cr`) and max loss is per contract. Rows
-  are by symbol. A session built before the list, or without the history store, says so (`built`
-  false) rather than showing an empty table. Behind `NeedsDolt` (`SCREENERS_NEED_DOLT`): the setups
-  come from the history store.
+- **Credit spreads** (`CreditSpreadTab.tsx`, `creditRows.ts`, `CreditTrade.tsx`, `readCreditSpreadList`): the
+  chart setups' fresh entries as spreads, built by `technicals creditspreads.py`, in the puts & calls tab's three cards
+  (`IncomeParts.tsx` holds what the two share). A long setup is a put spread, its mirror a call spread, on the 30-45
+  day monthly (a later one is said once at the top when every row is on it). The short is nearest 0.40 delta and the
+  pick is the widest long giving 30-40% of the width, before fees. **"No tested edge"** (item 17) stays in the header in
+  every state. Rows are by name; no order is by credit or its share.
+  - **What is left**: thin, earnings, no width paying the share, over the loss limit and leveraged funds, each setup
+    counted once under the first. Thin and the limit judge the rule's pick, so a setup without one is never called
+    either; brought back, it shows the closest width, marked. The side switch (`?side=`) and the rule menu
+    (`?selection=`) choose the list, so what they leave out is not counted as hidden.
+  - **The loss limit** is the most one contract can lose at expiry after its opening fee: `?loss=`, else the display
+    preference `maxLoss.credit-spreads`, else the file's `rule.credit_spreads.max_loss` (its
+    `rule.jade_lizards.max_loss` on an older file; no limit where it names neither). It filters this page and
+    nothing else. `?narrow=show` reads a setup over it by the widest narrower spread that fits, is not thin and pays at
+    least the rule's smallest share; such a row is marked, since it can pay more than the rule's largest.
+  - **The picked spread** (`?pick=<symbol>-<side>`): the builder's `trade` for one contract, drawn at expiry, and every
+    priced width once, the rule's own included. A width (`?width=<long strike>`) changes this card, not the list. The
+    widths are measured from the 0.40 delta short, so a rule that sells another strike has none. A list built before
+    version 7 shows its figures before fees, says so and draws no graph. Copy copies the order without a price; the
+    page sends nothing.
+  - A session built before the list, or without the history store, says so (`built` false), apart from a day with no
+    setups and a day whose setups are all hidden. Behind `NeedsDolt` (`SCREENERS_NEED_DOLT`): the setups come from the
+    history store.
 - **Fair value on the income lists** (income-lists version 3; `fairText` in `OwnListTab.tsx`): the price against
-  the session's DCF estimate from the fair-value file, on each spread card and in the picked put or call. A `†` marks
+  the session's DCF estimate from the fair-value file, on each spread card and in the picked trade. A `†` marks
   one the builder flagged; a name with none says why. **A model estimate, tested 2018–26 with no edge**, and it
   never orders a list.
 - **Fair value** (`ValuationTab.tsx`, `readers/valuation.ts`,

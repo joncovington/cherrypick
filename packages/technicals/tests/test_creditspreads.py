@@ -8,7 +8,7 @@ breaks one thing a row depends on and checks the row follows.
 from __future__ import annotations
 
 import pytest
-from cherrypick.core import bs, incomerules
+from cherrypick.core import bs, fees, incomerules, jadelizard
 
 from cherrypick.technicals import creditspreads, incomelists
 from cherrypick.technicals.setups import Trade
@@ -149,7 +149,7 @@ def test_the_pick_is_the_widest_long_giving_the_credit_share_of_the_width():
     pool = incomelists.priced(_chain(), 100.0, CS_DTE)
     for o in creditspreads.beyond(pool, short):
         if o["strike"] < pick["long"]:
-            s = creditspreads.spread(short, o, BARS)
+            s = creditspreads.spread("AAA", short, o, BARS)
             assert s is None or not (LO <= s["credit_width"] <= HI)
 
 
@@ -168,14 +168,14 @@ def test_no_width_in_the_range_is_no_pick_and_the_widest_in_it_wins():
     short = _q(95.0, 1.98, 2.02, -0.40)  # mid 2.00
     # Working credit per width: 94 -> 0.50, 93 -> ~0.45, 90 -> ~0.26: none inside 30-40%.
     pool = [short, _q(94.0, 1.48, 1.52, -0.36), _q(93.0, 1.08, 1.12, -0.32), _q(90.0, 0.68, 0.72, -0.2)]
-    assert creditspreads.pick_width(short, pool, None) is None
+    assert creditspreads.pick_width("AAA", short, pool, None) is None
     # Add strikes landing at ~38% (92) and ~36% (91): the wider of the two is the pick.
     pool += [_q(92.0, 0.84, 0.88, -0.29), _q(91.0, 0.54, 0.58, -0.24)]
-    pick = creditspreads.pick_width(short, pool, None)
+    pick = creditspreads.pick_width("AAA", short, pool, None)
     assert pick["long"] == 91.0 and LO <= pick["credit_width"] <= HI
     # A wider long at ~32% was outside the old 35-40% band and is the pick under 30-40%.
     pool += [_q(89.0, 0.06, 0.10, -0.05)]
-    pick = creditspreads.pick_width(short, pool, None)
+    pick = creditspreads.pick_width("AAA", short, pool, None)
     assert pick["long"] == 89.0 and 0.30 <= pick["credit_width"] < 0.35
 
 
@@ -197,6 +197,59 @@ def test_the_width_table_has_every_declared_width_in_both_units():
     # The credit's share of the width falls as the spread widens.
     shares = [w["credit_width"] for w in row["widths"] if w["unit"] == "strikes"]
     assert shares == sorted(shares, reverse=True)
+
+
+def test_every_priced_spread_carries_what_one_contract_makes_and_loses_after_its_opening_fee():
+    fee = fees.ic_open_fee("AAA", 1, legs=2, sell_legs=1)
+    rows = _spreads({"AAA": _entry()}, {"AAA": PUT_SIGNAL + CALL_SIGNAL})["lists"]["credit-spreads"]
+    assert {r["spread"] for r in rows} == {"put", "call"}
+    for r in rows:
+        away = -1 if r["spread"] == "put" else 1
+        chosen = [r["pick"], *r["widths"], *(v for v in r["selections"].values() if v)]
+        assert len(chosen) == 9  # the pick, seven widths and the credit rule's own copy
+        for p in chosen:
+            t = p["trade"]
+            assert t["fee_open"] == fee > 0
+            assert t["net_credit"] == pytest.approx(p["credit"] * 100 - fee, abs=0.006)
+            assert t["net_credit"] + t["max_loss"] == pytest.approx(p["width"] * 100)
+            assert t["margin"] == pytest.approx(p["max_loss"] * 100, abs=0.006)
+            assert t["breakeven"] == pytest.approx(r["short"]["strike"] + away * t["net_credit"] / 100)
+            assert t["risk_per_credit"] == pytest.approx(t["max_loss"] / t["net_credit"], abs=0.006)
+        right = "P" if r["spread"] == "put" else "C"
+        want = bs.prob_itm(
+            100.0, r["short"]["strike"], CS_DTE / 365.0, r["short"]["iv"], right, incomerules.RATE
+        )
+        assert r["short"]["prob_past"] == pytest.approx(want, abs=1e-3)
+        # The sold strike is out of the money on its own side, so the chance is under even.
+        assert 0.3 < r["short"]["prob_past"] < 0.5
+
+
+def test_a_spread_its_fee_eats_has_no_risk_per_credit():
+    t = creditspreads.trade_terms("AAA", "P", 95.0, 1.0, 0.01)
+    assert t["net_credit"] < 0 and t["max_loss"] > 100 and t["risk_per_credit"] is None
+    assert t["breakeven"] > 95.0  # it loses at the strike it sold
+
+
+def test_the_opening_fee_never_moves_the_pick():
+    """The 30-40% rule reads the working credit, as item 17 did."""
+    short = _q(95.0, 1.98, 2.02, -0.40)
+    pick = creditspreads.pick_width("AAA", short, [short, _q(94.0, 1.66, 1.70, -0.37)], None)
+    assert pick["credit_width"] == pytest.approx(0.30, abs=0.005)
+    assert pick["trade"]["net_credit"] / 100 < LO
+
+
+def test_the_list_states_the_loss_limit_and_still_builds_every_row():
+    assert creditspreads.rule()["max_loss"] == jadelizard.MAX_LOSS
+    big = _entry(
+        spot=400.0,
+        cs={
+            "expiry": CS_EXPIRY,
+            "dte": CS_DTE,
+            "options": _chain(400.0, strikes=range(300, 501, 10), width=0.1),
+        },
+    )
+    (row,) = _spreads({"AAA": big}, {"AAA": PUT_SIGNAL})["lists"]["credit-spreads"]
+    assert all(w["trade"]["max_loss"] > jadelizard.MAX_LOSS for w in row["widths"] if "trade" in w)
 
 
 def test_a_width_past_the_chain_is_a_row_with_no_figures():

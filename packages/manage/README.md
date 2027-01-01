@@ -797,7 +797,10 @@ The snapshot carries the day's reading (`time_spreads`, snapshot v17), and
 side, and put and call diagonals (long 0.55-0.75 delta, short 0.15-0.35 beyond it, the debit at most 75%
 of the gap), each gated as one order by the leg bars and a natural fill within 15% of the debit. Every
 number on a row is modelled at each leg's own IV: profit at the short's expiry flat, up 5% and down 10%,
-the breakeven and 25%-loss price-stop bands, the take profit, value stop and roll date.
+the breakeven and 25%-loss price-stop bands, the take profit, value stop and roll date. Those figures are
+before fees. The scan also gives each row in its own file a `trade` (`timespread_terms.py`): one unit in whole
+dollars after the fees to open and to close, its curve on the short's expiry, and the same curve with the long's
+volatility 5 points lower. The screener tab reads it; the sizing below does not.
 
 Sizing reuses the candidates' caps (`candidates.size`: per-trade risk, a calendar's or diagonal's own
 where `per_trade_risk_pct_by_shape` sets one, and the delta band), with three

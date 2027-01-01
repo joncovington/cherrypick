@@ -17,6 +17,17 @@ beyond the latest release.
   Pick a name to see its profit and loss at expiry on a graph, the cash it ties up and the most it can lose. Credits
   are now after the opening fee, and the smallest-credit filter reads them that way. Older days show credits
   before fees and say so. The cards view and the filter panel are gone from this tab.
+- **The credit spreads tab has a loss limit.** Spreads that can lose more than it are hidden and counted. It starts at $350
+  per contract after the opening fee, and a slider changes it. Setups where no width pays 30 to 40% are now hidden and
+  counted too, instead of listed in gray. Pick a setup to see its profit and loss at expiry on a graph and every width
+  priced for it. Older days show figures before fees and say so. The cards view, the filter panel and the reversed
+  order are gone from this tab.
+- **The time spreads tab shows what a trade could do.** One row per name, by its cheapest spread. Spreads that can lose
+  more than $300, a limit you can drag, and ones too big for the account are hidden and counted. Pick a name to see its
+  estimated profit and loss on the day the first option expires, after fees, with a second line for lower volatility.
+  A day with no spread shows the closest names and how often there is one. Names are now in A to Z order instead of
+  by the volatility gap, which our study found no edge in. Older days show figures before fees and no graph. The
+  cards view, the grouping button and the separate puts and calls filter are gone from this tab.
 - **The ladder can trade a second real account.** An entry under `live_accounts` for another broker login gets
   its own settings, account, ledger and arm, with its own typed YES. It takes no fund the main account has, stays
   inside a cap over both accounts (`live_total`) and spends only its own cash. None ships, and the main account's
@@ -36,8 +47,9 @@ beyond the latest release.
   the arm. Switching off `live.enabled` cancels them too, and alerts you if one filled, since it places nothing.
 - **A halt now stops a MEIC entry already being prepared.** MEIC read the halt flag once, at the start of a tick, so
   one raised a moment later could miss that tick's entry. It now reads it again before handing the order to the
-  broker. `tt adjust_order` also refuses to replace an entry order while the flag is up. Stops and closes are
-  unaffected.
+  broker. Stops and closes are unaffected.
+- **MEIC's `tt adjust_order` command is gone.** It failed on the installed broker library before sending anything.
+  Cancel the order (`tt close_position`) and place a new one, which goes through every entry rule.
 - **What a halt does to a resting entry order is now a setting, one per module.** `live.on_halt.resting_entries` is
   `cancel` or `keep`. Nothing changes unless you set it: MEIC keeps its resting entry, the ladder cancels its resting
   buys, and a config without the key behaves the same. A halt still never touches a stop, a sell or a close. Set

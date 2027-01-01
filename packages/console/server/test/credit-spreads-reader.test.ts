@@ -93,6 +93,7 @@ describe("readCreditSpreadList", () => {
       creditShare: [0.35, 0.4],
       recentSessions: 5,
       tested: "not yet: item 17",
+      maxLoss: null, // no limit in the file, none here
       selections: [], // a list built before selections names none
     });
     expect(p.dropped).toEqual({ "no fresh setup entry": 370, "no 30-45 or 45-60 day monthly": 3 });
@@ -100,7 +101,7 @@ describe("readCreditSpreadList", () => {
     const r = p.rows[0]!;
     expect(r).toMatchObject({ symbol: "AAA", spread: "put", setups: ["pullback"], dte: 31, move: 5.13 });
     expect(r.signals).toEqual([{ setup: "pullback", date: "2026-10-21", ago: 2 }]);
-    expect(r.short).toEqual({ strike: 96, delta: -0.398, iv: 0.31, bid: 1.9, ask: 1.98 });
+    expect(r.short).toEqual({ strike: 96, delta: -0.398, iv: 0.31, bid: 1.9, ask: 1.98, probPast: null });
     expect(r.pick).toEqual({
       long: 94,
       longDelta: -0.3,
@@ -111,6 +112,9 @@ describe("readCreditSpreadList", () => {
       maxLoss: 1.26,
       creditMaxLoss: 0.5873,
       passes: true,
+      grossCredit: 74,
+      grossLoss: 126,
+      trade: null, // a list from before version 7
     });
     expect(r.widths.map((w) => [w.unit, w.size, w.price?.long ?? null])).toEqual([
       ["strikes", 1, 95],
@@ -118,6 +122,43 @@ describe("readCreditSpreadList", () => {
       ["move", 0.5, 94],
     ]);
     expect(r.exDividend).toBeNull(); // a put spread carries none
+  });
+
+  it("passes one contract's terms through whole, on the pick, a width and a selection, or not at all", () => {
+    const trade = { fee_open: 2.24, net_credit: 71.76, max_loss: 128.24, margin: 126, breakeven: 95.2824, risk_per_credit: 1.79 };
+    const priced = { ...SPREAD, trade };
+    const short = { ...ROW.short, prob_past: 0.34 };
+    write(
+      "2026-10-23.json",
+      doc("2026-10-23", [
+        {
+          ...ROW,
+          short,
+          pick: priced,
+          widths: [{ unit: "strikes", size: 2, ...priced }],
+          selections: { "credit-share": { short, ...priced } },
+        },
+        { ...ROW, symbol: "PART", pick: { ...SPREAD, trade: { ...trade, breakeven: null } } },
+        { ...ROW, symbol: "EATEN", pick: { ...SPREAD, trade: { ...trade, net_credit: -1.24, risk_per_credit: null } } },
+      ]),
+    );
+    const [a, part, eaten] = readCreditSpreadList(config, null).rows;
+    const terms = { feeOpen: 2.24, netCredit: 71.76, maxLoss: 128.24, margin: 126, breakeven: 95.2824, riskPerCredit: 1.79 };
+    expect(a!.pick!.trade).toEqual(terms);
+    expect(a!.widths[0]!.price!.trade).toEqual(terms);
+    expect(a!.selections!["credit-share"]!.price.trade).toEqual(terms);
+    expect([a!.short.probPast, a!.selections!["credit-share"]!.short.probPast]).toEqual([0.34, 0.34]);
+    expect(part!.pick!.trade).toBeNull();
+    expect(eaten!.pick!.trade).toMatchObject({ netCredit: -1.24, riskPerCredit: null });
+  });
+
+  it("takes the loss limit from the credit-spread rule, else from the cap an older file states", () => {
+    const d = doc("2026-10-23", [ROW]);
+    write("2026-10-23.json", { ...d, rule: { ...d.rule, jade_lizards: { max_loss: 350 } } });
+    expect(readCreditSpreadList(config, null).rule.maxLoss).toBe(350);
+    const own = { ...d.rule.credit_spreads, max_loss: 200 };
+    write("2026-10-23.json", { ...d, rule: { ...d.rule, credit_spreads: own, jade_lizards: { max_loss: 350 } } });
+    expect(readCreditSpreadList(config, null).rule.maxLoss).toBe(200);
   });
 
   it("a row with no 35-40% width keeps its row and its table", () => {

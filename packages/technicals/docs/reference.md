@@ -168,8 +168,12 @@ behind CLAUDE.md's condensed rules, under the same headings.
   spread, on the income chains' `cs` block (the 30-45 day monthly, both sides, unthinned). The short
   is nearest 0.40 delta within 0.05; the pick is the user's rule, the widest long giving 30-40% of the
   width at the working price, null when none does (often). Every row carries the width table item 17
-  will score (1/2/3/5 strikes, 0.25/0.5/0.75 of the move). **Untested**: the rule says so until item 17
-  runs. No history store, no list (never an empty one).
+  scored (1/2/3/5 strikes, 0.25/0.5/0.75 of the move). Each priced spread carries `trade` (version 7,
+  `trade_terms`): one contract to expiry in whole dollars after the opening fee (`fees.ic_open_fee`), its credit,
+  the most it can lose, what a broker holds, breakeven and dollars risked for each dollar of credit; the sold strike
+  carries `prob_past`, the model's chance of ending past it. The rule reads the credit before the fee.
+  `rule.max_loss` is where the console's loss limit starts, and drops no row. **No tested edge**: item 17 found no
+  setup, side, short or width that passed. No history store, no list (never an empty one).
 - **The fair-value file** is `packages/fundamentals`' (see its `CLAUDE.md`). The income lists read its file by path
   (`paths.fair_value_dir()`), never by import: fundamentals reads this package for prices.
 - **The security list** (`securities.py`, `securities`): every listed symbol's type
@@ -524,7 +528,7 @@ licensed option prices that stay local.
 | `python -m cherrypick.technicals securities [--session D]` | The public security list from local files, `securities/current.json` naming the list readers use, and the public list scored against the vendor's of that day where one is saved. |
 | `python -m cherrypick.technicals score-bearing` | The bearing lookup fitted on earlier security lists, scored on the latest. |
 | `python -m cherrypick.technicals seed-universe [--write]` | Where the income lists' universe comes from tonight (the security list's rank 1-2 optionable names, or the shipped seed when none is built); `--write` regenerates `seed_universe.json` from the newest PUBLIC list -- tickers only, never the vendor's list, never a figure. |
-| `python -m cherrypick.technicals income-lists [--day D] [--source FILE]` | Our own short-put and covered-call lists from the newest afternoon income chains: the strike nearest 16 delta within 0.05 (`cherrypick.core.incomerules`), at the working price, earnings against each trade's expiry; from version 2 also the untested credit-spread list (`creditspreads.py`), from version 4 the untested jade lizard list (`jadelizards.py`), from version 5 the untested debit-spread list (`debitspreads.py`), from version 6 each trade after its opening fee; `income-lists/<session>.json` (`.trial.json` with `--source`). |
+| `python -m cherrypick.technicals income-lists [--day D] [--source FILE]` | Our own short-put and covered-call lists from the newest afternoon income chains: the strike nearest 16 delta within 0.05 (`cherrypick.core.incomerules`), at the working price, earnings against each trade's expiry; from version 2 also the credit-spread list, which has no tested edge (`creditspreads.py`), from version 4 the untested jade lizard list (`jadelizards.py`), from version 5 the untested debit-spread list (`debitspreads.py`), from version 6 each put and call after its opening fee, from version 7 each credit spread; `income-lists/<session>.json` (`.trial.json` with `--source`). |
 | `python -m cherrypick.technicals score-screeners [--rescore]` | The income screens' expiry, strike and return rules vs every saved list with its broker chain; one file per session in `screeners/`, totals printed. |
 | `python -m cherrypick.technicals skate [--day YYYY-MM-DD]` | The skate screen's fixed and by-expiry range bands for every options-tradable name, side and weekly expiry to 63 days, with each band's skate curve over history; `skate/<day>.json`. |
 | `python -m cherrypick.technicals earnings-calendar [--day D] [--dry-run]` | The next 30 days' announcements for the console's earnings tab; one file per session in `earnings-calendar/`, a rerun replacing it. Reads the local Dolt. |
@@ -581,7 +585,9 @@ between corporate actions whatever its level.
 - **A step** is the median of the five sessions before against the five from (`WINDOW`), placed
   where the means' difference peaks. It fails beyond `TOLERANCE`, 0.2%, read off the first run (933
   names: flat to 0.0005 on 90%, exactly flat on the median name); near the newest session the
-  windows shrink and the bar is 10%, so a split Dolt missed is seen the morning after. Yahoo states
+  windows shrink and the bar is 10%, so a split Dolt missed is seen the morning after. A smaller
+  step two sessions from either end is read one session further in, and dated where the ratio moved, so
+  a declared step keeps its date as it reaches the start of Yahoo's year. Yahoo states
   closes to the cent and ours are unrounded, so the bar is never below twice half a cent at the
   window's lowest close (`YAHOO_TICK`): about 1% at $1, under 0.2% from $5, so only names near a
   dollar (PLUG, AMC, SPCE) read a wider bar, and a split on them is still many times it.

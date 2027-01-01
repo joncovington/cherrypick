@@ -17,11 +17,12 @@ pick, the rules the tab offers (the 30-40% credit rule and the two least-bad mea
   `pick` null, and the width table shows how near each width comes.
 - **The width table, per row:** `STEP_WIDTHS` listed strikes beyond the short and `MOVE_WIDTHS` of the
   1-SD move to expiry, each with its working credit, credit / width, credit / max loss and the leg
-  bars' verdict on the spread as one order -- the per-symbol width item 17 will score.
+  bars' verdict on the spread as one order -- the per-symbol width item 17 scored.
 
 Prices are per share, at the WORKING price (`legbars.structure_prices`: halfway between the mid and
-the natural fill), signed so a credit is +. No row is a recommendation: rows are by symbol, never by
-credit.
+the natural fill), signed so a credit is +. Each priced spread also carries `trade`, one contract in
+whole dollars after the fee to open it (`trade_terms`); every rule here reads the credit before that
+fee. No row is a recommendation: rows are by symbol, never by credit.
 """
 
 from __future__ import annotations
@@ -29,7 +30,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from cherrypick.core import incomerules, legbars
+from cherrypick.core import bs, fees, incomerules, jadelizard, legbars
 
 from . import setups
 
@@ -115,9 +116,27 @@ def beyond(pool: list[dict], short: dict) -> list[dict]:
     )
 
 
-def spread(short: dict, long: dict, bars: dict | None) -> dict | None:
+def trade_terms(symbol: str, right: str, strike: float, width: float, credit: float) -> dict:
+    """One contract held to expiry, whole dollars after the opening fee; closing early or being assigned
+    costs more and is not in it. `max_loss` is a size, so +. `margin` is the width less the credit, what a
+    broker holds for it. `risk_per_credit` is dollars at risk for each dollar kept, None with none kept."""
+    fee = fees.ic_open_fee(symbol, 1, legs=2, sell_legs=1)
+    net = round(credit * 100 - fee, 2)
+    loss = round(width * 100 - net, 2)
+    return {
+        "fee_open": fee,
+        "net_credit": net,
+        "max_loss": loss,
+        "margin": round((width - credit) * 100, 2),
+        "breakeven": round(strike - net / 100 if right == "P" else strike + net / 100, 4),
+        "risk_per_credit": round(loss / net, 2) if net > 0 else None,
+    }
+
+
+def spread(symbol: str, short: dict, long: dict, bars: dict | None) -> dict | None:
     """One spread's figures, per share: width, working and mid credit, credit / width, max loss and
-    credit / max loss, and the leg bars' verdict as one order. None when it does not price."""
+    credit / max loss, and the leg bars' verdict as one order; and `trade`, the contract after its
+    opening fee. None when it does not price."""
     legs = [(short, -1), (long, 1)]
     p = legbars.structure_prices(legs)
     if p is None:
@@ -136,17 +155,20 @@ def spread(short: dict, long: dict, bars: dict | None) -> dict | None:
         "max_loss": round(loss, 4),
         "credit_max_loss": round(credit / loss, 4) if loss > 0 else None,
         "passes": legbars.structure_passes(legs, bars) if bars else None,
+        "trade": trade_terms(symbol, short["right"], short["strike"], width, credit),
     }
 
 
-def width_table(short: dict, pool: list[dict], move: float | None, bars: dict | None) -> list[dict]:
+def width_table(
+    symbol: str, short: dict, pool: list[dict], move: float | None, bars: dict | None
+) -> list[dict]:
     """The spread at each declared width: `STEP_WIDTHS` listed strikes beyond the short, and the
     listed strike nearest `MOVE_WIDTHS` of the move beyond it (the nearer on a tie). A width the chain
     does not reach, or that lands on the short itself, is a row with no figures."""
     out = []
     far = beyond(pool, short)
     for n in STEP_WIDTHS:
-        s = spread(short, far[n - 1], bars) if len(far) >= n else None
+        s = spread(symbol, short, far[n - 1], bars) if len(far) >= n else None
         out.append({"unit": "strikes", "size": n, **(s or {})})
     sign = -1 if short["right"] == "P" else 1
     for f in MOVE_WIDTHS:
@@ -154,24 +176,27 @@ def width_table(short: dict, pool: list[dict], move: float | None, bars: dict | 
         if move and far:
             target = short["strike"] + sign * f * move
             pick = min(far, key=lambda o: (abs(o["strike"] - target), abs(o["strike"] - short["strike"])))
-            s = spread(short, pick, bars)
+            s = spread(symbol, short, pick, bars)
         out.append({"unit": "move", "size": f, **(s or {})})
     return out
 
 
-def pick_width(short: dict, pool: list[dict], bars: dict | None) -> dict | None:
+def pick_width(symbol: str, short: dict, pool: list[dict], bars: dict | None) -> dict | None:
     """The user's rule: the widest long beyond the short whose working credit is inside
     `CREDIT_SHARE` of the width; None when no listed width lands there."""
     lo, hi = CREDIT_SHARE
     best = None
     for o in beyond(pool, short):
-        s = spread(short, o, bars)
+        s = spread(symbol, short, o, bars)
         if s and s["credit_width"] is not None and lo <= s["credit_width"] <= hi:
             best = s
     return best
 
 
-def _short_info(short: dict) -> dict:
+def _short_info(short: dict, spot: float, dte: int) -> dict:
+    """The sold option. `prob_past` is the model's chance of ending past its strike (`bs.prob_itm` on its
+    own IV), not its delta."""
+    p = bs.prob_itm(spot, short["strike"], dte / 365.0, short["iv"], short["right"], incomerules.RATE)
     return {
         "strike": short["strike"],
         "option": short.get("option"),
@@ -179,10 +204,13 @@ def _short_info(short: dict) -> dict:
         "iv": round(short["iv"], 4),
         "bid": short.get("bid"),
         "ask": short.get("ask"),
+        "prob_past": None if p is None else round(p, 4),
     }
 
 
 def select(
+    symbol: str,
+    dte: int,
     name: str,
     side: str,
     row_setups: list[str],
@@ -198,7 +226,11 @@ def select(
 
     sel = SELECTIONS[name]
     if sel["setups"] is None:
-        return None if credit_share_pick is None else {"short": _short_info(short40), **credit_share_pick}
+        return (
+            None
+            if credit_share_pick is None
+            else {"short": _short_info(short40, spot, dte), **credit_share_pick}
+        )
     if side != sel["side"] or not any(x in sel["setups"] for x in row_setups):
         return None
     short = incomelists.within(
@@ -209,8 +241,8 @@ def select(
     far = beyond(priced, short)
     if len(far) < sel["steps"]:
         return None
-    sp = spread(short, far[sel["steps"] - 1], bars)
-    return None if sp is None else {"short": _short_info(short), **sp}
+    sp = spread(symbol, short, far[sel["steps"] - 1], bars)
+    return None if sp is None else {"short": _short_info(short, spot, dte), **sp}
 
 
 def build_rows(
@@ -242,7 +274,7 @@ def build_rows(
             continue
         vol = entry.get("iv_index") or (entry.get("hv_30") or 0) / 100.0 or None
         move = expected_move(spot, vol, int(cs["dte"]))
-        widths = width_table(short, priced, move, bars)
+        widths = width_table(sym, short, priced, move, bars)
         # A row no width of which can be traded as one order is a name the user would never trade
         # (2026-10-27): no row. A reading from before the bars carries no verdict and keeps its rows.
         if bars and not any(w.get("passes") for w in widths):
@@ -263,17 +295,12 @@ def build_rows(
                 # "28-63" when no monthly fell 30-45 days out: outside the window item 17 studied.
                 "window": cs.get("window") or "30-45",
                 "move": None if move is None else round(move, 4),
-                "short": {
-                    "strike": short["strike"],
-                    "option": short.get("option"),
-                    "delta": round(short["delta"], 4),
-                    "iv": round(short["iv"], 4),
-                    "bid": short.get("bid"),
-                    "ask": short.get("ask"),
-                },
-                "pick": (pick := pick_width(short, priced, bars)),
+                "short": _short_info(short, spot, int(cs["dte"])),
+                "pick": (pick := pick_width(sym, short, priced, bars)),
                 "selections": {
                     name: select(
+                        sym,
+                        int(cs["dte"]),
                         name,
                         side,
                         [x["setup"] for x in signals if x["side"] == side],
@@ -312,6 +339,9 @@ def rule() -> dict[str, Any]:
         "credit_share": CREDIT_SHARE,
         "step_widths": STEP_WIDTHS,
         "move_widths": MOVE_WIDTHS,
+        # The most one spread may lose before the console hides it, until its reader moves the limit. It
+        # filters the page and never this list: every row is built.
+        "max_loss": jadelizard.MAX_LOSS,
         "price": "working (halfway between the mid and the natural fill)",
         "tested": TESTED,
         "selections": {k: {"label": v["label"], "rule": v["rule"]} for k, v in SELECTIONS.items()},

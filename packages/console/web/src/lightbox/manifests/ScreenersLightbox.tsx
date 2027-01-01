@@ -1,10 +1,10 @@
 import { EarningsCalendarTab } from "../../pages/Screeners/EarningsCalendarTab";
-import { CreditSpreadTab } from "../../pages/Screeners/CreditSpreadTab";
+import { CreditHead, CreditSpreadTab } from "../../pages/Screeners/CreditSpreadTab";
 import { NeedsDolt } from "../../pages/Screeners/NeedsDolt";
 import { IncomeHead, IncomeListsTab } from "../../pages/Screeners/OwnListTab";
 import { SignalBoardTab } from "../../pages/Screeners/SignalBoardTab";
 import { SkateTab } from "../../pages/Screeners/SkateTab";
-import { TimeSpreadsTab } from "../../pages/Screeners/TimeSpreadsTab";
+import { TimeHead, TimeSpreadsTab } from "../../pages/Screeners/TimeSpreadsTab";
 import { DebitSpreadTab } from "../../pages/Screeners/DebitSpreadTab";
 import { JadeLizardTab } from "../../pages/Screeners/JadeLizardTab";
 import { ValuationTab } from "../../pages/Screeners/ValuationTab";
@@ -28,9 +28,10 @@ export const slides: SlideDef[] = [
         <CreditSpreadTab />
       </NeedsDolt>
     ),
+    head: () => <CreditHead />,
   },
   // The time-spread scanner (2026-11-06): broker reads only, no Dolt. No tested edge.
-  { id: "time-spreads", label: "time spreads", render: () => <TimeSpreadsTab /> },
+  { id: "time-spreads", label: "time spreads", render: () => <TimeSpreadsTab />, head: () => <TimeHead /> },
   { id: "jade-lizards", label: "jade lizards", render: () => <JadeLizardTab /> },
   // The credit spreads' setups, so the history store too.
   {

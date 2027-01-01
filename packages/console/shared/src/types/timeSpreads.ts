@@ -16,6 +16,8 @@ export interface TimeSpreadTerm {
   back: { expiration: string; dte: number; iv: number } | null;
   earningsDate: string | null;
   sector: string | null;
+  /** The broker states no market cap, so it reports no earnings. */
+  fund: boolean;
   passes: boolean;
   why: string[];
 }
@@ -25,6 +27,26 @@ export interface TimeSpreadLeg {
   strike: number | null;
   right: "C" | "P" | null;
   option: string | null;
+}
+
+/** One unit closed on the short's expiry, whole dollars after the fees to open and to close
+ *  (manage `timespread_terms.trade_terms`). Modelled: the long is still open that day. */
+export interface TimeSpreadTrade {
+  feeOpen: number;
+  feeClose: number;
+  /** The debit and the opening fee, as a size: +. */
+  maxLoss: number;
+  /** P&L with the share where the scan found it, then the same with the long's volatility `volDrop` lower. */
+  flat: number;
+  flatVolDown: number;
+  /** Decimal points of annual IV: 0.05 is 5 points. */
+  volDrop: number;
+  best: number;
+  bestAt: number;
+  /** Null when it never clears its fees; a side is null where it does not lose that way. */
+  breakeven: [number | null, number | null] | null;
+  /** [share price, P&L, P&L with volatility lower], by price. */
+  curve: Array<[number, number, number]>;
 }
 
 /** One calendar or diagonal, modelled at each leg's own IV. Per share unless named `pnl*`/`maxLoss`
@@ -71,6 +93,10 @@ export interface TimeSpreadStructure {
   heldName: boolean;
   heldSector: boolean;
   bpAfterPct: number | null;
+  /** The scan's own rows only, and null on a scan from before it was recorded. */
+  trade?: TimeSpreadTrade | null;
+  /** The kind of daily-reset fund the name is; null when it is none or the scan did not say. */
+  leveraged?: string | null;
 }
 
 /** The Screeners tab's payload: one session's file. */
@@ -89,6 +115,10 @@ export interface TimeSpreadsPayload {
   terms: TimeSpreadTerm[];
   structures: TimeSpreadStructure[];
   dropped: Record<string, number>;
+  /** What the prefilter asked of a name that day. */
+  rule: { minRatio: number | null; minIvRank: number | null };
+  /** Names with at least one structure on each of the 30 sessions up to this one, oldest first. */
+  history: Array<{ day: string; names: number }>;
   /** The account's sizing of these rows, from the same day's evaluation; null when it has none. */
   account: ManageTimeSpreads | null;
   /** Why `account` is null (no evaluation that day, or none carrying time spreads). */
