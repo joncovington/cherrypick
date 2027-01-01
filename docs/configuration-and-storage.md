@@ -85,7 +85,8 @@ wholesale with **`$CHERRYPICK_HOME`**. Nothing runtime lands in a source checkou
 ## Config model
 
 One config file per package, all machine-local and gitignored (only the `config.example.json`
-templates are tracked). The orchestrator's is the only one that describes other packages; the rest
+templates, and manage's `rules.default.json`, are tracked). The orchestrator's is the only one that
+describes other packages; the rest
 configure their own engine and nothing else:
 
 | Config | Owned by | Sets |
@@ -103,7 +104,7 @@ configure their own engine and nothing else:
 | `~/.cherrypick/config/weeklyput.json` | Weeklyput | The names, the entry window, the put band, the marking cadence. EXPERIMENTAL; off by default. |
 | `~/.cherrypick/config/automations.json` | Automations | The arms (the shipped eight with your changes over them, or new ones), each underlying's OCC root and stream window, the loop's knobs. EXPERIMENTAL; off by default. |
 | `~/.cherrypick/config/ladder.json` | Ladder | The funds, lot size and caps, the drop and gain (an arm may set its own for a fund, in paper), the hours, the arms (`chain`, `once`, `decay`, `session`, `close-reset`, `live-shadow`) and the `live` block (guarded gates, the arm, `dry_run`, `arm_persists`; armed via `/live-ladder-start`). EXPERIMENTAL; off by default. |
-| `~/.cherrypick/config/manage.json` | Manage | The ruleset each trade is judged by and the portfolio bands; read by `run.py manage`. Keep only what you change. |
+| `~/.cherrypick/config/manage.json` | Manage | Your changes to the rules each trade is judged by and the portfolio bands; read by `run.py manage`. Keep only what you change: every other value comes from the shipped `packages/manage/src/cherrypick/manage/rules.default.json`. |
 | `~/.cherrypick/config/backtest.json` | Backtest | The vendor store and the runs; the vendor key lives in the keyring (`python -m cherrypick.backtest key set`), never here. |
 | `~/.cherrypick/config/gex.json` | GEX | `symbols`, the shared stream-cache source path, serve host/port, history DB path. |
 | *(orchestrator `morning`, `technicals` blocks)* | Overview, Technicals | Neither has a config file of its own: the orchestrator's `morning` block schedules the overview's fact pack (and its optional narrative), and `technicals` schedules the end-of-day landing and report. Technicals reads the Dolt clones the earnings module's `paper.dolt_service` serves. |

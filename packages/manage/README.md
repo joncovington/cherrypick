@@ -13,9 +13,12 @@ It is advice. Nothing here places an order.
 1. In the orchestrator config (`~/.cherrypick/config.json`) set `manage.enabled` to `true`, or flip
    *Daily position evaluation* under **Config → Position rules**. The supervisor re-derives its jobs from
    config on every pass, so the `manage-eval` job appears without a reinstall.
-2. Optionally copy `config.example.json` to `~/.cherrypick/config/manage.json` and change thresholds.
-   The file is merged key by key over the default, so it may hold only what you change. The console's
-   Config page can only edit keys the file already has, so a full copy is the easier start.
+2. Optionally write `~/.cherrypick/config/manage.json` with the thresholds you want changed. Every
+   shipped value, with a note on each, is in
+   [`rules.default.json`](src/cherrypick/manage/rules.default.json): change your own file, never that one.
+   Yours is merged key by key over it, so it may hold only what you change. The console's Config page can
+   only edit keys your file already has, so a full copy is the easier start; a key you copy stays at
+   your value when the shipped one changes.
 
 Run it by hand any time with `python run.py manage`, and try a rule change on a past day with
 `python -m cherrypick.manage reevaluate --session 2026-10-13 --rules trial.json`.
@@ -220,7 +223,8 @@ broker's date still wins while it falls between the trade's opening and its shor
 rescheduled report is followed; only a date past that expiry (next quarter's) defers to the record. A name excused with `positions.<SYMBOL>.disable: ["earnings_trade"]` is not one at all:
 its evaluation carries no `earnings_trade`, its ordinary exits stand, and nothing is carried forward.
 
-**A roll is only ever for a net credit.** A winner at its time exit may roll out, but only if the roll
+**A roll is only ever for a net credit** (the `roll.credit_only` key switches
+nothing). A winner at its time exit may roll out, but only if the roll
 takes in money; one that would cost a debit is a close. A losing spread at its time exit closes.
 
 **A naked short put may roll out instead of closing** (`roll.naked_put`, practice). When a rule

@@ -172,7 +172,7 @@ def structures(
     name, every one of which takes 100 shares out of what a covered call may be written against."""
     spot = _f(entry.get("spot")) or 0.0
     out = []
-    tol = float(cfg.get("delta_tolerance", 1.0))
+    tol = float(cfg["delta_tolerance"])
 
     def near_enough(o: dict | None, target: float) -> dict | None:
         return o if o is not None and abs(abs(o["delta"]) - target) <= tol + 1e-9 else None
@@ -187,7 +187,7 @@ def structures(
     for right in ("P", "C"):
         if ("put_spread" if right == "P" else "call_spread") not in kinds:
             continue
-        if right == "C" and not cfg.get("call_spreads", True):
+        if right == "C" and not cfg["call_spreads"]:
             continue
         out_of_money = (lambda o: o["strike"] < spot) if right == "P" else (lambda o: o["strike"] > spot)
         target = cfg.get("spread_short_delta")
@@ -432,7 +432,7 @@ def if_room(
         level = None
     elif bp_after <= cap:
         level = "ok"
-    elif bp_after <= cap + float(cfg.get("bp_warn_over", 0.10)):
+    elif bp_after <= cap + float(cfg["bp_warn_over"]):
         level = "over"
     else:
         level = "far_over"
@@ -665,7 +665,7 @@ def screen_fit(
       Neither earnings nor liquidity is judged here: the lists show those themselves.
     - `covered_call`: the calls the held shares still cover (shares not already written against).
     - `jade_lizard` is added by the caller from the `cs` chain (`lizard_fit`)."""
-    target, tol = float(cfg["short_put_delta"]), float(cfg.get("delta_tolerance", 1.0))
+    target, tol = float(cfg["short_put_delta"]), float(cfg["delta_tolerance"])
     spot = _f(entry.get("spot")) or 0.0
     puts: dict[str, dict[str, Any]] = {}
     for o in options:
@@ -894,7 +894,7 @@ def suggest(
                     fit[sym]["jade_lizard"] = lizard_fit(
                         cs_view,
                         priced_options(cs_view, session, rate),
-                        float(cfg.get("delta_tolerance", 1.0)),
+                        float(cfg["delta_tolerance"]),
                         basis,
                         available_bp,
                     )
@@ -948,7 +948,7 @@ def suggest(
         "stress_hold": over_stress(book),
         "bp_used_pct": round(used / net_liq, 4) if used is not None and net_liq else None,
         "bp_cap_pct": round(_bp_cap(book, cfg), 4),
-        "bp_warn_over": float(cfg.get("bp_warn_over", 0.10)),
+        "bp_warn_over": float(cfg["bp_warn_over"]),
         # Whether each Screeners trade fits the account (`screen_fit`), against this much buying power.
         "available_bp": available_bp,
         "screen_fit": fit,

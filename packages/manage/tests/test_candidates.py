@@ -138,7 +138,7 @@ def test_the_structures_follow_the_screener_rules():
 def test_a_ruleset_from_before_the_short_delta_keeps_the_first_strike_out_of_the_money():
     e = _entry()
     opts = candidates.priced_options(e, SESSION, 0.04)
-    old = {k: v for k, v in CFG.items() if k not in ("spread_short_delta", "call_spreads")}
+    old = {k: v for k, v in CFG.items() if k != "spread_short_delta"} | {"call_spreads": True}
     built = {s["kind"]: s for s in candidates.structures(e, opts, {**old, "spread_long_delta": 0.25}, 0.0)}
     assert {"put_spread", "call_spread"} <= set(built)
     assert built["put_spread"]["legs"][0][0]["strike"] == 50.0  # at the money counted, as before

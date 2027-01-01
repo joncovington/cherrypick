@@ -210,10 +210,10 @@ def describe(
     theta = sum(n * o["theta"] for o, n, _ in legs) * pricing.MULTIPLIER
     neutral = float(rule["neutral_delta"])
     db = rules["debit"]
-    gain = float(((db["take_profit"].get("by_shape") or {}).get("calendar") or {}).get("gain_fraction", 0.25))
+    gain = _rules.for_shape(db["take_profit"], "calendar", "gain_fraction")[0]
     if "calendar" not in kind:
         gain = float(db["take_profit"]["gain_fraction"])
-    loss_share = float(db.get("price_stop", {}).get("loss_share", 0.25))
+    loss_share = float(db["price_stop"]["loss_share"])
     be = pricing.price_band(model, spot, horizon, rate, debit * pricing.MULTIPLIER)
     stop = pricing.price_band(model, spot, horizon, rate, debit * (1 - loss_share) * pricing.MULTIPLIER)
     flat = pnl(spot)

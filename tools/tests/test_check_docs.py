@@ -332,6 +332,16 @@ def test_dead_config_key_rule_covers_every_package_not_just_the_orchestrator(tmp
     assert "ghost_knob" in findings[0] and "packages/earnings" in findings[0]
 
 
+def test_dead_config_key_rule_covers_manages_defaults_file(tmp_path, monkeypatch):
+    monkeypatch.setattr(cd, "ROOT", tmp_path)
+    rules = tmp_path / "packages/manage/src/cherrypick/manage/rules.default.json"
+    rules.parent.mkdir(parents=True)
+    rules.write_text('{"ghost_rule": 1}')
+
+    findings = cd._check_dead_config_keys([rules])
+    assert len(findings) == 1 and "ghost_rule" in findings[0]
+
+
 def test_dead_config_key_rule_does_not_let_two_templates_vouch_for_each_other(tmp_path, monkeypatch):
     """Every template is a target, so a key present in two of them and nowhere else is still dead.
     Otherwise a copy-pasted stale block would immunise itself."""

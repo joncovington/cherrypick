@@ -475,7 +475,7 @@ def reading(
 ) -> dict[str, Any]:
     cfg = rules["portfolio"]
     rate = float(rules["pricing"]["rate"])
-    front_dte = int(cfg["theta"].get("front_dte", 0))
+    front_dte = int(cfg["theta"]["front_dte"])
     net_liq = _f(balances.get("net_liquidating_value"))
     bench = (metrics or {}).get(benchmark or "") or {}
     bench_spot = _f(bench.get("last"))

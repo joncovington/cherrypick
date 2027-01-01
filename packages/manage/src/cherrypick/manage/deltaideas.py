@@ -785,7 +785,7 @@ def suggest(
                     }
                 )
         rolls_change = sum(i["bwd_change"] or 0.0 for i in ideas)
-        if cfg.get("new_spread", True):
+        if cfg["new_spread"]:
             ideas += [
                 {**i, "trade_id": None, "shape": None}
                 for i in _new_spreads(direction, book, snapshot.get("hedge_chain"), metrics, rules)
