@@ -222,14 +222,10 @@ def test_a_month_row_charges_the_sum_of_its_trades_bills():
     assert checks.bill_on(row["bp"], row["rate"], row["days"]) == pytest.approx(want)
 
 
-def test_a_paired_row_is_the_exit_less_hold_with_the_bill_it_gives_back():
+def test_a_paired_row_is_the_exit_less_hold_on_holds_capital_and_days():
     a, h = _named("SPY", 30.0, 200.0, 10), _named("SPY", -50.0, 200.0, 40)
     p = m.paired(a, h)
-    assert (p["net"], p["bp"], p["days"], p["financed"]) == (80.0, 200.0, -30, 0.0)
-    # Pooled over a month, the charge is the exits' bills less hold's: money freed early counts for it.
-    (row,) = m.month_rows([p, m.paired(_named("QQQ", 5.0, 300.0, 40), _named("QQQ", 5.0, 300.0, 40))])
-    want = checks.bill_on(200.0, 0.05, 10) - checks.bill_on(200.0, 0.05, 40)
-    assert checks.bill_on(row["bp"], row["rate"], row["days"]) == pytest.approx(want)
+    assert (p["net"], p["bp"], p["days"], p["financed"]) == (80.0, 200.0, 40, 0.0)
 
 
 def test_cuts_split_by_name_era_and_debit():
@@ -319,6 +315,13 @@ def test_the_whole_study_writes_a_result_the_queue_can_record(tmp_path, monkeypa
     assert studyresult.problems(doc, rule) == []
     assert doc["verdict"] == {a: "no verdict" for a in m.ARMS}
     assert phase["done"] == phase["total"] > 0
+    per = got.extra["per_exit"]
+    for s in m.SHAPES:
+        assert got.model[s] == m.month_rows(per[f"{s}@rules"])
+        for e in m.AGAINST_HOLD:
+            pairs = zip(per[f"{s}@{e}"], per[f"{s}@hold"], strict=True)
+            assert got.model[f"{s}:{e}"] == m.month_rows([m.paired(a, h) for a, h in pairs])
+    assert per["calendar@rules"] != per["calendar@hold"]
     assert got.model["calendar"] and all(r["names"] == 2 for r in got.model["calendar"])
     assert set(doc["per_exit"]) == {f"{s}@{e}" for s in m.SHAPES for e in m.EXITS}
     assert set(doc["stressed"]) == {f"{s}@{w}" for s in m.SHAPES for w, _ in m.STRESSES}

@@ -46,7 +46,8 @@ for the calendar and the diagonals at this tenor.
 - **The arms judged:** nine.
   - Each shape under `rules` (`calendar`, `call_diagonal`, `put_diagonal`), on its own net.
   - Each shape's `half` and `day30` against its `hold` (`calendar:half` and so on): the exit's net less
-    hold's on the same trade, charged the exit's bill less hold's, with no delta of its own.
+    hold's on the same trade, on the debit over hold's days as item 143 charged it, with no delta of its
+    own.
 - **Costs:** the broker's fees from `core.fees` (open and close, by contract) and the suite's slippage
   model on each leg.
 - **Window:** one run, entries from 2016-01-04 to the last finished cycle, about 130 months. One read,
@@ -59,9 +60,9 @@ for the calendar and the diagonals at this tenor.
 - **Coverage floor:** an entry whose front or back chain is below 60% of quotes two-sided or 15 strikes
   a side is not entered and counts as unpriced for every shape. More than 10% of an arm's eligible
   entries unpriced is no verdict.
-- **Minimum detectable effect:** the sample is small, about 130 months. It can see a mean of roughly 5%
-  to 8% of the debit a month at t 2; a smaller edge reads as a fail, which then means "no edge larger
-  than that".
+- **Minimum detectable effect:** the sample is small, about 130 months, so only a large edge can pass.
+  The smallest monthly mean it detects at t 2 is read from each arm's own spread beside its verdict, and
+  a fail then means "no edge larger than that".
 - **Name split (B9):** does not apply, three names. Each is reported alone.
 - **Robustness (B13), reported beside and never judged:** every shape and exit on its own trades, and
   each shape under `rules` at 1.5 and 2 times the costs; each of those by ETF, before and from 2020, and

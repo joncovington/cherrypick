@@ -321,12 +321,12 @@ def name_row(c: dict, a: dict, rate: float, mult: float = 1.0) -> dict:
 
 
 def paired(rule: dict, hold: dict) -> dict:
-    """The exit's trade less hold's on the same entry. The days are the exit's less hold's, so the bill
-    the kit charges is the difference of the two bills: leaving early gives the money back."""
+    """The exit's trade less hold's on the same entry, on hold's capital and days (item 143's row): the
+    bill is charged for the longer of the two, which leans against the exit."""
     return {
         **{k: rule[k] for k in ("entry", "cycle", "symbol", "bp", "rate", "why")},
         "net": round(rule["net"] - hold["net"], 2),
-        "days": rule["days"] - hold["days"],
+        "days": hold["days"],
         "financed": 0.0,
     }
 
