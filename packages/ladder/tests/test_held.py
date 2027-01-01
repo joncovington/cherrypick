@@ -198,6 +198,25 @@ def test_the_dollar_ceiling_is_named_when_it_is_what_leaves_no_room(live, ledger
     assert (room["more"], room["binds"], room["open"], room["lots"]) == (0, "dollars", 1, 3)
 
 
+def test_live_room_is_gone_once_the_largest_lot_does_not_fit(live, ledger, cfg):
+    _lot(live, "a", "session", "TQQQ", 10, 95.0, TODAY)
+    own = {"SOXL": {"lot_dollars": 300, "max_open_lots": 1}}
+    both = {
+        "symbols": ["TQQQ", "SOXL"],
+        "max_open_lots_total": 9,
+        "correlated_groups": {},
+        "lot_dollars": 150,
+    }
+    room = held.live_held(_live_cfg(cfg, **both, max_open_dollars=1200, ladders=own), live, ledger)["room"]
+    assert (room["more"], room["binds"]) == (0, "dollars")
+    assert [(f["symbol"], f["lots"], f["lot_dollars"]) for f in room["per_fund"]] == [
+        ("TQQQ", 3, 150.0),
+        ("SOXL", 1, 300.0),
+    ]
+    room = held.live_held(_live_cfg(cfg, **both, max_open_dollars=1300, ladders=own), live, ledger)["room"]
+    assert room["more"] == 2 and room["binds"] is None  # 350 left is two lots of 150
+
+
 def test_limits_count_the_lots_the_live_planner_counts(live, ledger, cfg):
     from cherrypick.ladder.live_tick import REVIEW_MARK
 
@@ -258,8 +277,8 @@ def test_live_reads_its_sells_its_resting_buys_and_papers_lowest_bid(live, ledge
     assert rows["L2"]["low"]["price"] == 35.0
     assert out["book"]["mark"] == -25.0
     room = out["room"]
-    assert (room["used_dollars"], room["resting_buys"], room["resting_dollars"]) == (507.4, 1, 167.4)
-    assert (room["open"], room["taken"], room["binds"]) == (2, 3, "lots")
+    assert (room["used_dollars"], room["resting_buys"], room["resting_dollars"]) == (340.0, 1, 167.4)
+    assert (room["open"], room["taken"], room["binds"]) == (2, 3, "dollars")
     assert (room["lots"], room["more"], room["per_fund"][0]["taken"]) == (3, 0, 3)
     assert out["loss"] == {"limit": 50.0, "down": 25.0, "past": False}
 

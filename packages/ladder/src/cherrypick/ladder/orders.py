@@ -14,11 +14,18 @@ broker object it was given, or logs them in dry-run and sends nothing.
   stages), placed as soon as the lot is known. A changed target or a split changes the order's terms;
   the old order is cancelled and the new one placed on the next run, once the broker no longer lists
   the old one, so two sells never rest on the same shares.
-- Caps hold before every new buy and a resting buy counts as if filled: lots per fund, lots in all,
-  lots per correlated group, and open plus resting dollars. The drawdown breaker (open lots' mark,
-  a bid up to 900 s old when none is fresher, against the budget, `max_open_dollars`), the halt flag
-  and `disarm_at` cancel resting buys and place none; none of them touches a sell. A held fund with no
-  such bid (`breaker_no_mark`) places no buy and keeps the resting ones.
+- Each symbol is a ladder of its own (`live_gates.ladder`: the account's `lot_dollars` and `max_open_lots`,
+  or its own under `live.ladders`). Its open lots and resting buys together never pass its `max_open_lots`.
+- **The account's caps are checked on fills.** A resting buy takes no room under `max_open_dollars`,
+  `max_open_lots_total` or the group cap. Once the open lots leave no room for one more lot
+  (`live_gates.over_cap`), every resting buy is cancelled (`over_cap`) and none placed until a sale makes
+  room. Nothing is stored: the answer is worked out from the open lots each time, so only a fill changes it.
+- Cash is a hard limit that resting buys do reserve. New buys get it rung by rung: the next rung of each
+  symbol, in the order of `live.symbols`, then the one below.
+- A ladder switched off (`live.ladders.<SYMBOL>.enabled: false`) loses its buys and keeps its sells.
+- The drawdown breaker (open lots' mark, a bid up to 900 s old when none is fresher, against the budget,
+  `max_open_dollars`), the halt flag and `disarm_at` cancel resting buys and place none; none of them
+  touches a sell. A held fund with no such bid (`breaker_no_mark`) places no buy and keeps the resting ones.
 - Unarmed, the plan is empty. A lot past `hospital_alert_days` is an alert, never an action. A working
   order whose client id is not ours (a hand order) is never touched.
 
@@ -44,7 +51,8 @@ buys; their sells are planned as ever.
 **Part-filled buys** (`part_filled`, resting buys with some shares bought) hold their level: no other buy
 goes out at it, so the missing shares are never chased. One that has waited long enough (`part_due`) is
 cancelled wherever a plan is made, also where buys are otherwise kept, so its shares become a lot and get
-their sell.
+their sell. Its filled shares count as a lot under the account's caps. When only they leave no room, every
+other buy is cancelled and it may still fill, as long as the whole of it fits.
 
 **Stale funds** (`stale_quotes`: no quote inside the overnight bound the breaker's mark uses) take no
 new buy (`no_fresh_quote`). A resting buy the plan still wants stays, so a quote that comes and goes
@@ -58,6 +66,7 @@ from __future__ import annotations
 import logging
 import math
 import re
+from collections import Counter
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -207,19 +216,16 @@ def sell_spec(symbol: str, shares: int, price: float, eid: str) -> dict:
     return _spec(symbol, "sell to close", shares, price, SELL_TIF, "credit", eid)
 
 
+#: Why a buy is cancelled or not placed: no room in the account for its next lot, or its ladder is off.
+OVER_CAP = "over_cap"
+LADDER_OFF = "ladder_off"
+
+
 # --------------------------------------------------------------------------- helpers
 def arm_rule(config: dict) -> dict | None:
     """The live arm's params from the paper config (entry, target, drop, gain, min_shares), or None."""
     live = live_gates.live_block(config)
     return paper_loop.arms(config).get(str(live.get("arm") or "").strip())
-
-
-def _groups(live: dict) -> dict[str, set[str]]:
-    return {
-        str(name): {str(m).upper() for m in members}
-        for name, members in (live.get("correlated_groups") or {}).items()
-        if not str(name).startswith("_") and isinstance(members, list)
-    }
 
 
 def restate(lot: dict, factor: float | None) -> dict:
@@ -231,35 +237,30 @@ def restate(lot: dict, factor: float | None) -> dict:
     return out
 
 
-class _Occupancy:
-    """Lots and dollars held or resting, by fund, in all and by group, and what one more would do."""
+def name_full(live: dict, symbol: str, taken: int) -> bool:
+    """Whether a symbol has as many lots, open or resting to be bought, as its own ladder may."""
+    return taken >= int(live_gates.ladder(live, symbol)["max_open_lots"])
 
-    def __init__(self, live: dict):
-        self.live = live
-        self.groups = _groups(live)
-        self.by_symbol: dict[str, int] = {}
-        self.total = 0
-        self.dollars = 0.0
 
-    def add(self, symbol: str, shares: int, price: float) -> None:
-        self.by_symbol[symbol] = self.by_symbol.get(symbol, 0) + 1
-        self.total += 1
-        self.dollars += shares * price
+def filled_so_far(resting: list, part_filled: set[str]) -> list[tuple[str, float]]:
+    """(symbol, cost) of the shares each part-filled buy has so far. The rest of it, like any other resting
+    buy, takes no room in the account."""
+    return [
+        (p["symbol"], int(w.get("filled_shares") or 0) * float(w.get("fill_price") or p["price"]))
+        for w, p in resting
+        if w["external_identifier"] in part_filled
+    ]
 
-    def refusal(self, symbol: str, shares: int, price: float) -> str | None:
-        live = self.live
-        if self.by_symbol.get(symbol, 0) + 1 > int(live["max_open_lots"]):
-            return "name_cap_full"
-        if self.total + 1 > int(live["max_open_lots_total"]):
-            return "total_cap_full"
-        for members in self.groups.values():
-            if symbol in members:
-                held = sum(self.by_symbol.get(m, 0) for m in members)
-                if held + 1 > int(live["max_open_lots_per_group"]):
-                    return "group_cap_full"
-        if self.dollars + shares * price > float(live["max_open_dollars"]) + 1e-9:
-            return "dollar_ceiling"
-        return None
+
+def _holds(live: dict, lots: list[tuple[str, float]]) -> bool:
+    """Whether these lots are all inside the account's caps."""
+    cap = int(live["max_open_lots_per_group"])
+    groups = live_gates.correlated_groups(live).values()
+    return (
+        sum(c for _, c in lots) <= float(live["max_open_dollars"]) + 1e-9
+        and len(lots) <= int(live["max_open_lots_total"])
+        and all(sum(1 for s, _ in lots if s in g) <= cap for g in groups)
+    )
 
 
 # --------------------------------------------------------------------------- the planner
@@ -299,7 +300,8 @@ def plan(
     none placed, and its sells are untouched. `cash_limit` is the settled cash new buys may spend
     (`cherrypick.core.live.cash`; None in a margin account): the buys kept resting count against it
     first, and a new buy it cannot pay for waits (`settled_cash_short`). Resting buys stay.
-    `stale_quotes` are funds with no fresh quote: no new buy; wanted resting buys stay.
+    `stale_quotes` are funds with no fresh quote: no new buy; wanted resting buys stay. A `working` row of a
+    part-filled buy carries `filled_shares` and `fill_price`.
     `part_filled` are the client ids of resting buys with some shares filled, and `part_due` those of
     them to cancel now; an id that is not a resting buy's does nothing.
 
@@ -324,7 +326,7 @@ def plan(
     now_min = minute_of_day(when)
     start_min = hhmm_to_min(live["session_start"], 8 * 60 + 15)
     end_min = hhmm_to_min(live["disarm_at"], 20 * 60)
-    symbols = [str(s).upper() for s in live.get("symbols") or []]
+    symbols = live_gates.live_symbols({"live": live})
     buys_today = {k.upper(): v for k, v in (buys_today or {}).items()}
     marks = {k.upper(): v for k, v in (marks or {}).items()}
     anchors = {k.upper(): v for k, v in (anchors or {}).items()}
@@ -338,7 +340,8 @@ def plan(
         n = tries if used is None else used.count(base)
         return f"{base}{id_tag}" + (f".r{n}" if n else "")
 
-    blocked = {k.upper(): v for k, v in (block_buys or {}).items()}
+    off = [s for s, x in live_gates.ladders(live).items() if not x["enabled"]]
+    blocked = {k.upper(): v for k, v in (block_buys or {}).items()} | {s: LADDER_OFF for s in off}
     stale = {str(s).upper() for s in stale_quotes} - set(blocked)
 
     held = [restate(lot, splits.get(str(lot["symbol"]).upper())) for lot in lots]
@@ -356,6 +359,14 @@ def plan(
     )
     resting = [(w, p) for w, p in mine if p["side"] == "buy"]
     part_filled, part_due = set(part_filled), set(part_due)
+    open_ = [(lot["symbol"], lot["shares"] * lot["cost"]) for lot in held]
+    filled = filled_so_far(resting, part_filled)
+    over, part_over = live_gates.over_cap(live, open_), None
+    if over is None and filled:
+        part_over = live_gates.over_cap(live, open_ + filled)
+        orders_ = [p for w, p in resting if w["external_identifier"] in part_filled]
+        if part_over and not _holds(live, open_ + [(p["symbol"], p["shares"] * p["price"]) for p in orders_]):
+            over = part_over
     keep_or_cancel, halt_problem = live_gates.halt_resting_entries({"live": live})
     stop = None
     if halted and keep_or_cancel == _live.HALT_CANCEL:
@@ -369,10 +380,29 @@ def plan(
         stop = "drawdown_breaker"
     elif now_min >= end_min:
         stop = "after_disarm_at"
+    elif over:
+        stop = OVER_CAP
     if stop:
         out.buys_blocked.append(stop)
         for w, p in resting:
             out.actions.append(_cancel(w, p["symbol"], "buy", stop))
+        if stop == OVER_CAP:
+            _say_over_cap(out, over)
+        return out
+
+    def dropped(symbol: str) -> str:
+        return LADDER_OFF if blocked[symbol] == LADDER_OFF else "blocked"
+
+    if part_over:
+        out.buys_blocked.append(OVER_CAP)
+        for w, p in resting:
+            if p["symbol"] in blocked:
+                out.actions.append(_cancel(w, p["symbol"], "buy", dropped(p["symbol"])))
+            elif w["external_identifier"] in part_filled:
+                out.actions.append(_keep_unless_due(w, p["symbol"], "resting", part_due))
+            else:
+                out.actions.append(_cancel(w, p["symbol"], "buy", OVER_CAP))
+        _say_over_cap(out, part_over)
         return out
     if halted or halt_problem:
         # `on_halt` keeps resting buys, or does not read: nothing new either way. What rests stays,
@@ -381,7 +411,7 @@ def plan(
         out.buys_blocked.append(why)
         for w, p in resting:
             if p["symbol"] in blocked:
-                out.actions.append(_cancel(w, p["symbol"], "buy", "blocked"))
+                out.actions.append(_cancel(w, p["symbol"], "buy", dropped(p["symbol"])))
             else:
                 out.actions.append(_keep_unless_due(w, p["symbol"], why, part_due))
         return out
@@ -390,17 +420,18 @@ def plan(
         # so a quote that comes and goes does not cancel and re-place them every few minutes.
         out.buys_blocked.append("breaker_no_mark")
         for w, p in resting:
-            out.actions.append(_keep_unless_due(w, p["symbol"], "breaker_no_mark", part_due))
+            if blocked.get(p["symbol"]) == LADDER_OFF:
+                out.actions.append(_cancel(w, p["symbol"], "buy", LADDER_OFF))
+            else:
+                out.actions.append(_keep_unless_due(w, p["symbol"], "breaker_no_mark", part_due))
         return out
     if now_min < start_min:
         out.buys_blocked.append("before_session_start")
         return out
 
-    # Desired buys, in the order of live.symbols, against the open lots and each other.
+    # Desired buys: each symbol's rungs up to its own cap. Resting buys take no room under the account's.
     desired: list[dict] = []
-    desired_occ = _Occupancy(live)
-    for lot in held:
-        desired_occ.add(lot["symbol"], lot["shares"], lot["cost"])
+    held_lots = Counter(lot["symbol"] for lot in held)
     for symbol in symbols:
         if symbol in blocked:
             out.buys_blocked.append(f"{symbol}: {blocked[symbol]}")
@@ -414,6 +445,7 @@ def plan(
         anchor = anchors.get(symbol)
         anchor = anchor / factor if anchor else None
         filled = int(buys_today.get(symbol, 0))
+        lot_dollars = float(live_gates.ladder(live, symbol)["lot_dollars"])
         for k in range(1000):
             if rule["entry"] == "once" and (filled or k):
                 break
@@ -428,20 +460,19 @@ def plan(
             )
             if level is None:
                 break
-            shares = rules.lot_shares(float(live["lot_dollars"]), level)
+            shares = rules.lot_shares(lot_dollars, level)
             if shares < int(rule["min_shares"]):
                 out.buys_blocked.append(f"{symbol}: lot_too_small")
                 break
-            refused = desired_occ.refusal(symbol, shares, level)
-            if refused:
-                out.buys_blocked.append(f"{symbol}: {refused}")
+            if name_full(live, symbol, held_lots[symbol] + k):
+                out.buys_blocked.append(f"{symbol}: name_cap_full")
                 break
-            desired_occ.add(symbol, shares, level)
             n = filled + k + 1
             desired.append(
                 {
                     "symbol": symbol,
                     "n": n,
+                    "rung": k,
                     "level": level,
                     "shares": shares,
                     "id": buy_id(symbol, today.isoformat(), n, shares, level),
@@ -451,15 +482,13 @@ def plan(
     want = {d["id"] for d in desired}
     # Funds whose reference is missing keep what rests; every other resting buy must be wanted.
     no_ref = {s for s in symbols if not ref_close.get(s) and s not in blocked}
-    occ = _Occupancy(live)
-    for lot in held:
-        occ.add(lot["symbol"], lot["shares"], lot["cost"])
+    taken = Counter(held_lots)
     seen: set[str] = set()
     held_back = held_levels(resting, part_filled, today)
     cash_left = None if cash_limit is None else float(cash_limit)
     for w, p in resting:
         eid = id_base(w["external_identifier"])
-        occ.add(p["symbol"], p["shares"], p["price"])
+        taken[p["symbol"]] += 1
         if (eid in want and eid not in seen) or p["symbol"] in no_ref:
             seen.add(eid)
             out.actions.append(_keep_unless_due(w, p["symbol"], "resting", part_due))
@@ -467,9 +496,11 @@ def plan(
                 cash_left -= float(p["shares"]) * float(p["price"])
         else:
             out.actions.append(
-                _cancel(w, p["symbol"], "buy", "blocked" if p["symbol"] in blocked else "not_wanted")
+                _cancel(
+                    w, p["symbol"], "buy", dropped(p["symbol"]) if p["symbol"] in blocked else "not_wanted"
+                )
             )
-    for d in desired:
+    for d in sorted(desired, key=lambda d: d["rung"]):  # a stable sort: symbols keep their order in a rung
         if d["id"] in seen or (d["symbol"], d["n"]) in held_back:
             continue
         if d["symbol"] in stale:
@@ -480,9 +511,9 @@ def plan(
         if d["id"] in ended:
             out.buys_blocked.append(f"{d['symbol']}: ended_today")
             continue
-        refused = occ.refusal(d["symbol"], d["shares"], d["level"])
-        if refused:  # a cancel is still pending on the book; the place waits for the next run
-            out.buys_blocked.append(f"{d['symbol']}: waiting_for_cancel ({refused})")
+        if name_full(live, d["symbol"], taken[d["symbol"]]):
+            # a cancel is still pending on the book; the place waits for the next run
+            out.buys_blocked.append(f"{d['symbol']}: waiting_for_cancel (name_cap_full)")
             continue
         cost = d["shares"] * d["level"]
         if cash_left is not None:
@@ -494,7 +525,7 @@ def plan(
                 )
                 continue
             cash_left -= cost
-        occ.add(d["symbol"], d["shares"], d["level"])
+        taken[d["symbol"]] += 1
         out.actions.append(
             Action(
                 "place",
@@ -527,6 +558,12 @@ def _keep_unless_due(w: dict, symbol: str, reason: str, due: set[str]) -> Action
     if w["external_identifier"] in due:
         return _cancel(w, symbol, "buy", "part_filled")
     return _keep(w, symbol, "buy", reason)
+
+
+def _say_over_cap(out: Plan, over: dict) -> None:
+    """The alert that the account is full, only when a resting buy is cancelled for it."""
+    if any(a.kind == "cancel" and a.reason == OVER_CAP for a in out.actions):
+        out.alerts.append({"kind": OVER_CAP, **over})
 
 
 #: Broker states in which a cancel was already asked for and the broker will take no other. An Ext

@@ -24,9 +24,12 @@ levels and its lots' ids, runs from that close to the next. Every other arm keep
 
 **The follower.** An arm whose block is only `follows_live: true` has no settings of its own: each
 tick it takes the rule of the arm `live.arm` names and the live block's funds, lot size, caps and
-buy window (`follower_params`), so its book is paper's twin of what live trades. It refuses on live's
-group cap and dollar ceiling as well as paper's two caps. It cannot mirror settled cash, the drawdown
-breaker on the live mark, broker fills, the halt flag or whether live is armed: it trades every session.
+buy window (`follower_params`), each symbol's own size and depth where its live ladder sets one, so its
+book is paper's twin of what live trades. It refuses on live's group cap and dollar ceiling as well as
+paper's two caps, a lot at a time as its price is reached, so it never passes one. Live rests its buys and
+stops once the largest lot would not fit, so near the ceiling the two can differ by a lot. It cannot
+mirror settled cash, the drawdown breaker on the live mark, broker fills, the halt flag or whether live is
+armed: it trades every session.
 """
 
 from __future__ import annotations
@@ -132,7 +135,8 @@ def _rule_arms(config: dict, declared: dict[str, dict]) -> dict[str, dict]:
 
 def follower_params(config: dict, arm: str, block: dict, rule_arms: dict[str, dict] | None = None) -> dict:
     """A follower's params, from the live block as it reads now: the rule of the arm `live.arm` names
-    (entry, target, drop, gain, min_shares), the live funds, lot size, caps and buy window. Raises
+    (entry, target, drop, gain, min_shares), the live funds, lot size, caps and buy window, and what each
+    symbol's ladder sets for itself (`ladders`, only when one does). Raises
     ValueError, with why, when it cannot follow: no live block, invalid live limits, a `live.arm` that
     is not an enabled rule arm, live funds outside `names`, or a value of its own in the block."""
     own = sorted(k for k in block if not str(k).startswith("_") and k not in FOLLOWER_KEYS)
@@ -170,6 +174,7 @@ def follower_params(config: dict, arm: str, block: dict, rule_arms: dict[str, di
         for g, members in (live.get("correlated_groups") or {}).items()
         if not str(g).startswith("_")
     }
+    own = live_gates.own_settings(live)
     return {
         **rule_arms[live_arm],
         "arm": arm,
@@ -183,6 +188,7 @@ def follower_params(config: dict, arm: str, block: dict, rule_arms: dict[str, di
         "max_open_dollars": float(live["max_open_dollars"]),
         "buy_start": str(live["session_start"]),
         "buy_end": str(live["disarm_at"]),
+        **({"ladders": own} if own else {}),
     }
 
 
@@ -219,29 +225,32 @@ def config_steps(config: dict) -> None:
     in_hours(now_et(), base)
     float(base["max_quote_age_seconds"])
     armset = arms(config)
-    for spec in stream_request.names(config).values():
+    for symbol, spec in stream_request.names(config).items():
         for params in armset.values():
-            name_params(params, spec)
+            name_params(params, spec, symbol)
 
 
 #: The settings a fund may set for itself, laid over every arm's.
 FUND_KEYS = ("lot_dollars", "min_shares", "max_open_lots")
 
 
-def name_params(params: dict, spec: dict) -> dict:
-    """An arm's params with the fund's own overrides (lot size, cap) laid over them. A follower takes
-    none: its sizes are live's, which no fund overrides."""
+def name_params(params: dict, spec: dict, symbol: str) -> dict:
+    """An arm's params with the fund's own overrides (lot size, cap) laid over them. A follower takes none of
+    `names`': its sizes are live's, each symbol's own where its live ladder sets one."""
     if "follows" in params:
-        return dict(params)
+        own = live_gates.ladder(params, symbol)
+        return {**params, "lot_dollars": own["lot_dollars"], "max_open_lots": own["max_open_lots"]}
     return {**params, **{k: v for k, v in spec.items() if k in FUND_KEYS}}
 
 
 def buys_here(params: dict, symbol: str, when: datetime) -> bool:
-    """Whether the arm may buy this fund now: a follower only its live funds, inside live's window."""
+    """Whether the arm may buy this fund now: a follower only its live funds whose ladder is on, inside
+    live's window."""
     if "follows" not in params:
         return True
     window = {"session_start": params["buy_start"], "session_end": params["buy_end"]}
-    return symbol in params["funds"] and in_hours(when, window)
+    on = symbol in params["funds"] and live_gates.ladder(params, symbol)["enabled"]
+    return on and in_hours(when, window)
 
 
 def in_hours(when: datetime, params: dict) -> bool:
@@ -404,7 +413,7 @@ def _refuse(conn, p: dict, symbol: str, today: date, reason: str, detail=None) -
 
 def _group_full(conn, p: dict, symbol: str) -> dict | None:
     """The first correlated group holding `symbol` that is at the follower's group cap, or None.
-    Live's own count (`orders._Occupancy`): open lots across the group's funds."""
+    Live's own count (`live_gates.over_cap`): open lots across the group's funds."""
     cap = int(p["max_open_lots_per_group"])
     open_by_fund: dict[str, int] = {}
     for lot in db.open_lots(conn, p["arm"]):
@@ -583,7 +592,7 @@ def run_once(
             day_close_type=provider.day_close_type(cache_path, symbol, today),
         )
         for arm, params in armset.items():
-            p = name_params(params, spec)
+            p = name_params(params, spec, symbol)
             if q is None:
                 _refuse(conn, p, symbol, today, "no_fresh_quote")
                 out[f"{arm}:{symbol}"] = {"skipped": "no_fresh_quote"}
@@ -652,8 +661,33 @@ def _note_followers(conn, config: dict, armset: dict[str, dict], day: str) -> No
                 note=note,
             )
             listed.add(arm)
+        _note_own_sizes(conn, armset, rows, day)
     except Exception as exc:  # noqa: BLE001 -- never let telemetry break the loop
         _log(f"follower journaling failed (non-fatal): {type(exc).__name__}: {exc}")
+
+
+OWN_SIZES = "takes each symbol's own live ladder settings"
+
+
+def _note_own_sizes(conn, armset: dict[str, dict], rows: list[dict], day: str) -> None:
+    """Journal, once, the first session a follower trades a symbol by its own live ladder settings. The roster
+    is the same either side. On the day the follower joins it waits: one `arms` row a day."""
+    if not rows or any(OWN_SIZES in (r["note"] or "") or r["break_date"] == day for r in rows):
+        return
+    roster = rows[-1]["new_value"] or ""
+    for arm, p in armset.items():
+        own = p.get("ladders") if "follows" in p and arm in roster.split(", ") else None
+        if own:
+            said = "; ".join(f"{s} {', '.join(f'{k} {v}' for k, v in x.items())}" for s, x in own.items())
+            db.record_measurement_break(
+                conn,
+                break_date=day,
+                key="arms",
+                old_value=roster,
+                new_value=roster,
+                note=f"{arm} {OWN_SIZES} from {day}: {said}",
+            )
+            return
 
 
 def run_status(config: dict, conn, *, cache_path: str) -> dict:
@@ -795,7 +829,7 @@ def _replay(conn, config: dict, params: dict, ticks: list[dict], *, day: str) ->
             replayed += 1
             db._store.now = lambda ts=t["ts"]: ts  # noqa: SLF001 -- every row the replay writes carries its tick's time
             symbol = str(t["symbol"]).upper()
-            p = name_params(params, names.get(symbol, {}))
+            p = name_params(params, names.get(symbol, {}), symbol)
             if t["status"] != "ok" or t["bid"] is None or t["ask"] is None:
                 _refuse(conn, p, symbol, session, "no_fresh_quote")
                 continue

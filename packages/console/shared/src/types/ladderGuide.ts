@@ -25,6 +25,10 @@ export interface LadderGuideLive {
   arm: string;
   funds: string[];
   lot_dollars: number;
+  /** Each fund's own lot size, `lot_dollars` where its ladder sets none. */
+  sizes: Record<string, number>;
+  /** The listed funds whose live ladder is switched off. */
+  off: string[];
   min_shares: number;
   /** The most lots its caps let it hold open. */
   lots: number;

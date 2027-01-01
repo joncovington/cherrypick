@@ -119,7 +119,7 @@ export interface LadderOrderRow {
   step: number | null;
   placed_date: string | null;
   placed_at: string | null;
-  /** `filled`, `part_filled`, `resting`, `day_end`, `stopped`, `replaced`, `cancel_refused`, `broker`, `other`. */
+  /** `filled`, `part_filled`, `resting`, `day_end`, `stopped`, `full`, `replaced`, `cancel_refused`, `broker`, `other`. */
   end: string;
   ended_date: string | null;
   fill_price: number | null;

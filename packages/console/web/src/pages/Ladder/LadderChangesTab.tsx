@@ -483,6 +483,12 @@ export function ruleChangeWords(r: LadderRuleChange, live: boolean): { title: st
     const age = Number.isNaN(s) ? "no recent quote" : `no quote for ${plural(Math.round(s / 60), "minute")}`;
     return { title: "No new buy on an old quote", now: `${age}, no new buy`, was: "a quote of any age could buy" };
   }
+  if (r.key === "cap_on_fills")
+    return {
+      title: "The account's limits count open lots only",
+      now: "each fund rests its own buys; a full account cancels them until a lot sells",
+      was: "a resting buy counted as a lot",
+    };
   const name = r.key.split(":")[0]!.replace(/_/g, " ");
   return { title: `${name.charAt(0).toUpperCase()}${name.slice(1)}`, now: r.now, was: r.was };
 }

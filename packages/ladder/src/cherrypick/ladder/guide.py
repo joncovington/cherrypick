@@ -95,7 +95,7 @@ def _paper(config: dict) -> dict:
     own = [p for p in arms.values() if "follows" not in p]
     names = stream_request.names(config)
     base = paper_loop.defaults(config)
-    on = {f: [paper_loop.name_params(p, spec) for p in own] for f, spec in names.items()}
+    on = {f: [paper_loop.name_params(p, spec, f) for p in own] for f, spec in names.items()}
     return {
         "arms": [
             {"arm": a, "entry": p["entry"], "target": p["target"], "follows": "follows" in p}
@@ -131,7 +131,9 @@ def _live(config: dict) -> dict:
         "funds": p["funds"],
         "lot_dollars": p["lot_dollars"],
         "min_shares": int(p["min_shares"]),
-        "lots": day._limits(p, [int(p["max_open_lots"])] * len(p["funds"]))["lots"],
+        "sizes": {f: float(day.live_on(p, f)["lot_dollars"]) for f in p["funds"]},
+        "off": [f for f in p["funds"] if not live_gates.ladder(p, f)["enabled"]],
+        "lots": day.live_limits(p)["lots"],
         "max_open_dollars": ceiling,
         "loss_dollars": -rules.breaker_state([], {}, ceiling, frac)["limit"],
         "loss_frac": frac,

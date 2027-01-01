@@ -22,6 +22,8 @@ export const REASONS: Record<string, string> = {
   total_cap_full: "At its lot cap across funds",
   group_cap_full: "At the cap for funds that move together",
   dollar_ceiling: "At its dollar limit",
+  over_cap: "No room in the account for another lot",
+  ladder_off: "This fund's live ladder is off",
   lot_too_small: "Lot too small",
   no_reference_close: "No close to price from",
   no_fresh_quote: "No fresh quote",
@@ -189,7 +191,18 @@ export function logWords(e: LadderLogEntry, live: boolean): LogWords {
 /* ---------------------------------------------------------------- how orders ended */
 
 /** The buy orders' endings, in the order they are drawn. */
-export const ENDS = ["filled", "part_filled", "resting", "day_end", "replaced", "stopped", "cancel_refused", "broker", "other"] as const;
+export const ENDS = [
+  "filled",
+  "part_filled",
+  "resting",
+  "day_end",
+  "replaced",
+  "full",
+  "stopped",
+  "cancel_refused",
+  "broker",
+  "other",
+] as const;
 
 /** `end` is the hour the day's buys are cancelled. */
 export function endWords(code: string, end: string): string {
@@ -199,6 +212,7 @@ export function endWords(code: string, end: string): string {
     resting: "Resting now",
     day_end: `Cancelled at ${clock12(end)}`,
     replaced: "Cancelled when the plan moved",
+    full: "Cancelled when the account was full",
     stopped: "Cancelled when buys stopped",
     cancel_refused: "Expired after a refused cancel",
     broker: "Ended by the broker",

@@ -847,9 +847,16 @@ def _limits_value(live: dict) -> str:
         "max_open_lots_per_group",
         "max_open_dollars",
     )
-    return "; ".join(
+    out = [
         f"{k} {live[k]:g}" if isinstance(live.get(k), (int, float)) else f"{k} {live.get(k)}" for k in keys
-    )
+    ]
+    own = live.get("ladders")
+    for symbol in sorted(own) if isinstance(own, dict) else []:
+        sets = own[symbol] if isinstance(own[symbol], dict) else {}
+        said = ",".join(f"{k}={sets[k]}" for k in live_gates.LADDER_KEYS if k in sets)
+        if said and not str(symbol).startswith("_"):
+            out.append(f"{str(symbol).upper()} {said}")
+    return "; ".join(out)
 
 
 def note_limits_break(conn, live: dict, day: str) -> None:
@@ -925,6 +932,28 @@ def note_part_fill_break(conn, day: str) -> None:
         _logger.exception("could not journal the part_fill_cancel break")
 
 
+CAP_ON_FILLS = "cap_on_fills"
+
+
+def note_cap_break(conn, day: str) -> None:
+    """Journal, once, the session the account's caps stopped counting resting buys: more rungs rest from then
+    on, and a full account cancels them. Best-effort: it never raises into the tick."""
+    try:
+        if conn.execute("SELECT 1 FROM measurement_breaks WHERE key = ?", (CAP_ON_FILLS,)).fetchone():
+            return
+        live_db.record_measurement_break(
+            conn,
+            break_date=day,
+            key=CAP_ON_FILLS,
+            old_value="a resting buy counted as a lot under every cap",
+            new_value="only open lots count under the account's caps; a full account cancels its buys",
+            note="From this session each symbol rests its own buys, and the account's caps are checked as "
+            "they fill. Results before and after are not pooled.",
+        )
+    except Exception:  # noqa: BLE001
+        _logger.exception("could not journal the cap_on_fills break")
+
+
 def part_fills_due(working: list[dict], when: datetime) -> set[str]:
     """The client ids of part-filled buys whose rest is to be cancelled now: first seen part-filled at
     least `PART_FILL_WAIT_SECONDS` ago, by the ledger, so a restart does not start the wait again."""
@@ -995,6 +1024,7 @@ def plan_inputs(conn, config: dict, rule: dict, *, when: datetime, cache_path: s
         ],
         "working": [
             {"order_id": r["order_id"], "external_identifier": r["client_id"], "status": r["state"]}
+            | ({k: r.get(k) for k in ("filled_shares", "fill_price")} if r.get("part_filled_at") else {})
             for r in working
         ],
         "part_filled": {r["client_id"] for r in working if r["side"] == "buy" and r.get("part_filled_at")},
@@ -1323,6 +1353,7 @@ def _cycle(
     note_limits_break(conn, live, day)
     note_stale_gate_break(conn, day)
     note_part_fill_break(conn, day)
+    note_cap_break(conn, day)
     inputs = plan_inputs(conn, config, rule, when=when, cache_path=cache_path)
     the_plan = orders.plan(
         live,

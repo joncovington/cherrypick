@@ -87,9 +87,11 @@
     "lot_dollars": 1000,
     "_lot_dollars_note": "Dollars per lot, in whole shares at the buy level, never more.",
     "max_open_lots": 1,
-    "_max_open_lots_note": "Open lots per fund. A resting buy counts as if filled.",
+    "_max_open_lots_note": "Open lots per fund. A resting buy of the fund counts as one.",
+    "ladders": {},
+    "_ladders_note": "A fund's own lot_dollars, max_open_lots or enabled, under its symbol: {\"SOXL\": {\"lot_dollars\": 500}}. What it leaves out is the value above. enabled false cancels the fund's resting buys, places none and keeps its sells. Any other key, or a fund not in symbols, fails the live.limits gate. Guarded: the Config page cannot write it.",
     "max_open_lots_total": 2,
-    "_max_open_lots_total_note": "Open lots across every fund; at least max_open_lots.",
+    "_max_open_lots_total_note": "Open lots across every fund; at least max_open_lots. Checked as buys fill: resting buys do not count, and with no room for one more lot every resting buy is cancelled until a lot sells.",
     "correlated_groups": {
       "nasdaq-semis": [
         "TQQQ",
@@ -99,11 +101,11 @@
         "USD"
       ]
     },
-    "_correlated_groups_note": "Funds that move together. max_open_lots_per_group caps the lots open across one group, resting buys included.",
+    "_correlated_groups_note": "Funds that move together. max_open_lots_per_group caps the lots open across one group; resting buys do not count.",
     "max_open_lots_per_group": 1,
     "_max_open_lots_per_group_note": "Open lots across one correlated group.",
     "max_open_dollars": 2500,
-    "_max_open_dollars_note": "Ceiling on open lots plus resting buys together, in dollars; at least one lot. The live.limits gate says so when the lot caps can never hold this much open (the ceiling then cannot bind); it still passes.",
+    "_max_open_dollars_note": "Ceiling on what the open lots cost, in dollars; at least one lot. Once one more lot (the largest lot_dollars of the funds switched on) would pass it, every resting buy is cancelled until a sale makes room. Buys that fill together before the next check can pass it. The live.limits gate says so when the lot caps can never hold this much open (the ceiling then cannot bind); it still passes.",
     "drawdown_breaker_frac": 0.5,
     "_drawdown_breaker_frac_note": "New buys stop once the open lots' mark is down this share of the dollar budget (max_open_dollars). It blocks new buys only; held lots keep their resting sells. A held lot is marked at its fund's bid, or at one up to 15 minutes old before the streamer's own session; with no bid that fresh the breaker trips.",
     "on_halt": {

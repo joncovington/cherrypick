@@ -678,7 +678,7 @@ const WAIT_HELP = help("Next buy and next sale", [
   ["Nearest sale", "The open lot whose sell price is closest to its fund's bid."],
 ]);
 
-const CAP = /_cap_full$|^dollar_ceiling$/;
+const CAP = /_cap_full$|^dollar_ceiling$|^over_cap$/;
 
 /** Why an arm has no buy resting on a fund: a chip and the words beside it. Null when one rests. */
 export function stopped(a: LadderArmsRow, symbol: string, live: readonly string[]): [string, string] | null {
@@ -1014,7 +1014,7 @@ function RuleCard({ t, stops }: { t: LadderLiveArms; stops: boolean }) {
 /* ---------------------------------------------------------------- live: the limits */
 
 const LIMITS_HELP = help("Its limits", [
-  ["The ceiling", "The most the open lots and the resting buys may cost together. A buy that would pass it is not sent."],
+  ["The ceiling", "The most the open lots may cost. Once one more lot would pass it, every resting buy is cancelled until a lot sells."],
   ["Armed", "Live buys only while a person has armed it. Nothing on this page arms or disarms."],
 ]);
 
@@ -1060,7 +1060,7 @@ function LimitsCard({ t, status }: { t: LadderLiveArms; status: LadderLiveStatus
       ) : (
         <>
           <Lead value={fmtUsdPlain(room.used_dollars)} unit={`used, of a ${fmtUsdPlain(room.dollars)} ceiling`}>
-            {room.resting_buys > 0 ? "The cost of the lots held now, and the buys resting." : "The cost of the lots held now."}
+            The cost of the lots held now.
           </Lead>
           <div className="lr-meter">
             <Meter

@@ -119,7 +119,7 @@ function bookRows(b: LadderDayBook): Row[] {
 /** Whether no fund can take another lot until one sells. */
 export function atCap(steps: Record<string, LadderDayStep[]>): boolean {
   const first = Object.values(steps).map((s) => s[0]?.waits ?? "");
-  return first.length > 0 && first.every((w) => /_cap_full$|^dollar_ceiling$/.test(w));
+  return first.length > 0 && first.every((w) => /_cap_full$|^dollar_ceiling$|^over_cap$/.test(w));
 }
 
 function LotsCard({

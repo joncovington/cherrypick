@@ -141,7 +141,7 @@ def test_a_sizing_gap_the_two_lot_sizes_explain_is_a_note_not_a_mismatch(ledgers
     live, paper = ledgers
     live_buy(live, "TQQQ", 1, 10, 4991)
     paper_lot(paper, "TQQQ", 1, 20, 49.91, "10:05")
-    out = run(live, paper, live_lot_dollars=500, paper_lot_dollars={"TQQQ": 1000})
+    out = run(live, paper, live_lot_dollars={"TQQQ": 500}, paper_lot_dollars={"TQQQ": 1000})
     got, day = verdicts(out)
     row = day["funds"]["TQQQ"]["rows"][0]
     assert got == [(49.91, "agree")] and day["consistent"]
@@ -168,7 +168,7 @@ def test_a_gap_the_lot_sizes_do_not_explain_is_unexplained_and_a_live_size_off_i
     live, paper = ledgers
     live_buy(live, "TQQQ", 1, 22, 4557)  # $1000 at 45.57 is 21 shares, not 22
     paper_lot(paper, "TQQQ", 1, 21, 45.57, "10:37")
-    out = run(live, paper, live_lot_dollars=1000, paper_lot_dollars={"TQQQ": 1000})
+    out = run(live, paper, live_lot_dollars={"TQQQ": 1000}, paper_lot_dollars={"TQQQ": 1000})
     got, day = verdicts(out)
     assert got == [(45.57, "agree")] and day["consistent"]
     assert day["funds"]["TQQQ"]["rows"][0]["sizing"] == "unexplained"
@@ -179,7 +179,7 @@ def test_a_gap_with_a_lot_size_the_config_could_not_give_is_unknown_not_unexplai
     live, paper = ledgers
     live_buy(live, "TQQQ", 1, 10, 4991)
     paper_lot(paper, "TQQQ", 1, 20, 49.91, "10:05")
-    out = run(live, paper, live_lot_dollars=500, paper_lot_dollars={"TQQQ": None})
+    out = run(live, paper, live_lot_dollars={"TQQQ": 500}, paper_lot_dollars={"TQQQ": None})
     assert verdicts(out)[1]["funds"]["TQQQ"]["rows"][0]["sizing"] == "unknown"
     assert out["summary"]["sizing_gaps"] == 1
 
@@ -188,7 +188,7 @@ def test_a_live_size_off_its_config_is_counted_when_paper_never_bought(ledgers):
     live, paper = ledgers
     live_buy(live, "TQQQ", 1, 22, 4557)
     paper_ask(paper, "TQQQ", 50.0)
-    out = run(live, paper, live_lot_dollars=1000)
+    out = run(live, paper, live_lot_dollars={"TQQQ": 1000})
     got, day = verdicts(out)
     assert got == [(45.57, "resting")] and day["consistent"]
     assert "sizing" not in day["funds"]["TQQQ"]["rows"][0]

@@ -13,6 +13,11 @@ beyond the latest release.
 
 ### In detail
 
+- **The ladder can run several funds in one account.** Each fund rests its own buys. When the account has no room for
+  another lot, every resting buy there is cancelled, you get an alert, and the buys return once a lot sells. Resting
+  buys used to fill the limits themselves, so the first fund could keep the next from buying. Buys that fill at the
+  same moment can now pass the dollar limit; keep each fund's lot limit low enough that all of them together fit. A
+  fund can have its own lot size, lot limit and off switch (`live.ladders`).
 - **A symbol added to an armed ladder needs its own YES.** It used to start buying on the next check. Now it buys
   nothing, and you get an alert, until you arm that account again. Symbols already armed trade on as before, and so
   does an arm you gave before this release.

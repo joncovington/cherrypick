@@ -456,8 +456,11 @@ function RungsCard({ funds, today, live, sends = false }: { funds: LadderHeldFun
 /* ---------------------------------------------------------------- room left */
 
 const ROOM_HELP = help("Room left", [
-  ["Lots", "The most lots that may be open at once. On live a buy resting at the broker counts as if it had filled."],
-  ["Dollar ceiling", "The most the open lots and resting buys may cost together."],
+  ["Lots", "The most lots that may be open at once. For one fund, a buy resting at the broker counts as a lot too."],
+  [
+    "Dollar ceiling",
+    "The most the open lots may cost. On live, once one more lot would pass it, every resting buy is cancelled until a lot sells.",
+  ],
   [
     "Loss limit",
     "Live only. New buys stop while the open lots are down this much at the bid. Resting sells stay. The live loop judges it each minute at its own quote; the figure here is at the bid on record.",
@@ -536,7 +539,7 @@ function RoomCard({
         {foot}
       </Card>
     );
-  const { taken, used_dollars: used } = room;
+  const { used_dollars: used } = room;
   const rows: Row[] = [
     ...(live ? [{ label: "Buys resting, at their prices", value: fmtUsdPlain(room.resting_dollars) }] : []),
     { label: "Most a lot may cost", value: lotSize(room) },
@@ -580,13 +583,7 @@ function RoomCard({
         {roomWords(room, live)}
       </Lead>
       <div className="lo-meters">
-        <Meter
-          label={live ? "Lots held or being bought" : "Lots held"}
-          full={room.open >= room.lots}
-          used={taken}
-          of={room.lots}
-          words={`${taken} of ${room.lots}`}
-        />
+        <Meter label="Lots held" used={room.open} of={room.lots} words={`${room.open} of ${room.lots}`} />
         {room.per_fund.length > 1 &&
           room.per_fund.map((f) => (
             <Meter key={f.symbol} full={f.open >= f.lots} label={f.symbol} used={f.taken} of={f.lots} words={`${f.taken} of ${f.lots}`} />

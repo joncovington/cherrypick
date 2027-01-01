@@ -524,15 +524,23 @@ def test_arming_stamps_the_symbols_it_covers_and_says_which_are_new(
     one = write_config(live_config(arm_persists=persists, symbols=["SOXL"]))
     _, out = run(capsys, "--config", one, *flags)
     assert _record()["symbols"] == ["SOXL"]
-    assert parse(out)["symbols"] == {"covered": [], "new": ["SOXL"]}
+    assert parse(out)["symbols"] == {"covered": [], "new": ["SOXL"], "off": []}
     two = write_config(live_config(arm_persists=persists, symbols=["soxl", "TQQQ"]))
     _, out = run(capsys, "--config", two, "--status")
-    assert json.loads(out)["arm_symbols"] == {"covered": ["SOXL"], "new": ["TQQQ"]}
+    assert json.loads(out)["arm_symbols"] == {"covered": ["SOXL"], "new": ["TQQQ"], "off": []}
     code, out = run(capsys, "--config", two, *flags)
-    assert code == 0 and parse(out)["symbols"] == {"covered": ["SOXL"], "new": ["TQQQ"]}
+    assert code == 0 and parse(out)["symbols"] == {"covered": ["SOXL"], "new": ["TQQQ"], "off": []}
     assert _record()["symbols"] == ["SOXL", "TQQQ"]
     _, out = run(capsys, "--config", two, "--status")
-    assert json.loads(out)["arm_symbols"] == {"covered": ["SOXL", "TQQQ"], "new": []}
+    assert json.loads(out)["arm_symbols"] == {"covered": ["SOXL", "TQQQ"], "new": [], "off": []}
+
+
+def test_arming_does_not_cover_a_ladder_that_is_off(capsys, suite, write_config):
+    off = write_config(live_config(symbols=["SOXL", "TQQQ"], ladders={"TQQQ": {"enabled": False}}))
+    _, out = run(capsys, "--config", off, "--install-task")
+    assert _record()["symbols"] == ["SOXL"] and parse(out)["symbols"]["off"] == ["TQQQ"]
+    _, out = run(capsys, "--config", write_config(live_config(symbols=["SOXL", "TQQQ"])), "--status")
+    assert json.loads(out)["arm_symbols"] == {"covered": ["SOXL"], "new": ["TQQQ"], "off": []}
 
 
 def test_arming_again_leaves_another_account_s_record_alone(capsys, suite, write_config):

@@ -64,6 +64,10 @@ def _gone_at_once(_self, _spec, _st):
     return True, 0
 
 
+def _every_resting_buy(resting, _part_filled):
+    return [(p["symbol"], p["shares"] * p["price"]) for _, p in resting]
+
+
 def _no_groups(*_args, **_kwargs):
     return {}
 
@@ -622,6 +626,7 @@ REPLACEMENTS = {
     "places_live": lambda: _places_live,
     "gone_at_once": lambda: _gone_at_once,
     "no_groups": lambda: _no_groups,
+    "every_resting_buy": lambda: _every_resting_buy,
     "unguarded": lambda: _unguarded,
     "features_read_ahead": _features_read_ahead,
     "decide_after_window": _decide_after_window,
@@ -2442,18 +2447,40 @@ MUTANTS: tuple[Mutant, ...] = (
     ),
     Mutant(
         id="ladder-caps",
-        breaks="the ladder buys past its per-fund, total or group lot caps or its dollar ceiling",
+        breaks="the ladder rests or holds more lots of a symbol than its own cap",
         package="ladder",
         tests=(
             "tests/test_orders.py::test_per_fund_cap_counts_open_lots_and_resting_buys",
-            "tests/test_orders.py::test_total_cap_across_funds",
-            "tests/test_orders.py::test_group_cap_holds_across_funds_in_a_group_but_not_outside_it",
-            "tests/test_orders.py::test_dollar_ceiling_counts_resting_buys_as_if_filled",
-            "tests/test_live_tick.py::test_the_total_cap_holds_across_funds",
+            "tests/test_orders.py::test_a_ladder_has_its_own_size_and_depth",
         ),
         module="cherrypick.ladder.orders",
-        attr="_Occupancy.refusal",
+        attr="name_full",
+        replacement="always_false",
+    ),
+    Mutant(
+        id="ladder-over-cap-cancels",
+        breaks="the ladder's buys rest on in an account with no room for another lot",
+        package="ladder",
+        tests=(
+            "tests/test_orders.py::test_no_room_for_the_next_lot_cancels_every_buy_and_keeps_every_sell",
+            "tests/test_orders.py::test_dollar_ceiling_counts_open_lots",
+            "tests/test_live_tick.py::test_buys_filled_between_two_ticks_pass_the_cap_once_then_wait_for_a_sale",
+        ),
+        module="cherrypick.ladder.live_gates",
+        attr="over_cap",
         replacement="nothing",
+    ),
+    Mutant(
+        id="ladder-cap-on-fills",
+        breaks="one symbol's resting buys fill the account's caps and starve the next symbol",
+        package="ladder",
+        tests=(
+            "tests/test_orders.py::test_a_second_run_over_the_same_lots_plans_nothing_new_either_side_of_the_cap",
+            "tests/test_orders.py::test_filled_shares_count_and_the_order_they_belong_to_may_still_fill",
+        ),
+        module="cherrypick.ladder.orders",
+        attr="filled_so_far",
+        replacement="every_resting_buy",
     ),
     Mutant(
         id="ladder-orphan-sweep",

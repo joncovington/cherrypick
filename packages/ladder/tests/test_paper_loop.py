@@ -328,7 +328,7 @@ def test_a_follower_resolves_to_the_live_arms_rule_and_the_live_limits(config):
     assert (p["buy_start"], p["buy_end"]) == ("09:30", "16:00")
     # The rule arm it copies is untouched, and a follower takes no fund's own size.
     assert paper_loop.arms(_follow(config))["session"]["lot_dollars"] == 1000
-    assert paper_loop.name_params(p, {"lot_dollars": 500})["lot_dollars"] == 250.0
+    assert paper_loop.name_params(p, {"lot_dollars": 500}, "SOXL")["lot_dollars"] == 250.0
 
 
 def test_a_follower_buys_only_live_symbols_sized_from_live_lot_dollars(config, ledger, cache):
@@ -338,6 +338,42 @@ def test_a_follower_buys_only_live_symbols_sized_from_live_lot_dollars(config, l
     (lot,) = _lots(ledger, "live-shadow")
     assert lot["symbol"] == "SOXL" and lot["quantity"] == 13  # $250 at 18.60
     assert {(x["symbol"], x["quantity"]) for x in _lots(ledger, "session")} == {("TQQQ", 26), ("SOXL", 53)}
+
+
+def test_a_follower_takes_each_symbol_s_own_live_size_and_depth(config, ledger, cache):
+    """A symbol whose live ladder is off buys nothing in paper either, and what paper holds of it sells."""
+    both = {"symbols": ["TQQQ", "SOXL"], "max_open_lots_total": 4, "max_open_lots_per_group": 4}
+    wide = {**both, "lot_dollars": 200, "max_open_dollars": 2000}
+    cfg = _follow(config, **wide, ladders={"SOXL": {"lot_dollars": 400, "max_open_lots": 1}})
+    _dip(cache, "TQQQ", "SOXL", bid=17.0, ask=17.02)  # under two steps
+    _tick(cfg, ledger, cache)
+    got = sorted((x["symbol"], x["quantity"]) for x in _lots(ledger, "live-shadow"))
+    assert got == [("SOXL", 21), ("TQQQ", 10), ("TQQQ", 11)]  # 400 at 18.60; 200 at 18.60 and at 17.29
+    off = _follow(config, **wide, ladders={"SOXL": {"enabled": False}})
+    _dip(cache, "SOXL", bid=30.0, ask=30.1)
+    _tick(off, ledger, cache, hhmm="10:02")
+    assert "SOXL" not in {x["symbol"] for x in _lots(ledger, "live-shadow")}
+    _dip(cache, "SOXL", bid=10.0, ask=10.1)
+    _tick(off, ledger, cache, hhmm="10:03")
+    assert "SOXL" not in {x["symbol"] for x in _lots(ledger, "live-shadow")}
+
+
+def test_a_follower_s_first_own_size_is_journaled_once_and_joins_no_arm(config, ledger, cache):
+    plain, own = _follow(config), _follow(config, ladders={"SOXL": {"lot_dollars": 200}})
+    _dip(cache, "SOXL")
+    _tick(plain, ledger, cache)
+    _tick(own, ledger, cache, hhmm="10:02")  # the day it joins already has its `arms` row
+
+    def rows():
+        return [b for b in db.measurement_breaks(ledger) if b["key"] == "arms"]
+
+    assert len(rows()) == 1
+    for day in ("2026-11-24", "2026-11-25"):
+        _dip(cache, "SOXL", day=day)
+        _tick(own, ledger, cache, day=day)
+    [_, row] = rows()
+    assert row["break_date"] == "2026-11-24" and "SOXL lot_dollars 200" in row["note"]
+    assert row["old_value"] == row["new_value"] == rows()[0]["new_value"]
 
 
 def test_a_follower_still_sells_a_lot_on_a_fund_live_no_longer_trades(config, ledger, cache):
