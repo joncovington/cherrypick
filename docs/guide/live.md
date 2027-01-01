@@ -178,7 +178,8 @@ opens on two tabs, add delta and cut delta, with the one that moves you toward t
 first. Each tab lists the trades that drive your delta, then the rolls that would move it, largest
 first, each drawn as the order you would enter:
 
-- a calendar's or diagonal's short that expires within a week, rolled to a different strike;
+- a calendar's or diagonal's short that you sell week by week, rolled to a different strike when it
+  expires within a week (one with a monthly short is closed whole, not rolled);
 - the untested side of a condor or strangle, moved toward the money in the same expiry;
 - a poor man's covered call's short, rolled under its own rules: the width check must still pass
   and a small debit is allowed. Its driver row says it is a stock substitute, since its long delta is

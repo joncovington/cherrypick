@@ -13,6 +13,10 @@ beyond the latest release.
 
 ### In detail
 
+- **Calendars and diagonals are closed, not rolled.** When the monthly short is due, the daily review now says to close
+  the whole trade, winning or losing. Our own study found no shape where selling the next month beat closing. A trade you
+  marked as a PMCC still rolls, and so does a short you sell week by week. If you hold a PMCC and have not marked it,
+  mark it, or it will be told to close. `roll.diagonal_short.marked_pmcc_only` in `manage.json` turns this off.
 - **Every position rule's default now sits in one file.** `packages/manage/src/cherrypick/manage/rules.default.json`
   holds each value with a note on what it does, and replaces manage's `config.example.json`. Your
   `~/.cherrypick/config/manage.json` still overrides it key by key, and no rule changed. If the shipped file is
