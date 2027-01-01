@@ -78,7 +78,8 @@ DEBIT_SPREADS = "debit-spreads"
 # 4: the jade lizard list. 5: the debit-spread list. 6: `trade` on the short puts and covered calls.
 # 7: `trade` on every credit spread, and its short's chance of ending past the strike.
 # 8: `trade` on each form of a jade lizard, and its put's IV and chance of ending under the strike.
-LIST_VERSION = 8
+# 9: `trade` on every debit spread width.
+LIST_VERSION = 9
 # How far under its reference price a fall is read at (`trade.down_price`).
 DOWN = 0.20
 FAIR_FIELDS = ("fair_value", "fair_low", "fair_high", "fair_gap", "fair_state", "fair_flags")

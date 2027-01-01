@@ -12,12 +12,14 @@ import type {
   CreditSpreadRow,
   CreditSpreadSelectionPick,
   CreditSpreadShort,
+  CreditSpreadSignal,
   CreditSpreadTerms,
   CreditSpreadWidth,
   DebitSpreadAccount,
   DebitSpreadLeg,
   DebitSpreadPayload,
   DebitSpreadRow,
+  DebitSpreadTerms,
   DebitSpreadWidth,
   FairValueFields,
   IncomeEarnings,
@@ -297,6 +299,14 @@ function toSelections(v: unknown): Record<string, CreditSpreadSelectionPick | nu
   return out;
 }
 
+function signalsOf(v: unknown): CreditSpreadSignal[] {
+  return (Array.isArray(v) ? v : []).map(rec).flatMap((s) => {
+    const setup = str(s["setup"]);
+    const date = str(s["date"]);
+    return setup === null || date === null ? [] : [{ setup, date, ago: num(s["ago"]) ?? 0 }];
+  });
+}
+
 function toSpread(v: unknown): CreditSpreadRow | null {
   const r = rec(v);
   const symbol = str(r["symbol"]);
@@ -306,19 +316,12 @@ function toSpread(v: unknown): CreditSpreadRow | null {
   if (symbol === null || spot === null || (spread !== "put" && spread !== "call") || short === null) return null;
   const earnings = str(r["earnings"]) as IncomeEarnings | null;
   const ex = str(r["ex_dividend"]) as IncomeExDividend | null;
-  const signals = (Array.isArray(r["signals"]) ? r["signals"] : [])
-    .map((s) => rec(s))
-    .flatMap((s) => {
-      const setup = str(s["setup"]);
-      const date = str(s["date"]);
-      return setup === null || date === null ? [] : [{ setup, date, ago: num(s["ago"]) ?? 0 }];
-    });
   return {
     symbol,
     type: str(r["type"]),
     spread,
     setups: (Array.isArray(r["setups"]) ? r["setups"] : []).map(str).filter((s): s is string => s !== null),
-    signals,
+    signals: signalsOf(r["signals"]),
     conflict: r["conflict"] === true,
     spot,
     expiry: str(r["expiry"]) ?? "",
@@ -561,6 +564,20 @@ function toDebitLeg(v: unknown): DebitSpreadLeg | null {
   return strike === null || delta === null ? null : { strike, delta, bid: num(r["bid"]), ask: num(r["ask"]) };
 }
 
+/** Null unless every figure is there: a part of a trade's money is never shown as the whole. */
+function debitTerms(v: unknown): DebitSpreadTerms | null {
+  const t = rec(v);
+  const feeOpen = num(t["fee_open"]);
+  const cost = num(t["cost"]);
+  const maxProfit = num(t["max_profit"]);
+  const profitPerDollar = num(t["profit_per_dollar"]);
+  const breakeven = num(t["breakeven"]);
+  const move = num(t["move"]);
+  if (feeOpen === null || cost === null || maxProfit === null || profitPerDollar === null || breakeven === null || move === null)
+    return null;
+  return { feeOpen, cost, maxProfit, profitPerDollar, breakeven, move, probPast: num(t["prob_past"]) };
+}
+
 function toDebitWidth(v: unknown): DebitSpreadWidth | null {
   const r = rec(v);
   const short = toDebitLeg(r["short"]);
@@ -583,6 +600,7 @@ function toDebitWidth(v: unknown): DebitSpreadWidth | null {
     maxLoss,
     maxProfitDollars,
     passes: bool(r["passes"]),
+    trade: debitTerms(r["trade"]),
   };
 }
 
@@ -603,6 +621,7 @@ function toDebitSpread(v: unknown): DebitSpreadRow | null {
     type: str(r["type"]),
     spread,
     setups: (Array.isArray(r["setups"]) ? r["setups"] : []).map(str).filter((s): s is string => s !== null),
+    signals: signalsOf(r["signals"]),
     conflict: r["conflict"] === true,
     spot,
     expiry: str(r["expiry"]) ?? "",
@@ -638,6 +657,32 @@ function debitBudget(config: ConsoleConfig, day: string): DebitSpreadAccount | n
   return { name: accountName(acct), capPct: num(b["cap_pct"]), availableBp: num(b["available_bp"]), dollars: num(b["dollars"]) };
 }
 
+const debitRows = (raw: unknown): DebitSpreadRow[] =>
+  (Array.isArray(raw) ? raw : []).map(toDebitSpread).filter((r): r is DebitSpreadRow => r !== null);
+
+/** Whether any spread could be bought on its session: a width that trades, within the account's amount after
+ *  its fee, with no report before expiry; a list from before the fee was counted cannot say. What the page shows with its switches as they start. */
+function anyFits(rows: DebitSpreadRow[], account: DebitSpreadAccount | null): boolean {
+  const dollars = account?.dollars ?? null;
+  if (dollars === null) return false;
+  return rows.some(
+    (r) => r.earnings !== "in-trade" && r.widths.some((w) => w.passes !== false && w.trade !== null && w.trade.cost <= dollars),
+  );
+}
+
+/** How many earlier sessions are looked through for one that had a spread that fit. */
+const LOOK_BACK = 30;
+
+function lastFit(config: ConsoleConfig, dir: string, earlier: string[]): string | null {
+  for (const day of earlier.slice(0, LOOK_BACK)) {
+    const raw = rec(readJson(path.join(dir, `${day}.json`))?.["lists"])[DEBIT_SPREADS];
+    // Before the list existed there is nothing further back to find.
+    if (!Array.isArray(raw)) return null;
+    if (raw.length > 0 && anyFits(debitRows(raw), debitBudget(config, day))) return day;
+  }
+  return null;
+}
+
 /** The debit-spread list for `dayParam` (else the newest session), every width as written, beside the
  *  account's budget: the page picks the width. A session built before the list has no key: `built`
  *  false, never an empty list. */
@@ -656,6 +701,7 @@ export function readDebitSpreadList(config: ConsoleConfig, dayParam: string | nu
     dropped: {},
     built: false,
     account: null,
+    lastFit: null,
     rule: { recentSessions: null, ivRankMax: null, longDelta: null, shortDelta: null, minReward: null, tested: null },
     rows: [],
   };
@@ -669,6 +715,8 @@ export function readDebitSpreadList(config: ConsoleConfig, dayParam: string | nu
     if (n !== null) dropped[k] = n;
   }
   const raw = rec(doc["lists"])[DEBIT_SPREADS];
+  const rows = debitRows(raw);
+  const account = debitBudget(config, day);
   return {
     day,
     days: all,
@@ -679,7 +727,8 @@ export function readDebitSpreadList(config: ConsoleConfig, dayParam: string | nu
     names: num(doc["names"]) ?? 0,
     dropped,
     built: Array.isArray(raw),
-    account: debitBudget(config, day),
+    account,
+    lastFit: anyFits(rows, account) ? null : lastFit(config, dir, all.slice(all.indexOf(day) + 1)),
     rule: {
       recentSessions: num(rule["recent_sessions"]),
       ivRankMax: num(rule["iv_rank_max"]),
@@ -688,6 +737,6 @@ export function readDebitSpreadList(config: ConsoleConfig, dayParam: string | nu
       minReward: num(rule["min_reward"]),
       tested: str(rule["tested"]),
     },
-    rows: (Array.isArray(raw) ? raw : []).map(toDebitSpread).filter((r): r is DebitSpreadRow => r !== null),
+    rows,
   };
 }

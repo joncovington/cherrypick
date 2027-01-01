@@ -372,6 +372,22 @@ export interface DebitSpreadLeg {
   ask: number | null;
 }
 
+/** One contract held to expiry, whole dollars after its opening fee (technicals
+ *  `debitspreads.trade_terms`); closing early is not in it. */
+export interface DebitSpreadTerms {
+  feeOpen: number;
+  /** The debit and the fee, the most it can lose, as a size: +. */
+  cost: number;
+  maxProfit: number;
+  /** Dollars it can make for each dollar it costs. */
+  profitPerDollar: number;
+  breakeven: number;
+  /** How far the share must go to break even, a fraction of its price the spread's way. */
+  move: number;
+  /** The chance of ending past the strike sold, by the option's own price. */
+  probPast: number | null;
+}
+
 export interface DebitSpreadWidth {
   short: DebitSpreadLeg;
   width: number;
@@ -383,6 +399,8 @@ export interface DebitSpreadWidth {
   maxLoss: number;
   maxProfitDollars: number;
   passes: boolean | null;
+  /** Null on a list built before version 9: the figures above are before the fee. */
+  trade: DebitSpreadTerms | null;
 }
 
 export interface DebitSpreadRow {
@@ -390,6 +408,7 @@ export interface DebitSpreadRow {
   type: string | null;
   spread: "call" | "put";
   setups: string[];
+  signals: CreditSpreadSignal[];
   conflict: boolean;
   spot: number;
   expiry: string;
@@ -436,6 +455,8 @@ export interface DebitSpreadPayload {
   built: boolean;
   /** Null when no evaluation judged the session. */
   account: DebitSpreadAccount | null;
+  /** Where nothing on this session fits its account: the newest earlier session where something did. */
+  lastFit: string | null;
   rule: {
     recentSessions: number | null;
     ivRankMax: number | null;

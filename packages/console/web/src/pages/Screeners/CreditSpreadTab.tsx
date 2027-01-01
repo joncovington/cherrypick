@@ -127,8 +127,14 @@ const FUNNEL_HELP = help("What is left, and why", [
   ],
 ]);
 
-function PricedChips({ data }: { data: CreditSpreadPayload }) {
-  const later = data.rows.length > 0 && data.rows.every((r) => r.window !== "30-45");
+/** What the reader must know about the day's prices, for either list of spreads on the setups. */
+export function PricedChips({
+  data,
+}: {
+  data: Pick<CreditSpreadPayload, "day" | "chainTakenAt" | "chainComplete" | "chainProblem"> & { rows: Array<{ window: string | null }> };
+}) {
+  const window = data.rows[0]?.window ?? "30-45";
+  const later = data.rows.length > 0 && data.rows.every((r) => (r.window ?? "30-45") !== "30-45");
   return (
     <>
       {data.chainComplete === false ? (
@@ -138,10 +144,7 @@ function PricedChips({ data }: { data: CreditSpreadPayload }) {
       ) : null}
       {later ? (
         <WarnChip label="later monthly" title="Outside the days the study tested">
-          <p>
-            No monthly fell 30–45 days out, so these are on the one {data.rows[0]!.window.replace("-", "–")} days out. The study did not
-            test it.
-          </p>
+          <p>No monthly fell 30–45 days out, so these are on the one {window.replace("-", "–")} days out. The study did not test it.</p>
         </WarnChip>
       ) : null}
       {data.chainTakenAt ? (

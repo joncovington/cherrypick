@@ -542,18 +542,24 @@ board and skate. Then the income lists: short puts, covered calls and credit spr
   single test hides: first one that loses above or keeps too little, then thin, earnings, and the account.
   Orders are by name, loss, buying power or expiry, never by credit or return. Not behind Dolt. **No tested
   edge**: item 140.
-- **Debit spreads** (`DebitSpreadTab.tsx`): technicals' `debit-spreads` list (income-lists version 5,
-  `debitspreads.py`) through `readDebitSpreadList` (`GET /api/screeners/own/debit-spreads[?day=]`), beside
+- **Debit spreads** (`DebitSpreadTab.tsx`, `DebitTrade.tsx`, `debitRows.ts`): technicals' `debit-spreads` list
+  (`debitspreads.py`) through `readDebitSpreadList` (`GET /api/screeners/own/debit-spreads[?day=]`), beside
   manage's `debit_spread_budget` for the evaluation's first account, the account the jade lizards are sized
-  to. A row carries every width; `lead` picks the widest that passes the leg bars and whose max loss is
-  within `dollars`, equal to it included. None fitting leads with the narrowest, `too big`; no evaluation or
-  an unknown amount leads with the narrowest, `not sized`, never hidden for size. No percentage is worked out
-  here. Filters: side, earnings in the cycle (`without`, `with`, `any`; an unknown date shows under
-  `without` and `any`) and **Fits the account**, on by default; each hidden row is counted once. Sort by
-  symbol, max loss or expiry, never by reward or max profit. The blue chip opens the widths table, the
-  shown, too-big and thin ones marked. Warnings are chips, no caption line; the shared fallback window sits
-  once at the top. Behind `NeedsDolt`: the setups come from the history store. **No tested edge**: no setup
-  passed item 17, and item 172 is the test by IV rank.
+  to. Laid out as credit spreads. "Fit" is said only of spreads within that
+  amount after the fee with no report before expiry, and not while a search or the fund switch hides some. A row carries every width; `lead` picks the widest that passes the leg bars
+  and whose cost after the opening fee is within `dollars`, equal to it included. None fitting leads with the
+  narrowest, `over budget`; no evaluation or an unknown amount leads with the narrowest, `not sized`, never
+  hidden for cost and never said to fit. The amount is manage's and is not set on the page. What each test hides
+  is counted once, under the first, with its switch beside it: cost (`?size=all`), earnings before expiry
+  (`?earnings=all`; an unknown date stays, marked) and leveraged funds (`?leveraged=hide`). The picked spread
+  (`?pick=`, `?width=` for another strike sold) has the graph at expiry, every width, the IV rank against the
+  rule's with both volatilities, the money and the order in words. Every dollar is the builder's `trade`, after
+  the opening fee (list version 9); an older day shows figures before fees and no graph. With none left the page
+  lists every spread the switches hide with its cost against the amount and its reason, and links `lastFit`, the newest of
+  the 30 earlier sessions where one fit that day's own amount with
+  fees counted (a day before list version 9 is passed over, so there may be no link). Orders are by name, cost or expiry, never by what
+  a spread can make. Behind `NeedsDolt`: the setups come from the history store. **No tested edge**: items 17
+  and 172 failed.
 - **Time spreads** (`TimeSpreadsTab.tsx`; manage's README, "Time spreads"): the day's
   calendars and diagonals on the names whose front week is priced rich to the back month, unsized,
   from `scripts/fetch_time_spreads.py`'s file through `readers/timeSpreads.ts`
