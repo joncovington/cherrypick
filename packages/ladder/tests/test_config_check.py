@@ -80,5 +80,30 @@ def test_an_arm_with_levels_of_another_shape_is_a_skip_not_a_stop(managed_home, 
     doc = json.loads(EXAMPLE.read_text(encoding="utf-8"))
     doc["arms"]["once"]["levels"] = {"TQQQ": {"drop": 4}}
     _write(managed_home, json.dumps(doc))
-    assert _answer(capsys)["ok"] is True
+    out = _answer(capsys)
+    assert out["ok"] is True and any(
+        "arm once: levels.TQQQ.drop" in n and "not sold" in n for n in out["notes"]
+    )
     assert "once" not in paper_loop.arms(doc) and "chain" in paper_loop.arms(doc)
+
+
+def test_the_check_names_an_arm_that_lists_a_fund_taken_out(managed_home, capsys):
+    doc = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+    doc["arms"]["once"]["symbols"] = ["TQQQ", "GONE"]
+    _write(managed_home, json.dumps(doc))
+    assert any(
+        n.startswith("arm once: symbols GONE not in names; it is skipped") for n in _answer(capsys)["notes"]
+    )
+
+
+def test_the_check_names_levels_an_arms_own_symbols_leave_unread(managed_home, capsys):
+    doc = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+    doc["names"]["SOXL"] = {}
+    doc["arms"]["once"].update(symbols=["TQQQ"], levels={"TQQQ": {"drop": 0.04}, "SOXL": {"drop": 0.05}})
+    _write(managed_home, json.dumps(doc))
+    out = _answer(capsys)
+    assert out["ok"] is True and any("arm once: levels for SOXL are not read" in n for n in out["notes"])
+    assert paper_loop.arms(doc)["once"]["levels"] == {"TQQQ": {"drop": 0.04, "gain": 0.04}}
+    del doc["arms"]["once"]["levels"]["SOXL"]
+    _write(managed_home, json.dumps(doc))
+    assert "notes" not in _answer(capsys)

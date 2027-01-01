@@ -8,7 +8,8 @@ that sets one is told its value is not read.
 A fund may size its own lots (`lot_dollars`, `min_shares`, `max_open_lots` under `names`), laid over
 every arm alike (`paper_loop.name_params`). Those rows read the arm's value, then each fund's own:
 `$1000 · SOXL: $500`. An arm may also set its own drop and gain for a fund (`levels`), worded the same
-way: `7% · TQQQ: 4%`. The arm stays the one identity; there is no row per arm and fund.
+way: `7% · TQQQ: 4%`. The arm stays the one identity; there is no row per arm and fund. An arm that lists its
+own funds (`symbols`) reads those on its symbol row, and no other fund's sizes.
 
 A follower (`follows_live: true`, `paper_loop.follower_params`) reads the live block: its funds,
 lot size, caps, dollar ceiling and buy window are live's, with a symbol's own size after them only where
@@ -58,8 +59,11 @@ TABLE = (
 # not read, so it shows as that arm's own.
 # A follower's marker (`follows_live`, said by its `follows` row), its funds (its `symbol` row) and the
 # correlated groups (the live block's own, read on the Config page) are not rows of their own. Each symbol's
-# own ladder settings are worded on the size rows, and an arm's `levels` on its drop and gain rows.
-SKIP = frozenset({"enabled", "arm", "follows_live", "funds", "correlated_groups", "ladders", "levels"})
+# own ladder settings are worded on the size rows, an arm's `levels` on its drop and gain rows, and the funds
+# it lists (`symbols`) on its `symbol` row.
+SKIP = frozenset(
+    {"enabled", "arm", "follows_live", "funds", "correlated_groups", "ladders", "levels", "symbols"}
+)
 
 
 def _by_fund(params: Mapping, funds: Mapping[str, Mapping]) -> dict:
@@ -67,7 +71,11 @@ def _by_fund(params: Mapping, funds: Mapping[str, Mapping]) -> dict:
     out = dict(params)
     for key, kind in BY_FUND.items():
         if key in params:
-            own = [f"{sym}: {words(spec[key], kind)}" for sym, spec in funds.items() if key in spec]
+            own = [
+                f"{sym}: {words(spec[key], kind)}"
+                for sym, spec in funds.items()
+                if key in spec and paper_loop.buys_fund(params, sym)
+            ]
             out[key] = " · ".join([words(params[key], kind), *own])
     for key, kind in LEVELS.items():
         if key in params:
@@ -85,7 +93,7 @@ def shared(funds: Mapping[str, Mapping], params: Mapping) -> tuple[dict, list[di
     legs, expiry and hours on the automation's own rows. Lots are shares, so no size in contracts:
     the lot's own rows say it."""
     follower = "follows" in params
-    symbols = params["funds"] if follower else list(funds)
+    symbols = params["funds"] if follower else [f for f in funds if paper_loop.buys_fund(params, f)]
     start, end = (
         (params["buy_start"], params["buy_end"])
         if follower

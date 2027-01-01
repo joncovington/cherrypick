@@ -39,6 +39,9 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
   `paper_loop.arm_params` drops it from every arm a live block names, before it is checked, so
   `orders.arm_rule` and the follower read that arm's flat values on every fund and a malformed entry cannot
   stop the live tick.
+- **No fund list of an arm's own.** An arm's `symbols` (the funds it buys) is paper's alone. Live buys its
+  account's `symbols`: `orders.arm_rule` and the follower read the arm without its list
+  (`paper_loop.live_rule`), and a malformed one is not read on an arm a live block names.
 - **The symbols an arm covers.** Every arm, per-day or standing, stamps `symbols`, the funds switched on at the
   YES (`live_gates.on_symbols`), into the record and the journal's arm row. A symbol listed since is not
   covered (`live_tick.uncovered`): it takes no buy, a resting one is cancelled, its lots keep and get their

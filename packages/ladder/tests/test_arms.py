@@ -252,6 +252,7 @@ def test_a_rules_numbers_come_from_the_config_and_the_rules(ledger, cfg):
         "drop": 0.1,
         "target": {"rule": "fixed", "gain": 0.05, "hold_days": None, "breakeven_days": None, "floor": None},
         "levels": {},
+        "symbols": None,
     }
     falling = _arm(out, "decay")["rule"]["target"]
     assert (falling["hold_days"], falling["breakeven_days"], falling["floor"]) == (
@@ -385,3 +386,15 @@ def test_a_funds_own_levels_are_in_the_rule_and_the_prices(ledger, cfg):
     assert a["rule"]["drop"] == 0.07 and a["rule"]["levels"] == {"SOXL": {"drop": 0.04, "gain": 0.04}}
     assert [s["price"] for s in a["levels"]["SOXL"]["steps"]] == [38.4]
     assert _prices(_levels(ledger, cfg, "decay"))[0][0] == 37.2
+
+
+def test_an_arm_has_levels_and_room_on_its_own_funds_only(ledger, cfg):
+    cfg["arms"]["once"]["symbols"] = ["TQQQ"]
+    for s in ("TQQQ", "SOXL"):
+        _tick(ledger, TODAY, "10:00", 39.0, symbol=s, ref=40.0)
+    got = arms.paper_arms(cfg, ledger)
+    a, rest = _arm(got, "once"), _arm(got, "decay")
+    assert a["rule"]["symbols"] == ["TQQQ"] and rest["rule"]["symbols"] is None
+    assert set(a["levels"]) == set(a["next_buys"]) == {"TQQQ"} and set(rest["levels"]) == {"TQQQ", "SOXL"}
+    assert ([f["symbol"] for f in a["room"]["per_fund"]], a["room"]["lots"]) == (["TQQQ"], 3)
+    assert rest["room"]["lots"] == 5

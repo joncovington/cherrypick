@@ -95,16 +95,28 @@ def _paper(config: dict) -> dict:
     own = [p for p in arms.values() if "follows" not in p]
     names = stream_request.names(config)
     base = paper_loop.defaults(config)
-    on = {f: [paper_loop.name_params(p, spec, f) for p in own] for f, spec in names.items()}
+    on = {
+        f: [paper_loop.name_params(p, spec, f) for p in own if paper_loop.buys_fund(p, f)]
+        for f, spec in names.items()
+    }
 
     def levels(key: str, ps: list[dict]) -> float | None:
         """The one drop or gain `ps` trade every fund by, or None where an arm or a fund has its own."""
-        every = (x for p in ps for x in (p, *p.get("levels", {}).values()))
+        every = (x for p in ps for x in (p, *(v for f, v in p.get("levels", {}).items() if f in names)))
         return _shared(float(x[key]) for x in every)
 
     return {
         "arms": [
-            {"arm": a, "entry": p["entry"], "target": p["target"], "follows": "follows" in p}
+            {
+                "arm": a,
+                "entry": p["entry"],
+                "target": p["target"],
+                "follows": "follows" in p,
+                # The funds it buys where it lists its own; None where it buys every one.
+                "symbols": p.get("symbols"),
+                # Each fund it buys and sells by a drop and gain of its own.
+                "levels": p.get("levels", {}),
+            }
             for a, p in arms.items()
         ],
         "buys": [

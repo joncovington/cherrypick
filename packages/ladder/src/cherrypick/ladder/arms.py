@@ -32,12 +32,14 @@ def _targets(p: dict) -> dict:
 
 
 def _rule(p: dict) -> dict:
-    """`levels` holds each fund the arm trades by its own drop and gain; empty where it has none."""
+    """`levels` holds each fund the arm trades by its own drop and gain; empty where it has none. `symbols` is
+    the funds it buys where it lists its own, None where it buys every one (a follower's are live's)."""
     return {
         "entry": p["entry"],
         "drop": float(p["drop"]),
         "target": _targets(p),
         "levels": p.get("levels", {}),
+        "symbols": p.get("symbols"),
     }
 
 

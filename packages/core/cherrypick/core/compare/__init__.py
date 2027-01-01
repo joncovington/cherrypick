@@ -96,6 +96,10 @@ MODULE_SCHEMAS: dict[str, str] = {
 #: other arms and not how those arms trade.
 NON_BOUNDING_KEYS = frozenset(_regimecuts.NON_BOUNDING_KINDS | {"arms", "wall_book_added", "advice"})
 
+#: Key/value journal kinds that name the one arm they change, as `<kind>:<arm>` (the ladder's): each starts
+#: that arm's window alone.
+ARM_KINDS = frozenset({"levels", "symbols"})
+
 #: Schemas whose positions open and settle in one session: paired on the trading day. Every other
 #: schema is paired on the session its positions were entered.
 SAME_DAY_SCHEMAS = frozenset({"fly_book", "meic_ic"})
@@ -128,8 +132,18 @@ def read_breaks(conn: sqlite3.Connection) -> list[dict]:
             {"break_date": r[0], "scope": r[1] or "*", "kind": r[2], "reason": r[3], "new_value": None}
             for r in rows
         ]
-    rows = conn.execute("SELECT break_date, key, note, new_value FROM measurement_breaks").fetchall()
-    return [{"break_date": r[0], "scope": "*", "kind": r[1], "reason": r[2], "new_value": r[3]} for r in rows]
+    rows = conn.execute(
+        "SELECT break_date, key, note, new_value, old_value FROM measurement_breaks"
+    ).fetchall()
+    out = []
+    for date, key, note, new, old in rows:
+        kind, _, arm = str(key).partition(":")
+        one = bool(arm) and kind in ARM_KINDS
+        if one and old == new:
+            continue  # what the next edit is read against: the arm trades as it did
+        scope, kind = (arm, kind) if one else ("*", key)
+        out.append({"break_date": date, "scope": scope, "kind": kind, "reason": note, "new_value": new})
+    return out
 
 
 # --------------------------------------------------------------------------- windows
@@ -156,6 +170,8 @@ def era_window(module: str, breaks: list[dict], session: str) -> dict:
             {"break_date": bb["break_date"], "kind": bb["kind"], "reason": bb["reason"]} if bb else None
         ),
         "arm_starts": {arm: date for arm, (date, _row) in era["arm_starts"].items()},
+        # The arms whose window starts at a change to their own rule, not at the day they joined.
+        "changed": sorted(arm for arm, (_date, row) in era["arm_starts"].items() if row["kind"] in ARM_KINDS),
         "caveats": caveats,
         "ignored_future": era["ignored_future"],
     }
@@ -396,7 +412,8 @@ def module_comparison(
         if scope == "era" and schema in _ledgers.ERA_SCHEMAS:
             start_reason = "era_stamp"
         elif scope == "era" and a in era["arm_starts"]:
-            start, start_reason = era["arm_starts"][a], "arm_added"
+            start = era["arm_starts"][a]
+            start_reason = "arm_changed" if a in era["changed"] else "arm_added"
         elif scope == "era" and era["start"]:
             start, start_reason = era["start"], "era"
         entry: dict[str, Any] = {
