@@ -11,7 +11,8 @@ profit is computed at these sizes.*
   `matched` do here. It lost to random entries in both design halves and in the holdout.
 - **Item 95** failed the paper rules at one-minute bars, **item 129** at real quotes against holding the
   fund, and **item 135** failed four changes to the SOXL ladder. **Item 28** found no verdict before 2011
-  and on single-stock funds. **Item 27** passed only its `decay` exit, which is not used here.
+  and on single-stock funds. **Item 27** passed only its `decay` exit, which is not used here;
+  **item 120** reads that exit forward in paper.
 
 **What was seen before declaring.** Those results, which cover TQQQ and TNA at 7%/4% over most of this
 window. Also the screen of 2026-12-31: how often each fund's low reached a given dip, its dollar volume
@@ -47,7 +48,8 @@ and its correlation with SOXL, and the bars' errors named below. No fill, hold o
   `matched` is the dip the fund reached as often as SOXL reached 7% from 2024-01-02 to 2026-10-29, with
   four sevenths of it as the recovery. It was set from the entry side only.
 - **Bars:** item 26's merge, the broker's daily candle unless it is missing or its close is over 1% from
-  Yahoo's, and one addition: nor is it taken when its own low and high do not hold its open and close.
+  Yahoo's, and one addition: nor is it taken when its own low and high do not hold its open and close
+  (with no Yahoo bar either, the session is left out).
   The broker's NVDL bar two sessions before its June 2026 split is the case: a right close beside an open,
   high and low at a third of it, which would replay as a deep dip that never traded. **A close nobody should buy from:** after a session whose close moved over 10 points away from
   three times its 1x fund's move (QQQ, IWM, ITB, EWY), the next session takes no new lot, in the arm and
@@ -67,22 +69,26 @@ and its correlation with SOXL, and the bars' errors named below. No fill, hold o
   - `CONTROL_RULE`, the script's: 1,000 draws (seed 175) of as many entries as the arm bought, on random
     sessions, each at the open with the arm's own recovery, cap and cost. At most 5% of the draws, the arm
     counted among them, may do as well as the arm. An arm with fewer than 30 lots is no verdict here. A
-    drawn session that finds the cap full is skipped, as the arm's would be.
+    drawn session that finds the cap full is skipped, as the arm's would be. The arm's net must also stay
+    above zero at 1.5 times the cost.
   - A fail on either is a fail; a no verdict on either, with no fail, is no verdict.
 - **Rival explanations, each with its check:**
   - *Leverage and a rising market:* **Check:** the delta bar against holding, and the random entries.
   - *Eighteen arms, one lucky:* **Check:** Holm across them on capital and delta.
   - *One era:* **Check:** the long run, each arm year by year, reported. TSLL and NVDL hold about four
     years, most of them rising, so **a pass on either is provisional** whatever its size.
-  - *Costs:* **Check:** each arm's net at three times the cost, reported.
+  - *Costs:* **Check:** a pass must stay above zero at 1.5 times the cost; 2 and 3 times are reported.
 - **Coverage floor:** not a chain store; a session with no bar is not a row.
 - **Minimum detectable effect:** computed per arm from its own rows' spread and reported beside the
   verdict. On TSLL and NVDL it will be large: a fail there says little about a small edge.
 - **Name split (B9):** not applied: each fund is its own arm.
 - **Reported, never judged:** lots bought, lots still open, the longest hold, the deepest fall, the net
-  held, the mean of the random entries, the net at three times the cost, and the long run.
+  held, the mean of the random entries, the net at 1.5, 2 and 3 times the
+  cost, and the long run.
 - **Robustness (B13):** the three sizes are neighbours of one another and every one is shown. None is
-  re-chosen after the run.
+  re-chosen after the run. The cost stress is part of the pass, and the bootstrap of each arm's drawdown is
+  reported (`drawdown_range`). No largest size is given (`max_size`): this study sets no account size, and
+  a pass goes to paper first.
 - **Declared limits (B11):**
   - **Daily bars count no lot bought and sold in one session.** That leaves out more round trips at 4%/2%
     than at 7%/4%, so the small sizes read low. The one-minute store has TQQQ and TNA only.
@@ -115,7 +121,7 @@ and its correlation with SOXL, and the bars' errors named below. No fill, hold o
   "measure": "per arm (fund and size) per session on daily bars, the change in the arm's marked book on the whole budget of three lots, less the bill on it, and less the same budget held in the fund; and the arm's net against the same number of lots bought on random sessions",
   "expected": "a fail on most arms, the delta bar first",
   "sample": "TQQQ, TNA, NAIL (from 2017-01-03), KORU, TSLL and NVDL from each one's first stored session to 2026-10-28, one read; < 500 sessions or < 30 lots in an arm = no verdict",
-  "rule": "both, per arm: RULE, no split, capital, tail and delta bars, t bar 2, min 500 rows, tail 252 rows a year, 10,000 resamples, seed 175, at most two years of mean net (max_ratio 2.0), Holm at 0.05 across eighteen arms on capital and delta; CONTROL_RULE, at most 5% of 1,000 random-entry draws (seed 175) do as well as the arm",
+  "rule": "both, per arm: RULE, no split, capital, tail and delta bars, t bar 2, min 500 rows, tail 252 rows a year, 10,000 resamples, seed 175, at most two years of mean net (max_ratio 2.0), Holm at 0.05 across eighteen arms on capital and delta; CONTROL_RULE, at most 5% of 1,000 random-entry draws (seed 175) do as well as the arm, and its net above zero at 1.5 times the cost",
   "mechanism": "a daily-reset fund's sharp fall reverts within days, so buying a dip of a size the fund reaches often and selling each lot on about half of it back earns more than being in the fund at random times or all the time",
   "card": {
     "purpose": "Find out whether the share ladder works on leveraged funds beyond SOXL, and whether smaller dips and recoveries suit the calmer ones.",
@@ -128,7 +134,7 @@ and its correlation with SOXL, and the bars' errors named below. No fill, hold o
     {"explanation": "leverage and a rising market carry any long rule", "check": "the delta bar against the same budget held in the fund, and the random entries"},
     {"explanation": "eighteen arms, one lucky", "check": "Holm at 0.05 across the arms on capital and delta"},
     {"explanation": "one era", "check": "each arm year by year, reported; a pass on TSLL or NVDL is provisional"},
-    {"explanation": "costs", "check": "each arm's net at three times the cost, reported"}
+    {"explanation": "costs", "check": "a pass must stay above zero at 1.5 times the cost; 2 and 3 times reported"}
   ],
   "scripts": [
     "packages/backtest/scripts/dip_sizes_item175.py"

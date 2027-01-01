@@ -24,7 +24,7 @@ m = importlib.util.module_from_spec(_spec)
 sys.modules[_spec.name] = m  # its dataclass looks its module up by name
 _spec.loader.exec_module(m)
 
-CHANCE = {"lots": 40, "p": 0.01}
+CHANCE = {"lots": 40, "p": 0.01, "net_at_cost_times": {"1.5": 1.0}}
 
 
 def B(day, o, h, low, c):
@@ -142,8 +142,22 @@ def test_the_bill_is_the_last_curve_before_the_session():
     ],
 )
 def test_a_pass_needs_the_kit_and_the_random_entries(word, lots, p, want):
-    got, why = m.both(word, "kit", {"lots": lots, "p": p})
+    got, why = m.both(word, "kit", {**CHANCE, "lots": lots, "p": p})
     assert got == want and "\n" not in why
+
+
+def test_an_arm_that_loses_at_the_stressed_cost_fails():
+    assert m.both("pass", "kit", {**CHANCE, "net_at_cost_times": {"1.5": 0.0}})[0] == "fail"
+
+
+def test_the_random_entry_check_reaches_the_recorded_verdict(monkeypatch):
+    rows = [{"date": "2024-01-02", "net": 1.0, "bp": 1.0, "days": 1, "rate": 0.0, "financed": 0.0}]
+    block = {"arms": {"a": {"n": 1, "verdict": "pass", "why": "kit"}}, "verdict": {"a": "pass"}}
+    monkeypatch.setattr(m.common, "result_doc", lambda *a: json.loads(json.dumps(block)))
+    for p, want in ((0.01, "pass"), (0.5, "fail")):
+        doc = m.result_doc({"a": rows}, extra={"a": {**CHANCE, "p": p}})
+        assert doc["verdict"] == {"a": want} and doc["arms"]["a"]["verdict"] == want
+        assert doc["arms"]["a"]["kit_verdict"] == "pass" and "random entries" in doc["arms"]["a"]["why"]
 
 
 def test_the_broker_bar_gives_way_to_yahoo_when_they_disagree(tmp_path):
@@ -166,8 +180,11 @@ def test_a_broker_bar_half_restated_for_a_split_gives_way_to_yahoo(tmp_path):
     third = (day, px / 3, px / 3, px / 3.1, px)  # the close is right, the rest a third of it
     conn.execute("INSERT INTO bars VALUES ('NVDL','broker','1d',?,?,?,?,?,0)", third)
     got = {b.day: b for b in m.daily(conn, "NVDL")}
+    conn.execute("DELETE FROM bars WHERE symbol='NVDL' AND source='yahoo' AND start=?", (day,))
+    alone = {b.day for b in m.daily(conn, "NVDL")}
     conn.close()
     assert got[day].l == pytest.approx(px * 0.98)
+    assert day not in alone and len(alone) == 2  # no other bar for it: the session is left out
 
 
 def _small_store(tmp_path, sessions=400, start=date(2023, 1, 2), step=0.06):

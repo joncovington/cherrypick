@@ -20,7 +20,8 @@ lots at the close), `bp` the budget (`CAP` lots), `financed` the same budget hel
 dollars, `rate` the 3-month bill before the session.
 
 **The verdict.** `RULE` is the kit's. `CONTROL_RULE` is this script's own: the arm's net must beat its
-random entries (`control`). An arm passes only when both do.
+random entries (`control`). It must also stay above zero at 1.5 times the cost. An arm
+passes only on all of it.
 
 - `study --smoke`: each fund's first `SMOKE_SESSIONS` sessions and `SMOKE_DRAWS` draws (`smoke.json`).
 - `study`: the declared run (`results.json`).
@@ -41,7 +42,7 @@ from typing import NamedTuple
 
 from cherrypick.core import progress, treasury
 from cherrypick.core.home import data_dir
-from cherrypick.core.robustness import planned_mde
+from cherrypick.core.robustness import drawdown_range, planned_mde
 
 from cherrypick.backtest.study import cli, common
 
@@ -59,7 +60,7 @@ RULE = {
 }
 
 #: The random-entry check: the share of draws that did as well as the arm, at most `alpha`.
-CONTROL_RULE = {"draws": 1000, "seed": 175, "alpha": 0.05, "min_lots": 30}
+CONTROL_RULE = {"draws": 1000, "seed": 175, "alpha": 0.05, "min_lots": 30, "cost_stress": 1.5}
 
 #: The research-queue chain: the smoke on each fund's first sessions, then the study. Nothing to fetch.
 CHAIN = (
@@ -89,7 +90,7 @@ CAP = 3
 TRANCHE = 10_000.0
 BUDGET = CAP * TRANCHE
 COST = 0.0005
-STRESS_COST = 0.0015
+STRESSES = (1.5, 2.0, 3.0)
 DISAGREE = 0.01
 SMOKE_SESSIONS = 300
 SMOKE_DRAWS = 20
@@ -252,7 +253,8 @@ def whole(bar: Bar) -> bool:
 
 def daily(conn, symbol: str, tick=None) -> list[Bar]:
     """Item 26's merge, read a year at a time by key: the broker's bar unless missing, its close is
-    over 1% from Yahoo's, or its own prices disagree (`whole`)."""
+    over 1% from Yahoo's, or its own prices disagree (`whole`). A session with
+    neither is left out."""
     sql = (
         "SELECT start, open, high, low, close FROM bars WHERE symbol = ? AND source = ? "
         "AND interval = '1d' AND start >= ? AND start < ?"
@@ -269,7 +271,10 @@ def daily(conn, symbol: str, tick=None) -> list[Bar]:
     out = []
     for d in sorted(set(broker) | set(yahoo)):
         b, y = broker.get(d), yahoo.get(d)
-        out.append(b if b and (y is None or (whole(b) and abs(b.c / y.c - 1) <= DISAGREE)) else y)
+        if b and not whole(b):
+            b = None
+        if b or y:
+            out.append(b if b and (y is None or abs(b.c / y.c - 1) <= DISAGREE) else y)
     return out
 
 
@@ -337,9 +342,10 @@ def trades(inputs: Inputs, conn, rep: progress.Reporter, rates=None) -> common.F
                 "still_open": book.still_open,
                 "longest_days": max(book.holds, default=0),
                 "barred_sessions": [bars[i].day for i in sorted(barred)],
-                "net_at_three_times_cost": round(
-                    ladder(bars, drop, gain, barred=barred, cost=STRESS_COST).marks[-1], 2
-                ),
+                "net_at_cost_times": {
+                    str(k): round(ladder(bars, drop, gain, barred=barred, cost=k * COST).marks[-1], 2)
+                    for k in STRESSES
+                },
                 "random_mean": round(sum(chance) / len(chance), 2),
                 "p": beaten_by_chance(net, chance),
             }
@@ -362,15 +368,18 @@ def report(got: list[dict]) -> dict:
         "net": round(total, 2),
         "held": round(sum(r["financed"] for r in got), 2),
         "drawdown_share_of_budget": round(fall / BUDGET, 4),
+        "drawdown_range": drawdown_range([r["net"] for r in got], sessions=len(got), horizon=252),
         "detectable_per_session": planned_mde([r["net"] for r in got], len(got)),
     }
 
 
 def both(word: str, why: str, chance: dict) -> tuple[str, str]:
-    """The kit's word joined with the random-entry check: a pass needs both, and a fail stands."""
+    """The kit's word joined with this script's checks: a pass needs every one, and a fail stands."""
     if chance["lots"] < CONTROL_RULE["min_lots"]:
         note = f"{chance['lots']} lots, under the {CONTROL_RULE['min_lots']} the random-entry check needs"
         return ("fail" if word == "fail" else "no verdict"), f"{why}; {note}"
+    if chance["net_at_cost_times"][str(CONTROL_RULE["cost_stress"])] <= 0:
+        return "fail", f"{why}; loses money at {CONTROL_RULE['cost_stress']} times the cost"
     if chance["p"] <= CONTROL_RULE["alpha"]:
         return word, f"{why}; beats random entries (p {chance['p']:.3f})"
     return "fail", f"{why}; does not beat random entries (p {chance['p']:.3f})"
@@ -386,7 +395,7 @@ def result_doc(arms: dict[str, list[dict]], extra: dict[str, dict]) -> dict:
     doc["control"] = extra
     doc["spec"] = {
         "funds": FUNDS, "through": THROUGH, "cap": CAP, "tranche": TRANCHE, "cost": COST,
-        "stress_cost": STRESS_COST, "mismatch": MISMATCH,
+        "stresses": STRESSES, "mismatch": MISMATCH,
     }  # fmt: skip
     return doc
 
