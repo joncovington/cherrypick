@@ -236,15 +236,24 @@ def for_lists(doc: dict[str, Any], rules: dict[str, Any]) -> dict[str, dict[str,
 
     for row in lists.get("credit-spreads") or []:
         right, short = "C" if row["spread"] == "call" else "P", row["short"]
-        sold = _mid(short)
-        for w in row["widths"]:
-            if not w.get("long_option"):  # a width the chain could not make
+        # The rule's pick can be a width of its own, and a selection can sell a strike of its own.
+        chosen = [(short, w) for w in [*row["widths"], row.get("pick")]]
+        chosen += [((s or {}).get("short"), s) for s in (row.get("selections") or {}).values()]
+        for sells, w in chosen:
+            if not sells or not w or not w.get("long_option"):  # a width the chain could not make
                 continue
             # The list keeps the long's strike and the spread's mid, not the long's own quote.
-            bought = None if sold is None or w.get("credit_mid") is None else sold - w["credit_mid"]
+            sold, mid = _mid(sells), w.get("credit_mid")
             legs = [
-                _leg(short["option"], right, short["strike"], row["expiry"], -1, sold),
-                _leg(w["long_option"], right, w["long"], row["expiry"], 1, bought),
+                _leg(sells["option"], right, sells["strike"], row["expiry"], -1, sold),
+                _leg(
+                    w["long_option"],
+                    right,
+                    w["long"],
+                    row["expiry"],
+                    1,
+                    None if sold is None or mid is None else sold - mid,
+                ),
             ]
             add("credit-spreads", row, legs, w.get("credit"), w.get("trade"))
 

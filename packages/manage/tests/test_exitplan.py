@@ -172,6 +172,27 @@ def test_a_credit_over_half_the_width_stops_at_half_the_most_it_can_lose():
     assert p["stop"]["basis"] == "max_loss" and p["stop"]["price"] == pytest.approx(3.875)
 
 
+def test_the_rules_pick_and_each_selection_have_a_plan_of_their_own():
+    exp = out(50)
+    doc = lists(exp)
+    row = doc["lists"]["credit-spreads"][0]
+
+    def width(strike, credit):
+        return {
+            "long": strike,
+            "long_option": occ("XYZ", exp, "P", strike),
+            "credit": credit,
+            "credit_mid": credit,
+        }
+
+    row["pick"] = width(85.0, 2.0)
+    row["selections"] = {"a": {"short": side("P", 92.0, exp, 1.8), **width(87.0, 0.9)}, "b": None}
+    made = exitplan.for_lists(doc, RULES)
+    for sold, bought in ((95.0, 90.0), (95.0, 85.0), (92.0, 87.0)):
+        k = exitplan.key("credit-spreads", [occ("XYZ", exp, "P", sold), occ("XYZ", exp, "P", bought)])
+        assert made[k]["shape"] == "credit spread"
+
+
 def test_a_date_the_calendar_moved_says_which_day_it_counted_to():
     p = plans(out(40))["credit-spreads"]["time_exit"]  # 30 days on is Wednesday Feb 3
     assert (p["date"], p["falls_on"], p["count"]) == ("2027-02-03", None, 30)

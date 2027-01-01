@@ -2555,7 +2555,8 @@ def derive_jobs(
             kind=KIND_INTERVAL,
             interval_seconds=300,
             window_start=tc["income_lists_at"],
-            window_end="23:30",
+            # Before the evening window the upgrade waits for (`upgrade.quiet_window`).
+            window_end="18:55",
             trading_days_only=True,
             keep_stdout=True,
             enabled=il_on,
