@@ -528,15 +528,20 @@ symbol, and the setups watchlist:
 **Screeners** (`/screeners`; `lightbox/manifests/ScreenersLightbox.tsx`) — nine tabs in two
 groups, `screens` and `income lists`. Our own screens first: the earnings calendar, the signal
 board and skate. Then the income lists: short puts, covered calls and credit spreads, one tab each. 
-- **Jade lizards** (`JadeLizardTab.tsx`): technicals' `jade-lizards` list (income-lists version 4,
-  `jadelizards.py`) through `readJadeLizardList` in `readers/incomeLists.ts`
+- **Jade lizards** (`JadeLizardTab.tsx`, `JadeTrade.tsx`, `jadeRows.ts`): technicals' `jade-lizards` list
+  (`jadelizards.py`) through `readJadeLizardList` in `readers/incomeLists.ts`
   (`GET /api/screeners/own/jade-lizards[?day=]`), each row joined by put strike to manage's
-  `screen_fit[sym].jade_lizard` for the evaluation's first account. A card leads with that account's form
-  (`cash-secured` or `put spread`); its blue chip (`Put spread variant`, or `Cash-secured variant`) opens the lightbox on that form, drawn as the same card with its order as the chain, then its figures; a row with no judgement shows both,
-  `unmarked`. Filter by form, earnings, liquidity and credit cushion (the credit over the call width,
-  any, at least 0.05 or at least 0.10; off by default); sort by symbol, max loss, capital or expiry, never
-  by credit or return. Warnings are chips, no caption line. A fallback-window chip (`28-63`) sits once at
-  the top when every row shares it, and on each card only when the rows mix windows. Not behind Dolt. **No tested edge**: item 140.
+  `screen_fit[sym].jade_lizard` for the evaluation's first account. One row per name, in that account's form
+  (`readAs`); a name with no judgement reads cash-secured and is marked `not sized`, and is never counted as
+  fitting. What each test hides is counted once, under the first, with its switch beside it: no form fits the
+  account, earnings before expiry, too thin, loses money above the calls, leveraged funds, and the least kept
+  above (a slider, `?least=`). The form menu chooses what is counted; it hides nothing. The picked trade
+  (`?pick=`, `?way=` for its other form) has the graph at expiry, both forms, the money and the order in
+  words. Every dollar is the builder's `trade`, after the opening fee (list version 8); an older day shows
+  figures before fees, no graph, and no word on what is lost above. With none left, `closest` names the one a
+  single test hides: first one that loses above or keeps too little, then thin, earnings, and the account.
+  Orders are by name, loss, buying power or expiry, never by credit or return. Not behind Dolt. **No tested
+  edge**: item 140.
 - **Debit spreads** (`DebitSpreadTab.tsx`): technicals' `debit-spreads` list (income-lists version 5,
   `debitspreads.py`) through `readDebitSpreadList` (`GET /api/screeners/own/debit-spreads[?day=]`), beside
   manage's `debit_spread_budget` for the evaluation's first account, the account the jade lizards are sized

@@ -48,7 +48,7 @@ store (IV rank) and the `cs` block.
 contract at the working price less the fee to open it (`trade_terms`). Closing early or being assigned
 costs more and is not in it. A covered call is read with its 100 shares, from the list's own share
 price, never what the holder paid. From version 7 each credit spread carries its own
-(`creditspreads.trade_terms`).
+(`creditspreads.trade_terms`), and from version 8 each form of a jade lizard (`jadelizards.trade_terms`).
 
     python -m cherrypick.technicals income-lists [--day YYYY-MM-DD] [--source FILE]
 
@@ -77,7 +77,8 @@ DEBIT_SPREADS = "debit-spreads"
 # 2: the credit-spread list (2026-10-24). 3: the fair-value fields on every row (2026-10-27).
 # 4: the jade lizard list. 5: the debit-spread list. 6: `trade` on the short puts and covered calls.
 # 7: `trade` on every credit spread, and its short's chance of ending past the strike.
-LIST_VERSION = 7
+# 8: `trade` on each form of a jade lizard, and its put's IV and chance of ending under the strike.
+LIST_VERSION = 8
 # How far under its reference price a fall is read at (`trade.down_price`).
 DOWN = 0.20
 FAIR_FIELDS = ("fair_value", "fair_low", "fair_high", "fair_gap", "fair_state", "fair_flags")

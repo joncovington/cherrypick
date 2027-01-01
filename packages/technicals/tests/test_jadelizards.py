@@ -8,6 +8,7 @@ quote where a test needs the working price to equal the mid, so every figure can
 from __future__ import annotations
 
 import pytest
+from cherrypick.core import fees
 
 from cherrypick.technicals import incomelists, jadelizards
 
@@ -67,6 +68,33 @@ def test_both_forms_figures():
     assert d["credit"] == pytest.approx(1.90)
     assert d["max_loss"] == pytest.approx((5 - 1.90) * 100)
     assert row["short_put"]["strike"] == 95.0
+
+
+def test_the_contract_after_its_opening_fee():
+    row, _ = _build(_chain())
+    three, four = (fees.ic_open_fee("XYZ", 1, legs=n, sell_legs=2) for n in (3, 4))
+    assert four > three > 0
+    c, d = row["classic"]["trade"], row["defined"]["trade"]
+    assert (c["fee_open"], d["fee_open"]) == (three, four)
+    assert c["net_credit"] == round(210 - three, 2) and d["net_credit"] == round(190 - four, 2)
+    assert c["max_loss"] == round(9290 + three, 2) and d["max_loss"] == round(310 + four, 2)
+    assert c["kept_above"] == round(110 - three, 2) and d["kept_above"] == round(90 - four, 2)
+    assert c["breakeven"] == round(95 - c["net_credit"] / 100, 4) and c["breakeven_high"] is None
+    # The hold is the broker's, before the fee. A cash-secured put has no floor.
+    assert c["hold"] == row["classic"]["cash_required"] and d["hold"] == pytest.approx(310)
+    dn, cn = d["net_credit"], c["net_credit"]
+    assert d["points"] == [[90.0, -d["max_loss"]], [95.0, dn], [107.0, dn], [108.0, d["kept_above"]]]
+    assert c["points"] == [[76.0, round(cn - 1900, 2)], [95.0, cn], [107.0, cn], [108.0, c["kept_above"]]]
+    # The gate and the cap read the figures before fees, as they always have.
+    assert row["defined"]["max_loss"] == pytest.approx(310)
+    assert 0 < row["short_put"]["prob_past"] < 0.5 and row["short_put"]["iv"] == 0.3
+
+
+def test_a_credit_equal_to_the_width_loses_the_fee_above():
+    row, _ = _build([_o(95, "P", 0.90, -0.25), _o(105, "C", 0.50, 0.25), _o(106, "C", 0.40, 0.2)])
+    t = row["classic"]["trade"]
+    assert t["kept_above"] == -t["fee_open"]
+    assert t["breakeven_high"] == round(105 + t["net_credit"] / 100, 4) < 106
 
 
 def test_no_upside_risk_gate():

@@ -6,7 +6,7 @@ import { SignalBoardTab } from "../../pages/Screeners/SignalBoardTab";
 import { SkateTab } from "../../pages/Screeners/SkateTab";
 import { TimeHead, TimeSpreadsTab } from "../../pages/Screeners/TimeSpreadsTab";
 import { DebitSpreadTab } from "../../pages/Screeners/DebitSpreadTab";
-import { JadeLizardTab } from "../../pages/Screeners/JadeLizardTab";
+import { JadeHead, JadeLizardTab } from "../../pages/Screeners/JadeLizardTab";
 import { ValuationTab } from "../../pages/Screeners/ValuationTab";
 import { ModuleFrame } from "../ModuleFrame";
 import type { SlideDef } from "../types";
@@ -32,7 +32,7 @@ export const slides: SlideDef[] = [
   },
   // The time-spread scanner (2026-11-06): broker reads only, no Dolt. No tested edge.
   { id: "time-spreads", label: "time spreads", render: () => <TimeSpreadsTab />, head: () => <TimeHead /> },
-  { id: "jade-lizards", label: "jade lizards", render: () => <JadeLizardTab /> },
+  { id: "jade-lizards", label: "jade lizards", render: () => <JadeLizardTab />, head: () => <JadeHead /> },
   // The credit spreads' setups, so the history store too.
   {
     id: "debit-spreads",

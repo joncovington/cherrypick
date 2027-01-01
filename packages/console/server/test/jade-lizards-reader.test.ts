@@ -103,6 +103,44 @@ describe("readJadeLizardList", () => {
     expect(b.defined).toBeNull();
   });
 
+  it("reads each form after its opening fee, whole or not at all", () => {
+    const trade = {
+      fee_open: 4.49,
+      net_credit: 185.51,
+      max_loss: 314.49,
+      hold: 310,
+      kept_above: 85.51,
+      breakeven: 93.1449,
+      breakeven_high: null,
+      points: [
+        [90, -314.49],
+        [95, 185.51],
+        [107, 185.51],
+        [108, 85.51],
+      ],
+    };
+    const put = { ...ROW.short_put, iv: 0.41, prob_past: 0.27 };
+    const fair = { fair_state: "valued", fair_value: 80, fair_gap: 0.25 };
+    write("2026-12-11.json", doc([{ ...ROW, ...fair, short_put: put, earnings_estimated: true, defined: { ...DEFINED, trade } }]));
+    const [a] = readJadeLizardList(config, null).rows;
+    expect(a.defined?.trade).toEqual({
+      feeOpen: 4.49,
+      netCredit: 185.51,
+      maxLoss: 314.49,
+      hold: 310,
+      keptAbove: 85.51,
+      breakeven: 93.1449,
+      breakevenHigh: null,
+      points: trade.points,
+    });
+    expect([a.shortPut.iv, a.shortPut.probPast, a.earningsEstimated]).toEqual([0.41, 0.27, true]);
+    expect([a.fair?.fairState, a.fair?.fairGap]).toEqual(["valued", 0.25]);
+    // An older form has only the figures before fees.
+    expect([a.classic.trade, a.classic.grossCredit, a.classic.grossAbove]).toEqual([null, 210, 110]);
+    write("2026-12-11.json", doc([{ ...ROW, defined: { ...DEFINED, trade: { ...trade, points: trade.points.slice(1) } } }]));
+    expect(readJadeLizardList(config, null).rows[0].defined?.trade).toBeNull();
+  });
+
   it("joins manage's form for the account by put strike", () => {
     write("2026-12-11.json", doc([ROW, { ...ROW, symbol: "NEW" }]));
     fs.mkdirSync(manage, { recursive: true });
