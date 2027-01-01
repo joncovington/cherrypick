@@ -371,7 +371,7 @@ function missWords({ row: r, form: f }: Lizard, miss: Miss, least: number): stri
   if (miss === "thin") return "it trades too little to open as one order";
   if (miss === "earnings") return `the company reports before expiry${r.earningsDate ? `, on ${shortDay(r.earningsDate)}` : ""}`;
   return nameOf(f) === r.accountForm
-    ? `as a ${FORM[nameOf(f)]} it uses ${dollars(holdOf(r, f))} of buying power, more than the account has free`
+    ? `${r.accountForm === "classic" ? "cash-secured" : "as a put spread"} it uses ${dollars(holdOf(r, f))} of buying power, more than the account has free`
     : `the account takes the put spread, which the list does not have for it, and cash-secured it needs ${dollars(holdOf(r, f))}`;
 }
 
@@ -449,7 +449,7 @@ export function JadeLizardTab() {
   const priced = all.some((l) => l.form.trade !== null);
   const sized = data.account !== null;
   // Said to fit only when each one shown was read against the account after fees and no switch let one in.
-  const fits = sized && priced && f.q === "" && shown.every((l) => fitsAll(l, f.available));
+  const fits = sized && f.available !== null && priced && f.q === "" && shown.every((l) => fitsAll(l, f.available));
   const later = data.rows.length > 0 && data.rows.every((r) => r.window !== null && r.window !== "30-45");
   const near = shown.length === 0 ? closest(all, f) : null;
 
@@ -592,7 +592,7 @@ export function JadeLizardTab() {
                   lead={
                     <Lead value={`${fmtCount(shown.length)} of ${fmtCount(all.length)}`} unit={fits ? "names fit" : "names shown"}>
                       {safe
-                        ? "after opening fees, none loses money if the share jumps"
+                        ? "none loses money if the share jumps, before assignment fees"
                         : shown.length === 0
                           ? "each is hidden by the first reason it meets"
                           : priced

@@ -262,6 +262,12 @@ describe("what hides a name", () => {
     expect(names()).toEqual(["AAA"]);
   });
 
+  it("does not say fit when the free buying power is not known", () => {
+    expect(text()).toContain("names fit");
+    payload = base([row("AAA")], { account: { ...ACCOUNT, basis: "margin", availableBp: null } });
+    expect(text()).toContain("1 of 1 names shown");
+  });
+
   it("never prints a loss above as money kept", () => {
     payload = base([row("A", { defined: loses(-1) })]);
     expect(text("?above=all&least=5")).toContain("it would lose $1.00");
@@ -293,7 +299,7 @@ describe("the list", () => {
   });
 
   it("says they fit, and that none loses above, only when that is so of every one shown", () => {
-    expect(text()).toContain("1 of 1 names fit after opening fees, none loses money if the share jumps");
+    expect(text()).toContain("1 of 1 names fit none loses money if the share jumps, before assignment fees");
     payload = base([row("AAA"), row("BIG", TOO_BIG)]);
     expect(text("?size=all")).toContain("2 of 2 names shown");
     expect(text("?size=all")).toContain("Jade lizards that are left");
