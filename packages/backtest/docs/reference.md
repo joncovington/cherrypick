@@ -591,6 +591,12 @@ of `fullset.STOCK_SYMBOLS` current each night from 2021-01-04 through the last s
 is a refreshed one (`stores.REFRESHED`). A study reading another stock's minutes adds it to that list
 and the script's step together.
 
+**The lean rebuild** (`lean-store --store FILE`, `leanstore.py`): one intraday chain store written again with
+its quotes table `WITHOUT ROWID`, under the vendor session's lock so no fetch writes meanwhile, compared row
+by row with the old file and swapped in only when they match. The old file stays as `<store>.fat` until
+`--drop-old`. A dry run without `--apply`. New stores are still created in the old layout
+(`intradayfetch.SCHEMA`); both layouts read and write the same.
+
 **The intraday chain fetch** (`fetch-intraday-chains`, `intradayfetch.py`; item 31): a single name's expiry
 chain at the bars of a window of one session (`ThetaDataClient.chain_window`: quote, delta, implied
 volatility and the underlying's price per contract), from a `{requests: [{symbol, session, expiration,

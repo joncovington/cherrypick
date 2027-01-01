@@ -30,6 +30,9 @@ beyond the latest release.
 - **Data that arrives late now reaches the pages that use it.** When a morning or evening fetch failed and then worked on
   a retry, the steps that load its data had already run and were skipped, so the stores stayed a day behind until the
   next morning. Those steps now run again, and so does everything that reads them.
+- **The large intraday option stores can be rebuilt smaller.** They keep part of every row twice.
+  `python -m cherrypick.backtest lean-store --store TLT-near-1m.db --apply` rebuilds one so it keeps each row once,
+  compares every row, and keeps the old file until you run it again with `--drop-old --apply`.
 - **One place for your tastytrade login.** The suite no longer looks for a login under two old names: `tastytrade-mcp`,
   from before a rename, and a copy the console once kept for itself. If yours is only under the first, move it before you
   upgrade: `python -m cherrypick.core.auth migrate --from-service tastytrade-mcp`. If the console loses its quotes after
