@@ -914,3 +914,7 @@ file. The early items' provisional looks and pass tests are in
 ### 176. Monthly calendars and diagonals on SPY, QQQ and IWM, with a half-debit exit and a 30-day limit: a retest of item 143 on partly read data
 
 [Declaration](items/item176.md)
+
+### 177. Rolling a time spread's short at 30 days, against closing the whole trade, on SPY, QQQ and IWM
+
+[Declaration](items/item177.md)
