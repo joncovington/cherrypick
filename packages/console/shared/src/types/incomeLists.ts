@@ -267,6 +267,24 @@ export interface JadeLizardLeg {
   ask: number | null;
 }
 
+/** One contract held to expiry, whole dollars after its opening fee (technicals
+ *  `jadelizards.trade_terms`); closing early or being assigned is not in it. */
+export interface JadeLizardTerms {
+  feeOpen: number;
+  netCredit: number;
+  /** The most it can lose, as a size: +. */
+  maxLoss: number;
+  /** The buying power it uses, before the fee. */
+  hold: number;
+  /** The P&L with the share over both calls, signed: under zero where the credit does not cover width and fee. */
+  keptAbove: number;
+  breakeven: number;
+  /** Null unless it loses above the calls. */
+  breakevenHigh: number | null;
+  /** [share price, P&L] where the line turns, lowest first. */
+  points: Array<[number, number]>;
+}
+
 export interface JadeLizardForm {
   /** Null for the cash-secured form. */
   putLong: number | null;
@@ -284,10 +302,15 @@ export interface JadeLizardForm {
    *  an IRA; null for the put-spread form, whose hold is its max loss. */
   cashRequired: number | null;
   breakevenLow: number;
-  /** Always null: the credit covers the call width, so there is no upside loss. */
+  /** Always null: before fees the credit covers the call width. `trade` has the one after them. */
   breakevenHigh: number | null;
   passes: boolean | null;
   legs: JadeLizardLeg[];
+  /** Whole contract, before fees: what a list built before version 8 has. */
+  grossCredit: number;
+  grossAbove: number;
+  /** After the opening fee; null on a list built before version 8. */
+  trade: JadeLizardTerms | null;
 }
 
 export type JadeLizardFormName = "classic" | "defined";
@@ -299,11 +322,22 @@ export interface JadeLizardRow {
   expiry: string;
   dte: number;
   window: string | null;
-  shortPut: { strike: number; option: string | null; delta: number; bid: number | null; ask: number | null };
+  shortPut: {
+    strike: number;
+    option: string | null;
+    delta: number;
+    bid: number | null;
+    ask: number | null;
+    /** From version 8: its own volatility, and the model's chance of ending under the strike. */
+    iv: number | null;
+    probPast: number | null;
+  };
   classic: JadeLizardForm;
   defined: JadeLizardForm | null;
   earnings: IncomeEarnings;
   earningsDate: string | null;
+  earningsEstimated: boolean | null;
+  fair: FairValueFields | null;
   leveraged: string | null;
   /** manage's choice for the sized account; null when no evaluation judged the row. */
   accountForm: JadeLizardFormName | null;

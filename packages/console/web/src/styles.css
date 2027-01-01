@@ -31652,6 +31652,34 @@ button.pk-width {
 .pk-width.is-time {
   grid-template-columns: 64px minmax(0, 1fr) 76px 76px;
 }
+/* The jade lizards: a name's strikes, what it can lose, what is kept above the calls and its credit. */
+.pk-list.is-lizard .pk-row {
+  grid-template-columns: 56px minmax(0, 1fr) 84px 76px 84px;
+}
+.pk-list.is-lizard .pk-row > :nth-child(n + 3) {
+  text-align: right;
+}
+.pk-width.is-forms {
+  grid-template-columns: minmax(0, 1fr) 80px 84px 72px;
+}
+.pk-width.is-forms > :nth-child(2) {
+  text-align: right;
+}
+.pk-width.is-forms > :first-child {
+  font-family: var(--text-face);
+}
+.pk-mark.is-bought {
+  width: 0;
+  border-left: 1px dashed var(--text-muted);
+  background: none;
+}
+.mt-legend i.pk-key.is-bought {
+  width: 0;
+  height: 12px;
+  border-left: 1px dashed var(--text-muted);
+  border-radius: 0;
+  background: none;
+}
 .pk-width.is-time > :nth-child(2) {
   font-family: var(--text-face);
 }
@@ -32000,6 +32028,25 @@ button.pk-width {
   .pk-drops li {
     grid-template-columns: 150px minmax(0, 1fr) 32px;
     gap: var(--sp-8);
+  }
+  .pk-list.is-lizard .pk-row {
+    grid-template-columns: 44px minmax(0, 1fr) 76px 68px;
+    gap: var(--sp-6);
+  }
+  .pk-list.is-lizard button.pk-row {
+    align-items: start;
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+  .pk-list.is-lizard .pk-spread {
+    font-size: var(--fs-11);
+  }
+  .pk-list.is-lizard .pk-kept,
+  .pk-width.is-forms .pk-kept {
+    display: none;
+  }
+  .pk-width.is-forms {
+    grid-template-columns: minmax(0, 1fr) 76px 80px;
   }
   .pk-width.is-time {
     grid-template-columns: 70px minmax(0, 1fr) 62px 62px;

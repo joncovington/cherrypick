@@ -31,6 +31,7 @@ import type {
   JadeLizardLeg,
   JadeLizardPayload,
   JadeLizardRow,
+  JadeLizardTerms,
 } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { num, str, obj as rec, readJsonObject as readJson } from "./db.js";
@@ -411,6 +412,24 @@ function toLeg(v: unknown): JadeLizardLeg | null {
   return { option: str(r["option"]), strike, right, qty, bid: num(r["bid"]), ask: num(r["ask"]) };
 }
 
+/** A contract's terms after its opening fee, whole or not at all: a file from before version 8 has none. */
+function lizardTerms(v: unknown): JadeLizardTerms | null {
+  const t = rec(v);
+  const feeOpen = num(t["fee_open"]);
+  const netCredit = num(t["net_credit"]);
+  const maxLoss = num(t["max_loss"]);
+  const hold = num(t["hold"]);
+  const keptAbove = num(t["kept_above"]);
+  const breakeven = num(t["breakeven"]);
+  const points = (Array.isArray(t["points"]) ? t["points"] : []).flatMap((p): Array<[number, number]> => {
+    const [price, value] = Array.isArray(p) ? [num(p[0]), num(p[1])] : [null, null];
+    return price === null || value === null ? [] : [[price, value]];
+  });
+  if (feeOpen === null || netCredit === null || maxLoss === null || hold === null || keptAbove === null || breakeven === null) return null;
+  if (points.length !== 4) return null;
+  return { feeOpen, netCredit, maxLoss, hold, keptAbove, breakeven, breakevenHigh: num(t["breakeven_high"]), points };
+}
+
 function toForm(v: unknown): JadeLizardForm | null {
   const r = rec(v);
   const callShort = num(r["call_short"]);
@@ -419,12 +438,13 @@ function toForm(v: unknown): JadeLizardForm | null {
   const maxLoss = num(r["max_loss"]);
   const low = num(r["breakeven_low"]);
   if (callShort === null || callLong === null || credit === null || maxLoss === null || low === null) return null;
+  const callWidth = num(r["call_width"]) ?? callLong - callShort;
   return {
     putLong: num(r["put_long"]),
     putWidth: num(r["put_width"]),
     callShort,
     callLong,
-    callWidth: num(r["call_width"]) ?? callLong - callShort,
+    callWidth,
     credit,
     creditMid: num(r["credit_mid"]),
     creditNatural: num(r["credit_natural"]),
@@ -435,6 +455,9 @@ function toForm(v: unknown): JadeLizardForm | null {
     breakevenHigh: num(r["breakeven_high"]),
     passes: bool(r["passes"]),
     legs: (Array.isArray(r["legs"]) ? r["legs"] : []).map(toLeg).filter((l): l is JadeLizardLeg => l !== null),
+    grossCredit: contract(credit),
+    grossAbove: contract(credit - callWidth),
+    trade: lizardTerms(r["trade"]),
   };
 }
 
@@ -457,11 +480,21 @@ function toLizard(v: unknown, fit: Record<string, unknown> | null): JadeLizardRo
     expiry: str(r["expiry"]) ?? "",
     dte: num(r["dte"]) ?? 0,
     window: str(r["window"]),
-    shortPut: { strike, option: str(sp["option"]), delta: num(sp["delta"]) ?? 0, bid: num(sp["bid"]), ask: num(sp["ask"]) },
+    shortPut: {
+      strike,
+      option: str(sp["option"]),
+      delta: num(sp["delta"]) ?? 0,
+      bid: num(sp["bid"]),
+      ask: num(sp["ask"]),
+      iv: num(sp["iv"]),
+      probPast: num(sp["prob_past"]),
+    },
     classic,
     defined: toForm(r["defined"]),
     earnings: earnings !== null && EARNINGS.includes(earnings) ? earnings : "unknown",
     earningsDate: str(r["earnings_date"]),
+    earningsEstimated: bool(r["earnings_estimated"]),
+    fair: fairOf(r),
     leveraged: str(r["leveraged"]),
     accountForm: form === "classic" || form === "defined" ? (form as JadeLizardFormName) : null,
     accountBp: num(judged["bp"]),

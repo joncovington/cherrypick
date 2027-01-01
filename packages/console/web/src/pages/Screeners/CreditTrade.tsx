@@ -261,7 +261,7 @@ export function CreditTrade({
       collapseKey="credit-trade"
       className="ss-card pk-trade"
       help={help(title, [
-        ["At expiry", "One contract held to the end. Closing early or being assigned adds its own fees."],
+        ["At expiry", "One contract held to the end. Closing early adds its own fees."],
         [
           "Between the strikes",
           put

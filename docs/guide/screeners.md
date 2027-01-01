@@ -10,7 +10,7 @@ of our own. The next six are lists of option trades, with fair value as the odd 
 ## What you see
 
 Most tabs are one card with a title, a small amber flag, a `?` button and a `filter & sort` button
-(puts & calls, credit spreads and time spreads keep their filters on the page, below). Most show
+(puts & calls, credit spreads, time spreads and jade lizards keep their filters on the page, below). Most show
 trade cards (a card per name, with the order that would open it written out as legs) and a switch for rows
 instead. Most tabs also have a session picker for earlier days.
 
@@ -71,14 +71,20 @@ thresholds.
 
   Many days have none. The page then shows how near the closest names came, how often the scan finds any, and a
   button to the last day that had some.
-- **jade lizards** (`/screeners/jade-lizards`): a short put near 0.25 delta and a call spread one strike
-  wide whose whole credit covers the call width, so nothing is lost above, on the 30 to 45 day monthly.
-  Each card leads with the form your account takes. A margin account always takes the **put spread**, which
-  adds a long put so the most it can lose is $350. A cash account or an IRA takes **cash-secured** when its
-  hold fits the buying power available: the put's cash less the credit, plus the call spread's width.
-  A card shows the credit, max loss, capital required, return on that capital and the breakeven; the other
-  form opens from the blue chip. With no account sizing for the session the card is marked `unmarked` and
-  shows both forms. A half-day session builds no rows.
+- **jade lizards** (`/screeners/jade-lizards`): a sold put near 0.25 delta and a call spread one strike wide
+  whose credit covers the call spread, before the opening fee. On the monthly 30 to 45 days
+  out. One row per name, in the form your account takes. A margin account takes the **put spread**, which also
+  buys a lower put so the most it can lose is about $350. A cash account or an IRA takes **cash-secured** when it
+  has the buying power: the put's cash less the credit, plus the call spread's width.
+
+  The first card counts what each filter hides, with its switch beside the count. Two matter most: names with
+  no form your account has the buying power for, and names whose credit does not also cover the opening fee, so they lose a
+  little above the calls. Drag **Least kept above** to ask for more room: a
+  slightly worse fill can take a few dollars.
+
+  Pick a name to see its profit and loss at expiry on a graph, both forms side by side, and its money after the
+  opening fee. When nothing fits, the page names the closest one and says what it missed by. Days built before
+  fees were counted show figures before fees and no graph. A half day builds no list.
 - **debit spreads** (`/screeners/debit-spreads`): the credit-spread tab's chart setups bought instead of
   sold, on names whose own IV rank is under 20, when options are cheap for that name. A long setup buys a
   call spread and a short one a put spread. The bought option is the one nearest 0.45 delta on the 30 to 45

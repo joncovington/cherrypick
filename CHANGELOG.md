@@ -28,6 +28,12 @@ beyond the latest release.
   A day with no spread shows the closest names and how often there is one. Names are now in A to Z order instead of
   by the volatility gap, which our study found no edge in. Older days show figures before fees and no graph. The
   cards view, the grouping button and the separate puts and calls filter are gone from this tab.
+- **The jade lizards tab shows what a trade could do.** One row per name, in the form the account takes. Names
+  with no form the account has the buying power for are hidden and counted, and so are names whose credit covers the
+  call spread but not the opening fee, which lose a little if the share jumps. A slider asks for more kept above the calls. Pick
+  a name to see its profit and loss at expiry on a graph and both forms side by side. When nothing fits, the page
+  names the closest one. Older days show figures before fees and no graph. The cards view, the filter panel, the
+  return on capital and the reversed order are gone from this tab.
 - **The ladder can trade a second real account.** An entry under `live_accounts` for another broker login gets
   its own settings, account, ledger and arm, with its own typed YES. It takes no fund the main account has, stays
   inside a cap over both accounts (`live_total`) and spends only its own cash. None ships, and the main account's
