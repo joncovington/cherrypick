@@ -80,6 +80,21 @@ minute store. Results over the first two are ours and live in `~/.cherrypick/dat
 so they outlive a subscription. Results over the vendor's are licensed and live under `results/signals/`,
 which `purge --derived` removes. A result is descriptive. A verdict still needs a declaration.
 
+## Disk space
+
+Every run keeps one small database per session, and a long run over a gigabyte of them. Once a run has
+finished they are only read, so Windows can compress them in place:
+
+```
+python -m cherrypick.backtest compress-runs            # dry run: how many files, and their size now
+python -m cherrypick.backtest compress-runs --apply    # compresses every finished run
+```
+
+Everything still opens them as before. `--run <id>` takes one run, `--verify` compares each file's contents
+before and after, and `--unfinished` also takes runs that never finished and have been idle for a day. A run
+that could still be resumed is never touched. It needs an NTFS drive; on Linux, use the compression built into
+btrfs or zfs.
+
 ## The nightly fetch
 
 The orchestrator's `backtest-fetch` job (off by default) runs `fetch --cadence 60 --recent 5` on
@@ -113,4 +128,4 @@ python -m cherrypick.backtest purge --apply    # removes the vendor data
 ```
 
 `--derived` also removes results computed from the data. The nightly backup never copies the vendor
-data, so nothing survives the purge there.
+data. It does copy the results, so the last backup holds them until the next night's replaces it.

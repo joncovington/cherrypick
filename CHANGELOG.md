@@ -13,6 +13,9 @@ beyond the latest release.
 
 ### In detail
 
+- **Finished backtest runs can take far less disk.** `python -m cherrypick.backtest compress-runs --apply` has Windows
+  compress their session files where they are. Nothing is deleted and everything still opens them. Without `--apply`
+  it only says what it would do. Windows only; on Linux the filesystem can do it.
 - **One place for your tastytrade login.** The suite no longer looks for a login under two old names: `tastytrade-mcp`,
   from before a rename, and a copy the console once kept for itself. If yours is only under the first, move it before you
   upgrade: `python -m cherrypick.core.auth migrate --from-service tastytrade-mcp`. If the console loses its quotes after
