@@ -121,6 +121,44 @@ def _time_exit(trade: dict[str, Any], session: date, rules: dict[str, Any]) -> d
     }
 
 
+def lines(trade: dict[str, Any], session: date, rules: dict[str, Any]) -> dict[str, Any]:
+    """The take profit, stop and time exit of a trade `evaluate_trade` judged, opened that `session`: each
+    with the value it closes at, the rule that sets it and that rule's evidence; None where none does."""
+    levels = trade["exit_levels"]
+    prefix = trade["kind"] if trade["kind"] in ("credit", "debit") else "directional"
+    block = rules[prefix]
+
+    def line(name: str, evidence: Any) -> dict[str, Any] | None:
+        level = levels.get(name)
+        if not level or level.get("close_value") is None:
+            return None
+        return {
+            "close_value": float(level["close_value"]),
+            "rule": f"{prefix}.{name}",
+            "evidence": evidence,
+        }
+
+    if prefix == "directional":
+        tp_evidence = block["take_profit"]["evidence"]
+    else:
+        field = "capture" if prefix == "credit" else "gain_fraction"
+        tp_evidence = _rules.for_shape(block["take_profit"], trade["shape"], field)[1]
+    gain, stop = line("take_profit", tp_evidence), line("stop", block["stop"]["evidence"])
+    if gain:
+        level = levels["take_profit"]
+        cap = level.get("capped_by_max_gain")
+        # The share of the credit, the debit or (`capped`, and a directional trade) the most it can make.
+        gain["share"] = cap["share"] if cap else level.get("target")
+        gain["capped"] = bool(cap)
+    if stop:
+        stop["basis"] = basis = levels["stop"].get("basis") or "debit"
+        # How much of its basis the trade may lose: of the credit, the debit or the most it can lose.
+        name = {"credit": "loss_multiple_of_credit", "debit": "loss_fraction"}.get(basis)
+        name = name or ("fallback_max_loss_fraction" if prefix == "credit" else "share_of_max_loss")
+        stop["share"] = float(block["stop"][name])
+    return {"take_profit": gain, "stop": stop, "time_exit": _time_exit(trade, session, rules)}
+
+
 def plan(
     symbol: str,
     legs: list[dict[str, Any]],
@@ -158,42 +196,21 @@ def plan(
         _opened(session, legs, cash, fee_open),
         covered={"shares": float(MULTIPLIER * sold), "share_cost": None} if covered else None,
     )
-    levels = trade["exit_levels"]
-    block = rules[trade["kind"] if trade["kind"] in ("credit", "debit") else "directional"]
-    prefix = trade["kind"] if trade["kind"] in ("credit", "debit") else "directional"
+    found = lines(trade, session, rules)
 
-    def line(name: str, evidence: Any) -> dict[str, Any] | None:
-        level = levels.get(name)
-        if not level or level.get("close_value") is None:
+    def priced(name: str) -> dict[str, Any] | None:
+        level = found[name]
+        if level is None:
             return None
-        value = float(level["close_value"])
+        value = level.pop("close_value")
         return {
             "price": round(abs(value) / MULTIPLIER, 4),
             "side": "buy" if value < 0 else "sell",
             "dollars": round(value + cash - fee_open - fee_close, 2),
-            "rule": f"{prefix}.{name}",
-            "evidence": evidence,
+            **level,
         }
 
-    if prefix == "directional":
-        tp_evidence = block["take_profit"]["evidence"]
-    else:
-        field = "capture" if prefix == "credit" else "gain_fraction"
-        tp_evidence = _rules.for_shape(block["take_profit"], trade["shape"], field)[1]
-    gain, stop = line("take_profit", tp_evidence), line("stop", block["stop"]["evidence"])
-    if gain:
-        level = levels["take_profit"]
-        cap = level.get("capped_by_max_gain")
-        # The share of the credit, the debit or (`capped`, and a directional trade) the most it can make.
-        gain["share"] = cap["share"] if cap else level.get("target")
-        gain["capped"] = bool(cap)
-    if stop:
-        stop["basis"] = basis = levels["stop"].get("basis") or "debit"
-        # How much of its basis the trade may lose: of the credit, the debit or the most it can lose.
-        name = {"credit": "loss_multiple_of_credit", "debit": "loss_fraction"}.get(basis)
-        name = name or ("fallback_max_loss_fraction" if prefix == "credit" else "share_of_max_loss")
-        stop["share"] = float(block["stop"][name])
-    out = _time_exit(trade, session, rules)
+    gain, stop, out = priced("take_profit"), priced("stop"), found["time_exit"]
     report = _evaluate._date(earnings_date)
     return {
         "kind": trade["kind"],

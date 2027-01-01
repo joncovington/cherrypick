@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 from cherrypick.core import progress, studyresult
+from cherrypick.core.intradaychains import IntradayChains
 from stall_guard import STEP, StallGuard
 
 from cherrypick.backtest.study import rule as kit_rule
@@ -185,7 +186,7 @@ def _small_store(tmp_path, *, drift: float = 0.0, priced: bool = True):
 
 
 def _run(plan, paths):
-    conns = {k: sqlite3.connect(p) for k, p in paths.items()}
+    conns = {k: IntradayChains.open(p) for k, p in paths.items()}
     try:
         with progress.Reporter("item118-test") as rep:
             store = m.Store(conns, plan)
