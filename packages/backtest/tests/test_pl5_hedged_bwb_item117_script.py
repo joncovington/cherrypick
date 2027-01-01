@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 from cherrypick.core import bs, progress, studyresult
+from cherrypick.core.intradaychains import IntradayChains
 from stall_guard import STEP, StallGuard
 
 from cherrypick.backtest import fullset, intradayfetch
@@ -88,7 +89,7 @@ def _run(tmp_path, spot, **kw):
     inputs, db = _store(tmp_path, spot, **kw)
     conn = sqlite3.connect(db)
     try:
-        return m.trades(inputs, conn, _Quiet(), rate=_flat_rate)
+        return m.trades(inputs, IntradayChains(conn), _Quiet(), rate=_flat_rate)
     finally:
         conn.close()
 
@@ -304,7 +305,7 @@ def test_a_time_exit_with_no_entry_bar_quotes_takes_the_next_bar(tmp_path):
     try:
         conn.execute("DELETE FROM intraday_chain_quotes WHERE session = '2024-04-22' AND bar = '11:30' "
                      "AND expiration = '2024-05-17'")  # fmt: skip
-        first = m.trades(inputs, conn, _Quiet(), rate=_flat_rate)["arms"]["pl5"][0]
+        first = m.trades(inputs, IntradayChains(conn), _Quiet(), rate=_flat_rate)["arms"]["pl5"][0]
     finally:
         conn.close()
     assert (first["date"], first["exit"], first["exit_bar"], first["reason"]) == (
@@ -319,14 +320,16 @@ def test_a_time_exit_with_a_partly_quoted_entry_bar_takes_the_next_whole_bar(tmp
     conn = sqlite3.connect(db)
     try:
         e, _ = m.entry_for(
-            "2024-02-20", "2024-05-17", inputs.chain_at(conn, "2024-02-20", "2024-05-17", "11:30")
+            "2024-02-20",
+            "2024-05-17",
+            inputs.chain_at(IntradayChains(conn), "2024-02-20", "2024-05-17", "11:30"),
         )
         conn.execute(
             "UPDATE intraday_chain_quotes SET bid = NULL WHERE session = '2024-04-22' AND bar = '11:30' "
             "AND expiration = '2024-05-17' AND right = 'PUT' AND strike = ?",
             (e.strikes["lower"],),
         )
-        run = m.trades(inputs, conn, _Quiet(), rate=_flat_rate)
+        run = m.trades(inputs, IntradayChains(conn), _Quiet(), rate=_flat_rate)
     finally:
         conn.close()
     first = run["arms"]["pl5"][0]
@@ -384,9 +387,9 @@ def test_a_window_the_study_did_not_request_is_refused(tmp_path):
     conn = sqlite3.connect(db)
     try:
         with pytest.raises(m.Undeclared):
-            inputs.chain_at(conn, "2024-01-02", "2024-12-20", "11:30")
+            inputs.chain_at(IntradayChains(conn), "2024-01-02", "2024-12-20", "11:30")
         with pytest.raises(m.Undeclared):
-            inputs.chain_at(conn, "2024-01-02", inputs.expiries("2024-01-02")[0], "17:00")
+            inputs.chain_at(IntradayChains(conn), "2024-01-02", inputs.expiries("2024-01-02")[0], "17:00")
     finally:
         conn.close()
 
@@ -396,9 +399,9 @@ def test_marks_read_puts_however_the_store_spells_the_right(tmp_path):
     conn = sqlite3.connect(db)
     try:
         exp = inputs.expiries("2024-01-03")[0]
-        before = inputs.marks(conn, "2024-01-03", exp, [4000.0, 4500.0])
+        before = inputs.marks(IntradayChains(conn), "2024-01-03", exp, [4000.0, 4500.0])
         conn.execute("UPDATE intraday_chain_quotes SET right = lower(right)")
-        after = inputs.marks(conn, "2024-01-03", exp, [4000.0, 4500.0])
+        after = inputs.marks(IntradayChains(conn), "2024-01-03", exp, [4000.0, 4500.0])
     finally:
         conn.close()
     assert before and after == before
@@ -480,7 +483,7 @@ def test_the_smoke_writes_a_result_the_queue_can_record(tmp_path, monkeypatch):
     inputs, db = _store(tmp_path, lambda day, bar: 5000.0, through="2024-03-28")
     (tmp_path / "sample_requests.json").write_text(inputs.file.read_text(encoding="utf-8"), encoding="utf-8")
     monkeypatch.setattr(m, "out_dir", lambda: tmp_path)
-    monkeypatch.setattr(m, "chain_store", lambda store: sqlite3.connect(db))
+    monkeypatch.setattr(m, "chain_store", lambda store: IntradayChains.open(db))
     monkeypatch.setattr(m, "bill_reader", lambda: _flat_rate)
     assert m.main(["study", "--smoke"]) == 0
     doc = json.loads((tmp_path / "smoke.json").read_text(encoding="utf-8"))
@@ -511,7 +514,7 @@ def test_the_study_does_not_go_quiet(tmp_path, monkeypatch):
         conn = sqlite3.connect(db)
         try:
             with progress.Reporter("item117-stall") as rep:
-                m.trades(inputs, conn, rep)
+                m.trades(inputs, IntradayChains(conn), rep)
         finally:
             conn.close()
     guard.assert_quiet()

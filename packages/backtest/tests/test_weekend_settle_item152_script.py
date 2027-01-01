@@ -10,6 +10,7 @@ from pathlib import Path
 
 from cherrypick.core import calendar as cal
 from cherrypick.core import progress, studyresult
+from cherrypick.core.intradaychains import IntradayChains
 from stall_guard import STEP, StallGuard
 
 from cherrypick.backtest.study import rule as kit_rule
@@ -176,7 +177,7 @@ def _run(db: Path, closes: dict[str, float], smoke: bool = False):
     inputs = m.StoreInputs(smoke, closes=closes, rate=lambda _d: 0.05)
     conn = sqlite3.connect(db)
     try:
-        return inputs, m.trades(inputs, conn, _Rep())
+        return inputs, m.trades(inputs, IntradayChains(conn), _Rep())
     finally:
         conn.close()
 
@@ -296,7 +297,7 @@ def test_the_study_does_not_go_quiet(tmp_path):
         conn = sqlite3.connect(db)
         try:
             with progress.Reporter("item152-stall") as rep:
-                m.trades(inputs, conn, rep)
+                m.trades(inputs, IntradayChains(conn), rep)
         finally:
             conn.close()
     guard.assert_quiet()

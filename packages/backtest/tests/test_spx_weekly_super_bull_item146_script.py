@@ -11,6 +11,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from cherrypick.core import progress, studyresult
+from cherrypick.core.intradaychains import IntradayChains
 from stall_guard import STEP, StallGuard
 
 from cherrypick.backtest.intradayfetch import SCHEMA as NEAR_SCHEMA
@@ -198,7 +199,7 @@ def _small_store(tmp_path):
 
 
 def _trades(near_p, zero_p, weeks):
-    near, zero = sqlite3.connect(near_p), sqlite3.connect(zero_p)
+    near, zero = IntradayChains.open(near_p), sqlite3.connect(zero_p)
     try:
         with progress.Reporter("item146-replay") as rep:
             return m.trades(weeks, m.Stores(near, zero), rep, rate=lambda _d: 0.05)
@@ -238,7 +239,7 @@ def test_the_iv_split_uses_meics_bands_on_the_prior_close():
 def test_the_study_does_not_go_quiet(tmp_path):
     weeks, near_p, zero_p = _small_store(tmp_path)
     with StallGuard(limit=5 * STEP) as guard:
-        near, zero = sqlite3.connect(near_p), sqlite3.connect(zero_p)
+        near, zero = IntradayChains.open(near_p), sqlite3.connect(zero_p)
         try:
             with progress.Reporter("item146-stall") as rep:
                 m.trades(weeks, m.Stores(near, zero), rep, rate=lambda _d: 0.05)
