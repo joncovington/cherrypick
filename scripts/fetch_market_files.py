@@ -267,9 +267,9 @@ def fetch_risk_reversal(
     is read; a session left without a row is a problem.
 
     A broker error is tried again, `RR_ATTEMPTS` in all and `RR_RETRY_S` apart, while the window is
-    still open for the same session. The pipeline's own retry comes after the whole evening run, past
-    20:15, so one refused connection would otherwise lose the session's row for good: the broker
-    serves live greeks only."""
+    still open for the same session: the broker serves live greeks only, so a row not read by 20:15 is
+    lost for good. An outage longer than that is met by the evening run, which tries this whole fetch
+    again between its later steps until 20:15 (`jobspec.RETRY_IN_RUN_BEFORE`)."""
     read = read or read_rr_options
     clock = clock or (lambda: datetime.now(files.ET))
     session, open_ = rr_window(now_et or clock())

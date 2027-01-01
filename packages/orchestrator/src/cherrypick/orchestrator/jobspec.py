@@ -334,6 +334,13 @@ RETRY_ON_FAILURE = {
 }
 
 
+# Independent pipeline steps tried again INSIDE the run, between its later steps, until this time (ET).
+# The job's own retry comes only after its last step, about 21:00 for the evening run, and these fetches
+# lose something for good before then: the SPX risk reversal that market-files reads exists only until
+# the overnight session opens (`RR_OVERNIGHT_OPENS` in scripts/fetch_market_files.py).
+RETRY_IN_RUN_BEFORE = {"market-files": "20:15"}
+
+
 # ------------------------------------------------------------------------------------- pipelines
 # The morning and evening data runs, each ONE supervisor job that runs its steps in order. Their
 # members were jobs of their own, chained only by start times someone guessed: when an early step ran
@@ -457,6 +464,7 @@ def fold_pipelines(jobs: list[JobSpec], pythonw: str, launcher: str) -> list[Job
                     independent=independent,
                     enabled=spec.enabled,
                     enabled_reason=spec.enabled_reason,
+                    retry_before=RETRY_IN_RUN_BEFORE.get(job_id) if independent else None,
                 )
             )
         if not steps:
@@ -583,6 +591,8 @@ class PipelineStep:
     independent: bool = False
     enabled: bool = True
     enabled_reason: str = ""
+    # ET time until which a failure is tried again between later steps (`RETRY_IN_RUN_BEFORE`).
+    retry_before: str | None = None
 
 
 @dataclass(frozen=True)
