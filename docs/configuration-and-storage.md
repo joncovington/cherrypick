@@ -118,7 +118,8 @@ configure their own engine and nothing else:
   falling back to the in-repo `config.json` until an explicit `migrate-home`.
 - A module without a home config runs from its shipped `config.example.json`; each example ships only the arms
   its package's README names (`control` alone for most; the exceptions are listed in
-  [strategy-engines.md](strategy-engines.md)).
+  [strategy-engines.md](strategy-engines.md)). Manage always runs from its shipped `rules.default.json`,
+  with the home file's changes merged over it.
 - Env overrides (mainly for tests / a machine escape hatch): `CHERRYPICK_HOME` relocates everything;
   `MEIC_DATA_DIR` / `EARNINGS_DATA_DIR` and `MEIC_LOGS_DIR` / `EARNINGS_LOGS_DIR` relocate a single
   module's data/logs; `MEIC_DB_PATH` points db.py at a specific DB (used by the paper engine);
