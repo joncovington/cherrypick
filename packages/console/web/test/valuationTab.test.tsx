@@ -3,6 +3,7 @@ import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import type { ValuationBridge, ValuationHistoryYear, ValuationModel, ValuationPayload, ValuationRow } from "@console/shared";
 import { slides } from "../src/lightbox/manifests/ScreenersLightbox";
+import { writePref } from "../src/lib/prefs";
 import { ValueInputs } from "../src/pages/Screeners/ValueInputs";
 import { addUp, big, fiscalYear, groupOf, grouped, noEstimate, pair, rowNotes } from "../src/pages/Screeners/valueRows";
 
@@ -297,12 +298,12 @@ describe("the picked name", () => {
     expect(h).toContain("has-below");
     expect(h).toContain('style="bottom:0%;height:50%"'); // −10% of a −10 to 10 scale
     expect(h).toContain('style="bottom:50%;height:50%"');
-    expect(plain(h)).toContain("None no profit margin is enough its best year of 3 was 10%");
+    expect(plain(h)).toContain("None no profit margin is enough its best year of three was 10%");
   });
 
   it("says over or under when the growth is past what the model looks at", () => {
-    expect(text([row({ impliedGrowth: 2, impliedGrowthEdge: "above" })])).toContain("over 200% or sales growth next year");
-    expect(text([under({ impliedGrowth: -0.5, impliedGrowthEdge: "below" })])).toContain("under -50% or sales growth next year");
+    expect(text([row({ impliedGrowth: 2, impliedGrowthEdge: "above" })])).toContain("over 200% or sales growth in 2026");
+    expect(text([under({ impliedGrowth: -0.5, impliedGrowthEdge: "below" })])).toContain("under -50% or sales growth in 2026");
   });
 
   it("reads as enough, not needed, when the price is under the estimate", () => {
@@ -333,6 +334,50 @@ describe("the picked name", () => {
     const t = text([row({ model: null, forecast: null, bridge: null })]);
     expect(t).toContain("This day’s file does not have the yearly figures.");
     expect(t).not.toContain("How the estimate adds up");
+  });
+});
+
+describe("words that must hold for every name", () => {
+  it("never says no margin is enough unless the builder compared it", () => {
+    for (const r of [row({ reach: null, impliedMargin: null }), under({ impliedMargin: null })]) {
+      const t = text([r]);
+      expect(t).not.toContain("no profit margin is enough");
+      expect(t).toContain("n/r profit margin needed");
+    }
+    const order = grouped([under({ symbol: "NUL", impliedMargin: null }), under()], "least").flatMap((g) => g.rows.map((r) => r.symbol));
+    expect(order).toEqual(["UND", "NUL"]);
+  });
+  it("counts the years a newer company really has", () => {
+    const t = text([row({ model: { ...MODEL, history: HISTORY.slice(2) } })]);
+    expect(t).toContain("its best year of three was 24%");
+    expect(t).toContain("15%, its middle year of three");
+    expect(t).not.toContain("not in five years");
+    expect(text([row({ model: { ...MODEL, history: HISTORY.slice(1) } })])).toContain("the middle of its four years");
+  });
+  it("calls an ADR an ADR, not a fund", () => {
+    const t = text([fund({ type: "Depository Receipt" })], "?none=show");
+    expect(t).toContain("No estimate: an ADR");
+    expect(t).not.toContain("only holds other investments");
+  });
+  it("names the order it is in", () => {
+    expect(html([row({})])).toContain("Ordered by what the price needs");
+    void writePref("sort.fair-value", { id: "symbol", reversed: false });
+    try {
+      const h = html([row({})]);
+      expect(h).toContain("Each group is in name order");
+      expect(h).not.toContain("Ordered by what the price needs");
+    } finally {
+      void writePref("sort.fair-value", undefined);
+    }
+  });
+  it("keeps the two price labels apart when they are equal", () => {
+    const h = html([under({ spot: 100 })]);
+    expect(h).toContain("is-est is-left");
+    expect(h).toContain('class="is-right"');
+  });
+  it("has a sentence for a day with nothing valued", () => {
+    expect(text([fund()])).toContain("0 names the model can value");
+    expect(text([fund()])).not.toContain("0 of 0");
   });
 });
 
@@ -369,15 +414,16 @@ describe("how the estimate adds up", () => {
 describe("the names with no estimate", () => {
   /** Every reason the builder and the model can write (fundamentals valuation.py, core valuation.py). */
   const REASONS = [
-    "fund", "a bank", "a lender", "an insurer", "a broker or exchange", "real estate", "financials", "captive_finance", "foreign_filer",
+    "fund", "a bank", "a lender", "an insurer", "a broker or exchange", "real estate", "a trust or holding company", "financials", "captive_finance", "foreign_filer",
     "no_price", "stale_results", "no_beta", "no annual statements published by the session", "too_few_years", "no_revenue",
     "no_operating_profit", "no_growth_read", "no_rating_table", "no_shares", "wacc_near_growth", "non_positive_ev", "negative_equity",
     "debt_dominated", "negative_terminal_fcf",
   ]; // prettier-ignore
   it("have words for every reason, and an unknown one shows as written", () => {
-    for (const r of REASONS) expect(noEstimate(r).why, r).not.toBe("The model has no value for it.");
-    expect(noEstimate("something_new").label).toBe("Something new");
-    expect(noEstimate(null).label).toBe("Reason not recorded");
+    for (const r of REASONS)
+      expect(noEstimate({ reason: r, type: "Exchange Traded Fund" }).why, r).not.toBe("The model has no value for it.");
+    expect(noEstimate({ reason: "something_new", type: null }).label).toBe("Something new");
+    expect(noEstimate({ reason: null, type: null }).label).toBe("Reason not recorded");
   });
   it("are counted once, by reason", () => {
     const rows = [
@@ -389,7 +435,7 @@ describe("the names with no estimate", () => {
     ];
     const t = text(rows);
     expect(t).toContain("4 of 5 names have none");
-    expect(t).toMatch(/Banks, lenders and insurers 2 /);
+    expect(t).toMatch(/Banks, insurers and other finance 2 /);
     expect(t).toMatch(/Funds 2 /);
   });
 });

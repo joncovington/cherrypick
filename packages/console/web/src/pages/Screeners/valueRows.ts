@@ -16,11 +16,12 @@ export const GROUP_NAME: Record<Group, string> = {
 };
 
 export const GROUP_WHY: Record<Group, string> = {
-  under: "The price is at or under the model’s estimate. It asks for nothing the company is not already doing.",
-  done: "Its best year of the last five had the profit margin the price needs, or the sales growth. Either one is enough.",
-  beyond: "In none of its last five years did it have the profit margin, or the sales growth, the price needs.",
+  under: "The price is at or under the model’s estimate, so it needs no more than the model already expects.",
+  done: "In one of its last five years it had the profit margin the price needs, or the sales growth. Either one is enough.",
+  beyond:
+    "In none of its last five years, or fewer for a newer company, did it have the profit margin or the sales growth the price needs.",
   unread: "The file has an estimate but does not say what the price needs.",
-  none: "The model has no value for these. The reasons are lower on the page.",
+  none: "The model has no value for these. Pick one to see why.",
 };
 
 export function groupOf(r: ValuationRow): Group {
@@ -30,11 +31,17 @@ export function groupOf(r: ValuationRow): Group {
   return r.reach === "beyond history" ? "beyond" : "unread";
 }
 
+/** No profit margin is enough. Said only where the builder compared the margin and found none; a missing one with no
+ *  such word, or under the estimate, is not recorded. */
+export const noMarginIsEnough = (r: ValuationRow): boolean =>
+  r.impliedMargin === null && (r.reach === "within history" || r.reach === "beyond history");
+
 /** The margin the price needs over the company's best year: 0.8 is 80% of it. Infinity when no margin gets there,
  *  null with no estimate or no positive best to measure against. */
 export function ask(r: ValuationRow): number | null {
   if (r.state !== "valued" || r.bestMargin === null || r.bestMargin <= 0) return null;
-  return r.impliedMargin === null ? Number.POSITIVE_INFINITY : r.impliedMargin / r.bestMargin;
+  if (r.impliedMargin === null) return noMarginIsEnough(r) ? Number.POSITIVE_INFINITY : null;
+  return r.impliedMargin / r.bestMargin;
 }
 
 /** The orders. None is by the gap between the price and the estimate: cheap names did no better. */
@@ -93,6 +100,17 @@ export function big(v: number): string {
 /** The year a fiscal year covers. One that ends in the first days of January is the year before's. */
 export const fiscalYear = (end: string): number => new Date(Date.parse(`${end}T12:00:00Z`) - 10 * 86_400_000).getUTCFullYear();
 
+/** The first forecast year, by name: the one after the last yearly report, which may already be over. */
+export const firstYear = (r: ValuationRow): string =>
+  r.fiscalYearEnd === null ? "the year after its last report" : String(fiscalYear(r.fiscalYearEnd) + 1);
+
+const COUNTS = ["no", "one", "two", "three", "four", "five"];
+/** How many yearly reports the estimate has, in words; null when the file does not hold them. */
+export function yearsSaid(r: ValuationRow): string | null {
+  const n = r.model?.history.length ?? 0;
+  return n === 0 ? null : (COUNTS[n] ?? String(n));
+}
+
 /** Why there is no estimate: the card's line, the row's few words, and the reason in full. */
 const NO_ESTIMATE: Array<{ reasons: string[]; label: string; short: string; why: string }> = [
   {
@@ -102,10 +120,10 @@ const NO_ESTIMATE: Array<{ reasons: string[]; label: string; short: string; why:
     why: "A fund only holds other investments, so it has no cash flow of its own to value.",
   },
   {
-    reasons: ["a bank", "a lender", "an insurer", "a broker or exchange", "financials"],
-    label: "Banks, lenders and insurers",
-    short: "A bank, lender or insurer",
-    why: "Banks, lenders, brokers and insurers earn on their balance sheet, which this model does not describe.",
+    reasons: ["a bank", "a lender", "an insurer", "a broker or exchange", "a trust or holding company", "financials"],
+    label: "Banks, insurers and other finance",
+    short: "A financial company",
+    why: "A financial company makes its money in ways this model does not describe.",
   },
   {
     reasons: ["captive_finance"],
@@ -156,17 +174,22 @@ const NO_ESTIMATE: Array<{ reasons: string[]; label: string; short: string; why:
     why: "Its profit barely covers its interest and debt is over half its capital, so the model shows no value rather than a wrong one.",
   },
   {
-    reasons: [
-      "no annual statements published by the session",
-      "no_revenue",
-      "too_few_years",
-      "no_growth_read",
-      "no_shares",
-      "stale_results",
-    ],
+    reasons: ["no annual statements published by the session", "too_few_years"],
     label: "Too few yearly reports",
     short: "Too few yearly reports",
-    why: "The model needs at least three full yearly reports, the newest of them recent.",
+    why: "The model needs at least three yearly reports.",
+  },
+  {
+    reasons: ["stale_results"],
+    label: "Reports out of date",
+    short: "Reports out of date",
+    why: "Its newest results are too old to forecast from.",
+  },
+  {
+    reasons: ["no_revenue", "no_growth_read", "no_shares"],
+    label: "A figure is missing",
+    short: "A figure is missing",
+    why: "Its reports do not give the sales, the sales growth or the share count the model needs.",
   },
   {
     reasons: ["wacc_near_growth", "no_rating_table"],
@@ -178,7 +201,14 @@ const NO_ESTIMATE: Array<{ reasons: string[]; label: string; short: string; why:
 ];
 
 /** A reason with no words here shows as the file wrote it. */
-export function noEstimate(reason: string | null): { label: string; short: string; why: string } {
+export function noEstimate({ reason, type }: Pick<ValuationRow, "reason" | "type">): { label: string; short: string; why: string } {
+  // The builder writes "fund" for everything that is not an ordinary share.
+  if (reason === "fund" && type !== null && !type.startsWith("Exchange Traded"))
+    return {
+      label: "Not ordinary shares",
+      short: type === "Depository Receipt" ? "An ADR" : "Not ordinary shares",
+      why: "The model values ordinary US shares only. This is another kind, such as a receipt for a foreign company’s shares.",
+    };
   const known = NO_ESTIMATE.find((n) => reason !== null && n.reasons.includes(reason));
   if (known !== undefined) return known;
   const said = reason === null ? "Reason not recorded" : reason.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());

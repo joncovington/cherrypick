@@ -2563,6 +2563,23 @@ def write_valuation(ctx: Ctx, mk: Market) -> None:
             "capital": {"rf": 0.041, "erp": 0.046, "beta": p["beta"], "wacc": p["wacc"]},
             "drivers": {"ebit_margin": p["margin"], "history_years": len(history)},
             "history": history,
+            "consensus": {
+                "snapshot": D.isoformat(),
+                "years": [
+                    {
+                        "period_end": f"{D.year}-12-31",
+                        "revenue": forecast[0]["revenue"],
+                        "analysts": 12,
+                        "high": round(forecast[0]["revenue"] * 1.03),
+                        "low": round(forecast[0]["revenue"] * 0.97),
+                    }
+                ],
+            },
+            "terminal": {
+                "fcf": round(forecast[-1]["fcf"] * (1 + tg)),
+                "value": round(terminal),
+                "roic": p["wacc"],
+            },
             "flags": ["terminal_heavy"] if pv_terminal / ev > 0.85 else [],
         }
     rows["DDD"] = {

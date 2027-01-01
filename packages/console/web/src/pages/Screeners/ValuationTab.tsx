@@ -22,9 +22,11 @@ import {
   GROUP_WHY,
   VALUE_SORTS,
   byGrowthOnly,
+  firstYear,
   groupOf,
   grouped,
   noEstimate,
+  noMarginIsEnough,
   pair,
   rowNotes,
   type Group,
@@ -81,8 +83,8 @@ export function valueHelp(d: ValuationPayload | undefined): CardHelpContent {
         </HelpSection>
         <HelpSection title="What the price needs">
           <p>
-            The model works back from the share price to the profit margin it would take, and separately to the sales growth next year.
-            Either one is enough, with everything else left as the model has it.
+            The model works back from the share price to the profit margin it would take, and separately to the sales growth in the first
+            year after its last yearly report. Either one is enough, with everything else left as the model has it.
           </p>
         </HelpSection>
         <HelpSection title="An example">
@@ -94,9 +96,9 @@ export function valueHelp(d: ValuationPayload | undefined): CardHelpContent {
         </HelpSection>
         <HelpSection title="How the estimate is made">
           <p>
-            Ten years of expected cash, from the company’s last five yearly reports and the analysts’ sales figures, slowing to{" "}
-            {(long * 100).toFixed(1)}% growth. A yearly report counts from the day it was public. The names are every one whose options
-            trade enough.
+            Ten years of expected cash, from the company’s last five yearly reports and the analysts’ sales figures, with growth moving to{" "}
+            {(long * 100).toFixed(1)}% by the tenth. A yearly report counts from the day it was public. The names are every one whose
+            options trade enough.
           </p>
         </HelpSection>
         <GuideLink to="/help/screeners#the-income-lists" />
@@ -169,8 +171,12 @@ function Needs({
       <div className="pk-funnel">
         <div>
           <Lead
-            value={`${fmtCount(beyond)} of ${fmtCount(valued)}`}
-            unit={`${beyond === 1 ? "price needs" : "prices need"} more than the company’s best of five years`}
+            value={valued === 0 ? "0" : `${fmtCount(beyond)} of ${fmtCount(valued)}`}
+            unit={
+              valued === 0
+                ? "names the model can value"
+                : `${beyond === 1 ? "price needs" : "prices need"} more than the company’s best of five years`
+            }
           >
             {mine
               ? `of your ${fmtCount(rows.length)} PMCC names, the model can value ${fmtCount(valued)}`
@@ -221,7 +227,10 @@ function RowChips({ r, mine }: { r: ValuationRow; mine: boolean }) {
         </span>
       ) : null}
       {grown !== null ? (
-        <span className="chip chip-ok" title={`Sales growth of ${grown.need} next year is also enough, and it has grown ${grown.best}.`}>
+        <span
+          className="chip chip-ok"
+          title={`Sales growth of ${grown.need} in ${firstYear(r)} is enough on its own, and it has grown ${grown.best}.`}
+        >
           growth would do it
         </span>
       ) : null}
@@ -238,23 +247,23 @@ function RowChips({ r, mine }: { r: ValuationRow; mine: boolean }) {
 function ValuedRow({ r, top, on, onPick }: { r: ValuationRow; top: number; on: boolean; onPick: () => void }) {
   const said = pair(r.impliedMargin, r.bestMargin);
   const x = (v: number) => `${Math.min(100, Math.max(0, (v / top) * 100))}%`;
-  const none = r.impliedMargin === null;
+  const none = noMarginIsEnough(r);
   return (
     <button
       type="button"
       className="pk-row"
       aria-pressed={on}
-      aria-label={`${r.symbol}: needs ${none ? "more than any profit margin" : `a ${said.need} profit margin`}, best year ${said.best ?? "not recorded"}`}
+      aria-label={`${r.symbol}: needs ${none ? "more than any profit margin" : said.need === null ? "a margin that is not recorded" : `a ${said.need} profit margin`}, best year ${said.best ?? "not recorded"}`}
       onClick={onPick}
     >
       <b>{r.symbol}</b>
       <span>{fmtGrouped(r.spot)}</span>
       <span className="pk-est">{fmtGrouped(r.fairValue)}</span>
       <span className="pk-need">
-        <i className={`is-${groupOf(r)}`} style={{ width: none ? "100%" : x(r.impliedMargin!) }} />
+        <i className={`is-${groupOf(r)}`} style={{ width: none ? "100%" : x(r.impliedMargin ?? 0) }} />
         {r.bestMargin === null ? null : <i className="is-best" style={{ left: x(r.bestMargin) }} />}
       </span>
-      <b title={none ? "No profit margin is enough, not even all of its sales." : undefined}>{said.need ?? "none"}</b>
+      <b title={none ? "No profit margin is enough, not even all of its sales." : undefined}>{said.need ?? (none ? "none" : "n/r")}</b>
       <span className="pk-best">{said.best ?? "n/r"}</span>
     </button>
   );
@@ -299,7 +308,7 @@ function Names({
       warnings={
         <span
           className="chip"
-          title="Ordered by what the price needs against the company’s best year, never by how cheap it looks: cheap names did no better."
+          title={`${sort === "symbol" ? "Each group is in name order" : "Ordered by what the price needs against the company’s best year"}, never by how cheap it looks: cheap names did no better.`}
         >
           {VALUE_SORTS.find((s) => s.id === sort)!.label.replace(/^[LM]/, (c) => c.toLowerCase())}
         </span>
@@ -332,8 +341,8 @@ function Names({
                     {group === "none" ? (
                       <button type="button" className="pk-row is-none" aria-pressed={r === picked} onClick={() => onPick(r.symbol)}>
                         <b>{r.symbol}</b>
-                        <span>{r.spot === null ? "" : fmtGrouped(r.spot)}</span>
-                        <span>{noEstimate(r.reason).short}</span>
+                        <span>{r.spot === null ? "n/r" : fmtGrouped(r.spot)}</span>
+                        <span>{noEstimate(r).short}</span>
                       </button>
                     ) : (
                       <ValuedRow r={r} top={top} on={r === picked} onPick={() => onPick(r.symbol)} />
@@ -365,8 +374,8 @@ function Names({
       </div>
       <Legend
         items={[
-          ["pk-key is-under", "margin the price needs"],
-          ["pk-key is-best", "its best year of five"],
+          ["pk-key is-under", "margin the price needs, in its group’s color"],
+          ["pk-key is-best", "its best year"],
         ]}
       />
     </Card>
@@ -380,7 +389,7 @@ function NoEstimates({ rows, cls }: { rows: ValuationRow[]; cls: string }) {
   const dropped: Record<string, number> = {};
   const why: Record<string, string> = {};
   for (const r of none) {
-    const n = noEstimate(r.reason);
+    const n = noEstimate(r);
     dropped[n.label] = (dropped[n.label] ?? 0) + 1;
     why[n.label] = n.why;
   }
@@ -467,7 +476,7 @@ export function ValuationTab() {
             ) : null
           ) : (
             <Empty title="No estimates built yet">
-              They are built at 06:28 ET on a trading day, once the companies’ yearly reports are in the history store (technicals.history).
+              They are built each morning from the companies’ yearly reports, once those have been fetched.
             </Empty>
           )}
         </Unread>

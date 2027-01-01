@@ -644,7 +644,7 @@ board and skate. Then the income lists: short puts, covered calls and credit spr
   the price with no good or bad color, the forecast, and the sum to a value per share (`addUp`: one unit, rounded
   so the lines add up; leases, preferred shares and minority owners only where there are any). Each input and its
   source opens in a dialog (`?sc=`). Reasons for no estimate are put in words by `noEstimate`; an unknown one shows as
-  written. The file has no price for a fund, so none is shown. **"No tested edge"** stays beside the title
+  written. A name the model never prices, such as a fund, has no share price in the file and reads n/r. **"No tested edge"** stays beside the title
   whatever the tab shows (tested 2018–26). Behind `NeedsDolt`.
 
   **The earnings tab** (`pages/Screeners/EarningsCalendarTab.tsx`,

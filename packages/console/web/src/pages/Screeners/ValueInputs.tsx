@@ -4,10 +4,11 @@
  */
 import type { ReactNode } from "react";
 import type { ValuationModel, ValuationPayload, ValuationRow } from "@console/shared";
-import { fmtFrac, fmtGrouped } from "../../lib/format";
+import { fmtFrac as frac, fmtGrouped } from "../../lib/format";
 import { big as short } from "./valueRows";
 
-const DASH = "—";
+const DASH = "n/r";
+const fmtFrac = (v: number | null, digits = 0) => (v === null ? DASH : frac(v, digits));
 const big = (v: number | null) => (v === null ? DASH : short(v));
 
 function signedPct(v: number | null): string {
@@ -121,31 +122,31 @@ function Working({ r, m }: { r: ValuationRow; m: ValuationModel }) {
             <Row3
               label="Long-run operating margin"
               value={fmtFrac(d.ebitMargin, 1)}
-              source={`Median of the last ${d.historyYears ?? 5} fiscal years`}
+              source={`Median of the last ${m.history.length} fiscal years`}
             />
             <Row3
               label="Long-run D&A"
               value={fmtFrac(d.daPct, 1) + " of revenue"}
-              source={`Median of the last ${d.historyYears ?? 5} fiscal years`}
+              source={`Median of the last ${m.history.length} fiscal years`}
             />
             <Row3
               label="Long-run capital spending"
               value={fmtFrac(d.capexPct, 1) + " of revenue"}
-              source={`Median of the last ${d.historyYears ?? 5} fiscal years`}
+              source={`Median of the last ${m.history.length} fiscal years`}
             />
             <Row3
               label="Working capital"
               value={fmtFrac(d.wcPct, 1) + " of revenue"}
               source={
                 d.wcIsLevel
-                  ? "Median level of the last five years, from the balance sheet (floored at zero)"
-                  : "Median yearly investment of the last five years (no balance-sheet level)"
+                  ? "Median level of its yearly reports, from the balance sheet (floored at zero)"
+                  : "Median yearly investment of its yearly reports (no balance-sheet level)"
               }
             />
             <Row3
               label="Tax rate"
               value={fmtFrac(d.taxRate, 1)}
-              source="Median effective rate of the last five years, loss years excluded, bounded 10–35%"
+              source="Median effective rate of its yearly reports, loss years excluded, bounded 10–35%"
             />
             <Row3
               label="Growth after year 10"
@@ -324,7 +325,11 @@ function Checks({ r, rule }: { r: ValuationRow; rule: ValuationPayload["rule"] }
     <Part title="Cross-checks">
       <table className="data-table">
         <tbody>
-          <Row3 label="Share price" value={fmtGrouped(r.spot)} source={r.spotDate === null ? DASH : `Close of ${r.spotDate}`} />
+          <Row3
+            label="Share price"
+            value={r.spot === null ? DASH : fmtGrouped(r.spot)}
+            source={r.spotDate === null ? DASH : `Close of ${r.spotDate}`}
+          />
           <Row3 label="Market value" value={big(r.marketCap)} source="Price × shares" />
           <Row3 label="Market value, the broker’s" value={big(r.marketCapBroker)} source="A check only" />
           <Row3 label="Beta, the broker’s" value={r.betaBroker === null ? DASH : r.betaBroker.toFixed(2)} source="A check only" />

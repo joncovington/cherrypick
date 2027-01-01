@@ -105,14 +105,16 @@ thresholds.
   links the last day one did. Days built before fees were counted show figures before fees and no graph, and are
   never the day linked. A half-day session builds no rows.
 - **fair value** (`/screeners/valuation`): what each share price needs the company to do. The model works back
-  from the price to the profit margin it would take, or the sales growth next year, and puts each name in one
+  from the price to the profit margin it would take, or the sales growth in the year after the last
+  yearly report, and puts each name in one
   group: `Under the estimate`, `It has done this before` or `More than its best of five years`. Each group has a
   switch. `PMCC names` shows only the names your PMCC arms trade.
 
   Each row has a bar for the margin the price needs and a line at the company's best year. Pick a name to see its
   margin and growth year by year against what the price needs, the estimate beside the price, the cash the model
   expects, and how that adds up to a value per share. `Every input and its source` opens the rest of the model.
-  Names the model cannot value, such as funds and banks, are counted by reason and hidden until you switch them on.
+  Names the model cannot value, such as funds and banks, are counted by reason and hidden until you switch them on; the
+  `PMCC names` list shows them.
 
 On a new install, and on the demo, the earnings calendar, time spreads and fair value
 tabs are empty until the first nightly runs have written them. They say what they are waiting for, for

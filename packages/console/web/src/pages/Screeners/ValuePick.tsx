@@ -2,7 +2,7 @@
  * The name picked on the fair-value tab: the profit margin or the sales growth its price needs, each beside the
  * years it has reported; the estimate and the price on one line; the cash the model expects; and how that adds up
  * to a value per share. Every figure is the builder's. The gap between price and estimate has no good or bad
- * colour: it was tested and picked nothing.
+ * color: it was tested and picked nothing.
  */
 import { Link } from "react-router-dom";
 import type { ValuationRow } from "@console/shared";
@@ -16,11 +16,24 @@ import { Foot } from "../Meic/SummarySlide";
 import { KIND } from "./IncomeTrade";
 import { Empty } from "./IncomeParts";
 import { BoxOpenButton } from "./ScreenerParts";
-import { GROUP_WHY, addUp, big, fiscalYear, groupOf, noEstimate, noteWords, pair, pct } from "./valueRows";
+import {
+  GROUP_WHY,
+  addUp,
+  big,
+  firstYear,
+  fiscalYear,
+  groupOf,
+  noEstimate,
+  noMarginIsEnough,
+  noteWords,
+  pair,
+  pct,
+  yearsSaid,
+} from "./valueRows";
 
 const NR = "n/r";
 
-export const fullDay = (iso: string) =>
+const fullDay = (iso: string) =>
   new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 
 /* --- bars by year ------------------------------------------------------------------------- */
@@ -113,18 +126,20 @@ function Record({ r }: { r: ValuationRow }) {
   const bestMargin = bestAt(margins, r.bestMargin);
   const bestGrowth = bestAt(grown, r.bestGrowth);
   const under = groupOf(r) === "under";
-  const span = years.length === 0 ? "" : ` of ${years.length === 5 ? "five" : years.length}`;
+  const counted = yearsSaid(r);
+  const span = counted === null ? "" : ` of ${counted}`;
+  const none = noMarginIsEnough(r);
   return (
     <>
       <div className="pk-two">
         <Lead
-          value={margin.need ?? "None"}
-          unit={margin.need === null ? "no profit margin is enough" : under ? "profit margin is enough" : "profit margin needed"}
+          value={margin.need ?? (none ? "None" : NR)}
+          unit={none ? "no profit margin is enough" : under && margin.need !== null ? "profit margin is enough" : "profit margin needed"}
         >
           its best year{span} was {margin.best ?? "not recorded"}
         </Lead>
         {need !== null ? (
-          <Lead value={`${over}${need.said}`} unit="or sales growth next year">
+          <Lead value={`${over}${need.said}`} unit={`or sales growth in ${firstYear(r)}`}>
             {growth.best === null ? "its best year is not recorded" : `its best year was ${growth.best}`}
           </Lead>
         ) : null}
@@ -172,7 +187,8 @@ function Range({ low, base, high, price }: { low: number; base: number; high: nu
   const x = (v: number) => ((v - a + pad) / (b - a + 2 * pad)) * 100;
   // Two labels close together lean apart, so neither covers the other.
   const near = Math.abs(x(base) - x(price)) < 20;
-  const lean = (mine: number, other: number) => (!near ? "" : mine < other || (mine === other && mine === base) ? " is-left" : " is-right");
+  const left = base <= price;
+  const lean = (first: boolean) => (!near ? "" : first ? " is-left" : " is-right");
   const [n, h] = [(v: number) => `$${fmtGrouped(v)}`, (v: number) => fmtGrouped(v, v < 10 ? 2 : 0)];
   return (
     <div className="fv-part">
@@ -194,11 +210,11 @@ function Range({ low, base, high, price }: { low: number; base: number; high: nu
         <i className="fv-span" style={{ left: `${x(low)}%`, width: `${x(high) - x(low)}%` }} />
         <i className="fv-at" style={{ left: `${x(base)}%` }} />
         <i className="fv-price" style={{ left: `${x(price)}%` }} />
-        <span className={`is-est${lean(base, price)}`} style={{ left: `${x(base)}%` }}>
+        <span className={`is-est${lean(left)}`} style={{ left: `${x(base)}%` }}>
           <b>{fmtGrouped(base)}</b>
           estimate
         </span>
-        <span className={lean(price, base).trim() || undefined} style={{ left: `${x(price)}%` }}>
+        <span className={lean(!left).trim() || undefined} style={{ left: `${x(price)}%` }}>
           <b>{fmtGrouped(price)}</b>
           price
         </span>
@@ -229,7 +245,7 @@ function Forecast({ r }: { r: ValuationRow }) {
             ["Free cash flow", "What is left for all investors after tax and spending."],
             [
               "The growth",
-              `It starts at ${r.consensusUsed ? "the analysts’ figure" : "the company’s own past growth"}${r.terminalGrowth === null ? "" : ` and slows to ${pct(r.terminalGrowth, 1)}`} by year ${f.length}.`,
+              `It starts at ${r.consensusUsed ? "the analysts’ figure" : "the company’s own past growth"}${r.terminalGrowth === null ? "" : ` and moves to ${pct(r.terminalGrowth, 1)}`} by year ${f.length}.`,
             ],
             ["The years", "The company’s own fiscal years. The first is the one after its last yearly report."],
           ])}
@@ -271,7 +287,13 @@ function AddUp({ r }: { r: ValuationRow }) {
 
 /* --- the card ----------------------------------------------------------------------------- */
 
-const SAID = { under: "under the estimate", done: "done before", beyond: "not in five years", unread: "not compared", none: "no estimate" };
+const SAID = {
+  under: "under the estimate",
+  done: "done before",
+  beyond: "more than its best",
+  unread: "not compared",
+  none: "no estimate",
+};
 
 function Facts({ facts }: { facts: Array<[string, string]> }) {
   return (
@@ -298,16 +320,12 @@ export function ValuePick({
 }) {
   const group = groupOf(r);
   const none = group === "none";
-  const why = noEstimate(r.reason);
+  const why = noEstimate(r);
   const old = r.spotDate !== null && priced !== null && r.spotDate !== priced;
   const kind = r.type === null ? NR : (KIND[r.type] ?? r.type);
-  const years = r.model?.drivers.historyYears ?? r.model?.history.length ?? null;
+  const counted = yearsSaid(r);
   const middle =
-    years === 3 || years === 5
-      ? `, its middle year of ${years === 5 ? "five" : "three"}`
-      : years === null
-        ? ""
-        : ", the middle of its years";
+    counted === null ? "" : r.model!.history.length % 2 === 1 ? `, its middle year of ${counted}` : `, the middle of its ${counted} years`;
   const of = (v: number | null, digits = 0) => (v === null ? NR : pct(v, digits));
   return (
     <Card
@@ -322,7 +340,10 @@ export function ValuePick({
                 "Either one",
                 "The margin alone, or the growth alone, would make the estimate equal the price, with everything else as the model has it.",
               ],
-              ["Done before", "If either one has happened in its last five years, the price counts as done before."],
+              [
+                "Done before",
+                "If either one has happened in its last five years, or fewer for a newer company, the price counts as done before.",
+              ],
               ["Profit margin", "Operating profit as a share of sales. The model keeps it level for the whole forecast."],
             ])
       }
@@ -368,7 +389,7 @@ export function ValuePick({
           <AddUp r={r} />
           <Facts
             facts={[
-              ["Sales growth used next year", `${of(r.growthY1)}, from ${r.consensusUsed ? "analysts" : "its own past years"}`],
+              [`Sales growth used for ${firstYear(r)}`, `${of(r.growthY1)}, from ${r.consensusUsed ? "analysts" : "its own past years"}`],
               ["Profit margin used", `${of(r.ebitMargin)}${middle}`],
               ["Discount rate", of(r.wacc, 2)],
               ["Comes from after year 10", of(r.terminalShare)],
