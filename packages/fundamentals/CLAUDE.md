@@ -26,7 +26,7 @@
 
 The fair value is **a description, never a selector**. Its cheap-vs-rich gap was tested 2018-26 with no
 edge; every surface says so. Its agreed use is "how much has to go right" for a PMCC long leg or a stock
-a wheel or skate put may be assigned (reach and stretch), never a ranking or a filter. A model change
+a wheel or skate put may be assigned (the `reach`), never a ranking or a filter. A model change
 re-runs `scripts/fair_value_history.py` before any verdict is read again.
 
 ## Data

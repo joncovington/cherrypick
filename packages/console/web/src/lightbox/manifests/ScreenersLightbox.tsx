@@ -7,7 +7,7 @@ import { SkateTab } from "../../pages/Screeners/SkateTab";
 import { TimeHead, TimeSpreadsTab } from "../../pages/Screeners/TimeSpreadsTab";
 import { DebitHead, DebitSpreadTab } from "../../pages/Screeners/DebitSpreadTab";
 import { JadeHead, JadeLizardTab } from "../../pages/Screeners/JadeLizardTab";
-import { ValuationTab } from "../../pages/Screeners/ValuationTab";
+import { ValuationHead, ValuationTab } from "../../pages/Screeners/ValuationTab";
 import { ModuleFrame } from "../ModuleFrame";
 import type { SlideDef } from "../types";
 
@@ -53,6 +53,7 @@ export const slides: SlideDef[] = [
         <ValuationTab />
       </NeedsDolt>
     ),
+    head: () => <ValuationHead />,
   },
   {
     id: "earnings",
