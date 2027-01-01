@@ -95,6 +95,20 @@ before and after, and `--unfinished` also takes runs that never finished and hav
 that could still be resumed is never touched. It needs an NTFS drive; on Linux, use the compression built into
 btrfs or zfs.
 
+The full set's intraday chain stores (`TLT-near-1m.db` and the like) keep each row's key twice. This rebuilds
+one so that it keeps it once:
+
+```
+python -m cherrypick.backtest lean-store --store TLT-near-1m.db            # dry run: what it needs
+python -m cherrypick.backtest lean-store --store TLT-near-1m.db --apply    # rebuild it, keep the old file
+python -m cherrypick.backtest lean-store --store TLT-near-1m.db --drop-old --apply   # then delete the old file
+```
+
+Every row is compared before the new file takes the store's name, and a pass that stops leaves the store as it
+was. Run it while no study is reading the store; fetches wait for it. It needs free disk for the second copy,
+and the space comes back only with `--drop-old`. To go back instead, delete the store and give `<store>.fat`
+its name.
+
 ## The nightly fetch
 
 The orchestrator's `backtest-fetch` job (off by default) runs `fetch --cadence 60 --recent 5` on

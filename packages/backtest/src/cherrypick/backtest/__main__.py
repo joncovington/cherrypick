@@ -22,6 +22,7 @@ python -m cherrypick.backtest run flies --arms range-high --window design|holdou
 python -m cherrypick.backtest run meic --arms bp-10k --window design [--cadence 60]   # MEIC's own engine
 python -m cherrypick.backtest inventory           # count every changed store into the Data tab's cache
 python -m cherrypick.backtest compress-runs [--apply]   # shrink finished runs on disk (dry run by default)
+python -m cherrypick.backtest lean-store --store TLT-near-1m.db [--apply]   # keep each row once (dry run)
 python -m cherrypick.backtest purge [--derived] [--apply]   # expunge the vendor's data (dry run by default)
 """
 
@@ -906,6 +907,15 @@ def cmd_compress_runs(args) -> int:
     return 0 if report["ok"] else 1
 
 
+def cmd_lean_store(args) -> int:
+    from . import leanstore
+
+    step = leanstore.drop_old if args.drop_old else leanstore.run
+    report = step(settings.load(args.config), args.store, apply=args.apply)
+    _emit(report)
+    return 0 if report["ok"] else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="python -m cherrypick.backtest")
     p.add_argument("--config", default=None, help="a config file to use instead of the usual search")
@@ -1226,6 +1236,11 @@ def main(argv: list[str] | None = None) -> int:
     cr.add_argument("--verify", action="store_true", help="compare each file's contents before and after")
     cr.add_argument("--apply", action="store_true", help="actually compress (default is a dry run)")
     cr.set_defaults(fn=cmd_compress_runs)
+    ls = sub.add_parser("lean-store")
+    ls.add_argument("--store", required=True, help="the intraday chain store's file name")
+    ls.add_argument("--drop-old", action="store_true", help="delete the old file a finished pass kept")
+    ls.add_argument("--apply", action="store_true", help="actually do it (default is a dry run)")
+    ls.set_defaults(fn=cmd_lean_store)
     pg = sub.add_parser("purge")
     pg.add_argument("--derived", action="store_true", help="also remove results derived from the data")
     pg.add_argument("--apply", action="store_true", help="actually delete (default is a dry run)")
