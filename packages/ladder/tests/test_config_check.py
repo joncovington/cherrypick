@@ -82,3 +82,16 @@ def test_an_arm_with_levels_of_another_shape_is_a_skip_not_a_stop(managed_home, 
     _write(managed_home, json.dumps(doc))
     assert _answer(capsys)["ok"] is True
     assert "once" not in paper_loop.arms(doc) and "chain" in paper_loop.arms(doc)
+
+
+def test_the_check_names_levels_an_arms_own_symbols_leave_unread(managed_home, capsys):
+    doc = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+    doc["names"]["SOXL"] = {}
+    doc["arms"]["once"].update(symbols=["TQQQ"], levels={"TQQQ": {"drop": 0.04}, "SOXL": {"drop": 0.05}})
+    _write(managed_home, json.dumps(doc))
+    out = _answer(capsys)
+    assert out["ok"] is True and any("arm once: levels for SOXL are not read" in n for n in out["notes"])
+    assert paper_loop.arms(doc)["once"]["levels"] == {"TQQQ": {"drop": 0.04, "gain": 0.04}}
+    del doc["arms"]["once"]["levels"]["SOXL"]
+    _write(managed_home, json.dumps(doc))
+    assert "notes" not in _answer(capsys)

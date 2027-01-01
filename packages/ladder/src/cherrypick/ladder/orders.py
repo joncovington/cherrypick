@@ -225,7 +225,8 @@ LADDER_OFF = "ladder_off"
 def arm_rule(config: dict) -> dict | None:
     """The live arm's params from the paper config (entry, target, drop, gain, min_shares), or None."""
     live = live_gates.live_block(config)
-    return paper_loop.arms(config).get(str(live.get("arm") or "").strip())
+    rule = paper_loop.arms(config).get(str(live.get("arm") or "").strip())
+    return None if rule is None else paper_loop.live_rule(rule)
 
 
 def restate(lot: dict, factor: float | None) -> dict:

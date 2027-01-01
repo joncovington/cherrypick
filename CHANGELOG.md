@@ -21,6 +21,12 @@ beyond the latest release.
 - **A paper ladder can buy and sell one fund at its own levels.** An arm's `levels` can have it buy TQQQ 4% down and
   sell it 2% up while its other funds stay at 7% and 4%. Paper only: the arm your live ladder trades by takes none. The
   tests we ran at these sizes all failed, so this is for watching, not a proven change.
+- **A paper ladder can trade only the funds you pick.** Give an arm `symbols`, such as only TQQQ, and it buys nothing
+  else. Without a list it buys every fund, as before, so list the running arms' funds before you add a new one. A fund
+  you switch off is no longer bought, and the paper lots you hold in it are now sold at their target. They used to sit
+  unsold. Two arms with different lists are compared on the funds both trade.
+- **The Config page can no longer change what your live ladder trades by.** The default drop, gain and fewest shares,
+  and the settings of any arm a live account uses, are now edited by hand only. Paper-only arms stay editable.
 - **A symbol added to an armed ladder needs its own YES.** It used to start buying on the next check. Now it buys
   nothing, and you get an alert, until you arm that account again. Symbols already armed trade on as before, and so
   does an arm you gave before this release.

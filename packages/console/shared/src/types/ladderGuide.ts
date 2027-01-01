@@ -8,6 +8,8 @@ export interface LadderGuideArm {
   target: string;
   /** Live's paper twin: it takes live's settings. */
   follows: boolean;
+  /** The funds it buys where it lists its own; null where it buys every one, absent from an older module. */
+  symbols?: string[] | null;
 }
 
 export interface LadderGuidePaper {

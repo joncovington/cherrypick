@@ -19,6 +19,10 @@ to watch it at real quotes. A sixth, `live-shadow`, ships off: paper's twin of t
 A paper arm can buy and sell one fund at its own levels, such as 4% down and 2% up on TQQQ: `levels` in the
 arm's block. The arm live trades by takes none. No size has shown an edge.
 
+A paper arm can also trade only some of the funds: `"symbols": ["TQQQ"]` in its block. Without a list it buys
+every fund in `names`, so give the arms already running a list before you add a fund. A fund you switch off or
+take out stops being bought, and the lots held are still sold.
+
 See [CLAUDE.md](CLAUDE.md) for the rule, what paper adds to it, the money layout and the stream needs.
 
 ```bash

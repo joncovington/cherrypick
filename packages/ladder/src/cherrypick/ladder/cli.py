@@ -441,7 +441,11 @@ def cmd_check(args) -> int:
     bad = live_account.problems(load_config(args.config)) if answer["ok"] else []
     if bad:
         answer["live_accounts"] = bad
-    notes = other_accounts.notes(load_config(args.config)) if answer["ok"] else []
+    notes = []
+    if answer["ok"]:
+        with configcheck.silenced(paper_loop):
+            notes = paper_loop.unread_levels(load_config(args.config))
+        notes += other_accounts.notes(load_config(args.config))
     if notes:
         answer["notes"] = notes
     return _print(answer)

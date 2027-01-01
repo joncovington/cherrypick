@@ -106,7 +106,13 @@ def test_a_fund_with_its_own_levels_leaves_no_one_figure_to_state(cfg):
 def test_lives_twin_is_named_by_its_rule_and_its_sizes_are_not_papers(cfg):
     cfg["arms"]["live-shadow"]["enabled"] = True
     p = guide.guide(cfg)["paper"]
-    assert p["arms"][-1] == {"arm": "live-shadow", "entry": "session", "target": "fixed", "follows": True}
+    assert p["arms"][-1] == {
+        "arm": "live-shadow",
+        "entry": "session",
+        "target": "fixed",
+        "follows": True,
+        "symbols": None,
+    }
     assert p["funds"][0]["lot_dollars"] == 1000.0
 
 
@@ -177,3 +183,17 @@ def test_fresh_minutes_is_what_the_live_tick_refuses_on():
     from cherrypick.ladder import analytics
 
     assert guide.guide(None)["rule"]["fresh_minutes"] * 60 == analytics.OVERNIGHT_MAX_QUOTE_AGE_SECONDS
+
+
+def test_a_fund_is_described_by_the_arms_that_buy_it(cfg):
+    cfg["arms"]["once"].update(symbols=["TRIQ"], drop=0.04)
+    p = guide.guide(cfg)["paper"]
+    assert [(f["symbol"], f["drop"]) for f in p["funds"]] == [("SEMX", 0.07), ("TRIQ", None)]
+    assert {a["arm"]: a["symbols"] for a in p["arms"]}["once"] == ["TRIQ"]
+
+
+def test_a_fund_switched_off_is_in_no_figure(cfg):
+    cfg["names"]["SEMX"]["enabled"] = False
+    cfg["arms"]["once"]["levels"] = {"SEMX": {"drop": 0.04}}
+    p = guide.guide(cfg)["paper"]
+    assert p["drop"] == 0.07 and [f["symbol"] for f in p["funds"]] == ["TRIQ"]

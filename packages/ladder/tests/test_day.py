@@ -857,3 +857,29 @@ def test_the_paper_day_says_whether_today_is_a_session(ledger, cfg, monkeypatch)
     assert day.paper_day(cfg, ledger, TUE)["today"] == {"date": "2026-11-26", "session": False}
     monkeypatch.setattr(day._et, "today_iso", lambda: "2026-11-27")
     assert day.paper_day(cfg, ledger, TUE)["today"] == {"date": "2026-11-27", "session": True}
+
+
+def test_an_arm_has_steps_and_room_on_its_own_funds_only(ledger, cfg):
+    cfg = {**cfg, "names": {"TQQQ": {}, "SOXL": {}}}
+    cfg["arms"] = {**cfg["arms"], "once": {"entry": "once", "target": "fixed", "symbols": ["SOXL"]}}
+    for s in ("TQQQ", "SOXL"):
+        _tick(ledger, TUE, "10:00", 79.0, symbol=s)
+    out = day.paper_day(cfg, ledger, TUE)
+    a = {x["arm"]: x for x in out["arms"]}
+    assert set(a["once"]["steps"]) == {"SOXL"} and set(a["decay"]["steps"]) == {"TQQQ", "SOXL"}
+    assert (a["once"]["limits"]["lots"], a["decay"]["limits"]["lots"]) == (3, 6)
+    assert all("once" not in r["arms"] for r in out["next_buys"]["TQQQ"])
+
+
+def test_a_past_days_falling_target_starts_at_the_arms_own_gain(ledger, cfg):
+    cfg = {**cfg, "arms": {**cfg["arms"], "decay": {"entry": "once", "target": "decay", "gain": 0.02}}}
+    _lot(ledger, "decay:TQQQ:x:1", "decay", qty=10, level=80.0, buy=80.0, bought=MON, target=81.6)
+    ledger.execute("UPDATE ladder_positions SET target_rule = 'decay'")
+    _tick(ledger, TUE, "10:00", 79.0)
+    (row,) = next(a for a in day.paper_day(cfg, ledger, TUE)["arms"] if a["arm"] == "decay")["open_lots"]
+    assert row["target"] == 81.6
+    # Its level for the one fund comes first, a fund since switched off included.
+    cfg["arms"]["decay"]["levels"] = {"TQQQ": {"gain": 0.03}}
+    cfg["names"] = {"TQQQ": {"enabled": False}}
+    (row,) = next(a for a in day.paper_day(cfg, ledger, TUE)["arms"] if a["arm"] == "decay")["open_lots"]
+    assert row["target"] == 82.4

@@ -20,17 +20,21 @@ _MODULE = "ladder"
 _log = logging.getLogger("ladder_paper_loop")
 
 
-def names(config: dict) -> dict[str, dict]:
-    """{symbol: overrides} for every configured fund that is not switched off."""
+def listed(config: dict) -> dict[str, dict]:
+    """{symbol: overrides} for every configured fund, a switched-off one included: paper still sells what it
+    holds of one."""
     out = {}
     for sym, block in (config.get("names") or {}).items():
         if str(sym).startswith("_"):
             continue
         block = block if isinstance(block, dict) else {}
-        if block.get("enabled") is False:
-            continue
         out[str(sym).strip().upper()] = {k: v for k, v in block.items() if not str(k).startswith("_")}
     return out
+
+
+def names(config: dict) -> dict[str, dict]:
+    """{symbol: overrides} for every configured fund that is not switched off."""
+    return {s: spec for s, spec in listed(config).items() if spec.get("enabled") is not False}
 
 
 def held_symbols(conn) -> list[str]:

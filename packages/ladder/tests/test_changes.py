@@ -554,3 +554,48 @@ def test_two_arms_that_differ_on_a_fund_say_so(cfg):  # noqa: F811
     assert changes.against_of("small", params) == "session"
     assert changes._differs(params["small"], params["session"]) == ["levels"]
     assert (mine["levels"], theirs["levels"]) == ({"SOXL": {"drop": 0.04, "gain": 0.04}}, {})
+
+
+def _with(cfg, **symbols):  # noqa: F811
+    return {**cfg, "arms": {a: {**b, **({"symbols": symbols[a]} if a in symbols else {})}
+                            for a, b in cfg["arms"].items()}}  # fmt: skip
+
+
+def test_two_arms_are_read_on_the_funds_both_trade(both, cfg):  # noqa: F811
+    for i, d in enumerate(DAYS):
+        _tick(both, d, "19:59", 50.0 + i, symbol="TQQQ", ref=50.0)
+    _lot(both, "session:TQQQ:x:1", "session", "TQQQ", 10, 50.0, FIRST)
+    alone = _read(both, cfg, "once")
+    own = _with(cfg, once=["SOXL"])
+    r = _read(both, own, "once")
+    assert alone["funds"] is None and alone["gap"] < 0
+    assert (r["funds"], r["gap"], r["state"]) == (["SOXL"], 0.0, "same")
+    assert [x["symbol"] for x in alone["lots"]["rows"]] == ["TQQQ"] and r["lots"]["rows"] == []
+    # The same list on both sides leaves nothing out, whatever else `names` holds.
+    wider = {
+        **_with(cfg, once=["SOXL", "TQQQ"], session=["SOXL", "TQQQ"]),
+        "names": {**cfg["names"], "X": {}},
+    }
+    same = _read(both, wider, "once")
+    assert same["funds"] is None and same["gap"] == alone["gap"]
+
+
+def test_an_arm_is_not_read_against_one_it_shares_no_fund_with(cfg):  # noqa: F811
+    params = paper_loop.arms(_with(cfg, decay=["TQQQ"], once=["SOXL"]))
+    assert changes.against_of("decay", params) == "session-decay"  # `once` buys as it does, on another fund
+    params = paper_loop.arms(_with(cfg, once=["TQQQ"], session=["SOXL"]))
+    assert changes.against_of("once", params) is None
+
+
+def test_an_edit_to_an_arms_funds_restarts_that_arm_alone_and_a_first_list_of_the_same_ones_none(both, cfg):  # noqa: F811
+    _buy(both, "chain", FIRST)
+    _brk(both, DAYS[4], "symbols:once", "SOXL, TQQQ", "SOXL, TQQQ")
+    rows = changes.paper_changes(cfg, both)
+    assert _row(rows, "once")["since"] == FIRST
+    assert next(r for r in rows["rules"] if r["key"] == "symbols:once")["restarts"] is False
+    _brk(both, DAYS[6], "symbols:once", "SOXL, TQQQ", "SOXL")
+    rows = changes.paper_changes(cfg, both)
+    assert (_row(rows, "once")["since"], _row(rows, "once")["restarted"]) == (DAYS[6], True)
+    assert _row(rows, "chain")["since"] == FIRST
+    said = next(r for r in rows["rules"] if r["date"] == DAYS[6])
+    assert (said["kind"], said["arms"], said["restarts"]) == ("rule", ["once"], True)

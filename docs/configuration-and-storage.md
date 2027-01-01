@@ -102,7 +102,7 @@ configure their own engine and nothing else:
 | `~/.cherrypick/config/contango.json` | Contango | The arms and their two thresholds, the decision time. Retired; off by default. |
 | `~/.cherrypick/config/weeklyput.json` | Weeklyput | The names, the entry window, the put band, the marking cadence. EXPERIMENTAL; off by default. |
 | `~/.cherrypick/config/automations.json` | Automations | The arms (the shipped eight with your changes over them, or new ones), each underlying's OCC root and stream window, the loop's knobs. EXPERIMENTAL; off by default. |
-| `~/.cherrypick/config/ladder.json` | Ladder | The funds, lot size and caps, the drop and gain (an arm may set its own for a fund, in paper), the hours, the arms (`chain`, `once`, `decay`, `session`, `close-reset`, `live-shadow`) and the `live` block (guarded gates, the arm, `dry_run`, `arm_persists`; armed via `/live-ladder-start`). EXPERIMENTAL; off by default. |
+| `~/.cherrypick/config/ladder.json` | Ladder | The funds, lot size and caps, the drop and gain (an arm may set its own for a fund and list the funds it buys, in paper), the hours, the arms (`chain`, `once`, `decay`, `session`, `close-reset`, `live-shadow`) and the `live` block (guarded gates, the arm, `dry_run`, `arm_persists`; armed via `/live-ladder-start`). EXPERIMENTAL; off by default. |
 | `~/.cherrypick/config/manage.json` | Manage | The ruleset each trade is judged by and the portfolio bands; read by `run.py manage`. Keep only what you change. |
 | `~/.cherrypick/config/backtest.json` | Backtest | The vendor store and the runs; the vendor key lives in the keyring (`python -m cherrypick.backtest key set`), never here. |
 | `~/.cherrypick/config/gex.json` | GEX | `symbols`, the shared stream-cache source path, serve host/port, history DB path. |
@@ -246,7 +246,7 @@ are conservative by design:
   tmp-then-`os.replace`).
 - **Guarded fields are read-only, in both directions.** `enable_live_trading` (meic),
   flies' and bwb's `live.enabled` and `live.gate0_confirmed` (a human attestation string), bwb's
-  `live.arm`, floor, caps and breakers, the ladder's `live.enabled`, `live.gate0_confirmed`, `live.dry_run`, `live.arm_persists` and `live.on_halt`, earnings' whole `live` block, MEIC's `live.symbol`, `live.gate0_confirmed`, `live.arm`, `live.on_halt`, caps
+  `live.arm`, floor, caps and breakers, the ladder's `live.enabled`, `live.gate0_confirmed`, `live.dry_run`, `live.arm_persists` and `live.on_halt`, its default drop, gain and `min_shares` and the whole block of any arm a live account names, earnings' whole `live` block, MEIC's `live.symbol`, `live.gate0_confirmed`, `live.arm`, `live.on_halt`, caps
   and breakers, and every live loss/deploy-limit field cannot be changed from this surface — arming or
   de-risking live trading stays on its existing deliberate path (`/live-meic-start`,
   `/live-flies-start`, `/live-bwb-start`, `/live-ladder-start`, hand-editing the live gates with the plan doc open). The UI shows each locked field with a pointer to where it's actually changed; a direct API

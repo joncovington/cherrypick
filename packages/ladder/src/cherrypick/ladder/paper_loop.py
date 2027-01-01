@@ -17,6 +17,10 @@ For each enabled arm and each fund, against one usable quote:
 
 A fund with no usable quote, or no posted reference close, does nothing that tick and says so.
 
+**An arm's own funds.** An arm may hold `symbols`, the funds it buys (`arm_symbols`); with none it buys every
+fund in `names`. A lot it holds on any other fund, one switched off (`enabled: false`) or taken out of
+`names` included, is still marked and sold. Paper only: live and its follower buy the live block's symbols.
+
 **A fund's own levels.** An arm may hold `levels`, its own drop and gain for a fund (`fund_levels`): on that
 fund it buys and sells by them, and everywhere else by its own. Paper only: an arm a live block names takes
 none (`live_arm_names`), so what live trades by is never a fund's own.
@@ -96,12 +100,22 @@ def defaults(config: dict) -> dict:
 def arm_params(config: dict, arm: str, block: dict) -> dict:
     """One arm's params: the defaults with its own block laid over them. Raises ValueError when its
     entry or target rule is not one the rules know, as `arms` skips it; the one test of an arm's
-    block, so the console's word on whether an arm runs (`armwords`) is the loop's own. `levels` is there
-    only where the arm sets a listed fund's own (`fund_levels`)."""
+    block, so the console's word on whether an arm runs (`armwords`) is the loop's own. `symbols` is there
+    only where the arm lists its funds (`arm_symbols`), and `levels` only where it sets one of its funds'
+    own (`fund_levels`)."""
     p = {**defaults(config), **{k: v for k, v in block.items() if not k.startswith("_")}, "arm": arm}
-    p.pop("levels", None)  # only the arm's own block holds them, and never unread into the params
+    for key in ("levels", "symbols"):  # only the arm's own block holds them, and never unread into the params
+        p.pop(key, None)
     if p.get("entry") not in rules.ENTRY_RULES or p.get("target") not in rules.TARGET_RULES:
         raise ValueError(f"entry {p.get('entry')!r} / target {p.get('target')!r} not a known rule")
+    if "symbols" in block:
+        try:
+            p["symbols"] = arm_symbols(config, block["symbols"])
+        except ValueError as exc:
+            if arm not in live_arm_names(config):
+                raise
+            # Live reads its rule through this arm: a slip in paper's list may not stop the live tick.
+            _log(f"arm {arm}: {exc}; not read, a live block names this arm; paper buys every fund on it")
     if "levels" in block:
         if arm in live_arm_names(config):
             _log(f"arm {arm}: levels not read, a live block names this arm; every fund takes its own rule")
@@ -118,12 +132,38 @@ def live_arm_names(config: dict) -> set[str]:
     return {str(b.get("arm") or "").strip() for b in blocks if isinstance(b, dict)} - {""}
 
 
+def arm_symbols(config: dict, symbols) -> list[str]:
+    """The funds an arm's `symbols` lists, in the order of `names`. Raises ValueError unless it is a list of
+    one or more of them. A fund switched off may be listed: the arm buys none of it, and sells what it
+    holds."""
+    if not isinstance(symbols, list) or not symbols:
+        raise ValueError("symbols is not a list of one or more funds")
+    known = stream_request.listed(config)
+    want = [s.strip().upper() if isinstance(s, str) else s for s in symbols]
+    outside = [str(s) for s in want if not isinstance(s, str) or s not in known]
+    if outside:
+        raise ValueError(f"symbols {', '.join(outside)} not in names")
+    return [f for f in known if f in want]
+
+
+def buys_fund(params: dict, symbol: str) -> bool:
+    """Whether the arm's own list takes in this fund: a follower's live funds, an arm's `symbols`, or every
+    fund for an arm with no list."""
+    funds = params["funds"] if "follows" in params else params.get("symbols")
+    return funds is None or symbol in funds
+
+
+def live_rule(params: dict) -> dict:
+    """An arm's params as live reads them: the funds it buys are paper's alone."""
+    return {k: v for k, v in params.items() if k != "symbols"}
+
+
 #: What a fund may set for itself in an arm's `levels`.
 LEVEL_KEYS = ("drop", "gain")
 
 
 def fund_levels(config: dict, params: dict, levels) -> dict[str, dict[str, float]]:
-    """{fund: {drop, gain}} for each listed fund the arm's `levels` names, a key it leaves out read from
+    """{fund: {drop, gain}} for each of the arm's funds its `levels` names, a key it leaves out read from
     the arm. A fund whose two are the arm's own is left out: it changes nothing. Raises ValueError on any
     other shape: a fund priced by a guess would buy at the wrong level."""
     if not isinstance(levels, dict):
@@ -145,7 +185,26 @@ def fund_levels(config: dict, params: dict, levels) -> dict[str, dict[str, float
             if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 < value < 1:
                 raise ValueError(f"levels.{fund}.{key} {value!r} is not a number between 0 and 1")
         out[str(fund).strip().upper()] = {k: float(own.get(k, flat[k])) for k in LEVEL_KEYS}
-    return {f: out[f] for f in stream_request.names(config) if f in out and out[f] != flat}
+    mine = [f for f in stream_request.listed(config) if f in out and buys_fund(params, f)]
+    return {f: out[f] for f in mine if out[f] != flat}
+
+
+def unread_levels(config: dict) -> list[str]:
+    """For `cli check`: each arm whose `levels` names a fund its `symbols` leaves out, in words."""
+    out = []
+    for arm, p in arms(config).items():
+        levels = (_cfg.registry(config, label="ladder", log=_log).get(arm) or {}).get("levels")
+        if "symbols" not in p or not isinstance(levels, dict):
+            continue
+        over = sorted(
+            {str(f).strip().upper() for f in levels if not str(f).startswith("_")} - set(p["symbols"])
+        )
+        if over:
+            out.append(
+                f"arm {arm}: levels for {', '.join(over)} are not read, its symbols leave "
+                f"{'it' if len(over) == 1 else 'them'} out; a lot it holds there sells at the arm's own gain"
+            )
+    return out
 
 
 #: The keys a follower's block may hold; any other is a hand-kept value the follower would not read.
@@ -226,7 +285,7 @@ def follower_params(config: dict, arm: str, block: dict, rule_arms: dict[str, di
     }
     own = live_gates.own_settings(live)
     return {
-        **rule_arms[live_arm],
+        **live_rule(rule_arms[live_arm]),
         "arm": arm,
         "follows": live_arm,
         "funds": funds,
@@ -296,12 +355,12 @@ def name_params(params: dict, spec: dict, symbol: str) -> dict:
 
 
 def buys_here(params: dict, symbol: str, when: datetime) -> bool:
-    """Whether the arm may buy this fund now: a follower only its live funds whose ladder is on, inside
-    live's window."""
+    """Whether the arm may buy this fund now: a rule arm its own funds, a follower only its live funds whose
+    ladder is on, inside live's window."""
     if "follows" not in params:
-        return True
+        return buys_fund(params, symbol)
     window = {"session_start": params["buy_start"], "session_end": params["buy_end"]}
-    on = symbol in params["funds"] and live_gates.ladder(params, symbol)["enabled"]
+    on = buys_fund(params, symbol) and live_gates.ladder(params, symbol)["enabled"]
     return on and in_hours(when, window)
 
 
@@ -613,15 +672,19 @@ def run_once(
         return {"ok": True, "skipped": "outside_hours", "now_min": minute_of_day(when)}
 
     funds = stream_request.names(config)
+    # A fund switched off or taken out takes no new lot, and what is held of it is marked and sold.
+    known = stream_request.listed(config)
+    selling = {s: known.get(s, {}) for s in stream_request.held_symbols(conn) if s not in funds}
     armset = arms(config)
     _note_followers(conn, config, armset, today.isoformat())
     _note_levels(conn, armset, today.isoformat())
+    _note_symbols(conn, config, armset, today.isoformat())
     # One instant for the whole tick, the tick's own: its snapshot and every lot it buys or sells carry
     # it, so the chain anchor's event order is the order ticks happened in and a lot names its tick.
     stamp = when.astimezone(ET).isoformat(timespec="seconds")
     out: dict[str, dict] = {}
     marks = actions = 0
-    for symbol, spec in funds.items():
+    for symbol, spec in {**funds, **selling}.items():
         q = provider.quote(cache_path, symbol, max_quote_age_seconds=float(base["max_quote_age_seconds"]))
         ref = provider.reference_close(cache_path, symbol, today)
         if q is not None:
@@ -645,15 +708,20 @@ def run_once(
             day_close_type=provider.day_close_type(cache_path, symbol, today),
         )
         for arm, params in armset.items():
+            # A follower reads every fund on; a rule arm its own, and any other only to sell what it holds.
+            reads = symbol in funds and ("follows" in params or buys_fund(params, symbol))
+            if not reads and not db.open_lots(conn, arm, symbol):
+                continue
             p = name_params(params, spec, symbol)
             if q is None:
-                _refuse(conn, p, symbol, today, "no_fresh_quote")
+                if reads:
+                    _refuse(conn, p, symbol, today, "no_fresh_quote")
                 out[f"{arm}:{symbol}"] = {"skipped": "no_fresh_quote"}
                 continue
             marks += db.open_count(conn, arm)
             sold = run_sells(conn, p, symbol, q, today=today, stamp=stamp)
-            if not buys_here(p, symbol, when):
-                # A follower buys only live's funds, inside live's window; what it holds still sells.
+            if not reads or not buys_here(p, symbol, when):
+                # An arm buys only its own funds, a follower only live's and inside live's window.
                 bought = 0
             elif not force and _cal.is_early_close(today):
                 # Half days (an NYSE early close) are not tradeable, by rule: no new lot, all day,
@@ -777,6 +845,57 @@ def _note_levels(conn, armset: dict[str, dict], day: str) -> None:
         _log(f"levels journaling failed (non-fatal): {type(exc).__name__}: {exc}")
 
 
+def _funds_until(conn, arm: str, day: str, off: set[str]) -> list[str]:
+    """The funds an arm with no `symbols` row yet was buying before `day`: every one the loop ticked in the
+    last session before it, less those since switched off. None of them for an arm with no record then."""
+    ran = conn.execute(
+        "SELECT 1 FROM ladder_decisions WHERE arm = ? AND trade_date < ? "
+        "UNION SELECT 1 FROM ladder_positions WHERE arm = ? AND buy_session < ?",
+        (arm, day, arm, day),
+    ).fetchone()
+    if ran is None:
+        return []
+    return [
+        r[0]
+        for r in conn.execute(
+            "SELECT DISTINCT symbol FROM ladder_snapshots WHERE kind = 'tick' AND trade_date = "
+            "(SELECT MAX(trade_date) FROM ladder_snapshots WHERE kind = 'tick' AND trade_date < ?)",
+            (day,),
+        )
+        if r[0] not in off
+    ]
+
+
+def _note_symbols(conn, config: dict, armset: dict[str, dict], day: str) -> None:
+    """Journal an edit to the funds an arm buys: one `symbols:<arm>` row, dated the first session that ticks
+    by it, with its funds before and after. Written from the first time an arm lists its funds. That row has
+    the same funds on both sides where the list is what it bought already, and starts no count again
+    (`changes.touches`): it is what the next edit is read against. One row a date, as `_note_levels`."""
+    try:
+        said = {r["key"]: r["new_value"] or "" for r in db.measurement_breaks(conn)}  # oldest first
+        on, known = stream_request.names(config), stream_request.listed(config)
+        for arm, p in armset.items():
+            key = f"symbols:{arm}"
+            if "follows" in p or ("symbols" not in p and key not in said):
+                continue
+            now = ", ".join(sorted(p.get("symbols", on)))
+            was = said.get(key)
+            if was is None:
+                was = ", ".join(sorted(_funds_until(conn, arm, day, set(known) - set(on))))
+            elif was == now:
+                continue
+            db.record_measurement_break(
+                conn,
+                break_date=day,
+                key=key,
+                old_value=was,
+                new_value=now,
+                note=f"{arm} buys {now} from {day}; what it holds on any other fund is still sold",
+            )
+    except Exception as exc:  # noqa: BLE001 -- never let telemetry break the loop
+        _log(f"symbols journaling failed (non-fatal): {type(exc).__name__}: {exc}")
+
+
 def run_status(config: dict, conn, *, cache_path: str) -> dict:
     """The watchdog's health object: files only, no broker, no network."""
     when = now_et()
@@ -788,7 +907,7 @@ def run_status(config: dict, conn, *, cache_path: str) -> dict:
         ref = provider.reference_close(cache_path, symbol, today)
         levels = {}
         for arm, params in arms(config).items():
-            if "follows" in params and symbol not in params["funds"]:
+            if not buys_fund(params, symbol):
                 continue
             params = name_params(params, spec, symbol)
             lots = _all_lots(conn, arm, symbol)

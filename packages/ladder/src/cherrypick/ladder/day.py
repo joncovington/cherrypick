@@ -344,8 +344,9 @@ def _as_of_close(lots: list[dict], day: str) -> list[dict]:
 
 
 def _arm_rows(
-    lots_by_arm: dict[str, list[dict]], day: str, bids: dict, prev_day: str | None
+    lots_by_arm: dict[str, list[dict]], day: str, bids: dict, prev_day: str | None, gain=None
 ) -> dict[str, dict]:
+    """`gain(arm, symbol)` is the gain an arm sells a fund at, for a past day's falling target."""
     out: dict[str, dict] = {}
     for arm, lots in lots_by_arm.items():
         held = [lot for lot in _as_of_close(lots, day) if lot["status"] == "open"]
@@ -380,22 +381,31 @@ def _arm_rows(
             "bought_value": _round(
                 sum(lot["entry_value"] or 0.0 for lot in lots if lot["buy_session"] == day)
             ),
-            "open_lots": [_open_row(lot, day, bids.get((day, lot["symbol"]))) for lot in held],
+            "open_lots": [
+                _open_row(
+                    lot,
+                    day,
+                    bids.get((day, lot["symbol"])),
+                    rules.GAIN if gain is None else gain(arm, lot["symbol"]),
+                )
+                for lot in held
+            ],
             "book": _book(lots, day, bids),
         }
     return out
 
 
-def _target_then(lot: dict, day: str) -> float | None:
+def _target_then(lot: dict, day: str, gain: float) -> float | None:
     """The lot's sell price on `day`. A `decay` target steps down with age and the ledger keeps only the
-    latest, so a past day's is worked again from the rule; it is the stored one otherwise."""
+    latest, so a past day's is worked again from the rule and the arm's `gain` on the fund as it is set now;
+    it is the stored one otherwise."""
     if lot["target_rule"] != "decay" or day >= _et.today_iso():
         return lot["target_price"]
     age = rules.age_days(date.fromisoformat(lot["buy_session"]), date.fromisoformat(day))
-    return rules.target("decay", cost=lot["buy_price"], shares=lot["quantity"], age=age)
+    return rules.target("decay", cost=lot["buy_price"], shares=lot["quantity"], age=age, gain=gain)
 
 
-def _open_row(lot: dict, day: str, bid: float | None) -> dict:
+def _open_row(lot: dict, day: str, bid: float | None, gain: float = rules.GAIN) -> dict:
     return {
         "position_id": lot["position_id"],
         "symbol": lot["symbol"],
@@ -404,7 +414,7 @@ def _open_row(lot: dict, day: str, bid: float | None) -> dict:
         "bought_session": lot["buy_session"],
         "bought_time": _hm(lot["buy_time"]),
         "days": rules.age_days(date.fromisoformat(lot["buy_session"]), date.fromisoformat(day)),
-        "target": _target_then(lot, day),
+        "target": _target_then(lot, day, gain),
         "bid": bid,
         # Gross at the bid, before any fee; None with no bid.
         "mark": None if bid is None else rules.money(lot["quantity"], lot["buy_price"], bid)["gross_pnl"],
@@ -611,11 +621,11 @@ def _reset_windows(conn, config: dict, params: dict, funds: list[str], day: str)
 
 # --------------------------------------------------------------------------- paper
 def _on_fund(params: dict[str, dict], names: dict[str, dict], symbol: str) -> dict[str, dict]:
-    """Each arm that buys `symbol`, with the fund's own sizes laid over it: a follower only its live funds."""
+    """Each arm that buys `symbol` (`paper_loop.buys_fund`), with the fund's own sizes laid over it."""
     return {
         arm: paper_loop.name_params(p, names[symbol], symbol)
         for arm, p in params.items()
-        if "follows" not in p or symbol in p["funds"]
+        if paper_loop.buys_fund(p, symbol)
     }
 
 
@@ -624,7 +634,7 @@ def _arm_limits(params: dict[str, dict], names: dict[str, dict], arm: str) -> di
     p = params.get(arm)
     if p is None:
         return None
-    funds = p["funds"] if "follows" in p else list(names)
+    funds = p["funds"] if "follows" in p else [f for f in names if paper_loop.buys_fund(p, f)]
     return _limits(p, [int(paper_loop.name_params(p, names.get(f, {}), f)["max_open_lots"]) for f in funds])
 
 
@@ -676,7 +686,17 @@ def paper_day(config: dict, conn, day: str | None = None) -> dict:
         for a, v in lots_by_arm.items()
         if a in params or any(lot["buy_session"] == day or lot["sell_session"] == day for lot in v)
     }
-    arm_rows = _arm_rows(touched, day, bids, prev_day)
+    known = stream_request.listed(config)
+
+    def gain(arm: str, symbol: str) -> float:
+        p = params.get(arm)
+        return (
+            rules.GAIN
+            if p is None
+            else float(paper_loop.name_params(p, known.get(symbol, {}), symbol)["gain"])
+        )
+
+    arm_rows = _arm_rows(touched, day, bids, prev_day, gain)
     # Live's paper twin (the follower) leads from the session it joined: it trades what live trades.
     twin = paper_loop.twin_arm(config)
     joined = _twin_from(conn, twin)

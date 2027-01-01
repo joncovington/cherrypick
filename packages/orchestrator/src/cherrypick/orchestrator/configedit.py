@@ -107,6 +107,11 @@ GUARDED: dict[str, dict[str, str]] = {
         "/live/drawdown_breaker_frac": "live buy breaker — hand-edit deliberately, never from here",
         "/live/on_halt": "what a halt does to a resting buy — hand-edit deliberately, never from here",
         "/live_accounts": "paper pairs and other real accounts, limits included — written by hand",
+        # A live arm that sets none of these trades by them. Its own block is held too, in
+        # `_ladder_live_arm_violations`; an arm no live block names stays editable.
+        "/defaults/drop": "how far live's buys rest under the close — hand-edit deliberately, never here",
+        "/defaults/gain": "the gain live sells at — hand-edit deliberately, never from here",
+        "/defaults/min_shares": "the fewest shares live buys in a lot — hand-edit deliberately, never here",
     },
     # earnings' live path ships off and in dry-run. The whole block is guarded: its times decide which
     # paper trades are seen and when an entry stops, so they are live settings here, not schedule.
@@ -571,10 +576,29 @@ def guard_violations(target_id: str, old_doc: Any, new_doc: Any) -> list[str]:
     ]
     if target_id == "meic-risk":
         out += _live_arm_profile_violations(old_doc, new_doc)
+    if target_id == "ladder":
+        out += _ladder_live_arm_violations(old_doc, new_doc)
     return out
 
 
-# MEIC's arm registry spells its arms under any of these (older files say profiles or books).
+def _ladder_live_arm_violations(old_doc: Any, new_doc: Any) -> list[str]:
+    """The block of an arm one of the ladder's live blocks names, in either document, changed. Live takes its
+    entry, target, drop and gain from that arm, and stops trading while the arm is off, so `enabled` is held
+    with the rest."""
+    names: set[str] = set()
+    for doc in (old_doc, new_doc):
+        further = _at(doc, ["live_accounts"])
+        blocks = [_at(doc, ["live"]), *(further.values() if isinstance(further, dict) else [])]
+        names |= {str(b.get("arm") or "").strip() for b in blocks if isinstance(b, dict)}
+    return [
+        f"/{key}/{arm}"
+        for key in _REGISTRY_KEYS
+        for arm in sorted(names - {""})
+        if _at(old_doc, [key, arm]) != _at(new_doc, [key, arm])
+    ]
+
+
+# An arm registry spells its arms under any of these (older files say profiles or books).
 _REGISTRY_KEYS = ("arms", "profiles", "books")
 
 

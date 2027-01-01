@@ -1349,6 +1349,18 @@ MUTANTS: tuple[Mutant, ...] = (
         replacement="no_blockers",
     ),
     Mutant(
+        id="ladder-arm-symbols-never-reach-live",
+        breaks="the funds a paper arm lists reach the rule live and its twin trade by",
+        package="ladder",
+        tests=(
+            "tests/test_paper_loop.py::test_the_funds_on_lives_arm_never_reach_live_or_its_twin",
+            "tests/test_orders.py::test_lives_rule_is_the_same_whatever_funds_its_arm_lists",
+        ),
+        module="cherrypick.ladder.paper_loop",
+        attr="live_rule",
+        replacement="identity",
+    ),
+    Mutant(
         id="ladder-no-buy-on-stale-quote",
         breaks="the ladder places a new live buy on a quote older than the overnight bound",
         package="ladder",

@@ -168,3 +168,17 @@ def test_a_funds_own_levels_read_after_the_arms(tmp_path):
     assert _rows(doc, "decay")["ladder:drop"] == "7%"
     chain = next(a for a in doc["arms"] if a["name"] == "chain")
     assert chain["state"] == "off" and "levels.TQQQ.drop 4" in json.dumps(chain)
+
+
+def test_an_arms_own_funds_are_its_symbol_row_and_no_other_funds_size_is_on_it():
+    config = copy.deepcopy(EXAMPLE)
+    config["names"]["SOXL"] = {"lot_dollars": 500}
+    config["arms"]["once"]["symbols"] = ["TQQQ"]
+    config["arms"]["chain"]["symbols"] = []
+    doc = armwords.settings(config)
+    assert _rows(doc, "once")["symbol"] == "TQQQ" and _rows(doc, "decay")["symbol"] == "TQQQ, SOXL"
+    assert "SOXL" not in _rows(doc, "once")["ladder:lot_dollars"]
+    assert "SOXL: $500" in _rows(doc, "decay")["ladder:lot_dollars"]
+    chain = next(a for a in doc["arms"] if a["name"] == "chain")
+    assert chain["state"] == "off" and "symbols" in chain["reason"]
+    assert unknown_keys({"symbols"}, armwords.TABLE, armwords.SKIP) == []

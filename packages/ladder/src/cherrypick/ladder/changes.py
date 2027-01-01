@@ -25,6 +25,11 @@ total: the next one that has carries both, and until one does the figures stay a
 gap; one bought or sold since is not yet so. Arms share the loop's ticks, so a lot of one and a lot of the
 other are one buy when both bought the fund on the same tick (`_match`), whatever their levels.
 
+**The funds.** Two arms that list different funds (`symbols`) are read on the ones both trade, which the row
+names (`funds`): a lot of any other is left out of every figure on it. `funds` is None where neither leaves
+one out. An arm's caps still count all it holds, so a limit filled by another fund's lots shows here as a buy
+missed.
+
 Arms share fills, so nothing is summed across them.
 """
 
@@ -38,7 +43,17 @@ from cherrypick.core import changes as _changes
 from cherrypick.core import clock as _et
 from cherrypick.core import stats as _stats
 
-from cherrypick.ladder import analytics, arms, day, db, live_gates, paper_loop, performance, rules
+from cherrypick.ladder import (
+    analytics,
+    arms,
+    day,
+    db,
+    live_gates,
+    paper_loop,
+    performance,
+    rules,
+    stream_request,
+)
 
 #: Fewer sessions than this draw no range on the chart: two points always look certain.
 PATH_FROM = 3
@@ -63,15 +78,33 @@ def _kind(key: str) -> tuple[str, str | None]:
     return kind, arm or None
 
 
+def _restarts(brk: dict) -> bool:
+    """Whether a rule change restarts a count. An arm's first `symbols` row does not where it lists the funds
+    the arm bought already."""
+    kind = _kind(brk["key"])[0]
+    return kind not in NOT_A_RESTART and not (kind == "symbols" and brk["old_value"] == brk["new_value"])
+
+
 def touches(brk: dict, arm: str) -> bool:
     """Whether a rule change restarts an arm's count: one naming an arm is that arm's alone, any other is
     every arm's."""
-    kind, named = _kind(brk["key"])
-    return kind not in NOT_A_RESTART and named in (None, arm)
+    return _restarts(brk) and _kind(brk["key"])[1] in (None, arm)
+
+
+def _meet(a: dict, b: dict) -> bool:
+    """Whether two arms trade a fund in common."""
+    mine, theirs = a.get("symbols"), b.get("symbols")
+    return None in (mine, theirs) or bool(set(mine) & set(theirs))
+
+
+def _funds_of_both(a: dict, b: dict, listed: list[str]) -> list[str] | None:
+    """The funds both arms buy, or None where neither buys one the other does not."""
+    mine, theirs = (set(p.get("symbols", listed)) for p in (a, b))
+    return None if mine == theirs else sorted(mine & theirs)
 
 
 def against_of(arm: str, params: dict[str, dict]) -> str | None:
-    """The running arm this one changes a rule of, or None for one that changes nothing."""
+    """The running arm this one changes a rule of, or None for one that changes nothing or shares no fund."""
     p = params[arm]
     if "follows" in p:
         return None
@@ -85,7 +118,9 @@ def against_of(arm: str, params: dict[str, dict]) -> str | None:
     if entry != "session":
         wanted += [(rows, "session", target), (rows, "session", "fixed")]
     for among, e, t in wanted:
-        found = next((a for a, q in among if a != arm and (q["entry"], q["target"]) == (e, t)), None)
+        found = next(
+            (a for a, q in among if a != arm and (q["entry"], q["target"]) == (e, t) and _meet(p, q)), None
+        )
         if found is not None:
             return found
     return None
@@ -268,15 +303,22 @@ def _state(read: dict, same: bool, used: int | None) -> str:
     return {"ready": "ready", "leaning": "leaning"}.get(read["reading"], "cant")
 
 
-def _pair(arm: str, other: str, params: dict, lots: list[dict], bids: dict, began: dict, log, closes) -> dict:
+def _pair(
+    arm: str, other: str, params: dict, lots: list[dict], bids: dict, began: dict, log, closes, listed
+) -> dict:
     """One change: the two arms from the pair's start to the last session that is over."""
     a, b = params[arm], params[other]
+    funds = _funds_of_both(a, b, listed)
+    if funds is not None:
+        lots = [x for x in lots if x["symbol"] in funds]
     differs = _differs(a, b)
     out = {
         "arm": arm,
         "against": other,
         "since": None,
         "restarted": False,
+        # The funds compared where the two list different ones, else None.
+        "funds": funds,
         "differs": differs,
         "rules": {"own": _rule(a), "against": _rule(b)},
     }
@@ -353,7 +395,7 @@ def _log(breaks: list[dict], closes: list[str]) -> list[dict]:
                 "key": b["key"],
                 # Empty for a change that reached every arm.
                 "arms": joined or ([named] if named else []),
-                "restarts": kind not in NOT_A_RESTART,
+                "restarts": _restarts(b),
                 "was": b["old_value"],
                 "now": b["new_value"],
                 "limits": {"was": _limits(b["old_value"]), "now": _limits(b["new_value"])}
@@ -403,7 +445,8 @@ def paper_changes(config: dict, conn) -> dict:
     first = min(began.values(), default=None)
     closes = performance._window(config, first, None, False)["closes"] if first else []
     pairs = [(a, other) for a in params if (other := against_of(a, params)) is not None]
-    rows = [_pair(a, other, params, lots, bids, began, breaks, closes) for a, other in pairs]
+    listed = list(stream_request.listed(config))
+    rows = [_pair(a, other, params, lots, bids, began, breaks, closes, listed) for a, other in pairs]
     log = _log(breaks, closes)
     if first is not None:
         log.append(_start(first, [a for a, d in began.items() if d == first], closes))
