@@ -101,6 +101,8 @@ def test_a_fund_with_its_own_levels_leaves_no_one_figure_to_state(cfg):
     assert (p["drop"], p["gain"]) == (None, 0.04)
     assert {b["entry"]: b["drop"] for b in p["buys"]} == {"once": None, "chain": None, "session": 0.07}
     assert [(f["drop"], f["gain"]) for f in p["funds"]] == [(None, 0.04), (0.07, 0.04)]
+    own = {a["arm"]: a["levels"] for a in p["arms"]}
+    assert own["once"] == {"SEMX": {"drop": 0.04, "gain": 0.04}} and own["session"] == {}
 
 
 def test_lives_twin_is_named_by_its_rule_and_its_sizes_are_not_papers(cfg):
@@ -112,6 +114,7 @@ def test_lives_twin_is_named_by_its_rule_and_its_sizes_are_not_papers(cfg):
         "target": "fixed",
         "follows": True,
         "symbols": None,
+        "levels": {},
     }
     assert p["funds"][0]["lot_dollars"] == 1000.0
 

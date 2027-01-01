@@ -114,6 +114,8 @@ def _paper(config: dict) -> dict:
                 "follows": "follows" in p,
                 # The funds it buys where it lists its own; None where it buys every one.
                 "symbols": p.get("symbols"),
+                # Each fund it buys and sells by a drop and gain of its own.
+                "levels": p.get("levels", {}),
             }
             for a, p in arms.items()
         ],
