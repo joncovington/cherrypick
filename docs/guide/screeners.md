@@ -72,14 +72,15 @@ thresholds.
   Many days have none. The page then shows how near the closest names came, how often the scan finds any, and a
   button to the last day that had some.
 - **jade lizards** (`/screeners/jade-lizards`): a sold put near 0.25 delta and a call spread one strike wide
-  whose credit covers the call spread, so a jump in the share should cost nothing. On the monthly 30 to 45 days
+  whose credit covers the call spread, before the opening fee. On the monthly 30 to 45 days
   out. One row per name, in the form your account takes. A margin account takes the **put spread**, which also
   buys a lower put so the most it can lose is about $350. A cash account or an IRA takes **cash-secured** when it
   has the buying power: the put's cash less the credit, plus the call spread's width.
 
-  The first card counts what each filter hides, with its switch beside the count. Two matter most: names where
-  neither form fits your account, and names whose credit does not also cover the opening fee, so they lose a
-  little above the calls. Drag **Least kept above** to ask for more room.
+  The first card counts what each filter hides, with its switch beside the count. Two matter most: names with
+  no form your account has the buying power for, and names whose credit does not also cover the opening fee, so they lose a
+  little above the calls. Drag **Least kept above** to ask for more room: a
+  slightly worse fill, or the broker's fees for being assigned, can take a few dollars.
 
   Pick a name to see its profit and loss at expiry on a graph, both forms side by side, and its money after the
   opening fee. When nothing fits, the page names the closest one and says what it missed by. Days built before

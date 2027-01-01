@@ -153,7 +153,7 @@ behind CLAUDE.md's condensed rules, under the same headings.
   fees; max loss, cash secured and the cash-secured hold (`cash_required`, (strike - credit + call width)
   x 100, the broker's IRA hold) per contract. The pick and the figures are `cherrypick.core.jadelizard`,
   shared with manage. Each form's `trade` (from version 8) is that contract after its opening fee:
-  credit, most it can lose, buying power, breakevens, the P&L with the share over both calls
+  credit, most it can lose, breakevens, the buying power it uses (before the fee), the P&L with the share over both calls
   (`kept_above`, under zero where the credit only just covers the width) and the points its line turns
   at; the put carries its IV and its chance of ending under the strike. An early-close session builds no rows (`half-day
   session`). Which form an account takes is manage's (`candidates.lizard_fit`). **No tested edge**:

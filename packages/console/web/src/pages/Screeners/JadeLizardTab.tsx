@@ -13,13 +13,12 @@ import { at12, help, shortDay } from "../Earnings/EarningsParts";
 import { Lead } from "../Live/PortfolioCards";
 import { Cash, Pick } from "../Meic/SummarySlide";
 import { DayStep, Drops, Empty, FindName, FunnelBody, Layout, Switch, useTradeJump, type Reason } from "./IncomeParts";
-import { FORM, JadeTrade, cents, dollars, lizardStrikes } from "./JadeTrade";
+import { FORM, JadeTrade, THIN_ABOVE, cents, dollars, lizardStrikes } from "./JadeTrade";
 import { FAIR_TITLE } from "./OwnListTab";
 import { useParamState } from "./ScreenerParts";
 import {
   LEAST_STEPS,
   LIZARD_SORTS,
-  OPENS,
   aboveOf,
   applyFilters,
   closest,
@@ -31,6 +30,7 @@ import {
   lossOf,
   nameOf,
   noFormFits,
+  opens,
   readAs,
   type FormFilter,
   type Lizard,
@@ -112,7 +112,10 @@ const FUNNEL_HELP = help("What is left, and why", [
   ["The bar", "Every name on the day’s list: the ones shown, then the ones each reason hides."],
   ["The switches", "Turn one off to bring those names back. They return marked with the reason."],
   ["Counted once", "A name that fails for two reasons is counted under the first one, from the top."],
-  ["Above the calls", "The credit has to cover the call spread and the opening fee, or a jump in the share loses money."],
+  [
+    "Above the calls",
+    "The credit has to cover the call spread and the opening fee, or a jump in the share loses money. Fees for being assigned are not counted.",
+  ],
   ["Least kept above", "What one contract must still keep after fees if the share jumps. More leaves room for a worse fill."],
 ]);
 
@@ -151,10 +154,8 @@ function PricedChips({ data, later }: { data: JadeLizardPayload; later: boolean 
 
 /** Rows drawn before the rest are asked for. */
 const ROWS = 12;
-/** Under this much kept above the calls, dollars, a slightly worse fill takes it. */
-const THIN_ABOVE = 10;
 
-function RowChips({ l, sized, mixed }: { l: Lizard; sized: boolean; mixed: boolean }) {
+function RowChips({ l, available, sized, mixed }: { l: Lizard; available: number | null; sized: boolean; mixed: boolean }) {
   const { row: r, form: f } = l;
   const above = aboveOf(f);
   const chip = (cls: string, words: string, title: string) => (
@@ -163,11 +164,13 @@ function RowChips({ l, sized, mixed }: { l: Lizard; sized: boolean; mixed: boole
     </span>
   );
   const chips = [
-    noFormFits(r)
+    noFormFits(l, available)
       ? chip(
           "chip-warn",
           `needs ${dollars(holdOf(r, f))}`,
-          "The account takes the put spread, and no lower put keeps its loss in the limit.",
+          nameOf(f) === r.accountForm
+            ? "More buying power than the account has free."
+            : "The account takes the put spread, and the list has none.",
         )
       : null,
     sized && r.accountForm === null ? chip("", "not sized", "The account was never read against this name.") : null,
@@ -185,7 +188,11 @@ function RowChips({ l, sized, mixed }: { l: Lizard; sized: boolean; mixed: boole
     losesAbove(f)
       ? chip("chip-warn", `loses ${cents(above)} above`, "If the share ends over both calls, the credit does not cover the opening fee.")
       : f.trade !== null && above < THIN_ABOVE
-        ? chip("chip-warn", `keeps only ${cents(above)} above`, "A slightly worse fill would lose money if the share ends over both calls.")
+        ? chip(
+            "chip-warn",
+            `keeps only ${cents(above)} above`,
+            "A slightly worse fill, or the fees for being assigned, would take it if the share ends over both calls.",
+          )
         : null,
     r.leveraged ? chip("chip-warn", `${r.leveraged} fund`, "Resets daily: it can move in ways its delta does not price.") : null,
     mixed && r.window !== null && r.window !== "30-45" ? chip("", "later monthly", "No monthly was listed 30 to 45 days out.") : null,
@@ -198,6 +205,7 @@ function Names({
   picked,
   sorted,
   fits,
+  available,
   sized,
   later,
   onPick,
@@ -206,6 +214,7 @@ function Names({
   picked: Lizard;
   sorted: string;
   fits: boolean;
+  available: number | null;
   /** The day's list was read against an account. */
   sized: boolean;
   /** Every name on the day's list is on a later monthly, said once at the top. */
@@ -291,7 +300,7 @@ function Names({
                     <Cash v={creditOf(f)} />
                   </b>
                 </button>
-                <RowChips l={l} sized={sized} mixed={!later} />
+                <RowChips l={l} available={available} sized={sized} mixed={!later} />
               </li>
             );
           })}
@@ -354,12 +363,16 @@ function NeverListed({ data, wide }: { data: JadeLizardPayload; wide: boolean })
 /* --- the tab ----------------------------------------------------------------------------- */
 
 /** Why the closest name is not on the list, in words. */
-function missWords({ row: r, form: f }: Lizard, miss: Miss, least: number, cap: number | null): string {
-  if (miss === "above") return `it would lose ${cents(aboveOf(f))} if the share ends above ${f.callLong}, after opening fees`;
-  if (miss === "least") return `it keeps ${cents(aboveOf(f))} if the share ends above ${f.callLong}, under your ${dollars(least)}`;
+function missWords({ row: r, form: f }: Lizard, miss: Miss, least: number): string {
+  const above = aboveOf(f);
+  if (miss === "above" || (miss === "least" && above < 0))
+    return `it would lose ${cents(above)} if the share ends above ${f.callLong}, after opening fees`;
+  if (miss === "least") return `it keeps ${cents(above)} if the share ends above ${f.callLong}, under your ${dollars(least)}`;
   if (miss === "thin") return "it trades too little to open as one order";
   if (miss === "earnings") return `the company reports before expiry${r.earningsDate ? `, on ${shortDay(r.earningsDate)}` : ""}`;
-  return `cash-secured it uses ${dollars(holdOf(r, f))} of buying power, which the account does not take, and no put spread keeps the loss within ${cap === null ? "the list’s limit" : dollars(cap)}`;
+  return nameOf(f) === r.accountForm
+    ? `as a ${FORM[nameOf(f)]} it uses ${dollars(holdOf(r, f))} of buying power, more than the account has free`
+    : `the account takes the put spread, which the list does not have for it, and cash-secured it needs ${dollars(holdOf(r, f))}`;
 }
 
 function Unread({ children }: { children: ReactNode }) {
@@ -413,6 +426,7 @@ export function JadeLizardTab() {
 
   const all = readAs(data.rows, want);
   const f: LizardFilters = {
+    available: data.account?.availableBp ?? null,
     allSizes: params.get("size") === "all",
     allEarnings: params.get("earnings") === "all",
     allTrades: params.get("trade") === "all",
@@ -434,8 +448,8 @@ export function JadeLizardTab() {
   // After fees is the only place one can lose above, so an older day has nothing to judge.
   const priced = all.some((l) => l.form.trade !== null);
   const sized = data.account !== null;
-  // Said to fit only when each one shown was read against the account and no switch let one in.
-  const fits = sized && shown.every(fitsAll);
+  // Said to fit only when each one shown was read against the account after fees and no switch let one in.
+  const fits = sized && priced && f.q === "" && shown.every((l) => fitsAll(l, f.available));
   const later = data.rows.length > 0 && data.rows.every((r) => r.window !== null && r.window !== "30-45");
   const near = shown.length === 0 ? closest(all, f) : null;
 
@@ -443,9 +457,9 @@ export function JadeLizardTab() {
     {
       id: "fit",
       label: "No form fits the account",
-      why: "The account takes the put spread, and no lower put keeps the loss within the list’s limit. A name never sized stays, marked.",
+      why: "The form the account takes is not on the list, or uses more buying power than it has free. A name never sized stays, marked.",
       hidden: hidden.fit,
-      marked: count((l) => noFormFits(l.row)),
+      marked: count((l) => noFormFits(l, f.available)),
       on: !f.allSizes,
       control: <Switch label="no form fits the account" on={!f.allSizes} onChange={flip("size")} />,
     },
@@ -578,9 +592,9 @@ export function JadeLizardTab() {
                   lead={
                     <Lead value={`${fmtCount(shown.length)} of ${fmtCount(all.length)}`} unit={fits ? "names fit" : "names shown"}>
                       {safe
-                        ? "none loses money if the share jumps"
+                        ? "after opening fees, none loses money if the share jumps"
                         : shown.length === 0
-                          ? "with the free buying power and the loss limit"
+                          ? "each is hidden by the first reason it meets"
                           : priced
                             ? "one contract each"
                             : "one contract each, before fees"}
@@ -592,7 +606,7 @@ export function JadeLizardTab() {
           ) : null}
           <Section concept="income" tag={null} question="Which one, and what could it do?">
             {picked === null || form === null ? (
-              <Card title="Jade lizards that fit" collapseKey="jade-names" className="lv-12 ss-card">
+              <Card title={fits ? "Jade lizards that fit" : "Jade lizards"} collapseKey="jade-names" className="lv-12 ss-card">
                 {data.rows.length === 0 ? (
                   <Empty title={none.title}>{none.words}</Empty>
                 ) : all.length === 0 ? (
@@ -601,17 +615,17 @@ export function JadeLizardTab() {
                   </Empty>
                 ) : (
                   <>
-                    <Empty title="No name fits">
+                    <Empty title={fits ? "No name fits" : "No name left"}>
                       {near === null
                         ? "The switches above say why each one is hidden."
-                        : `${near.lizard.row.symbol} comes closest: ${missWords(near.lizard, near.miss, f.least, data.rule.maxLoss)}.`}
+                        : `${near.lizard.row.symbol} comes closest: ${missWords(near.lizard, near.miss, f.least)}.`}
                     </Empty>
                     <div className="pk-buttons">
                       {near !== null ? (
                         <button
                           type="button"
                           className="btn"
-                          onClick={() => set({ ...OPENS[near.miss], pick: near.lizard.row.symbol, way: null })}
+                          onClick={() => set({ ...opens(near.lizard, near.miss, f.least), pick: near.lizard.row.symbol, way: null })}
                         >
                           Show {near.lizard.row.symbol} anyway
                         </button>
@@ -632,6 +646,7 @@ export function JadeLizardTab() {
                   picked={picked}
                   sorted={by.label}
                   fits={fits}
+                  available={f.available}
                   sized={sized}
                   later={later}
                   onPick={(symbol) => {
@@ -644,7 +659,8 @@ export function JadeLizardTab() {
                   r={picked.row}
                   f={form}
                   day={day}
-                  rule={data.rule}
+                  fits={!noFormFits(picked, f.available)}
+                  basis={data.account?.basis ?? null}
                   onForm={(x) => set({ pick: picked.row.symbol, way: x === picked.form ? null : nameOf(x) })}
                 />
               </>

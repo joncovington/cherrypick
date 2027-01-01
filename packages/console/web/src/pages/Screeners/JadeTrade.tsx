@@ -4,7 +4,7 @@
  * takes is manage's. It sends nothing: Copy copies the order without a price.
  */
 import { Link } from "react-router-dom";
-import type { JadeLizardForm, JadeLizardPayload, JadeLizardRow, JadeLizardTerms } from "@console/shared";
+import type { JadeLizardForm, JadeLizardRow, JadeLizardTerms } from "@console/shared";
 import { CardHelpButton } from "../../components/CardHelp";
 import { Card } from "../../components/DataTable";
 import { fmtGrouped } from "../../lib/format";
@@ -14,10 +14,12 @@ import { Lead } from "../Live/PortfolioCards";
 import { Cash, Foot } from "../Meic/SummarySlide";
 import { CopyOrder, KIND, earningsWords, fairWords, odds, priceTicks } from "./IncomeTrade";
 import { crossed } from "./TimeTrade";
-import { aboveOf, creditOf, holdOf, losesAbove, lossOf, nameOf, noFormFits } from "./jadeRows";
+import { aboveOf, creditOf, holdOf, losesAbove, lossOf, nameOf } from "./jadeRows";
 
 export const FORM = { classic: "cash-secured", defined: "put spread" } as const;
 export const cents = (v: number) => `$${Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+/** Under this much kept above the calls, dollars, a slightly worse fill or the assignment fees take it. */
+export const THIN_ABOVE = 10;
 const perShare = (v: number) => v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 4 });
 export const dollars = (v: number) => `$${Math.round(v).toLocaleString("en-US")}`;
 
@@ -125,7 +127,7 @@ function Forms({ r, picked, onForm }: { r: JadeLizardRow; picked: JadeLizardForm
         </span>
       );
     return f.putLong === null ? (
-      <span className="chip chip-warn" title="The buying power it uses. The account takes the put spread instead.">
+      <span className="chip chip-warn" title="What it takes to secure the put. The account takes the put spread instead.">
         needs {dollars(holdOf(r, f))}
       </span>
     ) : (
@@ -192,13 +194,16 @@ export function JadeTrade({
   r,
   f,
   day,
-  rule,
+  fits,
+  basis,
   onForm,
 }: {
   r: JadeLizardRow;
   f: JadeLizardForm;
   day: string;
-  rule: JadeLizardPayload["rule"];
+  /** False when the form the account takes is not on the list, or needs more than the account has free. */
+  fits: boolean;
+  basis: string | null;
   onForm: (f: JadeLizardForm) => void;
 }) {
   const t = f.trade;
@@ -217,9 +222,7 @@ export function JadeTrade({
     [`The ${f.callShort} call, sold`, call === undefined ? "not recorded" : quote(call.bid, call.ask)],
     ["Volatility priced in", r.shortPut.iv === null ? "not recorded" : `${(r.shortPut.iv * 100).toFixed(0)}% per year`],
     ["Price against fair value", fairWords(r)],
-    ...((r.defined === null
-      ? [["As a put spread", `no lower put keeps the loss under ${rule.maxLoss === null ? "the list’s limit" : dollars(rule.maxLoss)}`]]
-      : []) as Array<[string, string]>),
+    ...((r.defined === null ? [["As a put spread", "not on the list: no lower put met its rules"]] : []) as Array<[string, string]>),
   ];
   const above = aboveOf(f);
   return (
@@ -229,6 +232,10 @@ export function JadeTrade({
       className="ss-card pk-trade"
       help={help(title, [
         ["At expiry", "One contract held to the end. Closing early or being assigned adds its own fees."],
+        [
+          "Above the calls",
+          "If the share ends over both calls, one is assigned and the other exercised. The broker charges for each, and that is not counted here.",
+        ],
         [
           "Between two strikes",
           "If the share ends between a strike you sell and the one you buy you can be left holding or short 100 shares, so close it before expiry.",
@@ -240,10 +247,10 @@ export function JadeTrade({
       warnings={
         <>
           <span className="chip">{r.type === null ? "type not known" : (KIND[r.type] ?? r.type)}</span>
-          {noFormFits(r) ? (
+          {!fits ? (
             <span
               className="chip chip-warn"
-              title="The account takes the put spread, and no lower put keeps the loss under the list’s limit."
+              title="The form the account takes is not on the list, or uses more buying power than it has free."
             >
               does not fit
             </span>
@@ -252,8 +259,11 @@ export function JadeTrade({
             <span className="chip chip-warn" title="After its opening fee it loses money if the share ends over both calls.">
               loses above
             </span>
-          ) : (
-            <span className="chip chip-ok" title="After its opening fee it does not lose money if the share ends over both calls.">
+          ) : above < THIN_ABOVE ? null : (
+            <span
+              className="chip chip-ok"
+              title="After its opening fee it does not lose money if the share ends over both calls. Fees for being assigned are not counted."
+            >
               no loss above
             </span>
           )}
@@ -282,7 +292,10 @@ export function JadeTrade({
             { label: "Credit after fees", value: <Cash v={t.netCredit} />, total: true },
             { label: "Most it can lose", value: <Cash v={-t.maxLoss} /> },
             { label: `${t.keptAbove < 0 ? "Lost" : "Kept"} if it ends above ${f.callLong}`, value: <Cash v={t.keptAbove} /> },
-            { label: "Buying power it uses", value: cents(t.hold) },
+            {
+              label: f.putLong === null && (basis ?? "").includes("margin") ? "Cash that secures it" : "Buying power it uses",
+              value: cents(t.hold),
+            },
             {
               label: "Breaks even at",
               value: `${fmtGrouped(t.breakeven)}${t.breakevenHigh === null ? ", nothing above" : ` and ${fmtGrouped(t.breakevenHigh)}`}`,

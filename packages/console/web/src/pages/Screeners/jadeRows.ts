@@ -19,14 +19,16 @@ export const nameOf = (f: JadeLizardForm): JadeLizardFormName => (f.putLong === 
 export const holdOf = (r: JadeLizardRow, f: JadeLizardForm): number =>
   f.trade?.hold ?? (f.putLong !== null ? f.maxLoss : (f.cashRequired ?? r.accountBp ?? f.cashSecured ?? f.maxLoss));
 
-/** The account takes the put-spread form and the chain has none within the list's loss limit. */
-export const noFormFits = (r: JadeLizardRow): boolean => r.accountForm === "defined" && r.defined === null;
-
 /** A name and the form the list reads it in. */
 export interface Lizard {
   row: JadeLizardRow;
   form: JadeLizardForm;
 }
+
+/** The account takes the put spread and the list has none, or the form it takes uses more buying power than it has
+ *  free: manage picks the form, and never checks a put spread against what is free. */
+export const noFormFits = ({ row, form }: Lizard, available: number | null): boolean =>
+  row.accountForm !== null && (nameOf(form) !== row.accountForm || (available !== null && holdOf(row, form) > available));
 
 export type FormFilter = "all" | JadeLizardFormName;
 
@@ -41,6 +43,8 @@ export function readAs(rows: JadeLizardRow[], want: FormFilter): Lizard[] {
 }
 
 export interface LizardFilters {
+  /** The account's free buying power, dollars; null when not known. */
+  available: number | null;
   /** Show a name no form of which fits the account. */
   allSizes: boolean;
   allEarnings: boolean;
@@ -57,9 +61,10 @@ export interface LizardFilters {
 export type Miss = "fit" | "earnings" | "thin" | "above" | "leveraged" | "least" | "search";
 
 /** Every reason that hides it, in the order the switches sit in. */
-export function misses({ row: r, form: f }: Lizard, on: LizardFilters): Miss[] {
+export function misses(l: Lizard, on: LizardFilters): Miss[] {
+  const { row: r, form: f } = l;
   const out: Miss[] = [];
-  if (!on.allSizes && noFormFits(r)) out.push("fit");
+  if (!on.allSizes && noFormFits(l, on.available)) out.push("fit");
   if (!on.allEarnings && r.earnings === "in-trade") out.push("earnings");
   if (!on.allTrades && f.passes === false) out.push("thin");
   if (!on.allAbove && losesAbove(f)) out.push("above");
@@ -70,7 +75,7 @@ export function misses({ row: r, form: f }: Lizard, on: LizardFilters): Miss[] {
 }
 
 /** Every test as the page opens: what a name has to pass to be said to fit. */
-const STRICT: LizardFilters = {
+const STRICT: Omit<LizardFilters, "available"> = {
   allSizes: false,
   allEarnings: false,
   allTrades: false,
@@ -80,7 +85,8 @@ const STRICT: LizardFilters = {
   q: "",
 };
 /** Read against the account, and past every test. */
-export const fitsAll = (l: Lizard): boolean => l.row.accountForm !== null && misses(l, STRICT).length === 0;
+export const fitsAll = (l: Lizard, available: number | null): boolean =>
+  l.row.accountForm !== null && misses(l, { ...STRICT, available }).length === 0;
 
 /** The names shown, and how many each reason hides: one failing several is counted once, under the first. */
 export function applyFilters(all: Lizard[], on: LizardFilters) {
@@ -111,14 +117,15 @@ export function closest(all: Lizard[], on: LizardFilters): { lizard: Lizard; mis
   return single[0] ?? null;
 }
 
-/** The address key whose switch brings a miss back. */
-export const OPENS: Partial<Record<Miss, Record<string, string | null>>> = {
-  fit: { size: "all" },
-  earnings: { earnings: "all" },
-  thin: { trade: "all" },
-  above: { above: "all" },
-  least: { least: null },
-};
+/** What to set in the address so the name one test hides comes back. One that loses above also keeps less than any
+ *  least in force, so both open. */
+export function opens({ form }: Lizard, miss: Miss, least: number): Record<string, string | null> {
+  if (miss === "fit") return { size: "all" };
+  if (miss === "earnings") return { earnings: "all" };
+  if (miss === "thin") return { trade: "all" };
+  if (miss === "above") return { above: "all", ...(aboveOf(form) < least ? { least: null } : {}) };
+  return { least: null };
+}
 
 /** The orders: name (the default), then size and expiry; never credit or what it returns. */
 export const LIZARD_SORTS: SortOption<Lizard>[] = [

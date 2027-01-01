@@ -105,7 +105,7 @@ const row = (symbol: string, over: Partial<JadeLizardRow> = {}): JadeLizardRow =
 const loses = (kept: number) =>
   spread({ trade: terms({ keptAbove: kept, breakevenHigh: 107.9, points: [...terms().points.slice(0, 3), [108, kept]] }) });
 const TOO_BIG = { defined: null };
-const ACCOUNT = { name: "****1234", basis: "cash", availableBp: 2000 };
+const ACCOUNT = { name: "****1234", basis: "cash", availableBp: 20000 };
 
 function base(rows: JadeLizardRow[], over: Partial<JadeLizardPayload> = {}): JadeLizardPayload {
   return {
@@ -134,7 +134,7 @@ vi.mock("../src/lib/api", async (importOriginal) => ({
 
 const { JadeHead, JadeLizardTab, lizardHelp } = await import("../src/pages/Screeners/JadeLizardTab");
 const { lizardOrder } = await import("../src/pages/Screeners/JadeTrade");
-const { LEAST_STEPS, LIZARD_SORTS, OPENS, applyFilters, closest, leastKept, readAs } = await import("../src/pages/Screeners/jadeRows");
+const { LEAST_STEPS, LIZARD_SORTS, applyFilters, closest, leastKept, opens, readAs } = await import("../src/pages/Screeners/jadeRows");
 
 const html = (query = "") =>
   renderToString(
@@ -157,7 +157,16 @@ beforeEach(() => {
   payload = base([row("AAA")]);
 });
 
-const OFF = { allSizes: false, allEarnings: false, allTrades: false, allAbove: false, hideLeveraged: false, least: 0, q: "" };
+const OFF = {
+  available: 20000,
+  allSizes: false,
+  allEarnings: false,
+  allTrades: false,
+  allAbove: false,
+  hideLeveraged: false,
+  least: 0,
+  q: "",
+};
 
 describe("the form a name is read in", () => {
   const rows = [row("SPREAD"), row("CASH", { accountForm: "classic" }), row("BIG", TOO_BIG), row("UNREAD", { accountForm: null })];
@@ -195,7 +204,16 @@ describe("what hides a name", () => {
       for (const least of [0, 5])
         for (const q of ["", "E"]) {
           const bit = (n: number) => (mask & (1 << n)) !== 0;
-          const on = { allSizes: bit(0), allEarnings: bit(1), allTrades: bit(2), allAbove: bit(3), hideLeveraged: bit(4), least, q };
+          const on = {
+            available: null,
+            allSizes: bit(0),
+            allEarnings: bit(1),
+            allTrades: bit(2),
+            allAbove: bit(3),
+            hideLeveraged: bit(4),
+            least,
+            q,
+          };
           const { shown, hidden } = applyFilters(all, on);
           expect(shown.length + Object.values(hidden).reduce((a, b) => a + b, 0)).toBe(all.length);
         }
@@ -234,6 +252,27 @@ describe("what hides a name", () => {
     expect(names()).toEqual(["CASH", "LEVEL"]);
   });
 
+  it("does not call a put spread a fit when it uses more than the account has free", () => {
+    payload = base([row("AAA")], { account: { ...ACCOUNT, availableBp: 293 } });
+    expect(names()).toEqual([]);
+    expect(text()).toContain("as a put spread it uses $294 of buying power, more than the account has free");
+    expect(text("?size=all")).toContain("needs $294");
+    expect(text("?size=all")).toContain("does not fit");
+    payload = base([row("AAA")], { account: { ...ACCOUNT, availableBp: 294 } });
+    expect(names()).toEqual(["AAA"]);
+  });
+
+  it("never prints a loss above as money kept", () => {
+    payload = base([row("A", { defined: loses(-1) })]);
+    expect(text("?above=all&least=5")).toContain("it would lose $1.00");
+  });
+
+  it("calls it no loss above only with room for the assignment fees", () => {
+    expect(text()).not.toContain("no loss above");
+    payload = base([row("AAA", { accountForm: "classic" })]);
+    expect(text()).toContain("no loss above");
+  });
+
   it("finds a name", () => {
     payload = base(rows);
     expect(names("?q=fit")).toEqual(["FITS"]);
@@ -254,7 +293,7 @@ describe("the list", () => {
   });
 
   it("says they fit, and that none loses above, only when that is so of every one shown", () => {
-    expect(text()).toContain("1 of 1 names fit none loses money if the share jumps");
+    expect(text()).toContain("1 of 1 names fit after opening fees, none loses money if the share jumps");
     payload = base([row("AAA"), row("BIG", TOO_BIG)]);
     expect(text("?size=all")).toContain("2 of 2 names shown");
     expect(text("?size=all")).toContain("Jade lizards that are left");
@@ -290,7 +329,6 @@ describe("the picked trade", () => {
     expect(t).toContain("Breaks even at 93.98, nothing above");
     expect(t).toContain("about 1 time in 4, from the option’s price");
     expect(t).toContain("lost if it ends below 91");
-    expect(t).toContain("no loss above");
   });
 
   it("names both breakevens and the loss when it loses above", () => {
@@ -344,6 +382,7 @@ describe("a list built before fees were counted", () => {
     payload = base([old()]);
     const t = text();
     expect(t).toContain("before fees");
+    expect(t).toContain("1 of 1 names shown");
     expect(t).toContain("+$106.00");
     expect(t).not.toContain("none loses money");
     expect(t).not.toContain("no loss above");
@@ -382,16 +421,18 @@ describe("a day with none", () => {
     };
     expect(only(row("A", { earnings: "in-trade", earningsDate: "2027-01-08" }))).toContain("the company reports before expiry, on Jan 8");
     expect(only(row("A", { defined: spread({ passes: false }) }))).toContain("it trades too little to open as one order");
-    expect(only(row("A", TOO_BIG))).toContain("no put spread keeps the loss within $350");
+    expect(only(row("A", TOO_BIG))).toContain(
+      "the account takes the put spread, which the list does not have for it, and cash-secured it needs $9,470",
+    );
     expect(only(row("A"), "?least=10")).toContain("it keeps $1.51 if the share ends above 108, under your $10");
   });
 
   it("opens the switch that hid the closest one", () => {
     const one = (r: JadeLizardRow, q = "") => {
       payload = base([r]);
-      const near = closest(readAs([r], "all"), { ...OFF, least: q === "" ? 0 : 5 })!;
+      const near = closest(readAs([r], "all"), { ...OFF, least: q.includes("least") ? 5 : 0 })!;
       const open = new URLSearchParams(q);
-      for (const [k, v] of Object.entries(OPENS[near.miss]!)) {
+      for (const [k, v] of Object.entries(opens(near.lizard, near.miss, 5))) {
         if (v === null) open.delete(k);
         else open.set(k, v);
       }
@@ -404,6 +445,7 @@ describe("a day with none", () => {
     expect(one(row("A", { defined: spread({ passes: false }) }))).toBe("thin");
     expect(one(row("A", { defined: loses(-1) }))).toBe("above");
     expect(one(row("A"), "least=5")).toBe("least");
+    expect(one(row("A", { defined: loses(-1) }), "least=5")).toBe("above");
   });
 
   it("counts a loss above and a least kept as one miss", () => {
@@ -415,6 +457,15 @@ describe("a day with none", () => {
     expect(text()).toContain("The switches above say why each one is hidden.");
     expect(text()).not.toContain("anyway");
     expect(text()).toContain("Show all 1");
+  });
+
+  it("does not say none fits when a search or a missing account left the page empty", () => {
+    payload = base([row("A")]);
+    expect(text("?q=zzz")).toContain("0 of 1 names shown");
+    expect(text("?q=zzz")).toContain("No name left");
+    payload = base([row("A", { accountForm: null, earnings: "in-trade" })], { account: null });
+    expect(text()).toContain("No name left");
+    expect(text()).not.toContain("that fit");
   });
 
   it("says why a day has no row at all", () => {
