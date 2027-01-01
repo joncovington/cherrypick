@@ -18,6 +18,11 @@ job it replaced had. The orchestrator still drives everything by subprocess, nev
 - The process exits 1 when any step failed (independent ones included), 0 otherwise, and its last
   stderr lines name the pipeline and the step, which is what the registry's `last_error` keeps.
 
+**Retry inside the run.** An independent step with a `retry_before` time (`jobspec.RETRY_IN_RUN_BEFORE`)
+that failed is tried again between later steps, `RETRY_IN_RUN_SECONDS` after its last try ended, until
+that time: what it fetches is gone by the time the whole run has ended. Its `retries` are counted in
+the results, and one that then works is `ok`.
+
 **Retry.** The supervisor retries a failed pipeline (`jobspec.RETRY_ON_FAILURE`) inside its catch-up
 window. The next run of the same day resumes: steps that were `ok` are not run again, and the first
 failed one, and everything after it, runs. A pipeline that finished `ok` starts afresh the next time it
@@ -31,7 +36,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from . import config as cfgmod
@@ -167,6 +172,11 @@ def _wait_for_dolt(
             asked = now_fn()
 
 
+# Long enough for a dropped connection to come back and for the source not to be asked over and over:
+# a try or three between a failure at 18:45 and 20:15.
+RETRY_IN_RUN_SECONDS = 20 * 60
+
+
 def run(
     name: str,
     cfg: dict[str, Any] | None = None,
@@ -205,6 +215,37 @@ def run(
     t0 = time.monotonic()
     stopped_by: str | None = None
     dolt_allowance = {"left": float(DOLT_WAIT_SECONDS)}
+    again: list[tuple[datetime, jobspec.PipelineStep, dict[str, Any]]] = []  # failed steps, when next due
+
+    def attempt(step: jobspec.PipelineStep, entry: dict[str, Any]) -> None:
+        """Run one step, record it, and note when to try it again if it failed and may be."""
+        entry.update(status="running", started_at=now_fn().isoformat())
+        for stale in ("reason", "stderr_tail"):
+            entry.pop(stale, None)
+        _write(name, doc)
+        clock = time.monotonic()
+        log = step_log_path(name, step.id)
+        code = spawn(step, log)
+        entry["seconds"] = round(time.monotonic() - clock, 1)
+        entry["exit_code"] = code
+        entry["status"] = "ok" if code == 0 else "failed"
+        if code != 0:
+            entry["stderr_tail"] = tail_of(log)
+            due = now_fn() + timedelta(seconds=RETRY_IN_RUN_SECONDS)
+            if step.independent and step.retry_before and due < _at(started, step.retry_before):
+                again.append((due, step, entry))
+        doc["failed_step"] = next((s["id"] for s in doc["steps"] if s["status"] == "failed"), None)
+        _write(name, doc)
+
+    def retry_due() -> None:
+        """Try again each failed step whose time has come, unless its last time has passed."""
+        for item in [a for a in again if a[0] <= now_fn()]:
+            again.remove(item)
+            _, step, entry = item
+            if now_fn() < _at(started, step.retry_before):
+                entry["retries"] = entry.get("retries", 0) + 1
+                attempt(step, entry)
+
     for step in spec.steps:
         entry: dict[str, Any] = {"id": step.id, "status": "not_run", "independent": step.independent}
         doc["steps"].append(entry)
@@ -221,32 +262,18 @@ def run(
         if step.trading_days_only and not timeutil.is_trading_day(started, holidays):
             entry.update(status="skipped", reason="not a trading day")
             continue
-        wait = (_at(started, step.at_et) - now_fn()).total_seconds()
-        if wait > 0:
+        retry_due()
+        while (wait := (_at(started, step.at_et) - now_fn()).total_seconds()) > 0:
             entry.update(status="waiting", reason=f"until {step.at_et} ET")
             _write(name, doc)
-            sleep(wait)
+            # Woken early by a failed step that comes due before this one may start.
+            sleep(min([wait, *((due - now_fn()).total_seconds() for due, _, _ in again)]))
+            retry_due()
         if jobspec.argv_reads_dolt(step.argv):
             _wait_for_dolt(cfg, name, doc, entry, sleep, now_fn, dolt_allowance)
-        begin = now_fn()
-        entry.update(status="running", started_at=begin.isoformat())
-        entry.pop("reason", None)
-        _write(name, doc)
-        clock = time.monotonic()
-        log = step_log_path(name, step.id)
-        code = spawn(step, log)
-        entry["seconds"] = round(time.monotonic() - clock, 1)
-        entry["exit_code"] = code
-        if code == 0:
-            entry["status"] = "ok"
-        else:
-            entry["status"] = "failed"
-            entry["stderr_tail"] = tail_of(log)
-            if doc["failed_step"] is None:
-                doc["failed_step"] = step.id
-            if not step.independent:
-                stopped_by = step.id
-        _write(name, doc)
+        attempt(step, entry)
+        if entry["status"] == "failed" and not step.independent:
+            stopped_by = step.id
     failed = [s for s in doc["steps"] if s["status"] == "failed"]
     doc["result"] = "failed" if failed else "ok"
     doc["finished_at"] = now_fn().isoformat()
@@ -286,7 +313,11 @@ def summary(name: str) -> dict[str, Any] | None:
         "failed_step": doc.get("failed_step"),
         "seconds": doc.get("seconds"),
         "steps": [
-            {k: s.get(k) for k in ("id", "status", "exit_code", "seconds", "reason") if s.get(k) is not None}
+            {
+                k: s.get(k)
+                for k in ("id", "status", "exit_code", "seconds", "reason", "retries")
+                if s.get(k) is not None
+            }
             for s in doc.get("steps") or []
         ],
     }

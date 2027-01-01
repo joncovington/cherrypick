@@ -50,7 +50,9 @@ nothing later reads what it writes, or it is a fetch that keeps its last good fi
 next step reads that, as before. A step off in config or gated out by `trading_days_only` is `skipped`,
 not failed. The pipeline starts at its first enabled step's time, catches up for its longest step's
 catch-up, and is retried from the failed step (`RETRY_ON_FAILURE`; a same-day run after a failure
-resumes, `--fresh` does not). Results: `state/pipeline.<name>.json` (status, exit code, seconds, stderr
+resumes, `--fresh` does not). That retry comes after the last step, so an independent step whose data is
+gone by then is also tried again between later steps, every 20 minutes until its time in
+`RETRY_IN_RUN_BEFORE` (`market-files`, 20:15: the SPX risk reversal). Results: `state/pipeline.<name>.json` (status, exit code, seconds, stderr
 tail), the compact form in the registry row's `steps` (`supervisor._record_exit`), a `last_error` whose
 last line is `pipeline <name>: step <id> failed (exit N)`, and the `jobs.failed` finding, which names
 the step (`watchdog._failed_pipeline_step`). `market-files` and `technicals-earnings-calendar` run twice

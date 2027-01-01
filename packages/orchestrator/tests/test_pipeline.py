@@ -5,6 +5,7 @@ stop the run, a skipped gate, the recorded results, resume, the watchdog's wordi
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -307,6 +308,95 @@ def test_an_independent_failure_is_recorded_and_the_run_carries_on():
     assert fake.ran == ["a", "b"]
     assert [s["status"] for s in doc["steps"]] == ["failed", "ok"]
     assert doc["result"] == "failed" and doc["failed_step"] == "a"  # still a failed run: the exit says so
+
+
+class Flaky(Fake):
+    """A spawn whose `market-files` fails its first `fails` tries; it notes the time of each."""
+
+    def __init__(self, fails):
+        super().__init__()
+        self.fails, self.at = fails, []
+
+    def __call__(self, step, log):
+        super().__call__(step, log)
+        if step.id != "market-files":
+            return 0
+        self.at.append(pipeline.load_state("pipe")["steps"][0]["started_at"][11:16])
+        return 1 if len(self.at) <= self.fails else 0
+
+
+def _evening(**kw):
+    kw = {"independent": True, "retry_before": "20:15", **kw}
+    return _spec(
+        _step("market-files", "18:45", **kw), _step("b", "19:00"), _step("c", "19:45"), _step("d", "20:15")
+    )
+
+
+EVENING = MONDAY.replace(hour=18, minute=45)
+
+
+def test_a_failed_fetch_is_tried_again_between_later_steps_while_its_window_is_open():
+    """2026-12-31: the network dropped at 18:45, and the next try came after the last step, at 21:03,
+    when the SPX risk reversal could no longer be read."""
+    fake = Flaky(fails=2)
+    doc = _run(_evening(), fake, now=EVENING)
+    assert fake.ran == ["market-files", "b", "market-files", "market-files", "c", "d"]
+    assert fake.at == ["18:45", "19:05", "19:25"]
+    assert doc["result"] == "ok" and doc["failed_step"] is None
+    first = doc["steps"][0]
+    assert first["status"] == "ok" and first["retries"] == 2 and "stderr_tail" not in first
+
+
+def test_a_fetch_that_keeps_failing_is_not_tried_at_or_after_its_last_time():
+    fake = Flaky(fails=99)
+    doc = _run(_evening(), fake, now=EVENING)
+    assert fake.at == ["18:45", "19:05", "19:25", "19:45", "20:05"]
+    assert fake.ran[-1] == "d" and doc["result"] == "failed" and doc["failed_step"] == "market-files"
+    # Started past the window (a late catch-up), one try and no more.
+    late = Flaky(fails=99)
+    _run(_evening(), late, now=MONDAY.replace(hour=20, minute=30), fresh=True)
+    assert len(late.at) == 1
+
+
+def test_a_due_retry_is_dropped_when_a_long_step_runs_past_its_last_time():
+    clock = {"now": EVENING}
+
+    class Long(Flaky):
+        def __call__(self, step, log):
+            if step.id == "c":
+                clock["now"] = EVENING.replace(hour=20, minute=20)
+            return super().__call__(step, log)
+
+    fake = Long(fails=99)
+
+    def sleep(seconds):
+        clock["now"] += timedelta(seconds=seconds)
+
+    spec = _spec(
+        _step("market-files", "18:45", independent=True, retry_before="20:15"),
+        _step("c", "18:45"),
+        _step("d", "20:15"),
+    )
+    pipeline.run(
+        spec.id, {"timezone": "America/New_York"}, spec=spec, now_fn=lambda: clock["now"], sleep=sleep,
+        spawn=fake, holidays=set(),
+    )  # fmt: skip
+    assert fake.ran == ["market-files", "c", "d"]
+
+
+def test_only_a_step_given_a_last_time_is_tried_again_inside_the_run():
+    fake = Flaky(fails=99)
+    _run(_evening(retry_before=None), fake, now=EVENING)
+    assert fake.at == ["18:45"]
+
+
+def test_market_files_retries_until_the_window_its_script_reads_the_risk_reversal_in_closes():
+    steps = {s.id: s for j in derive(_cfg(), pipelines=True)[0] for s in j.steps}
+    assert {i for i, s in steps.items() if s.retry_before} == set(jobspec.RETRY_IN_RUN_BEFORE)
+    assert all(steps[i].independent for i in jobspec.RETRY_IN_RUN_BEFORE)
+    script = (Path(__file__).resolve().parents[3] / "scripts" / "fetch_market_files.py").read_text("utf-8")
+    h, m = steps["market-files"].retry_before.split(":")
+    assert f"RR_OVERNIGHT_OPENS = dt_time({int(h)}, {int(m)})" in script
 
 
 def test_a_step_that_is_off_or_gated_out_today_is_skipped_not_failed():

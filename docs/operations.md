@@ -266,6 +266,9 @@ that runs long delays the later ones instead of leaving them to read yesterday's
 - **Each pipeline starts at its first step's time and catches up for its longest step.** A failed run
   is retried twice inside that window, from the step that failed: steps that were `ok` that day are
   not run again. `run.py pipeline <name> --fresh` runs everything again.
+- **The evening `market-files` fetch is also tried again inside the run**, every 20 minutes between the
+  later steps until 20:15, because the SPX risk reversal it reads is gone after that and the run's own
+  retry comes only when the last step has ended.
 - **The results**: `run.py status` shows each pipeline's per-step status, exit code and seconds in its
   row; `~/.cherrypick/state/pipeline.<name>.json` also keeps the stderr tail of a failed step. The job's
   `last_error` (shown on the System page) names the pipeline and the step, and so does the
