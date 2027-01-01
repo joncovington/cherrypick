@@ -13,6 +13,10 @@ beyond the latest release.
 
 ### In detail
 
+- **Every position rule's default now sits in one file.** `packages/manage/src/cherrypick/manage/rules.default.json`
+  holds each value with a note on what it does, and replaces manage's `config.example.json`. Your
+  `~/.cherrypick/config/manage.json` still overrides it key by key, and no rule changed. If the shipped file is
+  missing or broken the daily evaluation stops and names it, rather than judging your trades by other numbers.
 - **The ladder can run several funds in one account.** Each fund rests its own buys. When the account has no room for
   another lot, every resting buy there is cancelled, you get an alert, and the buys return once a lot sells. Resting
   buys used to fill the limits themselves, so the first fund could keep the next from buying. Buys that fill at the

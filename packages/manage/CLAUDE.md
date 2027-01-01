@@ -116,17 +116,18 @@ of that day, not today's.
   the book, never do. The stress alone estimates a leg our model could not price, from the broker's
   greeks, and says so; every other reading still leaves it out and names it.
 - **P&L is a mark.** Gross always; net of the chain's recorded fees where a chain reconciled, and null (never gross relabelled) where it did not.
-- **The ruleset is data.** Thresholds and evidence grades live in `rules.DEFAULT_RULES` and the operator's
-  `~/.cherrypick/config/manage.json`; an override key the default lacks is reported, never applied.
-  `config.example.json` is the documented default and `tests/test_rules.py` fails if it drifts.
+- **The ruleset is data.** Every default value is in `src/cherrypick/manage/rules.default.json`, with a
+  note on each, and the operator's changes in `~/.cherrypick/config/manage.json`; an override key the
+  default lacks is reported, never applied. No default is written in Python and no read of one falls
+  back to a number (`tests/test_rules_file.py`). A missing or unreadable shipped file stops the run.
 
 ## Changing a rule
 
-A new rule needs: a default block with `evidence` (one of `rules.EVIDENCE_GRADES`), an id in
+A new rule needs: a block in `rules.default.json` with its `_comment` and `evidence` (one of `rules.EVIDENCE_GRADES`), an id in
 `RULE_IDS` and a place in `RULE_ORDER` (the tie-break between rules naming one action), an action from the fixed
 vocabulary (`ROLL_FOR_CREDIT`, `CLOSE`, `TAKE_PROFIT`, `ROLL_OR_CLOSE`, `CLOSE_LEGS`, `REVIEW`,
 `SETTLES`, `HOLD`), a test that
-shows it firing and not firing, the regenerated example, and a README row with its source and the
+shows it firing and not firing, and a README row with its source and the
 outside evidence. Its grade states the kind of evidence, never a likelihood: `tested` needs a
 published test or our own declared study behind it, `contested` when tests point against it, and say
 where it came from. No number ranks rules: a recommendation is chosen by action, then RULE_ORDER.

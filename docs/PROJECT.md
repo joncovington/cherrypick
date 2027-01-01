@@ -123,8 +123,8 @@ right choice for paper mode) disables its write-oriented functions.
 
 **3. Strategy details.** The fine-grained rules — symbols, target deltas, credit floors, entry
 windows, arms — live in each module's own config under `~/.cherrypick/config/` (`meic.json`,
-`flies.json`, `earnings.json`, …). A module without one runs from its shipped `config.example.json`;
-copy that to `~/.cherrypick/config/<module>.json` to change anything. MEIC's arms are a separate file,
+`flies.json`, `earnings.json`, …). A module without one runs from its shipped `config.example.json`
+(manage: `rules.default.json`); copy that to `~/.cherrypick/config/<module>.json` to change anything. MEIC's arms are a separate file,
 `~/.cherrypick/config/meic.risk.json` — see below. Each module's own docs explain every setting; start
 with the symbols and leave the rest at their defaults.
 

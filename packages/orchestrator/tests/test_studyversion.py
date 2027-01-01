@@ -179,3 +179,19 @@ def test_the_meic_studies_reach_the_replay_and_the_engine_but_no_live_module_els
         f"{MEIC}/tt.py",
         "packages/backtest/src/cherrypick/backtest/runner.py",
     } <= set(reach)
+
+
+def test_a_script_on_manages_rules_rests_on_their_values(tmp_path):
+    rules = "packages/manage/src/cherrypick/manage/rules.py"
+    values = "packages/manage/src/cherrypick/manage/rules.default.json"
+    files = {"s.py": "from cherrypick.manage import rules\n", "other.py": "x = 1\n", rules: "", values: "{}"}
+    _tree(tmp_path, files)
+    assert values in sv.dependencies(tmp_path / "s.py", tmp_path)
+    assert values not in sv.dependencies(tmp_path / "other.py", tmp_path)
+
+
+def test_every_data_file_a_module_reads_is_there():
+    for module, data in sv.DATA_FILES.items():
+        assert (Path(__file__).resolve().parents[3] / module).is_file() and (
+            Path(__file__).resolve().parents[3] / data
+        ).is_file()

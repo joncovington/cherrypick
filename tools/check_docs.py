@@ -290,6 +290,9 @@ def _check_ports() -> list[str]:
 #: Every annotated config template in the suite. Discovered, not listed: a new package's template
 #: should be covered the day it lands, not the day someone remembers to add it here.
 _CONFIG_EXAMPLE_NAME = "config.example.json"
+#: Manage's defaults file: its documented default and the values themselves, so a template like the rest.
+_RULES_DEFAULT_NAME = "rules.default.json"
+_TEMPLATE_NAMES = {_CONFIG_EXAMPLE_NAME, _RULES_DEFAULT_NAME}
 #: The orchestrator's, kept as a name for the tests that pin the original bug.
 _CONFIG_EXAMPLE = "packages/orchestrator/config.example.json"
 #: Files whose *text* counts as a mention. A key described in a module's CLAUDE.md but read by no
@@ -352,14 +355,14 @@ def _check_dead_config_keys(files: list[Path]) -> list[str]:
     hours after entry and was absent from that package's template, so the default ran with nothing in
     config to explain it.
     """
-    targets = [p for p in files if p.name == _CONFIG_EXAMPLE_NAME and p.exists()]
+    targets = [p for p in files if p.name in _TEMPLATE_NAMES and p.exists()]
     if not targets:
         return []
 
     literals: set[str] = set()
     text_blobs: list[str] = []
     for path in files:
-        if not path.exists() or path.name == _CONFIG_EXAMPLE_NAME:
+        if not path.exists() or path.name in _TEMPLATE_NAMES:
             continue
         if path.suffix == ".py":
             try:
