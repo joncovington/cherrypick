@@ -2,15 +2,13 @@ import type { LadderGuide, LadderGuideLive, LadderGuidePaper, StudyRow } from "@
 import { clock12 } from "../../lib/earningsToday";
 import { LADDER_SLIDES, type LadderSlideId } from "../../lightbox/navGroups";
 import { fmtUsdPlain } from "../../components/summary/kit";
-import { armWords, byArmOrder, ruleName } from "../../lib/ladderWords";
+import { armWords, byArmOrder, ownLevels, pct, ruleName } from "../../lib/ladderWords";
 
 /**
  * The words of the ladder's help tab. The rule's figures come from the settings (`cli guide`) and each study's
  * verdict from the local register: none is written here. A figure is null where the settings do not say.
  */
 
-/** 0.07 as "7%". */
-export const pct = (v: number): string => `${String(Math.round(v * 1000) / 10)}%`;
 /** Whole dollars without their cents. */
 export const dollars = (v: number): string => fmtUsdPlain(v).replace(/\.00$/, "");
 
@@ -99,7 +97,10 @@ export function buyRows(paper: LadderGuidePaper): BuyRow[] {
         drop,
         stepped: parts.length > 1,
         words: String(parts.at(-1)),
-        arms: byArmOrder(paper.arms.filter((a) => a.entry === entry)).map((a) => armWords(a.arm)),
+        arms: byArmOrder(paper.arms.filter((a) => a.entry === entry)).map((a) => {
+          const own = [...(a.symbols ? [`${a.symbols.join(" and ")} only`] : []), ...ownLevels(a.levels)];
+          return own.length === 0 ? armWords(a.arm) : `${armWords(a.arm)} (${own.join("; ")})`;
+        }),
       };
     });
 }

@@ -2,12 +2,18 @@
  *  made-up week worked by the rule. A part that does not read is null, with why. A figure is null where the arms do
  *  not share one. Every dollar is the module's. */
 
+import type { LadderFundLevels } from "./ladderArms.js";
+
 export interface LadderGuideArm {
   arm: string;
   entry: string;
   target: string;
   /** Live's paper twin: it takes live's settings. */
   follows: boolean;
+  /** The funds it buys where it lists its own; null where it buys every one, absent from an older module. */
+  symbols?: string[] | null;
+  /** Each fund it buys and sells by a drop and gain of its own; absent from an older module. */
+  levels?: LadderFundLevels;
 }
 
 export interface LadderGuidePaper {

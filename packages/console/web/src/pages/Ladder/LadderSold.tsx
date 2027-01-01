@@ -408,7 +408,7 @@ export function HoldCard({
 /* ---------------------------------------------------------------- one lot opened */
 
 const REASONS: Record<string, [target: string, why: string]> = {
-  target_gain: ["Target, +4% over cost", "+4% target"],
+  target_gain: ["Target, gain over cost", "gain target"],
   target_breakeven: ["Target, breakeven after fees", "breakeven target"],
   target_floor: ["Target, 95% of cost", "95% of cost target"],
 };

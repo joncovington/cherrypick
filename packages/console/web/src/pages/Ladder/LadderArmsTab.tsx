@@ -25,7 +25,7 @@ import type {
 import { useLadder, useLadderArms, useLadderLive, useLadderLiveArms, useLadderLiveStatus } from "../../lib/api";
 import { clock12 } from "../../lib/earningsToday";
 import { plural } from "../../lib/format";
-import { armWords, byArmOrder, waitWords } from "../../lib/ladderWords";
+import { armWords, byArmOrder, ownLevels, pct, waitWords } from "../../lib/ladderWords";
 import { Card } from "../../components/DataTable";
 import { CardWait } from "../../components/CardWait";
 import { Section } from "../../components/Section";
@@ -41,8 +41,6 @@ import { stampOf } from "./LadderSold";
 
 const p2 = (v: number) => v.toFixed(2);
 const at = (v: number) => `${v.toFixed(2)}%`;
-/** 0.07 as "7%". */
-const pct = (v: number) => `${String(Math.round(v * 1000) / 10)}%`;
 const WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 const count = (n: number) => WORDS[n] ?? String(n);
 /** The one value they all share, or null when they differ (or there are none). */
@@ -104,6 +102,8 @@ export interface RuleRow {
   key: string;
   entry: string;
   drop: number;
+  /** The funds its arms buy where they list them, and those at a step of their own: "TQQQ only", "TQQQ: 4% under". */
+  own: string[];
   arms: Running[];
   /** The fund drawn as the example, and the arm whose levels are drawn: the longest of the row's. */
   symbol: string | null;
@@ -119,9 +119,10 @@ export function ruleRows(t: Pick<LadderArms, "arms" | "funds" | "live_funds">): 
     // A rule that prices from a lot is best shown on a fund where it holds one; the rest share live's fund.
     const symbol = mine.find((s) => a.levels[s]!.from_last_lot) ?? mine.find((s) => t.live_funds.includes(s)) ?? mine[0] ?? null;
     const levels = symbol === null ? null : a.levels[symbol]!;
-    const key = [a.rule.entry, a.rule.drop, levels?.from_last_lot ? `${symbol} ${String(levels.start)}` : ""].join("|");
+    const own = [...(a.rule.symbols ? [`${a.rule.symbols.join(" and ")} only`] : []), ...ownLevels(a.rule.levels, "drop")];
+    const key = [a.rule.entry, a.rule.drop, own.join(), levels?.from_last_lot ? `${symbol} ${String(levels.start)}` : ""].join("|");
     const row = rows.get(key);
-    if (row === undefined) rows.set(key, { key, entry: a.rule.entry, drop: a.rule.drop, arms: [a], symbol, levels });
+    if (row === undefined) rows.set(key, { key, entry: a.rule.entry, drop: a.rule.drop, own, arms: [a], symbol, levels });
     else {
       row.arms.push(a);
       if (symbol === row.symbol && (levels?.steps.length ?? 0) > (row.levels?.steps.length ?? 0)) row.levels = levels;
@@ -204,7 +205,10 @@ const BUY_HELP = help("When they buy", [
     "Reached",
     "The lowest ask since the levels started was at or under that price. An arm with no room for another lot does not buy there.",
   ],
-  ["One fund as the example", "Every arm works each of its funds the same way. The last card has every fund's next buy."],
+  [
+    "One fund as the example",
+    "An arm works its funds by one rule. A fund it buys at a step of its own is named under the rule. The last card has every fund's next buy.",
+  ],
 ]);
 
 function BuyCard({ t }: { t: LadderArms }) {
@@ -236,6 +240,7 @@ function BuyCard({ t }: { t: LadderArms }) {
             <div className="lr-rule">
               <b>{RULES[r.entry]?.name ?? r.entry.replace(/_/g, " ")}</b>
               <p>{RULES[r.entry]?.words(pct(r.drop)) ?? NO_WORDS}</p>
+              {r.own.length > 0 && <p>{r.own.join("; ")}</p>}
             </div>
             <Steps symbol={r.symbol} levels={r.levels} />
             <div className="lr-who">
@@ -381,7 +386,7 @@ const SELL_HELP = help("When they sell", [
 function SellCard({ t }: { t: LadderArms }) {
   const groups = new Map<string, Running[]>();
   for (const a of byArmOrder(running(t.arms))) {
-    const key = JSON.stringify(a.rule.target);
+    const key = JSON.stringify([a.rule.target, ownLevels(a.rule.levels, "gain")]);
     groups.set(key, [...(groups.get(key) ?? []), a]);
   }
   const list = [...groups.values()].sort((a, b) => Number(falls(a[0]!.rule.target)) - Number(falls(b[0]!.rule.target)));
@@ -406,10 +411,12 @@ function SellCard({ t }: { t: LadderArms }) {
       <div className="lr-sell">
         {list.map((g) => {
           const x = g[0]!.rule.target;
+          const own = ownLevels(g[0]!.rule.levels, "gain");
           return (
-            <section key={JSON.stringify(x)}>
+            <section key={g[0]!.arm}>
               <h4>{falls(x) ? "Falling" : "Fixed"}</h4>
               <p className="muted">{targetWords(x)}</p>
+              {own.length > 0 && <p className="muted">{own.join("; ")}</p>}
               <div className="lr-who">
                 {g.map((a) => (
                   <ArmLink key={a.arm} arm={a.arm} />
@@ -683,8 +690,14 @@ const CAP = /_cap_full$|^dollar_ceiling$|^over_cap$/;
 /** Why an arm has no buy resting on a fund: a chip and the words beside it. Null when one rests. */
 export function stopped(a: LadderArmsRow, symbol: string, live: readonly string[]): [string, string] | null {
   const levels = a.levels[symbol];
-  if (levels === undefined)
-    return a.enabled ? ["not traded", live.length > 0 ? `live buys ${live.join(" and ")} only` : ""] : ["switched off", "it buys nothing"];
+  if (levels === undefined) {
+    if (!a.enabled) return ["switched off", "it buys nothing"];
+    const mine = a.rule?.symbols ?? null;
+    return [
+      "not traded",
+      mine !== null ? `it buys ${mine.join(" and ")} only` : live.length > 0 ? `live buys ${live.join(" and ")} only` : "",
+    ];
+  }
   const fund = a.room?.per_fund.find((f) => f.symbol === symbol);
   const next = a.next_buys[symbol] ?? null;
   const full = fund !== undefined && fund.taken >= fund.lots ? `full, ${fund.taken} of ${fund.lots}` : null;

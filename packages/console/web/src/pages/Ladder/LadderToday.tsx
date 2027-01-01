@@ -207,7 +207,7 @@ const PRICE_HELP = help("The price, and where the next lots buy", [
   ],
   [
     "Next buys",
-    "Each step is 7% under the one before. The first is priced from the last close, or from the last lot bought for the arm that works that way.",
+    "Each step is the arm's own percentage under the one before, which a fund may have its own of. The first is priced from the last close, or from the last lot bought for the arm that works that way.",
   ],
   ["Waits for a sale", "The lots before that step would fill the limit. The step buys only once a lot has sold."],
   ["Resting", "In Live, a buy at that price is waiting at the broker."],

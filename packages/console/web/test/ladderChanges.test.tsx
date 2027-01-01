@@ -144,6 +144,19 @@ describe("what a change reads as", () => {
       "buys at 5% steps, not 7%",
     );
     expect(page.changeWords(change({ differs: [] }))).toBe("another setting differs");
+    const levels = { AAAX: { drop: 0.04, gain: 0.02 } };
+    const own = change({ differs: ["levels"], rules: { own: rule("session", { levels }), against: rule("session") } });
+    expect(page.changeWords(own)).toBe("AAAX: 4% under, 2% over cost");
+    expect(page.ruleLines(own)).toContainEqual(["Funds at their own percentages", "none", "AAAX: 4% under, 2% over cost"]);
+    const back = change({ differs: ["levels"], rules: { own: rule("session"), against: rule("session", { levels }) } });
+    expect(page.changeWords(back)).toBe("no percentage of its own on AAAX");
+    const funds = change({
+      differs: [],
+      funds: ["AAAX"],
+      rules: { own: rule("session", { symbols: ["AAAX"] }), against: rule("session") },
+    });
+    expect(page.changeWords(funds)).toBe("the same rule, on funds of its own");
+    expect(page.ruleLines(funds)).toContainEqual(["Funds it buys", "every fund", "AAAX"]);
   });
 });
 
@@ -243,6 +256,19 @@ describe("the lots left out", () => {
 
 describe("the rule log", () => {
   const say = (over: Partial<LadderRuleChange>, live = false) => page.ruleChangeWords(log(over), live);
+  it("words an arm's own percentages and its funds, a first list of the same ones included", () => {
+    expect(say({ key: "levels:once", was: "", now: "AAAX: 4% under, 2% over cost" })).toEqual({
+      title: "Its own percentages for a fund",
+      now: "AAAX: 4% under, 2% over cost",
+      was: "none",
+    });
+    expect(say({ key: "symbols:once", was: "AAAX, BBBX", now: "AAAX" })).toEqual({
+      title: "The funds it buys",
+      now: "AAAX",
+      was: "AAAX, BBBX",
+    });
+    expect(say({ key: "symbols:once", was: "AAAX", now: "AAAX" }).was).toBeNull();
+  });
 
   it("puts the journal's rows in words", () => {
     expect(say({}).title).toBe("No new lot on a half day");

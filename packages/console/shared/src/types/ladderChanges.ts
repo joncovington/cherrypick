@@ -66,6 +66,8 @@ export interface LadderChange {
   /** The first day counted: the later of the two starts, or a rule change since. Null before both have run. */
   since: string | null;
   restarted: boolean;
+  /** The funds compared where the two list different ones, else null; absent from an older module. */
+  funds?: string[] | null;
   differs: Array<"entry" | "drop" | "target" | "gain" | "size" | "levels">;
   rules: { own: LadderChangeRule; against: LadderChangeRule };
   sessions: number;

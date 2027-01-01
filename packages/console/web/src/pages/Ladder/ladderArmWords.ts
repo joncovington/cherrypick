@@ -2,7 +2,8 @@
 import type { LadderArms, LadderArmsRow, LadderChange, LadderChanges, LadderLotApart, LadderRuleChange } from "@console/shared";
 import { plural } from "../../lib/format";
 import { nearestBuy, stopped } from "./LadderArmsTab";
-import { buysWords, pct } from "./LadderChangesTab";
+import { ownLevels, pct } from "../../lib/ladderWords";
+import { buysWords } from "./LadderChangesTab";
 import { lotSize } from "./LadderLots";
 import { spreadLabels } from "./LadderParts";
 
@@ -25,6 +26,11 @@ export function ruleSaid(a: Pick<LadderArmsRow, "rule" | "room" | "levels" | "lo
     close_reset: [`${d} steps under the latest 4 PM close`, "the levels move at 4 PM, not overnight"],
   };
   const gain = `${pct(target.gain)} over cost`;
+  /** With each fund the arm trades by a percentage of its own after it. */
+  const own = ([head, more]: Said, of: "drop" | "gain"): Said => [
+    head,
+    [more, ...ownLevels(a.rule!.levels, of)].filter((x) => x !== "").join("; "),
+  ];
   const sells: Said =
     target.hold_days === null
       ? [gain, "no stop, no time limit"]
@@ -49,7 +55,7 @@ export function ruleSaid(a: Pick<LadderArmsRow, "rule" | "room" | "levels" | "lo
           ].join(", ") || "a limit for each fund",
           `${lotSize(a.room).replace(/\.00\b/g, "")} lots, ${funds.length === 1 ? `${funds[0]!} only` : list(funds)}`,
         ];
-  return { buys: buys[entry] ?? [buysWords(a.rule), ""], sells, room };
+  return { buys: own(buys[entry] ?? [buysWords(a.rule), ""], "drop"), sells: own(sells, "gain"), room };
 }
 
 /* ---------------------------------------------------------------- its ladder */
@@ -72,22 +78,19 @@ export const fundsOf = (a: Pick<LadderArmsRow, "levels" | "lots">, funds: Ladder
 };
 
 type Funds = LadderArms["funds"];
-/** Whether the loop still sells the arm's lots of a fund: only while the arm runs and the fund is one of the ladder's. */
-export const selling = (a: Pick<LadderArmsRow, "rule">, funds: Funds, symbol: string): boolean =>
-  a.rule !== null && funds.some((f) => f.symbol === symbol);
+/** Whether the loop still sells the arm's lots: while the arm runs, on any fund, one the ladder no longer buys included. */
+export const selling = (a: Pick<LadderArmsRow, "rule">): boolean => a.rule !== null;
 
-/** A fund's bid; one the ladder no longer reads has only the bid its lots were last marked at. */
+/** A fund's bid; one the ladder no longer buys has the bid its lots were last marked at. */
 export const bidOf = (a: Pick<LadderArmsRow, "lots">, funds: Funds, symbol: string): number | null => {
   const read = funds.find((f) => f.symbol === symbol);
   return read === undefined ? (a.lots.find((l) => l.symbol === symbol)?.bid ?? null) : (read.bid?.bid ?? null);
 };
 
 /** The lot closest to its sale, of those the loop still sells. */
-export function nearestSale(a: LadderArmsRow, funds: Funds): LadderArmsRow["next_sale"] {
+export function nearestSale(a: LadderArmsRow): LadderArmsRow["next_sale"] {
   const going = a.lots.flatMap((l) =>
-    l.to_go_pct === null || l.target === null || !selling(a, funds, l.symbol)
-      ? []
-      : [{ symbol: l.symbol, price: l.target, to_go_pct: l.to_go_pct }],
+    l.to_go_pct === null || l.target === null || !selling(a) ? [] : [{ symbol: l.symbol, price: l.target, to_go_pct: l.to_go_pct }],
   );
   return going.sort((x, y) => x.to_go_pct - y.to_go_pct)[0] ?? null;
 }
@@ -96,7 +99,7 @@ export function nearestSale(a: LadderArmsRow, funds: Funds): LadderArmsRow["next
 export function rungsOf(a: LadderArmsRow, funds: Funds, symbol: string): Rung[] {
   const bid = bidOf(a, funds, symbol);
   if (bid === null) return [];
-  const sells = selling(a, funds, symbol);
+  const sells = selling(a);
   const sales = a.lots.flatMap((l): Rung[] =>
     !sells || l.symbol !== symbol || l.target === null || l.to_go_pct === null
       ? []
@@ -164,11 +167,10 @@ export function placed(rungs: readonly Rung[], s: Scale): Array<{ y: number; lab
 }
 
 /** What a fund's ladder can still take: "Room for 1 more", or why no buy waits. */
-export function roomSaid(a: LadderArmsRow, funds: Funds, symbol: string, live: readonly string[]): string {
-  if (!selling(a, funds, symbol)) {
-    const why = a.rule === null ? "Switched off" : "No longer one of the ladder's funds";
-    return a.lots.some((l) => l.symbol === symbol) ? `${why}, so its lots are not sold` : why;
-  }
+export function roomSaid(a: LadderArmsRow, symbol: string, live: readonly string[]): string {
+  if (!selling(a)) return a.lots.some((l) => l.symbol === symbol) ? "Switched off, so its lots are not sold" : "Switched off";
+  // The read gives levels for every fund the arm buys, so a fund without them is here only for its lots.
+  if (a.levels[symbol] === undefined) return "It buys no more of this fund, and still sells these lots";
   const stop = stopped(a, symbol, live);
   const up = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
   if (stop !== null) return up(stop[1] === "" ? stop[0] : `${stop[0]}, ${stop[1]}`);
