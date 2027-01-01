@@ -26,7 +26,7 @@ beyond the latest release.
   you switch off is no longer bought, and the paper lots you hold in it are now sold at their target. They used to sit
   unsold. Two arms with different lists are compared on the funds both trade. `cli check` now names an arm the loop
   skips, such as one that lists a fund you took out.
-- **The Config page can no longer change what your live ladder trades by.** The default drop, gain and fewest shares,
+- **The Config page can no longer change what your live ladder trades by.** The default rules, drop, gain and fewest shares,
   and the settings of any arm a live account uses, are now edited by hand only. Paper-only arms stay editable.
 - **A symbol added to an armed ladder needs its own YES.** It used to start buying on the next check. Now it buys
   nothing, and you get an alert, until you arm that account again. Symbols already armed trade on as before, and so

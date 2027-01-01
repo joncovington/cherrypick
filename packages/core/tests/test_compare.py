@@ -238,7 +238,9 @@ def test_a_key_that_names_its_arm_starts_that_arm_alone(tmp_path):
             ],
         )
     conn.close()
-    era = compare.module_comparison("bwb", db_path=path, session="2026-10-12")["era"]
+    m = compare.module_comparison("bwb", db_path=path, session="2026-10-12")
+    era = m["era"]
+    assert {a["arm"]: a["start_reason"] for a in m["arms"]} == {"control": "era", "delta": "arm_changed"}
     assert era["start"] == "2026-08-28"
     assert era["arm_starts"] == {"delta": "2026-09-05"}
 

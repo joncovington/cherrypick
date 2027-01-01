@@ -170,6 +170,8 @@ def era_window(module: str, breaks: list[dict], session: str) -> dict:
             {"break_date": bb["break_date"], "kind": bb["kind"], "reason": bb["reason"]} if bb else None
         ),
         "arm_starts": {arm: date for arm, (date, _row) in era["arm_starts"].items()},
+        # The arms whose window starts at a change to their own rule, not at the day they joined.
+        "changed": sorted(arm for arm, (_date, row) in era["arm_starts"].items() if row["kind"] in ARM_KINDS),
         "caveats": caveats,
         "ignored_future": era["ignored_future"],
     }
@@ -410,7 +412,8 @@ def module_comparison(
         if scope == "era" and schema in _ledgers.ERA_SCHEMAS:
             start_reason = "era_stamp"
         elif scope == "era" and a in era["arm_starts"]:
-            start, start_reason = era["arm_starts"][a], "arm_added"
+            start = era["arm_starts"][a]
+            start_reason = "arm_changed" if a in era["changed"] else "arm_added"
         elif scope == "era" and era["start"]:
             start, start_reason = era["start"], "era"
         entry: dict[str, Any] = {

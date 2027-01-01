@@ -249,6 +249,20 @@ def test_breaks_are_deduped(tmp_path):
     conn.close()
 
 
+def test_a_first_list_of_the_same_funds_is_no_break(tmp_path):
+    conn = sqlite3.connect(tmp_path / "x.db")
+    conn.row_factory = sqlite3.Row
+    conn.execute(
+        "CREATE TABLE measurement_breaks (break_date TEXT, key TEXT, old_value TEXT, new_value TEXT)"
+    )
+    conn.executemany(
+        "INSERT INTO measurement_breaks VALUES (?, ?, ?, ?)",
+        [("2026-11-16", "symbols:once", "TQQQ", "TQQQ"), ("2026-11-17", "symbols:once", "TQQQ", "SOXL")],
+    )
+    assert facts._measurement_breaks(conn) == ["2026-11-17"]
+    conn.close()
+
+
 # --------------------------------------------------------------------------- artifact
 
 
