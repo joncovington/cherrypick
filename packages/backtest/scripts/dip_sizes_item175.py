@@ -244,9 +244,15 @@ def years() -> range:
     return range(2008, int(THROUGH[:4]) + 1)
 
 
+def whole(bar: Bar) -> bool:
+    """Its low and high hold its open and close. The broker's bar before a split can carry a post-split
+    open, high and low beside a right close, which would replay as a deep dip that never traded."""
+    return bar.l <= min(bar.o, bar.c) + 1e-6 and bar.h >= max(bar.o, bar.c) - 1e-6
+
+
 def daily(conn, symbol: str, tick=None) -> list[Bar]:
-    """Item 26's merge, read a year at a time by key: the broker's bar unless missing or its close is
-    over 1% from Yahoo's."""
+    """Item 26's merge, read a year at a time by key: the broker's bar unless missing, its close is
+    over 1% from Yahoo's, or its own prices disagree (`whole`)."""
     sql = (
         "SELECT start, open, high, low, close FROM bars WHERE symbol = ? AND source = ? "
         "AND interval = '1d' AND start >= ? AND start < ?"
@@ -263,7 +269,7 @@ def daily(conn, symbol: str, tick=None) -> list[Bar]:
     out = []
     for d in sorted(set(broker) | set(yahoo)):
         b, y = broker.get(d), yahoo.get(d)
-        out.append(b if b and (y is None or abs(b.c / y.c - 1) <= DISAGREE) else y)
+        out.append(b if b and (y is None or (whole(b) and abs(b.c / y.c - 1) <= DISAGREE)) else y)
     return out
 
 

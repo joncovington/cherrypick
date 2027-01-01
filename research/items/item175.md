@@ -47,7 +47,9 @@ and its correlation with SOXL, and the bars' errors named below. No fill, hold o
   `matched` is the dip the fund reached as often as SOXL reached 7% from 2024-01-02 to 2026-10-29, with
   four sevenths of it as the recovery. It was set from the entry side only.
 - **Bars:** item 26's merge, the broker's daily candle unless it is missing or its close is over 1% from
-  Yahoo's. **A close nobody should buy from:** after a session whose close moved over 10 points away from
+  Yahoo's, and one addition: nor is it taken when its own low and high do not hold its open and close.
+  The broker's NVDL bar two sessions before its June 2026 split is the case: a right close beside an open,
+  high and low at a third of it, which would replay as a deep dip that never traded. **A close nobody should buy from:** after a session whose close moved over 10 points away from
   three times its 1x fund's move (QQQ, IWM, ITB, EWY), the next session takes no new lot, in the arm and
   in its random entries. NAIL's close of 2020-03-16 raised it: it shows no fall on a day its index fell
   hard, so the next session looks like a far deeper dip than it was. On the stored bars it bars five

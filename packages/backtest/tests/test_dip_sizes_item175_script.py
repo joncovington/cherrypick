@@ -159,6 +159,17 @@ def test_the_broker_bar_gives_way_to_yahoo_when_they_disagree(tmp_path):
     assert [b.c for b in got] == pytest.approx([close[days[0]] * 1.005, *(close[d] for d in days[1:])])
 
 
+def test_a_broker_bar_half_restated_for_a_split_gives_way_to_yahoo(tmp_path):
+    _, db = _small_store(tmp_path, sessions=3)
+    conn = sqlite3.connect(db)
+    day, px = conn.execute("SELECT start, close FROM bars WHERE symbol='NVDL' ORDER BY start").fetchall()[1]
+    third = (day, px / 3, px / 3, px / 3.1, px)  # the close is right, the rest a third of it
+    conn.execute("INSERT INTO bars VALUES ('NVDL','broker','1d',?,?,?,?,?,0)", third)
+    got = {b.day: b for b in m.daily(conn, "NVDL")}
+    conn.close()
+    assert got[day].l == pytest.approx(px * 0.98)
+
+
 def _small_store(tmp_path, sessions=400, start=date(2023, 1, 2), step=0.06):
     """Item 26's table with invented daily bars for every symbol read, and another symbol beside them."""
     db = tmp_path / "bars.db"
