@@ -910,3 +910,7 @@ file. The early items' provisional looks and pass tests are in
 ### 175. The share dip ladder on six leveraged funds at three dip and recovery sizes, against random entries, holding the fund and bills: a retest of items 26, 27, 28, 95, 129 and 135
 
 [Declaration](items/item175.md)
+
+### 176. Monthly calendars and diagonals on SPY, QQQ and IWM, with a half-debit exit and a 30-day limit: a retest of item 143 on partly read data
+
+[Declaration](items/item176.md)
