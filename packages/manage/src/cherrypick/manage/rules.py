@@ -218,11 +218,21 @@ def per_trade_risk_pct(cands: dict[str, Any], shape: str | None) -> float:
     """The share of net liq one trade of `shape` may risk: the shape's own cap in
     `per_trade_risk_pct_by_shape`, else that of the shape it is a variant of ("jade lizard (put wing)"
     is a jade lizard), else the shared `per_trade_risk_pct`."""
+    name = _risk_shape(cands, shape)
+    return float(cands["per_trade_risk_pct"] if name is None else cands[RISK_BY_SHAPE][name])
+
+
+def per_trade_risk_key(cands: dict[str, Any], shape: str | None) -> str:
+    """The key `per_trade_risk_pct` reads its answer from."""
+    name = _risk_shape(cands, shape)
+    base = "portfolio.candidates"
+    return f"{base}.per_trade_risk_pct" if name is None else f"{base}.{RISK_BY_SHAPE}.{name}"
+
+
+def _risk_shape(cands: dict[str, Any], shape: str | None) -> str | None:
     own = cands.get(RISK_BY_SHAPE) or {}
-    for name in (shape or "", (shape or "").split(" (")[0]):
-        if own.get(name) is not None:
-            return float(own[name])
-    return float(cands["per_trade_risk_pct"])
+    names = (shape or "", (shape or "").split(" (")[0])
+    return next((n for n in names if own.get(n) is not None), None)
 
 
 def _merge_by_shape(rule: dict[str, Any], over: dict[str, Any], path: str, warnings: list[str]) -> dict:

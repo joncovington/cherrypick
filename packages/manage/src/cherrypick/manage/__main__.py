@@ -16,6 +16,7 @@ the latest by default -- under the current rules, moved to its stored overlay wh
 changed threshold can be judged on yesterday's positions. `trades` reads a stored snapshot's history as
 trade records (traderecord.py) and totals them by origin and shape with their return on risk; with
 `--apply` it starts or adds to the write-once store, which every later full evaluation then adds to.
+A full `evaluate` also records the exit plan of each new order placed by hand, once (entryplan.py).
 `exit-plans` reads one day's income lists and writes the exit plan of every trade in them (exitplan.py),
 judged as if opened that day; it needs no snapshot. `rules` prints the effective ruleset and
 anything in the override file that could not be applied. Every command prints one JSON object.
@@ -31,6 +32,7 @@ from pathlib import Path
 from cherrypick.core.jsonio import write_json_atomic
 
 from cherrypick.manage import entrydelta as _entrydelta
+from cherrypick.manage import entryplan as _entryplan
 from cherrypick.manage import evaluate as _evaluate
 from cherrypick.manage import exitplan as _exitplan
 from cherrypick.manage import paths as _paths
@@ -50,6 +52,7 @@ def _run(snapshot: dict, rules_path: str | None, *, store: bool = True) -> dict:
     result["rules_source"] = source
     result["remark"] = snapshot.get("remark")
     session = result["session"]
+    entry_plans = _add_entry_plans(snapshot, result, rules, source) if store else None
     if store:
         write_json_atomic(_paths.snapshot_path(session), snapshot)
         _paths.marks_path(session).unlink(missing_ok=True)
@@ -77,7 +80,24 @@ def _run(snapshot: dict, rules_path: str | None, *, store: bool = True) -> dict:
         "rule_warnings": warnings,
         "error": result.get("error"),
         "trade_records": trade_records,
+        "entry_plans": entry_plans,
     }
+
+
+def _add_entry_plans(snapshot: dict, result: dict, rules: dict, source: str | None) -> dict | None:
+    """Record the exit plan of each hand order this snapshot is the first to see, and name on it the
+    ones it recorded, so the same snapshot read again records none. A failure is reported, never the
+    evaluation's."""
+    if "entry_plans" in snapshot or not result.get("ok"):
+        return None
+    try:
+        out = _entryplan.record(snapshot, result, rules, _paths.entry_plans_path(), source)
+    except Exception as exc:  # noqa: BLE001 -- a missing record, never a missing evaluation
+        out = {"error": f"{type(exc).__name__}: {exc}"[:300]}
+    if out is None:
+        return None
+    snapshot["entry_plans"] = out.get("added") or []
+    return {**out, "added": len(snapshot["entry_plans"])}
 
 
 def _add_trade_records(snapshot: dict) -> dict | None:

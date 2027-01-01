@@ -44,6 +44,11 @@ def trade_records_path() -> Path:
     return data_dir() / "trade-records.json"
 
 
+def entry_plans_path() -> Path:
+    """Each hand order's exit plan as it stood at entry (entryplan.py); added to, never rewritten."""
+    return data_dir() / "entry-plans.json"
+
+
 def exit_plans_path(session: str) -> Path:
     """The exit plan of every trade in that day's income lists (exitplan.py)."""
     return data_dir() / f"exit-plans-{session}.json"

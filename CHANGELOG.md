@@ -13,6 +13,11 @@ beyond the latest release.
 
 ### In detail
 
+- **Every option trade you enter by hand has its exit plan saved.** The first daily-review reading after your order
+  fills keeps its take profit, its stop, the last day to hold it and how much of the account it risks, along with the
+  rules you had that day. The plan is never changed afterwards, and it says whether it was made at entry or late. A
+  later release will compare these with what you did. Same-day SPX and XSP trades are not saved yet.
+  `entry_plan.enabled` in `manage.json` turns it off.
 - **Finished backtest runs can take far less disk.** `python -m cherrypick.backtest compress-runs --apply` has Windows
   compress their session files where they are. Nothing is deleted and everything still opens them. Without `--apply`
   it only says what it would do. Windows only; on Linux the filesystem can do it.
