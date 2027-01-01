@@ -19,10 +19,6 @@ beyond the latest release.
   rule in plain words and whether that part was backtested; to change one you work on a copy. "Today, live" is now
   **Would it enter now?**, and lists what each rule read, which one stops it, and which were not reached. A draft you
   leave is offered back until you reload the page.
-- **Calendars and diagonals are closed, not rolled.** When the monthly short is due, the daily review now says to close
-  the whole trade, winning or losing. Our own study found no shape where selling the next month beat closing. A trade you
-  marked as a PMCC still rolls, and so does a short you sell week by week. If you hold a PMCC and have not marked it,
-  mark it, or it will be told to close. `roll.diagonal_short.marked_pmcc_only` in `manage.json` turns this off.
 - **Finished backtest runs can take far less disk.** `python -m cherrypick.backtest compress-runs --apply` has Windows
   compress their session files where they are. Nothing is deleted and everything still opens them. Without `--apply`
   it only says what it would do. Windows only; on Linux the filesystem can do it.
