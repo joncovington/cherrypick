@@ -987,6 +987,29 @@ that differs is counted in `differs`, never written over.
 - **Nothing is dropped.** Futures, money movements and rows the history cannot place (`unreconciled`)
   are buckets per account, and `unaccounted` states what the records and buckets miss of the history.
 
+## The entry plan of a hand order
+
+Each full evaluation records, in `entry-plans.json`, the exit plan of every order placed by hand that it is
+the first to see (`entryplan.py`): the take profit, the stop, a calendar's price stop and the last day, with
+the order's legs, cash and fees, its risk as a share of net liq beside the cap, the quotes used and the
+ruleset in force. It is there so the plan can be held against what was done. Nothing reads it back into a
+verdict. `entry_plan.enabled` turns it off.
+
+- **One plan per opening order.** Two diagonals that share a short contract are one trade to the evaluation
+  and two plans here; the trade's own levels at that moment sit beside each (`trade`). A roll or a partial
+  close writes nothing: the opening order's plan stands.
+- **When it was made is on the record.** `timing` is `at_entry` when the snapshot finished within
+  `entry_plan.max_gap_seconds` (600) of the last fill, the same session, else `late` with the reason. No
+  snapshot follows a fill after 16:10 ET, so such a plan is late.
+- **An order already closed, or with a leg unquoted, is priced from its fills.** A line that needs a quote or
+  the model is null, with why in `missing`.
+- **Dollars are the whole position's, gross**: the level's value plus the order's cash. The opening fees are
+  their own field and no closing fee is estimated.
+- **Never rewritten.** An order whose fills later read differently is named in `differs`; one a loop's ledger
+  claims later is marked `claimed`. A loop's ledger error records nothing for that account.
+- **Not recorded:** an order still part-filled (it waits), orders filled before the store's first session,
+  and same-day trades on the `exclude.zero_dte_underlyings` names, which have no level here.
+
 ## The premium pace
 
 `premium.py` reads three figures side by side for the broker tool's designated account (the

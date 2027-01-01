@@ -17,6 +17,11 @@
     "days": 30,
     "evidence": "ours"
   },
+  "entry_plan": {
+    "_comment": "The take profit, stop and last day of every order placed by hand, recorded once from the first full snapshot after it fills, for an audit later (entry-plans.json). A record is called at_entry when that snapshot finished within max_gap_seconds of the last fill, on the same session; any other is late. It changes no verdict.",
+    "enabled": true,
+    "max_gap_seconds": 600
+  },
   "credit": {
     "_comment": "A trade opened for a net credit. capture = share of the credit kept; stop fires when the loss reaches loss_multiple_of_credit x the credit; time_exit acts at the nearest short's DTE (a winner may roll, a loser closes).",
     "take_profit": {

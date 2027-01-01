@@ -207,7 +207,8 @@ what it may write. The package's own CLAUDE.md holds the detail.
   network; read on the console's Live → positions and Live → portfolio tabs. Off until
   `manage.enabled`. The snapshot also carries a read-only copy of every live loop's ledger positions and
   order ids, from which manage keeps the real account's trade records (`trade-records.json`, in its own
-  home) for return on risk. It also writes an exit plan for every trade in the day's income lists
+  home) for return on risk, and the exit plan of each order placed by hand, once, as it stood at entry
+  (`entry-plans.json`). It also writes an exit plan for every trade in the day's income lists
   (`exit-plans-<session>.json`, from the technicals file the orchestrator hands it), judged by the same
   code as an opened trade.
 - **packages/advisor** — the deterministic half of the AI advisor: variants of one saved automation,

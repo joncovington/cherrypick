@@ -1,0 +1,405 @@
+"""The exit plan of every order placed by hand, recorded once when it is first seen, so the plan can be
+audited against what was done.
+
+**One record per opening order**, keyed by its trade-record id (`traderecord.py`: `hand:<account>:<order>`).
+An order that closes anything (a roll, a partial close) gets none: the opening order's plan stands. A fill
+a loop's ledger holds is never the hand's; one the ledger claims only later is marked `claimed`, its plan
+left as it was.
+
+**There is no second calculation here.** An order that is the whole of an evaluated trade takes that
+trade's own levels. One that joined a trade (an add, a short sold against a held long) is put through
+`evaluate.evaluate_trade` by itself, as a chain of that one order, and the joined trade's levels are kept
+beside it: two diagonals sharing a short contract have a plan each.
+
+**Every record says when it was made.** `timing` is `at_entry` when the snapshot was finished within
+`entry_plan.max_gap_seconds` of the order's last fill, the same session; otherwise `late`, with why. A
+plan made afterwards can never read as one made at entry.
+
+**An order no longer held, or with a leg unquoted, is priced from its fills alone**: a line its cash, its
+dates and its payoff at a single expiry settle is given; one that needs a quote or the model is null with
+its reason in `missing`.
+
+**Nothing is rewritten.** A later reading of the order that differs is named in `differs`. The effective
+ruleset is stored once per distinct hash and each record names its own. A damaged store is left alone.
+
+Advice only: this module knows no broker, and `record` touches the one store file.
+"""
+
+from __future__ import annotations
+
+import copy
+import hashlib
+import json
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+from cherrypick.core.jsonio import write_json_atomic
+
+from cherrypick.manage import chains as _chains
+from cherrypick.manage import evaluate as _evaluate
+from cherrypick.manage import exitplan as _exitplan
+from cherrypick.manage import pmcc as _pmcc
+from cherrypick.manage import rules as _rules
+from cherrypick.manage import shapes as _shapes
+from cherrypick.manage import traderecord as _traderecord
+from cherrypick.manage import wheel as _wheel
+from cherrypick.manage.entrydelta import _when
+from cherrypick.manage.premium import _et_day
+
+MULTIPLIER = 100
+LINES = ("take_profit", "stop", "price_stop", "time_exit")
+# A broker order in one of these can fill no further.
+DONE = {"filled", "cancelled", "rejected", "expired", "removed", "partially removed"}
+
+
+def _history(snapshot: dict[str, Any], account: str) -> dict[str, Any]:
+    """The block holding one account's history and the day's orders."""
+    if account == snapshot.get("history_account"):
+        return snapshot
+    return (snapshot.get("accounts_history") or {}).get(account) or {}
+
+
+def _order_rows(rows: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    out: dict[str, list[dict[str, Any]]] = {}
+    for r in rows:
+        if r.get("transaction_type") == "Trade" and r.get("order_id") is not None:
+            out.setdefault(str(r["order_id"]), []).append(r)
+    return out
+
+
+def _timing(rows: list[dict[str, Any]], snapshot: dict[str, Any], max_gap: float) -> dict[str, Any]:
+    """When the order last filled, when the plan's quotes were taken, and whether that is at entry."""
+    last = max(rows, key=lambda r: str(r.get("executed_at")))["executed_at"]
+    filled, taken = _when(last), _when(snapshot.get("generated_at"))
+    gap = (taken - filled).total_seconds() if filled and taken else None
+    why = None
+    if gap is None:
+        why = "the fill or the snapshot has no readable time"
+    elif str(_et_day(last)) != str(snapshot.get("session")):
+        why = "filled on an earlier session"
+    elif gap < 0:
+        why = "the fill is stamped after the snapshot"
+    elif gap > max_gap:
+        why = f"the snapshot came more than {max_gap:g} seconds after the fill"
+    return {
+        "filled_at": last,
+        "snapshot_at": snapshot.get("generated_at"),
+        "gap_seconds": None if gap is None else round(gap, 1),
+        "timing": "late" if why else "at_entry",
+        "late_reason": why,
+    }
+
+
+def _raw_legs(
+    underlying: str, legs: list[dict[str, Any]], held: dict[str, dict[str, Any]] | None
+) -> list[dict[str, Any]]:
+    """The order's legs as a broker snapshot spells them, at the fill's price; marked at the held leg's
+    quote, or at the fill when `held` is None."""
+    out = []
+    for leg in legs:
+        quantity = -leg["quantity"] if leg["action"].startswith("Sell") else leg["quantity"]
+        occ = _wheel.occ(leg["symbol"])
+        per = MULTIPLIER if occ else 1
+        quoted = held[leg["symbol"]] if held is not None else {}
+        mid = float(quoted["mid"]) if quoted else leg["price"]
+        out.append(
+            {
+                **quoted,
+                "symbol": leg["symbol"],
+                "underlying": underlying,
+                "instrument_type": "Equity Option" if occ else "Equity",
+                "right": occ["right"] if occ else None,
+                "strike": occ["strike"] if occ else None,
+                "expiration": occ["expiration"] if occ else None,
+                "quantity": quantity,
+                "open_price": leg["price"],
+                "mid": mid,
+                "priced": True,
+                "value": quantity * mid * per,
+                "open_pl": quantity * (mid - leg["price"]) * per,
+            }
+        )
+    return out
+
+
+def _unquoted_gaps(trade: dict[str, Any], expiries: list[str], rules: dict[str, Any]) -> dict[str, str]:
+    """The lines that fills alone cannot settle. At one expiry the payoff is arithmetic, so none is."""
+    if len(expiries) < 2:
+        return {}
+    why = "needs a quote: the legs expire on different days"
+    gaps = {"price_stop": why}
+    if _shapes.risk_judged(trade["shape"]):
+        return {**gaps, "take_profit": why, "stop": why}
+    if trade["kind"] == "credit":
+        return {**gaps, "stop": why}
+    if trade["shape"] in rules["debit"]["take_profit"]["max_gain_cap"]["shapes"]:
+        gaps["take_profit"] = why
+    return gaps
+
+
+def _plan(
+    trade: dict[str, Any], opened: date, cash: float, rules: dict[str, Any], gaps: dict[str, str]
+) -> dict[str, Any]:
+    """The lines read off a judged trade: each with its whole-position value, its gross P&L on the
+    order's own cash, its rule and its evidence; `missing` says why one is null."""
+    found = _exitplan.lines(trade, opened, rules)
+    price_stop = trade["exit_levels"].get("price_stop")
+    if price_stop:
+        price_stop = {
+            **price_stop,
+            "rule": "debit.price_stop",
+            "evidence": rules["debit"]["price_stop"]["evidence"],
+        }
+    found["price_stop"] = price_stop
+    missing = {}
+    for name in LINES:
+        if name in gaps:
+            found[name] = None
+        if found[name] is None:
+            missing[name] = gaps.get(name) or f"no rule sets one for this {trade['shape'] or 'position'}"
+        elif "close_value" in found[name]:
+            found[name]["pnl_gross"] = round(found[name]["close_value"] + cash, 2)
+    return {
+        "kind": trade["kind"],
+        "shape": trade["shape"],
+        "intent": trade["intent"],
+        "wheel_put": trade["wheel_put"],
+        **{name: found[name] for name in LINES},
+        "missing": missing,
+    }
+
+
+def _build(
+    rec: dict[str, Any],
+    rows: list[dict[str, Any]],
+    snapshot: dict[str, Any],
+    account: dict[str, Any] | None,
+    judged: dict[str, Any] | None,
+    rules: dict[str, Any],
+    rules_hash: str,
+) -> dict[str, Any]:
+    """One order's record. `account` is its positions in the snapshot, `judged` its evaluation."""
+    name, oid = rec["underlying"], str(rows[0]["order_id"])
+    chain = _chains.from_orders([rows[0]["order_id"]], rows, [])
+    (order,) = chain["orders"]
+    opened = date.fromisoformat(rec["opened"])
+    timing = _timing(rows, snapshot, float(rules["entry_plan"]["max_gap_seconds"]))
+    metrics = (snapshot.get("metrics") or {}).get(name) or {}
+
+    held = {
+        _evaluate._leg_symbol(leg): leg
+        for u in (account or {}).get("underlyings") or []
+        for leg in u.get("legs") or []
+        if leg.get("priced") and leg.get("mid") is not None
+    }
+    quoted = rec["status"] == "open" and all(leg["symbol"] in held for leg in order["legs"])
+    raw = _raw_legs(name, order["legs"], held if quoted else None)
+    options = [leg for leg in raw if leg["right"]]
+
+    joined = next(
+        (
+            t
+            for t in (judged or {}).get("trades") or []
+            if oid in [str(o) for o in (t.get("trade_ident") or {}).get("orders") or []]
+        ),
+        None,
+    )
+    whole = bool(
+        joined
+        and joined["basis"] == "order_chain"
+        and [str(o) for o in joined["trade_ident"]["orders"]] == [oid]
+        and {_evaluate._leg_symbol(leg): leg["quantity"] for leg in joined["legs"]}
+        == {leg["symbol"]: leg["quantity"] for leg in raw}
+    )
+    spot = metrics.get("last")
+    if not options:
+        plan = {
+            "kind": rec["kind"],
+            "shape": rec["shape"],
+            "intent": None,
+            "wheel_put": False,
+            **dict.fromkeys(LINES),
+            "missing": dict.fromkeys(LINES, "no rule sets one for shares"),
+        }
+    elif whole and quoted:
+        plan = _plan(joined, opened, order["net"], rules, {})
+    else:
+        expiries = sorted({leg["expiration"] for leg in options})
+        if quoted:
+            at = metrics
+        elif len(expiries) == 1:
+            # Only centres the payoff's price grid: at a single expiry no price or volatility enters it.
+            at = {"last": sum(leg["strike"] for leg in options) / len(options)}
+        else:
+            at = {}
+        trade = _evaluate.evaluate_trade(
+            name,
+            raw,
+            at,
+            opened,
+            None,
+            rules,
+            chain,
+            broker_greeks=snapshot.get("broker_greeks") if quoted else None,
+            trade_id=(joined or {}).get("trade_id"),
+            div_yield=_pmcc._yield(
+                (snapshot.get("underlying_history") or {}).get(name), opened.isoformat(), spot
+            )
+            if quoted
+            else None,
+        )
+        gaps = {} if quoted else _unquoted_gaps(trade, expiries, rules)
+        plan = _plan(trade, opened, order["net"], rules, gaps)
+
+    # The account's size is known at entry only from a snapshot of the same session.
+    same_day = rec["opened"] == str(snapshot.get("session"))
+    net_liq = (judged or {}).get("net_liq") if same_day else None
+    cands = rules["portfolio"]["candidates"]
+    fees = [_traderecord._fee(r) for r in rows]
+    return {
+        "id": rec["id"],
+        "session": snapshot.get("session"),
+        **timing,
+        "order": {
+            "order_id": oid,
+            "account": rec["account"],
+            "underlying": name,
+            "opened": rec["opened"],
+            "legs": order["legs"],
+            "cash": round(order["net"], 2),
+            "fees": None if None in fees else round(sum(fees), 2),
+        },
+        "plan": {"priced_from": "quotes" if quoted else "fills", **plan},
+        "risk": {
+            "risk": rec["risk"],
+            "risk_reason": rec["risk_reason"],
+            "net_liq": net_liq,
+            "net_liq_at": snapshot.get("generated_at") if net_liq else None,
+            "share": round(rec["risk"] / net_liq, 6) if rec["risk"] is not None and net_liq else None,
+            "cap": _rules.per_trade_risk_pct(cands, plan["shape"]),
+            "cap_key": _rules.per_trade_risk_key(cands, plan["shape"]),
+        },
+        "quotes": {
+            "spot": spot,
+            "legs": [
+                {
+                    "symbol": leg["symbol"],
+                    **{k: leg.get(k) for k in ("bid", "ask", "mid", "mark_source", "mark_age_seconds")},
+                }
+                for leg in raw
+            ],
+        }
+        if quoted
+        else None,
+        "trade": {
+            "trade_id": joined["trade_id"],
+            "grouped_by": joined.get("grouped_by"),
+            "orders": len(joined["trade_ident"]["orders"]),
+            "whole": whole,
+            "exit_levels": copy.deepcopy(joined["exit_levels"]),
+        }
+        if joined
+        else None,
+        "ruleset": rules["ruleset"],
+        "rules": rules_hash,
+        "claimed": None,
+    }
+
+
+def _same_day_index(rec: dict[str, Any], rules: dict[str, Any]) -> bool:
+    """An order on a name whose same-day legs the ruleset leaves out, holding one: no level is set yet."""
+    names = {s.upper() for s in rules["exclude"]["zero_dte_underlyings"]}
+    day = rec["opened"][2:].replace("-", "")
+    return str(rec["underlying"]).upper() in names and any(
+        leg["expiration"] == day for leg in rec["entry_legs"]
+    )
+
+
+def _empty() -> dict[str, Any]:
+    return {"added": [], "late": 0, "claimed": 0, "waiting": 0, "same_day_index": 0, "errors": {}}
+
+
+def record(
+    snapshot: dict[str, Any],
+    result: dict[str, Any],
+    rules: dict[str, Any],
+    path: Path,
+    rules_source: str | None = None,
+) -> dict[str, Any] | None:
+    """Add a record for each hand order the store lacks and return what was done, or None when the
+    record is off or the store cannot be read. The store starts on its first call and never reaches
+    back: an order filled on an earlier session than that is left to the backfill."""
+    if not rules["entry_plan"]["enabled"]:
+        return None
+    store: dict[str, Any] = {"since": snapshot["session"], "rules": {}, "records": {}, "differs": []}
+    started = path.exists()
+    if started:
+        try:
+            read = json.loads(path.read_text(encoding="utf-8"))
+            store = {**read, **{k: type(v)(read[k]) for k, v in store.items()}}
+        except (OSError, ValueError, KeyError, TypeError):
+            return {**_empty(), "errors": {"store": f"{path.name} cannot be read; nothing was recorded"}}
+    out = _empty()
+    before = json.dumps(store, sort_keys=True)
+    built = _traderecord.from_snapshot(snapshot)
+    accounts = {a.get("account_key"): a for a in (snapshot.get("positions") or {}).get("accounts") or []}
+    judged = {a.get("account_key"): a for a in result.get("accounts") or []}
+    text = json.dumps(rules, sort_keys=True)
+    digest = hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+    ledger = _traderecord._ledger_index(snapshot.get("live_ledger_positions"))
+
+    for key, block in built["accounts"].items():
+        masked = f"****{str(key)[-4:]}"
+        error = block.get("error") or "; ".join(block.get("ledger_errors") or [])
+        if not built["ledger_copy"]:
+            error = "the snapshot has no copy of the loops' ledgers"
+        if error:
+            out["errors"][masked] = error
+            continue
+        view = _history(snapshot, key)
+        rows = _order_rows(view.get("account_transactions") or [])
+        filling = {
+            str(o.get("id"))
+            for o in view.get("working_orders") or []
+            if str(o.get("status") or "").lower() not in DONE
+        }
+        for rec in block["records"]:
+            oid = rec["id"].rsplit(":", 1)[-1]
+            if rec["origin"] != "hand" or oid not in rows or (rec["opened"] or "") < store["since"]:
+                continue
+            if any(_chains._closes(r) for r in rows[oid]):
+                continue
+            if oid in filling:
+                out["waiting"] += 1
+                continue
+            have = store["records"].get(rec["id"])
+            if have is not None:
+                (order,) = _chains.from_orders([rows[oid][0]["order_id"]], rows[oid], [])["orders"]
+                now = (order["legs"], round(order["net"], 2))
+                if (
+                    now != (have["order"]["legs"], have["order"]["cash"])
+                    and rec["id"] not in store["differs"]
+                ):
+                    store["differs"].append(rec["id"])
+                continue
+            if _same_day_index(rec, rules):
+                out["same_day_index"] += 1
+                continue
+            try:
+                new = _build(rec, rows[oid], snapshot, accounts.get(key), judged.get(key), rules, digest)
+            except Exception as exc:  # noqa: BLE001 -- one order's plan never costs another's
+                out["errors"][f"{masked} {rec['underlying']}"] = f"{type(exc).__name__}: {exc}"[:300]
+                continue
+            store["records"][rec["id"]] = new
+            store["rules"].setdefault(digest, {"source": rules_source, "rules": json.loads(text)})
+            out["added"].append(rec["id"])
+            out["late"] += new["timing"] == "late"
+        for have in store["records"].values():
+            order = have["order"]
+            if order["account"] == key and have["claimed"] is None and order["order_id"] in ledger:
+                have["claimed"] = {"loop": ledger[order["order_id"]][0], "session": snapshot["session"]}
+                out["claimed"] += 1
+    if not started or json.dumps(store, sort_keys=True) != before:
+        write_json_atomic(path, store)
+    return out
