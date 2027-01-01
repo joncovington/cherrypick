@@ -97,7 +97,7 @@ def main() -> int:
     dash.add_argument("--serve", action="store_true", help="start the server (required)")
     dash.add_argument("--port", type=int, default=None, help="override the listen port")
     creds = sub.add_parser("credentials", help="inspect the suite broker credential (read-only)")
-    creds.add_argument("action", choices=["set", "show", "probe", "clear"])
+    creds.add_argument("action", choices=["set", "show", "probe"])
     args = parser.parse_args()
 
     node = shutil.which("node")

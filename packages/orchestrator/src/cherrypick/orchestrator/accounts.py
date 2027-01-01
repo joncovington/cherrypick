@@ -192,11 +192,10 @@ def _inheriting_modules(cfg: dict[str, Any]) -> list[str]:
 
 def keyring_store(cfg: dict[str, Any], module: str) -> CredentialStore | None:
     """Build the shared `CredentialStore` for a module from its config-declared `keyring_service`
-    (plus optional read-only `keyring_legacy_services`, and always the shared suite login as the
-    final fallback). None when the module declares no service.
+    (plus the shared suite login as its read-only fallback). None when the module declares no service.
 
     The shared-service fallback is unconditional, not config-driven, because every module's OWN
-    credentials.py already hardcodes it the same way (`legacy_service_names=(..., SHARED_SERVICE)`)
+    credentials.py already hardcodes it the same way (`legacy_service_names=(SHARED_SERVICE,)`)
     — that's what actually resolves at live-trading time. Before this fixed fallback, this store
     disagreed with that resolution for any module relying on the shared login rather than its own
     designated account (the common case): `cherrypick account`/the Live Ops card reported "no
@@ -206,9 +205,7 @@ def keyring_store(cfg: dict[str, Any], module: str) -> CredentialStore | None:
     service = cfgmod.module_keyring_service(mcfg, module)
     if not service:
         return None
-    legacy = tuple(mcfg.get("keyring_legacy_services") or ())
-    if SHARED_SERVICE not in legacy and service != SHARED_SERVICE:
-        legacy = legacy + (SHARED_SERVICE,)
+    legacy = () if service == SHARED_SERVICE else (SHARED_SERVICE,)
     return CredentialStore(service, legacy_service_names=legacy)
 
 

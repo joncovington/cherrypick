@@ -45,7 +45,6 @@ nothing else changes until a trade-scoped token is rotated in. Inspection comman
 ```
 python run.py credentials show     # source + masked values
 python run.py credentials probe    # validate now and report detected scope
-python run.py credentials clear    # remove pre-unification console-only slots
 ```
 
 ## Development

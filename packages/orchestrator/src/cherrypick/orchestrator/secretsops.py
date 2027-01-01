@@ -9,8 +9,8 @@ status-shaped: `secrets_status()` booleans, webhook set/not-set strings, and mas
 The writable service list is DERIVED (the shared suite login plus each configured module's
 `keyring_service`), never taken free-form from a client, and keys are restricted to the store's own
 `ALL_SECRETS`, less `account_number`: the live account is chosen against the broker in `accounts`,
-never typed here. Legacy read-only services (e.g. `tastytrade-mcp`) show through the stores' existing
-fallback chain but are never a write target. Pure keyring logic only: no HTTP here.
+never typed here. The shared login shows through each module store's fallback but is written only
+under its own name. Pure keyring logic only: no HTTP here.
 """
 
 from __future__ import annotations
@@ -48,11 +48,10 @@ def services(cfg: dict[str, Any], store_factory=CredentialStore) -> dict[str, di
         if not service:
             continue
         if service not in out:
-            legacy = tuple(mcfg.get("keyring_legacy_services") or ()) + (SHARED_SERVICE,)
             out[service] = {
                 "label": f"{name} module",
                 "modules": [],
-                "store": store_factory(service, legacy_service_names=legacy),
+                "store": store_factory(service, legacy_service_names=(SHARED_SERVICE,)),
             }
         out[service]["modules"].append(name)
     return out

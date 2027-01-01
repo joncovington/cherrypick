@@ -4,10 +4,10 @@ import { spawnSync } from "node:child_process";
 /**
  * Read the suite's canonical broker OAuth entries — the ones the Python side
  * owns (`production:client_secret` / `production:refresh_token` under the
- * `cherrypick-broker` service). Python's keyring writes Windows targets as
- * `user@service`, which the Node keyring cannot address, so this bridges
- * through Python itself (a suite prerequisite already). Read-only: this
- * module NEVER writes or deletes those entries — they belong to the suite.
+ * `cherrypick-broker` service). It goes through Python, a suite prerequisite
+ * already, so one library owns how the entries are named on every system.
+ * Read-only: this module NEVER writes or deletes those entries — they belong
+ * to the suite.
  * Called once per process and cached by the caller.
  */
 export function readSuiteOauthEntries(): { clientSecret: string; refreshToken: string } | null {

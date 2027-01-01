@@ -3,8 +3,7 @@
 Thin shim over cherrypick-core's shared ``CredentialStore`` (see ``cherrypick.core.auth``). The keyring logic
 now lives in the shared core so all suite modules behave identically; this module only supplies MEIC's
 parameters and re-exports the module-level API existing call sites already import, so nothing else
-changes. MEIC keeps its read-only fallback to the pre-rename ``tastytrade-mcp`` service so credentials
-stored before the rename keep working (never written to going forward).
+changes.
 """
 
 from __future__ import annotations
@@ -21,12 +20,11 @@ from cherrypick.core.auth import (
 )
 
 SERVICE_NAME = "meicagent"
-_LEGACY_SERVICE_NAME = "tastytrade-mcp"  # read-only fallback for pre-rename credentials
 
 # The single store instance for this module; session.py builds its SessionManager from it.
-# Read-through order: own service (the override/rotation layer) -> pre-rename legacy ->
-# the suite-wide shared login (cherrypick-broker; entered once via the onboarding wizard).
-store = CredentialStore(SERVICE_NAME, legacy_service_names=(_LEGACY_SERVICE_NAME, SHARED_SERVICE))
+# Read-through order: own service (the override/rotation layer) -> the suite-wide shared login
+# (cherrypick-broker; entered once via the onboarding wizard).
+store = CredentialStore(SERVICE_NAME, legacy_service_names=(SHARED_SERVICE,))
 
 get_secret = store.get_secret
 set_secret = store.set_secret

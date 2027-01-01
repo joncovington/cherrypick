@@ -114,8 +114,8 @@ parameters and re-exports the module-level API its call sites already import.
 # a consumer's credentials shim
 from cherrypick.core.auth import SHARED_SERVICE, CredentialStore
 
-# own service first, then a pre-rename name, then the suite-wide login ("cherrypick-broker")
-store = CredentialStore("meicagent", legacy_service_names=("tastytrade-mcp", SHARED_SERVICE))
+# own service first, then the suite-wide login ("cherrypick-broker")
+store = CredentialStore("meicagent", legacy_service_names=(SHARED_SERVICE,))
 get_secret = store.get_secret
 set_secret = store.set_secret
 missing_secrets = store.missing_secrets

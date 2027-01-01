@@ -5,7 +5,7 @@
 
 The demo must never see a real credential, session or quote, so this launcher refuses anything that is
 not a generated demo home, refuses the port of the real console, and starts the server with the OS
-keyring switched off on both the Python and the Node side. It stops what it started (its own pids only)
+keyring switched off (the server reads it only through Python). It stops what it started (its own pids only)
 when you press Ctrl-C.
 """
 
@@ -23,7 +23,6 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 MARKER = ".demo-home"
 DEFAULT_PORT = 5070
-NODE_STUB = REPO / "scripts" / "demo_console_nokeyring.mjs"
 SERVER = REPO / "packages" / "console" / "server" / "dist" / "index.js"
 SECRETISH = re.compile(r"(TOKEN|SECRET|OAUTH|CLIENT_ID|BROKER|PASSWORD|CREDENTIAL)", re.I)
 # A per-scope directory override (cherrypick.core.home) wins over CHERRYPICK_HOME for its one scope, so
@@ -68,14 +67,12 @@ def check(home: Path, real: Path | None = None, env_home: str | None = None) -> 
 
 
 def demo_env(base: dict[str, str], home: Path) -> dict[str, str]:
-    """The server's environment: this home, no keyring on either side, nothing credential-shaped or
+    """The server's environment: this home, no keyring, nothing credential-shaped or
     per-scope directory override inherited (those outrank CHERRYPICK_HOME)."""
     env = {k: v for k, v in base.items() if not SECRETISH.search(k) and not SCOPE_OVERRIDE.search(k)}
     env["CHERRYPICK_HOME"] = str(home)
     env["CHERRYPICK_PYTHON"] = sys.executable
     env["PYTHON_KEYRING_BACKEND"] = "keyring.backends.null.Keyring"
-    stub = f"--import {NODE_STUB.as_uri()}"
-    env["NODE_OPTIONS"] = f"{base.get('NODE_OPTIONS', '')} {stub}".strip()
     return env
 
 

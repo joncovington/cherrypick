@@ -20,12 +20,6 @@ What the console relies on from three outside pieces.
   username/password `SessionService.login()` also exists as a fallback.
 - The console connects `quoteStreamer` with the suite credential and subscribes Greeks and candles.
 
-## Credential store (`@napi-rs/keyring` on Windows)
-
-- v1.3.0 installs with prebuilt binaries on win32/Node 24 — no build step.
-- `new Entry(service, user)` → `setPassword` / `getPassword` / `deletePassword` roundtrip verified
-  against Windows Credential Manager.
-
 ## better-sqlite3 read-only vs the live streamer
 
 - v13.0.3 installs cleanly (prebuilt) on Node 24.
