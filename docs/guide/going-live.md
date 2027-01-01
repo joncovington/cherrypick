@@ -216,14 +216,10 @@ main account trades the same index (SPX beside XSP is one directional bet in two
 
 ### Trading the ladder in the second login
 
-The ladder can trade a second real account the same way, on funds the main account does not trade. In
-`~/.cherrypick/config/ladder.json`, by hand:
-
-1. Add an entry for the login under `live_accounts`. It is a full live block of its own: `enabled`,
-   `gate0_confirmed`, `dry_run`, `arm_persists`, `arm`, `symbols` and every limit. A limit you leave out is
-   refused, never copied from `live`.
-2. Add `live_total`, the cap over both accounts together: `max_open_dollars`, `max_open_lots_per_group` and
-   `correlated_groups`. Without it the second account buys nothing.
+The ladder can trade a second real account the same way, with its own symbols and its own caps. In
+`~/.cherrypick/config/ladder.json`, by hand, add an entry for the login under `live_accounts`. It is a full live block
+of its own: `enabled`, `gate0_confirmed`, `dry_run`, `arm_persists`, `arm`, `symbols` and every limit. A limit you
+leave out is refused, never copied from `live`.
 
 Then choose its account, check it and arm it. It needs its own `YES`; the main account's arm does not cover it:
 
@@ -241,11 +237,13 @@ An arm, here or on the main account, covers the symbols listed when you gave it.
 buys none of it and alerts you until you arm again. You don't need to disarm first. `--status` lists the added
 ones under `arm_symbols`, as `new`.
 
-The second account gives way to the first. It takes no buy on a fund the first one lists, holds or has a buy
-resting on, and cancels its own buys when the two together would pass `live_total`. The main account never looks
-at the total, so set it to at least the main account's own `max_open_dollars` plus what you want the second to
-hold. The second account spends only its own cash, never borrowed money. If you trade in it by hand too, a
-ladder buy already resting there is not cancelled when your cash falls. The halt flag stops new buys in both.
+The accounts trade apart: each buys its own symbols up to its own caps, and nothing caps the two together. They may
+trade the same symbol, but one fall then hits both. `cli check`, `--status` and arming name what they share and what
+it costs in all. If you pick a rule that can sell at a loss, they also warn of wash sales: a loss sold in one account
+is disallowed when the other buys that symbol within 30 days, and for good when the buyer is an IRA.
+
+The second account spends only its own cash, never borrowed money. If you trade in it by hand too, a ladder buy
+already resting there is not cancelled when your cash falls. The halt flag stops new buys in both.
 
 In the console the second account has its own card on the Live page, named `ladder.margin`, with its masked
 account and its own arm switch. On the ladder's pages in live mode, pick the login beside paper and live; every

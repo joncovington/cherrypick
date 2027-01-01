@@ -128,8 +128,8 @@ what it may write. The package's own CLAUDE.md holds the detail.
   `ladder-live.alpaca.paper`: simulated orders only, its own ledgers, the real arm record never touched,
   and no live total, alert or page reads it. A second real account (`live_accounts.<login>`; none ships)
   runs the same tick on another broker login, behind its own gates and its own arm, as the job
-  `ladder-live.<login>`. It reads the other real accounts' ladder ledgers and writes none of them: it takes no
-  fund they have, stays inside `live_total` and spends only its own cash. The orchestrator and manage read its
+  `ladder-live.<login>`. It has its own symbols and its own caps and spends only its own cash: no
+  cap spans accounts, and `--status` and `cli check` only say what two accounts share. The orchestrator and manage read its
   ledger, arm record and orders under `ladder.<login>`. The console shows it as its own card on the Live page and under
   `?login=<login>` on the ladder's live tabs. Only the Live page's total over every loop takes in both accounts.
 - **packages/bwb** — **Retired 2026-11-08; off by default; may be reinstated** (the owner switched

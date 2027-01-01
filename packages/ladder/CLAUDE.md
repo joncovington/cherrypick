@@ -222,10 +222,10 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
   [docs/reference.md](docs/reference.md#paper-pairs); `pair_compare.py` sets it beside live and `live-shadow`.
 - **A further real account (`live_accounts.<login>`, none ships) runs the same `run_once`**, keyed by broker
   login, with its own credentials, designation, arm record (`live_account.arm_key`, never the module's name) and
-  files; only `SHARED_KEYS` come from `live`. It yields to the other real accounts (`other_accounts.py`): no buy
-  on a fund one of them lists, holds or rests a buy on, and none past `live_total`. It spends its own cash only,
-  and on margin places no new sell for a fund the broker holds fewer shares of than the ledger. The main account
-  reads none of this. Rules in [docs/reference.md](docs/reference.md#a-further-real-account).
+  files; only `SHARED_KEYS` come from `live`. **Each account has its own symbols and its own caps**: no cap spans
+  accounts, and no tick reads another account's ledger. Two accounts on one symbol are allowed and advised against
+  (`other_accounts.py`, words only); two on one broker account are blocked (`account.own`). It spends its own cash
+  only, and on margin places no new sell for a fund the broker holds fewer shares of than the ledger. Rules in [docs/reference.md](docs/reference.md#a-further-real-account).
 - **Guard mutants.** Every live guard has a `ladder-*` mutant in `scripts/guard_mutants_plugin.py`, run
   by the `guards` CI job and the pre-bell `guard-mutants` job. A new live guard adds its own.
 

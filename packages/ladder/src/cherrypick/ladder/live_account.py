@@ -7,8 +7,8 @@ may hold two kinds of entry, told apart by the key:
 - **another real account**, keyed by its broker login (`margin`), a login of the suite config's
   `broker.logins`. A `tastytrade.*` name is refused: the suite's readers find a real account by login, so
   one under another spelling would trade unwatched. It has its own credentials, designation, arm record and
-  files, and `dry_run` and `arm_persists` of its own. It yields to the other real accounts
-  (`other_accounts`) and spends only its own cash.
+  files, and `dry_run` and `arm_persists` of its own. Its symbols and its caps are its own too, whatever
+  another account trades (`other_accounts` only says what they share), and it spends only its own cash.
 - **a paper pair**, keyed by an Alpaca account name (`alpaca.paper`; the names are
   `cherrypick.core.auth.accountnames`, defined in `broker.accounts`). `stage` says whether its orders are
   sent (`STAGES`), so one that also carries `dry_run` or `arm_persists` is refused. It has no arm record.
@@ -229,10 +229,9 @@ def _real_entries(config: dict) -> dict[str, dict]:
     return {k: v for k, v in _entries(config).items() if "." not in k}
 
 
-def other_blocks(view: dict) -> dict[str, Any]:
-    """The live block of every real account but this process's own, main's first, from its `config_view`."""
-    mine = login()
-    return {"main": view.get(MAIN_BLOCK)} | {k: v for k, v in _real_entries(view).items() if k != mine}
+def real_blocks(config: dict) -> dict[str, Any]:
+    """The live block of every real account, main's first, from the config or any account's view of it."""
+    return {"main": config.get(MAIN_BLOCK, config.get("live"))} | _real_entries(config)
 
 
 def same_account_problem(config: dict, designated: str | None) -> str | None:
@@ -278,28 +277,8 @@ def shared_account_problem(config: dict, name: str) -> str | None:
     return f"the same Alpaca account is also traded by: {', '.join(others)}" if others else None
 
 
-def funds_of(block: Any) -> set[str]:
-    """The funds a live block lists."""
-    listed = block.get("symbols") if isinstance(block, dict) else None
-    return {str(f).strip().upper() for f in listed} if isinstance(listed, list) else set()
-
-
-def _overlaps(config: dict) -> list[str]:
-    """Each fund that two real accounts both trade: the same bet twice, and a loss sold in one while the
-    other buys the fund back can be lost for tax."""
-    held = [("`live`", funds_of(config.get("live")))]
-    held += [(f"live_accounts.{k}", funds_of(v)) for k, v in sorted(_real_entries(config).items())]
-    out = []
-    for i, (where, funds) in enumerate(held):
-        for other, theirs in held[:i]:
-            both = sorted(funds & theirs)
-            if both:
-                out.append(f"{where}: {', '.join(both)} also trades in {other}; one real account per fund")
-    return out
-
-
 def problems(config: dict) -> list[str]:
-    """What is wrong with `live_accounts` and `live_total`, one line each, for `cli check`."""
+    """What is wrong with `live_accounts`, one line each, for `cli check`."""
     from cherrypick.ladder import live_gates
 
     out = []
@@ -315,6 +294,4 @@ def problems(config: dict) -> list[str]:
                 out.append(f"live_accounts.{name}: {shared}")
         else:
             out += [f"live_accounts.{name}: {bad}" for bad in live_gates.limit_problems(view["live"])]
-    if _real_entries(config):
-        out += _overlaps(config) + live_gates.total_problems(config)
     return out

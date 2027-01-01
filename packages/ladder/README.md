@@ -52,8 +52,8 @@ with settled cash in a cash account. The Config page cannot change `live.enabled
 the real one. None ships. [Going live](../../docs/guide/going-live.md#practising-on-an-alpaca-paper-account)
 has the steps.
 
-**A second real account**, on another broker login, can trade its own funds beside the main one, with its own
-limits, arm and ledger. None ships. [Going live](../../docs/guide/going-live.md#trading-the-ladder-in-the-second-login)
+**A second real account**, on another broker login, can trade its own symbols inside
+its own limits, beside the main one, with its own arm and ledger. None ships. [Going live](../../docs/guide/going-live.md#trading-the-ladder-in-the-second-login)
 has the steps.
 
 ## Commands

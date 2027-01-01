@@ -2198,42 +2198,6 @@ MUTANTS: tuple[Mutant, ...] = (
         replacement="main_config_for",
     ),
     Mutant(
-        id="ladder-fund-one-account",
-        breaks="two real accounts buy the same fund",
-        package="ladder",
-        tests=(
-            "tests/test_live_login_tick.py::test_a_fund_main_lists_takes_no_buy",
-            "tests/test_live_login_tick.py::test_a_fund_main_takes_up_loses_its_buy_and_keeps_its_sell",
-        ),
-        module="cherrypick.ladder.other_accounts",
-        attr="_fund_blocks",
-        replacement="no_groups",
-    ),
-    Mutant(
-        id="ladder-total-cap",
-        breaks="the real accounts together pass live_total",
-        package="ladder",
-        tests=(
-            "tests/test_live_login_tick.py::test_the_accounts_together_stay_under_the_dollar_total",
-            "tests/test_live_login_tick.py::test_the_accounts_together_stay_under_the_group_total",
-            "tests/test_live_login_tick.py::test_a_buy_main_places_between_two_ticks_cancels_one_that_no_longer_fits",
-        ),
-        module="cherrypick.ladder.orders",
-        attr="_Together.refusal",
-        replacement="nothing",
-    ),
-    Mutant(
-        id="ladder-other-ledger-unreadable",
-        breaks="another account's unreadable ledger is taken for an empty one",
-        package="ladder",
-        tests=(
-            "tests/test_live_login_tick.py::test_an_unreadable_ledger_stops_the_buys_and_leaves_the_sells",
-        ),
-        module="cherrypick.ladder.other_accounts",
-        attr="_ledger_problem",
-        replacement="nothing",
-    ),
-    Mutant(
         id="ladder-own-cash-only",
         breaks="a second real account buys on margin",
         package="ladder",

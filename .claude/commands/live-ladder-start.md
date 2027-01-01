@@ -54,7 +54,8 @@ the live config's `arm_persists`, which `--status` reports:
    and never send the clearing phrase on their behalf. A standing arm already in force is not ended
    by a halt); the
    symbols the arm covers and the ones added since (`arm_symbols`: `covered` and `new`; a `new` one buys nothing
-   until this run arms it, which needs no disarm first); the live block's `arm`, `symbols`, `lot_dollars`, the lot caps, `max_open_dollars`
+   until this run arms it, which needs no disarm first); what other real accounts trade too (`overlap`: say each line, it stops
+   nothing); the live block's `arm`, `symbols`, `lot_dollars`, the lot caps, `max_open_dollars`
    and the drawdown breaker. A failing config gate, an unset account or an unknown arm is not
    fixed here: report it.
    Check `~/.cherrypick/state/supervisor.last.json` is fresh (under about 90 s old). A stale or absent
