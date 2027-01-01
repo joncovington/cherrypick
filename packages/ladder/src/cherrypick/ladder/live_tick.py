@@ -1247,6 +1247,8 @@ def _record_results(
                     "final": 0,
                     "placed_at": now_iso(),
                     "placed_session": day,
+                    # An earlier cancel of this id is not this order's: kept, it would hide the broker's end.
+                    "cancel_requested_at": None,
                 },
             )
             if a["side"] == "sell" and a.get("lot"):

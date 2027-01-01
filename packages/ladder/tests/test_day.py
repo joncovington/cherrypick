@@ -733,6 +733,11 @@ def test_lives_steps_rest_together_until_what_is_held_leaves_no_room(follow):
     assert steps([lot]) == [None, None, "name_cap_full"]
     assert steps([lot, {**lot, "quantity": 1}]) == ["over_cap", "name_cap_full", "name_cap_full"]
     assert steps([], ladders={"SOXL": {"enabled": False}}) == ["ladder_off"] * 3
+    # The account's next lot is TQQQ's 300, not SOXL's own 200: with 350 open it fits under 650, not 600.
+    small = {"symbols": ["SOXL", "TQQQ"], "ladders": {"SOXL": {"lot_dollars": 200}}}
+    one = {**lot, "quantity": 7}
+    assert steps([one], **small, max_open_dollars=650)[0] is None
+    assert steps([one], **small)[0] == "over_cap"
 
 
 def test_live_steps_price_from_its_latched_close_and_say_what_rests(live, ledger, follow):

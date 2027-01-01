@@ -23,7 +23,7 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
   the account's. The gate fails on any other key and on a symbol not in `live.symbols`. `enabled: false` cancels
   the symbol's resting buys, places none and keeps its sells, missing ones included (`ladder_off`). An arm covers
   the symbols switched on when it is given: `--status` lists the rest as `off`, and one not covered needs a fresh
-  YES once it is back on. A change is journalled as a `live_limits` row.
+  YES once it is back on. A change is journaled as a `live_limits` row.
 - **Arm:** `live_loop --arm --confirm YES` prints `DISCLAIMER.md` and writes the day's record only on
   exactly `YES` while the first three gates hold; `--install-task` is the same without the prompt
   (`/live-ladder-start`). Both need a running supervisor, as every module's arm does, and both refuse
@@ -35,8 +35,8 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
   (`past_disarm_at`, `past_disarm_at_gates_unmet`, `record_not_today`, `gate_off`,
   `dry_run_went_live`) for the tick's own, and `watchdog` with `module_disabled` or, for a further real
   account, `account_disabled`.
-- **The symbols an arm covers.** Every arm, per-day or standing, stamps `symbols`, the live block's list at the
-  YES (`live_gates.live_symbols`), into the record and the journal's arm row. A symbol listed since is not
+- **The symbols an arm covers.** Every arm, per-day or standing, stamps `symbols`, the funds switched on at the
+  YES (`live_gates.on_symbols`), into the record and the journal's arm row. A symbol listed since is not
   covered (`live_tick.uncovered`): it takes no buy, a resting one is cancelled, its lots keep and get their
   sells, and the tick journals `not_armed_symbol` as an alert, which is announced. Arming again covers it, over
   a standing arm too, with no disarm first. `--status` splits the list in `arm_symbols` (`covered`, `new`;

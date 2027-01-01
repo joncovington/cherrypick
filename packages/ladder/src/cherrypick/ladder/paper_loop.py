@@ -27,7 +27,8 @@ tick it takes the rule of the arm `live.arm` names and the live block's funds, l
 buy window (`follower_params`), each symbol's own size and depth where its live ladder sets one, so its
 book is paper's twin of what live trades. It refuses on live's group cap and dollar ceiling as well as
 paper's two caps, a lot at a time as its price is reached, so it never passes one. Live rests its buys and
-stops once the largest lot would not fit, so near the ceiling the two can differ by a lot. It cannot
+cancels them all once its largest lot would not fit or one group is full, where the follower refuses only
+what does not fit, so near a cap the two can differ. It cannot
 mirror settled cash, the drawdown breaker on the live mark, broker fills, the halt flag or whether live is
 armed: it trades every session.
 """

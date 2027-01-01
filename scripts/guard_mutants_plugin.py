@@ -68,6 +68,13 @@ def _every_resting_buy(resting, _part_filled):
     return [(p["symbol"], p["shares"] * p["price"]) for _, p in resting]
 
 
+def _every_ladder_on():
+    from cherrypick.ladder import live_gates
+
+    real = live_gates.ladder
+    return lambda live, symbol: real(live, symbol) | {"enabled": True}
+
+
 def _no_groups(*_args, **_kwargs):
     return {}
 
@@ -626,6 +633,7 @@ REPLACEMENTS = {
     "places_live": lambda: _places_live,
     "gone_at_once": lambda: _gone_at_once,
     "no_groups": lambda: _no_groups,
+    "every_ladder_on": _every_ladder_on,
     "every_resting_buy": lambda: _every_resting_buy,
     "unguarded": lambda: _unguarded,
     "features_read_ahead": _features_read_ahead,
@@ -2481,6 +2489,36 @@ MUTANTS: tuple[Mutant, ...] = (
         module="cherrypick.ladder.orders",
         attr="filled_so_far",
         replacement="every_resting_buy",
+    ),
+    Mutant(
+        id="ladder-off-switch",
+        breaks="a symbol's ladder switched off goes on buying, and an arm given meanwhile covers it",
+        package="ladder",
+        tests=(
+            "tests/test_orders.py::test_a_ladder_switched_off_loses_its_buys_and_keeps_its_sells",
+            "tests/test_live_loop.py::test_arming_does_not_cover_a_ladder_that_is_off",
+        ),
+        module="cherrypick.ladder.live_gates",
+        attr="ladder",
+        replacement="every_ladder_on",
+    ),
+    Mutant(
+        id="ladder-own-settings-checked",
+        breaks="a mistyped key under live.ladders passes, and the symbol trades the account's size",
+        package="ladder",
+        tests=("tests/test_live_gates.py::test_a_ladder_sets_three_things_and_anything_else_is_named",),
+        module="cherrypick.ladder.live_gates",
+        attr="_ladder_problems",
+        replacement="no_blockers",
+    ),
+    Mutant(
+        id="ladder-part-fill-must-fit",
+        breaks="part-filled buys that would pass the account's caps rest on in a full account",
+        package="ladder",
+        tests=("tests/test_orders.py::test_two_part_filled_buys_that_do_not_both_fit_are_both_cancelled",),
+        module="cherrypick.ladder.orders",
+        attr="_holds",
+        replacement="always_true",
     ),
     Mutant(
         id="ladder-orphan-sweep",

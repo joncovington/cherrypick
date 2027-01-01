@@ -498,7 +498,7 @@ def _steps(
         return []
     half_day = _cal.is_early_close(date.fromisoformat(day))
     # Live's account caps count what is held now, never a step that rests: one answer for every step.
-    full = p.get("caps_on_fills") and live_gates.over_cap({**p, "symbols": p["funds"]}, held)
+    full = p.get("caps_on_fills") and live_gates.over_cap({**p["account"], "symbols": p["funds"]}, held)
     out: list[dict] = []
     for k in range(1 if p["entry"] == "once" else ahead):
         price = rules.buy_level(
@@ -889,8 +889,9 @@ def _live_refs(live, p: dict, funds: dict, day: str) -> dict[str, float | None]:
 
 
 def live_on(p: dict, symbol: str) -> dict:
-    """Live's params for one symbol, its own size and depth where its ladder sets one."""
-    return paper_loop.name_params(p, {}, symbol)
+    """Live's params for one symbol, its own size and depth where its ladder sets one. `account` is what every
+    symbol shares, for the caps: the largest lot is read from it, never from this symbol's own."""
+    return paper_loop.name_params(p, {}, symbol) | {"account": p}
 
 
 def live_limits(p: dict) -> dict:

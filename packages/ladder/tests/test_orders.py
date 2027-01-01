@@ -274,6 +274,16 @@ def test_every_ladder_at_its_own_cap_is_its_own_cap_s_news_not_the_account_s():
     assert buys(p) == [] and p.buys_blocked == ["TQQQ: name_cap_full"] and p.alerts == []
 
 
+def test_a_full_group_stops_the_account_only_while_one_of_its_funds_could_buy():
+    """SOXL's group is full with its one lot. While SOXL could still buy, TQQQ stops too; at its own cap, or
+    switched off, SOXL is no next lot and TQQQ goes on."""
+    group = {"correlated_groups": {"semis": ["SOXL"]}, "max_open_lots_per_group": 1}
+    for own, stops in (({}, True), ({"max_open_lots": 1}, False), ({"enabled": False}, False)):
+        live = two(**group, ladders={"SOXL": own})
+        p, _ = run(live=live, ref_close=REFS, lots=held_at(300, symbol="SOXL"))
+        assert ("TQQQ", 1) in buys(p) if not stops else buys(p) == [], own
+
+
 @pytest.mark.parametrize("state", [{"halted": True}, {"marks": {}}, {"when": at("07:00")}])
 def test_a_full_account_cancels_where_buys_are_otherwise_kept(state):
     b, live = FakeBroker(), two(on_halt={"resting_entries": "keep"})

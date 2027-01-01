@@ -386,6 +386,25 @@ def test_a_buy_the_ladder_cancelled_itself_is_placed_again_when_it_is_wanted_aga
     assert not any(d["reason"] == "ended_today" for d in decisions(world, "blocked"))
 
 
+def test_a_buy_placed_again_that_the_broker_then_ends_is_not_placed_a_third_time(world):
+    """The ladder's earlier cancel of the same id must not pass for the broker ending the second order."""
+    cfg = live_config()
+    tick(world, cfg, "09:00")
+    flag = _home.halt_flag_path()
+    flag.parent.mkdir(parents=True, exist_ok=True)
+    flag.write_text("", encoding="utf-8")
+    tick(world, cfg, "09:01")
+    flag.unlink()
+    tick(world, cfg, "09:02")
+    tick(world, cfg, "09:03")
+    assert world.broker.placed("buy").count(BUY1) == 2
+    [last] = [w for w in world.broker.working_orders() if w["external_identifier"] == BUY1]
+    world.broker.book[last["order_id"]].update(status="Cancelled", terminal=True)  # by hand at the broker
+    tick(world, cfg, "09:04")
+    tick(world, cfg, "09:05")
+    assert world.broker.placed("buy").count(BUY1) == 2
+
+
 def test_an_unreadable_order_status_stops_the_plan(world):
     cfg = live_config()
     tick(world, cfg, "09:00")
@@ -899,6 +918,8 @@ def test_buys_filled_between_two_ticks_pass_the_cap_once_then_wait_for_a_sale(wo
         tick(world, cfg, f"09:{10 + sold}")
         assert bool(resting(world)) is back, sold
     assert resting(world)[0][1] > 1 and len(over_cap_alerts(world)) == 1
+    again = {e for e in world.broker.placed("buy") if world.broker.placed("buy").count(e) == 2}
+    assert again and not any(d["reason"] == "ended_today" for d in decisions(world, "blocked"))
 
 
 def test_a_cancel_that_fails_over_the_cap_is_asked_again(world, monkeypatch):

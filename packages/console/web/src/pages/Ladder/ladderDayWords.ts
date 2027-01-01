@@ -153,7 +153,7 @@ const BLOCK_WORDS: Record<string, string> = {
   name_cap_full: "The live limit for one fund is reached, and a resting buy counts as one.",
   total_cap_full: "The live limit across funds is reached.",
   group_cap_full: "The correlated group's limit is reached.",
-  dollar_ceiling: "The dollar ceiling on open lots and resting buys is reached.",
+  dollar_ceiling: "The dollar ceiling on open lots is reached.",
   over_cap: "The account has no room for another lot, so its resting buys are cancelled until one sells.",
   ladder_off: "This fund's live ladder is switched off: no buys, and its lots keep their sells.",
   settled_cash_short: "Not enough settled cash for the buy.",
