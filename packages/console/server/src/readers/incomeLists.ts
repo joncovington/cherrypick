@@ -661,11 +661,13 @@ const debitRows = (raw: unknown): DebitSpreadRow[] =>
   (Array.isArray(raw) ? raw : []).map(toDebitSpread).filter((r): r is DebitSpreadRow => r !== null);
 
 /** Whether any spread could be bought on its session: a width that trades, within the account's amount after
- *  its fee, with no report before expiry. What the page shows with its switches as they start. */
+ *  its fee, with no report before expiry; a list from before the fee was counted cannot say. What the page shows with its switches as they start. */
 function anyFits(rows: DebitSpreadRow[], account: DebitSpreadAccount | null): boolean {
   const dollars = account?.dollars ?? null;
   if (dollars === null) return false;
-  return rows.some((r) => r.earnings !== "in-trade" && r.widths.some((w) => w.passes !== false && (w.trade?.cost ?? w.maxLoss) <= dollars));
+  return rows.some(
+    (r) => r.earnings !== "in-trade" && r.widths.some((w) => w.passes !== false && w.trade !== null && w.trade.cost <= dollars),
+  );
 }
 
 /** How many earlier sessions are looked through for one that had a spread that fit. */

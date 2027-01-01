@@ -63,7 +63,7 @@ function Widths({
           cardTitle="other widths"
           help={help("Other widths", [
             ["Pick one", "The figures and the graph follow it. The list keeps its own."],
-            ["Per $1", "What it can make for each dollar it costs, after the opening fee."],
+            ["Per $1", "What it can make for each dollar it costs, both after the opening fee."],
             ["Which widths", "Every strike past the one bought, as far as the rule goes, that can make at least its price before fees."],
           ])}
         />
@@ -102,7 +102,7 @@ function Widths({
                 <span>{x.trade !== null ? `$${x.trade.profitPerDollar.toFixed(2)}` : each ? NR : null}</span>
               </button>
               <span className="pk-width-chips">
-                {x === rule.width && rule.fits ? (
+                {x === rule.width && rule.fits && x.trade !== null ? (
                   <span className="chip chip-ok" title="The widest one the account can spend on, and the one the list shows.">
                     widest fit
                   </span>

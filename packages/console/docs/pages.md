@@ -545,7 +545,8 @@ board and skate. Then the income lists: short puts, covered calls and credit spr
 - **Debit spreads** (`DebitSpreadTab.tsx`, `DebitTrade.tsx`, `debitRows.ts`): technicals' `debit-spreads` list
   (`debitspreads.py`) through `readDebitSpreadList` (`GET /api/screeners/own/debit-spreads[?day=]`), beside
   manage's `debit_spread_budget` for the evaluation's first account, the account the jade lizards are sized
-  to. Laid out as credit spreads. A row carries every width; `lead` picks the widest that passes the leg bars
+  to. Laid out as credit spreads. "Fit" is said only of spreads within that
+  amount after the fee with no report before expiry, and not while a search or the fund switch hides some. A row carries every width; `lead` picks the widest that passes the leg bars
   and whose cost after the opening fee is within `dollars`, equal to it included. None fitting leads with the
   narrowest, `over budget`; no evaluation or an unknown amount leads with the narrowest, `not sized`, never
   hidden for cost and never said to fit. The amount is manage's and is not set on the page. What each test hides
@@ -554,7 +555,7 @@ board and skate. Then the income lists: short puts, covered calls and credit spr
   (`?pick=`, `?width=` for another strike sold) has the graph at expiry, every width, the IV rank against the
   rule's with both volatilities, the money and the order in words. Every dollar is the builder's `trade`, after
   the opening fee (list version 9); an older day shows figures before fees and no graph. With none left the page
-  lists every hidden spread with its cost against the amount and its reason, and links `lastFit`, the newest of
+  lists every spread the switches hide with its cost against the amount and its reason, and links `lastFit`, the newest of
   the 30 earlier sessions where one fit that day's own amount. Orders are by name, cost or expiry, never by what
   a spread can make. Behind `NeedsDolt`: the setups come from the history store. **No tested edge**: items 17
   and 172 failed.

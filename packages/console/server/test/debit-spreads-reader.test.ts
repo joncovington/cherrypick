@@ -165,6 +165,8 @@ describe("readDebitSpreadList", () => {
       expect(last()).toBeNull();
       on("2026-12-28", [{ ...CLEAR, earnings: "in-trade" }], 420);
       expect(last()).toBeNull();
+      on("2026-12-28", [{ ...CLEAR, widths: [{ ...WIDTH, trade: undefined }] }], 420);
+      expect(last()).toBeNull();
       on("2026-12-28", [CLEAR], null);
       expect(last()).toBeNull();
     });

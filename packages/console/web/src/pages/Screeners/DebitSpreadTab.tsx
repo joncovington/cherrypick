@@ -47,7 +47,7 @@ export function DebitHead() {
       <div className="mf-controls ly-head">
         <WarnChip label="no tested edge" title="No tested edge">
           <p>We tested buying these spreads on past prices, on the days options were cheap for the name. They failed.</p>
-          <p>Use the list to price a trade you already want. It is in name order on purpose.</p>
+          <p>Use the list to price a trade you already want. It is never ordered by what a spread can make.</p>
         </WarnChip>
       </div>
     </>
@@ -98,9 +98,10 @@ export function debitHelp(d: DebitSpreadPayload | undefined): CardHelpContent {
 /* --- what is left, and why --------------------------------------------------------------- */
 
 const FUNNEL_HELP = help("What is left, and why", [
-  ["The bar", "Every spread on the day’s list: the ones shown, then the ones each reason hides."],
-  ["The switches", "Turn one off to bring those spreads back. They return marked with the reason."],
+  ["The bar", "Every spread on the day’s list, on the side picked: the ones shown, then the ones each reason hides."],
+  ["The switches", "Turn one off to bring those spreads back, marked with the reason. One another switch also hides stays hidden."],
   ["Counted once", "A spread that fails for two reasons is counted under the first one, from the top."],
+  ["Fits", "Within the account’s limit with its opening fee, and no report before expiry."],
   ["What one may cost", "The account’s own limit for one trade, from that day’s reading of it. It is not set here."],
 ]);
 
@@ -142,6 +143,9 @@ function RowChips({ s, dollars, mixed }: { s: Spread; dollars: number | null; mi
   const chips = [
     s.sizing === "too-big" && dollars !== null
       ? chip("chip-warn", "over budget", `Even its narrowest spread costs more than ${amount(dollars)}.`)
+      : null,
+    s.sizing === "not-sized"
+      ? chip("", "not sized", "No amount for the account that day, so this is the narrowest spread, not one that fits.")
       : null,
     w.passes === false
       ? chip("chip-warn", "thin", "As one order, it costs too much to trade or a leg has too little open interest.")
@@ -205,12 +209,20 @@ function Spreads({
       collapseKey="debit-names"
       className="ss-card pk-names"
       help={help("Debit spreads", [
-        ["Each row", "One contract, the widest the account can spend on. Pick a row to see what it could make or lose."],
+        [
+          "Each row",
+          "One contract: the widest the account can spend on, or the narrowest when it can spend on none. Pick a row to see more.",
+        ],
         [
           "C and P",
           "C is a call spread, for a setup that points up. P is a put spread, for one that points down. The first strike is bought.",
         ],
-        ["Costs", "The price and the opening fee, which is also the most it can lose. The bar is that against the account’s limit."],
+        [
+          "Costs",
+          dollars === null
+            ? "The price and the opening fee, which is also the most it can lose. The bar is measured against the largest here."
+            : "The price and the opening fee, which is also the most it can lose. The bar is that against the account’s limit.",
+        ],
         ["IV rank", "Where the name’s volatility sits in its own past year, from 0 to 100. Low means its options are cheap for it."],
       ])}
       warnings={
@@ -305,7 +317,7 @@ function Spreads({
 const WHY: Record<HiddenBy, (s: Spread) => string> = {
   cost: () => "costs more than the limit",
   earnings: (s) => (s.row.earningsDate ? `reports ${shortDay(s.row.earningsDate)}` : "reports before expiry"),
-  leveraged: (s) => `a ${s.row.leveraged} fund`,
+  leveraged: (s) => `${s.row.leveraged} fund`,
   search: () => "not the name searched for",
 };
 
@@ -321,7 +333,7 @@ function Hidden({ hidden, dollars, onAll }: { hidden: Array<Spread & { by: Hidde
       className="ss-card lv-6"
       help={help("Listed, but hidden", [
         ["Each row", "The widest spread the account can pay for, or the narrowest when it can pay for none. One contract."],
-        ["The reason", "The first switch above that hides it. Turn that off to see the spread in full."],
+        ["The reason", "The first filter above that hides it. Another can hide it too."],
       ])}
       warnings={
         <>
@@ -485,8 +497,13 @@ export function DebitSpreadTab() {
   const count = (test: (s: Spread) => boolean) => shown.filter(test).length;
   const gone = (why: HiddenBy) => hidden.filter((s) => s.by === why).length;
   const flip = (key: string) => (on: boolean) => set(key, on ? null : "all");
-  // Said to fit only when the account's amount is known and every spread shown is within it.
-  const fits = dollars !== null && shown.every((s) => s.sizing === "fits");
+  // Said to fit only when it was checked: an amount known, the cost within it with the fee counted, and no report
+  // before expiry. A search or the fund switch hides spreads that fit, so the count is then only of those shown.
+  const fits =
+    dollars !== null &&
+    f.q === "" &&
+    !f.hideLeveraged &&
+    shown.every((s) => s.sizing === "fits" && s.width.trade !== null && s.row.earnings !== "in-trade");
   const later = data.rows.every((r) => (r.window ?? "30-45") !== "30-45");
   const halfDay = (data.dropped[HALF_DAY] ?? 0) > 0;
   const costs = dollars === null ? "" : `Costs more than ${amount(dollars)}`;
@@ -543,12 +560,13 @@ export function DebitSpreadTab() {
   ];
   // A name search that finds only hidden spreads names those, never the ones it does not match.
   const near = f.q === "" ? hidden : hidden.filter((s) => s.row.symbol.includes(f.q));
+  const kind = side === "both" ? "" : side === "puts" ? "put " : "call ";
   const noneListed = halfDay
     ? { title: "No list on a half day", words: "The market closed early, and half days are not traded." }
     : side === "both" || data.rows.length === 0
       ? { title: "No spread on this day’s list", words: "The card beside this one says why each name has no row." }
       : {
-          title: `No ${side === "puts" ? "put" : "call"} spread on this day’s list`,
+          title: `No ${kind}spread on this day’s list`,
           words: "Every spread that day pointed the other way.",
         };
 
@@ -600,7 +618,11 @@ export function DebitSpreadTab() {
                       ? shown.length === 0
                         ? `the account spends ${amount(dollars)} at most on one`
                         : `each costs ${amount(dollars)} or less, and that is all it can lose`
-                      : "one contract each"}
+                      : all.length === 0
+                        ? "nothing was listed"
+                        : shown.length === 0
+                          ? "the filters beside this hide every one"
+                          : "one contract each"}
                   </Lead>
                 }
               >
@@ -622,7 +644,8 @@ export function DebitSpreadTab() {
                         })
                       }
                     >
-                      Go to {dayLabel(data.lastFit)}, the last day one fit
+                      Go to {dayLabel(data.lastFit)},{" "}
+                      {day === data.days[0] ? "the last day one fit" : "the last day before this that one fit"}
                     </button>
                   </div>
                 ) : null}
@@ -632,7 +655,9 @@ export function DebitSpreadTab() {
           <Section
             concept="income"
             tag={null}
-            question={picked !== null ? "Which one, and what could it do?" : near.length > 0 ? "What came closest?" : "Why is there none?"}
+            question={
+              picked !== null ? "Which one, and what could it do?" : near.length > 0 ? "What was hidden, and why?" : "Why is there none?"
+            }
           >
             {picked !== null ? (
               <>
@@ -666,11 +691,11 @@ export function DebitSpreadTab() {
                 onAll={() => set({ size: "all", earnings: "all", leveraged: null, pick: null, width: null })}
               />
             ) : (
-              <Card title="Spreads that fit" collapseKey="debit-names" className="ss-card lv-6">
+              <Card title="Debit spreads" collapseKey="debit-names" className="ss-card lv-6">
                 {all.length === 0 ? (
                   <Empty title={noneListed.title}>{noneListed.words}</Empty>
                 ) : (
-                  <Empty title={`No spread on “${f.q}”`}>No name on this day’s list matches the search.</Empty>
+                  <Empty title={`No ${kind}spread on “${f.q}”`}>No {kind}spread on this day’s list matches the search.</Empty>
                 )}
               </Card>
             )}

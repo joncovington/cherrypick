@@ -303,14 +303,12 @@ describe("turned off, unsized and older lists", () => {
     expect(t).toContain("Spreads that are left");
     expect(t).toContain("over budget");
     expect(t).toContain("1 shown");
-    // Brought back for its earnings alone, a spread still fits the account.
-    expect(text(base([row({ earnings: "in-trade" })]), "?earnings=all")).toContain("1 of 1 spreads fit");
   });
 
   it("with no amount says so, hides nothing for cost and never says one fits", () => {
     for (const account of [null, { ...ACCT, dollars: null }]) {
       const t = text(base([big()], { account }));
-      expect(t).toContain("not sized");
+      expect(t.match(/not sized/g)!.length).toBeGreaterThan(1);
       expect(t).toContain("1 of 1 spreads shown");
       expect(t).not.toContain("Costs more than");
       expect(t).not.toMatch(/widest fit|over budget|\d spreads fit|Spreads that fit/);
@@ -319,8 +317,20 @@ describe("turned off, unsized and older lists", () => {
 
   it("never says none fits an amount it does not have", () => {
     const t = text(base([], { account: null }));
-    expect(t).toContain("0 of 0 spreads shown one contract each");
+    expect(t).toContain("0 of 0 spreads shown nothing was listed");
     expect(t).not.toContain("at most on one");
+  });
+
+  it("says fit only of what was checked, and of all that were", () => {
+    const fit = (p: DebitSpreadPayload, query = "") => /\d spreads fit|Spreads that fit|widest fit/.test(text(p, query));
+    const five = base([row(), row({ symbol: "BBB" }), row({ symbol: "LEV", leveraged: "inverse" })]);
+    expect(fit(five)).toBe(true);
+    expect(text(five, "?q=bbb")).toContain("1 of 3 spreads shown one contract each");
+    expect(text(five, "?q=zzz")).toContain("0 of 3 spreads shown the filters beside this hide every one");
+    expect(text(five, "?leveraged=hide")).toContain("2 of 3 spreads shown");
+    expect(text(base([row({ earnings: "in-trade" })]), "?earnings=all")).toContain("1 of 1 spreads shown");
+    // $349 before the fee is over $350 with it, and a list from before the fee cannot say which.
+    expect(fit(base([row({ widths: [gross(width(10, 349)), gross(width(15, 420))] })]))).toBe(false);
   });
 
   it("before fees says so and draws no graph", () => {
@@ -346,11 +356,13 @@ describe("a day when none fits", () => {
   it("names every hidden spread, its cost and why, in name order, and the last day one fit", () => {
     const t = text(quiet);
     expect(t).toContain("0 of 2 spreads fit the account spends $350 at most on one");
-    expect(t).toContain("What came closest?");
+    expect(t).toContain("What was hidden, and why?");
     expect(t).toMatch(/BIG 105\/125C costs more than the limit -\$902\.24.*ERN 105\/115C reports Jan 28 -\$302\.24/);
     expect(t).toContain("$350, the most for one");
     expect(t).toContain("Show all 2 anyway");
     expect(t).toContain("Go to Mon, Dec 28, the last day one fit");
+    expect(text({ ...quiet, days: ["2026-12-30", "2026-12-29"] })).toContain("the last day before this that one fit");
+    expect(text(base([row({ leveraged: "inverse" })]), "?leveraged=hide")).toContain("105/115C inverse fund");
   });
 
   it("does not send the reader to another day while this one shows something", () => {
@@ -362,6 +374,8 @@ describe("a day when none fits", () => {
     expect(t).toContain("BIG 105/125C");
     expect(t).not.toContain("ERN 105");
     expect(text(quiet, "?q=zzz")).toContain("No spread on “ZZZ”");
+    const call = text(base([row(), put()]), "?side=put&q=aaa");
+    expect(call).toContain("No put spread on “AAA” No put spread on this day’s list matches the search.");
   });
 
   it("says a half day, an empty list, and a side with none", () => {
