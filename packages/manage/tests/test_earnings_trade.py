@@ -312,3 +312,10 @@ def test_the_evaluate_command_carries_yesterdays_earnings_trades_and_drops_expir
     assert cli.earnings_trades_seen("2026-10-22", tmp_path) == seen
     failed.write_text("{broken", encoding="utf-8")
     assert cli.earnings_trades_seen("2026-10-22", tmp_path) == seen
+
+
+def test_the_days_held_limit_waits_for_the_call_too():
+    short = _rules.effective({"days_held": {"days": 3}})[0]
+    t = run(date(2026, 10, 20), time_of_day="AMC", rules=short)  # open 4 days, the report tonight
+    assert rec(t)[0] == ev.HOLD
+    assert "days_held" in {f["rule"] for f in t["held_for_earnings"]}

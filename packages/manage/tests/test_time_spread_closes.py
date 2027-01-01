@@ -11,7 +11,7 @@ from cherrypick.manage import deltaideas
 from cherrypick.manage import evaluate as ev
 from cherrypick.manage import rules as _rules
 
-FRONT, BACK = "2026-10-30", "2027-03-19"  # the short 17 DTE on Oct 13
+FRONT, BACK = "2026-10-16", "2027-03-19"  # the short 3 DTE on Oct 13: its close-by day
 
 
 def rules(**over):
@@ -36,18 +36,18 @@ ROLLS = rules(roll={"diagonal_short": {"marked_pmcc_only": False}})
 
 
 @pytest.mark.parametrize("legs", SHAPES, ids=IDS)
-def test_a_winning_time_spread_is_closed_whole_at_its_time_exit(legs):
+def test_a_winning_time_spread_is_closed_whole_before_its_short_expires(legs):
     # With the limit off the same trade is rolled, so what changes the verdict is the limit.
     assert run(legs, rules=ROLLS)["recommendation"]["action"] == ev.ROLL_FOR_CREDIT
     t = run(legs)
     assert t["pnl_gross"] > 0 and t["closes_not_rolls"] is True
     rec = t["recommendation"]
-    assert rec["action"] == ev.CLOSE and rec["rule"] == "debit.time_exit"
+    assert rec["action"] == ev.CLOSE and rec["rule"] == "expiry"
     assert "closed whole here, not rolled" in rec["reason"]
     assert len(t["order"]["legs"]) == len(legs)  # the long goes with the short
     assert t["roll"] is None and "roll.diagonal_short" not in fired(t)
     text = t["explanation"]
-    assert "Close the whole trade" in text and "no edge in it over closing" in text
+    assert "Close the whole trade before it does" in text and "no edge in it over closing" in text
     assert "This trade is losing" not in text and "roll it out" not in text
 
 
@@ -113,22 +113,22 @@ def test_a_short_sold_week_by_week_still_rolls():
 
 
 def test_a_spread_in_one_expiry_keeps_its_roll_at_the_time_exit():
-    t = run([leg(-1, "P", 90, FRONT, 1.00, 0.70), leg(1, "P", 85, FRONT, 0.40, 0.30)])
+    t = run([leg(-1, "P", 90, "2026-10-30", 1.00, 0.70), leg(1, "P", 85, "2026-10-30", 0.40, 0.30)])
     assert t["closes_not_rolls"] is False
     assert fired(t)["credit.time_exit"] == ev.ROLL_OR_CLOSE
 
 
-def test_a_time_spread_opened_for_a_credit_closes_at_its_time_exit_too():
+def test_a_time_spread_opened_for_a_credit_closes_whole_too():
     legs = [leg(1, "P", 80, "2026-12-18", 1.0, 0.8), leg(-1, "P", 95, FRONT, 3.0, 1.5)]
     t = run(legs)
     assert t["kind"] == "credit" and t["pnl_gross"] > 0
-    assert fired(t)["credit.time_exit"] == ev.CLOSE
+    assert fired(t)["expiry"] == ev.CLOSE and "credit.time_exit" not in fired(t)
     assert fired(run(legs, rules=ROLLS))["credit.time_exit"] == ev.ROLL_OR_CLOSE
 
 
 def test_the_wait_says_close_it_not_close_or_roll_it():
     legs = [leg(1, "P", 100, "2027-01-15", 7.0, 7.4), leg(-1, "P", 100, "2026-11-20", 4.3, 4.1)]
-    assert "; close it on Oct 30 whatever happens" in run(legs)["explanation"]
+    assert "; close it on Nov 17 whatever happens" in run(legs)["explanation"]
     assert "; close or roll it on Oct 30 whatever happens" in run(legs, rules=ROLLS)["explanation"]
 
 
@@ -157,3 +157,10 @@ def test_the_direction_card_offers_no_roll_for_an_unmarked_pmcc():
     assert [i["kind"] for i in card(di._pmcc_trade(), di._pmcc_snapshot())["cut"]] == ["pmcc_roll"]
     assert card(closes, di._pmcc_snapshot())["cut"] == []
     assert card(di._pmcc_trade(), {})["unquoted"] and card(closes, {})["unquoted"] == []
+
+
+def test_the_21_day_exit_can_be_given_back_to_time_spreads():
+    legs = [leg(1, "C", 100, BACK, 9.0, 9.2), leg(-1, "C", 100, "2026-10-30", 4.0, 3.9)]  # 17 DTE
+    assert fired(run(legs)) == {}
+    back = rules(debit={"time_exit": {"skip_time_spreads": False}})
+    assert fired(run(legs, rules=back)) == {"debit.time_exit": ev.CLOSE}

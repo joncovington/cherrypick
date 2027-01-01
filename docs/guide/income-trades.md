@@ -234,7 +234,7 @@ compare trades with each other. It is not a forecast.
   Early assignment is real, though often it does not happen.
 - **Buying-power bands.** A list trade is judged against your account. A short put may not exceed 25% of
   net liquidation value in notional in a cash account or IRA (50% on margin), and one trade's risk is
-  capped at 3% of net liq. On margin, total buying power used is held to a cap that rises with the VIX:
+  capped at 3.5% of net liq. On margin, total buying power used is held to a cap that rises with the VIX:
   25% under 15, 30% under 20, 35% under 30, 40% under 40, 50% above. A cash account or IRA holds each
   short put's full strike and each spread's max loss, and neither grows when the market moves, so it is
   held to 80% in total instead, with short puts (at their strikes) plus shares under 65% of net liq and

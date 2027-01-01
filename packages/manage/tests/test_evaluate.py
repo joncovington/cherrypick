@@ -324,7 +324,7 @@ def test_evaluate_whole_snapshot_counts_actions():
     }
     out = ev.evaluate(snap, _rules.effective(None)[0])
     assert out["accounts"][0]["counts"] == {ev.CLOSE: 1}
-    assert out["accounts"][0]["risk_budget"] == pytest.approx(1000)
+    assert out["accounts"][0]["risk_budget"] == pytest.approx(1750)
     assert out["pre_open"] is None  # a snapshot with no time is never called pre-open
 
 

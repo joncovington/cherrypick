@@ -674,6 +674,8 @@ def _unquoted(
     views: dict[str, dict[str, Any]],
 ) -> str | None:
     """Why a trade one of the rolls applies to has no idea for want of quotes, or None."""
+    if (t.get("days_held") or {}).get("due"):
+        return None
     name = t["underlying"].upper()
     spread = _time_spread(t)
     if spread and t.get("closes_not_rolls"):
@@ -775,6 +777,8 @@ def suggest(
                 idea = _pmcc_roll(
                     t, direction, scale, views[t["underlying"].upper()], snapshot, metrics, session, rules
                 )
+            elif (t.get("days_held") or {}).get("due"):
+                idea = None  # open past the limit: it closes, so no roll of it is offered
             else:
                 idea = _front_roll(
                     t, direction, scale, roll_out, session, rules, cfg, metrics

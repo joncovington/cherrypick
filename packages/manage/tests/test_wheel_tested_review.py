@@ -47,7 +47,7 @@ def test_a_tested_put_over_the_breakeven_with_time_left_is_held_and_says_why():
 
 def test_days_alone_do_not_matter_until_the_time_exit():
     assert put_at(DAYS_22, 2.60, spot=ABOVE)["recommendation"]["action"] == ev.HOLD
-    t = put_at(DAYS_21, 2.60, spot=ABOVE)
+    t = put_at(DAYS_21, 2.60, spot=ABOVE, opened="2026-09-15T15:00:00Z")  # 49 days out: the exit applies
     assert t["recommendation"]["action"] == ev.REVIEW and t["order"] is None
     assert "21 days are left" in fired(t)["wheel.tested"]["reason"]
 

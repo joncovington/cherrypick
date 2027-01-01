@@ -511,7 +511,7 @@ export const FIELDS: FieldMeta[] = [
     target: "manage",
     pointer: "/directional/time_exit/enabled",
     label: "Near-even-money trades: close at 21 DTE",
-    help: "Off by default: a super bull or bear or a risk reversal is held to its target, its stop or the expiry close. On, it closes when its nearest short reaches the days below, as a credit trade does.",
+    help: "Off by default: a super bull or bear or a risk reversal is held to its target, its stop, the days-held limit or the expiry close. On, it closes when its nearest short reaches the days below, as a credit trade does.",
     type: "boolean",
     section: "rules",
   },
