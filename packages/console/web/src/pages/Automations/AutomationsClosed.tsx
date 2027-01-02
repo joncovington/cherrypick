@@ -9,6 +9,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type {
   AutomationClosedRow,
+  AutomationCycle,
   AutomationsClosed,
   AutomationsPayload,
   AutomationTally,
@@ -28,10 +29,10 @@ import { WarnChip } from "../../components/WarnChip";
 import { DateRangePicker } from "../../components/table/DatePicker";
 import { etToday, presetRange, useUrlDateRange } from "../../components/table/DateRange";
 import { useAutomationsClosed, useAutomationTrade } from "../../lib/api";
-import { capital, endedClass, endedWords } from "../../lib/automationsClosed";
+import { capital, endedClass, endedWords, reach } from "../../lib/automationsClosed";
 import { strikeWords } from "../../lib/automationsOpen";
 import { clock12 } from "../../lib/earningsToday";
-import { fmtCount, plural } from "../../lib/format";
+import { fmtCount, fmtPrice, plural } from "../../lib/format";
 import { fmtUsd } from "../../components/summary/kit";
 import { TESTED_STATUS } from "../../lib/testedStatus";
 import { Money, NR, NetBars, Rows, help, shortDay, type Row } from "../Earnings/EarningsParts";
@@ -407,13 +408,10 @@ function DaysCard({ t }: { t: AutomationsClosed }) {
 
 /* --- one trade opened ----------------------------------------------------------------------- */
 
-/** A share's price signed as cash: what it took in (+) or paid (−). */
-const aShare = (v: number | null) => (v === null ? NR : `${v < 0 ? "-" : v > 0 ? "+" : ""}$${Math.abs(v).toFixed(2)}`);
-
 const overAs = (reason: string | null) => (reason === "roll" ? "rolled" : reason === "settlement" ? "expired" : "closed");
 
 /** Every cycle of a long that was rolled, each a link to its own trade, and the sum of the ones that have ended. */
-function Chain({ d, onShow }: { d: AutomationTrade; onShow: (id: string) => void }) {
+function Chain({ d, onCycle }: { d: AutomationTrade; onCycle: (c: AutomationCycle) => void }) {
   if (d.chain.length < 2) return null;
   const ended = d.chain.filter((c) => c.closedOn !== null).length;
   const rolls = d.chain.length - 1;
@@ -434,12 +432,7 @@ function Chain({ d, onShow }: { d: AutomationTrade; onShow: (id: string) => void
             );
           return (
             <li key={c.positionId}>
-              <button
-                type="button"
-                className={here ? "is-here" : undefined}
-                aria-current={here || undefined}
-                onClick={() => onShow(c.positionId)}
-              >
+              <button type="button" className={here ? "is-here" : undefined} aria-current={here || undefined} onClick={() => onCycle(c)}>
                 <small>until {shortDay(c.closedOn)}</small>
                 <b>
                   <Cash v={c.net} />
@@ -464,7 +457,7 @@ function closedLabel(r: AutomationClosedRow): string {
   return (r.exitCash ?? 0) < 0 ? "Paid to close" : "Taken in to close";
 }
 
-function TradeDetail({ row, onShow }: { row: AutomationClosedRow; onShow: (id: string) => void }) {
+function TradeDetail({ row, onCycle }: { row: AutomationClosedRow; onCycle: (c: AutomationCycle) => void }) {
   const q = useAutomationTrade(row.positionId);
   const d = q.data;
   const foot = (
@@ -519,14 +512,14 @@ function TradeDetail({ row, onShow }: { row: AutomationClosedRow; onShow: (id: s
           {d.priced ? null : <p className="muted ad-nopath">No price was recorded between the two ends.</p>}
         </div>
         <div>
-          <Chain d={d} onShow={onShow} />
+          <Chain d={d} onCycle={onCycle} />
           <section>
             <h4>What it held</h4>
             <Legs v={d} />
             <Rows
               rows={[
-                { label: "Price per share, opened", value: aShare(d.entryPrice) },
-                { label: "Price per share, closed", value: aShare(d.exitPrice) },
+                { label: "Price per share, opened", value: d.entryPrice === null ? NR : fmtPrice(d.entryPrice) },
+                { label: "Price per share, closed", value: d.exitPrice === null ? NR : fmtPrice(d.exitPrice) },
               ]}
             />
           </section>
@@ -573,12 +566,12 @@ function TradeRow({
   r,
   open,
   onToggle,
-  onShow,
+  onCycle,
 }: {
   r: AutomationClosedRow;
   open: boolean;
   onToggle: () => void;
-  onShow: (id: string) => void;
+  onCycle: (c: AutomationCycle) => void;
 }) {
   const id = `trade-${r.positionId}`;
   const when =
@@ -611,7 +604,7 @@ function TradeRow({
       {r.modelled.length > 0 ? <div className="ac-row-chips">{r.modelled.map(rowChip)}</div> : null}
       {open ? (
         <div id={`${id}-detail`}>
-          <TradeDetail row={r} onShow={onShow} />
+          <TradeDetail row={r} onCycle={onCycle} />
         </div>
       ) : null}
     </li>
@@ -622,13 +615,13 @@ function ListCard({
   t,
   opened,
   onToggle,
-  onShow,
+  onCycle,
   onOlder,
 }: {
   t: AutomationsClosed;
   opened: string | null;
   onToggle: (id: string) => void;
-  onShow: (id: string) => void;
+  onCycle: (c: AutomationCycle) => void;
   onOlder: () => void;
 }) {
   return (
@@ -657,7 +650,7 @@ function ListCard({
           </h3>
           <ul>
             {d.rows.map((r) => (
-              <TradeRow key={r.positionId} r={r} open={opened === r.positionId} onToggle={() => onToggle(r.positionId)} onShow={onShow} />
+              <TradeRow key={r.positionId} r={r} open={opened === r.positionId} onToggle={() => onToggle(r.positionId)} onCycle={onCycle} />
             ))}
           </ul>
         </section>
@@ -703,6 +696,11 @@ export function AutomationsClosedView({ breaks }: { breaks: AutomationsPayload["
     wanted.current = null;
     scrollToTrade(trade);
   }, [listed, trade]);
+  // One the filters leave out is not waited for, so that the next change of filters closes it.
+  const answered = q.data !== undefined && !q.isPlaceholderData;
+  useEffect(() => {
+    if (answered && !listed) wanted.current = null;
+  }, [answered, listed]);
   // New dates close the opened trade, or the list would still run back to it.
   const read = useRef(scope);
   useEffect(() => {
@@ -721,17 +719,14 @@ export function AutomationsClosedView({ breaks }: { breaks: AutomationsPayload["
     keep();
     set("trade", trade === id ? null : id);
   };
-  const go = (id: string) => {
+  /** Open a trade and go to it, with any filter that would hide it taken off. */
+  const go = (id: string, off: Record<string, null> = {}) => {
     // Already open: nothing changes, so go there now.
     if (id === trade && listed) return scrollToTrade(id);
     keep();
     wanted.current = id;
-    // A cycle of a rolled long may be outside what the filters leave.
-    const here =
-      t?.list.days.some((d) => d.rows.some((r) => r.positionId === id)) === true ||
-      id === t?.best?.positionId ||
-      id === t?.worst?.positionId;
-    set(here ? { trade: id } : { auto: null, symbol: null, how: null, from: null, to: null, trade: id });
+    const here = t?.list.days.some((d) => d.rows.some((r) => r.positionId === id)) === true;
+    set({ ...(here ? {} : off), trade: id });
   };
   return (
     <div className="pf-layout pf-plain pa-layout mt-layout ey-layout">
@@ -741,7 +736,10 @@ export function AutomationsClosedView({ breaks }: { breaks: AutomationsPayload["
           <Empty title="The closed trades could not be read">The console did not answer. It tries again by itself.</Empty>
         ) : null}
         {q.isLoading ? <CardWait shape="page" /> : null}
-        {t !== null && t.money.trades === 0 ? (
+        {t !== null && !t.dbPresent ? (
+          <Empty title="The closed trades could not be read">The automations ledger did not open. It tries again by itself.</Empty>
+        ) : null}
+        {t !== null && t.dbPresent && t.money.trades === 0 ? (
           <Section concept="hist" tag={null} question="How did each trade go?">
             <Card title="Closed trades" collapseKey="automations-closed-list" className="lv-12" help={LIST_HELP}>
               <Empty title={narrowed ? "Nothing closed matches these filters" : "Nothing has closed yet"}>
@@ -773,7 +771,13 @@ export function AutomationsClosedView({ breaks }: { breaks: AutomationsPayload["
               </Section>
             ) : null}
             <Section concept="hist" tag={null} question="How did each trade go?">
-              <ListCard t={t} opened={trade} onToggle={toggle} onShow={go} onOlder={() => setShown({ scope, n: t.list.trades + MORE })} />
+              <ListCard
+                t={t}
+                opened={trade}
+                onToggle={toggle}
+                onCycle={(c) => go(c.positionId, reach(c, { from, to, how: picked.how }))}
+                onOlder={() => setShown({ scope, n: t.list.trades + MORE })}
+              />
             </Section>
           </>
         ) : null}

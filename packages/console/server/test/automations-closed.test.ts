@@ -317,6 +317,17 @@ describe("one closed trade", () => {
     expect(await readAutomationTrade("x")).toMatchObject({ ok: true, found: false, error: null });
   });
 
+  it("does not keep a failure: the next press asks again", async () => {
+    let asked = 0;
+    const answers = [
+      { ok: false, json: null, error: "timed out" },
+      { ok: true, json: { ok: true, found: true, position_id: "x" }, error: null },
+    ];
+    setAutomationTradeCaller(() => answers[asked++]!);
+    expect((await readAutomationTrade("x", 1)).ok).toBe(false);
+    expect((await readAutomationTrade("x", 2)).found).toBe(true);
+  });
+
   it("asks for each trade once, by its own id", async () => {
     const asked: string[] = [];
     setAutomationTradeCaller((id) => {

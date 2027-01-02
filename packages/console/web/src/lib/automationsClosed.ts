@@ -24,4 +24,15 @@ export function endedWords(reason: string | null): string {
 
 export const endedClass = (reason: string | null): string => ENDED[reason ?? ""]?.cls ?? "ac-other";
 
+/** The filters that could hide a cycle of a rolled long, to take off on the way to it: the dates only when it closed
+ *  outside them, and the ending, which the cycle does not say. Its automation and symbol are the opened trade's own. */
+export function reach(
+  c: { closedOn: string | null },
+  f: { from: string | null; to: string | null; how: string | null },
+): Record<string, null> {
+  const day = c.closedOn ?? "";
+  const outside = (f.from !== null && day < f.from) || (f.to !== null && day > f.to);
+  return { ...(outside ? { from: null, to: null } : {}), ...(f.how === null ? {} : { how: null }) };
+}
+
 export const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);

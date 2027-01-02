@@ -4,7 +4,7 @@ import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { AutomationsClosed, AutomationTrade } from "@console/shared";
-import { endedClass, endedWords } from "../src/lib/automationsClosed";
+import { endedClass, endedWords, reach } from "../src/lib/automationsClosed";
 
 vi.mock("../src/lib/prefs", () => ({
   useBoolPref: () => false,
@@ -149,8 +149,8 @@ describe("Automations › history", () => {
     expect(out.match(/aria-expanded="true" aria-controls="trade-/g)?.length).toBe(1);
     expect(out).toContain("ended +$998.74");
     const said = words(list(CLOSED), at, d);
-    expect(said).toContain("Price per share, opened -$42.10");
-    expect(said).toContain("Price per share, closed +$52.45");
+    expect(said).toContain("Price per share, opened 42.10 db");
+    expect(said).toContain("Price per share, closed 52.45 cr");
     expect(said).toContain("Held 5 sessions");
     expect(said).not.toContain("One long, rolled");
     expect(words(list(CLOSED), at, { ...d, priced: false })).toContain("No price was recorded between the two ends.");
@@ -184,6 +184,22 @@ describe("Automations › history", () => {
     const out = words(list(CLOSED), "/automations/history");
     expect(out).toContain("measurement integrity");
     expect(out).not.toContain("a-break");
+  });
+
+  it("takes off only a filter that could hide the cycle pressed", () => {
+    const c = { closedOn: "2027-01-08" };
+    const f = { from: "2027-01-01", to: "2027-01-20", how: null };
+    expect(reach(c, f)).toEqual({});
+    expect(reach(c, { ...f, from: "2027-01-08", to: "2027-01-08" })).toEqual({});
+    expect(reach(c, { ...f, from: "2027-01-09" })).toEqual({ from: null, to: null });
+    expect(reach(c, { ...f, to: "2027-01-07" })).toEqual({ from: null, to: null });
+    expect(reach(c, { ...f, how: "roll" })).toEqual({ how: null });
+  });
+
+  it("does not pass a ledger that would not open for one with nothing in it", () => {
+    const out = words({ ...list(scenario("none")), dbPresent: false }, "/automations/history");
+    expect(out).toContain("The closed trades could not be read");
+    expect(out).not.toContain("Nothing has closed yet");
   });
 
   it("tells nothing closed yet from nothing that matches", () => {

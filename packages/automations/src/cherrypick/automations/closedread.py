@@ -36,6 +36,8 @@ def _row(conn, sql: str, value: str | None) -> dict | None:
 def _chain(conn, pos: dict) -> list[dict]:
     """Every cycle of the same long, oldest first; the trade alone when it never rolled."""
     chain, seen = [pos], {pos["position_id"]}
+    if "rolled_from" not in pos:  # a ledger from before rolls, which no loop has opened since
+        return chain
 
     def walk(sql: str, key: str, front: bool) -> None:
         at = pos

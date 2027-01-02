@@ -110,6 +110,14 @@ def test_one_that_never_rolled_is_its_own_chain(tmp_path):
     assert [c["position_id"] for c in t["chain"]] == [PID] and t["rolled"] is False
 
 
+def test_a_ledger_from_before_rolls_still_answers(tmp_path):
+    w = held(tmp_path)
+    close(w)
+    w.conn.execute("ALTER TABLE automations_positions DROP COLUMN rolled_from")
+    t = closedread.read(w.conn, PID)
+    assert len(t["chain"]) == 1 and t["together"] == 41.25 and t["rolled"] is False
+
+
 def test_an_open_or_an_unknown_trade_is_not_found(tmp_path):
     w = held(tmp_path)
     assert closedread.read(w.conn, PID) == {"ok": True, "found": False}

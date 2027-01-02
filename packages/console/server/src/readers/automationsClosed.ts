@@ -14,7 +14,7 @@ import {
   type AutomationTradeRef,
 } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
-import { AsyncMemo } from "../services/asyncMemo.js";
+import { AsyncMemo, keepGood } from "../services/asyncMemo.js";
 import { spawnModuleCliAsync, type SpawnedJson } from "../services/moduleCli.js";
 import { closedStructures } from "./automations.js";
 import { camelize } from "./automationsDay.js";
@@ -226,7 +226,7 @@ function noTrade(error: string | null): AutomationTrade {
 }
 
 export async function readAutomationTrade(id: string, now: number = Date.now()): Promise<AutomationTrade> {
-  const res = await memo.get(id, TTL_MS, now, () => caller(id));
+  const res = await keepGood(memo, id, TTL_MS, now, () => caller(id));
   if (!res.ok || res.json === null) return noTrade(res.ok ? "the trade read gave nothing" : res.error);
   if (res.json["ok"] !== true) return noTrade(str(res.json["error"]) ?? "the trade read failed");
   if (res.json["found"] !== true) return noTrade(null);
