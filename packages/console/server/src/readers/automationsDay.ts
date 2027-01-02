@@ -1,4 +1,11 @@
-import { readModelledCounts, type AutomationDayMoney, type AutomationsDay, type ModelledKind } from "@console/shared";
+import {
+  readModelledCounts,
+  type AutomationDayDecision,
+  type AutomationDayMoney,
+  type AutomationDecisionKind,
+  type AutomationsDay,
+  type ModelledKind,
+} from "@console/shared";
 import { AsyncMemo } from "../services/asyncMemo.js";
 import { spawnModuleCliAsync, type SpawnedJson } from "../services/moduleCli.js";
 
@@ -54,6 +61,15 @@ export function camelize(v: unknown): unknown {
   return v;
 }
 
+/** A module from before the kinds says only that it passed: the rule is what it always said. */
+function kindOf(d: Partial<AutomationDayDecision>): AutomationDecisionKind {
+  if (d.kind !== undefined) return d.kind;
+  return d.state === undefined || d.state === "passed" ? "rule" : d.state;
+}
+
+/** What a gate from before its numbers left out. */
+const EMPTY_GATE = { needs: null, min: null, max: null, scale: null };
+
 const EMPTY_MONEY: AutomationDayMoney = {
   realised: null,
   settling: null,
@@ -63,10 +79,11 @@ const EMPTY_MONEY: AutomationDayMoney = {
   realisedPriced: null,
   realisedModelled: {},
   settlingFloor: 0,
+  unmarked: 0,
 };
 
 /**
- * The floor fields (#1686) where a module from before them left them out: no floor trade, never
+ * The fields a module from before them left out: the floor ones (#1686) read no floor trade, never
  * undefined. A money block missing its counts reads none; an exit or estimate missing its marker reads
  * measured. `realisedPriced` then stands as `realised`, since every close it counted was measured.
  */
@@ -75,6 +92,7 @@ function withFloorDefaults(doc: Partial<AutomationsDay>): Partial<AutomationsDay
     ...m,
     realisedFloor: m.realisedFloor ?? 0,
     settlingFloor: m.settlingFloor ?? 0,
+    unmarked: m.unmarked ?? 0,
     realisedPriced: m.realisedPriced !== undefined ? m.realisedPriced : (m.realised ?? null),
     // Before the counts by kind, the floor's count is the only one.
     realisedModelled:
@@ -90,8 +108,21 @@ function withFloorDefaults(doc: Partial<AutomationsDay>): Partial<AutomationsDay
           cards: doc.cards.map((c) =>
             money({
               ...c,
+              structure: c.structure ?? null,
+              maxOpen: c.maxOpen ?? null,
+              open: c.open ?? (c.positions ?? []).filter((p) => p.state === "entered" || p.state === "held").length,
+              rules: c.rules ?? [],
+              decision: c.decision
+                ? {
+                    ...c.decision,
+                    kind: kindOf(c.decision),
+                    brief: c.decision.brief ?? null,
+                    ...(c.decision.gate ? { gate: { ...EMPTY_GATE, ...c.decision.gate } } : {}),
+                  }
+                : null,
               positions: (c.positions ?? []).map((p) => ({
                 ...p,
+                nextExit: p.nextExit ?? null,
                 settling: p.settling ? { ...p.settling, floorSettled: p.settling.floorSettled ?? false } : p.settling,
                 exit: p.exit ? { ...p.exit, floorSettled: p.exit.floorSettled ?? false, modelled: kindsOf(p.exit) } : p.exit,
               })),
@@ -102,7 +133,20 @@ function withFloorDefaults(doc: Partial<AutomationsDay>): Partial<AutomationsDay
   };
 }
 
-const EMPTY_COUNTS = { due: 0, entered: 0, passed: 0, noData: 0, pending: 0, settling: 0, settled: 0, closed: 0, open: 0 };
+const EMPTY_COUNTS = {
+  due: 0,
+  entered: 0,
+  passed: 0,
+  full: 0,
+  rule: 0,
+  unplaced: 0,
+  noData: 0,
+  pending: 0,
+  settling: 0,
+  settled: 0,
+  closed: 0,
+  open: 0,
+};
 
 export function emptyDay(error: string | null, session: string | null = null): AutomationsDay {
   return {
@@ -116,6 +160,7 @@ export function emptyDay(error: string | null, session: string | null = null): A
     halfDay: false,
     tradingDay: false,
     sessions: [],
+    latest: null,
     previous: null,
     next: null,
     paths: {},
@@ -125,6 +170,7 @@ export function emptyDay(error: string | null, session: string | null = null): A
     retired: 0,
     counts: EMPTY_COUNTS,
     book: { ...EMPTY_MONEY },
+    later: null,
     ahead: null,
   };
 }

@@ -101,7 +101,6 @@ def test_the_main_login_reads_the_module_s_entry_then_the_shared_one(reads):
     assert _creds.store.designated_account() is None
     assert reads == [
         ("meicagent", "production:account_number"),
-        ("tastytrade-mcp", "production:account_number"),
         ("cherrypick-broker", "production:account_number"),
     ]
 

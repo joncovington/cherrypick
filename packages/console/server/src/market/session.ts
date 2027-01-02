@@ -23,6 +23,7 @@ export function getClient(): TastytradeClient {
   const key = scopes.join(" ");
   if (client !== null && key === clientScopeKey) return client;
   const creds = loadCredentials();
+  if (creds === undefined) throw new Error("the suite broker credential has not been read yet");
   if (creds === null) {
     throw new Error("no suite broker credential — set one with: python -m cherrypick.core.auth setup");
   }
@@ -37,7 +38,7 @@ export function getClient(): TastytradeClient {
 }
 
 export function hasCredential(): boolean {
-  return loadCredentials() !== null;
+  return loadCredentials() != null;
 }
 
 /**

@@ -4,7 +4,7 @@ The 21-day time exit counted on the nearest short fires the day a one-week short
 diagonal was told to roll or close on its first morning, with a time-exit date before it was opened.
 """
 
-from datetime import date
+from datetime import date, timedelta
 
 from test_evaluate import fired, leg
 
@@ -12,6 +12,7 @@ from cherrypick.manage import evaluate as ev
 from cherrypick.manage import rules as _rules
 
 RULES = _rules.effective(None)[0]
+NO_LIMIT = _rules.effective({"days_held": {"enabled": False}})[0]
 LONG = "2027-01-15"
 SHORT = "2026-12-04"
 SOLD = "2026-11-25"
@@ -21,22 +22,33 @@ def occ(exp: str, strike: float) -> str:
     return f"XYZ   {exp.replace('-', '')[2:]}C{int(strike * 1000):08d}"
 
 
-def opened(on: str = SOLD, short_exp: str = SHORT, long_strike: float = 95, strike: float = 110) -> dict:
-    """The order chain: one order that bought the long and sold the short on `on`."""
+def opened(
+    on: str = SOLD, short_exp: str = SHORT, long_strike: float = 95, strike: float = 110, together=False
+) -> dict:
+    """The order chain: the long bought the day before the short was sold on `on`, or `together` with it."""
+    bought = on if together else (date.fromisoformat(on) - timedelta(days=1)).isoformat()
     return {
         "cash": -1000.0,
         "fees": -2.25,
         "orders": [
             {
-                "executed_at": f"{on}T20:25:36Z",
+                "executed_at": f"{bought}T20:25:36Z",
                 "role": "open",
-                "net": -1000.0,
-                "fees": -2.25,
+                "net": -1200.0,
+                "fees": -1.13,
                 "legs": [
-                    {"symbol": occ(LONG, long_strike), "action": "Buy to Open", "quantity": 1, "price": 12.0},
+                    {"symbol": occ(LONG, long_strike), "action": "Buy to Open", "quantity": 1, "price": 12.0}
+                ],
+            },
+            {
+                "executed_at": f"{on}T20:25:36Z",
+                "role": "add",
+                "net": 200.0,
+                "fees": -1.12,
+                "legs": [
                     {"symbol": occ(short_exp, strike), "action": "Sell to Open", "quantity": 1, "price": 2.0},
                 ],
-            }
+            },
         ],
     }
 
@@ -80,19 +92,29 @@ def run(session, legs=None, chain=None, roll_out=None, rules=RULES, spot=105.0):
 
 def test_a_weekly_short_runs_on_the_longs_clock():
     t = run(date(2026, 11, 30), chain=opened())
-    assert t["short_term_short"] == {"expiration": SHORT, "sold_on": SOLD, "days": 9}
+    assert t["short_term_short"] == {"expiration": SHORT, "sold_on": SOLD, "days": 9, "with_long": False}
     assert "debit.time_exit" not in fired(t)
-    # Jan 15 less 21 days is Christmas Day: the trading day before it.
+    # 30 days from the long's purchase; Jan 15 less 21 days is Christmas Day, so the trading day after it.
     assert t["exit_levels"]["time_exit"]["date"] == "2026-12-24"
     assert t["recommendation"]["action"] == ev.HOLD
 
 
-def test_without_a_chain_the_same_trade_keeps_the_shorts_clock_and_fires_on_day_one():
-    # The guard shown failing: with the sale date unknown, the old behaviour stands.
+def test_a_weekly_short_sold_the_day_its_long_was_bought_closes_whole():
+    # A calendar or diagonal as the screener lists it. A marked PMCC put on that way still rolls.
+    t = run(date(2026, 12, 1), chain=opened(together=True), roll_out=chains())
+    assert t["short_term_short"]["with_long"] is True and t["closes_not_rolls"] is True
+    assert t["recommendation"]["rule"] == "expiry" and t["recommendation"]["action"] == ev.CLOSE
+    marked = _rules.effective({"positions": {"XYZ": {"intent": "pmcc"}}})[0]
+    t = run(date(2026, 12, 1), chain=opened(together=True), roll_out=chains(), rules=marked)
+    assert t["closes_not_rolls"] is False
+
+
+def test_without_a_chain_the_same_trade_is_closed_whole_before_its_short_expires():
+    # The guard shown failing: with the sale date unknown it is read as a monthly short, so it closes.
     t = run(date(2026, 11, 30), chain=None)
-    assert t["short_term_short"] is None
-    assert fired(t)["debit.time_exit"] == ev.ROLL_OR_CLOSE
-    assert t["exit_levels"]["time_exit"]["date"] < SOLD
+    assert t["short_term_short"] is None and fired(t) == {}
+    assert t["exit_levels"]["time_exit"] == {"date": "2026-12-01", "rule": "expiry"}
+    assert fired(run(date(2026, 12, 1), chain=None))["expiry"] == ev.CLOSE
 
 
 def test_a_short_sold_15_to_21_days_out_runs_on_the_longs_clock_too():
@@ -101,9 +123,13 @@ def test_a_short_sold_15_to_21_days_out_runs_on_the_longs_clock_too():
     for sold, days in (("2026-12-03", 15), ("2026-11-27", 21)):
         legs = diagonal(short_exp="2026-12-18")
         t = run(date(2026, 12, 7), legs=legs, chain=opened(sold, short_exp="2026-12-18"))
-        assert t["short_term_short"] == {"expiration": "2026-12-18", "sold_on": sold, "days": days}
-        assert t["time_exit_skipped"] is None
-        assert t["exit_levels"]["time_exit"]["date"] == "2026-12-24"
+        assert t["short_term_short"] == {
+            "expiration": "2026-12-18",
+            "sold_on": sold,
+            "days": days,
+            "with_long": False,
+        }
+        assert t["time_exit_skipped"] is None and "debit.time_exit" not in fired(t)
     # Sold 22 days out: outside the window, the short's own 21-day exit.
     t = run(
         date(2026, 12, 7),
@@ -113,11 +139,13 @@ def test_a_short_sold_15_to_21_days_out_runs_on_the_longs_clock_too():
     assert t["short_term_short"] is None
 
 
-def test_a_short_sold_a_month_out_keeps_the_21_day_exit():
+def test_a_short_sold_a_month_out_has_no_21_day_exit():
     legs = diagonal(short_exp="2026-12-18")
     t = run(date(2026, 11, 30), legs=legs, chain=opened("2026-11-13", short_exp="2026-12-18"))
     assert t["short_term_short"] is None  # sold 35 days before its expiry
-    assert "debit.time_exit" in fired(t)
+    assert "debit.time_exit" not in fired(t)
+    # 30 days held is a Sunday: the Monday, before the short's own close-by day.
+    assert t["exit_levels"]["time_exit"] == {"date": "2026-12-14", "rule": "days_held"}
 
 
 def test_the_long_inside_21_days_fires_the_time_exit():
@@ -135,7 +163,7 @@ def test_the_long_inside_21_days_fires_the_time_exit():
             ],
         }
     )
-    t = run(date(2026, 12, 28), legs=diagonal(short_exp="2027-01-08"), chain=c)
+    t = run(date(2026, 12, 28), legs=diagonal(short_exp="2027-01-08"), chain=c, rules=NO_LIMIT)
     assert fired(t)["debit.time_exit"] == ev.ROLL_OR_CLOSE
     assert "the long is 18 DTE" in next(f["reason"] for f in t["fired"] if f["rule"] == "debit.time_exit")
     assert "runs on its long's clock" in t["explanation"]
@@ -190,4 +218,18 @@ def test_a_roll_counts_from_the_order_that_sold_the_current_short():
         }
     )
     t = run(date(2026, 12, 29), legs=diagonal(short_exp="2027-01-08"), chain=c)
-    assert t["short_term_short"] == {"expiration": "2027-01-08", "sold_on": "2026-12-28", "days": 11}
+    assert t["short_term_short"] == {
+        "expiration": "2027-01-08",
+        "sold_on": "2026-12-28",
+        "days": 11,
+        "with_long": False,
+    }
+
+
+def test_a_far_weekly_short_is_bought_back_or_rolled_unless_the_trade_is_a_marked_pmcc():
+    legs = diagonal(short_mid=0.05)  # three days out, 5 points past the stock: a delta of a few cents
+    t = run(date(2026, 12, 1), legs=legs, chain=opened(), roll_out=chains())
+    assert fired(t)["expiry"] == ev.CLOSE_LEGS and "expiry_held" not in t
+    marked = _rules.effective({"positions": {"XYZ": {"intent": "pmcc"}}})[0]
+    t = run(date(2026, 12, 1), legs=legs, chain=opened(), roll_out=chains(), rules=marked)
+    assert "expiry" not in fired(t) and t["expiry_held"]["legs"] == [f"-1 {SHORT} 110C"]

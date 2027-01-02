@@ -32,10 +32,10 @@ the shell never stops the console.
 
 ## No native rebuild
 
-`better-sqlite3` and `@napi-rs/keyring` live in the server, which runs as its **own Node process**
-spawned by the supervisor — they are never loaded inside Electron. That is what keeps `electron-rebuild`
+`better-sqlite3` lives in the server, which runs as its **own Node process**
+spawned by the supervisor — it is never loaded inside Electron. That is what keeps `electron-rebuild`
 out of this package entirely, and it is a consequence of the window-only design rather than a
-coincidence: bundling the server into the shell would bring both native modules with it.
+coincidence: bundling the server into the shell would bring the native module with it.
 
 ## `ELECTRON_RUN_AS_NODE`
 

@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import type { DebitSpreadAccount, DebitSpreadPayload, DebitSpreadRow, DebitSpreadWidth } from "@console/shared";
 import { sortRows } from "../src/components/FilterSort";
 import { slides } from "../src/lightbox/manifests/ScreenersLightbox";
+import { exitPlan } from "./fixtures/exitPlan";
 
 /**
  * The debit-spread list on the page: which width a spread is read by, what each switch hides, what the picked one
@@ -427,5 +428,19 @@ describe("the page around them", () => {
     failed = false;
     expect(text(base([], { built: false }))).toContain("No debit-spread list for this day");
     expect(text(base([], { day: null }))).toContain("No list built yet");
+  });
+});
+
+describe("the exit plan on the card", () => {
+  it("is the picked width's, and the order carries it", () => {
+    const planned = width(5, 200, { exitPlan: exitPlan({ kind: "debit" }) });
+    const t = text(base([row({ widths: [planned] })], { planAccount: { name: null, netLiq: 10000 } }));
+    expect(t).toContain("Take the gain buy back at 0.78");
+    expect(t).toContain(`risks ${(costOf(planned) / 100).toFixed(1)}% of account`);
+    expect(t).toContain("exit at 0.78 or 3.12, out by Jan 29");
+  });
+
+  it("says so where the day has none", () => {
+    expect(text(base([row()]))).toContain("No plan saved for this trade");
   });
 });

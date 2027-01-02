@@ -1,4 +1,4 @@
-import type { BuilderAutomation, BuilderBlockState, BuilderResult, BuilderWindow } from "@console/shared";
+import type { BuilderAutomation, BuilderBlockState, BuilderResult, BuilderStrategyMatch, BuilderWindow } from "@console/shared";
 import { AsyncMemo } from "./asyncMemo.js";
 import { spawnModuleCliAsync, type SpawnedJson } from "./moduleCli.js";
 
@@ -61,6 +61,17 @@ function shapeWindows(v: unknown): BuilderWindow[] {
   });
 }
 
+/** The strategy a saved automation's legs are, its settings plain values only. */
+function shapeStrategy(v: unknown): BuilderStrategyMatch | null {
+  const s = obj(v);
+  const name = str(s["strategy"]);
+  if (name === null) return null;
+  const settings = Object.entries(obj(s["settings"])).filter(
+    (e): e is [string, string | number] => str(e[1]) !== null || num(e[1]) !== null,
+  );
+  return { strategy: name, settings: Object.fromEntries(settings), exact: s["exact"] === true };
+}
+
 /** The CLI's rows, each field checked; a block with an unknown label reads as not backtested. */
 export function shapeBuilder(json: Record<string, unknown> | null): BuilderAutomation[] {
   const rows = Array.isArray(json?.["automations"]) ? (json!["automations"] as unknown[]) : [];
@@ -73,6 +84,8 @@ export function shapeBuilder(json: Record<string, unknown> | null): BuilderAutom
       name: String(r["name"] ?? ""),
       group: str(r["group"]),
       symbol: String(r["symbol"] ?? ""),
+      structure: str(r["structure"]),
+      strategy: shapeStrategy(r["strategy"]),
       enabled: r["enabled"] !== false,
       note: str(r["note"]),
       start: str(r["start"]),

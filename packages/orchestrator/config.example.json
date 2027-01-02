@@ -11,11 +11,8 @@
       "enabled": true,
       "_path_note": "Locate the module by 'path' (absolute or relative to this file). In the monorepo every module ships in the same checkout, so the relative path is the way; a 'repo' clone URL is still honored for an out-of-tree module, but the pre-monorepo split-repo URLs were removed 2026-07-29 so a path miss can never clone retired code.",
       "path": "../meic",
-      "_keyring_note": "The module's OS-keyring service name, used by `cherrypick account`/`connect` to read/select the module's live-trading account (ACCOUNT_NUMBER) via the shared CredentialStore. Optional 'keyring_legacy_services' lists read-only fallbacks (MEIC keeps 'tastytrade-mcp' for pre-rename creds). Omit to disable account selection for this module.",
+      "_keyring_note": "The module's OS-keyring service name, used by `cherrypick account`/`connect` to read/select the module's live-trading account (ACCOUNT_NUMBER) via the shared CredentialStore. Omit to disable account selection for this module.",
       "keyring_service": "meicagent",
-      "keyring_legacy_services": [
-        "tastytrade-mcp"
-      ],
       "_live_db_note": "Phase-5 seam: the module's LIVE-trades ledger, read ONLY by the explicitly live-tagged surfaces (`cherrypick report --live`). Deliberately a separate key from paper.paper_db — calibrate and every promotion reading go through the paper path and can never see this file. Same resolution rules as paper_db (absolute / ~-expanded / module-root relative).",
       "live_db": "~/.cherrypick/data/meic/meic_trades.db",
       "_live_note": "2026-10-14, the flies/bwb posture: the supervisor's meic-live job runs one `cherrypick.meic.live_loop --once --live` tick a minute ONLY while today's arm record (written by /live-meic-start after a literal YES) is valid; the tick self-disarms past the module's own live.disarm_time and the watchdog backstops at disarm_time + grace. The module's enable_live_trading stays its master switch.",

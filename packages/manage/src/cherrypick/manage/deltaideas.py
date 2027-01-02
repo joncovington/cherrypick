@@ -7,8 +7,9 @@ Three parts:
 - **drivers**: the trades whose delta makes the book's, largest first, each with the reason in a line
   (a condor's short call nearer the money than its put; a calendar's strike below spot);
 - **ideas**, four kinds, each priced and ranked by the delta it adds in that direction:
-  - `front_roll`: a time spread's short within `front_days` of expiry is rolled anyway, so roll it to
-    the strike that moves delta most, for a credit, with its short at most `roll_short_delta`. Priced
+  - `front_roll`: a time spread whose short rolls (one sold close to its expiry; a monthly one is closed
+    whole instead, `closes_not_rolls`) has it within `front_days` of expiry, so roll it to the strike
+    that moves delta most, for a credit, with its short at most `roll_short_delta`. Priced
     on the snapshot's roll-out chains, the nearest quoted expiry first and never on or after the long.
     The plain roll (same strike, that expiry) is stated beside it, since that is what moves nothing;
   - `untested_side`: a credit trade selling both sides in one expiry rolls the untested side's
@@ -16,7 +17,8 @@ Three parts:
     `untested_short_delta` and never past the other side's short. Priced on the snapshot's
     `roll_chains` for that expiry;
   - `pmcc_roll`: a recognised, reconciled PMCC (pmcc.py) is a stock substitute, not a plain diagonal:
-    its driver row says so, and its short rolls by the PMCC's own rules (`pmcc.roll`: short at most
+    its driver row says so, and the short of one that rolls (marked a PMCC,
+    or sold week by week) rolls by the PMCC's own rules (`pmcc.roll`: short at most
     `max_delta`, at most `max_debit` a share as a debit, the width check still passing), on any quoted
     call expiry before the long, not only in its front week;
   - `new_spread`: one unit of the hedge's own credit and debit spreads (`hedge.py`) on its chain.
@@ -249,7 +251,7 @@ def _front_roll(
 ) -> dict[str, Any] | None:
     spread = _time_spread(t)
     spot = _f(t.get("spot"))
-    if not spread or not spot:
+    if not spread or not spot or t.get("closes_not_rolls"):
         return None
     short, long_ = spread
     if short.get("dte") is None or int(short["dte"]) > int(cfg["front_days"]):
@@ -672,8 +674,12 @@ def _unquoted(
     views: dict[str, dict[str, Any]],
 ) -> str | None:
     """Why a trade one of the rolls applies to has no idea for want of quotes, or None."""
+    if (t.get("days_held") or {}).get("due"):
+        return None
     name = t["underlying"].upper()
     spread = _time_spread(t)
+    if spread and t.get("closes_not_rolls"):
+        return None  # closed whole when its short is due, so no roll waits on a quote
     if spread and _is_pmcc(t, views):
         short, long_ = spread
         sexp, lexp = str(short["expiration"])[:10], str(long_["expiration"])[:10]
@@ -767,10 +773,12 @@ def suggest(
             scale = scales.get(t["underlying"])
             if scale is None:
                 continue
-            if _is_pmcc(t, views):
+            if _is_pmcc(t, views) and not t.get("closes_not_rolls"):
                 idea = _pmcc_roll(
                     t, direction, scale, views[t["underlying"].upper()], snapshot, metrics, session, rules
                 )
+            elif (t.get("days_held") or {}).get("due"):
+                idea = None  # open past the limit: it closes, so no roll of it is offered
             else:
                 idea = _front_roll(
                     t, direction, scale, roll_out, session, rules, cfg, metrics

@@ -100,3 +100,19 @@ def test_the_interpreter_is_named_for_the_server_and_pythonw_maps_to_python(tmp_
     assert launcher._child_env()["CHERRYPICK_PYTHON"] == str(scripts / "python.exe")
     monkeypatch.setenv("CHERRYPICK_PYTHON", "/opt/chosen/python")
     assert launcher._child_env()["CHERRYPICK_PYTHON"] == "/opt/chosen/python"
+
+
+def test_the_credentials_command_hands_node_its_output(tmp_path, monkeypatch):
+    # With CREATE_NO_WINDOW and no handles passed, node's output goes nowhere and `credentials show`
+    # prints nothing.
+    launcher = _load_launcher()
+    entry = tmp_path / "index.js"
+    entry.write_text("")
+    monkeypatch.setattr(launcher, "SERVER_ENTRY", entry)
+    monkeypatch.setattr(launcher.shutil, "which", lambda _name: "node")
+    monkeypatch.setattr(sys, "argv", ["run.py", "credentials", "show"])
+    seen = {}
+    monkeypatch.setattr(launcher.subprocess, "call", lambda _argv, **kw: seen.update(kw) or 0)
+    assert launcher.main() == 0
+    assert seen["stdout"] is sys.stdout
+    assert seen["stderr"] is sys.stderr

@@ -654,6 +654,7 @@ export function JadeLizardTab() {
                   day={day}
                   fits={!noFormFits(picked, f.available)}
                   basis={data.account?.basis ?? null}
+                  account={data.planAccount}
                   onForm={(x) => set({ pick: picked.row.symbol, way: x === picked.form ? null : nameOf(x) })}
                 />
               </>

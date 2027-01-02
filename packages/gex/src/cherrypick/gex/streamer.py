@@ -11,7 +11,7 @@ defaults it to the suite's shared cache, which only packages/streamer writes, an
 that path to any other writer (2026-10-19), so on a default config this exits with that reason.
 
 Credentials come from the OS keyring under the same service the rest of the suite uses ("meicagent",
-with a read-only fallback to the pre-rename "tastytrade-mcp"), so no re-entry is needed on a box that
+with a read-only fallback to the shared login, "cherrypick-broker"), so no re-entry is needed on a box that
 already has the suite's tastytrade OAuth stored.
 """
 
@@ -23,7 +23,6 @@ from cherrypick.core.auth import SHARED_SERVICE, CredentialStore, SessionManager
 from cherrypick.core.streamer import ChainStreamer
 
 _SERVICE = "meicagent"
-_LEGACY = "tastytrade-mcp"
 
 
 def make_session_factory():
@@ -35,7 +34,7 @@ def make_session_factory():
     The fallback chain ends at the suite-wide shared service, so a machine onboarded once (the
     single credential source) works here without a per-module credential ever being written.
     """
-    store = CredentialStore(_SERVICE, legacy_service_names=(_LEGACY, SHARED_SERVICE))
+    store = CredentialStore(_SERVICE, legacy_service_names=(SHARED_SERVICE,))
     return SessionManager(store, thread_local=True).get_session
 
 

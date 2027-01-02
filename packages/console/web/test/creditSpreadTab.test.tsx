@@ -5,6 +5,7 @@ import type { CreditSpreadPayload, CreditSpreadPrice, CreditSpreadRow } from "@c
 import { sortRows } from "../src/components/FilterSort";
 import { slides } from "../src/lightbox/manifests/ScreenersLightbox";
 import { writePref } from "../src/lib/prefs";
+import { exitPlan } from "./fixtures/exitPlan";
 
 /**
  * Our credit-spread list on the page: what each switch hides, which spread a setup is read by, and what the
@@ -522,5 +523,20 @@ describe("a day with nothing to show", () => {
     } finally {
       failed = false;
     }
+  });
+});
+
+describe("the exit plan on the card", () => {
+  it("is the picked width's own", () => {
+    const [near, far] = [price(1, 0.45, { exitPlan: exitPlan() }), price(2, 0.37)];
+    const r = row({ pick: near, widths: [near, far].map((p, i) => ({ unit: "strikes" as const, size: i + 1, price: p })) });
+    payload = { ...base([r]), planAccount: { name: null, netLiq: 10000 } };
+    expect(plain(draw())).toMatch(/Exit plan .*risks 0\.6% of account .*Take the gain buy back at 0\.78/);
+    expect(plain(draw())).toContain("exit at 0.78 or 3.12, out by Jan 29");
+  });
+
+  it("says so where the day has none", () => {
+    payload = base([row({})]);
+    expect(plain(draw())).toContain("No plan saved for this trade");
   });
 });

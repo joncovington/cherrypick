@@ -13,6 +13,57 @@ beyond the latest release.
 
 ### In detail
 
+- **Every option trade you enter by hand has its exit plan saved.** The first daily-review reading after your order
+  fills keeps its take profit, its stop, the last day to hold it and how much of the account it risks, along with the
+  rules you had that day. The plan is never changed afterwards, and it says whether it was made at entry or late. A
+  later release will compare these with what you did. Same-day SPX and XSP trades are not saved yet.
+  `entry_plan.enabled` in `manage.json` turns it off.
+- **The automation builder opens on a start page and goes one step at a time.** Pick a strategy from cards that show its
+  shape, or find a saved automation. A draft is set up in five steps, with what it will do always beside them: the rules
+  as a sentence, the most one contract can make and lose, and one graph. A saved automation opens to read, with every
+  rule in plain words and whether that part was backtested; to change one you work on a copy. "Today, live" is now
+  **Would it enter now?**, and lists what each rule read, which one stops it, and which were not reached. A draft you
+  leave is offered back until you reload the page.
+- **Finished backtest runs can take far less disk.** `python -m cherrypick.backtest compress-runs --apply` has Windows
+  compress their session files where they are. Nothing is deleted and everything still opens them. Without `--apply`
+  it only says what it would do. Windows only; on Linux the filesystem can do it.
+- **Data that arrives late now reaches the pages that use it.** When a morning or evening fetch failed and then worked on
+  a retry, the steps that load its data had already run and were skipped, so the stores stayed a day behind until the
+  next morning. Those steps now run again, and so does everything that reads them.
+- **The large intraday option stores can be rebuilt smaller.** They keep part of every row twice.
+  `python -m cherrypick.backtest lean-store --store TLT-near-1m.db --apply` rebuilds one so it keeps each row once,
+  compares every row, and keeps the old file until you run it again with `--drop-old --apply`.
+- **One place for your tastytrade login.** The suite no longer looks for a login under two old names: `tastytrade-mcp`,
+  from before a rename, and a copy the console once kept for itself. If yours is only under the first, move it before you
+  upgrade: `python -m cherrypick.core.auth migrate --from-service tastytrade-mcp`. If the console loses its quotes after
+  the upgrade, run `python -m cherrypick.core.auth setup`. The console's `credentials clear` command and the
+  `keyring_legacy_services` setting are gone; a leftover setting does nothing.
+- **The console gets its login back by itself.** If reading it at startup failed or took too long, the console used to
+  go without quotes and broker data until you restarted it. It now keeps trying, and open pages pick up live quotes when it
+  succeeds. `python run.py credentials show` and `probe` print their answers again on Windows.
+- **The daily review closes trades sooner.** A trade open 30 days is told to close, counted from the day you opened
+  it; rolling doesn't restart the count. The exit at 21 days to expiry now applies only to trades opened 45 days out or
+  more. Both move to the next trading day when the market is shut. The most one trade may risk goes from 2% of the
+  account (3% for new ideas) to 3.5%. If your `manage.json` sets `risk.max_risk_pct` or
+  `portfolio.candidates.per_trade_risk_pct`, your numbers stand.
+- **Every trade you pick on a screener shows its exit plan.** Puts & calls, credit spreads, debit spreads, jade
+  lizards and time spreads each say where to take the gain, where to cut the loss and the last day to hold it. Where a
+  trade has a fixed largest loss, a chip gives that as a share of your account. On a short put you can say you would
+  own the shares, and the stop goes away. Days from before this have no plan. The plans limit losses; no test shows
+  they earn more.
+- **Every screener pick gets an exit plan, made by the same code that reviews the trade once you open it.** A job
+  after the income lists writes, for each pick, where to take the gain, where to cut the loss and the last day to hold
+  it. Three things change in the daily review. A trade too short-dated for the 21-day exit now shows the day it must
+  come off before expiry. A covered call no longer shows a stop, since it never had one. A calendar or diagonal put on
+  in one day closes whole even when its short is only a week or two out.
+- **The time-spread scanner's target for a diagonal is the review's.** It used to show a target above what most
+  diagonals could make.
+- **Calendars and diagonals are closed, not rolled.** The daily review now says to close the whole trade, winning or
+  losing, before its monthly short expires or when that short has little left to give. They no longer have a 21-day
+  exit, and a far short is no longer left to expire on its own. Our own study found no shape where selling the next
+  month beat closing. A trade you marked as a PMCC still rolls, and so does a short you sell week by week against a long you already hold. If you hold
+  a PMCC and have not marked it, mark it, or it will be told to close. `roll.diagonal_short.marked_pmcc_only` in
+  `manage.json` turns this off.
 - **Every position rule's default now sits in one file.** `packages/manage/src/cherrypick/manage/rules.default.json`
   holds each value with a note on what it does, and replaces manage's `config.example.json`. Your
   `~/.cherrypick/config/manage.json` still overrides it key by key, and no rule changed. If the shipped file is
@@ -69,6 +120,12 @@ beyond the latest release.
   the estimate beside the price, and how the estimate adds up, now with a line for leases, preferred shares and other
   owners. Names the model cannot value are counted by reason. Every input and its source is behind one link. The dials,
   the cards view and the filter panel are gone from this tab.
+- **The Automations today tab reads as one day.** It opens with three figures that are never added: how far the open
+  trades moved, what closed after every cost, and the estimate for what has expired and is not booked. Each automation
+  is listed by what happened: it entered, it was already full, its rules said no (with the reading and what it needed),
+  or its data was missing. Pick one to see its underlying against the strikes it sold and the money in each trade. On a
+  tablet or phone, tapping an automation or a group brings its graph into view. The list of what comes next now includes
+  days-left closes and rolls, which were missing.
 - **The ladder can trade a second real account.** An entry under `live_accounts` for another broker login gets
   its own settings, account, ledger and arm, with its own typed YES. It has its own symbols and caps
   and spends only its own cash. Two accounts may trade the same symbol; the ladder says so, with what both hold, and

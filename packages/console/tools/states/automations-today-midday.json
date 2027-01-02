@@ -1,0 +1,1432 @@
+{
+  "route": "/automations/summary?auto=put-spread-1300",
+  "note": "Automations' today tab on made-up trades: the session is running, and the one picked was kept out by its stochastic.",
+  "widths": [1440, 768, 390],
+  "expect": [
+    "Still to decide",
+    "Later today",
+    "stopped here",
+    "where it may enter"
+  ],
+  "api": {
+    "/api/automations/day": {
+      "ok": true,
+      "error": null,
+      "absent": false,
+      "session": "2027-01-20",
+      "weekday": "Wed",
+      "isToday": true,
+      "sessionOver": false,
+      "halfDay": false,
+      "tradingDay": true,
+      "sessions": ["2027-01-14", "2027-01-15", "2027-01-19", "2027-01-20"],
+      "latest": "2027-01-20",
+      "previous": "2027-01-19",
+      "next": null,
+      "paths": {
+        "INDX": {
+          "openMinute": 570,
+          "closeMinute": 960,
+          "points": [
+            [570, 2492.0],
+            [573, 2491.34],
+            [576, 2491.91],
+            [579, 2491.3],
+            [582, 2490.54],
+            [585, 2488.8],
+            [588, 2488.21],
+            [591, 2489.74],
+            [594, 2490.17],
+            [597, 2491.58],
+            [600, 2491.73],
+            [603, 2492.11],
+            [606, 2492.15],
+            [609, 2489.24],
+            [612, 2490.36],
+            [615, 2490.92],
+            [618, 2491.46],
+            [621, 2488.51],
+            [624, 2485.47],
+            [627, 2483.79],
+            [630, 2482.79],
+            [633, 2483.03],
+            [636, 2482.71],
+            [639, 2483.29],
+            [642, 2482.01],
+            [645, 2482.26],
+            [648, 2482.64],
+            [651, 2481.33],
+            [654, 2483.83],
+            [657, 2484.47],
+            [660, 2486.13],
+            [663, 2484.89],
+            [666, 2483.46],
+            [669, 2482.65],
+            [672, 2482.23],
+            [675, 2482.99],
+            [678, 2483.14],
+            [681, 2482.18],
+            [684, 2480.39],
+            [687, 2479.31],
+            [690, 2481.01],
+            [693, 2479.47],
+            [696, 2479.61],
+            [699, 2480.04],
+            [702, 2477.41],
+            [705, 2477.24],
+            [708, 2479.08],
+            [711, 2475.6],
+            [714, 2474.84],
+            [717, 2474.42],
+            [720, 2472.86],
+            [723, 2473.41],
+            [726, 2473.06],
+            [729, 2470.46],
+            [732, 2471.54],
+            [735, 2472.36],
+            [738, 2473.62],
+            [741, 2475.68],
+            [744, 2476.01],
+            [747, 2475.95],
+            [750, 2473.62],
+            [753, 2474.35],
+            [756, 2473.12],
+            [759, 2472.15],
+            [762, 2469.87],
+            [765, 2468.07],
+            [768, 2466.97],
+            [771, 2468.79],
+            [774, 2465.29],
+            [777, 2462.7],
+            [780, 2462.84],
+            [783, 2464.89],
+            [786, 2465.57],
+            [789, 2462.28],
+            [792, 2458.0]
+          ],
+          "first": {
+            "minute": 570,
+            "time": "09:30",
+            "spot": 2492.0
+          },
+          "last": {
+            "minute": 792,
+            "time": "13:12",
+            "spot": 2458.0
+          },
+          "low": 2458.0,
+          "high": 2492.15,
+          "gap": null
+        },
+        "BRDX": {
+          "openMinute": 570,
+          "closeMinute": 960,
+          "points": [
+            [570, 414.1],
+            [573, 414.16],
+            [576, 414.63],
+            [579, 414.34],
+            [582, 414.71],
+            [585, 414.65],
+            [588, 414.59],
+            [591, 415.29],
+            [594, 415.37],
+            [597, 415.39],
+            [600, 415.67],
+            [603, 416.1],
+            [606, 416.12],
+            [609, 416.35],
+            [612, 416.04],
+            [615, 415.95],
+            [618, 415.82],
+            [621, 415.39],
+            [624, 414.89],
+            [627, 414.35],
+            [630, 414.3],
+            [633, 414.27],
+            [636, 414.19],
+            [639, 414.24],
+            [642, 413.8],
+            [645, 413.81],
+            [648, 413.92],
+            [651, 414.21],
+            [654, 413.95],
+            [657, 413.84],
+            [660, 413.16],
+            [663, 413.02],
+            [666, 412.28],
+            [669, 411.81],
+            [672, 412.23],
+            [675, 411.49],
+            [678, 411.8],
+            [681, 411.94],
+            [684, 411.86],
+            [687, 412.06],
+            [690, 412.27],
+            [693, 412.67],
+            [696, 412.62],
+            [699, 412.44],
+            [702, 412.26],
+            [705, 411.94],
+            [708, 411.96],
+            [711, 411.71],
+            [714, 412.12],
+            [717, 411.49],
+            [720, 411.14],
+            [723, 410.84],
+            [726, 410.14],
+            [729, 410.83],
+            [732, 410.02],
+            [735, 409.95],
+            [738, 409.8],
+            [741, 410.41],
+            [744, 409.74],
+            [747, 410.15],
+            [750, 409.92],
+            [753, 409.9],
+            [756, 409.69],
+            [759, 409.95],
+            [762, 409.58],
+            [765, 409.58],
+            [768, 409.74],
+            [771, 410.41],
+            [774, 409.6],
+            [777, 410.17],
+            [780, 410.53],
+            [783, 410.39],
+            [786, 410.53],
+            [789, 410.39],
+            [792, 411.0]
+          ],
+          "first": {
+            "minute": 570,
+            "time": "09:30",
+            "spot": 414.1
+          },
+          "last": {
+            "minute": 792,
+            "time": "13:12",
+            "spot": 411.0
+          },
+          "low": 409.58,
+          "high": 416.35,
+          "gap": null
+        },
+        "GLDR": {
+          "openMinute": 570,
+          "closeMinute": 960,
+          "points": [
+            [570, 251.0],
+            [573, 250.74],
+            [576, 250.5],
+            [579, 250.61],
+            [582, 250.13],
+            [585, 250.08],
+            [588, 249.61],
+            [591, 249.82],
+            [594, 249.84],
+            [597, 250.09],
+            [600, 249.97],
+            [603, 250.03],
+            [606, 249.95],
+            [609, 249.79],
+            [612, 249.8],
+            [615, 249.52],
+            [618, 249.43],
+            [621, 249.55],
+            [624, 249.55],
+            [627, 249.45],
+            [630, 249.86],
+            [633, 249.86],
+            [636, 249.72],
+            [639, 249.73],
+            [642, 249.61],
+            [645, 249.51],
+            [648, 249.42],
+            [651, 249.81],
+            [654, 249.79],
+            [657, 249.81],
+            [660, 249.93],
+            [663, 250.31],
+            [666, 250.25],
+            [669, 250.1],
+            [672, 250.58],
+            [675, 250.27],
+            [678, 250.17],
+            [681, 250.29],
+            [684, 250.73],
+            [687, 250.52],
+            [690, 250.01],
+            [693, 250.12],
+            [696, 250.0],
+            [699, 249.9],
+            [702, 249.98],
+            [705, 250.0],
+            [708, 250.04],
+            [711, 249.94],
+            [714, 250.17],
+            [717, 250.46],
+            [720, 250.44],
+            [723, 250.33],
+            [726, 250.46],
+            [729, 250.54],
+            [732, 250.31],
+            [735, 250.2],
+            [738, 250.39],
+            [741, 250.35],
+            [744, 250.27],
+            [747, 250.29],
+            [750, 250.26],
+            [753, 250.24],
+            [756, 249.84],
+            [759, 250.17],
+            [762, 250.19],
+            [765, 250.0],
+            [768, 250.17],
+            [771, 250.21],
+            [774, 250.2],
+            [777, 250.39],
+            [780, 250.82],
+            [783, 250.91],
+            [786, 251.21],
+            [789, 251.62],
+            [792, 251.4]
+          ],
+          "first": {
+            "minute": 570,
+            "time": "09:30",
+            "spot": 251.0
+          },
+          "last": {
+            "minute": 792,
+            "time": "13:12",
+            "spot": 251.4
+          },
+          "low": 249.42,
+          "high": 251.62,
+          "gap": null
+        }
+      },
+      "cards": [
+        {
+          "name": "calendar-7-30",
+          "symbol": "INDX",
+          "group": "core",
+          "structure": "Double calendar",
+          "maxOpen": 5,
+          "open": 4,
+          "rules": [],
+          "due": true,
+          "state": "entered",
+          "decision": {
+            "state": "entered",
+            "kind": "entered",
+            "brief": null,
+            "step": null,
+            "words": null,
+            "window": "09:45\u201309:49",
+            "checks": null,
+            "gate": null
+          },
+          "positions": [
+            {
+              "positionId": "c7:0114",
+              "symbol": "INDX",
+              "state": "held",
+              "entrySession": "2027-01-14",
+              "entryTime": "09:45",
+              "entryMinute": 585,
+              "entrySpot": null,
+              "expiration": "2027-01-21",
+              "quantity": 1,
+              "legs": [
+                {
+                  "name": "sp",
+                  "right": "P",
+                  "side": -1,
+                  "strike": 2445,
+                  "expiry": "2027-01-21",
+                  "far": false
+                },
+                {
+                  "name": "lp",
+                  "right": "P",
+                  "side": 1,
+                  "strike": 2445,
+                  "expiry": "2027-02-26",
+                  "far": true
+                },
+                {
+                  "name": "sc",
+                  "right": "C",
+                  "side": -1,
+                  "strike": 2500,
+                  "expiry": "2027-01-21",
+                  "far": false
+                },
+                {
+                  "name": "lc",
+                  "right": "C",
+                  "side": 1,
+                  "strike": 2500,
+                  "expiry": "2027-02-26",
+                  "far": true
+                }
+              ],
+              "entryMid": -44.8,
+              "entryValue": -4480,
+              "entryFees": 6.88,
+              "entrySlippage": 11.25,
+              "nextExit": {
+                "session": "2027-01-21",
+                "time": "15:30",
+                "how": "close"
+              },
+              "mark": {
+                "time": "13:12",
+                "value": 5490,
+                "spot": 2458
+              },
+              "changeToday": 360,
+              "unrealised": 1010,
+              "settling": null,
+              "exit": null
+            },
+            {
+              "positionId": "c7:0115",
+              "symbol": "INDX",
+              "state": "held",
+              "entrySession": "2027-01-15",
+              "entryTime": "09:45",
+              "entryMinute": 585,
+              "entrySpot": null,
+              "expiration": "2027-01-22",
+              "quantity": 1,
+              "legs": [
+                {
+                  "name": "sp",
+                  "right": "P",
+                  "side": -1,
+                  "strike": 2455,
+                  "expiry": "2027-01-22",
+                  "far": false
+                },
+                {
+                  "name": "lp",
+                  "right": "P",
+                  "side": 1,
+                  "strike": 2455,
+                  "expiry": "2027-02-26",
+                  "far": true
+                },
+                {
+                  "name": "sc",
+                  "right": "C",
+                  "side": -1,
+                  "strike": 2510,
+                  "expiry": "2027-01-22",
+                  "far": false
+                },
+                {
+                  "name": "lc",
+                  "right": "C",
+                  "side": 1,
+                  "strike": 2510,
+                  "expiry": "2027-02-26",
+                  "far": true
+                }
+              ],
+              "entryMid": -46.3,
+              "entryValue": -4630,
+              "entryFees": 6.88,
+              "entrySlippage": 11.25,
+              "nextExit": {
+                "session": "2027-01-22",
+                "time": "15:30",
+                "how": "close"
+              },
+              "mark": {
+                "time": "13:12",
+                "value": 5405,
+                "spot": 2458
+              },
+              "changeToday": 100,
+              "unrealised": 775,
+              "settling": null,
+              "exit": null
+            },
+            {
+              "positionId": "c7:0119",
+              "symbol": "INDX",
+              "state": "held",
+              "entrySession": "2027-01-19",
+              "entryTime": "09:45",
+              "entryMinute": 585,
+              "entrySpot": null,
+              "expiration": "2027-01-26",
+              "quantity": 1,
+              "legs": [
+                {
+                  "name": "sp",
+                  "right": "P",
+                  "side": -1,
+                  "strike": 2470,
+                  "expiry": "2027-01-26",
+                  "far": false
+                },
+                {
+                  "name": "lp",
+                  "right": "P",
+                  "side": 1,
+                  "strike": 2470,
+                  "expiry": "2027-02-26",
+                  "far": true
+                },
+                {
+                  "name": "sc",
+                  "right": "C",
+                  "side": -1,
+                  "strike": 2525,
+                  "expiry": "2027-01-26",
+                  "far": false
+                },
+                {
+                  "name": "lc",
+                  "right": "C",
+                  "side": 1,
+                  "strike": 2525,
+                  "expiry": "2027-02-26",
+                  "far": true
+                }
+              ],
+              "entryMid": -50.1,
+              "entryValue": -5010,
+              "entryFees": 6.88,
+              "entrySlippage": 11.25,
+              "nextExit": {
+                "session": "2027-01-26",
+                "time": "15:30",
+                "how": "close"
+              },
+              "mark": {
+                "time": "13:12",
+                "value": 4825,
+                "spot": 2458
+              },
+              "changeToday": -220,
+              "unrealised": -185,
+              "settling": null,
+              "exit": null
+            },
+            {
+              "positionId": "c7:0120",
+              "symbol": "INDX",
+              "state": "entered",
+              "entrySession": "2027-01-20",
+              "entryTime": "09:45",
+              "entryMinute": 585,
+              "entrySpot": 2486.4,
+              "expiration": "2027-01-27",
+              "quantity": 1,
+              "legs": [
+                {
+                  "name": "sp",
+                  "right": "P",
+                  "side": -1,
+                  "strike": 2460,
+                  "expiry": "2027-01-27",
+                  "far": false
+                },
+                {
+                  "name": "lp",
+                  "right": "P",
+                  "side": 1,
+                  "strike": 2460,
+                  "expiry": "2027-02-26",
+                  "far": true
+                },
+                {
+                  "name": "sc",
+                  "right": "C",
+                  "side": -1,
+                  "strike": 2515,
+                  "expiry": "2027-01-27",
+                  "far": false
+                },
+                {
+                  "name": "lc",
+                  "right": "C",
+                  "side": 1,
+                  "strike": 2515,
+                  "expiry": "2027-02-26",
+                  "far": true
+                }
+              ],
+              "entryMid": -52.1,
+              "entryValue": -5210,
+              "entryFees": 6.88,
+              "entrySlippage": 11.25,
+              "nextExit": {
+                "session": "2027-01-27",
+                "time": "15:30",
+                "how": "close"
+              },
+              "mark": {
+                "time": "13:12",
+                "value": 5070,
+                "spot": 2458
+              },
+              "changeToday": -140,
+              "unrealised": -140,
+              "settling": null,
+              "exit": null
+            }
+          ],
+          "realised": null,
+          "settling": null,
+          "change": 100,
+          "unrealised": 1460,
+          "realisedFloor": 0,
+          "realisedPriced": null,
+          "realisedModelled": {},
+          "settlingFloor": 0,
+          "unmarked": 0
+        },
+        {
+          "name": "calendar-14-28",
+          "symbol": "INDX",
+          "group": "core",
+          "structure": "Double calendar",
+          "maxOpen": 10,
+          "open": 3,
+          "rules": [
+            {
+              "name": "VIX",
+              "needs": "30 or less",
+              "stopped": false
+            }
+          ],
+          "due": true,
+          "state": "entered",
+          "decision": {
+            "state": "entered",
+            "kind": "entered",
+            "brief": null,
+            "step": null,
+            "words": null,
+            "window": "10:00\u201310:04",
+            "checks": null,
+            "gate": null
+          },
+          "positions": [
+            {
+              "positionId": "c14:0114",
+              "symbol": "INDX",
+              "state": "held",
+              "entrySession": "2027-01-14",
+              "entryTime": "09:45",
+              "entryMinute": 585,
+              "entrySpot": null,
+              "expiration": "2027-01-28",
+              "quantity": 1,
+              "legs": [
+                {
+                  "name": "sp",
+                  "right": "P",
+                  "side": -1,
+                  "strike": 2445,
+                  "expiry": "2027-01-28",
+                  "far": false
+                },
+                {
+                  "name": "lp",
+                  "right": "P",
+                  "side": 1,
+                  "strike": 2445,
+                  "expiry": "2027-02-26",
+                  "far": true
+                },
+                {
+                  "name": "sc",
+                  "right": "C",
+                  "side": -1,
+                  "strike": 2500,
+                  "expiry": "2027-01-28",
+                  "far": false
+                },
+                {
+                  "name": "lc",
+                  "right": "C",
+                  "side": 1,
+                  "strike": 2500,
+                  "expiry": "2027-02-26",
+                  "far": true
+                }
+              ],
+              "entryMid": -61.0,
+              "entryValue": -6100,
+              "entryFees": 6.88,
+              "entrySlippage": 11.25,
+              "nextExit": {
+                "session": "2027-01-28",
+                "time": "15:30",
+                "how": "close"
+              },
+              "mark": {
+                "time": "13:12",
+                "value": 6700,
+                "spot": 2458
+              },
+              "changeToday": 150,
+              "unrealised": 600,
+              "settling": null,
+              "exit": null
+            },
+            {
+              "positionId": "c14:0119",
+              "symbol": "INDX",
+              "state": "held",
+              "entrySession": "2027-01-19",
+              "entryTime": "09:45",
+              "entryMinute": 585,
+              "entrySpot": null,
+              "expiration": "2027-02-02",
+              "quantity": 1,
+              "legs": [
+                {
+                  "name": "sp",
+                  "right": "P",
+                  "side": -1,
+                  "strike": 2470,
+                  "expiry": "2027-02-02",
+                  "far": false
+                },
+                {
+                  "name": "lp",
+                  "right": "P",
+                  "side": 1,
+                  "strike": 2470,
+                  "expiry": "2027-02-26",
+                  "far": true
+                },
+                {
+                  "name": "sc",
+                  "right": "C",
+                  "side": -1,
+                  "strike": 2525,
+                  "expiry": "2027-02-02",
+                  "far": false
+                },
+                {
+                  "name": "lc",
+                  "right": "C",
+                  "side": 1,
+                  "strike": 2525,
+                  "expiry": "2027-02-26",
+                  "far": true
+                }
+              ],
+              "entryMid": -64.8,
+              "entryValue": -6480,
+              "entryFees": 6.88,
+              "entrySlippage": 11.25,
+              "nextExit": {
+                "session": "2027-02-02",
+                "time": "15:30",
+                "how": "close"
+              },
+              "mark": {
+                "time": "13:12",
+                "value": 6500,
+                "spot": 2458
+              },
+              "changeToday": -30,
+              "unrealised": 20,
+              "settling": null,
+              "exit": null
+            },
+            {
+              "positionId": "c14:0120",
+              "symbol": "INDX",
+              "state": "entered",
+              "entrySession": "2027-01-20",
+              "entryTime": "09:45",
+              "entryMinute": 585,
+              "entrySpot": 2484,
+              "expiration": "2027-02-03",
+              "quantity": 1,
+              "legs": [
+                {
+                  "name": "sp",
+                  "right": "P",
+                  "side": -1,
+                  "strike": 2460,
+                  "expiry": "2027-02-03",
+                  "far": false
+                },
+                {
+                  "name": "lp",
+                  "right": "P",
+                  "side": 1,
+                  "strike": 2460,
+                  "expiry": "2027-02-26",
+                  "far": true
+                },
+                {
+                  "name": "sc",
+                  "right": "C",
+                  "side": -1,
+                  "strike": 2515,
+                  "expiry": "2027-02-03",
+                  "far": false
+                },
+                {
+                  "name": "lc",
+                  "right": "C",
+                  "side": 1,
+                  "strike": 2515,
+                  "expiry": "2027-02-26",
+                  "far": true
+                }
+              ],
+              "entryMid": -66.2,
+              "entryValue": -6620,
+              "entryFees": 6.88,
+              "entrySlippage": 11.25,
+              "nextExit": {
+                "session": "2027-02-03",
+                "time": "15:30",
+                "how": "close"
+              },
+              "mark": {
+                "time": "13:12",
+                "value": 6580,
+                "spot": 2458
+              },
+              "changeToday": -40,
+              "unrealised": -40,
+              "settling": null,
+              "exit": null
+            }
+          ],
+          "realised": null,
+          "settling": null,
+          "change": 80,
+          "unrealised": 580,
+          "realisedFloor": 0,
+          "realisedPriced": null,
+          "realisedModelled": {},
+          "settlingFloor": 0,
+          "unmarked": 0
+        },
+        {
+          "name": "condor-1345",
+          "symbol": "INDX",
+          "group": "core",
+          "structure": "Iron condor",
+          "maxOpen": 1,
+          "open": 0,
+          "rules": [
+            {
+              "name": "VIX",
+              "needs": "15 to 30",
+              "stopped": false
+            },
+            {
+              "name": "Move today",
+              "needs": "between -1% and 1%",
+              "stopped": false
+            },
+            {
+              "name": "Credit taken in",
+              "needs": "at least $1.50",
+              "stopped": false
+            }
+          ],
+          "due": true,
+          "state": "pending",
+          "decision": {
+            "state": "pending",
+            "kind": "pending",
+            "brief": null,
+            "step": null,
+            "words": null,
+            "window": "13:45\u201313:49",
+            "checks": null,
+            "gate": null
+          },
+          "positions": [],
+          "realised": null,
+          "settling": null,
+          "change": null,
+          "unrealised": null,
+          "realisedFloor": 0,
+          "realisedPriced": null,
+          "realisedModelled": {},
+          "settlingFloor": 0,
+          "unmarked": 0
+        },
+        {
+          "name": "diagonal-monthly",
+          "symbol": "BRDX",
+          "group": "core",
+          "structure": "Call diagonal",
+          "maxOpen": 1,
+          "open": 1,
+          "rules": [],
+          "due": true,
+          "state": "held",
+          "decision": {
+            "state": "pending",
+            "kind": "pending",
+            "brief": null,
+            "step": null,
+            "words": null,
+            "window": "15:45\u201315:49",
+            "checks": null,
+            "gate": null
+          },
+          "positions": [
+            {
+              "positionId": "dm",
+              "symbol": "BRDX",
+              "state": "held",
+              "entrySession": "2026-12-18",
+              "entryTime": "15:45",
+              "entryMinute": 945,
+              "entrySpot": null,
+              "expiration": "2027-02-19",
+              "quantity": 1,
+              "legs": [
+                {
+                  "name": "l",
+                  "right": "C",
+                  "side": 1,
+                  "strike": 360,
+                  "expiry": "2027-06-17",
+                  "far": true
+                },
+                {
+                  "name": "s",
+                  "right": "C",
+                  "side": -1,
+                  "strike": 425,
+                  "expiry": "2027-02-19",
+                  "far": false
+                }
+              ],
+              "entryMid": -56.0,
+              "entryValue": -5600,
+              "entryFees": 2.58,
+              "entrySlippage": 5,
+              "nextExit": {
+                "session": "2027-02-19",
+                "time": "15:30",
+                "how": "roll"
+              },
+              "mark": {
+                "time": "13:12",
+                "value": 6040,
+                "spot": 2458
+              },
+              "changeToday": -250,
+              "unrealised": 440,
+              "settling": null,
+              "exit": null
+            }
+          ],
+          "realised": null,
+          "settling": null,
+          "change": -250,
+          "unrealised": 440,
+          "realisedFloor": 0,
+          "realisedPriced": null,
+          "realisedModelled": {},
+          "settlingFloor": 0,
+          "unmarked": 0
+        },
+        {
+          "name": "long-put-1030",
+          "symbol": "INDX",
+          "group": "core",
+          "structure": "Long put",
+          "maxOpen": 1,
+          "open": 0,
+          "rules": [
+            {
+              "name": "VIX today",
+              "needs": "flat or down",
+              "stopped": true
+            },
+            {
+              "name": "Move since the open",
+              "needs": "down 0.2% or more",
+              "stopped": false
+            }
+          ],
+          "due": true,
+          "state": "passed",
+          "decision": {
+            "state": "passed",
+            "kind": "rule",
+            "brief": "VIX up 6.2%, needs flat or down",
+            "step": "vix_change_pct",
+            "words": "VIX was up 6.2%; it needs flat or down.",
+            "window": "10:30\u201310:34",
+            "checks": 5,
+            "gate": {
+              "gate": "vix_change_pct",
+              "label": "VIX today",
+              "value": 6.2,
+              "read": "up 6.2%",
+              "rule": "flat or down",
+              "needs": "flat or down",
+              "min": null,
+              "max": 0,
+              "scale": null
+            }
+          },
+          "positions": [],
+          "realised": null,
+          "settling": null,
+          "change": null,
+          "unrealised": null,
+          "realisedFloor": 0,
+          "realisedPriced": null,
+          "realisedModelled": {},
+          "settlingFloor": 0,
+          "unmarked": 0
+        },
+        {
+          "name": "put-spread-1300",
+          "symbol": "INDX",
+          "group": "core",
+          "structure": "Put credit spread",
+          "maxOpen": 1,
+          "open": 0,
+          "rules": [
+            {
+              "name": "Stochastic",
+              "needs": "50 or more",
+              "stopped": true
+            },
+            {
+              "name": "Price against its 50-day average",
+              "needs": "above it",
+              "stopped": false
+            },
+            {
+              "name": "VIX",
+              "needs": "25 or less",
+              "stopped": false
+            },
+            {
+              "name": "Bid to ask",
+              "needs": "at most $0.10",
+              "stopped": false
+            },
+            {
+              "name": "Credit taken in",
+              "needs": "at least $0.60",
+              "stopped": false
+            }
+          ],
+          "due": true,
+          "state": "passed",
+          "decision": {
+            "state": "passed",
+            "kind": "rule",
+            "brief": "stochastic 31, needs 50 or more",
+            "step": "stoch",
+            "words": "The stochastic read 31; it needs 50 or more.",
+            "window": "13:00\u201313:04",
+            "checks": 5,
+            "gate": {
+              "gate": "stoch",
+              "label": "Stochastic",
+              "value": 31,
+              "read": "31",
+              "rule": "50 or more",
+              "needs": "50 or more",
+              "min": 50,
+              "max": null,
+              "scale": [0, 100]
+            }
+          },
+          "positions": [],
+          "realised": null,
+          "settling": null,
+          "change": null,
+          "unrealised": null,
+          "realisedFloor": 0,
+          "realisedPriced": null,
+          "realisedModelled": {},
+          "settlingFloor": 0,
+          "unmarked": 0
+        },
+        {
+          "name": "call-spread-next-day",
+          "symbol": "GLDR",
+          "group": "core",
+          "structure": "Call debit spread",
+          "maxOpen": 2,
+          "open": 0,
+          "rules": [
+            {
+              "name": "Price against its 20-day average",
+              "needs": "above it",
+              "stopped": false
+            },
+            {
+              "name": "Price of the trade",
+              "needs": "at most $2.00",
+              "stopped": false
+            }
+          ],
+          "due": true,
+          "state": "no_data",
+          "decision": {
+            "state": "no_data",
+            "kind": "no_data",
+            "brief": "no option prices at 12:20 PM",
+            "step": "quotes",
+            "words": "No option prices were recorded at 12:20 PM.",
+            "window": "12:20\u201312:24",
+            "checks": 5,
+            "gate": null
+          },
+          "positions": [],
+          "realised": null,
+          "settling": null,
+          "change": null,
+          "unrealised": null,
+          "realisedFloor": 0,
+          "realisedPriced": null,
+          "realisedModelled": {},
+          "settlingFloor": 0,
+          "unmarked": 0
+        },
+        {
+          "name": "diagonal-weekly",
+          "symbol": "BRDX",
+          "group": "core",
+          "structure": "Call diagonal",
+          "maxOpen": 1,
+          "open": 1,
+          "rules": [],
+          "due": false,
+          "state": "held",
+          "decision": null,
+          "positions": [
+            {
+              "positionId": "dw",
+              "symbol": "BRDX",
+              "state": "held",
+              "entrySession": "2027-01-15",
+              "entryTime": "15:45",
+              "entryMinute": 945,
+              "entrySpot": null,
+              "expiration": "2027-01-22",
+              "quantity": 1,
+              "legs": [
+                {
+                  "name": "l",
+                  "right": "C",
+                  "side": 1,
+                  "strike": 370,
+                  "expiry": "2027-06-17",
+                  "far": true
+                },
+                {
+                  "name": "s",
+                  "right": "C",
+                  "side": -1,
+                  "strike": 420,
+                  "expiry": "2027-01-22",
+                  "far": false
+                }
+              ],
+              "entryMid": -47.0,
+              "entryValue": -4700,
+              "entryFees": 2.58,
+              "entrySlippage": 5,
+              "nextExit": {
+                "session": "2027-01-22",
+                "time": "15:30",
+                "how": "roll"
+              },
+              "mark": {
+                "time": "13:12",
+                "value": 4920,
+                "spot": 2458
+              },
+              "changeToday": -260,
+              "unrealised": 220,
+              "settling": null,
+              "exit": null
+            }
+          ],
+          "realised": null,
+          "settling": null,
+          "change": -260,
+          "unrealised": 220,
+          "realisedFloor": 0,
+          "realisedPriced": null,
+          "realisedModelled": {},
+          "settlingFloor": 0,
+          "unmarked": 0
+        }
+      ],
+      "notDue": [
+        {
+          "name": "friday-calendar",
+          "weekdays": "Fri",
+          "why": "enters on Fridays"
+        },
+        {
+          "name": "weekly-put-spread",
+          "weekdays": "Mon",
+          "why": "starts Jan 25"
+        }
+      ],
+      "off": 5,
+      "retired": 3,
+      "counts": {
+        "due": 7,
+        "entered": 2,
+        "passed": 2,
+        "full": 0,
+        "rule": 2,
+        "unplaced": 0,
+        "noData": 1,
+        "pending": 2,
+        "settling": 0,
+        "settled": 0,
+        "closed": 0,
+        "open": 9
+      },
+      "book": {
+        "realised": null,
+        "settling": null,
+        "change": -330,
+        "unrealised": 2700,
+        "realisedFloor": 0,
+        "realisedPriced": null,
+        "realisedModelled": {},
+        "settlingFloor": 0,
+        "unmarked": 0
+      },
+      "later": {
+        "session": "2027-01-20",
+        "weekday": "Wed",
+        "items": [
+          {
+            "time": "13:45",
+            "kind": "due",
+            "name": "condor-1345",
+            "words": "",
+            "rules": [
+              {
+                "name": "VIX",
+                "needs": "15 to 30",
+                "stopped": false
+              },
+              {
+                "name": "Move today",
+                "needs": "between -1% and 1%",
+                "stopped": false
+              },
+              {
+                "name": "Credit taken in",
+                "needs": "at least $1.50",
+                "stopped": false
+              }
+            ],
+            "holds": 0,
+            "maxOpen": 1,
+            "full": false
+          },
+          {
+            "time": "15:30",
+            "kind": "closes",
+            "name": "calendar-7-30",
+            "words": "",
+            "how": "close",
+            "entrySession": "2027-01-13"
+          },
+          {
+            "time": "15:45",
+            "kind": "due",
+            "name": "diagonal-monthly",
+            "words": "",
+            "rules": [],
+            "holds": 1,
+            "maxOpen": 1,
+            "full": true
+          }
+        ]
+      },
+      "ahead": {
+        "session": "2027-01-21",
+        "weekday": "Thu",
+        "items": [
+          {
+            "time": "morning",
+            "kind": "settles",
+            "name": "condor-1345",
+            "words": "",
+            "entrySession": "2027-01-20"
+          },
+          {
+            "time": "09:45",
+            "kind": "due",
+            "name": "calendar-7-30",
+            "words": "",
+            "rules": [],
+            "holds": 4,
+            "maxOpen": 5,
+            "full": false
+          },
+          {
+            "time": "10:00",
+            "kind": "due",
+            "name": "calendar-14-28",
+            "words": "",
+            "rules": [
+              {
+                "name": "VIX",
+                "needs": "30 or less",
+                "stopped": false
+              }
+            ],
+            "holds": 3,
+            "maxOpen": 10,
+            "full": false
+          },
+          {
+            "time": "10:30",
+            "kind": "due",
+            "name": "long-put-1030",
+            "words": "",
+            "rules": [
+              {
+                "name": "VIX today",
+                "needs": "flat or down",
+                "stopped": false
+              },
+              {
+                "name": "Move since the open",
+                "needs": "down 0.2% or more",
+                "stopped": false
+              }
+            ],
+            "holds": 0,
+            "maxOpen": 1,
+            "full": false
+          },
+          {
+            "time": "12:20",
+            "kind": "due",
+            "name": "call-spread-next-day",
+            "words": "",
+            "rules": [
+              {
+                "name": "Price against its 20-day average",
+                "needs": "above it",
+                "stopped": false
+              },
+              {
+                "name": "Price of the trade",
+                "needs": "at most $2.00",
+                "stopped": false
+              }
+            ],
+            "holds": 0,
+            "maxOpen": 2,
+            "full": false
+          },
+          {
+            "time": "13:00",
+            "kind": "due",
+            "name": "put-spread-1300",
+            "words": "",
+            "rules": [
+              {
+                "name": "Stochastic",
+                "needs": "50 or more",
+                "stopped": false
+              },
+              {
+                "name": "Price against its 50-day average",
+                "needs": "above it",
+                "stopped": false
+              },
+              {
+                "name": "VIX",
+                "needs": "25 or less",
+                "stopped": false
+              },
+              {
+                "name": "Bid to ask",
+                "needs": "at most $0.10",
+                "stopped": false
+              },
+              {
+                "name": "Credit taken in",
+                "needs": "at least $0.60",
+                "stopped": false
+              }
+            ],
+            "holds": 0,
+            "maxOpen": 1,
+            "full": false
+          },
+          {
+            "time": "13:45",
+            "kind": "due",
+            "name": "condor-1345",
+            "words": "",
+            "rules": [
+              {
+                "name": "VIX",
+                "needs": "15 to 30",
+                "stopped": false
+              },
+              {
+                "name": "Move today",
+                "needs": "between -1% and 1%",
+                "stopped": false
+              },
+              {
+                "name": "Credit taken in",
+                "needs": "at least $1.50",
+                "stopped": false
+              }
+            ],
+            "holds": 0,
+            "maxOpen": 1,
+            "full": false
+          },
+          {
+            "time": "15:30",
+            "kind": "closes",
+            "name": "calendar-7-30",
+            "words": "",
+            "how": "close",
+            "entrySession": "2027-01-14"
+          },
+          {
+            "time": "15:45",
+            "kind": "due",
+            "name": "diagonal-monthly",
+            "words": "",
+            "rules": [],
+            "holds": 1,
+            "maxOpen": 1,
+            "full": true
+          }
+        ]
+      }
+    }
+  }
+}

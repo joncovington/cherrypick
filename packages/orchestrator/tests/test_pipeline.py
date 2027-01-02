@@ -78,6 +78,28 @@ def test_the_evening_runs_a_reader_after_the_step_that_writes_what_it_reads():
         assert order.index(writer) < order.index(reader)
 
 
+def test_every_declared_read_is_of_an_earlier_step_of_the_same_pipeline():
+    """A reader ahead of its writer would read last time's file, and a mistyped id would never rerun."""
+    assert set(jobspec.STEP_READS) == set(jobspec.PIPELINES)
+    for name, reads in jobspec.STEP_READS.items():
+        order = [m[0] for m in jobspec.PIPELINES[name]]
+        for reader, writers in reads.items():
+            assert reader in order and writers and set(writers) <= set(order)
+            assert all(order.index(w) < order.index(reader) for w in writers), reader
+
+
+def test_the_steps_carry_what_they_read_and_the_landings_read_their_fetches():
+    steps = {s.id: s for j in derive(_cfg(), pipelines=True)[0] for s in j.steps}
+    for reads in jobspec.STEP_READS.values():
+        for reader, writers in reads.items():
+            if reader in steps:
+                assert steps[reader].reads == writers
+    # 2027-01-01: these two landings had run before their fetches succeeded.
+    assert "technicals-index-bars" in steps["technicals-land"].reads
+    assert "fundamentals-sec" in steps["fundamentals-land"].reads
+    assert steps["technicals-yahoo-adjusted"].reads == ()
+
+
 def test_the_watchlist_sync_keeps_its_own_switch_inside_the_pipeline():
     cfg = _cfg()  # the universe on, the watchlist's own switch absent
     steps = {s.id: s for j in derive(cfg, pipelines=True)[0] if j.id == "evening-data" for s in j.steps}
@@ -449,6 +471,125 @@ def test_a_retry_resumes_at_the_failed_step_and_fresh_starts_over():
     fake = Fake()
     _run(spec, fake, now=MONDAY + timedelta(days=1))
     assert fake.ran == ["a", "b", "c"]
+
+
+def _chain(**kw):
+    """A fetch, the landing that reads it, a reader of the landing, and a step that reads neither."""
+    return _spec(
+        _step("fetch", independent=True),
+        _step("land", reads=("fetch",)),
+        _step("reader", reads=("land",), independent=True, **kw),
+        _step("other", independent=True),
+    )
+
+
+def test_a_fetch_that_works_on_a_retry_runs_what_read_it_again():
+    """2027-01-01: the index bars and SEC files came on the retry, and the landings that read them
+    were skipped as "ok in the earlier run today", so the stores stayed a session behind."""
+    first = Fake(codes={"fetch": 1})
+    _run(_chain(), first)
+    assert first.ran == ["fetch", "land", "reader", "other"]
+    fake = Fake()
+    doc = _run(_chain(), fake)
+    assert fake.ran == ["fetch", "land", "reader"]  # each once, in order; other read nothing new
+    assert doc["result"] == "ok"
+    by_id = {s["id"]: s for s in doc["steps"]}
+    assert by_id["land"]["reason"] == "reads fetch, which was fetched again"
+    assert by_id["reader"]["reason"] == "reads land, which was fetched again"
+    assert by_id["other"]["reason"] == "ok in the earlier run today"
+
+
+def test_a_fetch_that_still_fails_runs_no_reader_again():
+    _run(_chain(), Fake(codes={"fetch": 1}))
+    fake = Fake(codes={"fetch": 1})
+    _run(_chain(), fake)
+    assert fake.ran == ["fetch"]
+
+
+def test_a_reader_that_is_off_or_gated_out_is_not_run_again():
+    for kw in ({"enabled": False, "enabled_reason": "off"}, {"trading_days_only": True}):
+        _run(_chain(), Fake(codes={"fetch": 1}), now=SATURDAY, fresh=True)
+        fake = Fake()
+        doc = _run(_chain(**kw), fake, now=SATURDAY)
+        assert fake.ran == ["fetch", "land"]
+        assert doc["steps"][2]["status"] == "skipped"
+
+
+def test_a_reader_that_fails_when_run_again_stops_the_run_like_any_step():
+    _run(_chain(), Fake(codes={"fetch": 1}))
+    fake = Fake(codes={"land": 2})
+    doc = _run(_chain(), fake)
+    assert fake.ran == ["fetch", "land"]
+    assert doc["failed_step"] == "land"
+    assert [s["status"] for s in doc["steps"]] == ["ok", "failed", "not_run", "not_run"]
+
+
+def _healing_evening(**land):
+    return _spec(
+        _step("market-files", "18:45", independent=True, retry_before="20:15"),
+        _step("land", "18:50", reads=("market-files",), **land),
+        _step("reader", "18:55", reads=("land",), independent=True),
+        _step("other", "18:55", independent=True),
+        _step("late", "20:15", reads=("market-files",)),
+    )
+
+
+def test_a_fetch_that_works_on_a_retry_inside_the_run_runs_its_earlier_readers_again():
+    fake = Flaky(fails=1)
+    doc = _run(_healing_evening(), fake, now=EVENING)
+    assert fake.ran == ["market-files", "land", "reader", "other", "market-files", "land", "reader", "late"]
+    assert doc["result"] == "ok"
+    by_id = {s["id"]: s for s in doc["steps"]}
+    assert by_id["land"]["reason"] == "reads market-files, which was fetched again"
+    assert "reason" not in by_id["late"]  # its first run today
+
+
+def test_a_reader_that_failed_on_the_old_file_runs_again_inside_the_run():
+    class Old(Flaky):
+        def __call__(self, step, log):
+            code = super().__call__(step, log)
+            return 1 if step.id == "land" and len(self.at) < 2 else code
+
+    doc = _run(_healing_evening(independent=True), fake := Old(fails=1), now=EVENING)
+    assert fake.ran.count("land") == 2 and doc["result"] == "ok"
+
+
+def test_a_reader_that_fails_when_run_again_inside_the_run_stops_the_run():
+    class Breaks(Flaky):
+        def __call__(self, step, log):
+            code = super().__call__(step, log)
+            return 2 if step.id == "land" and len(self.at) == 2 else code
+
+    slept: list[float] = []
+    doc = _run(_healing_evening(), fake := Breaks(fails=1), now=EVENING, slept=slept)
+    assert sum(slept) == 20 * 60  # it ends there, and does not wait for 20:15 first
+    assert fake.ran == ["market-files", "land", "reader", "other", "market-files", "land"]
+    assert doc["failed_step"] == "land"
+    late = doc["steps"][-1]
+    assert late["status"] == "not_run" and "land failed" in late["reason"]
+    # The reader of the landing is still owed its run, so a resume does both.
+    fake = Fake()
+    _run(_healing_evening(), fake, now=EVENING.replace(hour=20, minute=20))
+    assert fake.ran[:2] == ["land", "reader"] and "late" in fake.ran
+
+
+def test_a_run_killed_before_a_reader_ran_again_still_owes_it():
+    class Killed(Exception):
+        pass
+
+    class Kill(Flaky):
+        def __call__(self, step, log):
+            if step.id == "land" and len(self.at) == 2:
+                raise Killed
+            return super().__call__(step, log)
+
+    with pytest.raises(Killed):
+        _run(_healing_evening(), Kill(fails=1), now=EVENING)
+    saved = {s["id"]: s["status"] for s in pipeline.load_state("pipe")["steps"]}
+    assert saved["market-files"] == "ok" and saved["land"] != "ok"
+    fake = Fake()
+    _run(_healing_evening(), fake, now=EVENING.replace(hour=19, minute=10))
+    assert fake.ran[:2] == ["land", "reader"] and "market-files" not in fake.ran
 
 
 def test_the_stderr_names_the_pipeline_and_the_step_and_the_last_line_is_the_one_that_stopped_it():

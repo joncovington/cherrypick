@@ -1,0 +1,55 @@
+{
+  "route": "/automations/summary",
+  "note": "Automations' today tab with no automation due and none holding a trade.",
+  "widths": [1440, 768, 390],
+  "expect": ["Nothing to show", "none yet"],
+  "api": {
+    "/api/automations/day": {
+      "ok": true,
+      "error": null,
+      "absent": false,
+      "session": "2027-01-20",
+      "weekday": "Wed",
+      "isToday": true,
+      "sessionOver": false,
+      "halfDay": false,
+      "tradingDay": true,
+      "sessions": ["2027-01-19"],
+      "latest": "2027-01-20",
+      "previous": "2027-01-19",
+      "next": null,
+      "paths": {},
+      "cards": [],
+      "notDue": [],
+      "off": 0,
+      "retired": 0,
+      "counts": {
+        "due": 0,
+        "entered": 0,
+        "passed": 0,
+        "full": 0,
+        "rule": 0,
+        "unplaced": 0,
+        "noData": 0,
+        "pending": 0,
+        "settling": 0,
+        "settled": 0,
+        "closed": 0,
+        "open": 0
+      },
+      "book": {
+        "realised": null,
+        "settling": null,
+        "change": null,
+        "unrealised": null,
+        "realisedFloor": 0,
+        "realisedPriced": null,
+        "realisedModelled": {},
+        "settlingFloor": 0,
+        "unmarked": 0
+      },
+      "later": null,
+      "ahead": null
+    }
+  }
+}

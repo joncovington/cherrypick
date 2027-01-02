@@ -49,11 +49,18 @@ expired on an earlier day (the broker lists them until it processes the expiry) 
 what the 0DTE trades and the positions each made against the change in net liq; the gap it cannot
 explain is its own figure, never folded into a side.
 
+- `exit-plans-<session>.json` — the exit plan of every trade in the day's income lists (`exitplan.py`).
+  A pick is put through `evaluate_trade` as if opened that day and the plan is read off its levels, so
+  never calculate a level a second way for the screeners. `lists_built_at` names the build it came from.
 - `trade-records.json` — the real account's trade records (`traderecord.py`): origin by the loops'
   ledger copy (snapshot v22), shape and risk at entry, broker-cash gross, fees, settlement, net and
   return on risk. Started by `trades --apply`, then added to by each full evaluation; entry facts once,
   outcome once at close, never rewritten. A loop's ledger error or an account's history error records
   nothing for that account.
+- `entry-plans.json` — the exit plan of each order placed by hand (`entryplan.py`), written once by the
+  first full evaluation that sees it, for an audit later. One plan per opening order, never per joined
+  trade; `timing` says `at_entry` or `late`, and nothing may write `at_entry` for a plan made afterwards.
+  Its levels are the evaluation's own (`exitplan.lines`). It changes no verdict.
 
 The evaluation embeds the **effective ruleset** it was judged by, so a page read later shows the rules
 of that day, not today's.
@@ -149,4 +156,6 @@ Package guardrails, on top of the root's:
 | `python -m cherrypick.manage check-roll --trade ID --close LEG ... --open LEG ... [--session YYYY-MM-DD] [--rules PATH]` | Judge a proposed roll of one trade against the latest snapshot before sending it: credit, shape change, shorts moving into the long's expiry, net-short coverage (shares held on the name cover its calls), breakeven, max loss and earnings. Verdict reject / risky / ok. |
 | `python -m cherrypick.manage model --underlying NAME --leg LEG ... [--session YYYY-MM-DD] [--rules PATH]` | Model proposed legs on a held name against the latest snapshot (`model.py`): the payoff before and after, the legs' price (given, or at the IV index), vol, delta and theta, their worst case (unbounded for a naked call) and the candidate caps it would use. Prices a hypothesis; sends nothing. |
 | `python -m cherrypick.manage trades [--session YYYY-MM-DD] [--year YYYY] [--apply]` | The stored snapshot's history as trade records, totalled by origin and shape with return on risk; `--apply` starts or adds to `trade-records.json`. |
+| `python run.py exit-plans` (orchestrator) | Make today's exit plans if the income lists are newer, what the `manage-exit-plans` job runs every five minutes from the lists' time. |
+| `python -m cherrypick.manage exit-plans --lists PATH [--rules PATH]` | One exit plan per trade in a day's income lists. Needs no snapshot. |
 | `python -m cherrypick.manage rules [--rules PATH]` | Print the effective ruleset and any override that could not be applied. |

@@ -21,6 +21,7 @@ def test_the_builder_view_holds_every_block_with_its_keys_and_label():
     assert by["structure"]["keys"] == {k: arm[k] for k in ("symbol", "expiry", "legs")}
     assert view["register"] == {"item": 75, "verdict": "passed"} and view["suggestion"] is None
     assert view["summary"] == enrollment.summary(arm)
+    assert view["structure"] == "Iron condor"
 
 
 def test_the_cli_prints_every_automation_and_suggests_for_a_new_one(tmp_path, capsys, managed_home):

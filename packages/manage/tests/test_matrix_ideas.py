@@ -218,7 +218,7 @@ def test_one_index_alone_is_not_a_bucket():
 
 def test_a_trade_over_the_cap_is_modelled_at_the_cap():
     spy, _ = _book()
-    spy["profile"]["downside_from_now"] = -600.0  # 6% of 10,000, cap 3% = $300: half size
+    spy["profile"]["downside_from_now"] = -700.0  # 7% of 10,000, cap 3.5% = $350: half size
     idea = _ideas([spy])["trade_size"]
     assert idea["header"] == "The SPY iron condor is bigger than one trade should be"
     full = idea["effect"]["before"]
@@ -283,7 +283,7 @@ def test_no_net_liq_no_ideas():
 
 def test_each_trade_is_held_to_its_shapes_own_cap():
     spy, dia = _book()
-    spy["profile"]["downside_from_now"] = -250.0  # under the shared $300, over a condor's own $200
+    spy["profile"]["downside_from_now"] = -250.0  # under the shared $350, over a condor's own $200
     assert "trade_size" not in _ideas([spy])
     rules = copy.deepcopy(RULES)
     caps = rules["portfolio"]["candidates"]["per_trade_risk_pct_by_shape"]
@@ -293,5 +293,5 @@ def test_each_trade_is_held_to_its_shapes_own_cap():
     rules["portfolio"]["ideas"]["index_bucket"]["enabled"] = False
     dia["shape"] = "credit spread"
     idea = _ideas([spy, dia], rules)["trade_size"]
-    assert "3% for the DIA credit spread ($300), 2% for the SPY iron condor ($200)" in idea["subheader"]
+    assert "3.5% for the DIA credit spread ($350), 2% for the SPY iron condor ($200)" in idea["subheader"]
     assert idea["effect"]["change"] == "each sized down to its own cap"

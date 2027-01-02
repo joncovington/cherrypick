@@ -237,8 +237,9 @@ alone):
   / `production:refresh_token` under the `cherrypick-broker` keyring service) through Python
   (`auth/suiteBridge.ts`), since Python-keyring targets aren't addressable from Node. **It never writes
   credentials** — the one setting path is `python -m cherrypick.core.auth setup`; the console CLI's
-  `set` prints that pointer, `probe` re-validates, `clear` touches only the pre-unification Node
-  slots. Scope is detected per process by a dry-run probe, never persisted; a **read-only** refresh
+  `set` prints that pointer, `probe` re-validates. A read that
+  fails (`auth/login.ts`) is tried again in the background until it gets an answer, and quotes already asked for start
+  then; "no login stored" is an answer and is kept until a restart. Scope is detected per process by a dry-run probe, never persisted; a **read-only** refresh
   token gets a loud warning, a warning in the top bar, and every write-oriented function disables
   itself. **No order-placement code path exists here**, and it never touches any module's
   `enable_live_trading`.

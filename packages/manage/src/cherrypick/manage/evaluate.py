@@ -113,10 +113,21 @@ def _label(leg: dict[str, Any]) -> str:
     return f"{leg['quantity']:+g} {leg['expiration']} {strike_txt}{leg['right']}"
 
 
+def _on_or_after(day: date) -> date:
+    """`day`, or the next trading day when the market is shut on it."""
+    return day if _calendar.is_trading_day(day) else _calendar.next_trading_day(day)
+
+
 def _exit_day(expiry: date, dte: int) -> str:
-    """The time exit: `dte` days before expiry, or the trading day before that when it is a holiday."""
+    """The time exit: `dte` days before expiry, or the next trading day when that is a weekend or holiday."""
+    return _on_or_after(expiry - timedelta(days=dte)).isoformat()
+
+
+def _close_by_day(expiry: date, dte: int) -> date:
+    """`dte` days before expiry, or the trading day before that: a close due ahead of an expiry never
+    moves toward it."""
     day = expiry - timedelta(days=dte)
-    return (day if _calendar.is_trading_day(day) else _calendar.previous_trading_day(day)).isoformat()
+    return day if _calendar.is_trading_day(day) else _calendar.previous_trading_day(day)
 
 
 def _band_text(low: float | None, high: float | None) -> str:
@@ -372,6 +383,7 @@ def evaluate_trade(
         "wheel": None,
         "pmcc": None,
         "time_exit_skipped": None,
+        "days_held": None,
         "expiry_close_due": None,
         "wheel_put": is_wheel_put,
         "covered": (
@@ -453,10 +465,36 @@ def evaluate_trade(
         else None
     )
     trade["short_term_short"] = short_term
+    # A time spread whose monthly short is closed with its long when it is due, not rolled.
+    closes_whole = _closes_whole(options, intent, rules, short_term)
+    trade["closes_not_rolls"] = closes_whole
     # A trade opened near even money (a super bear or bull, a risk reversal) earns from direction, not
     # premium: a percentage of a tiny credit or debit measures nothing, so it is judged on what it can
     # still win and lose instead.
     dr = rules["directional"]
+    sold_against_a_long = _later_longs(options) != []
+
+    # A calendar or diagonal closed whole comes off before its short expires.
+    off_before_expiry = closes_whole and trade["shape"] in TIME_SPREADS
+    # The day the trade has been open as long as it may be, and whether that day has come.
+    held_to = None
+    if options and not off("days_held") and not _held_for_its_long(options, intent, rules, pmcc_ctx):
+        # A losing covered call is not bought back at a loss the shares have gained.
+        held_to = None if is_covered and pnl < 0 else _held_to(trade, chain, session, rules["days_held"])
+    too_long = held_to is not None and session >= held_to
+    # Past the limit the trade closes: no clock or roll has anything left to say (a wheel put's are reviews).
+    past_limit = too_long and not is_wheel_put
+
+    def no_clock(te: dict[str, Any]) -> bool:
+        """Whether this 21-day clock is set aside: past the days-held limit, or a calendar or diagonal that
+        runs on the days it is held and its short's expiry instead."""
+        return past_limit or (off_before_expiry and te["skip_time_spreads"])
+
+    def min_entry(te: dict[str, Any]) -> int | None:
+        """The days to expiry a trade must have been opened with for this clock to apply. A short sold
+        against a later long and still rolled keeps the clock: it is when the roll is due."""
+        return None if sold_against_a_long and not closes_whole else int(te["min_entry_dte"])
+
     directional = bool(
         dr["enabled"]
         and _shapes.risk_judged(trade["shape"])
@@ -523,7 +561,26 @@ def evaluate_trade(
             # the shares go, never of a position the account cannot meet.
             trade["covered"]["held_into_expiry"] = True
             expiring = []
-        if expiring and trade["shape"] in TIME_SPREADS:
+        if off_before_expiry:
+            # The whole trade comes off before its short expires, cash-settled or not: what would be left
+            # is the long alone.
+            front = _date(short_expiries[0])
+            due_on = _close_by_day(front, int(ex["close_by_dte"]))
+            trade["exit_levels"]["time_exit"] = {"date": due_on.isoformat(), "rule": "expiry"}
+            if due_on <= session <= front:
+                expiring, expiring_on = [], front
+                expiry_close = _fire(
+                    "expiry",
+                    CLOSE,
+                    ex["evidence"],
+                    f"the short expires in {(front - session).days} day(s); {CLOSES_WHOLE}",
+                )
+                fired.append(expiry_close)
+        if (
+            expiring
+            and trade["shape"] in TIME_SPREADS
+            and (not ex["time_spread_hold_marked_pmcc_only"] or _marked_pmcc(options, intent, rules))
+        ):
             held = _held_otm_shorts(expiring, options, float(ex["time_spread_hold_max_delta"]))
             if held:
                 trade["expiry_held"] = {
@@ -617,11 +674,18 @@ def evaluate_trade(
         # Its own time exit, off by default (rules.py says why): with it off there is no exit date.
         te = dr["time_exit"]
         inside = (
-            _entered_inside(trade, chain, short_expiries[0], int(te["dte"]), te, "directional.time_exit")
-            if trade["nearest_short_dte"] is not None and not off("directional.time_exit")
+            _entered_inside(
+                trade, chain, short_expiries[0], int(te["dte"]), te, "directional.time_exit", min_entry(te)
+            )
+            if trade["nearest_short_dte"] is not None and not off("directional.time_exit") and not past_limit
             else None
         )
-        if trade["nearest_short_dte"] is not None and not off("directional.time_exit") and not inside:
+        if (
+            trade["nearest_short_dte"] is not None
+            and not off("directional.time_exit")
+            and not inside
+            and not past_limit
+        ):
             trade["exit_levels"]["time_exit"] = {"date": _exit_day(_date(short_expiries[0]), int(te["dte"]))}
             if 0 <= trade["nearest_short_dte"] <= int(te["dte"]):
                 fired.append(
@@ -645,7 +709,8 @@ def evaluate_trade(
         if max_loss is not None and max_loss < stop_at * 0.999:
             stop_at = float(cr["stop"]["fallback_max_loss_fraction"]) * max_loss
             stop_basis = "max_loss"
-        trade["exit_levels"]["stop"] = {"close_value": -(credit + stop_at), "basis": stop_basis}
+        if not is_covered:  # a covered call has no stop, so none is shown
+            trade["exit_levels"]["stop"] = {"close_value": -(credit + stop_at), "basis": stop_basis}
         tp_capture, tp_evidence, tp_shaped = _rules.for_shape(cr["take_profit"], trade["shape"], "capture")
         trade["exit_levels"]["take_profit"] = {
             "close_value": -(credit * (1 - tp_capture)),
@@ -677,11 +742,13 @@ def evaluate_trade(
             )
         te = cr["time_exit"]
         inside = (
-            _entered_inside(trade, chain, short_expiries[0], int(te["dte"]), te, "credit.time_exit")
-            if trade["nearest_short_dte"] is not None
+            _entered_inside(
+                trade, chain, short_expiries[0], int(te["dte"]), te, "credit.time_exit", min_entry(te)
+            )
+            if trade["nearest_short_dte"] is not None and not no_clock(te)
             else None
         )
-        if trade["nearest_short_dte"] is not None and not inside:
+        if trade["nearest_short_dte"] is not None and not inside and not no_clock(te):
             trade["exit_levels"]["time_exit"] = {"date": _exit_day(_date(short_expiries[0]), int(te["dte"]))}
             winner = pnl > 0
             # A covered call losing at its time exit means the stock has risen through the premium: the
@@ -699,7 +766,7 @@ def evaluate_trade(
                         REVIEW
                         if is_wheel_put
                         else ROLL_OR_CLOSE
-                        if winner and te["roll_if_profitable"]
+                        if winner and te["roll_if_profitable"] and not closes_whole
                         else CLOSE,
                         te["evidence"],
                         f"nearest short is {trade['nearest_short_dte']} DTE "
@@ -707,6 +774,8 @@ def evaluate_trade(
                         + (
                             WHEEL_PUT_CHOICES
                             if is_wheel_put
+                            else CLOSES_WHOLE
+                            if closes_whole
                             else "profitable, so it may roll out to ~45 DTE, for a net credit only"
                             if winner
                             else "losing, so close; never roll a loser"
@@ -868,10 +937,22 @@ def evaluate_trade(
             when = (_date(expiries[0]) - session).days if expiries else None
             anchor = _date(expiries[0]) if expiries else None
         inside = (
-            _entered_inside(trade, chain, anchor.isoformat(), limit, te, "debit.time_exit")
+            _entered_inside(
+                trade,
+                chain,
+                anchor.isoformat(),
+                limit,
+                te,
+                "debit.time_exit",
+                # A long option alone has its own, shorter clock.
+                min_entry(te) if shorts else None,
+            )
             if anchor
             else None
         )
+        if no_clock(te):
+            anchor = when = inside = None
+            trade["time_exit_skipped"] = None
         if anchor and not inside:
             trade["exit_levels"]["time_exit"] = {"date": _exit_day(anchor, limit)}
         if not inside and not off("debit.time_exit") and when is not None and 0 <= when <= limit:
@@ -882,13 +963,15 @@ def evaluate_trade(
                     REVIEW
                     if is_wheel_put
                     else ROLL_OR_CLOSE
-                    if winner and te["roll_if_profitable"]
+                    if winner and te["roll_if_profitable"] and not closes_whole
                     else CLOSE,
                     te["evidence"],
                     f"{clock} is {when} DTE ({'review' if is_wheel_put else 'exit'} at {limit}); "
                     + (
                         WHEEL_PUT_CHOICES
                         if is_wheel_put
+                        else CLOSES_WHOLE
+                        if closes_whole
                         else "profitable, so the shorts may roll out, for a net credit only"
                         if winner
                         else "losing, so close; never roll a loser"
@@ -911,7 +994,7 @@ def evaluate_trade(
     # ---- short legs that have given up most of their premium
     lt = rules["legs"]["short_take_profit"]
     if not off("legs.short_take_profit"):
-        # A time spread's far out-of-the-money short inside the expiry window is left to expire (see the
+        # A marked PMCC's far out-of-the-money short inside the expiry window is left to expire (see the
         # expiry rule), so being nearly captured does not buy it back or roll it either.
         held = set((trade.get("expiry_held") or {}).get("legs") or [])
         done = [
@@ -921,7 +1004,18 @@ def evaluate_trade(
             and leg["capture"] >= float(lt["capture"])
             and _label(leg) not in held
         ]
-        if done and len(done) < len(options):
+        if done and closes_whole and len(done) == len(shorts):
+            # Bought back alone, the short would leave its long as a bare bet on direction.
+            fired.append(
+                _fire(
+                    "legs.short_take_profit",
+                    CLOSE,
+                    lt["evidence"],
+                    f"the short side has given up {min(leg['capture'] for leg in done):.0%}+ of its "
+                    f"premium; {CLOSES_WHOLE}",
+                )
+            )
+        elif done and len(done) < len(options):
             wings = [
                 leg
                 for leg in options
@@ -1042,7 +1136,7 @@ def evaluate_trade(
                     ),
                     None,
                 )
-                closing = any(f["action"] in (CLOSE, ROLL_OR_CLOSE) for f in fired)
+                closing = past_limit or any(f["action"] in (CLOSE, ROLL_OR_CLOSE) for f in fired)
                 instead = bool(buyback) and not closing
                 if instead:
                     trade.setdefault("leg_orders", {})["roll.untested_side"] = trade["leg_orders"][
@@ -1120,6 +1214,38 @@ def evaluate_trade(
                 )
             )
 
+    # ---- the day the whole trade comes off before its legs expire, when no earlier exit is shown
+    if (
+        len(expiries) == 1
+        and not off("expiry")
+        and not is_covered
+        and not any(leg["root"] in {r.upper() for r in ex["cash_settled_roots"]} for leg in options)
+    ):
+        last = _close_by_day(_date(expiries[0]), int(ex["close_by_dte"]))
+        # Opened inside that window, it is held to its expiry day.
+        opened = _first_opened(chain)
+        if "time_exit" not in trade["exit_levels"] and (opened is None or opened < last):
+            trade["exit_levels"]["time_exit"] = {"date": last.isoformat(), "rule": "expiry"}
+
+    # ---- a trade held too long comes off, whatever its expiry; a roll does not restart the count
+    dh = rules["days_held"]
+    if held_to is not None:
+        held = trade["days_held"]
+        shown = _date((trade["exit_levels"].get("time_exit") or {}).get("date"))
+        # A limit that falls on or past the first expiry never comes: the expiry close is before it.
+        if held_to < (shown or _date(expiries[0])):
+            trade["exit_levels"]["time_exit"] = {"date": held_to.isoformat(), "rule": "days_held"}
+        if too_long:
+            fired.append(
+                _fire(
+                    "days_held",
+                    REVIEW if is_wheel_put else TAKE_PROFIT if pnl > 0 else CLOSE,
+                    dh["evidence"],
+                    f"open {held['days']} days ({'review' if is_wheel_put else 'exit'} at {held['limit']}"
+                    + ("); " + WHEEL_PUT_CHOICES if is_wheel_put else "; a roll does not restart the count)"),
+                )
+            )
+
     # ---- a naked short put told to close may roll out in time instead, for a credit only
     # (a wheel put is never told to close: when its clock fires, the same roll is named as a review)
     rp = rules["roll"]["naked_put"]
@@ -1151,6 +1277,9 @@ def evaluate_trade(
                 "expiration": roll["expiration"],
             }
             roll = None
+        if roll and past_limit:
+            # Rolled, it would be due to close again the same day.
+            trade["roll_blocked"], roll = {"rule": "roll.naked_put", "reason": "days_held"}, None
         if roll and roll["credit"] >= float(rp["min_credit"]):
             trade["roll"] = roll
             fired.append(
@@ -1180,14 +1309,23 @@ def evaluate_trade(
             for f in fired
         ):
             due.add("expiry")
+    if closes_whole and {"expiry", "days_held"} & names:
+        due.add("expiry")  # so the verdict says why it is a close and not a roll
     stopped = {"debit.stop", "credit.stop"} & names
     if due and spot and not off("roll.diagonal_short"):
-        roll, blocked = _diagonal_roll(
-            options, session, spot, rate, rd, cost, short_term=short_term is not None, roll_out=roll_out
-        )
+        if closes_whole:
+            # A call in the trade is what a PMCC mark can be set on; a put time spread has none to set.
+            markable = all(leg["right"] == "C" for leg in options)
+            roll, blocked = None, {"reason": "closes_whole", "markable": markable}
+        else:
+            roll, blocked = _diagonal_roll(
+                options, session, spot, rate, rd, cost, short_term=short_term is not None, roll_out=roll_out
+            )
         if stopped and (roll or blocked):
             # A stopped trade is not rolled whatever else holds: its long has failed.
             blocked, roll = {"reason": "stopped", "rules": sorted(stopped)}, None
+        elif past_limit and roll:
+            blocked, roll = {"reason": "days_held"}, None
         if roll and er_date is not None and session <= er_date <= _date(roll["expiration"]):
             if rd.get("skip_through_earnings"):
                 blocked, roll = {"reason": "earnings", "earnings_date": er_date.isoformat()}, None
@@ -1291,7 +1429,7 @@ def evaluate_trade(
 # The rule families an earnings trade's report outranks: closing, taking profit and rolling wait for
 # the call. Safety (expiry and assignment, ex-dividend), sizing and unpriced legs never wait, except
 # the expiry close when the trade comes off after the call on or before its legs' expiry day.
-HELD_FOR_EARNINGS = {"credit", "debit", "directional", "legs", "roll", "wheel"}
+HELD_FOR_EARNINGS = {"credit", "days_held", "debit", "directional", "legs", "roll", "wheel"}
 
 # A report before the open: the broker spells it BTO, most calendars BMO.
 BEFORE_OPEN = {"BTO", "BMO"}
@@ -1582,6 +1720,45 @@ def _fly_off(options: list[dict[str, Any]], spot: float, rate: float) -> dict[st
     }
 
 
+CLOSES_WHOLE = "a time spread is closed whole here, not rolled"
+
+
+def _closes_whole(
+    options: list[dict[str, Any]],
+    intent: str | None,
+    rules: dict[str, Any],
+    short_term: dict[str, Any] | None,
+) -> bool:
+    """Whether this trade is a time spread closed whole when its short is due, never rolled
+    (`roll.diagonal_short.marked_pmcc_only`; research item 177 found no shape where the roll beat the
+    close). A time spread is any short with a long expiring after it.
+
+    Two keep the roll: a trade the operator marked a PMCC, where selling the next short is the trade
+    itself (the mark, not the reading of the long's delta at entry; a mark on the long's own contract
+    beats the trade's or the name's), and a short sold close to its expiry (`short_term`) against a long
+    already held, which the study did not cover. One sold the day its long was bought is a calendar
+    or diagonal as the screener lists it, and closes whole however near its short is."""
+    if not rules["roll"]["diagonal_short"]["marked_pmcc_only"]:
+        return False
+    if short_term and not short_term["with_long"]:
+        return False
+    return bool(_later_longs(options)) and not _marked_pmcc(options, intent, rules)
+
+
+def _later_longs(options: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The longs expiring after the nearest short: what makes a trade a time spread."""
+    shorts = [leg["expiration"] for leg in options if leg["quantity"] < 0]
+    return [leg for leg in options if leg["quantity"] > 0 and shorts and leg["expiration"] > min(shorts)]
+
+
+def _marked_pmcc(options: list[dict[str, Any]], intent: str | None, rules: dict[str, Any]) -> bool:
+    """Whether the operator marked this time spread a PMCC: on its long's own contract, which beats the
+    trade's or the name's intent."""
+    longs = _later_longs(options)
+    on_long = {_pmcc.contract_intent(rules, _leg_symbol(leg)) for leg in longs} - {None}
+    return bool(longs) and (on_long or {intent}) == {"pmcc"}
+
+
 def _diagonal_width(options: list[dict[str, Any]]) -> float | None:
     """A two-leg diagonal's strike distance in whole-position dollars: one long of one right sold
     against one short of the same size expiring first, the short further out of the money (a PMCC, or
@@ -1819,6 +1996,49 @@ def _quoted_rolls(
     return out
 
 
+def _held_for_its_long(
+    options: list[dict[str, Any]],
+    intent: str | None,
+    rules: dict[str, Any],
+    pmcc_ctx: dict[str, Any] | None,
+) -> bool:
+    """Whether the trade is a PMCC, which stands in for shares: marked or recognised, or its marked long on
+    its own between two shorts."""
+    if _marked_pmcc(options, intent, rules):
+        return True
+    if any(v["recognized"] for v in (pmcc_ctx or {}).get("views") or []):
+        return True
+    if not all(leg["right"] == "C" and leg["quantity"] > 0 for leg in options):
+        return False
+    on_long = {_pmcc.contract_intent(rules, _leg_symbol(leg)) for leg in options} - {None}
+    return (on_long or {intent}) == {"pmcc"}
+
+
+def _held_to(
+    trade: dict[str, Any], chain: dict[str, Any] | None, session: date, cfg: dict[str, Any]
+) -> date | None:
+    """The trading day the trade has been open `days` days, from its chain's first order; recorded on the
+    trade as `days_held`. None without a chain."""
+    opened = _first_opened(chain)
+    if opened is None:
+        return None
+    limit = int(cfg["days"])
+    day = _on_or_after(opened + timedelta(days=limit))
+    trade["days_held"] = {
+        "opened_on": opened.isoformat(),
+        "days": (session - opened).days,
+        "limit": limit,
+        "due": session >= day,
+    }
+    return day
+
+
+def _first_opened(chain: dict[str, Any] | None) -> date | None:
+    """The day of the chain's first order, so a roll does not restart the count; None without a chain."""
+    days = [_date(order.get("executed_at")) for order in (chain or {}).get("orders") or []]
+    return min((d for d in days if d), default=None)
+
+
 def _opened_on(chain: dict[str, Any] | None, symbols: set[str], action: str) -> date | None:
     """The latest day an order in the chain did `action` ("sell to open", "buy to open") on any of
     `symbols`, so a roll counts from the roll; None without a chain or such an order."""
@@ -1891,9 +2111,9 @@ def _covered_call_assigned(
 def _held_otm_shorts(
     expiring: list[dict[str, Any]], options: list[dict[str, Any]], max_delta: float
 ) -> list[dict[str, Any]]:
-    """The expiring shorts of a time spread that are left to expire: out of the money (delta at most
+    """The expiring shorts of a marked PMCC that are left to expire: out of the money (delta at most
     `max_delta` either side) and backed by a long of the same right that outlives them, at or beyond
-    their strike, for at least their quantity. Letting such a short lapse is how a calendar earns; the
+    their strike, for at least their quantity. Letting such a short lapse is how it earns; the
     pin and post-close exercise risk the close guards against belongs to a short at or near the money,
     and a short this far out is unlikely to be assigned at all. The long is a conservative guard, not a
     promise that an assignment would be met: how it would be depends on the broker. A short with no
@@ -1955,12 +2175,14 @@ def _entered_inside(
     limit: int,
     cfg: dict[str, Any],
     rule: str,
+    min_entry: int | None,
 ) -> dict[str, Any] | None:
-    """When the legs in `expiry` (the time exit's clock) were opened `limit` days or fewer before it,
-    the trade was entered inside its own time exit, which then never applies (user, 2026-11-06): the
-    21-day exit was tested on trades opened about 45 days out, and on one opened inside it, it only
-    says close on the first day. Recorded on the trade as `time_exit_skipped`; None when the exit
-    stands, including when no order chain says when the legs were opened."""
+    """When the legs in `expiry` (the time exit's clock) were opened `limit` days or fewer before it, or
+    fewer than `min_entry`, the exit never applies: the 21-day exit was tested on trades opened about 45
+    days out. On one opened inside it, it only says close on the first day, and on one opened a little
+    further out it closes after a few days; the days-held limit covers those. Recorded on the trade as
+    `time_exit_skipped`; None when the exit stands, including when no order
+    chain says when the legs were opened."""
     if not cfg.get("skip_if_entered_inside"):
         return None
     symbols = {_leg_symbol(leg) for leg in trade["legs"] if leg["right"] and leg["expiration"] == expiry}
@@ -1968,7 +2190,7 @@ def _entered_inside(
     if opened is None:
         return None
     days = (_date(expiry) - opened).days
-    if days > limit:
+    if days > limit and (min_entry is None or days >= min_entry):
         return None
     trade["time_exit_skipped"] = {
         "rule": rule,
@@ -1976,6 +2198,7 @@ def _entered_inside(
         "opened_on": opened.isoformat(),
         "entry_dte": days,
         "limit": limit,
+        "min_entry": min_entry,
     }
     return trade["time_exit_skipped"]
 
@@ -1994,13 +2217,20 @@ def _short_term_short(
     if not any(leg["quantity"] > 0 and leg["expiration"] > front for leg in options):
         return None
     symbols = {_leg_symbol(leg) for leg in shorts if leg["expiration"] == front}
+    longs = {_leg_symbol(leg) for leg in options if leg["quantity"] > 0 and leg["expiration"] > front}
     sold_on = _opened_on(chain, symbols, "sell to open")
     if sold_on is None:
         return None
     days = (_date(front) - sold_on).days
     if days > int(cfg["short_term_short_days"]):
         return None
-    return {"expiration": front, "sold_on": sold_on.isoformat(), "days": days}
+    return {
+        "expiration": front,
+        "sold_on": sold_on.isoformat(),
+        "days": days,
+        # Put on the same day as its long: a calendar or diagonal, not a short sold against a held one.
+        "with_long": _opened_on(chain, longs, "buy to open") == sold_on,
+    }
 
 
 def _monthly_on_or_after(day: date) -> date:

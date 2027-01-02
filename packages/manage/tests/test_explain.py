@@ -1,6 +1,7 @@
 from test_evaluate import leg, run
 
 from cherrypick.manage import evaluate as ev
+from cherrypick.manage import rules as _rules
 
 
 def test_every_trade_carries_an_explanation_and_its_opening():
@@ -38,6 +39,7 @@ def test_a_partial_close_names_its_legs_and_their_price():
             leg(-2, "C", 50, "2026-11-20", 1.31, 0.24),
         ],
         spot=32.02,
+        rules=_rules.effective({"positions": {"XYZ": {"intent": "pmcc"}}})[0],  # else it closes whole
         metrics={"earnings_date": "2026-10-27"},
     )
     text = t["explanation"]
@@ -46,7 +48,7 @@ def test_a_partial_close_names_its_legs_and_their_price():
     assert text.endswith("Earnings are due Oct 27 (14 days), inside the trade.")
 
 
-def test_a_time_exit_on_a_market_holiday_moves_to_the_trading_day_before():
+def test_a_time_exit_on_a_market_holiday_moves_to_the_next_trading_day():
     # 21 days before 2027-01-15 is 2026-12-25, Christmas.
-    t = run([leg(-1, "C", 85, "2027-01-15", 0.50, 0.30), leg(1, "C", 80, "2029-01-19", 6.22, 6.20)], spot=78)
-    assert t["exit_levels"]["time_exit"]["date"] == "2026-12-24"
+    t = run([leg(-1, "P", 70, "2027-01-15", 0.50, 0.40), leg(1, "P", 65, "2027-01-15", 0.20, 0.15)], spot=78)
+    assert t["exit_levels"]["time_exit"]["date"] == "2026-12-28"

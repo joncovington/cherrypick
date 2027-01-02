@@ -167,6 +167,8 @@ The suite recognises a PMCC by its shape: one long call and one short call of th
 expiring first at or above the long's strike, and no shares. The long also has to have been bought at a
 delta of 0.70 or more. A trade that has the shape but not that delta is a diagonal, and keeps the diagonal
 rules. If you want to override a decision, there is an `intent` setting on the trade or the name.
+Mark yours a PMCC there: only a marked one is told to roll its monthly short. Any other diagonal is told to
+close, the long with the short.
 
 The check that matters is the **width check.** If the short is assigned, you are worth the strikes'
 width and no more. So the short strike less the long strike (13.50) has to be more than what the long has
@@ -175,8 +177,8 @@ trade would be worth $249 before fees, the width less the net cost. A PMCC that 
 if assigned.
 
 This is what Live, then `pmcc` shows for your real PMCCs, one card each. It has the long's delta and days
-left, the short's state, the width check and the money. The rules suggest rolling the short at 21 days or
-when 80% captured, and flag the long at 120 days left or under 0.70 delta. Early exercise is the thing to watch:
+left, the short's state, the width check and the money. On one you marked a PMCC, the rules suggest
+rolling the short at 21 days or when 80% captured. They flag the long at 60 days left or under 0.70 delta. Early exercise is the thing to watch:
 a short call in the money with less time value than the next dividend can be exercised before the ex-date,
 and that leaves you short the shares until you exercise or sell the long. The page flags that for review.
 
@@ -232,7 +234,7 @@ compare trades with each other. It is not a forecast.
   Early assignment is real, though often it does not happen.
 - **Buying-power bands.** A list trade is judged against your account. A short put may not exceed 25% of
   net liquidation value in notional in a cash account or IRA (50% on margin), and one trade's risk is
-  capped at 3% of net liq. On margin, total buying power used is held to a cap that rises with the VIX:
+  capped at 3.5% of net liq. On margin, total buying power used is held to a cap that rises with the VIX:
   25% under 15, 30% under 20, 35% under 30, 40% under 40, 50% above. A cash account or IRA holds each
   short put's full strike and each spread's max loss, and neither grows when the market moves, so it is
   held to 80% in total instead, with short puts (at their strikes) plus shares under 65% of net liq and

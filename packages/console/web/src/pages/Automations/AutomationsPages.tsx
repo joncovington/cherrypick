@@ -32,7 +32,6 @@ import { SERIES_COLORS } from "../../components/Charts";
 import { DecisionsCard } from "../../components/DecisionsCard";
 import { MeasurementBreaks } from "../../components/MeasurementBreaks";
 import { ListViewContext, ViewSwitch, useViewChoice } from "../../components/ViewSwitch";
-import { StatusLine } from "../../components/summary/ModuleSummary";
 import { GuideLink } from "../../components/GuideLink";
 import { useAutomationsHistory, useGroupUnits } from "../../lib/api";
 import { fmtCash, fmtMoney, fmtNum } from "../../lib/format";
@@ -132,12 +131,7 @@ export function OpenTable({ positions, loading }: { positions: AutomationsPositi
 /** Today: one session as it happened (`AutomationsDayView`, the module's `cli day`). */
 export function AutomationsToday({ data }: { data: AutomationsPayload | undefined; loading?: boolean }) {
   if (data !== undefined && !data.dbPresent) return absentCard();
-  return (
-    <div className="pf-layout">
-      <StatusLine module="automations" mode="paper" />
-      <AutomationsDayView />
-    </div>
-  );
+  return <AutomationsDayView />;
 }
 
 export function AutomationsPositions({ data }: { data: AutomationsPayload | undefined }) {

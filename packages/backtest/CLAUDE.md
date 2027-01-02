@@ -193,6 +193,12 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   ruinous loss. `Inputs.sessions` returns only trading days, so a study on the kit never reads one;
   a study that reads the store another way keeps only trading days itself, and reads this list before
   it trusts a store.
+- **A finished run's ledgers are compressed in place** (`compressruns.py`, the `compress-runs` verb): same
+  bytes, size and modified time, less disk. It takes only a run whose report is written and that no pending
+  file names. No study may import it, or a change there marks finished results stale.
+- **An intraday chain store may be rebuilt `WITHOUT ROWID`** (`leanstore.py`, the `lean-store` verb): same rows,
+  each key kept once. So no code reads a row id of `intraday_chain_quotes`, and a read that needs an order
+  says so. No study may import the module, or a change there marks finished results stale.
 - **The data must stay purgeable.** It lives in one directory carrying a marker file
   (`paths.LICENSED_MARKER`); `purge` removes only marked directories (dry run by default), and the
   nightly backup skips any marked directory (`orchestrator/backup.py` spells the same name; a test

@@ -112,4 +112,4 @@ def test_a_calendars_own_risk_cap_leaves_the_diagonals_on_the_shared_one():
     cals = [r for r in rows if r["kind"].endswith("calendar")]
     diags = [r for r in rows if r["kind"].endswith("diagonal")]
     assert cals and all(r["units"] == 0 and r["binding"] == "per-trade risk" for r in cals)
-    assert diags and all(r["risk_cap_pct"] == 0.03 for r in diags) and any(r["units"] for r in diags)
+    assert diags and all(r["risk_cap_pct"] == 0.035 for r in diags) and any(r["units"] for r in diags)

@@ -3,6 +3,7 @@ network, no broker, no order."""
 
 from __future__ import annotations
 
+import json
 from datetime import date
 
 from test_paper_loop import DAY, NEXT, at, tick, world
@@ -270,3 +271,185 @@ def test_the_helper_is_the_only_place_the_day_read_decides(tmp_path, monkeypatch
     _, doc = settled_world(tmp_path / "b", floor=False)
     c = card(doc, "iron-fly-1000")
     assert c["positions"][0]["exit"]["floor_settled"] is True and c["realized_floor"] == 1
+
+
+def held_world(tmp_path, *, expiration, rules):
+    """The world's one entry moved to a later expiry under `rules`, as a multi-day trade is held."""
+    w = entered_world(tmp_path)
+    w.conn.execute(
+        "UPDATE automations_positions SET expiration = ?, exit_json = ?", (expiration, json.dumps(rules))
+    )
+    w.conn.commit()
+    return w
+
+
+def exit_of(w, **kw):
+    return card(read(w, **kw), "iron-fly-1000")["positions"][0]["next_exit"]
+
+
+def test_the_first_dated_rule_is_when_it_ends(tmp_path):
+    friday = "2026-11-27"  # a half day, closing at 13:00
+    w = held_world(tmp_path, expiration=friday, rules={"close_before_expiry_min": 30})
+    assert exit_of(w) == {"session": friday, "time": "12:30", "how": "close"}
+    (tmp_path / "b").mkdir()
+    w = held_world(tmp_path / "b", expiration=friday, rules={})
+    assert exit_of(w) == {"session": friday, "time": "13:00", "how": "settle"}
+
+
+def test_a_days_left_rule_comes_before_the_expiry_and_a_roll_is_not_a_close(tmp_path):
+    rules = {"close_at_dte": 3, "close_before_expiry_min": 30, "roll": {"on": ["dte"], "far_min_dte": 60}}
+    w = held_world(tmp_path, expiration="2026-11-20", rules=rules)
+    assert exit_of(w) == {"session": "2026-11-17", "time": "09:30", "how": "roll"}
+    # The next session's list says so too: it read the expiry's session alone before, and missed it.
+    (item,) = [i for i in read(w)["ahead"]["items"] if i["kind"] == "closes"]
+    assert (item["time"], item["how"]) == ("09:30", "roll") and item["words"].startswith("Rolls the short")
+
+
+def test_a_trade_is_read_by_the_rules_it_was_entered_under(tmp_path):
+    w = held_world(tmp_path, expiration="2026-11-20", rules={})
+    w.arms["iron-fly-1000"]["exit"] = {"close_at_dte": 3}
+    assert exit_of(w)["how"] == "settle"
+
+
+def _far(w, far):
+    """Give the held trade a long that expires on `far`."""
+    (pid, entry) = w.conn.execute("SELECT position_id, entry_json FROM automations_positions").fetchone()
+    e = json.loads(entry)
+    e["legs"][0]["expiry"] = far
+    w.conn.execute(
+        "UPDATE automations_positions SET entry_json = ? WHERE position_id = ?", (json.dumps(e), pid)
+    )
+    w.conn.commit()
+
+
+def test_a_roll_with_its_long_near_its_end_closes_the_whole_trade(tmp_path):
+    rules = {"close_at_dte": 3, "roll": {"on": ["dte"], "far_min_dte": 7}}
+    w = held_world(tmp_path, expiration="2026-11-20", rules=rules)
+    _far(w, "2026-12-18")
+    assert exit_of(w)["how"] == "roll"
+    _far(w, "2026-11-24")
+    assert exit_of(w) == {"session": "2026-11-17", "time": "09:30", "how": "close"}
+
+
+def test_a_roll_waits_out_a_half_day(tmp_path):
+    rules = {"close_at_dte": 4, "roll": {"on": ["dte"], "far_min_dte": 7}}
+    w = held_world(tmp_path, expiration="2026-12-01", rules=rules)
+    _far(w, "2026-12-31")
+    # Four days out is the Friday after Thanksgiving, which closes early: it rolls on the Monday.
+    assert exit_of(w) == {"session": "2026-11-30", "time": "09:30", "how": "roll"}
+
+
+def test_a_roll_due_on_a_half_day_expiry_closes_in_its_last_minutes(tmp_path):
+    friday = "2026-11-27"  # closes at 13:00
+    for n, rules in enumerate(({"close_at_dte": 0}, {"close_before_expiry_min": 30})):
+        (tmp_path / str(n)).mkdir()
+        roll = {"on": ["dte", "time"], "far_min_dte": 7}
+        w = held_world(tmp_path / str(n), expiration=friday, rules=rules | {"roll": roll})
+        _far(w, "2026-12-31")
+        assert exit_of(w) == {"session": friday, "time": "12:55", "how": "close"}
+
+
+def test_the_days_left_rule_is_read_before_the_clock_as_the_engine_does(tmp_path):
+    friday = "2026-11-27"  # closes at 13:00
+    rules = {"close_at_dte": 0, "close_before_expiry_min": 30, "roll": {"on": ["dte"], "far_min_dte": 7}}
+    w = held_world(tmp_path, expiration=friday, rules=rules)
+    _far(w, "2026-12-31")
+    assert exit_of(w) == {"session": friday, "time": "12:55", "how": "close"}
+
+
+def test_a_close_already_due_still_holds_its_place_until_it_fills(tmp_path):
+    w = held_world(tmp_path, expiration="2026-11-20", rules={"close_at_dte": 3})
+    w.arms["iron-fly-1000"]["weekdays"] = [0, 1, 2, 3, 4]
+    later = read(w, session=NEXT, today=date.fromisoformat(NEXT), now=9 * 60 + 45)["later"]["items"]
+    assert [(i["kind"], i["time"]) for i in later] == [("closes", "09:30"), ("due", "10:00")]
+    assert (later[1]["holds"], later[1]["full"]) == (1, True)
+
+
+def due_next(w, **kw):
+    return [i for i in read(w, **kw)["ahead"]["items"] if i["kind"] == "due" and i["name"] == "iron-fly-1000"]
+
+
+def test_a_trade_that_expired_today_leaves_its_place_free_for_the_next_session(tmp_path):
+    w = entered_world(tmp_path)
+    w.arms["iron-fly-1000"]["weekdays"] = [0, 1, 2, 3, 4]
+    (item,) = due_next(w)
+    assert (item["holds"], item["max_open"], item["full"]) == (0, 1, False)
+    # One that expires that day stops counting at its open, before it has ended.
+    w.conn.execute("UPDATE automations_positions SET expiration = ?", (NEXT,))
+    w.conn.commit()
+    (item,) = due_next(w)
+    assert (item["holds"], item["full"]) == (0, False)
+    w.conn.execute("UPDATE automations_positions SET expiration = '2026-11-20'")
+    w.conn.commit()
+    (item,) = due_next(w)
+    assert (item["holds"], item["full"]) == (1, True)
+
+
+def test_a_trade_closed_before_the_window_leaves_its_place_free(tmp_path):
+    w = held_world(tmp_path, expiration="2026-11-20", rules={"close_at_dte": 3})
+    w.arms["iron-fly-1000"]["weekdays"] = [0, 1, 2, 3, 4]
+    (item,) = due_next(w)  # the rule closes it at the open, before the 10:00 window
+    assert (item["holds"], item["full"]) == (0, False)
+    (tmp_path / "b").mkdir()
+    w = held_world(
+        tmp_path / "b", expiration="2026-11-17", rules={"close_before_expiry_min": 30, "roll": {"on": []}}
+    )
+    w.arms["iron-fly-1000"]["weekdays"] = [0, 1, 2, 3, 4]
+    (item,) = due_next(w)  # closed at 15:30, after the window, and its rules carry a roll: it holds its place
+    assert (item["holds"], item["full"]) == (1, True)
+
+
+def test_a_close_still_waiting_for_prices_stays_on_todays_list(tmp_path):
+    w = held_world(tmp_path, expiration=DAY, rules={"close_before_expiry_min": 30})
+    (item,) = [i for i in read(w, now=15 * 60 + 45)["later"]["items"] if i["kind"] == "closes"]
+    assert (item["time"], item["how"]) == ("15:30", "close")
+
+
+def test_a_trade_past_its_expiry_is_settling_the_next_morning_too(tmp_path):
+    w = entered_world(tmp_path)
+    c = card(read(w, session=NEXT, today=date.fromisoformat(NEXT), now=9 * 60), "iron-fly-1000")
+    assert c["positions"][0]["state"] == "settling" and c["open"] == 0
+
+
+def test_a_holding_period_ends_on_its_session(tmp_path):
+    w = held_world(tmp_path, expiration="2026-12-18", rules={"hold_sessions": 2})
+    assert exit_of(w) == {"session": "2026-11-18", "time": "15:55", "how": "close"}
+
+
+def test_a_full_automation_is_apart_from_one_whose_rule_said_no(tmp_path):
+    w = world(tmp_path)
+    base = {"symbol": "SPX", "entry_session": DAY, "outcome": "missed"}
+    db.save_entry(w.conn, {**base, "arm": "iron-fly-1000", "refusal": "max_open", "detail": '{"value": 1}'})
+    db.save_entry(w.conn, {**base, "arm": "other", "refusal": "gate:vix_level", "detail": '{"value": 30.0}'})
+    db.save_entry(w.conn, {**base, "arm": "third", "refusal": "no_expiry", "detail": "null"})
+    doc = read(w)
+    kinds = {c["name"]: c["decision"]["kind"] for c in doc["cards"]}
+    assert kinds == {"iron-fly-1000": "full", "other": "rule", "third": "unplaced"}
+    c = doc["counts"]
+    assert (c["full"], c["rule"], c["unplaced"]) == (1, 1, 1) and c["passed"] == 3
+
+
+def test_the_rest_of_today_is_listed_until_the_close(tmp_path):
+    w = world(tmp_path)
+    early = read(w, now=9 * 60 + 40)["later"]
+    assert early["session"] == DAY
+    assert [(i["name"], i["kind"], i["time"]) for i in early["items"]] == [("iron-fly-1000", "due", "10:00")]
+    assert read(w, now=MIDDAY)["later"]["items"] == []  # its window has passed
+    assert read(w)["later"] is None
+    assert read(w, today=date.fromisoformat(NEXT), now=MIDDAY)["later"] is None
+
+
+def test_an_open_trade_with_no_change_today_is_counted_as_unmarked(tmp_path):
+    w = entered_world(tmp_path)
+    assert read(w, now=MIDDAY)["book"]["unmarked"] == 0
+    w.conn.execute("DELETE FROM automations_marks")
+    w.conn.commit()
+    doc = read(w, now=MIDDAY)
+    assert doc["book"]["unmarked"] == 1 and doc["book"]["change"] is None
+
+
+def test_the_latest_session_is_the_one_read_with_no_date(tmp_path):
+    w = entered_world(tmp_path)
+    sunday = date(2026, 11, 22)
+    assert read(w, today=sunday)["latest"] == DAY
+    assert read(w, session=None, today=sunday)["session"] == DAY

@@ -527,6 +527,13 @@ def _gates_ignore_weekdays():
     return patched
 
 
+def _reader_before_its_writer():
+    """The real `STEP_READS`, except the index bars are said to read the landing that runs after them."""
+    jobspec = importlib.import_module("cherrypick.orchestrator.jobspec")
+    morning = {**jobspec.STEP_READS[jobspec.MORNING_PIPELINE], "technicals-index-bars": ("technicals-land",)}
+    return {**jobspec.STEP_READS, jobspec.MORNING_PIPELINE: morning}
+
+
 def _dispersion_moves_together():
     """The real `dispersion`'s shock, except every name moves the same way by beta, as the stress line
     does: the perfect correlation under which a hedge across names can never lose on both sides."""
@@ -654,6 +661,7 @@ REPLACEMENTS = {
     "every_mode_offered": lambda: _every_mode_offered,
     "identity": lambda: _identity,
     "dispersion_moves_together": _dispersion_moves_together,
+    "reader_before_its_writer": _reader_before_its_writer,
     "gates_ignore_weekdays": _gates_ignore_weekdays,
     "gate_sees_ahead": lambda: _gate_sees_ahead,
     "replay_overwrites": lambda: _replay_overwrites,
@@ -854,6 +862,17 @@ MUTANTS: tuple[Mutant, ...] = (
         module="cherrypick.orchestrator.supervisor",
         attr="consume_restart_request",
         replacement="nothing",
+    ),
+    Mutant(
+        id="pipeline-reads-order",
+        breaks="a pipeline step is declared to read one that runs after it",
+        package="orchestrator",
+        tests=(
+            "tests/test_pipeline.py::test_every_declared_read_is_of_an_earlier_step_of_the_same_pipeline",
+        ),
+        module="cherrypick.orchestrator.jobspec",
+        attr="STEP_READS",
+        replacement="reader_before_its_writer",
     ),
     Mutant(
         id="supervisor-overlap-guard",

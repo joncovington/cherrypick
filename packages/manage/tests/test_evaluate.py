@@ -202,6 +202,7 @@ def test_short_leg_take_profit_buys_back_the_short_and_its_wing():
             leg(-2, "C", 50, "2026-11-20", 1.31, 0.24),
         ],
         spot=32.02,
+        rules=_rules.effective({"positions": {"XYZ": {"intent": "pmcc"}}})[0],  # else it closes whole
     )
     assert t["recommendation"]["action"] == ev.CLOSE_LEGS
     assert {row["leg"] for row in t["order"]["legs"]} == {"-2 2026-11-20 50C", "+1 2026-11-20 60C"}
@@ -323,7 +324,7 @@ def test_evaluate_whole_snapshot_counts_actions():
     }
     out = ev.evaluate(snap, _rules.effective(None)[0])
     assert out["accounts"][0]["counts"] == {ev.CLOSE: 1}
-    assert out["accounts"][0]["risk_budget"] == pytest.approx(1000)
+    assert out["accounts"][0]["risk_budget"] == pytest.approx(1750)
     assert out["pre_open"] is None  # a snapshot with no time is never called pre-open
 
 

@@ -97,7 +97,7 @@ def main() -> int:
     dash.add_argument("--serve", action="store_true", help="start the server (required)")
     dash.add_argument("--port", type=int, default=None, help="override the listen port")
     creds = sub.add_parser("credentials", help="inspect the suite broker credential (read-only)")
-    creds.add_argument("action", choices=["set", "show", "probe", "clear"])
+    creds.add_argument("action", choices=["set", "show", "probe"])
     args = parser.parse_args()
 
     node = shutil.which("node")
@@ -114,7 +114,13 @@ def main() -> int:
     if args.command == "credentials":
         cli = HERE / "server" / "dist" / "cli" / "credentials-cli.js"
         return subprocess.call(
-            [node, str(cli), args.action], creationflags=CREATE_NO_WINDOW, env=_child_env()
+            [node, str(cli), args.action],
+            creationflags=CREATE_NO_WINDOW,
+            env=_child_env(),
+            # Explicit, as for the server below: with CREATE_NO_WINDOW node otherwise gets no usable
+            # handles and the command prints nothing.
+            stdout=sys.stdout,
+            stderr=sys.stderr,
         )
 
     if not args.serve:

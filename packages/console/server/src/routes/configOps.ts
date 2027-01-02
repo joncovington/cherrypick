@@ -270,7 +270,7 @@ export function registerConfigRoutes(app: FastifyInstance, config: ConsoleConfig
   };
 
   /**
-   * "Today, live": the module decides one automation now as paper would (`cli builder-today`), on a
+   * "Would it enter now?": the module decides one automation now as paper would (`cli builder-today`), on a
    * read-only snapshot of the stream cache and the paper ledger. A POST only because it may carry an
    * unsaved edit; it writes nothing and places nothing.
    */

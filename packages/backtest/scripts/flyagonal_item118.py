@@ -48,6 +48,7 @@ from pathlib import Path
 
 from cherrypick.core import calendar as cal
 from cherrypick.core import chaindelta, fees, progress, robustness
+from cherrypick.core.intradaychains import IntradayChains
 from cherrypick.core.jsonio import write_text_atomic
 
 from cherrypick.backtest.fullset import MID_DAYS, NEAR_DAYS, weekly_expiry
@@ -218,12 +219,6 @@ def store_for(session: str, expiry: str) -> str | None:
 
 
 # --------------------------------------------------------------------------- the store
-QUOTES_SQL = (
-    "SELECT strike, right, bid, ask, delta FROM intraday_chain_quotes "
-    "WHERE symbol = ? AND session = ? AND expiration = ? AND bar = ?"
-)
-
-
 class Store:
     """The near and middle stores, read one (session, expiry, bar) at a time, only for the expiries the
     plan names. It counts what was read for the result's fingerprint."""
@@ -243,13 +238,10 @@ class Store:
         part = store_for(session, expiry)
         if part is None:
             return {}
-        sql, args = QUOTES_SQL, [ROOT, session, expiry, bar]
-        if strikes is not None:
-            ks = sorted(set(strikes))
-            sql += f" AND strike IN ({','.join('?' * len(ks))})"
-            args += ks
         out = {}
-        for k, r, bid, ask, delta in self.conns[part].execute(sql, args):
+        columns = ("strike", "right", "bid", "ask", "delta")
+        rows = self.conns[part].quotes(ROOT, session, expiry, bar, columns, strikes=strikes)
+        for k, r, bid, ask, delta in rows:
             right = "C" if str(r).upper().startswith("C") else "P"
             out[(float(k), right)] = {"bid": bid, "ask": ask, "delta": delta}
         self.keys += 1
@@ -268,15 +260,7 @@ class Store:
         if key not in self.edges:
             if self.edges and next(iter(self.edges))[::2] != (session, bar):
                 self.edges.clear()
-            agg = "MAX" if right == "C" else "MIN"
-            sql = (
-                f"SELECT {agg}(strike) FROM intraday_chain_quotes WHERE symbol = ? AND session = ? "
-                "AND expiration = ? AND bar = ? AND right IN (?, ?)"
-            )
-            names = ("C", "CALL") if right == "C" else ("P", "PUT")
-            self.edges[key] = (
-                self.conns[part].execute(sql, (ROOT, session, expiry, bar, *names)).fetchone()[0]
-            )
+            self.edges[key] = self.conns[part].farthest_strike(ROOT, session, expiry, bar, right)
         edge = self.edges[key]
         if edge is None:
             return False
@@ -652,13 +636,11 @@ def result_doc(arms: dict[str, list[dict]], coverage: dict) -> dict:
 
 
 def _stores() -> dict:
-    import sqlite3
-
     from cherrypick.backtest import fullset, paths, settings
 
     vendor = paths.vendor_dir(settings.load())
     files = {"near": vendor / fullset.near_store(SYMBOL), "mid": vendor / fullset.mid_store(SYMBOL)}
-    return {k: sqlite3.connect(f"file:{p.as_posix()}?mode=ro", uri=True) for k, p in files.items()}
+    return {k: IntradayChains.open(p) for k, p in files.items()}
 
 
 def _rates():

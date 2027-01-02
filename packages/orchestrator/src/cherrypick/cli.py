@@ -1158,6 +1158,53 @@ def _run_time_spreads(cfg, force: bool = False) -> None:
         sys.exit(1)
 
 
+def _run_exit_plans(cfg) -> None:
+    """The `manage-exit-plans` job: when today's income lists are newer than the exit plans made from
+    them, hand the file to `packages/manage exit-plans`. The lists can land hours late or be built again,
+    so the job looks every few minutes and does nothing when the plans are current. Advice only: no broker
+    read, and nothing on this path places an order."""
+    today = timeutil.now_et(cfg.get("timezone", "America/New_York")).date().isoformat()
+    from cherrypick.core import home
+
+    lists = home.data_dir("technicals", env="TECHNICALS_DATA_DIR") / "income-lists" / f"{today}.json"
+    plans = home.data_dir("manage", env="MANAGE_DATA_DIR") / f"exit-plans-{today}.json"
+
+    def read(path: Path, field: str):
+        try:
+            return json.loads(path.read_text(encoding="utf-8")).get(field)
+        except (OSError, ValueError):
+            return None
+
+    built = read(lists, "built_at")
+    if built is None:
+        _emit({"ok": True, "skipped": "no income lists today"})
+        return
+    if read(plans, "lists_built_at") == built:
+        _emit({"ok": True, "skipped": "the plans are current"})
+        return
+    try:
+        r = subprocess.run(
+            [cfgmod.python_exe(), "-m", "cherrypick.manage", "exit-plans", "--lists", str(lists)],
+            capture_output=True,
+            text=True,
+            timeout=300,
+            creationflags=CREATE_NO_WINDOW,
+        )
+        try:
+            result = json.loads(r.stdout or "{}")
+        except json.JSONDecodeError:
+            result = {"raw": (r.stdout or "")[:2000]}
+        ok = r.returncode == 0 and result.get("ok") is True
+        error = None if ok else (result.get("error") or (r.stderr or "")[-500:])
+    except Exception as exc:  # noqa: BLE001 -- a missing plan is a missing box, never a trade
+        ok, result, error = False, {}, f"{type(exc).__name__}: {exc}"
+    rec = {**result, "job": "exit-plans", "ok": ok, "error": error}
+    _append_log(_module_log("manage"), rec)
+    _emit(rec)
+    if not ok:
+        sys.exit(1)
+
+
 def _manage_positions_change(cfg, now, today: str, every_seconds: int) -> str | None:
     """What differs between the broker's held legs and the stored snapshot's, or None. The broker is
     read at most once per `every_seconds` (`state/manage.positions-check.json`), through the same
@@ -3450,6 +3497,7 @@ def build_parser() -> argparse.ArgumentParser:
             "manage",
             "manage-marks",
             "time-spreads",
+            "exit-plans",
             "restart-console",
             "power-watch",
             "broker-status",
@@ -3989,6 +4037,7 @@ def main() -> None:
         "manage": lambda: _run_manage(cfg),
         "manage-marks": lambda: _run_manage_marks(cfg),
         "time-spreads": lambda: _run_time_spreads(cfg, force=args.force),
+        "exit-plans": lambda: _run_exit_plans(cfg),
         "restart-console": lambda: cmd_restart_console(cfg),
         "ps": lambda: cmd_ps(cfg),
         "restart": lambda: cmd_restart(cfg, args.name, direct=args.direct, result=args.result),

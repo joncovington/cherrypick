@@ -2061,7 +2061,7 @@
     }
    },
    "covered": {
-    "label": "Covered call \u00b7 Stock",
+    "label": "Covered call · Stock",
     "about": "Shares with a call sold against them.",
     "settings": [],
     "available": false,
@@ -2474,7 +2474,7 @@
    "at": {
     "type": "time",
     "default": "10:00",
-    "label": "enter at \u00b7 ET"
+    "label": "enter at · ET"
    },
    "window": {
     "type": "int",
@@ -2509,7 +2509,7 @@
     "min": 2,
     "max": 400,
     "default": 200,
-    "label": "trend \u00b7 SMA days"
+    "label": "trend · SMA days"
    },
    "days": {
     "type": "int",
@@ -2546,36 +2546,36 @@
     "min": 1,
     "max": 60,
     "default": 5,
-    "label": "bar \u00b7 minutes"
+    "label": "bar · minutes"
    },
    "from": {
     "type": "time",
     "default": "09:45",
-    "label": "from \u00b7 ET"
+    "label": "from · ET"
    },
    "until": {
     "type": "time",
     "default": "15:30",
-    "label": "until \u00b7 ET"
+    "label": "until · ET"
    },
    "minutes": {
     "type": "int",
     "min": 1,
     "max": 120,
     "default": 30,
-    "label": "range \u00b7 minutes"
+    "label": "range · minutes"
    },
    "latest": {
     "type": "time",
     "default": "12:00",
-    "label": "no later than \u00b7 ET"
+    "label": "no later than · ET"
    },
    "min_pct": {
     "type": "number",
     "min": 0,
     "max": 10,
     "default": 0.3,
-    "label": "gap at least \u00b7 %"
+    "label": "gap at least · %"
    },
    "event": {
     "type": "enum",
@@ -2630,42 +2630,42 @@
     "min": 20,
     "max": 1000,
     "default": 252,
-    "label": "over \u00b7 sessions"
+    "label": "over · sessions"
    },
    "edge_min": {
     "type": "number",
     "min": -50,
     "max": 50,
     "default": 2,
-    "label": "at least \u00b7 vol points"
+    "label": "at least · vol points"
    },
    "rv_n": {
     "type": "int",
     "min": 5,
     "max": 252,
     "default": 20,
-    "label": "realized over \u00b7 sessions"
+    "label": "realized over · sessions"
    },
    "gap_max": {
     "type": "number",
     "min": 0,
     "max": 10,
     "default": 0.5,
-    "label": "gap within \u00b7 %"
+    "label": "gap within · %"
    },
    "vix_up_max": {
     "type": "number",
     "min": -100,
     "max": 100,
     "default": 5,
-    "label": "VIX up at most \u00b7 %"
+    "label": "VIX up at most · %"
    },
    "move_max": {
     "type": "number",
     "min": 0,
     "max": 10,
     "default": 0.3,
-    "label": "move within \u00b7 %"
+    "label": "move within · %"
    },
    "ma_n": {
     "type": "int",
@@ -3332,7 +3332,7 @@
     "label": "Stop loss, credit trades",
     "group": "Loss",
     "about": "Close a credit trade once its loss reaches a multiple of the credit.",
-    "sentence": "Stop at a loss of {stop_credit_multiple}\u00d7 the credit"
+    "sentence": "Stop at a loss of {stop_credit_multiple}× the credit"
    },
    "stop_debit_pct": {
     "label": "Stop loss, debit trades",
@@ -3797,6 +3797,207 @@
    "Two expiries",
    "Stock",
    "Custom"
-  ]
+  ],
+  "strategy_rows": {
+   "option": [
+    {
+     "setting": "direction",
+     "label": "Side",
+     "sentence": "{direction} it"
+    },
+    {
+     "setting": "right",
+     "label": "Option",
+     "sentence": "a {right}"
+    },
+    {
+     "setting": "target",
+     "label": "Strike",
+     "sentence": "at {target} {place_by}"
+    }
+   ],
+   "vertical": [
+    {
+     "setting": "direction",
+     "label": "Side",
+     "sentence": "{direction} it"
+    },
+    {
+     "setting": "right",
+     "label": "Option",
+     "sentence": "a {right}"
+    },
+    {
+     "setting": "target",
+     "label": "First strike",
+     "sentence": "at {target} {place_by}"
+    },
+    {
+     "setting": "width",
+     "label": "Width",
+     "sentence": "{width} points further out"
+    }
+   ],
+   "ratio": [
+    {
+     "setting": "right",
+     "label": "Option",
+     "sentence": "a {right}"
+    },
+    {
+     "setting": "target",
+     "label": "Bought strike",
+     "sentence": "at {target} {place_by}"
+    },
+    {
+     "setting": "width",
+     "label": "Sold strike",
+     "sentence": "{width} points further out"
+    },
+    {
+     "setting": "ratio",
+     "label": "Sold for each bought",
+     "sentence": "{ratio}"
+    }
+   ],
+   "butterfly": [
+    {
+     "setting": "direction",
+     "label": "Side",
+     "sentence": "{direction} it"
+    },
+    {
+     "setting": "right",
+     "label": "Option",
+     "sentence": "a {right}"
+    },
+    {
+     "setting": "target",
+     "label": "Body",
+     "sentence": "at {target} {place_by}"
+    },
+    {
+     "setting": "width",
+     "label": "Wings",
+     "sentence": "{width} points wide"
+    }
+   ],
+   "broken_wing": [
+    {
+     "setting": "direction",
+     "label": "Side",
+     "sentence": "{direction} it"
+    },
+    {
+     "setting": "right",
+     "label": "Option",
+     "sentence": "a {right}"
+    },
+    {
+     "setting": "target",
+     "label": "Body",
+     "sentence": "at {target} {place_by}"
+    },
+    {
+     "setting": "width",
+     "label": "Near wing",
+     "sentence": "{width} points wide"
+    },
+    {
+     "setting": "width2",
+     "label": "Far wing",
+     "sentence": "{width2} points wide"
+    }
+   ],
+   "straddle": [
+    {
+     "setting": "direction",
+     "label": "Side",
+     "sentence": "{direction} it"
+    }
+   ],
+   "strangle": [
+    {
+     "setting": "direction",
+     "label": "Side",
+     "sentence": "{direction} it"
+    },
+    {
+     "setting": "target",
+     "label": "Strikes",
+     "sentence": "at {target} {place_by}"
+    }
+   ],
+   "iron_condor": [
+    {
+     "setting": "direction",
+     "label": "Side",
+     "sentence": "{direction} it"
+    },
+    {
+     "setting": "target",
+     "label": "Strikes",
+     "sentence": "at {target} {place_by}"
+    },
+    {
+     "setting": "width",
+     "label": "Wings",
+     "sentence": "{width} points wide"
+    }
+   ],
+   "iron_fly": [
+    {
+     "setting": "direction",
+     "label": "Side",
+     "sentence": "{direction} it"
+    },
+    {
+     "setting": "width",
+     "label": "Wings",
+     "sentence": "{width} points wide"
+    }
+   ],
+   "jade_lizard": [
+    {
+     "setting": "target",
+     "label": "Sold strikes",
+     "sentence": "at {target} {place_by}"
+    },
+    {
+     "setting": "width",
+     "label": "Call spread",
+     "sentence": "{width} points wide"
+    }
+   ],
+   "calendar": [
+    {
+     "setting": "right",
+     "label": "Option",
+     "sentence": "a {right}"
+    },
+    {
+     "setting": "target",
+     "label": "Strike",
+     "sentence": "at {target} {place_by}"
+    }
+   ],
+   "diagonal": [
+    {
+     "setting": "right",
+     "label": "Option",
+     "sentence": "a {right}"
+    },
+    {
+     "setting": "target",
+     "label": "Sold strike",
+     "sentence": "at {target} {place_by}"
+    },
+    {
+     "setting": "width",
+     "label": "Bought strike",
+     "sentence": "{width} points further out"
+    }
+   ]
+  }
  }
 }

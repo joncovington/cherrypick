@@ -544,7 +544,13 @@ def test_the_diagonal_credit_roll_is_offered_in_place_of_the_pmcc_roll():
     ]
     cur = [opt_leg(LONG, 1, 15.5, DEEP), opt_leg(short, -1, 2.40, 3.00)]
     div = {"ex_dividend_date": "2026-10-20", "dividend_rate_per_share": "0.50"}
-    (t,) = evaluate(snapshot(rows, cur, spot=52.0, metrics=div))["trades"]
+    snap = snapshot(rows, cur, spot=52.0, metrics=div)
+    # Read as a PMCC by its long's delta only, nobody having marked it: no clock makes the roll due.
+    (t,) = evaluate(snap)["trades"]
+    assert {"pmcc.assignment", "pmcc.width"} <= set(fired(t)) and "roll.diagonal_short" not in fired(t)
+    assert t["recommendation"]["action"] == ev.TAKE_PROFIT and "debit.time_exit" not in fired(t)
+    # Marked on the long's own contract, which is where the console writes the answer.
+    (t,) = evaluate(snap, {"trades": {LONG: {"intent": "pmcc"}}})["trades"]
     assert {"pmcc.assignment", "pmcc.width", "roll.diagonal_short"} <= set(fired(t))
     rec = t["recommendation"]
     assert rec["rule"] == "roll.diagonal_short" and rec["action"] == ev.ROLL_FOR_CREDIT

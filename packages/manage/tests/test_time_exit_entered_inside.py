@@ -6,6 +6,7 @@ profit, stop and the expiry close."""
 
 from datetime import date
 
+import pytest
 from test_evaluate import fired, leg
 
 from cherrypick.manage import evaluate as ev
@@ -53,13 +54,14 @@ def test_a_condor_opened_at_18_dte_skips_the_21_day_exit():
     legs = condor()
     t = run(legs, chain("2027-03-01", legs))
     assert "credit.time_exit" not in fired(t)
-    assert "time_exit" not in t["exit_levels"]
+    assert t["exit_levels"]["time_exit"]["rule"] == "expiry"
     assert t["time_exit_skipped"] == {
         "rule": "credit.time_exit",
         "expiration": EXP,
         "opened_on": "2027-03-01",
         "entry_dte": 18,
         "limit": 21,
+        "min_entry": 45,
     }
     assert t["recommendation"]["action"] == ev.HOLD
     assert "inside the 21-day time exit, so that exit does not apply" in t["explanation"]
@@ -70,6 +72,29 @@ def test_a_condor_opened_45_days_out_still_exits_at_21():
     t = run(legs, chain("2027-02-02", legs))
     assert t["time_exit_skipped"] is None
     assert "credit.time_exit" in fired(t)
+
+
+@pytest.mark.parametrize(("opened", "dte", "applies"), [("2027-02-03", 44, False), ("2027-02-02", 45, True)])
+def test_the_21_day_exit_is_for_trades_opened_45_days_out_or_more(opened, dte, applies):
+    legs = condor()
+    t = run(legs, chain(opened, legs))
+    assert ("credit.time_exit" in fired(t)) is applies
+    if not applies:
+        assert t["time_exit_skipped"]["entry_dte"] == dte
+        assert "is for trades opened 45 days out or more" in t["explanation"]
+        # The days-held limit is what closes it instead.
+        assert t["exit_levels"]["time_exit"] == {"date": "2027-03-05", "rule": "days_held"}
+
+
+def test_a_debit_spread_bought_30_days_out_has_no_21_day_exit():
+    legs = [leg(1, "C", 100, EXP, 3.0, 3.2), leg(-1, "C", 105, EXP, 1.0, 1.1)]
+    assert "debit.time_exit" not in fired(run(legs, chain("2027-02-17", legs)))
+    assert "debit.time_exit" in fired(run(legs, chain("2027-02-02", legs)))
+
+
+def test_a_long_call_bought_30_days_out_keeps_its_14_day_exit():
+    legs = [leg(1, "C", 100, EXP, 3.0, 3.1)]
+    assert "debit.time_exit" in fired(run(legs, chain("2027-02-17", legs), session=date(2027, 3, 8)))
 
 
 def test_without_a_chain_the_exit_stands():

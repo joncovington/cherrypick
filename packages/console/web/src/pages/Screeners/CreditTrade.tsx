@@ -4,7 +4,7 @@
  * `income-lists`' own. It sends nothing: Copy copies the order without a price.
  */
 import { Link } from "react-router-dom";
-import type { CreditSpreadPrice, CreditSpreadRow } from "@console/shared";
+import type { CreditSpreadPrice, CreditSpreadRow, PlanAccount } from "@console/shared";
 import { CardHelpButton } from "../../components/CardHelp";
 import { Card } from "../../components/DataTable";
 import { fmtGrouped, plural } from "../../lib/format";
@@ -12,6 +12,7 @@ import { chartHref } from "../Chart/chartRoute";
 import { Legend, NR, Rows, help, shortDay, whole } from "../Earnings/EarningsParts";
 import { Lead } from "../Live/PortfolioCards";
 import { Cash, Foot } from "../Meic/SummarySlide";
+import { ExitPlanBox, exitNote } from "./ExitPlanBox";
 import { CopyOrder, KIND, earningsWords, exDividendWords, fairWords, odds, priceTicks } from "./IncomeTrade";
 import { creditOf, lossOf, widthsOf, type Source } from "./creditRows";
 
@@ -244,6 +245,7 @@ export function CreditTrade({
   source,
   day,
   limit,
+  account,
   share,
   onWidth,
 }: {
@@ -253,6 +255,7 @@ export function CreditTrade({
   source: Source | null;
   day: string;
   limit: number | null;
+  account: PlanAccount | null | undefined;
   /** The rule's band in words, "30–40%". */
   share: string;
   onWidth: (p: CreditSpreadPrice) => void;
@@ -340,6 +343,7 @@ export function CreditTrade({
               day={day}
             />
           ) : null}
+          <ExitPlanBox plan={p.exitPlan} account={account} atRisk={lossOf(p)} expiry={r.expiry} />
           <Widths r={r} p={p} limit={limit} share={share} onWidth={onWidth} />
           {t !== null ? (
             <Rows
@@ -376,7 +380,7 @@ export function CreditTrade({
           </div>
         ))}
       </dl>
-      {p !== null ? <CopyOrder key={p.long} text={spreadOrder(r, p)} /> : null}
+      {p !== null ? <CopyOrder key={p.long} text={spreadOrder(r, p)} note={exitNote(p.exitPlan)} /> : null}
       <Foot>
         <Link className="pf-more" to={chartHref(r.symbol, "1d")}>
           Chart <span aria-hidden="true">›</span>

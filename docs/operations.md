@@ -138,6 +138,7 @@ live module refuses to arm. Your own scheduled reports are the `external-<id>` j
 | `config-backup` | every `config_backup.interval_minutes` (15) | `run.py config-backup` | **off** (opt in) | commits the config files the home repo's allow-list tracks and pushes to its remote; `doctor` warns when on but not set up or failing |
 | `log-archive` | monthly, day 1 @ **03:30** | `run.py archive` | on | catchup 7 days (idempotent, finished months only) |
 | `technicals-income-lists` | daily **15:10**, trading days | `-m cherrypick.technicals income-lists` | on (no `dolt` needed; off with `market_report.income`) | our own short-put, covered-call, credit-spread, jade lizard and debit-spread lists for the Screeners page (credit and debit spreads need the history store) |
+| `manage-exit-plans` | every **5 min** from `income_lists_at` to 18:55, trading days | `run.py exit-plans` | follows `technicals-income-lists` | the exit plan of every trade in those lists, made by `packages/manage` when the lists are newer than the plans, and nothing otherwise. Lists built later than that need `run.py exit-plans` by hand. No broker call |
 | `technicals-board` | a step of `morning-data`, every day | `-m cherrypick.technicals board` | on (off with `technicals.board` or without `technicals-land`) | reads only the technicals store, the sector maps and the revisions table; writes `board/<session>.json` |
 | `technicals-stage-watchlists` | a step of `morning-data`, after `technicals-stage-lists`, trading days (`technicals.stage_watchlists_at`, 06:40) | `scripts/sync_stage_watchlists.py --apply --built-today` | **off** (`technicals.stage_watchlists`) | mirrors the stage lists to the broker's cherrypick watchlists: a write to the account, never an order, and only lists it made. Writes nothing if that morning's build failed |
 | `technicals-adjust-check` | a step of `morning-data`, trading days | `-m cherrypick.technicals check-adjust` | on (off with `technicals.adjust_check`) | our adjusted closes against the file the evening fetch wrote; exits 1 on an unexplained step (a split, spin-off or dividend one side lacks), which the watchdog reports as a failed job |
@@ -265,7 +266,13 @@ that runs long delays the later ones instead of leaving them to read yesterday's
   steps never wait for Dolt.
 - **Each pipeline starts at its first step's time and catches up for its longest step.** A failed run
   is retried twice inside that window, from the step that failed: steps that were `ok` that day are
-  not run again. `run.py pipeline <name> --fresh` runs everything again.
+  not run again, unless they read something that has just been fetched. `run.py pipeline <name>
+  --fresh` runs everything again.
+- **A step runs again when what it reads arrives late.** When a fetch fails and then succeeds on a
+  retry, the steps that read it have usually run already, on the old file. They run again, and so do
+  the steps that read those, once each and in order; the reason in their state names the fetch. Which
+  step reads which is `jobspec.STEP_READS`. Two of them write broker watchlists
+  (`technicals-stage-watchlists`, `universe-watchlist`): a rerun makes the write they make every day.
 - **The evening `market-files` fetch is also tried again inside the run**, every 20 minutes between the
   later steps until 20:15, because the SPX risk reversal it reads is gone after that and the run's own
   retry comes only when the last step has ended.

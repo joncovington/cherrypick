@@ -156,3 +156,45 @@ export function legSentence(leg: LegLike & { strike?: unknown }, byName: Record<
 export function legLabels(legs: readonly LegLike[]): Record<string, string> {
   return Object.fromEntries(legs.filter((l) => typeof l.name === "string").map((l) => [String(l.name), legLabel(l)]));
 }
+
+/** A leg as a plain line: "1 put, 25 points below it". A leg placed from the one listed just before it
+ *  (`before`) says "it"; from any other, which one. */
+export function legLine(leg: LegLike & { strike?: unknown; expiry?: unknown }, byName: Record<string, LegLike>, before?: LegLike): string {
+  const p = parts(leg);
+  const s = typeof leg.strike === "object" && leg.strike !== null ? (leg.strike as Record<string, unknown>) : {};
+  const from = (n: unknown) => {
+    const other = typeof n === "string" ? byName[n] : undefined;
+    if (other === undefined) return `leg ${String(n)}`;
+    if (other === before) return "it";
+    const o = parts(other);
+    return `the ${o.sign < 0 ? "sold" : "bought"} ${o.right === "C" ? "call" : "put"}`;
+  };
+  const away = (to: string): string => {
+    const [points, pct] = [Number(s["points"] ?? 0), Number(s["pct"] ?? 0)];
+    const off = pct || points;
+    if (!off) return `at ${to === "it" ? "the same strike" : to}`;
+    return `${Math.abs(off)}${pct ? "%" : Math.abs(off) === 1 ? " point" : " points"} ${off < 0 ? "below" : "above"} ${to}`;
+  };
+  let place: string;
+  switch (s["rule"]) {
+    case "spot":
+      place = Number(s["points"] ?? 0) || Number(s["pct"] ?? 0) ? away("the price") : "at the strike nearest the price";
+      break;
+    case "prev_close":
+      place = away("the previous close");
+      break;
+    case "open":
+      place = away("the open");
+      break;
+    case "from_leg":
+      place = away(from(s["leg"]));
+      break;
+    case "same_as":
+      place = from(s["leg"]) === "it" ? "at the same strike" : `at the strike of ${from(s["leg"])}`;
+      break;
+    default:
+      place = placeWords(s, byName);
+  }
+  const far = leg.expiry === "far" ? ", on the far expiry" : "";
+  return `${p.n} ${p.right === "C" ? "call" : "put"}${p.n > 1 ? "s" : ""}, ${place}${far}`;
+}

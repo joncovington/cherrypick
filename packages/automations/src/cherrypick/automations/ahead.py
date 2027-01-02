@@ -83,6 +83,26 @@ ZERO_BOUND = {
 }
 
 
+#: A bound this near zero means "above zero": the engine's bounds are inclusive.
+TINY = 1e-6
+
+
+def number(v) -> str:
+    """A bound as a person writes it: 2.0 as "2", 0.01 as "0.01"."""
+    if isinstance(v, bool) or not isinstance(v, int | float):
+        return str(v)
+    if v == 0 or abs(v) < TINY:
+        return "0"
+    return f"{v:.6f}".rstrip("0").rstrip(".")
+
+
+def _said(gate: dict, key: str) -> str:
+    """One of a gate's settings in the Builder's word for it, where it has one ("ema" in words)."""
+    v = gate.get(key, "")
+    names = words.GATES.get(gate.get("gate"), {}).get("values", {}).get(key, {})
+    return names.get(str(v), number(v))
+
+
 def _fill(sentence: str, gate: dict) -> str:
     lo, hi = gate.get("min"), gate.get("max")
     direction = ZERO_BOUND.get(gate.get("gate"))
@@ -91,17 +111,21 @@ def _fill(sentence: str, gate: dict) -> str:
             return direction[0]
         if lo == 0:
             return direction[1]
+    # "${range}" puts its dollar sign on each number, not before "at least".
+    dollar = "$" if f"${{{words.RANGE}}}" in sentence else ""
+    sentence = sentence.replace(f"${{{words.RANGE}}}", f"{{{words.RANGE}}}")
+    low, high = (None if v is None else f"{dollar}{number(v)}" for v in (lo, hi))
     if lo is not None and hi is not None:
-        rng = words.RANGE_WORDS["both"].format(min=lo, max=hi)
+        rng = words.RANGE_WORDS["both"].format(min=low, max=high)
     elif lo is not None:
-        rng = words.RANGE_WORDS["min"].format(min=lo)
+        rng = f"above {dollar}0" if 0 < lo < TINY else words.RANGE_WORDS["min"].format(min=low)
     elif hi is not None:
-        rng = words.RANGE_WORDS["max"].format(max=hi)
+        rng = words.RANGE_WORDS["max"].format(max=high)
     else:
         rng = "any"
     return re.sub(
         r"\{([\w.]+)\}",
-        lambda m: rng if m.group(1) == words.RANGE else str(gate.get(m.group(1), "")),
+        lambda m: rng if m.group(1) == words.RANGE else _said(gate, m.group(1)),
         sentence,
     )
 

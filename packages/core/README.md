@@ -77,6 +77,7 @@ cherrypick/core/
   american.py      an American option's value (Bjerksund-Stensland), a model never a price
   chaindelta.py    a chain's deltas computed from its own mids
   chainmeasures.py what an entry gate reads off a chain: IV rank, realized vol, skew, term, net greeks
+  intradaychains.py  one reader of an intraday option-chain store
   entrychecks.py   when an entry is due, and the staged checks every module's entry runs
   feefill.py       a closed live MEIC row's fee filled from the schedule (`python -m cherrypick.core.feefill`)
   floortotals.py   a net total whole and without floor-settled trades; the modeled-close kinds (`fee_estimated`)
@@ -114,8 +115,8 @@ parameters and re-exports the module-level API its call sites already import.
 # a consumer's credentials shim
 from cherrypick.core.auth import SHARED_SERVICE, CredentialStore
 
-# own service first, then a pre-rename name, then the suite-wide login ("cherrypick-broker")
-store = CredentialStore("meicagent", legacy_service_names=("tastytrade-mcp", SHARED_SERVICE))
+# own service first, then the suite-wide login ("cherrypick-broker")
+store = CredentialStore("meicagent", legacy_service_names=(SHARED_SERVICE,))
 get_secret = store.get_secret
 set_secret = store.set_secret
 missing_secrets = store.missing_secrets

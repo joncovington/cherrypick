@@ -143,7 +143,7 @@ def handle(req: dict[str, Any]) -> dict[str, Any]:
         # The Builder's check of one automation, by the module itself; writes nothing.
         return automationedit.draft(cfg, req)
     if op == "automation_today":
-        # The Builder's "Today, live": the module decides it now as paper would; writes nothing.
+        # The Builder's "Would it enter now?": the module decides it now as paper would; writes nothing.
         return automationedit.today(cfg, req)
     if op == "automation_payoff":
         # The Builder's payoff chart: the structure the module's rules would take, on live quotes or

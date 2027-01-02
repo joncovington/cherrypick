@@ -4,7 +4,7 @@
  * the order in words. Every dollar is the scan's. It sends nothing: Copy copies the order without a price.
  */
 import { Link } from "react-router-dom";
-import type { TimeSpreadStructure, TimeSpreadTerm, TimeSpreadTrade } from "@console/shared";
+import type { PlanAccount, TimeSpreadStructure, TimeSpreadTerm, TimeSpreadTrade } from "@console/shared";
 import { CardHelpButton } from "../../components/CardHelp";
 import { Card } from "../../components/DataTable";
 import { fmtGrouped, plural } from "../../lib/format";
@@ -13,6 +13,7 @@ import { chartHref } from "../Chart/chartRoute";
 import { Legend, NR, Rows, help, shortDay, whole, type Row } from "../Earnings/EarningsParts";
 import { Lead } from "../Live/PortfolioCards";
 import { Cash, Foot } from "../Meic/SummarySlide";
+import { ExitPlanBox, exitNote } from "./ExitPlanBox";
 import { CopyOrder, priceTicks } from "./IncomeTrade";
 import { flatOf, lossOf, spreadId, strikesOf, tooBig } from "./timeRows";
 
@@ -262,6 +263,7 @@ export function TimeTrade({
   term,
   day,
   limit,
+  account,
   minRatio,
   onSpread,
 }: {
@@ -271,6 +273,7 @@ export function TimeTrade({
   term: TimeSpreadTerm | null;
   day: string;
   limit: number | null;
+  account: PlanAccount | null | undefined;
   minRatio: number | null;
   onSpread: (v: TimeSpreadView) => void;
 }) {
@@ -280,7 +283,6 @@ export function TimeTrade({
   const flat = flatOf(s);
   const title = `${s.underlying} ${timeSpreadName(s)}`;
   const first = shortDay(s.front);
-  const cr = (n: number | null) => (n === null ? NR : `${n.toFixed(2)} cr`);
   const quote = (q: [number | null, number | null] | undefined) =>
     `${q?.[0] == null ? "no" : fmtGrouped(q[0])} bid, ${q?.[1] == null ? "no" : fmtGrouped(q[1])} ask`;
   const shares = s.netDelta === null ? null : Math.round(s.netDelta);
@@ -321,12 +323,9 @@ export function TimeTrade({
           },
         ]
       : []),
-    { label: "Take profit at", value: cr(s.takeProfit) },
-    { label: "Give up at", value: cr(s.valueStop) },
     ...(stop === null
       ? []
       : [{ label: `Close it unless the share closes ${s.priceStop!.every((b) => b !== null) ? "between" : ""}`.trim(), value: stop }]),
-    { label: "Close or roll by", value: s.rollBy === null ? NR : shortDay(s.rollBy) },
   ];
   return (
     <Card
@@ -346,7 +345,6 @@ export function TimeTrade({
             : "The price paid and the opening fee: both options end worth nothing.",
         ],
         ["The price", "The middle of the quotes. A real fill usually costs more, and what it costs more you can also lose."],
-        ["Take profit, give up", "The price to sell the spread back at, per share, before fees."],
         ["The order", "The console sends nothing. Copy the words and place the order yourself, at a new price."],
       ])}
       warnings={
@@ -379,6 +377,13 @@ export function TimeTrade({
         </Lead>
       </div>
       {t !== null ? <Payoff s={s} t={t} day={day} /> : null}
+      <ExitPlanBox
+        plan={s.exitPlan}
+        account={account}
+        atRisk={loss}
+        expiry={s.front}
+        expires={`the short ${s.shortLeg?.right === "P" ? "put" : "call"} expires`}
+      />
       <Spreads all={all} picked={v} limit={limit} onSpread={onSpread} />
       <WhyListed s={s} term={term} minRatio={minRatio} />
       <Rows rows={rows} />
@@ -390,7 +395,7 @@ export function TimeTrade({
           </div>
         ))}
       </dl>
-      {s.shortLeg && s.longLeg ? <CopyOrder key={spreadId(s)} text={timeOrder(s)} /> : null}
+      {s.shortLeg && s.longLeg ? <CopyOrder key={spreadId(s)} text={timeOrder(s)} note={exitNote(s.exitPlan)} /> : null}
       <Foot>
         <Link className="pf-more" to={chartHref(s.underlying, "1d")}>
           Chart <span aria-hidden="true">›</span>

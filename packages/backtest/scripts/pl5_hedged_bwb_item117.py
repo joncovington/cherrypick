@@ -21,7 +21,6 @@ from __future__ import annotations
 import argparse
 import json
 import math
-import sqlite3
 import sys
 from collections import Counter
 from dataclasses import dataclass, field
@@ -30,6 +29,7 @@ from pathlib import Path
 
 from cherrypick.core import bs, chaindelta, fees, progress
 from cherrypick.core import calendar as cal
+from cherrypick.core.intradaychains import IntradayChains
 from cherrypick.core.jsonio import write_text_atomic
 from cherrypick.core.stats import mean_sd
 
@@ -194,16 +194,12 @@ class Windows:
             raise Undeclared(f"{self.root} {expiry} on {session} is not in {self.file.name}")
         return w
 
-    def chain_at(self, conn: sqlite3.Connection, session: str, expiry: str, bar: str) -> list[dict]:
+    def chain_at(self, conn: IntradayChains, session: str, expiry: str, bar: str) -> list[dict]:
         """Every quote of one expiry at one bar (both rights), by key."""
         start, end = self._window(session, expiry)
         if not start <= bar <= end:
             raise Undeclared(f"{bar} is outside the {session} window of {expiry}")
-        rows = conn.execute(
-            "SELECT strike, right, bid, ask, underlying FROM intraday_chain_quotes "
-            "WHERE symbol = ? AND session = ? AND expiration = ? AND bar = ?",
-            (self.root, session, expiry, bar),
-        ).fetchall()
+        rows = conn.quotes(self.root, session, expiry, bar, ("strike", "right", "bid", "ask", "underlying"))
         return [
             {"strike": float(k), "right": "C" if str(r).upper().startswith("C") else "P", "bid": b, "ask": a,
              "underlying": u}
@@ -211,7 +207,7 @@ class Windows:
         ]  # fmt: skip
 
     def marks(
-        self, conn: sqlite3.Connection, session: str, expiry: str, strikes: list[float], after: str = ""
+        self, conn: IntradayChains, session: str, expiry: str, strikes: list[float], after: str = ""
     ) -> dict[str, dict]:
         """One session's put quotes on `strikes` at each bar after `after`, by bar: `{bar: {"bar",
         "legs": {strike: quote}, "underlying": float | None}}`. Read by key, each bar of the window's grid and
@@ -221,11 +217,9 @@ class Windows:
         out: dict[str, dict] = {}
         if not bars or not strikes:
             return out
-        for bar, k, b, a, u in conn.execute(
-            "SELECT bar, strike, bid, ask, underlying FROM intraday_chain_quotes "
-            f"WHERE symbol = ? AND session = ? AND expiration = ? AND bar IN ({','.join('?' * len(bars))}) "
-            f"AND strike IN ({','.join('?' * len(strikes))}) AND UPPER(right) IN ('PUT', 'P')",
-            (self.root, session, expiry, *bars, *strikes),
+        columns = ("bar", "strike", "bid", "ask", "underlying")
+        for bar, k, b, a, u in conn.quotes(
+            self.root, session, expiry, bars, columns, strikes=strikes, right="P"
         ):
             slot = out.setdefault(bar, {"bar": bar, "legs": {}, "underlying": None})
             slot["legs"][float(k)] = {"bid": b, "ask": a}
@@ -233,7 +227,7 @@ class Windows:
                 slot["underlying"] = u
         return dict(sorted(out.items()))
 
-    def fingerprint(self, conn: sqlite3.Connection) -> dict:
+    def fingerprint(self, conn: IntradayChains) -> dict:
         """What the declared windows hold now, from the store's request records: each window's status
         and the rows and bars written for it. A window is written whole, in one transaction, under its
         own key (`intradayfetch.write_window`), and every writer of this store asks for the full set's
@@ -243,11 +237,7 @@ class Windows:
 
         per = []
         for sym, day, exp, start, end, interval in self.keys:
-            r = conn.execute(
-                "SELECT status, rows, bars FROM intraday_chain_requests WHERE symbol = ? AND session = ? "
-                'AND expiration = ? AND start = ? AND "end" = ? AND interval = ?',
-                (sym, day, exp, start, end, interval),
-            ).fetchone()
+            r = conn.request(sym, day, exp, start, end, interval)
             per.append([sym, day, exp, start, end, interval, *(r if r else ("missing", 0, 0))])
         digest = hashlib.sha256(json.dumps(per, separators=(",", ":")).encode()).hexdigest()
         return {
@@ -261,11 +251,10 @@ class Windows:
         }
 
 
-def chain_store(store: str) -> sqlite3.Connection:
+def chain_store(store: str) -> IntradayChains:
     from cherrypick.backtest import intradayfetch, settings
 
-    db = intradayfetch.db_path(settings.load(), store)
-    return sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True)
+    return IntradayChains.open(intradayfetch.db_path(settings.load(), store))
 
 
 def bill_reader():
@@ -490,7 +479,7 @@ def due_session(sessions: list[str], i: int) -> str:
     return "9999-12-31"
 
 
-def trades(inputs: Windows, conn: sqlite3.Connection, rep: progress.Reporter, rate=None) -> dict:
+def trades(inputs: Windows, conn: IntradayChains, rep: progress.Reporter, rate=None) -> dict:
     """Each arm's trades from one run over the whole history, plus what the gates and the coverage
     key read: `{"arms": {arm: [trade]}, "coverage": {arm: {eligible, skipped}}, "sessions": {session:
     priceable}, "skipped": {session: why}, "open": n, "half_days": [session]}`. Reads the store only

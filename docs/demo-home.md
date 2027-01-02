@@ -37,7 +37,7 @@ configs name the checkout as `/opt/cherrypick`.
 What you get: configs for the modules the release ships (MEIC, earnings, weekly put and
 automations on; the retired modules off), thirty sessions of paper ledgers for each, a manage evaluation
 for the Live tabs (one wheel cycle with a put assigned into shares and a covered call suggested, one
-PMCC, and a few ordinary positions), skate, put, call and credit-spread screener files, the signal
+PMCC, and a few ordinary positions), skate, put, call and credit-spread screener files with their exit plans, the signal
 board, the end-of-day reviews and a morning pack, GEX history with a one-expiry chain, a stream cache,
 and the supervisor and watchdog files that make System read healthy.
 
@@ -62,8 +62,8 @@ python scripts/demo_console.py --home ~/demo-home --keepalive
 
 The home names its own port, `5391`, in `config/console.json`. The launcher refuses port 5070, any
 port your real console config names, a home with no marker, and a `CHERRYPICK_HOME` that resolves to
-your real home. It starts the server with the Python keyring set to the null backend, the Node keyring
-binding replaced by an empty one, and credential-looking environment variables removed, so the fixed
+your real home. It starts the server with the Python keyring, the only one the console reads, set to the
+null backend, and credential-looking environment variables removed, so the fixed
 futures read a dash and every price on a page is the demo's. `--keepalive` also runs the heartbeat
 writer (`demo_home.py --keepalive`), without which System reads stale. Ctrl-C stops both processes it
 started and nothing else.

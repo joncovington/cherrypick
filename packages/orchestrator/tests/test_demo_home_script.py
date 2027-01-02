@@ -134,6 +134,9 @@ def test_the_screener_files_name_only_the_demo_symbols(homes):
     )
     names = {r["symbol"] for rows in income["lists"].values() for r in rows}
     assert names and names <= ALLOWED_TRADE_NAMES
+    plans = read(home, "data", "manage", f"exit-plans-{income['session']}.json")
+    assert plans["lists_built_at"] == income["built_at"]
+    assert {k.split("|")[0] for k, v in plans["plans"].items() if v} == set(income["lists"])
 
 
 def test_the_demo_names_are_not_real_listed_symbols():
@@ -161,6 +164,7 @@ def test_the_market_pages_are_populated(homes):
     assert not (home / "data" / "technicals" / "earnings-calendar" / "record.json").exists()
     scan = read(home, "data", "time-spreads", f"{day}.json")
     assert scan["shortlist"] and scan["structures"] and scan["passing"] == len(scan["shortlist"])
+    assert all(s["exit_plan"] for s in scan["structures"])
     fair = read(home, "data", "fundamentals", "valuation", f"{day}.json")
     for row in fair["rows"].values():
         if row["state"] != "valued":
@@ -298,16 +302,20 @@ def test_launcher_drops_per_scope_directory_overrides_that_would_beat_the_demo_h
     assert env["PATH"] == "p" and env["CHERRYPICK_HOME"] == str(tmp_path)
 
 
-def test_launcher_switches_both_keyrings_off_and_drops_credential_variables(tmp_path):
+def test_launcher_switches_the_keyring_off_and_drops_credential_variables(tmp_path):
     launcher = load_script("demo_console")
-    env = launcher.demo_env(
-        {"PATH": "p", "BROKER_TOKEN": "x", "MY_OAUTH": "y", "NODE_OPTIONS": "--foo"}, tmp_path
-    )
+    env = launcher.demo_env({"PATH": "p", "BROKER_TOKEN": "x", "MY_OAUTH": "y"}, tmp_path)
     assert env["PYTHON_KEYRING_BACKEND"] == "keyring.backends.null.Keyring"
     assert env["CHERRYPICK_HOME"] == str(tmp_path)
     assert "BROKER_TOKEN" not in env and "MY_OAUTH" not in env
-    assert env["NODE_OPTIONS"].startswith("--foo") and "demo_console_nokeyring.mjs" in env["NODE_OPTIONS"]
-    assert (ROOT / "scripts" / "demo_console_nokeyring_hooks.mjs").is_file()
+
+
+def test_the_console_has_no_keyring_of_its_own():
+    """The null Python backend is the demo's whole fence only while the server reads no keyring itself."""
+    console = ROOT / "packages" / "console"
+    manifests = [console / "package.json", *console.glob("*/package.json")]
+    assert len(manifests) > 1
+    assert not [m for m in manifests if "keyring" in m.read_text(encoding="utf-8")]
 
 
 def test_it_will_not_write_over_a_real_home(tmp_path):

@@ -125,8 +125,8 @@ Three shape families change how a trade is judged:
   they are judged as directional, not by the diagonal rules. A risk reversal is long one side and short
   the other. These earn from direction, and are usually opened near even money. When the net premium is
   under a quarter of the modelled max loss, the trade is `directional`: it takes profit at half its max
-  gain (capped at 1x its risk), stops at half its max loss, and is held to the expiry close: no 21-day
-  exit, which is short premium's rule and would cut a directional payoff before it takes its shape
+  gain (capped at 1x its risk), stops at half its max loss, and is held to the days-held limit or the
+  expiry close: no 21-day exit, which is short premium's rule and would cut a directional payoff before it takes its shape
   (`directional.time_exit`, off by default). Percentages of a $23 credit
   measure nothing; CCC on 2026-01-12 (invented) was being closed on a $24 loss against a $260 risk.
 - **Lizards.** A jade lizard (and the variant with a put wing) or a big lizard, taken in for at least
@@ -185,7 +185,8 @@ presenter who cuts losers rather than the one who repairs them, and checked agai
 | `expiry` | physically-settled legs at ≤ 3 DTE; legs all opened inside that window (read off the order chain) on their expiry day instead; a covered call is held into expiry; a put you wheel is a review | close | mechanics | vendor, every year; the $600K post-close assignment case | Confirmed: FINRA's exercise cutoff is 5:30 pm ET, and auto-exercise is at $0.01 in the money |
 | `credit.take_profit` | 50% of the credit kept | take profit | tested | vendor, unchanged 2022–2026 | Improves win rate, P&L per day and drawdown, but lowers P&L per trade and total dollars (holding to expiry earned more in tastylive's own 2014 strangle study); best risk-adjusted is 50–75%; 25% loses after commissions. SPY strangles; untested on short-dated or single-name condors |
 | `credit.stop` | loss = 1× the credit (else half the modelled max loss) | close | contested | vendor, unchanged | Cuts tails and usually costs total return; wider stops (2×) did worst. Set at 50 after a declared local study of short-strangle management on licensed history, whose plan and results stay under `~/.cherrypick` by the data licence |
-| `credit.time_exit` | nearest short at 21 DTE: roll a winner, close a loser; skipped when the order chain shows the short was opened 21 days or fewer before its expiry; a put you wheel is a review, winning or losing | roll or close | tested | vendor; the broker's original rule; the skip is your rule | Reduces short-premium risk (largest and average losses); costs return on wheel-type books. 21 is a convention, not a threshold: tastylive's own gamma work shows 21 and 18 DTE barely differ. Our declared management study tested it on trades opened about 45 days out; on one opened inside it the rule only says close on day one, so it is skipped. Item 53 tested exits for SPY strangles and condors opened 7 to 28 days out: no scaled time exit, no-stop or hold-to-3-days arm beat the rules as they stand |
+| `days_held` | a trade open 30 days or more, counted from its chain's first order (a roll does not restart it); a weekend or holiday moves it to the next trading day. Not without an order chain, on a PMCC, or on a losing covered call; a put you wheel is a review | take profit, or close | ours | your rule | No test supports the number. Research item 143 set a 21-day close and a quarter-debit stop beside holding time spreads, and both failed. It limits how long a loser is kept |
+| `credit.time_exit` | nearest short at 21 DTE, on a trade opened 45 days out or more: roll a winner, close a loser. Not for a time spread with a monthly short, unless marked a PMCC; a put you wheel is a review, winning or losing | roll or close | tested | vendor; the broker's original rule; the skip is your rule | Reduces short-premium risk (largest and average losses); costs return on wheel-type books. 21 is a convention, not a threshold: tastylive's own gamma work shows 21 and 18 DTE barely differ. Our declared management study tested it on trades opened about 45 days out; on one opened inside it the rule only says close on day one, so it is skipped. Item 53 tested exits for SPY strangles and condors opened 7 to 28 days out: no scaled time exit, no-stop or hold-to-3-days arm beat the rules as they stand |
 | `credit.breached` | a short in the money and reward/risk left < 0.5 | close | practice | the vendor's "would I open this today?" and ⅓-of-width entry rule | Untested anywhere; it is the entry standard applied again |
 | `credit.close_before_earnings` | off | close | practice | the repair-style presenter (not the default) | No data |
 | `debit.stop` | −50% of the debit | close | practice | vendor, "hard and fast" | No outside test; stop-loss theory says it only helps when trends persist |
@@ -194,10 +195,10 @@ presenter who cuts losers rather than the one who repairs them, and checked agai
 | `debit.take_profit` by shape | calendar, call and put zebra at +25% on the debit | take profit, roll or add | practice | the strategy guide: a calendar at 10–25% of the debit, a zebra at 25% | No outside test |
 | `debit.diagonal_width` | a two-leg diagonal (a PMCC or its put mirror), on its net debit with rolls counted, modelled at the short's expiry with the long at its own IV and the name's dividend yield: its best case under a third over the net (the net over 75% of the best case), or the spread worth under the net one expected move (the short's IV) past the short strike. With no IV to model, the net over 75% of the distance between the strikes | review | practice | the strategy guide's PMCC entry rule, applied while held; modelled is your rule | Option arithmetic: a long expiring soon after the short is worth about the width at best, so there the first test is the guide's 75%-of-width rule. A long with years left keeps time value at the short's expiry that the width ignored, and the width rule flagged such trades with plenty left to make. Modelled, like every payoff level here; no outside test |
 | `debit.price_stop` | a calendar: the underlying outside the band where the trade's modelled value at the short's expiry (the long at its own IV) is 25% under the debit | review (close if the stock closes there) | ours | your rule | No outside test. A calendar's quote is wide, so a stop on its price fills badly; the move is what loses it. Modelled, like every payoff level here; the −50% debit stop stays as the backstop |
-| `debit.time_exit` | nearest short at 21 DTE, or long-only at 14 DTE; a diagonal or calendar whose short was sold 21 days or fewer before its expiry at the long's 21 DTE; skipped when the clock leg was opened inside its own exit | roll or close | practice | vendor; the long's clock for a short sold inside 21 days and the skip are your rules | Long premium decays fastest in its last weeks. A short sold inside 21 days is inside the exit the day it is sold, so the short's clock fired on day one, with a time-exit date before the trade opened |
+| `debit.time_exit` | nearest short at 21 DTE on a trade opened 45 days out or more, or long-only at 14 DTE; a diagonal or calendar whose short was sold 21 days or fewer before its expiry at the long's 21 DTE; skipped when the clock leg was opened inside its own exit | roll or close; not for a time spread with a monthly short, unless marked a PMCC | practice | vendor; the long's clock for a short sold inside 21 days and the skip are your rules | Long premium decays fastest in its last weeks. A short sold inside 21 days is inside the exit the day it is sold, so the short's clock fired on day one, with a time-exit date before the trade opened |
 | `roll.naked_put` | a naked short put a rule says to close: same strike, next monthly 4+ weeks out, modelled credit ≥ 0.10 | roll for credit (in the close's place) | practice | your rule: rolling out in time for a credit can be useful, especially for naked short puts | No baseline: the broker's study counted fewer losing trades after rolling tested short puts, but never compared rolling with not rolling, so it shows win rate changing, not P&L; repairing defined-risk spreads did not help |
-| `roll.diagonal_short` | a diagonal's short structure at 21 DTE or 80% captured: same strikes, next monthly 4+ weeks out; a weekly short at the expiry close or 80% captured: the first quoted expiry a week or more out, while the long outlives it by 21 days | roll for credit | ours | your rule (weekly shorts); the vendor's PMCC teaching (close or roll the short at 14-21 DTE) | Our own PMCC study: the short calls' edge rests on the IV assumption and the held long does most of the work, so the roll is routine, not a rescue |
-| `legs.short_take_profit` | a short leg 80% captured, bought back with its wings | close legs | mechanics | vendor: buy back nickels; close credit legs near max before earnings | Mechanically sound; nothing left to earn |
+| `roll.diagonal_short` | a marked PMCC's short structure at 21 DTE or 80% captured (any other time spread closes whole): same strikes, next monthly 4+ weeks out; a weekly short at the expiry close or 80% captured: the first quoted expiry a week or more out, while the long outlives it by 21 days | roll for credit | ours | your rule (weekly shorts); the vendor's PMCC teaching (close or roll the short at 14-21 DTE) | Research item 177: rolling a monthly time spread's short did not beat closing it, on any shape. Our own PMCC study: the short calls' edge rests on the IV assumption and the held long does most of the work, so the roll is routine, not a rescue |
+| `legs.short_take_profit` | a short leg 80% captured, bought back with its wings | close legs; the whole trade when it is a time spread that closes rather than rolls | mechanics | vendor: buy back nickels; close credit legs near max before earnings | Mechanically sound; nothing left to earn |
 | `legs.long_vertical` | a butterfly's (broken-wing, broken-heart) long spread worth 90% of its width: sell it, keeping the short spread; never inside the expiry window, where the whole trade closes | close legs | practice | the broker's Options Strategy Guide (2023): "we sell out of it to retain that value and either hold the credit spread, or manipulate the trade into something else like an iron condor" | No outside test. What is left is a short spread, and the explanation says what it costs to buy back and how wide it is |
 | `roll.fly_off` | a broken-wing butterfly opened for a net credit: buy the wing that makes it a plain butterfly, sell the wide one, when that costs no more than the credit; not inside the expiry window | review | practice | the strategy guide: "our initial goal with BWBs is to remove risk by rolling into a symmetrical butterfly … for a debit less than the initial credit received" | No outside test. The new wing is modelled at an IV read between the body's and the old wing's, so the debit is an estimate: re-quote, and check the strike is listed |
 | `roll.untested_side` | **off by default** (the same local study; `"roll": {"untested_side": {"enabled": true}}` turns it on). A short strangle or straddle tested (one short at 0.40 delta or more, the other under 0.30): roll the untested short toward the money, same expiry, to the listed strike nearest 0.30 delta, for at least 0.10 a share at the quoted mids. It never passes the tested strike (a strangle may become a straddle, no more): **an inverted strangle always ranks below closing or rolling out in time without the inversion** (your rule), so an inverting roll, which is every in-expiry roll of a straddle's untested side, is never proposed. It is recorded as `untested_roll.inversion`, ranked last | review; roll for credit in place of the short-leg buy-back when that names the untested leg | contested | the strategy guide: "we can roll the other untested side closer to the tested side to pick up additional credit and reduce the delta" | No outside test. It is repair, which this ruleset otherwise avoids, so it never replaces a stop or a close. Strikes and mids are the snapshot's `roll_chains` (v11): one quoted chain read per expiry holding a short put and call. On a naked strangle the risk-budget review (60) heads the recommendation and the roll is named beside it |
@@ -209,10 +210,10 @@ presenter who cuts losers rather than the one who repairs them, and checked agai
 | `pmcc.assignment` | a recognised PMCC's short in the money with less time value than the next dividend before an ex-date inside its life, or under $0.05 at any time (the pmcc package's near-zero flag); never on a cash-settled root. Rolls priced as above | roll or close | mechanics | the pmcc package's assignment-exposed region; a published PMCC guide's dividend rule (docs/strategy-sources.md) | Confirmed by option theory (a call holder exercises early when the dividend exceeds the time value given up); in practice often not exercised. An assignment against a long call leaves the account short the shares until the long is exercised or sold |
 | `pmcc.roll_long` | a recognised PMCC's long at 60 days left or fewer, or under 0.70 delta today (solved with the dividend yield) | review | practice | two published PMCC guides (docs/strategy-sources.md): roll the long when its delta falls toward 0.70; the days are under the 90-150 days tastylive's PMCC study found best to buy the long at, since the guides' 90-120 flagged a long bought there within weeks | None tested. Retail practitioner guides; the long's decay accelerates in its last months |
 | `ex_dividend` | ITM short call over a declared ex-date with time value < the dividend | review | mechanics | vendor | Confirmed by option theory; in practice often not exercised |
-| `risk.oversize` | modelled downside > 3× (2% of net liq) | review | practice | vendor's 2%-per-trade rule | Direction supported (fractional Kelly); the numbers are convention |
+| `risk.oversize` | modelled downside > 3× (3.5% of net liq) | review | practice | your 3.5%-per-trade rule | Direction supported (fractional Kelly); the numbers are convention |
 | `directional.take_profit` | a `directional` trade (net premium under ¼ of its modelled max loss) at half its modelled max gain, capped at 1× its risk | take profit | ours | our rule: a percentage of a small premium measures nothing | No outside test |
 | `directional.stop` | a `directional` trade at half its modelled max loss | close | ours | our rule | No outside test |
-| `directional.time_exit` | off; on, a `directional` trade at 21 DTE on its nearest short, skipped when that short was opened inside 21 days | take profit or close | practice | the credit exit's convention, borrowed | None for directional trades. The 21-day exit is short premium's; our put-spread studies (items 15 and 16) found it no better than holding, and a directional trade takes its payoff's shape only near expiry |
+| `directional.time_exit` | off; on, a `directional` trade at 21 DTE on its nearest short, skipped when that short was opened under 45 days out | take profit or close | practice | the credit exit's convention, borrowed | None for directional trades. The 21-day exit is short premium's; our put-spread studies (items 15 and 16) found it no better than holding, and a directional trade takes its payoff's shape only near expiry |
 | `earnings_trade` | an **earnings trade**: opened 0–7 days before a report (the report's own day only for one after the close), its nearest short expiring no more than 14 days after (on the report's day only for a report before the open). Before the call it holds, and its close, take-profit, stop and roll rules wait, and so does the expiry close when the trade comes off after the call on or before its legs' expiry day (that morning, before the close it guards); after the call (the day after the report, or the report's day when before the open) it closes, unless it is losing with a leg in a later expiry (a diagonal, a calendar), which can recover and is left to the ordinary rules (`kept`). That day, not expiry less 21 days, is its time exit: the report's day when before the open (the broker's `BTO`, a calendar's `BMO`), else the next trading day. An untimed report waits the extra day, so the snapshot fills a time the broker leaves blank from the timings file for the same date: Nasdaq's calendar, or Yahoo's where Nasdaq did not answer (`earnings_time_source` names which). A rescheduled report, or a corrected time, moves the trade with it |  hold, then close | ours | your practice: earnings trades go on 1–7 days before the call and come off after it; the report's own day counts before an after-the-close call, the expiry close waits when the post-call close comes first, expiry morning included, and a losing multi-expiry trade is kept after the call | None tested here. Safety rules (expiry and assignment, ex-dividend), sizing and unpriced legs never wait, except that expiry close; on the day after the call nothing waits, and the expiry close stands beside the earnings close |
 
 **An earnings trade is remembered past its report.** The day after a report the broker may already
@@ -227,6 +228,26 @@ its evaluation carries no `earnings_trade`, its ordinary exits stand, and nothin
 nothing). A winner at its time exit may roll out, but only if the roll
 takes in money; one that would cost a debit is a close. A losing spread at its time exit closes.
 
+**A trade is closed after 30 days** (`days_held`, ours). The count runs from the first order of its chain, so
+a roll does not restart it, and once it is reached no roll is offered: the rolled trade would be due to close
+the same day. It sits beside the 21-day exit, and whichever comes first is the date shown. Both move to the
+next trading day when the market is shut. A PMCC (marked, or read as one by its long's delta) is held for its
+long and is not judged on it.
+
+**Every pick has its exit plan before it is opened** (`exitplan.py`). Each trade in the day's income lists, and
+each calendar or diagonal the scanner finds, is judged here as if opened that day, and the plan is read off
+the result: the price that takes the gain, the price that cuts the loss, and the last day to hold it, each
+with the rule that sets it and its evidence grade. Once you open the trade, this review uses the same levels.
+Dollars are one contract after opening and closing fees. A trade too short-dated for the 21-day exit shows
+the day it must come off before expiry, when that is sooner than 30 days. A covered call has no stop. These
+exits limit losses; none has a tested edge.
+
+**A calendar or diagonal opened in one day closes whole**, however near its short's expiry. Only a short sold
+later against a long you already held, or one in a trade marked a PMCC, is rolled week by week.
+
+**Same-day SPX and XSP trades are left to you.** They are not evaluated here (`exclude.zero_dte_underlyings`).
+Your rule for them: a stop where the loss equals the credit, or half the debit.
+
 **A naked short put may roll out instead of closing** (`roll.naked_put`, practice). When a rule
 says to close a trade that is nothing but short puts at one strike, the evaluation prices the same
 strike at the first monthly at least four weeks further out. If that roll is modelled to take in at
@@ -236,7 +257,22 @@ only for a net credit and to close the put if it will not fill for one. **A put 
 earnings** (`skip_through_earnings`): when the report falls on or before the new expiry, the close stands,
 and the explanation suggests re-opening after the report.
 
-**A diagonal rolls its short side for a credit** (`roll.diagonal_short`, ours). In a trade whose
+**A time spread is closed whole, not rolled** (`roll.diagonal_short.marked_pmcc_only`, on by default). When a
+calendar's or diagonal's monthly short is three days from its expiry, or every short in the trade has given up
+80% of its premium, the verdict is to close the long with the short. It has no 21-day exit
+(`skip_time_spreads`): it comes off at the days-held limit or before its short expires, whichever is first, a
+cash-settled one included. Research item 177 set rolling the
+short beside closing the trade: the roll failed for calendars and put diagonals, and for call diagonals there
+were too few rolls to give a verdict. Two keep the roll below:
+- a trade **you marked a PMCC** (intent `pmcc`, on the long's contract, the trade or the name), where
+  selling the next short is the trade itself. A diagonal only read as a PMCC by its long's delta is closed
+  like any other, and the explanation says marking it would change that;
+- a short sold week by week (below), which the study did not cover.
+
+The direction card offers no roll for a trade that closes, or for one open past the days-held limit. Set the key to false and every time spread rolls
+as described next.
+
+**A diagonal rolls its short side for a credit** (`roll.diagonal_short`, ours). In a marked PMCC whose
 shorts expire before a long they are sold against, the short structure (the shorts and any wings in
 their expiry) rolls out to the next monthly at least four weeks later, at the same strikes, when it
 reaches the 21-day exit or has given up 80% of its premium. It applies only when all of these hold:
@@ -260,7 +296,7 @@ The short is due for its roll at the expiry close (three days out) or when 80% c
 first expiry at least a week later that the snapshot's roll-out chains quote, at their mid where the chain
 has the strike (else the first monthly that far out, modelled), while the long outlives the new short by
 21 days (`short_term_min_long_days`). Every other condition above still holds. Without an order chain the
-sale date is unknown and the short's own 21-day clock stands.
+sale date is unknown and the trade is read as one with a monthly short.
 
 **Legs opened inside the expiry window close on their expiry day** (`expiry.wait_if_entered_inside`).
 When the order chain shows every expiring leg was opened three days or fewer before its expiry, the
@@ -268,22 +304,24 @@ expiry close is due on the expiry day itself, before its close, not at the first
 guards against (pin and post-close exercise) comes at that close. Until then the trade's other rules
 judge it, a stop included. Without a chain the close at three days stands.
 
-**A calendar's or diagonal's far out-of-the-money short is left to expire**
-(`expiry.time_spread_hold_max_delta`, 0.10). An expiring short at or under that delta, with a long of the
+**A marked PMCC's far out-of-the-money short is left to expire**
+(`expiry.time_spread_hold_max_delta`, 0.10; `time_spread_hold_marked_pmcc_only`). Any other calendar or diagonal
+with a monthly short closes whole first, and one whose short is sold week by week buys it back or rolls it. In a
+PMCC, an expiring short at or under that delta, with a long of the
 same right that outlives it at or beyond its strike, is not closed at three days: lapsing is how the
 spread earns, and the pin and post-close exercise risk belongs to a short at or near the money. Brokers'
 guides say to let an out-of-the-money calendar run and close an in-the-money one. The long is a
 conservative guard, not a promise that an assignment would be met: how it would be depends on the broker.
 Such a short is not bought back or rolled for being 80% captured either (`legs.short_take_profit`, the
 roll that follows it): a few dollars of premium left on a short far from its strike is not worth a roll.
-Nearer the money the expiry close, the capture buy-back and the roll stand. The 0.10 delta is ours; the guides say only "well out of the
+Nearer the money those rules stand. The 0.10 delta is ours; the guides say only "well out of the
 money" and give no number.
 
-**A trade opened inside its own time exit skips it** (`skip_if_entered_inside`). When
-the order chain shows the legs on the exit's clock were opened that many days or fewer before their expiry
-(a credit trade's short at 21 DTE or fewer, a debit spread at 21, a long option at 14; a roll counts from
-the roll), the time exit does not apply and no time-exit date is shown: the trade is managed by its take
-profit, stop and the expiry close, and the explanation says so. The 21-day exit was tested on trades opened
+**The 21-day exit is for trades opened 45 days out or more** (`min_entry_dte`, `skip_if_entered_inside`). When
+the order chain shows the legs on the exit's clock were opened nearer their expiry than that (a long option
+on its own: 14 days or fewer; a roll counts from the roll), the time exit does not apply: the trade is
+managed by its take profit, its stop, the days-held limit and the expiry close, and the explanation says so.
+The 21-day exit was tested on trades opened
 about 45 days out; for trades opened inside it, item 53 (SPY strangles and condors opened 7 to 28 days
 out) found no exit that beats these rules. Without a chain the exit stands.
 
@@ -346,8 +384,9 @@ any of these is true:
 - it is tested with under `wheel.tested.review_min_extrinsic` (0.10) a share of extrinsic value, a broker's
   rule of thumb for when early exercise becomes likely (practice, untested);
 - its time exit (`credit.time_exit`, 21 days; `debit.time_exit` where its rolls have cost more than it took
-  in) or the expiry window (`expiry`, 3 days) comes. A put sold inside the time exit skips it, as any trade
-  does;
+  in) or the expiry window (`expiry`, 3 days) comes. A put sold under 45 days out skips the time
+  exit, as any trade does;
+- it has been open 30 days (`days_held`);
 - it is tested and its breakeven or extrinsic value is not known.
 
 The review says which, how far through the strike each put is, its days and extrinsic value, and the rolls
@@ -483,7 +522,7 @@ and works the same whether or not that module runs.
 **The PMCC rules and the diagonal rules.** A recognised PMCC is still a diagonal, and every diagonal
 rule still judges it. The PMCC rules fire into the trade holding the short and rank by action like
 every other rule: a stop, the breached-strike close or the expiry close outranks their roll-or-close
-(and counts it as a conflict); `roll.diagonal_short`, when its own conditions hold (a credit, the long's
+(and counts it as a conflict); `roll.diagonal_short`, on a PMCC you marked and when its own conditions hold (a credit, the long's
 breakeven cleared, the long outliving the new short), is offered in their place as it is for any close,
 and lists them under `replaces`; `ex_dividend` and `debit.diagonal_width` stay reviews beside them. They
 do not wait for an earnings trade's call: a width failure and an assignment are what the waiting is
@@ -605,8 +644,8 @@ to **cut** it, without closing anything held. Each has:
   its reason in a line (a condor's short call nearer the money than its put, a calendar's short below
   spot);
 - the **ideas**, each priced at quoted mids with its delta at its own IV, ranked by the delta it moves:
-  - **roll a front short** (`front_roll`): a calendar's or diagonal's short within `front_days` (7)
-    of expiry is rolled anyway, so it is rolled to the strike that moves delta most, its delta at most
+  - **roll a front short** (`front_roll`): where a calendar's or diagonal's short is sold week by
+    week and is within `front_days` (7) of expiry, it is rolled to the strike that moves delta most, its delta at most
     `roll_short_delta` (0.40), in the nearest quoted expiry before the long. The plain roll (same
     strike) is stated beside it. A strike past the long inverts the spread, which then ties up its
     width as collateral, and the idea says how much;
@@ -615,8 +654,8 @@ to **cut** it, without closing anything held. Each has:
     buying power moves), its short nearest `untested_short_delta` (0.30) and never past the other
     short;
   - **roll a PMCC's short** (`pmcc_roll`): a recognised, reconciled PMCC is not treated as a plain
-    diagonal. Its long delta is what it is held for, so its driver row says so. Its short rolls by the
-    PMCC's own rules (`pmcc.roll`): any quoted call expiry before the long, the short at most
+    diagonal. Its long delta is what it is held for, so its driver row says so. When you marked it a
+    PMCC, or sell its short week by week, the short rolls by the PMCC's own rules (`pmcc.roll`): any quoted call expiry before the long, the short at most
     `max_delta`, at most `max_debit` a share as a debit (at mid and at the natural price), and the
     width check still passing. It is not tied to `front_days`, and the idea states what an assignment
     at the new strike would keep;
@@ -702,7 +741,7 @@ that clears every cap, all scaled by net liq:
 
 | Cap | Default |
 |---|---|
-| per-trade risk: a spread's max loss, a short put's stress loss (the name's 1st-percentile move over the holding period, at expiry, less the credit) | 3% of net liq (`per_trade_risk_pct`), or the shape's own share in `per_trade_risk_pct_by_shape` |
+| per-trade risk: a spread's max loss, a short put's stress loss (the name's 1st-percentile move over the holding period, at expiry, less the credit) | 3.5% of net liq (`per_trade_risk_pct`), or the shape's own share in `per_trade_risk_pct_by_shape` |
 | a short put's notional (strike × 100) per name | 25% of net liq in a cash account or IRA, 50% on margin |
 | buying power used after the trade | the reading's cap (`bands.buying_power`: VIX-scaled on margin, 80% on a cash account), else 50% |
 | cash account: a short put's strike added to short puts and shares held | 65% of net liq (`bands.stock_exposure`) |
@@ -947,6 +986,29 @@ that differs is counted in `differs`, never written over.
   ledger net stays on `report --live`. Return on risk is pooled: a group's net over its risk.
 - **Nothing is dropped.** Futures, money movements and rows the history cannot place (`unreconciled`)
   are buckets per account, and `unaccounted` states what the records and buckets miss of the history.
+
+## The entry plan of a hand order
+
+Each full evaluation records, in `entry-plans.json`, the exit plan of every order placed by hand that it is
+the first to see (`entryplan.py`): the take profit, the stop, a calendar's price stop and the last day, with
+the order's legs, cash and fees, its risk as a share of net liq beside the cap, the quotes used and the
+ruleset in force. It is there so the plan can be held against what was done. Nothing reads it back into a
+verdict. `entry_plan.enabled` turns it off.
+
+- **One plan per opening order.** Two diagonals that share a short contract are one trade to the evaluation
+  and two plans here; the trade's own levels at that moment sit beside each (`trade`). A roll or a partial
+  close writes nothing: the opening order's plan stands.
+- **When it was made is on the record.** `timing` is `at_entry` when the snapshot finished within
+  `entry_plan.max_gap_seconds` (600) of the last fill, the same session, else `late` with the reason. No
+  snapshot follows a fill after 16:10 ET, so such a plan is late.
+- **An order already closed, or with a leg unquoted, is priced from its fills.** A line that needs a quote or
+  the model is null, with why in `missing`.
+- **Dollars are the whole position's, gross**: the level's value plus the order's cash. The opening fees are
+  their own field and no closing fee is estimated.
+- **Never rewritten.** An order whose fills later read differently is named in `differs`; one a loop's ledger
+  claims later is marked `claimed`. A loop's ledger error records nothing for that account.
+- **Not recorded:** an order still part-filled (it waits), orders filled before the store's first session,
+  and same-day trades on the `exclude.zero_dte_underlyings` names, which have no level here.
 
 ## The premium pace
 

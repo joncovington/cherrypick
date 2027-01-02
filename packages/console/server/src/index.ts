@@ -6,6 +6,8 @@ import fastifyStatic from "@fastify/static";
 import fastifyWebsocket from "@fastify/websocket";
 import { listReaderFailures, setReaderFailureLogger } from "./readers/db.js";
 import { loadConfig, BIND_HOST } from "./config.js";
+import { startLogin } from "./auth/login.js";
+import { readSuiteLogin } from "./auth/suiteBridge.js";
 import { registerBwbSystemEvidenceRoutes } from "./routes/bwbSystemEvidence.js";
 import { registerStatusRoutes } from "./routes/status.js";
 import { registerOverviewRoutes } from "./routes/overview.js";
@@ -133,31 +135,14 @@ try {
 // before a failed bind would report a console that never came up.
 startHeartbeat(config.paths.cherrypick, config.port, (msg) => app.log.warn(msg));
 
+// The suite login, in the background and ahead of the reads below, which compete with it for the
+// machine. Quotes a browser asked for before it arrived start then.
+void startLogin({
+  read: readSuiteLogin,
+  probe: async (creds) => (await import("./auth/probe.js")).probeCredentials(creds),
+  onReady: () => market.resume(),
+  log: { info: (msg) => app.log.info(msg), warn: (msg) => app.log.warn(msg) },
+});
+
 // The module-CLI pages' default reads, kept warm so no visit waits on a cold python read.
 startPrewarm(app, (msg) => app.log.warn(msg));
-
-// Scope detection at boot: the suite credential is probed once per process
-// (never persisted, so a rotated refresh token can't carry a stale scope).
-// A read-only result disables write-oriented functions everywhere.
-void (async () => {
-  const { loadCredentials, setScope } = await import("./auth/credentials.js");
-  const creds = loadCredentials();
-  if (creds === null) {
-    app.log.warn("no suite broker credential found — market data and dry-run validation unavailable");
-    return;
-  }
-  try {
-    const { probeCredentials } = await import("./auth/probe.js");
-    const probe = await probeCredentials(creds);
-    if (probe.ok && probe.scope !== undefined) {
-      setScope(probe.scope);
-      app.log.info(
-        `suite credential (${creds.source}) scope: ${probe.scope}${probe.scope === "read" ? " — write-oriented functions disabled" : ""}`,
-      );
-    } else {
-      app.log.warn(`credential probe failed: ${probe.error ?? "unknown"}`);
-    }
-  } catch (err) {
-    app.log.warn(`credential scope probe failed: ${(err as Error).message}`);
-  }
-})();

@@ -688,6 +688,7 @@ export function DebitSpreadTab() {
                   rule={{ width: picked.width, fits: picked.sizing === "fits" && picked.row.earnings !== "in-trade" }}
                   day={day}
                   dollars={dollars}
+                  account={data.planAccount}
                   rankMax={data.rule.ivRankMax}
                   onWidth={(w) => set({ pick: rowId(picked.row), width: w === picked.width ? null : String(w.short.strike) })}
                 />
