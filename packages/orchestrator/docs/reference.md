@@ -22,7 +22,7 @@ of the state folder each pass. A new input to `derive_jobs` that must act within
 `Supervisor._table_key` (`test_supervisor_quiet_pass.py`; each guard was shown to fail).
 
 **A daily job that runs several times is one job with `JobSpec.times_et`** (`manage-eval`,
-`report-screener-measure`, `report-skate-quotes`, `universe-measure`, and `market-files` and
+`report-screener-measure`, `report-income-refresh`, `report-skate-quotes`, `universe-measure`, and `market-files` and
 `technicals-earnings-calendar` before the pipelines take one of their times); `at_et` is the first time, so a reader of `at_et` still sees the day's
 first run. The slot that matters at `now` is the latest time already passed, and `last_fire_day` holds
 `YYYY-MM-DD@HH:MM` for it. A slot's catch-up (`slot_catchup_minutes`, one per time, else

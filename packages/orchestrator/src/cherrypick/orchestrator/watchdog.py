@@ -3776,14 +3776,16 @@ def _check_income_refresh(cfg: dict[str, Any], now: datetime) -> list[Finding]:
     """WARN when the last two refreshes of the income lists that were due today (`report-income-refresh`)
     both used up their catch-up and no list has been built from quotes taken since the earlier of them was
     due. One refresh that fails or never starts is not news: the page keeps the last list with its time,
-    and the next one is an hour away. Silent about the job's failures and misses anywhere else. OK from
-    the recorded run on (`income_chains_at`), when that day's own list takes over, and outside the
-    measuring window, where no refresh can run. Nothing at all while the job is off."""
+    and the next one is an hour away. The job's failures and misses are reported nowhere else.
+
+    Posted once a day (`members`), and OK only when a refresh did land, so that "Recovered" is never said
+    of a day that just ended. Otherwise there is no finding: while the job is off, outside the measuring
+    window, and from the recorded run on (`income_chains_at`), when that day's own list takes over. A time
+    whose catch-up was over before the job was switched on is not counted (`enabled_since`)."""
     mr = cfgmod.market_report_settings(cfg)
     times = jobspec.income_refresh_times(mr)
     if not times:
         return []
-    key, title = "screeners.refresh", "Income list refresh"
 
     def at(hhmm: str) -> datetime:
         h, m = jobspec._hhmm(hhmm)
@@ -3794,25 +3796,28 @@ def _check_income_refresh(cfg: dict[str, Any], now: datetime) -> list[Finding]:
     if not core_calendar.is_trading_day(now.date()) or not (
         at("10:00") <= now < min(at(str(mr["income_chains_at"])), ends)
     ):
-        return [Finding(key, OK, title, "no refresh is due now")]
+        return []
     catchup = timedelta(minutes=jobspec.CATCHUP_MINUTES["report-income-refresh"])
-    over = [t for t in map(at, times) if t + catchup <= now][-2:]
-    if len(over) < 2:
-        return [Finding(key, OK, title, "fewer than two refreshes have been due today")]
+    came_on = jobspec._stamp_time((_supervisor_job("report-income-refresh") or {}).get("enabled_since"))
+    due = [t for t in map(at, times) if came_on is None or t + catchup > came_on]
+    over = [t for t in due if t + catchup <= now][-2:]
     taken = _refreshed_at(now.date().isoformat())
-    if taken is not None and taken >= over[0]:
-        return [Finding(key, OK, title, f"the quotes are from {taken.astimezone(now.tzinfo):%H:%M} ET")]
-    have = f"quotes from {taken.astimezone(now.tzinfo):%H:%M} ET" if taken else "the last recorded list"
-    return [
-        Finding(
-            key,
-            WARN,
-            title,
-            f"the {over[0]:%H:%M} and {over[1]:%H:%M} ET refreshes of the income lists brought nothing new: "
-            f"the Screeners page still shows {have}. logs/supervisor.log has the runs of "
-            "report-income-refresh.",
-        )
-    ]
+    key, title = "screeners.refresh", "Income list refresh"
+    clock = f"{taken.astimezone(now.tzinfo):%H:%M} ET" if taken else None
+    if len(over) == 2 and (taken is None or taken < over[0]):
+        have = f"quotes from {clock}" if clock else "the last recorded list"
+        return [
+            Finding(
+                key,
+                WARN,
+                title,
+                f"the {over[0]:%H:%M} and {over[1]:%H:%M} ET refreshes of the income lists brought nothing "
+                f"new: the Screeners page still shows {have}. logs/supervisor.log has the runs of "
+                "report-income-refresh.",
+                members=(now.date().isoformat(),),
+            )
+        ]
+    return [Finding(key, OK, title, f"the quotes are from {clock}")] if clock else []
 
 
 def _check_manage_snapshot(cfg: dict[str, Any]) -> list[Finding]:

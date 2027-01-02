@@ -146,7 +146,7 @@ live module refuses to arm. Your own scheduled reports are the `external-<id>` j
 | `technicals-yahoo-adjusted` | a step of `evening-data`, trading days | `scripts/fetch_yahoo_adjusted.py` | on (off with `technicals.adjust_check`) | a year of adjusted closes per name from Yahoo's public chart endpoint (no credential, one paced request per name) for the morning check to compare |
 | `technicals-revisions` | a step of `evening-data`, trading days | `scripts/fetch_analyst_revisions.py` | on (off with `technicals.revisions`) | Yahoo's per-firm analyst history (no credential, one paced request per name) into the append-only table `revisions.py` reads |
 | `report-income-chains` | daily **14:45**, trading days | `scripts/fetch_screener_greeks.py income` | on (`market_report.income`) | every tradable name's cycle-monthly chain and the covered call's 30-45 day monthly, for our income lists and manage's candidates |
-| `report-income-refresh` | each time in `market_report.income_refresh_at`, trading days | `run.py income-refresh` | off (no times set) | the same chains read again during the day and the income lists built from them, in `intraday` folders for the Screeners page alone. A read that is not whole leaves the last list. The watchdog warns (`screeners.refresh`) when two refreshes in a row brought nothing, and not for one |
+| `report-income-refresh` | each time in `market_report.income_refresh_at`, trading days | `run.py income-refresh` | off (no times set) | the same chains read again during the day and the income lists built from them, in `intraday` folders for the Screeners page alone. A read that is not whole leaves the last list. The watchdog warns (`screeners.refresh`) once a day when two refreshes in a row brought nothing, and not for one |
 
 Research and screener collectors (the other `technicals-*` jobs, `report-screener-*`,
 `report-skate-quotes`, `report-earnings-strikes`, `pmcc-earnings-refresh`,
@@ -285,7 +285,7 @@ that runs long delays the later ones instead of leaving them to read yesterday's
   `jobs.failed` warning: `morning-data step technicals-land (exit 2: ...)`.
 - **Left as jobs of their own** because nothing in the chain reads them or they read nothing from it:
   `universe-measure`, `backtest-fetch`, the vendor collector's jobs,
-  `technicals-income-lists`, `report-income-chains`, `vol-curve-bars`, `profile-bars`, `gold-bars`,
+  `technicals-income-lists`, `report-income-chains`, `report-income-refresh`, `vol-curve-bars`, `profile-bars`, `gold-bars`,
   `sources-inventory` and `symbol-events` (so they run with every data job off), `automations-events`,
   `pmcc-earnings-refresh`, the
   morning `market-files` retry and the late `technicals-earnings-calendar` pass.

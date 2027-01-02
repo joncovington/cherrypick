@@ -40,8 +40,8 @@ KIND_DAILY = "daily"
 KIND_MONTHLY = "monthly"
 KIND_RESIDENT = "resident"
 
-# How late a refresh of the income lists may start, and how long before the recorded run the last one must
-# be due, so the two can never run together.
+# How late a refresh of the income lists may start. One must also be due more than this long before the
+# recorded run, so that even a late one has started first.
 INCOME_REFRESH_CATCHUP = 30
 
 # Per-job catchup windows (minutes) for daily/monthly jobs — how late a missed fixed-time fire may

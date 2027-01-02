@@ -80,6 +80,7 @@ def test_outside_the_window_nothing_is_built_and_nothing_failed(run):
 def test_the_verb_is_wired(monkeypatch):
     ran = []
     monkeypatch.setattr(cli, "_run_income_refresh", lambda: ran.append(1))
+    monkeypatch.setattr(cli.cfgmod, "load_config", lambda *_a, **_k: {})
     monkeypatch.setattr(cli.sys, "argv", ["run.py", "income-refresh"])
     cli.main()
     assert ran == [1]
