@@ -60,7 +60,8 @@ explain is its own figure, never folded into a side.
 - `entry-plans.json` — the exit plan of each order placed by hand (`entryplan.py`), written once by the
   first full evaluation that sees it, for an audit later. One plan per opening order, never per joined
   trade; `timing` says `at_entry` or `late`, and nothing may write `at_entry` for a plan made afterwards.
-  Its levels are the evaluation's own (`exitplan.lines`). It changes no verdict.
+  Its levels are the evaluation's own (`exitplan.lines`); a same-day SPX or XSP order has a stop only. It
+  changes no verdict.
 
 The evaluation embeds the **effective ruleset** it was judged by, so a page read later shows the rules
 of that day, not today's.

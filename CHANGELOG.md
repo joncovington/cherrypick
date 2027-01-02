@@ -16,7 +16,8 @@ beyond the latest release.
 - **Every option trade you enter by hand has its exit plan saved.** The first daily-review reading after your order
   fills keeps its take profit, its stop, the last day to hold it and how much of the account it risks, along with the
   rules you had that day. The plan is never changed afterwards, and it says whether it was made at entry or late. A
-  later release will compare these with what you did. Same-day SPX and XSP trades are not saved yet.
+  later release will compare these with what you did. A same-day SPX or XSP trade is saved with its stop only: a loss
+  equal to the credit, or half the debit. If it can't lose as much as its credit, the stop is half the most it can lose.
   `entry_plan.enabled` in `manage.json` turns it off.
 - **The automation builder opens on a start page and goes one step at a time.** Pick a strategy from cards that show its
   shape, or find a saved automation. A draft is set up in five steps, with what it will do always beside them: the rules
