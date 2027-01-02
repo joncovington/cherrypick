@@ -173,6 +173,13 @@ def test_the_rules_are_the_ones_it_was_decided_by_not_todays(tmp_path):
 
 def test_a_reason_is_worded_by_the_rule_it_met_when_that_has_changed_since(tmp_path):
     w = refused(tmp_path)
+    # A later line decides another automation and only mentions this one, among what had entered by then.
+    path = w.replay / f"{DAY}.jsonl"
+    line = json.loads(path.read_text(encoding="utf-8").splitlines()[0])
+    other = {**line, "minute": 700, "arms": {"other": line["arms"][ARM]}, "decisions": []}
+    for seen in ({ARM: [DAY]}, {ARM: {"session": DAY}}):
+        with path.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps({**other, "entries": seen}) + "\n")
     for arms in ({ARM: {**w.arms[ARM], "gates": [{"gate": "sd_change", "min": -99, "max": 99}]}}, {}):
         w.arms = arms
         assert every(w)["decisions"][0]["out"] == one(w)["out"] == "Day's move too high"

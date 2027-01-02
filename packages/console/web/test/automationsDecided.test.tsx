@@ -132,7 +132,7 @@ describe("Automations › decisions", () => {
   });
 
   it("gives the nearest reading that was not enough, and says when the range was not one throughout", () => {
-    expect(words(STOPPED)).toContain("Sessions with a reading 17 of 20 Enough to pass 3 Closest miss, Jan 14 48");
+    expect(words(STOPPED)).toContain("Sessions with a reading 17 of 20 Passed 3 Closest miss, Jan 14 48");
     expect(words(STOPPED, { r: { ...rule(STOPPED), changed: true, leftOut: 4 } })).toMatch(/its range changed.*4 sessions not read/);
   });
 
@@ -142,6 +142,7 @@ describe("Automations › decisions", () => {
     Object.assign(c, { kind: "pending", out: null });
     const out = words(STOPPED, { t, d: { ...one(STOPPED), kind: "pending", out: null } });
     expect(out).toContain("needed, and it may still enter");
+    expect(out).toContain("Stochastic, so far");
     expect(out).toContain("not met yet");
     expect(out).not.toMatch(/so it did not enter|stopped here/);
   });

@@ -7,8 +7,8 @@
  * `/api/automations/decided`. `?from=`, `?to=`, `?auto=` and `?symbol=` narrow the page; `?outcome=` and `?why=` light
  * up squares and change no count; `?pick=` and `?date=` are the square picked.
  */
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { Link } from "react-router-dom";
 import type {
   AutomationDecidedCell,
   AutomationDecidedOne,
@@ -170,9 +170,11 @@ function WhyCard({ t, light, onWhy }: { t: AutomationsDecided; light: Light; onW
   return (
     <Card title="What kept them out" collapseKey="automations-decided-why" className="fl-w6 pf-cq" help={WHY_HELP}>
       {listed.length === 0 ? (
-        <Empty title={t.decided === t.counts.entered ? "Nothing kept one out" : "No reason of this kind"}>
+        <Empty
+          title={t.decided === 0 ? "None decided yet" : t.decided === t.counts.entered ? "Nothing kept one out" : "No reason of this kind"}
+        >
           {t.decided === 0
-            ? "Nothing here has been decided yet."
+            ? "Each one here may still enter today."
             : t.decided === t.counts.entered
               ? "Every decision here was an entry."
               : "Pick every outcome to see them all."}
@@ -388,7 +390,7 @@ function PickLead({ d, tries }: { d: AutomationDecidedOne; tries: number }) {
     return (
       <div className="dq-leads">
         <Lead value={d.turnedOn.read} unit={`at ${minuteWords(last.minute)}`}>
-          {d.turnedOn.label}, {most === 1 ? "its only try" : "its last try"}
+          {d.turnedOn.label}, {waits ? "so far" : most === 1 ? "its only try" : "its last try"}
         </Lead>
         {d.turnedOn.needs === null ? null : (
           <Lead value={<span className="dq-needs">{d.turnedOn.needs}</span>} unit="">
@@ -650,7 +652,7 @@ const RULE_HELP = help("How close it came", [
     "Each dot",
     "The last reading on each session it was due. A hollow dot has none: an earlier check ended it, it could not be read, or it was not recorded.",
   ],
-  ["Enough to pass", "As the loop judged it that day, by the range it had then. The lines are the range of the square you picked."],
+  ["Passed", "As the loop judged it that day, by the range it had then. The lines are the range of the square you picked."],
 ]);
 
 function RuleCard({ name, q }: { name: string; q: ReturnType<typeof useAutomationDecidedRule> }) {
@@ -691,7 +693,7 @@ function RuleCard({ name, q }: { name: string; q: ReturnType<typeof useAutomatio
           <Rows
             rows={[
               { label: "Sessions with a reading", value: `${r.reached} of ${r.due}` },
-              { label: "Enough to pass", value: fmtCount(r.passed) },
+              { label: "Passed", value: fmtCount(r.passed) },
               ...(r.closest === null ? [] : [{ label: `Closest miss, ${shortDay(r.closest.session)}`, value: r.closest.read ?? NR }]),
             ]}
           />
@@ -718,7 +720,7 @@ export function RuleGraph({ r }: { r: AutomationDecidedRule }) {
   const key: Array<[string, string]> = [
     ["is-entered", "it entered"],
     ["is-passed", "passed, but it did not enter"],
-    ["is-missed", "not enough to pass"],
+    ["is-missed", "did not pass"],
     ["is-none", "no reading"],
   ];
   return (
@@ -792,12 +794,14 @@ function PickedParts({
   t,
   picked,
   only,
+  named,
   onPick,
   onDay,
 }: {
   t: AutomationsDecided;
   picked: Picked;
   only: Record<string, string>;
+  named: RefObject<boolean>;
   onPick: (name: string, date: string) => void;
   onDay: (date: string) => void;
 }) {
@@ -805,12 +809,11 @@ function PickedParts({
   const date = picked.cell.session;
   const q = useAutomationDecidedOne(name, date);
   // A link that names a decision lands on it, once it has been read.
-  const named = useRef(new URLSearchParams(useLocation().search).has("pick"));
   useEffect(() => {
     if (!q.isFetched || !named.current) return;
     named.current = false;
     document.querySelector(".dq-pick")?.scrollIntoView({ block: "start" });
-  }, [q.isFetched]);
+  }, [q.isFetched, named]);
   return (
     <>
       <Section concept="live" tag={null} question="Why did it do that?">
@@ -843,6 +846,8 @@ export function AutomationsDecidedView({ breaks }: { breaks: AutomationsPayload[
   const q = useAutomationsDecided({ from, to, ...scope });
   const t = q.isError ? null : (q.data ?? null);
   const jump = useJump();
+  // Only the address the page was opened with: a square pressed here names one too.
+  const named = useRef(get("pick") !== null);
   const size = useMedia("(max-width: 599px)") ? 10 : 20;
 
   const picked = t === null ? null : pickedOf(t, get("pick") ?? scope.auto, get("date"));
@@ -931,6 +936,7 @@ export function AutomationsDecidedView({ breaks }: { breaks: AutomationsPayload[
           <PickedParts
             t={t}
             picked={picked}
+            named={named}
             only={{ ...(scope.auto === null ? {} : { auto: scope.auto }), ...(scope.symbol === null ? {} : { symbol: scope.symbol }) }}
             onPick={pick}
             onDay={day}

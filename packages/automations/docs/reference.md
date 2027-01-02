@@ -182,7 +182,7 @@ the sessions with no minute record. `one` opens a decision from that session's r
 rule as the automation stood then, passed, not met or not reached, and what it opened. `rule` follows the gate a
 decision turned on over its other sessions, at most 60 read: each reading, whether the loop passed it that day by the
 range it had then, and the closest miss. A decision that turned on no number has no rule to follow.
-Where the loop was stopped again after the last try on record, the register's reason stands and neither is given.
+Where the loop was stopped again after the last try on record, the register's reason stands, and `one` gives no rules and `rule` nothing.
 
 **Groups as a unit** (`groupread.py`, pure; `cli groups-read`). Each group's members' closed trades
 stacked (`analytics`' line with its running net and where its largest fall starts and ends), the net and drawdown as shares of the

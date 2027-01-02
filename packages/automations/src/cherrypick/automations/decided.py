@@ -1,9 +1,10 @@
 """What each automation decided, session by session, and why. Read only, for the console's decisions page.
 
-Three reads, so the page draws before any large file is opened:
+Three reads, so the page draws before most large files are opened:
 
 - **`read`**: every decision on the register, one per automation per session it was due, and every trade that
-  ended or rolled. The ledger, and the minute record only for a reading today's rule would let through. A
+  ended or rolled. The ledger, and the minute record only for a reading today's rule would let through or an
+  automation no longer configured. A
   decision is worded by `day.decision_of`, as the today page has it, and `daywords.kept_out` gives the few
   words it is counted by.
 - **`one`**: one of them opened: each minute it tried, every rule in order against its reading, and what it
@@ -19,6 +20,7 @@ minute, never the loop's wall clock.
 from __future__ import annotations
 
 import json
+import re
 from datetime import date
 from pathlib import Path
 
@@ -152,17 +154,20 @@ def _ticks(name: str, path: Path) -> list[dict]:
 
 
 def _last_arm(name: str, path: Path) -> dict | None:
-    """`name` as it stood at its last try of a session, by parsing that one line."""
+    """`name` as it stood at its last try of a session. Most lines only mention it, in what had entered by
+    then, so the ones that hold its rules are found before any is parsed."""
     if not path.exists():
         return None
-    quoted = json.dumps(name)
+    holds = re.compile(re.escape(json.dumps(name)) + r":\s*\{")
     with path.open(encoding="utf-8") as fh:
-        mine = [text for text in fh if quoted in text]
+        mine = [text for text in fh if holds.search(text)]
     for text in reversed(mine):
         try:
-            return json.loads(text)["arms"].get(name)
+            arm = json.loads(text)["arms"].get(name)
         except json.JSONDecodeError:
             continue
+        if arm is not None:
+            return arm
     return None
 
 
@@ -335,7 +340,7 @@ def one(
         if last is None or not told
         else dw.checked(last["arm"], last["checks"], clock=day_mod._hhmm(last["minute"])),
         # It was stopped again after the last try the record holds: that reason is the register's alone.
-        "later": bool(tries) and not told,
+        "later": bool(tries) and not told and d["kind"] != "entered",
         "opened": _opened(conn, row.get("position_id")),
     }
 
