@@ -51,8 +51,13 @@ export function strikeWords(legs: readonly AutomationDayLeg[]): string {
 }
 
 const TOUCHING = 0.05;
-export function nearWords(n: AutomationOpenNear | null): string {
-  if (n === null) return "none sold";
+/** It sold a strike and its symbol has no price, so how near it is cannot be said. */
+export const unplaced = (t: Pick<AutomationOpenTrade, "near" | "legs">): boolean =>
+  t.near === null && t.legs.some((l) => (l.side ?? 0) < 0);
+
+export function nearWords(t: Pick<AutomationOpenTrade, "near" | "legs">): string {
+  const n = t.near;
+  if (n === null) return unplaced(t) ? "no price yet" : "none sold";
   const side = RIGHT[n.right]!;
   if (Math.abs(n.pct) < TOUCHING) return `at the ${side}`;
   return `${side} ${Math.abs(n.pct).toFixed(1)}% ${n.past ? "past" : "away"}`;
@@ -104,14 +109,12 @@ export const toPlace = (v: number, s: Scale): number => (100 * (v - s.lo)) / (s.
 /* --- the graphs ----------------------------------------------------------------------------- */
 
 const FULL_DAY = 390;
-/** The loop marks every quarter of an hour: longer than this between two marks is a stretch it missed. */
-const MISSED = 45;
 
 /** Where a mark stands across the graph, in percent: each trading day an equal share, a half day's rest left empty. */
 export const placeIn = (p: Pick<AutomationOpenPath, "openMinute" | "sessions">, day: number, minute: number): number =>
   (100 * (day + Math.min(1, Math.max(0, (minute - p.openMinute) / FULL_DAY)))) / p.sessions.length;
 
-/** One series of the path as the lines to draw, [x, value]: broken at each night, at a refused mark and at a missed
+/** One series of the path as the lines to draw, [x, value]: broken at each night, at a mark without it and at a missed
  *  stretch, so no line stands for prices nobody recorded. */
 export function runs(p: AutomationOpenPath, which: "price" | "net"): Array<Array<[number, number]>> {
   const out: Array<Array<[number, number]>> = [];
@@ -122,7 +125,7 @@ export function runs(p: AutomationOpenPath, which: "price" | "net"): Array<Array
       last = null;
       continue;
     }
-    if (last === null || last.day !== day || minute - last.minute > MISSED) out.push([]);
+    if (last === null || last.day !== day || minute - last.minute > p.gapMinutes) out.push([]);
     out[out.length - 1]!.push([placeIn(p, day, minute), v]);
     last = { day, minute };
   }

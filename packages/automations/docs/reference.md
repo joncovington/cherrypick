@@ -160,7 +160,8 @@ when one member has no bound. The groups view carries it, each member's `shape` 
 `budget` (today, a change waiting, whether a change is dated).
 
 **Everything held now** (`openread.py`; `cli open`, the console's positions tab). Over the ledger
-read-only, each open position at its last usable mark, whatever session it is from: what it has made since
+read-only, each open position at its last usable mark, whatever session it is from (`older` when it is
+more than `MISSED_MARKS` mark intervals behind the newest of them all): what it has made since
 it opened (the day read's unrealized), its `net` (that less its entry fees and slippage, before the
 unknown cost of closing), its path mark by mark, and how far the newest price of its symbol is from
 passing the nearest strike it sold. `ends` reads the rules it was entered under in the engine's own measure:

@@ -97,6 +97,21 @@ def test_before_the_open_the_last_sessions_prices_stand_with_their_session_named
     assert doc["prices"]["SPX"]["spot"] == 6010.0
 
 
+def test_a_mark_well_behind_the_newest_one_says_it_is_older(tmp_path):
+    w = held(tmp_path)  # marked at 10:30
+    copy(w, "b")
+    mark(w, "b", DAY, "11:15")
+    older = lambda doc: {t["position_id"]: t["mark"]["older"] for t in doc["trades"]}  # noqa: E731
+    assert older(read(w)) == {PID: False, "b": False}  # 45 minutes: three marks, not a stretch yet
+    mark(w, "b", DAY, "11:16")
+    doc = read(w)
+    assert older(doc) == {PID: True, "b": False} and doc["priced"]["older"] == 1
+    # A loop that marks less often is not behind for it, and its graphs take the same gap.
+    doc = openread.read(w.arms, w.conn, today=MONDAY, now_minute=MIDDAY, mark_minutes=60)
+    assert older(doc) == {PID: False, "b": False}
+    assert doc["trades"][0]["path"]["gap_minutes"] == 180
+
+
 def test_one_past_its_expirys_close_is_waiting_and_counted_in_nothing(tmp_path):
     w = held(tmp_path, expiration=DAY)
     assert len(read(w)["trades"]) == 1 and read(w)["expired"] == []

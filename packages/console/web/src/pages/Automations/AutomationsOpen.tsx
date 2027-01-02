@@ -27,6 +27,7 @@ import {
   sidePhrase,
   strikeWords,
   toPlace,
+  unplaced,
   type Order,
   type Scale,
 } from "../../lib/automationsOpen";
@@ -72,7 +73,7 @@ const when = (session: string, time: string | null) => `${shortDay(session)}${ti
 
 const TOTAL_HELP = help("Everything open", [
   ["Net", "What every open trade has made since it opened, less its entry fees and entry slippage. Closing costs are not known yet."],
-  ["Since they opened", "The same before those entry costs. The today and groups tabs show this one."],
+  ["Since they opened", "The same before those entry costs. The today tab shows this one, from that day's prices only."],
   ["Most they can lose", "Every trade at its worst at once, at the price it opened."],
   [
     "A rolled trade",
@@ -106,10 +107,19 @@ function moneyRows(
   ];
 }
 
+const LATE =
+  "The time its own rule set has passed and it is still open. It closes or rolls once the loop is running and has the prices it needs.";
+
 function TotalChips({ doc }: { doc: AutomationsOpen }) {
   const { total, expired, priced } = doc;
+  const late = doc.trades.filter((t) => t.nextExit.overdue).length;
   return (
     <>
+      {late > 0 ? (
+        <span className="chip chip-warn" title={LATE}>
+          {late} late to close or roll
+        </span>
+      ) : null}
       {expired.length > 0 ? (
         <WarnChip tone="plain" label={`${expired.length} expired, not counted`} title="Waiting for the settlement price">
           {expired.map((e, i) => (
@@ -131,7 +141,7 @@ function TotalChips({ doc }: { doc: AutomationsOpen }) {
         </span>
       ) : null}
       {priced !== null && priced.older > 0 ? (
-        <span className="chip chip-warn" title="Last priced in an earlier session than the rest.">
+        <span className="chip chip-warn" title="Their last price is well behind the newest one. Each says when it was priced.">
           {priced.older} on an older price
         </span>
       ) : null}
@@ -162,7 +172,9 @@ function NothingOpen({ doc }: { doc: AutomationsOpen }) {
     >
       <Lead value="none" unit="open now">
         {next === null || may.length === 0
-          ? "nothing is held"
+          ? doc.expired.length > 0
+            ? "only expired trades, waiting to settle"
+            : "nothing is held"
           : `${plural(may.length, "automation")} may enter ${next.today ? "later today" : `on ${shortDay(next.list.session)}`}${first ? `, the first at ${clock12(first)}` : ""}`}
       </Lead>
       <p className="ao-none">A trade shows here from the minute it opens until it closes or expires.</p>
@@ -176,7 +188,8 @@ function NothingOpen({ doc }: { doc: AutomationsOpen }) {
 
 function TotalCard({ doc }: { doc: AutomationsOpen }) {
   const { total } = doc;
-  const first = doc.trades[0]!;
+  // One past its time is late, not next.
+  const first = doc.trades.find((t) => !t.nextExit.overdue);
   const counted = total.open - total.unpriced;
   return (
     <Card
@@ -197,13 +210,15 @@ function TotalCard({ doc }: { doc: AutomationsOpen }) {
               <dd>{dollars(total.maxLoss)}</dd>
               <dd>every trade at its worst</dd>
             </div>
-            <div>
-              <dt>{NEXT_LABEL[first.nextExit.how]}</dt>
-              <dd>{shortDay(first.nextExit.session)}</dd>
-              <dd>
-                {first.automation}, {clock12(first.nextExit.time)}
-              </dd>
-            </div>
+            {first === undefined ? null : (
+              <div>
+                <dt>{NEXT_LABEL[first.nextExit.how]}</dt>
+                <dd>{shortDay(first.nextExit.session)}</dd>
+                <dd>
+                  {first.automation}, {clock12(first.nextExit.time)}
+                </dd>
+              </div>
+            )}
           </dl>
         </div>
         <Rows rows={moneyRows(total, "Since they opened", false)} />
@@ -253,6 +268,10 @@ function Ruler({ t, scale, price }: { t: AutomationOpenTrade; scale: Scale | und
   );
 }
 
+/** When a mark is from: its time today, else its day. */
+const pricedAt = (m: { session: string; time: string | null }, doc: AutomationsOpen) =>
+  m.session === doc.today && m.time !== null ? clock12(m.time) : shortDay(m.session);
+
 const HOW = { close: null, roll: "rolls", settle: "expires" } as const;
 
 function TradeRow({
@@ -280,7 +299,7 @@ function TradeRow({
           </small>
         </span>
         <Ruler t={t} scale={scale} price={doc.prices[t.symbol]?.spot ?? null} />
-        <span className={t.near?.past ? "ao-near is-past" : "ao-near"}>{nearWords(t.near)}</span>
+        <span className={t.near?.past ? "ao-near is-past" : "ao-near"}>{nearWords(t)}</span>
         <span className="ao-when">
           <em>{how ?? "closes"} </em>
           {shortDay(t.nextExit.session)}
@@ -288,6 +307,7 @@ function TradeRow({
         </span>
         <b>
           <Cash v={t.net} />
+          {t.mark?.older ? <small>priced {pricedAt(t.mark, doc)}</small> : null}
         </b>
       </button>
     </li>
@@ -312,6 +332,7 @@ function ListCard({
   const { set } = useParamState();
   const scales = priceScales(doc);
   const past = trades.filter((t) => t.near?.past).length;
+  const unknown = trades.filter(unplaced).length;
   const anyBought = trades.some((t) =>
     t.legs.some((l) => (l.side ?? 0) > 0 && !t.legs.some((s) => (s.side ?? 0) < 0 && s.strike === l.strike)),
   );
@@ -322,15 +343,25 @@ function ListCard({
       className="ad-card pk-names"
       help={LIST_HELP}
       warnings={
-        past > 0 ? (
-          <span className="chip chip-warn" title="The price has gone beyond a strike it sold. That alone ends nothing; its rules decide.">
-            {past} past a sold strike
-          </span>
-        ) : (
-          <span className="chip" title="No price has gone beyond a strike these trades sold.">
-            none past a sold strike
-          </span>
-        )
+        <>
+          {unknown > 0 ? (
+            <span
+              className="chip chip-warn"
+              title="Their symbol has no recorded price yet, so how near a sold strike they are is not known."
+            >
+              {unknown} with no price to place
+            </span>
+          ) : null}
+          {past > 0 ? (
+            <span className="chip chip-warn" title="The price has gone beyond a strike it sold. That alone ends nothing; its rules decide.">
+              {past} past a sold strike
+            </span>
+          ) : unknown > 0 ? null : (
+            <span className="chip" title="No price has gone beyond a strike these trades sold.">
+              none past a sold strike
+            </span>
+          )}
+        </>
       }
     >
       <div className="pk-controls ao-controls">
@@ -441,11 +472,13 @@ function PickCard({ t, doc }: { t: AutomationOpenTrade; doc: AutomationsOpen }) 
             </span>
           ) : null}
           {t.nextExit.overdue ? (
-            <span
-              className="chip chip-warn"
-              title="Its rule's time has passed and it is still open: it is waiting for a price it can act on."
-            >
+            <span className="chip chip-warn" title={LATE}>
               late to {t.nextExit.how === "roll" ? "roll" : "close"}
+            </span>
+          ) : null}
+          {t.mark?.older ? (
+            <span className="chip chip-warn" title="Its last recorded price. The newest of the other trades is well after it.">
+              priced {t.mark.session === doc.today ? pricedAt(t.mark, doc) : when(t.mark.session, t.mark.time)}
             </span>
           ) : null}
           <span

@@ -402,16 +402,20 @@ def cmd_open(args) -> int:
 
     from . import db, openread
 
+    config = config_mod.load_config(args.config)
     try:
-        arms = config_mod.load_arms(config_mod.load_config(args.config))
+        arms = config_mod.load_arms(config)
     except ValueError as exc:
         return _print({"ok": False, "error": f"arms: {exc}"})
     if not Path(db.resolve_path(args.db)).exists():
         return _print({"ok": True, "absent": True, "trades": []})
     now = now_et()
+    every = float(config_mod.defaults(config)["mark_interval_minutes"])
     conn = db.connect_ro(args.db)
     try:
-        return _print(openread.read(arms, conn, today=now.date(), now_minute=minute_of_day(now)))
+        return _print(
+            openread.read(arms, conn, today=now.date(), now_minute=minute_of_day(now), mark_minutes=every)
+        )
     finally:
         conn.close()
 

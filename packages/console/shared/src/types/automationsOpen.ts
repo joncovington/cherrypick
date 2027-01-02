@@ -21,6 +21,8 @@ export type AutomationOpenEnd =
 
 export interface AutomationOpenPath {
   openMinute: number;
+  /** Longer than this between two marks is a stretch with no prices. */
+  gapMinutes: number;
   /** Every trading day from the entry to the last mark, one with no mark too. */
   sessions: Array<{ session: string; closeMinute: number }>;
   /** [place in `sessions`, minute, price, net]; the net is null where the mark was refused. */
@@ -45,8 +47,8 @@ export interface AutomationOpenTrade {
   entryFees: number;
   entrySlippage: number;
   maxLoss: number | null;
-  /** Its last usable mark, whatever session it is from. */
-  mark: { session: string; time: string | null; value: number } | null;
+  /** Its last usable mark, whatever session it is from; `older` when it is well behind the newest of them all. */
+  mark: { session: string; time: string | null; value: number; older: boolean } | null;
   since: number | null;
   net: number | null;
   best: number | null;
@@ -86,7 +88,7 @@ export interface AutomationsOpen {
   /** No ledger on this machine yet. */
   absent: boolean;
   today: string;
-  /** The newest mark, and how many trades were last priced in an earlier session. */
+  /** The newest mark, and how many trades are on a price well behind it. */
   priced: { session: string; time: string | null; older: number } | null;
   /** Soonest to end first. */
   trades: AutomationOpenTrade[];

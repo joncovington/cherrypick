@@ -31,11 +31,10 @@ import { TimeLineChart } from "../../components/chart/TimeLineChart";
 import { SERIES_COLORS } from "../../components/Charts";
 import { DecisionsCard } from "../../components/DecisionsCard";
 import { MeasurementBreaks } from "../../components/MeasurementBreaks";
-import { ListViewContext, ViewSwitch, useViewChoice } from "../../components/ViewSwitch";
 import { GuideLink } from "../../components/GuideLink";
 import { useAutomationsHistory, useGroupUnits } from "../../lib/api";
 import { fmtCash, fmtMoney, fmtNum } from "../../lib/format";
-import { TradeCard, TradeCards } from "../Live/TradeCard";
+import { TradeCard } from "../Live/TradeCard";
 import {
   automationHref,
   closedModel,

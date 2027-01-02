@@ -93,7 +93,8 @@ describe.skipIf(theirs === null)("the reader reads what the module itself prints
       "path",
     ] satisfies Array<keyof typeof t>)
       expect(t[k], k).toBeDefined();
-    expect(Object.keys(t.path).sort()).toEqual(["openMinute", "points", "sessions"]);
+    expect(Object.keys(t.path).sort()).toEqual(["gapMinutes", "openMinute", "points", "sessions"]);
+    expect(Object.keys(t.mark!).sort()).toEqual(["older", "session", "time", "value"]);
     expect(t.path.sessions[0]!.closeMinute).toBe(960);
     expect(t.nextExit.overdue).toBe(false);
     expect(Object.keys(d.total).sort()).toEqual(

@@ -32836,6 +32836,11 @@ button.ad-trow:hover {
 .ao-when {
   font-family: var(--num-face);
 }
+.ao-list button.pk-row > b small {
+  display: block;
+  font-family: var(--text-face);
+  font-weight: 400;
+}
 .ao-list .pk-row > .ao-name b {
   font-size: var(--fs-12);
 }

@@ -1369,13 +1369,14 @@ leaves out falls back to the first in the list. The other cards always cover eve
 
 - **What is open, and what is it worth now?** The net of everything open: what it has made since it opened less entry
   fees and entry slippage, at the middle price, before the unknown cost of closing. The rows beside it add up to it,
-  and their "Since they opened" is the figure the today and groups tabs call open. Chips carry the trades
-  that are waiting to settle (in no figure), the ones with no price (out of the money, in what they can lose), the
-  rolled ones, the ones on an older session's price, and when the prices are from, dated when that is not today.
+  and their "Since they opened" is the figure the today tab calls open, which counts that day's prices only. Chips
+  carry the trades late to close or roll, the ones waiting to settle (in no figure), the ones with no price (out of
+  the money, in what they can lose), the rolled ones, the ones whose price is well behind the newest (each says when
+  it was priced), and when the prices are from, dated when that is not today.
 - **Where is each price against its strikes?** One list, soonest to end first. Each row draws its strikes on a line
   shared by every trade on its symbol, with the price now and at entry, and says how far the nearest sold strike is.
   Beside it, the picked trade: its symbol's price against the strikes it sold and its net, on the same days, from the
-  loop's own marks (a night, a refused mark and a missed stretch break the line); its legs; the rows to its net; and
+  loop's own marks (a night, a mark without that figure and a missed stretch break the line); its legs; the rows to its net; and
   what would end it, a target and a stop as a move since it opened. On a tablet or a phone, picking a trade brings
   that card into view. Below, the most they can lose by automation.
 - **When does each one end?** The most they can lose by the day each trade's dated rule closes or rolls it, or it

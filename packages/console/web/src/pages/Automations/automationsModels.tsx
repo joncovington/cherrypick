@@ -6,7 +6,6 @@ import type {
   AutomationsLeg,
   AutomationsLine,
   AutomationsOpenMark,
-  AutomationsPosition,
   ModelledKind,
 } from "@console/shared";
 import { dollars, fmtCash, fmtMoney } from "../../lib/format";

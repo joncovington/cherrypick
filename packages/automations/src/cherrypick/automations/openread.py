@@ -9,7 +9,8 @@ Every figure is the ledger's, read read-only, or the module's own rule over it:
   that less the entry's fees and slippage, both already spent. What closing would cost is not known until
   it closes, so it is in neither.
 - **The mark** is the position's last usable one, whatever session it is from, with its session beside it:
-  before the open, the last session's prices are still the last there are. A position with no usable mark is
+  before the open, the last session's prices are still the last there are. One well behind the newest mark of
+  them all is `older`, so a net on a stale price says so. A position with no usable mark is
   left out of every money total and counted in `unpriced`; what it can lose is known, so that counts it.
 - **A rolled position** (`rolled_from`) starts at its roll: its entry is the long it kept, at its mid then,
   and the short sold beside it. What it made before belongs to the cycles closed before it.
@@ -34,6 +35,9 @@ from .paper_loop import close_minute as _close_minute
 
 #: A dated rule this many minutes past its time, with the trade still open, is waiting for something.
 LATE_MIN = 15
+
+#: This many marks missed in a row is a stretch without prices, not a slow tick.
+MISSED_MARKS = 3
 
 
 def _minute(hhmm: str) -> int:
@@ -62,7 +66,7 @@ def _marks(conn, position_id: str) -> list[dict]:
     ]
 
 
-def _path(pos: dict, marks: list[dict], costs: float) -> dict:
+def _path(pos: dict, marks: list[dict], costs: float, gap: float) -> dict:
     """The price and the net at each mark since the entry: `points` is [session's place in `sessions`, minute,
     spot, net], the net None where the mark was refused. Every trading day from the entry to the last mark has
     its place, so one the loop missed is a space and not a jump."""
@@ -82,6 +86,7 @@ def _path(pos: dict, marks: list[dict], costs: float) -> dict:
         points.append([at[m["session"]], m["minute"], m["spot"], net])
     return {
         "open_minute": RTH_OPEN_MIN,
+        "gap_minutes": gap,
         "sessions": [{"session": d.isoformat(), "close_minute": _close_minute(d)} for d in days],
         "points": points,
     }
@@ -163,13 +168,13 @@ def ends(pos: dict) -> list[dict]:
     return out
 
 
-def trade_view(conn, pos: dict, arm: dict | None, *, today: date, now_minute: int) -> dict:
+def trade_view(conn, pos: dict, arm: dict | None, *, today: date, now_minute: int, gap: float) -> dict:
     """One open position as it stands now."""
     marks = _marks(conn, pos["position_id"])
     last = next((m for m in reversed(marks) if m["value"] is not None), None)
     fees, slippage = pos.get("entry_fees") or 0.0, pos.get("entry_slippage") or 0.0
     costs = fees + slippage
-    path = _path(pos, marks, costs)
+    path = _path(pos, marks, costs, gap)
     nets = [p[3] for p in path["points"] if p[3] is not None] if last else []
     exit_ = day_mod.next_exit(pos)
     due = date.fromisoformat(exit_["session"])
@@ -244,8 +249,16 @@ def _prices(conn, trades: list[dict]) -> dict[str, dict]:
     return out
 
 
-def read(arms: dict[str, dict], conn, *, today: date, now_minute: int) -> dict:
-    """Everything held at `now_minute` of `today`, soonest to end first."""
+def _behind(mark: dict, newest: tuple[str, str], gap: float) -> bool:
+    """Is the mark from an earlier session than the newest, or a stretch behind it in the same one?"""
+    session, time = newest
+    return mark["session"] < session or _minute(time) - _minute(mark["time"]) > gap
+
+
+def read(arms: dict[str, dict], conn, *, today: date, now_minute: int, mark_minutes: float = 15) -> dict:
+    """Everything held at `now_minute` of `today`, soonest to end first. `mark_minutes` is how often the loop
+    marks (`mark_interval_minutes`)."""
+    gap = MISSED_MARKS * mark_minutes
     t = today.isoformat()
     over = now_minute >= _close_minute(today)
     held, expired = [], []
@@ -256,7 +269,8 @@ def read(arms: dict[str, dict], conn, *, today: date, now_minute: int) -> dict:
                 {"automation": pos["arm"], "symbol": pos["symbol"], "expiration": pos["expiration"]}
             )
         else:
-            held.append(trade_view(conn, pos, arms.get(pos["arm"]), today=today, now_minute=now_minute))
+            arm = arms.get(pos["arm"])
+            held.append(trade_view(conn, pos, arm, today=today, now_minute=now_minute, gap=gap))
     held.sort(
         key=lambda v: (v["next_exit"]["session"], v["next_exit"]["time"], v["entry_session"], v["automation"])
     )
@@ -266,6 +280,8 @@ def read(arms: dict[str, dict], conn, *, today: date, now_minute: int) -> dict:
 
     priced = [v for v in held if v["net"] is not None]
     newest = max(((v["mark"]["session"], v["mark"]["time"]) for v in priced), default=None)
+    for v in priced:
+        v["mark"]["older"] = _behind(v["mark"], newest, gap)
     total = {
         **_share(held),
         "rolled": sum(1 for v in held if v["rolled"]),
@@ -303,7 +319,7 @@ def read(arms: dict[str, dict], conn, *, today: date, now_minute: int) -> dict:
         else {
             "session": newest[0],
             "time": newest[1],
-            "older": sum(1 for v in priced if v["mark"]["session"] < newest[0]),
+            "older": sum(1 for v in priced if v["mark"]["older"]),
         },
         "trades": held,
         "prices": prices,

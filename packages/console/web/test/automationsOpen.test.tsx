@@ -118,6 +118,37 @@ describe("Automations › positions", () => {
     expect(html(MIXED, "/automations/positions?trade=p4")).not.toContain("ao-graphs");
   });
 
+  it("says which trade the older price belongs to, in the list and on its card", () => {
+    const list = card(words(MIXED, "/automations/positions?trade=p2"), "Open trades", "Most they can lose, by automation");
+    expect(list.match(/priced Jan 19/g)).toHaveLength(1);
+    expect(words(MIXED, "/automations/positions?trade=p5")).toContain("priced Jan 19, 3:59 PM");
+    expect(words(OPEN)).not.toContain("priced Jan 19");
+    // One stuck earlier the same day gives its time.
+    const stuck = {
+      ...OPEN,
+      trades: OPEN.trades.map((t, i) => (i === 0 ? { ...t, mark: { ...t.mark!, time: "10:00", older: true } } : t)),
+    };
+    expect(card(words(stuck), "Open trades")).toContain("priced 10:00 AM");
+  });
+
+  it("names the next to close as one whose time has not passed, and counts the late ones", () => {
+    const out = card(words(MIXED), "Everything open", "Open trades");
+    expect(out).toContain("1 late to close or roll");
+    expect(out).toContain("Next to close Jan 22 calendar-7-30, 3:30 PM");
+    expect(words(OPEN)).not.toContain("late to close");
+    const all = { ...MIXED, trades: MIXED.trades.map((t) => ({ ...t, nextExit: { ...t.nextExit, overdue: true } })) };
+    expect(words(all)).not.toContain("Next to");
+  });
+
+  it("never says none sold, or none past, of a trade whose symbol has no price", () => {
+    const blind = { ...OPEN, prices: {}, trades: OPEN.trades.map((t) => ({ ...t, near: null })) };
+    const list = card(words(blind), "Open trades", "Most they can lose, by automation");
+    expect(list).toContain("9 with no price to place");
+    expect(list).toContain("no price yet");
+    expect(list).not.toContain("none sold");
+    expect(list).not.toContain("none past");
+  });
+
   it("says nothing is open, and why when the module could not be read", () => {
     expect(words(NONE)).toContain("none open now");
     expect(words(NONE)).not.toContain("When does each one end?");
@@ -152,7 +183,7 @@ describe("the words and places of the open trades", () => {
       "below the call it sold",
       "above the call it sold",
     ]);
-    expect([n("P", 1.2), n("C", -1.2), n("P", 0.04), null].map(nearWords)).toEqual([
+    expect([n("P", 1.2), n("C", -1.2), n("P", 0.04), null].map((near) => nearWords({ near, legs: [] }))).toEqual([
       "put 1.2% away",
       "call 1.2% past",
       "at the put",
@@ -178,6 +209,7 @@ describe("the words and places of the open trades", () => {
   it("breaks the line at a night, a refused mark and a missed stretch", () => {
     const path = {
       openMinute: 570,
+      gapMinutes: 45,
       sessions: [
         { session: "2027-01-19", closeMinute: 960 },
         { session: "2027-01-20", closeMinute: 960 },
@@ -193,6 +225,8 @@ describe("the words and places of the open trades", () => {
     };
     expect(runs(path, "net").map((r) => r.map((p) => p[1]))).toEqual([[1, 2], [3], [4], [5]]);
     expect(runs(path, "price").at(-1)![0]![0]).toBe(50);
+    // A loop that marks less often has missed nothing in the same stretch.
+    expect(runs({ ...path, gapMinutes: 180 }, "net").map((r) => r.map((p) => p[1]))).toEqual([[1, 2], [3, 4], [5]]);
   });
 
   it("names a handful of days under a long trade", () => {
