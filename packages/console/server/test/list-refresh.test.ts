@@ -1,10 +1,15 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import Fastify from "fastify";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { ConsoleConfig } from "../src/config.js";
 import { readCreditSpreadList, readDebitSpreadList, readIncomeList, readJadeLizardList } from "../src/readers/incomeLists.js";
+import { etParts } from "../src/readers/earningsCommon.js";
 import type { ListClock } from "../src/readers/listRefresh.js";
+import { registerScreenerRoutes } from "../src/routes/screeners.js";
+import { setMarketHolidaysCaller } from "../src/services/marketHolidaysBridge.js";
+import type { SpawnedJson } from "../src/services/moduleCli.js";
 
 /**
  * A list refreshed during the day (`technicals income-lists --intraday`) on the four income tabs: shown with no
@@ -250,5 +255,32 @@ describe("the recorded list still to come", () => {
       jobs: { "report-income-refresh": { enabled: false, schedule: "daily 10:45 ET, trading days" } },
     });
     expect(refresh(NOON)).toMatchObject({ times: [], next: null, record: null });
+  });
+});
+
+describe("GET /api/screeners/own/:list", () => {
+  afterEach(() => setMarketHolidaysCaller());
+
+  it("answers each list with its own, and asks the calendar only when there is a refresh to speak of", async () => {
+    const today = etParts(Date.now()).date;
+    let asked = 0;
+    setMarketHolidaysCaller(() => {
+      asked += 1;
+      return { ok: true, json: { holidays: { "2027": [] }, early_closes: { "2027": [today] } } } as unknown as SpawnedJson;
+    });
+    const app = Fastify();
+    registerScreenerRoutes(app, config);
+    const get = async (list: string) => (await app.inject(`/api/screeners/own/${list}`)).json() as Record<string, unknown>;
+    expect(await get("short-puts")).toMatchObject({ list: "short-puts", day: FRI, refresh: null });
+    expect(asked).toBe(0);
+    refreshed(today);
+    for (const list of LISTS) expect(await get(list)).toMatchObject({ day: today, refresh: { shown: true, current: true, record: null } });
+    expect(asked).toBeGreaterThan(0);
+    expect(await get("covered-calls")).toMatchObject({ list: "covered-calls" });
+    expect(await get("credit-spreads")).toHaveProperty("rule.creditShare");
+    expect(await get("debit-spreads")).toHaveProperty("rule.ivRankMax");
+    expect(await get("jade-lizards")).toHaveProperty("rule.putDelta");
+    expect((await app.inject("/api/screeners/own/nope")).statusCode).toBe(404);
+    await app.close();
   });
 });
