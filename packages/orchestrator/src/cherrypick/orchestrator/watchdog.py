@@ -23,6 +23,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from cherrypick.core import calendar as core_calendar
 from cherrypick.core import exitcodes
 from cherrypick.core import home as core_home
 from cherrypick.core import streamcache as _streamcache
@@ -3251,8 +3252,9 @@ def _fixed_time_job_findings(jobs: dict[str, dict[str, Any]], now: datetime) -> 
     The supervisor has always recorded both and told no one (2026-10-08): a nightly fetch could fail
     or never run for days with only the console's job table to show it. A failure with a retry still
     pending (`RETRY_ON_FAILURE` cleared its fire stamp) is not news yet; a job that alerts on its own
-    failure (`jobspec.NOTIFIES_OWN_FAILURE`) is not repeated, nor is a pipeline whose failed steps all do; a
-    stop someone asked for is not a failure, and neither is data lost for good (`state/data-gaps.json`)."""
+    failure (`jobspec.NOTIFIES_OWN_FAILURE`, and `MISS_WATCHED_ELSEWHERE` for a miss) is not repeated,
+    nor is a pipeline whose failed steps all do; a stop someone asked for is not a failure, and neither
+    is data lost for good (`state/data-gaps.json`)."""
     now_utc = now.astimezone(timezone.utc)
 
     def recent(stamp) -> bool:
@@ -3270,7 +3272,7 @@ def _fixed_time_job_findings(jobs: dict[str, dict[str, Any]], now: datetime) -> 
             continue
         if st.get("held") or st.get("running_pid"):
             continue
-        if st.get("missed") and recent(st["missed"]):
+        if st.get("missed") and recent(st["missed"]) and jid not in jobspec.MISS_WATCHED_ELSEWHERE:
             missed.append(jid)
             missed_ids.append(f"{jid}@{st['missed']}")
             continue
@@ -3758,6 +3760,66 @@ def _snapshot_version(path: Path) -> int | None:
         return None
 
 
+def _refreshed_at(today: str) -> datetime | None:
+    """When the quotes of today's refreshed income lists were taken, None without a complete list."""
+    path = core_home.data_dir("technicals", env="TECHNICALS_DATA_DIR") / "income-lists" / "intraday"
+    doc = _read_json_file(path / f"{today}.json") or {}
+    if not doc.get("chain_complete"):
+        return None
+    try:
+        return datetime.fromisoformat(str(doc.get("chain_taken_at")))
+    except ValueError:
+        return None
+
+
+def _check_income_refresh(cfg: dict[str, Any], now: datetime) -> list[Finding]:
+    """WARN when the last two refreshes of the income lists that were due today (`report-income-refresh`)
+    both used up their catch-up and no list has been built from quotes taken since the earlier of them was
+    due. One refresh that fails or never starts is not news: the page keeps the last list with its time,
+    and the next one is an hour away. The job's failures and misses are reported nowhere else.
+
+    Posted once a day (`members`), and OK only when a refresh did land, so that "Recovered" is never said
+    of a day that just ended. Otherwise there is no finding: while the job is off, outside the measuring
+    window, and from the recorded run on (`income_chains_at`), when that day's own list takes over. A time
+    whose catch-up was over before the job was switched on is not counted (`enabled_since`)."""
+    mr = cfgmod.market_report_settings(cfg)
+    times = jobspec.income_refresh_times(mr)
+    if not times:
+        return []
+
+    def at(hhmm: str) -> datetime:
+        h, m = jobspec._hhmm(hhmm)
+        return now.replace(hour=h, minute=m, second=0, microsecond=0)
+
+    close = timeutil.session_close(now)
+    ends = now.replace(hour=close.hour, minute=close.minute, second=0, microsecond=0) - timedelta(minutes=30)
+    if not core_calendar.is_trading_day(now.date()) or not (
+        at("10:00") <= now < min(at(str(mr["income_chains_at"])), ends)
+    ):
+        return []
+    catchup = timedelta(minutes=jobspec.CATCHUP_MINUTES["report-income-refresh"])
+    came_on = jobspec._stamp_time((_supervisor_job("report-income-refresh") or {}).get("enabled_since"))
+    due = [t for t in map(at, times) if came_on is None or t + catchup > came_on]
+    over = [t for t in due if t + catchup <= now][-2:]
+    taken = _refreshed_at(now.date().isoformat())
+    key, title = "screeners.refresh", "Income list refresh"
+    clock = f"{taken.astimezone(now.tzinfo):%H:%M} ET" if taken else None
+    if len(over) == 2 and (taken is None or taken < over[0]):
+        have = f"quotes from {clock}" if clock else "the last recorded list"
+        return [
+            Finding(
+                key,
+                WARN,
+                title,
+                f"the {over[0]:%H:%M} and {over[1]:%H:%M} ET refreshes of the income lists brought nothing "
+                f"new: the Screeners page still shows {have}. logs/supervisor.log has the runs of "
+                "report-income-refresh.",
+                members=(now.date().isoformat(),),
+            )
+        ]
+    return [Finding(key, OK, title, f"the quotes are from {clock}")] if clock else []
+
+
 def _check_manage_snapshot(cfg: dict[str, Any]) -> list[Finding]:
     """WARN while the newest manage snapshot was taken by older code than is installed: a merge that
     raises SNAPSHOT_VERSION lands after the day's last run, and until the next one the views that need
@@ -4088,6 +4150,14 @@ def run(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
     findings += _check_config_health()
     findings += _check_disk_space(cfg)
     findings += _check_manage_snapshot(cfg)
+    try:
+        findings += _check_income_refresh(cfg, now)
+    except Exception as exc:
+        findings.append(
+            Finding(
+                "screeners.refresh", WARN, "Income list refresh check failed", f"{type(exc).__name__}: {exc}"
+            )
+        )
     try:
         findings += _check_duplicate_processes(cfg)
     except Exception as exc:
