@@ -132,8 +132,41 @@ describe("Automations › decisions", () => {
   });
 
   it("gives the nearest reading that was not enough, and says when the range was not one throughout", () => {
-    expect(words(STOPPED)).toContain("Sessions that reached this rule 17 of 20 Enough to pass 3 Closest miss, Jan 14 48");
+    expect(words(STOPPED)).toContain("Sessions with a reading 17 of 20 Enough to pass 3 Closest miss, Jan 14 48");
     expect(words(STOPPED, { r: { ...rule(STOPPED), changed: true, leftOut: 4 } })).toMatch(/its range changed.*4 sessions not read/);
+  });
+
+  it("does not call one that may still enter decided", () => {
+    const t = all(STOPPED);
+    const c = t.rows.find((r) => r.name === "put-spread-1300")!.cells.find((x) => x.session === "2027-01-20")!;
+    Object.assign(c, { kind: "pending", out: null });
+    const out = words(STOPPED, { t, d: { ...one(STOPPED), kind: "pending", out: null } });
+    expect(out).toContain("needed, and it may still enter");
+    expect(out).toContain("not met yet");
+    expect(out).not.toMatch(/so it did not enter|stopped here/);
+  });
+
+  it("does not pass the last recorded try for the one that ended the session", () => {
+    const d = { ...one(STOPPED), kind: "no_data" as const, out: "No price for its underlying", turnedOn: null, rules: [], later: true };
+    const out = words(STOPPED, { d });
+    expect(out).toContain("No price for its underlying");
+    expect(out).toContain("It was stopped again after the last try on record");
+    expect(out).not.toContain("at 1:04 PM");
+  });
+
+  it("marks only a rule that had held it back, and counts the tries the ledger did", () => {
+    const d = one(ENTERED);
+    expect(words(ENTERED, { d: { ...d, turnedOn: { ...d.turnedOn!, passed: true } } }).match(/on its third try/g)?.length).toBe(1);
+    expect(words(ENTERED).match(/on its third try/g)?.length).toBe(2);
+    const t = all(ENTERED);
+    t.rows.find((r) => r.name === d.name)!.cells.find((c) => c.session === d.session)!.tries = 5;
+    expect(words(ENTERED, { t })).toContain("entered on its fifth try");
+  });
+
+  it("links to the closed trades its net adds up, under the same filters", () => {
+    expect(html(STOPPED)).toContain('href="/automations/history?from=2027-01-20&amp;to=2027-01-20"');
+    const at = "/automations/decisions?symbol=INDX&pick=put-spread-1300&date=2027-01-20";
+    expect(html(STOPPED, { at })).toContain('href="/automations/history?from=2027-01-20&amp;to=2027-01-20&amp;symbol=INDX"');
   });
 
   it("says when a session kept no record of its tries", () => {

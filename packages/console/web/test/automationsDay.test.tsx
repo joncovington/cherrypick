@@ -62,6 +62,14 @@ describe("Automations › today", () => {
     expect(words({ ...CLOSED, book: { ...CLOSED.book, change: 12.5 } })).toContain("+$12.50 open trades, today");
   });
 
+  it("links a decision to its rules on the decisions tab once it is made", () => {
+    const c = CLOSED.cards.find((x) => x.due && x.decision?.kind === "rule")!;
+    const at = `/automations/summary?auto=${c.name}`;
+    const href = `href="/automations/decisions?pick=${c.name}&amp;date=${CLOSED.session}"`;
+    expect(text(CLOSED, at)).toContain(href);
+    expect(text(only(CLOSED, c.name, { decision: { ...c.decision!, kind: "pending" } }), at)).not.toContain("decisions?pick=");
+  });
+
   it("reads none, never a zero, where nothing closed", () => {
     const out = words(MIDDAY);
     expect(out).toContain("none yet closed today, net nothing has closed yet");

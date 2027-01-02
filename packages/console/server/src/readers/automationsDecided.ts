@@ -137,7 +137,7 @@ function narrow(all: Everything, q: AutomationsDecidedQuery): AutomationsDecided
     today: all.today,
     options: { automations: sorted(everything.map((x) => x.name)), symbols: sorted(everything.map((x) => x.symbol)) },
     sessions,
-    unrecorded: all.unrecorded.filter((s) => inRange(s, q.range)),
+    unrecorded: all.unrecorded.filter((s) => made.some((d) => d.session === s)),
     decided: made.length,
     counts,
     pending: here.decisions.length - made.length,
@@ -197,6 +197,7 @@ export async function readAutomationDecidedOne(name: string, session: string, no
     turnedOn: null,
     tries: [],
     rules: [],
+    later: false,
     opened: null,
     times: {},
   };

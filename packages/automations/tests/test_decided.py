@@ -18,7 +18,7 @@ NOW = {"today": date.fromisoformat(NEXT), "now_minute": 9 * 60}
 
 
 def every(w, **kw):
-    return decided.read(w.arms, w.conn, recorded={p.stem for p in w.replay.glob("*.jsonl")}, **{**NOW, **kw})
+    return decided.read(w.arms, w.conn, directory=w.replay, **{**NOW, **kw})
 
 
 def one(w, name=ARM, session=DAY, **kw):
@@ -91,6 +91,10 @@ def test_a_window_still_open_is_pending_today_and_decided_once_the_session_is_ov
     running = {"today": date.fromisoformat(DAY), "now_minute": 601}
     (d,) = every(w, **running)["decisions"]
     assert (d["kind"], d["out"]) == ("pending", None) and every(w, **running)["unrecorded"] == []
+    # Nor is today named before its first try is written.
+    (w.replay / f"{DAY}.jsonl").rename(w.replay / "away")
+    assert every(w, **running)["unrecorded"] == []
+    (w.replay / "away").rename(w.replay / f"{DAY}.jsonl")
     assert every(w)["decisions"][0]["kind"] == "rule"
 
 
@@ -167,6 +171,41 @@ def test_the_rules_are_the_ones_it_was_decided_by_not_todays(tmp_path):
     assert o["turned_on"]["needs"] and o["out"] == "Day's move too high"
 
 
+def test_a_reason_is_worded_by_the_rule_it_met_when_that_has_changed_since(tmp_path):
+    w = refused(tmp_path)
+    for arms in ({ARM: {**w.arms[ARM], "gates": [{"gate": "sd_change", "min": -99, "max": 99}]}}, {}):
+        w.arms = arms
+        assert every(w)["decisions"][0]["out"] == one(w)["out"] == "Day's move too high"
+
+
+def test_a_stop_after_the_last_recorded_try_is_the_registers_alone(tmp_path):
+    w = refused(tmp_path)
+    w.conn.execute("UPDATE automations_entries SET refusal = 'no_spot', detail = NULL")
+    o = one(w)
+    assert (o["kind"], o["later"], o["turned_on"], o["rules"]) == ("no_data", True, None, [])
+    assert len(o["tries"]) == 2 and rule(w)["found"] is False
+
+
+def test_a_try_that_opened_nothing_is_not_an_entry(tmp_path):
+    w = world(tmp_path)
+    tick(w, at(10, 0))
+    w.conn.execute(
+        "UPDATE automations_entries SET outcome = 'missed', refusal = 'unpriced', position_id = NULL"
+    )
+    o = one(w)
+    assert [(t["entered"], t["word"]) for t in o["tries"]] == [(False, "not opened")] and o["later"] is True
+
+
+def test_a_record_from_before_a_limit_was_written_reads_as_it_ran(tmp_path):
+    w = refused(tmp_path)
+    path = w.replay / f"{DAY}.jsonl"
+    lines = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines()]
+    for x in lines:
+        x["arms"][ARM]["limits"] = {}
+    path.write_text("".join(json.dumps(x) + "\n" for x in lines), encoding="utf-8")
+    assert one(w)["max_open"] == 1
+
+
 def test_a_line_the_loop_is_still_writing_is_left_out(tmp_path):
     w = refused(tmp_path)
     with (w.replay / f"{DAY}.jsonl").open("a", encoding="utf-8") as fh:
@@ -198,6 +237,8 @@ def test_two_rules_of_one_name_keep_their_own_ranges():
     two = ({"gate": "gex_ratio", "strikes": 5, "min": 1}, {"gate": "gex_ratio", "strikes": 9, "min": 3})
     g = decided.decider([_t("gate:gex_ratio", ("gate:gex_ratio", 2), ("gate:gex_ratio", 2), gates_=two)])
     assert (g["nth"], g["spec"]["min"]) == (1, 3)
+    went = _t("enter", ("gate:gex_ratio", 2), ("gate:gex_ratio", 4), gates_=two)
+    assert decided._find(went, g)["value"] == 4
 
 
 # --------------------------------------------------------------------------- the rule on every session

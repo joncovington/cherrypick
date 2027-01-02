@@ -8,7 +8,7 @@
  * up squares and change no count; `?pick=` and `?date=` are the square picked.
  */
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import type {
   AutomationDecidedCell,
   AutomationDecidedOne,
@@ -171,7 +171,11 @@ function WhyCard({ t, light, onWhy }: { t: AutomationsDecided; light: Light; onW
     <Card title="What kept them out" collapseKey="automations-decided-why" className="fl-w6 pf-cq" help={WHY_HELP}>
       {listed.length === 0 ? (
         <Empty title={t.decided === t.counts.entered ? "Nothing kept one out" : "No reason of this kind"}>
-          {t.decided === t.counts.entered ? "Every decision here was an entry." : "Pick every outcome to see them all."}
+          {t.decided === 0
+            ? "Nothing here has been decided yet."
+            : t.decided === t.counts.entered
+              ? "Every decision here was an entry."
+              : "Pick every outcome to see them all."}
         </Empty>
       ) : (
         <ul className="dq-why">
@@ -364,15 +368,18 @@ const maxLoss = (v: number | null): ReactNode => (v === null ? NR : `$${Math.rou
 function PickLead({ d, tries }: { d: AutomationDecidedOne; tries: number }) {
   const last = d.tries.at(-1);
   const o = d.opened;
+  // The ledger counts the tries no record was kept of too.
+  const most = Math.max(tries, d.tries.length);
+  const waits = d.kind === "pending";
   if (d.kind === "entered")
     return (
       <div className="dq-leads">
         <Lead value={o?.minute == null ? "Entered" : minuteWords(o.minute)} unit={o?.minute == null ? "" : "entered"}>
-          {d.tries.length > 0 ? tryWords(d.tries.length) : "its tries were not recorded"}
+          {d.tries.length > 0 ? tryWords(most) : "its tries were not recorded"}
         </Lead>
-        {o === null || o.price === null ? null : (
+        {o === null || o.price === null || o.cash === null ? null : (
           <Lead value={fmtPrice(o.price)} unit="per share">
-            <Cash v={o.cash} /> {(o.cash ?? 0) < 0 ? "paid" : "taken in"}, at the middle price
+            <Cash v={o.cash} /> {o.cash < 0 ? "paid" : "taken in"}, at the middle price
           </Lead>
         )}
       </div>
@@ -381,21 +388,20 @@ function PickLead({ d, tries }: { d: AutomationDecidedOne; tries: number }) {
     return (
       <div className="dq-leads">
         <Lead value={d.turnedOn.read} unit={`at ${minuteWords(last.minute)}`}>
-          {d.turnedOn.label}, {d.tries.length === 1 ? "its only try" : "its last try"}
+          {d.turnedOn.label}, {most === 1 ? "its only try" : "its last try"}
         </Lead>
         {d.turnedOn.needs === null ? null : (
           <Lead value={<span className="dq-needs">{d.turnedOn.needs}</span>} unit="">
-            needed, so it did not enter
+            {waits ? "needed, and it may still enter" : "needed, so it did not enter"}
           </Lead>
         )}
       </div>
     );
-  const waits = d.kind === "pending";
   const tried = last !== undefined || tries === 0 ? null : `It tried ${tries === 1 ? "once" : `${tries} times`} with nothing to read.`;
   return (
     <Lead
       value={<span className="dq-needs">{waits ? "Still to decide" : d.kind === "not_due" ? "Not due that day" : d.out}</span>}
-      unit={last === undefined ? "" : `at ${minuteWords(last.minute)}`}
+      unit={last === undefined || d.later ? "" : `at ${minuteWords(last.minute)}`}
     >
       {waits && d.window !== null
         ? `It may enter from ${spanWords(...d.window)}.`
@@ -421,8 +427,9 @@ function readOf(r: AutomationRuleRead): string {
   return /^\d{4}-\d{2}-\d{2}$/.test(r.read) ? shortDay(r.read) : r.read;
 }
 
-function RuleList({ d }: { d: AutomationDecidedOne }) {
-  const late = d.kind === "entered" && d.tries.length > 1 ? d.turnedOn?.label : undefined;
+function RuleList({ d, tries }: { d: AutomationDecidedOne; tries: number }) {
+  // Only a rule that held it back before: not the last one it passed.
+  const late = d.kind === "entered" && d.turnedOn?.passed === false ? d.turnedOn?.label : undefined;
   return (
     <ol className="dq-rules">
       {d.rules.map((r, i) => {
@@ -437,11 +444,11 @@ function RuleList({ d }: { d: AutomationDecidedOne }) {
             <b>{readOf(r)}</b>
             {r.state === "bad" ? (
               <span className="chip chip-warn" title="The first rule not met ends the try. The ones after it were not checked.">
-                stopped here
+                {d.kind === "pending" ? "not met yet" : "stopped here"}
               </span>
             ) : r.label === late ? (
               <span className="chip" title="It was not met on the tries before.">
-                {tryWords(d.tries.length)}
+                {tryWords(Math.max(tries, d.tries.length))}
               </span>
             ) : (
               <span />
@@ -499,6 +506,9 @@ function PickCard({ p, q }: { p: Picked; q: ReturnType<typeof useAutomationDecid
           {!d.recorded && kind !== null && kind !== "pending" ? (
             <p className="muted dq-note">No record of each try was kept that session, so only its last reason is known.</p>
           ) : null}
+          {d.later ? (
+            <p className="muted dq-note">It was stopped again after the last try on record, so its readings then are not known.</p>
+          ) : null}
           {tiles.length > 0 ? (
             <section>
               <h4>Each minute it tried</h4>
@@ -519,7 +529,7 @@ function PickCard({ p, q }: { p: Picked; q: ReturnType<typeof useAutomationDecid
           {d.rules.length > 0 ? (
             <section>
               <h4>Every rule, in the order it checks them</h4>
-              <RuleList d={d} />
+              <RuleList d={d} tries={p.cell.tries} />
             </section>
           ) : null}
           {d.opened === null ? null : <Opened o={d.opened} />}
@@ -553,18 +563,22 @@ function LogCard({
   t,
   picked,
   times,
+  only,
   onPick,
   onDay,
 }: {
   t: AutomationsDecided;
   picked: Picked;
   times: Record<string, number>;
+  only: Record<string, string>;
   onPick: (name: string, date: string) => void;
   onDay: (date: string) => void;
 }) {
   const day = picked.cell.session;
   const days = [...new Set(t.rows.flatMap((r) => r.cells.map((c) => c.session)))].sort().reverse();
   const end = t.ends.find((e) => e.session === day);
+  // Under the same filters, so that its net is the one above.
+  const closed = new URLSearchParams({ from: day, to: day, ...only }).toString();
   const when = (at: number) => (at < 0 ? "Overnight" : at > 1440 ? "–" : minuteWords(at));
   return (
     <Card
@@ -622,7 +636,7 @@ function LogCard({
       )}
       <Foot>
         <More to={`/automations/summary?date=${day}`}>The day</More>
-        {end === undefined ? null : <More to={`/automations/history?from=${day}&to=${day}`}>Closed trades</More>}
+        {end === undefined ? null : <More to={`/automations/history?${closed}`}>Closed trades</More>}
       </Foot>
     </Card>
   );
@@ -632,7 +646,10 @@ function LogCard({
 
 const RULE_HELP = help("How close it came", [
   ["Which rule", "The one that decided the square you picked: what stopped it or, where it entered, what it passed last."],
-  ["Each dot", "The last reading on each session it was due. A hollow dot has none: an earlier check ended it, or it was not recorded."],
+  [
+    "Each dot",
+    "The last reading on each session it was due. A hollow dot has none: an earlier check ended it, it could not be read, or it was not recorded.",
+  ],
   ["Enough to pass", "As the loop judged it that day, by the range it had then. The lines are the range of the square you picked."],
 ]);
 
@@ -673,7 +690,7 @@ function RuleCard({ name, q }: { name: string; q: ReturnType<typeof useAutomatio
           <RuleGraph r={r} />
           <Rows
             rows={[
-              { label: "Sessions that reached this rule", value: `${r.reached} of ${r.due}` },
+              { label: "Sessions with a reading", value: `${r.reached} of ${r.due}` },
               { label: "Enough to pass", value: fmtCount(r.passed) },
               ...(r.closest === null ? [] : [{ label: `Closest miss, ${shortDay(r.closest.session)}`, value: r.closest.read ?? NR }]),
             ]}
@@ -697,7 +714,7 @@ export function RuleGraph({ r }: { r: AutomationDecidedRule }) {
   const n = r.points.length;
   const x = (i: number) => (100 * (i + 0.5)) / n;
   const kinds = new Set(r.points.map(pointClass));
-  const said = `${r.label}: ${r.reached} of ${plural(r.due, "session")} reached it and ${r.passed} passed, ${r.needs ?? ""}`;
+  const said = `${r.label}: ${r.reached} of ${plural(r.due, "session")} read it and ${r.passed} passed, ${r.needs ?? ""}`;
   const key: Array<[string, string]> = [
     ["is-entered", "it entered"],
     ["is-passed", "passed, but it did not enter"],
@@ -709,7 +726,11 @@ export function RuleGraph({ r }: { r: AutomationDecidedRule }) {
       <div className="dq-graph">
         <div className="dq-plot" role="img" aria-label={said}>
           {r.bounds.map((b) => (
-            <span key={b.side} className="dq-line" style={{ top: `${y(b.value).toFixed(2)}%` }}>
+            <span
+              key={b.side}
+              className={`dq-line ${r.bounds.length > 1 ? `is-${b.side}` : ""}`}
+              style={{ top: `${y(b.value).toFixed(2)}%` }}
+            >
               <span>
                 <b>{b.read}</b>
                 <small>{b.side === "min" ? "or more" : "or less"}</small>
@@ -717,7 +738,7 @@ export function RuleGraph({ r }: { r: AutomationDecidedRule }) {
             </span>
           ))}
           {r.points.map((p, i) => {
-            const why = p.read ?? (p.recorded ? "no reading, an earlier check ended it" : "no minute record");
+            const why = p.read ?? (p.recorded ? "no reading" : "no minute record");
             const to = p.value === null ? null : against(p.value, r);
             const top = p.value === null ? y(r.bounds[0]?.value ?? lo) : y(p.value);
             return (
@@ -770,22 +791,31 @@ function useJump(): () => void {
 function PickedParts({
   t,
   picked,
+  only,
   onPick,
   onDay,
 }: {
   t: AutomationsDecided;
   picked: Picked;
+  only: Record<string, string>;
   onPick: (name: string, date: string) => void;
   onDay: (date: string) => void;
 }) {
   const { name } = picked.row;
   const date = picked.cell.session;
   const q = useAutomationDecidedOne(name, date);
+  // A link that names a decision lands on it, once it has been read.
+  const named = useRef(new URLSearchParams(useLocation().search).has("pick"));
+  useEffect(() => {
+    if (!q.isFetched || !named.current) return;
+    named.current = false;
+    document.querySelector(".dq-pick")?.scrollIntoView({ block: "start" });
+  }, [q.isFetched]);
   return (
     <>
       <Section concept="live" tag={null} question="Why did it do that?">
         <PickCard p={picked} q={q} />
-        <LogCard t={t} picked={picked} times={q.data?.times ?? {}} onPick={onPick} onDay={onDay} />
+        <LogCard t={t} picked={picked} times={q.data?.times ?? {}} only={only} onPick={onPick} onDay={onDay} />
       </Section>
       {q.data?.turnedOn == null ? null : <OtherDays name={name} date={date} />}
     </>
@@ -898,7 +928,13 @@ export function AutomationsDecidedView({ breaks }: { breaks: AutomationsPayload[
           <Section concept="hist" tag={null} question="Which days did each one trade?">
             <GridCard t={t} picked={picked} light={light} end={end} size={size} onEnd={(e) => setLeft({ key, end: e })} onPick={pick} />
           </Section>
-          <PickedParts t={t} picked={picked} onPick={pick} onDay={day} />
+          <PickedParts
+            t={t}
+            picked={picked}
+            only={{ ...(scope.auto === null ? {} : { auto: scope.auto }), ...(scope.symbol === null ? {} : { symbol: scope.symbol }) }}
+            onPick={pick}
+            onDay={day}
+          />
         </>
       ) : null}
     </div>

@@ -142,6 +142,9 @@ describe("the automations' decisions", () => {
     expect(t.options).toEqual({ automations: ["alpha", "beta", "delta"], symbols: ["BRDX", "INDX"] });
     expect(t.sessions).toEqual(["2026-11-23", "2026-11-24", "2026-11-25"]);
     expect((await read({ range: { from: "2026-11-24", to: null } })).unrecorded).toEqual([]);
+    expect(t.unrecorded).toEqual(["2026-11-23"]);
+    give({ ...ALL, unrecorded: ["2026-11-25"] });
+    expect((await readAutomationsDecided({ range: DATES, automation: "alpha", symbol: null }, 9e9)).unrecorded).toEqual([]);
   });
 
   it("tells a machine with no ledger from a module that did not answer", async () => {

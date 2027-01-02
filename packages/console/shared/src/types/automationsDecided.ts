@@ -118,6 +118,8 @@ export interface AutomationDecidedOne {
   tries: AutomationTry[];
   /** The last try's, as the automation stood then. */
   rules: AutomationRuleRead[];
+  /** It was stopped again after the last try the record holds: no reading and no rules are kept for that. */
+  later: boolean;
   opened: {
     positionId: string;
     minute: number | null;

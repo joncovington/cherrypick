@@ -33766,6 +33766,13 @@ button.dq-sq:hover {
   line-height: 1.25;
   white-space: nowrap;
 }
+/* Two limits keep their words on either side, however close they are. */
+.dq-line.is-max > span {
+  transform: translateY(-100%);
+}
+.dq-line.is-min > span {
+  transform: none;
+}
 .dq-line b {
   display: block;
   color: var(--warn);

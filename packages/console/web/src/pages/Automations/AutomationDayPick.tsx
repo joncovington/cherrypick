@@ -494,7 +494,9 @@ export function AutomationDayPick({
       {out && card.positions.length > 0 ? <WhyNot card={card} lead={false} /> : null}
       {out ? <RuleList card={card} /> : null}
       <Foot>
-        {card.due ? <More to={decisionHref(card.name, doc.session ?? "")}>Every rule it checked</More> : null}
+        {card.due && card.decision?.kind !== "pending" ? (
+          <More to={decisionHref(card.name, doc.session ?? "")}>Every rule it checked</More>
+        ) : null}
         {out ? <More to={`/automations/entries#${encodeURIComponent(card.name)}`}>How often it enters</More> : null}
         <More to={automationHref(card.name)}>Its page</More>
         <More to={`/automations/groups?group=${encodeURIComponent(card.group ?? "_none")}&automation=${encodeURIComponent(card.name)}`}>

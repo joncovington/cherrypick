@@ -3,8 +3,9 @@
 Three reads, so the page draws before any large file is opened:
 
 - **`read`**: every decision on the register, one per automation per session it was due, and every trade that
-  ended or rolled. The ledger alone. A decision is worded by `day.decision_of`, as the today page has it, and
-  `daywords.kept_out` gives the few words it is counted by.
+  ended or rolled. The ledger, and the minute record only for a reading today's rule would let through. A
+  decision is worded by `day.decision_of`, as the today page has it, and `daywords.kept_out` gives the few
+  words it is counted by.
 - **`one`**: one of them opened: each minute it tried, every rule in order against its reading, and what it
   opened. The tries and the readings are the loop's own, from that session's minute record (`record.py`), and
   the rules are the automation's as they stood then, not as they are set now.
@@ -42,9 +43,20 @@ def register(conn, today: date, now_minute: int, **which) -> list[dict]:
 
 
 # --------------------------------------------------------------------------- every decision
-def read(arms: dict[str, dict], conn, *, today: date, now_minute: int, recorded: set[str]) -> dict:
-    """Every decision, every trade that ended and every roll. `recorded` is the sessions that have a minute
-    record."""
+def _as_ruled(arm: dict | None, row: dict, path: Path) -> dict:
+    """The row's decision, worded by the automation as it is set now, or by its own record where that no
+    longer says how the reading missed: a rule changed since, or an automation gone from the config."""
+    d = day_mod.decision_of(arm, row)
+    g = d.get("gate")
+    if d["kind"] != "rule" or g is None or not _number(g["value"]) or dw.side(g) is not None:
+        return d
+    then = _last_arm(row["arm"], path)
+    return d if then is None else day_mod.decision_of(then, row)
+
+
+def read(arms: dict[str, dict], conn, *, today: date, now_minute: int, directory: Path) -> dict:
+    """Every decision, every trade that ended and every roll. `directory` holds the minute record."""
+    recorded = {p.stem for p in directory.glob("*.jsonl")}
     rows = register(conn, today, now_minute)
     tries = {
         (r["arm"], r["trade_date"]): int(r["n"])
@@ -58,7 +70,7 @@ def read(arms: dict[str, dict], conn, *, today: date, now_minute: int, recorded:
     decisions = []
     for r in rows:
         arm = arms.get(r["arm"])
-        d = day_mod.decision_of(arm, r)
+        d = _as_ruled(arm, r, directory / f"{r['entry_session']}.jsonl")
         window = _window(arm)
         entered = d["kind"] == "entered"
         decisions.append(
@@ -139,6 +151,30 @@ def _ticks(name: str, path: Path) -> list[dict]:
     return sorted(out, key=lambda t: t["minute"])
 
 
+def _last_arm(name: str, path: Path) -> dict | None:
+    """`name` as it stood at its last try of a session, by parsing that one line."""
+    if not path.exists():
+        return None
+    quoted = json.dumps(name)
+    with path.open(encoding="utf-8") as fh:
+        mine = [text for text in fh if quoted in text]
+    for text in reversed(mine):
+        try:
+            return json.loads(text)["arms"].get(name)
+        except json.JSONDecodeError:
+            continue
+    return None
+
+
+def _told(row: dict, tries: list[dict]) -> bool:
+    """Whether the last recorded try is the one the register ended on. It is not where the loop was stopped
+    later with no snapshot to record, or where a trade it decided on was not opened."""
+    if not tries:
+        return False
+    last = tries[-1]
+    return last["enter"] if row["outcome"] == "entered" else last["reason"] == row.get("refusal")
+
+
 def first_tries(path: Path) -> dict[str, int]:
     """The minute each automation was first decided in a session's record."""
     out: dict[str, int] = {}
@@ -210,8 +246,10 @@ def _find(t: dict, g: dict) -> dict | None:
     return next((x for x in _gates(t) if (x["gate"], x["nth"]) == (g["gate"], g["nth"])), None)
 
 
-def _try(t: dict, turned: dict | None, symbol: str) -> dict:
+def _try(t: dict, turned: dict | None, symbol: str, entered: bool) -> dict:
     """One try in a tile: what it read, and how it went in a word or two."""
+    if t["enter"] and not entered:
+        return {"minute": t["minute"], "entered": False, "read": None, "word": "not opened"}
     if t["enter"]:
         g = None if turned is None else _find(t, turned)
         return {"minute": t["minute"], "entered": True, "read": g and _reading(g)["read"], "word": "entered"}
@@ -271,13 +309,15 @@ def one(
             "turned_on": None,
             "tries": [],
             "rules": [],
+            "later": False,
             "opened": None,
         }
     tries = _ticks(name, path)
     # The automation as it was decided: the record's own, or today's where there is no record of it.
     arm = tries[-1]["arm"] if tries else arms.get(name)
     d = day_mod.decision_of(arm, row)
-    turned = decider(tries)
+    told = _told(row, tries)
+    turned = decider(tries) if told else None
     window = _window(arm)
     last = tries[-1] if tries else None
     return {
@@ -290,10 +330,12 @@ def one(
         "turned_on": None
         if turned is None
         else {k: _reading(turned)[k] for k in ("label", "read", "needs")} | {"passed": turned["passed"]},
-        "tries": [_try(t, turned, row["symbol"]) for t in tries],
+        "tries": [_try(t, turned, row["symbol"], d["kind"] == "entered") for t in tries],
         "rules": []
-        if last is None
+        if last is None or not told
         else dw.checked(last["arm"], last["checks"], clock=day_mod._hhmm(last["minute"])),
+        # It was stopped again after the last try the record holds: that reason is the register's alone.
+        "later": bool(tries) and not told,
         "opened": _opened(conn, row.get("position_id")),
     }
 
@@ -320,14 +362,12 @@ def rule(
 ) -> dict:
     """The rule `name` turned on that `session`, as it read on each session it was due from `first` to `last`,
     the newest `SESSIONS` of them up to the one asked about. `found` is False where it turned on no number."""
-    turned = decider(_ticks(name, directory / f"{session}.jsonl"))
+    rows = {r["entry_session"]: r for r in register(conn, today, now_minute) if r["arm"] == name}
+    tries = _ticks(name, directory / f"{session}.jsonl")
+    turned = decider(tries) if session in rows and _told(rows[session], tries) else None
     if turned is None:
         return {"ok": True, "found": False, "name": name, "session": session}
-    mine = {
-        r["entry_session"]: r["outcome"]
-        for r in register(conn, today, now_minute)
-        if r["arm"] == name and r["outcome"] != "pending"
-    }
+    mine = {s: r["outcome"] for s, r in rows.items() if r["outcome"] != "pending"}
     due = sorted(s for s in mine if (first is None or s >= first) and (last is None or s <= last))
     at = due.index(session) + 1 if session in due else len(due)
     end = len(due) if len(due) - at < SESSIONS else at

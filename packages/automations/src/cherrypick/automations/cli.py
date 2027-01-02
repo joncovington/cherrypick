@@ -477,8 +477,8 @@ def cmd_decided(args) -> int:
     """Every decision, and every trade that ended or rolled (`decided.read`)."""
     from . import record
 
-    recorded = {p.stem for p in record.replay_dir().glob("*.jsonl")}
-    return _decided(args, lambda d, arms, conn, now: d.read(arms, conn, recorded=recorded, **now))
+    where = record.replay_dir()
+    return _decided(args, lambda d, arms, conn, now: d.read(arms, conn, directory=where, **now))
 
 
 def cmd_decided_one(args) -> int:
