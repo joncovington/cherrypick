@@ -1258,3 +1258,11 @@ def test_a_five_week_gap_between_monthlies_still_has_a_hedge_and_cost_call_windo
     assert managesnap.HEDGE_DTE == managesnap.COST_CALL_DTE == (28, 63)
     listing = _listing(("2027-01-15", "Regular"), ("2027-02-19", "Regular"))
     assert managesnap.pick_hedge_expiry(listing, date(2026, 12, 17)) == "2027-01-15"
+
+
+def test_a_refresh_during_the_day_is_no_income_reading(tmp_path):
+    _income_file(tmp_path, "2026-10-16")
+    (tmp_path / "intraday").mkdir()
+    _income_file(tmp_path / "intraday", "2026-10-19")
+    assert managesnap.income_reading(date(2026, 10, 19), tmp_path)["session"] == "2026-10-16"
+    assert managesnap.newest_dated(tmp_path, date(2026, 10, 19))[0] == date(2026, 10, 16)

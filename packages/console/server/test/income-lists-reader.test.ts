@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { ConsoleConfig } from "../src/config.js";
-import { readIncomeList } from "../src/readers/incomeLists.js";
+import { readCreditSpreadList, readDebitSpreadList, readIncomeList, readJadeLizardList } from "../src/readers/incomeLists.js";
 import { PLAN, writePlans } from "./exitPlanFixture.js";
 
 /**
@@ -15,7 +15,7 @@ let config: ConsoleConfig;
 
 function write(name: string, doc: unknown): void {
   const dir = path.join(tmp, "technicals", "income-lists");
-  fs.mkdirSync(dir, { recursive: true });
+  fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
   fs.writeFileSync(path.join(dir, name), JSON.stringify(doc));
 }
 
@@ -175,6 +175,18 @@ describe("readIncomeList", () => {
     write("2026-10-20.json", doc("2026-10-20", [ROW]));
     expect(readIncomeList(config, "short-puts", "2026-10-19").rows[0].symbol).toBe("OLD");
     expect(readIncomeList(config, "short-puts", "2026-01-01").day).toBe("2026-10-20");
+  });
+
+  it.each([
+    ["puts and calls", (day: string | null) => readIncomeList(config, "short-puts", day)],
+    ["credit spreads", (day: string | null) => readCreditSpreadList(config, day)],
+    ["jade lizards", (day: string | null) => readJadeLizardList(config, day)],
+    ["debit spreads", (day: string | null) => readDebitSpreadList(config, day)],
+  ])("a list refreshed during the day is no recorded day: %s", (_name, read) => {
+    write("2026-10-19.json", doc("2026-10-19", [ROW]));
+    write("intraday/2026-10-20.json", doc("2026-10-20", [ROW]));
+    expect(read(null)).toMatchObject({ day: "2026-10-19", days: ["2026-10-19"] });
+    expect(read("2026-10-20").day).toBe("2026-10-19");
   });
 
   it("an earnings state it does not know is unknown, never clear", () => {

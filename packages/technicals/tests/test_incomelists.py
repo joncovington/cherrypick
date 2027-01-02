@@ -7,6 +7,7 @@ test breaks one thing a row depends on and checks the row follows.
 from __future__ import annotations
 
 import json
+from datetime import datetime
 
 import pytest
 from cherrypick.core import bs, incomerules
@@ -274,3 +275,77 @@ def test_a_reading_with_no_monthly_for_any_name_still_has_a_jade_lizard_list_wit
     assert out["dropped"]["jade-lizards"] == {"no 30-45 or 28-63 day monthly": 2}
     old = incomelists.build_lists(_doc({"AAA": _entry()}))
     assert "jade-lizards" not in old["lists"]
+
+
+def _refreshed(monkeypatch, *, now=(2026, 10, 20, 11, 45), reading="2026-10-20"):
+    """A recorded reading for 10-19 (OLD) and a refreshed one (AAA) for `reading`, at `now` Eastern."""
+    from cherrypick.technicals import liquidity
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(*now, tzinfo=tz)
+
+    monkeypatch.setattr(incomelists, "datetime", Clock)
+    monkeypatch.setattr(
+        liquidity, "load", lambda: {"AAA": {"verdict": "tradable"}, "OLD": {"verdict": "tradable"}}
+    )
+    root = incomelists.income_dir()
+    (root / "intraday").mkdir(parents=True)
+    (root / "2026-10-19.json").write_text(
+        json.dumps(_doc({"OLD": _entry()}) | {"session": "2026-10-19"}), "utf-8"
+    )
+    (root / "intraday" / f"{reading}.json").write_text(
+        json.dumps(_doc({"AAA": _entry()}) | {"session": reading}), "utf-8"
+    )
+    return paths.data_dir() / "income-lists"
+
+
+def test_a_refresh_is_built_into_its_own_folder(monkeypatch):
+    lists = _refreshed(monkeypatch)
+    out = incomelists.build(intraday=True)
+    assert out["ok"] and out["session"] == "2026-10-20"
+    assert [p.relative_to(lists).as_posix() for p in lists.rglob("*.json")] == ["intraday/2026-10-20.json"]
+    doc = json.loads((lists / "intraday" / "2026-10-20.json").read_text(encoding="utf-8"))
+    assert [r["symbol"] for r in doc["lists"]["short-puts"]] == ["AAA"]
+
+
+def test_the_recorded_build_does_not_see_a_refresh(monkeypatch):
+    lists = _refreshed(monkeypatch)
+    assert incomelists.latest_reading("2026-10-20").name == "2026-10-19.json"
+    assert incomelists.build(day="2026-10-20")["session"] == "2026-10-19"
+    assert [p.name for p in lists.rglob("*.json")] == ["2026-10-19.json"]
+
+
+def test_no_refresh_today_builds_nothing(monkeypatch):
+    """Neither the recorded reading nor yesterday's refresh stands in for it."""
+    lists = _refreshed(monkeypatch, reading="2026-10-19")
+    out = incomelists.build(intraday=True)
+    assert out["ok"] is False and "no refreshed income reading today" in out["reason"]
+    assert not lists.exists()
+
+
+def test_the_refresh_is_dated_by_new_york(monkeypatch):
+    lists = _refreshed(monkeypatch)
+    seen = []
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            seen.append(str(tz))
+            return cls(2026, 10, 20, 11, 45, tzinfo=tz)
+
+    monkeypatch.setattr(incomelists, "datetime", Clock)
+    assert incomelists.intraday_reading().name == "2026-10-20.json"
+    assert seen == ["America/New_York"] and not lists.exists()
+
+
+def test_the_command_refuses_a_day_or_a_file_with_a_refresh(monkeypatch, capsys):
+    from cherrypick.technicals import __main__ as cli
+
+    lists = _refreshed(monkeypatch)
+    for extra in (["--day", "2026-10-19"], ["--source", "x.json"]):
+        assert cli.main(["income-lists", "--intraday", *extra]) == 2
+    assert not lists.exists()
+    assert cli.main(["income-lists", "--intraday"]) == 0
+    assert (lists / "intraday" / "2026-10-20.json").exists()
