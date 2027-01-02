@@ -73,6 +73,9 @@ beyond the latest release.
   `python -m cherrypick.backtest lean-store --all --drop-old --apply` rebuilds each so it keeps a row once, compares
   every row, and only then deletes the old file. Leave out `--drop-old` to keep the old files. It takes hours on a
   full set, and you don't have to: everything works with either kind.
+- **Past months of those stores can take far less room again.** `python -m cherrypick.backtest month-store --all --drop-old
+  --apply` moves every month but the newest two into compressed files beside each store, compares every row, and only
+  then deletes the old file. Backtests read them as before. Run it while no backtest is running. You don't have to.
 - **One place for your tastytrade login.** The suite no longer looks for a login under two old names: `tastytrade-mcp`,
   from before a rename, and a copy the console once kept for itself. If yours is only under the first, move it before you
   upgrade: `python -m cherrypick.core.auth migrate --from-service tastytrade-mcp`. If the console loses its quotes after

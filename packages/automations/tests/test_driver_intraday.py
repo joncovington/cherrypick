@@ -8,6 +8,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
+from cherrypick.core import intradaychains
 from market import CALENDAR
 from market import rows as market_rows
 from test_driver_eod import EXPIRY, gld, sessions
@@ -84,16 +85,22 @@ def test_the_sessions_a_store_holds_are_its_own_symbols_and_equal_the_distinct_r
         "SELECT DISTINCT session FROM intraday_chain_quotes WHERE symbol = 'GLD' ORDER BY session"
     )]  # fmt: skip
     conn.close()
-    assert history.IntradayChainHistory._sessions(path, "GLD") == distinct == days
-    assert history.IntradayChainHistory._sessions(path, "SPXW") == ["2019-01-02"]
-    assert history.IntradayChainHistory._sessions(path, "QQQ") == []
-    assert history.IntradayChainHistory._sessions(tmp_path / "absent.db", "GLD") == []
+
+    def held(path, symbol):
+        return history.IntradayChainHistory(symbol, [(path, 1)]).sessions
+
+    assert held(path, "GLD") == distinct == days
+    assert held(path, "SPXW") == ["2019-01-02"]
+    assert held(path, "QQQ") == []
+    assert held(tmp_path / "absent.db", "GLD") == []
 
 
 def test_the_next_session_is_found_by_the_key_not_by_a_scan(tmp_path):
     path = store(tmp_path / "near.db", sessions(2), EXPIRY, step=60)
     conn = sqlite3.connect(path)
-    plan = " ".join(r[3] for r in conn.execute("EXPLAIN QUERY PLAN " + history.NEXT_SESSION_SQL, ("GLD", "")))
+    plan = " ".join(
+        r[3] for r in conn.execute("EXPLAIN QUERY PLAN " + intradaychains.NEXT_SESSION_SQL, ("GLD", ""))
+    )
     conn.close()
     assert "SEARCH" in plan and "(symbol=? AND session>?)" in plan, (
         plan

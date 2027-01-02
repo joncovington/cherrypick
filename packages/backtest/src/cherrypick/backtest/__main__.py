@@ -23,6 +23,7 @@ python -m cherrypick.backtest run meic --arms bp-10k --window design [--cadence 
 python -m cherrypick.backtest inventory           # count every changed store into the Data tab's cache
 python -m cherrypick.backtest compress-runs [--apply]   # shrink finished runs on disk (dry run by default)
 python -m cherrypick.backtest lean-store --all|--store FILE [--apply]   # keep each row once (dry run)
+python -m cherrypick.backtest month-store --all|--store FILE [--apply]  # closed months to Parquet (dry run)
 python -m cherrypick.backtest purge [--derived] [--apply]   # expunge the vendor's data (dry run by default)
 """
 
@@ -921,6 +922,21 @@ def cmd_lean_store(args) -> int:
     return 0 if report["ok"] else 1
 
 
+def cmd_month_store(args) -> int:
+    from . import monthstore
+
+    s = settings.load(args.config)
+    if args.all:
+        log = lambda m: print(m, file=sys.stderr, flush=True)  # noqa: E731
+        report = monthstore.run_all(s, apply=args.apply, drop=args.drop_old, workers=args.workers, log=log)
+    elif args.drop_old:
+        report = monthstore.drop_old(s, args.store, apply=args.apply)
+    else:
+        report = monthstore.run(s, args.store, apply=args.apply, workers=args.workers)
+    _emit(report)
+    return 0 if report["ok"] else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="python -m cherrypick.backtest")
     p.add_argument("--config", default=None, help="a config file to use instead of the usual search")
@@ -1252,6 +1268,18 @@ def main(argv: list[str] | None = None) -> int:
     )
     ls.add_argument("--apply", action="store_true", help="actually do it (default is a dry run)")
     ls.set_defaults(fn=cmd_lean_store)
+    ms = sub.add_parser("month-store", help="move an intraday store's closed months to Parquet")
+    which = ms.add_mutually_exclusive_group(required=True)
+    which.add_argument("--store", help="the intraday chain store's file name")
+    which.add_argument("--all", action="store_true", help="every full-set intraday store, the smallest first")
+    ms.add_argument(
+        "--drop-old",
+        action="store_true",
+        help="with --store, only delete the old file a pass kept; with --all, delete each as it goes",
+    )
+    ms.add_argument("--workers", type=int, default=4, help="months written or compared at once (default 4)")
+    ms.add_argument("--apply", action="store_true", help="actually do it (default is a dry run)")
+    ms.set_defaults(fn=cmd_month_store)
     pg = sub.add_parser("purge")
     pg.add_argument("--derived", action="store_true", help="also remove results derived from the data")
     pg.add_argument("--apply", action="store_true", help="actually delete (default is a dry run)")

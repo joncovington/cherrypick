@@ -72,10 +72,10 @@ def test_the_builder_loads_an_intraday_store_without_a_quiet_scan(tmp_path, monk
 def test_the_guard_fails_on_the_scan_that_stalled_the_run(tmp_path, monkeypatch):
     """The scan the run once made over a store, put back: the guard must name it (shown to fail)."""
 
-    def by_scan(path, root):
-        return history.IntradayChainHistory._query(path, SCAN_SQL, (root,))
+    def by_scan(self, symbol):
+        return [day for (day,) in self._conn.execute(SCAN_SQL, (symbol,))]
 
-    monkeypatch.setattr(history.IntradayChainHistory, "_sessions", staticmethod(by_scan))
+    monkeypatch.setattr(history.IntradayChains, "sessions", by_scan)
     guard = _run(tmp_path, monkeypatch)
     with pytest.raises(AssertionError, match="no progress report after"):
         guard.assert_quiet()

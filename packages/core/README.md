@@ -77,7 +77,7 @@ cherrypick/core/
   american.py      an American option's value (Bjerksund-Stensland), a model never a price
   chaindelta.py    a chain's deltas computed from its own mids
   chainmeasures.py what an entry gate reads off a chain: IV rank, realized vol, skew, term, net greeks
-  intradaychains.py  one reader of an intraday option-chain store
+  intradaychains.py  one reader of an intraday option-chain store, its past months kept as Parquet included
   entrychecks.py   when an entry is due, and the staged checks every module's entry runs
   feefill.py       a closed live MEIC row's fee filled from the schedule (`python -m cherrypick.core.feefill`)
   floortotals.py   a net total whole and without floor-settled trades; the modeled-close kinds (`fee_estimated`)

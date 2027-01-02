@@ -35,6 +35,7 @@ import time
 from pathlib import Path
 
 from cherrypick.core import progress as core_progress
+from cherrypick.core.intradaychains import MONTHS
 
 from . import intradayfetch
 from .vendor import VendorRefusal, thetadata
@@ -68,12 +69,13 @@ def _uri(path: Path, mode: str) -> str:
 
 
 def _schema(path: Path) -> dict[str, str]:
-    """{table: its DDL}. Refused unless the store holds its two tables and nothing else."""
+    """{table: its DDL}. Refused unless the store holds its two tables and nothing else, bar the list of
+    the months it has moved (`monthstore`, which leaves a store lean)."""
     conn = sqlite3.connect(_uri(path, "ro"), uri=True)
     try:
         rows = conn.execute("SELECT name, sql FROM sqlite_master WHERE sql IS NOT NULL").fetchall()
         have = {name: sql for name, sql in rows}
-        if set(have) != {QUOTES, REQUESTS}:
+        if set(have) - {MONTHS} != {QUOTES, REQUESTS}:
             raise Stopped(f"{path.name} does not hold the two intraday tables alone: {sorted(have)}")
         columns = tuple(c[1] for c in conn.execute(f"PRAGMA table_info({QUOTES})"))
         if columns != KEY + VALUES:

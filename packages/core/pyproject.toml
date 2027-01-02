@@ -40,11 +40,14 @@ Repository = "https://github.com/joncovington/cherrypick"
 # moves: core/tests/test_tastytrade_cap.py keeps every declaration capped.
 [project.optional-dependencies]
 broker = ["tastytrade>=12.4.3,<14"]
+# Reads the past months an intraday chain store keeps as Parquet (intradaychains.py), imported only when
+# a store has one. Only someone with the vendor's client has such a store, and that client brings polars.
+parquet = ["polars>=1.33.1"]
 # anyio is a dev-only test dependency of test_broker.py (its docstring is explicit: "No tastytrade,
 # no network" -- it drives async via asyncio.run() and only reaches for anyio.sleep_forever() in one
 # fake-streamer helper). It belongs here, not in `broker`, so testing broker's primitives never pulls
 # in tastytrade+httpx+pydantic+pandas-market-calendars just to satisfy one import.
-dev = ["pytest>=8", "ruff==0.16.10", "anyio>=4"]
+dev = ["pytest>=8", "ruff==0.16.10", "anyio>=4", "polars>=1.33.1"]
 
 [tool.setuptools.packages.find]
 # Native namespace package: `cherrypick` has no __init__.py; discovery must include namespaces so
