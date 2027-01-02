@@ -50,7 +50,11 @@ costs more and is not in it. A covered call is read with its 100 shares, from th
 price, never what the holder paid. From version 7 each credit spread carries its own
 (`creditspreads.trade_terms`), and from version 8 each form of a jade lizard (`jadelizards.trade_terms`).
 
-    python -m cherrypick.technicals income-lists [--day YYYY-MM-DD] [--source FILE]
+**A refresh during the day** (`--intraday`) builds today's refreshed reading into
+`income-lists/intraday/<session>.json`. The afternoon's list stays the recorded one: nothing that reads
+the recorded lists looks in that folder.
+
+    python -m cherrypick.technicals income-lists [--day YYYY-MM-DD] [--source FILE] | --intraday
 
 Network-free: it reads the chain file, the security list, the history store and the fair-value file,
 and writes `income-lists/<session>.json` under this package's data dir (a `--source` run writes
@@ -63,6 +67,7 @@ import json
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from cherrypick.core import bs, incomerules, legbars
 from cherrypick.core import jsonio as _jsonio
@@ -71,6 +76,8 @@ from . import paths, securities
 from .skate import open_fee
 
 LISTS = ("short-puts", "covered-calls")
+# The folder of a refresh during the day, inside the readings' folder and inside the lists' own.
+INTRADAY = "intraday"
 CREDIT_SPREADS = "credit-spreads"
 JADE_LIZARDS = "jade-lizards"
 DEBIT_SPREADS = "debit-spreads"
@@ -502,6 +509,14 @@ def iv_ranks(names: list[str], session: str) -> dict[str, dict] | None:
         conn.close()
 
 
+def intraday_reading() -> Path | None:
+    """Today's refreshed income file (`fetch_screener_greeks.py income --intraday`), None without one.
+    Never an earlier day's: a refresh is only worth showing on the day it was taken."""
+    today = datetime.now(ZoneInfo("America/New_York")).date().isoformat()
+    path = income_dir() / INTRADAY / f"{today}.json"
+    return path if path.exists() else None
+
+
 def latest_reading(day: str | None = None) -> Path | None:
     """The newest day's income file (never a trial or provisional one) on or before `day`."""
     day = day or date.today().isoformat()
@@ -511,8 +526,12 @@ def latest_reading(day: str | None = None) -> Path | None:
     return None if pick is None else root / f"{pick}.json"
 
 
-def build(day: str | None = None, source: Path | None = None) -> dict[str, Any]:
-    path = source or latest_reading(day)
+def build(day: str | None = None, source: Path | None = None, intraday: bool = False) -> dict[str, Any]:
+    """Build the lists and write them. `intraday` builds today's refreshed reading into its own folder, which
+    no reader of the recorded lists looks in."""
+    path = intraday_reading() if intraday else source or latest_reading(day)
+    if intraday and path is None:
+        return {"ok": False, "reason": "no refreshed income reading today"}
     if path is None or not path.exists():
         return {
             "ok": False,
@@ -566,8 +585,9 @@ def build(day: str | None = None, source: Path | None = None) -> dict[str, Any]:
         **built,
     }
     name = f"{session}{'.trial' if source else ''}.json"
+    folder = paths.data_dir() / "income-lists"
     written = _jsonio.write_json_atomic(
-        paths.data_dir() / "income-lists" / name, out, indent=None, default=None
+        (folder / INTRADAY if intraday else folder) / name, out, indent=None, default=None
     )
     return {
         "ok": True,

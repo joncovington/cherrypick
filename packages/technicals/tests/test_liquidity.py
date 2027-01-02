@@ -129,6 +129,14 @@ def test_only_a_sessions_own_reading_file_counts(tmp_path):
     assert files == ["2026-10-20.json", "2026-10-21.json"]
 
 
+def test_a_refresh_during_the_day_is_no_reading(tmp_path):
+    (tmp_path / "intraday").mkdir()
+    for name in ("2026-10-20.json", "intraday/2026-10-21.json"):
+        (tmp_path / name).write_text(json.dumps({"symbols": {}}), encoding="utf-8")
+    _, files = liquidity.recent_readings(tmp_path)
+    assert files == ["2026-10-20.json"]
+
+
 def test_no_weeklies_is_illiquid_and_says_so():
     verdict, reasons = liquidity.judge("ALL", 1, 5e8)
     assert verdict == "illiquid" and reasons == ["no weekly options (1 expiries in 35 days)"]

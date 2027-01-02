@@ -1136,7 +1136,7 @@ describe("readManage", () => {
     config = { paths: { manageDir: path.join(tmp, "manage"), technicalsDir: tech } } as unknown as ConsoleConfig;
     const none = readManage(config).accounts[0]!.portfolio!.candidates!.waiting;
     expect(none.map((c) => c.leveraged)).toEqual([null, null]);
-    fs.mkdirSync(path.join(tech, "income-lists"), { recursive: true });
+    fs.mkdirSync(path.join(tech, "income-lists", "intraday"), { recursive: true });
     const lists = {
       "short-puts": [
         { symbol: "TSLL", leveraged: "leveraged" },
@@ -1144,6 +1144,10 @@ describe("readManage", () => {
       ],
       "covered-calls": [],
     };
+    // A list refreshed during the day is not the session's own.
+    fs.writeFileSync(path.join(tech, "income-lists", "intraday", "2026-10-19.json"), JSON.stringify({ lists }));
+    const refreshed = readManage(config).accounts[0]!.portfolio!.candidates!.waiting;
+    expect(refreshed.map((c) => c.leveraged)).toEqual([null, null]);
     fs.writeFileSync(path.join(tech, "income-lists", "2026-10-19.json"), JSON.stringify({ lists }));
     const badged = readManage(config).accounts[0]!.portfolio!.candidates!.waiting;
     expect(badged.map((c) => [c.underlying, c.leveraged])).toEqual([
