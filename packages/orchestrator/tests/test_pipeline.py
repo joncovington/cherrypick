@@ -797,8 +797,12 @@ def test_every_id_whose_codes_are_read_is_a_fixed_time_job_or_step_with_a_window
     # Exactly the jobs whose script exits with them: one left out is retried as a plain failure for ever.
     scripts = Path(__file__).resolve().parents[3] / "scripts"
     says = {"technicals-adjust-check"}  # a command of the package, not a script
+    # One script with six modes, of which only the market-hours readings exit with them.
+    hours_only = {"measure", "income", "skate"}
     for job_id, spec in {**jobs, **steps}.items():
         for name in {Path(a).name for a in spec.argv if a.endswith(".py")}:
+            if name == "fetch_screener_greeks.py" and not hours_only & set(spec.argv):
+                continue
             if (scripts / name).is_file() and "exitcodes.report(" in (scripts / name).read_text("utf-8"):
                 says.add(job_id)
     assert says | set(jobspec.PIPELINES) == jobspec.EXIT_CODES_READ

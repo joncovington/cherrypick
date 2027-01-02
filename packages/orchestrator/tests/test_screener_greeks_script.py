@@ -8,9 +8,12 @@ each test breaks one thing about a row and checks the request follows.
 from __future__ import annotations
 
 import importlib.util
+import json
+from datetime import datetime
 from pathlib import Path
 
 import pytest
+from cherrypick.core import exitcodes
 
 SCRIPT = Path(__file__).resolve().parents[3] / "scripts" / "fetch_screener_greeks.py"
 
@@ -733,3 +736,49 @@ def test_the_credit_spread_fallback_spans_every_five_week_gap():
         assert (plan["cs"]["expiry"], plan["cs"]["window"]) == ("2027-02-19", "28-63")
     plan = fsg.income_plan([_exp("2027-01-15", 29, strikes)], 101.0, _is_monthly)
     assert (plan["cs"]["expiry"], plan["cs"]["window"]) == ("2027-01-15", "28-63")
+
+
+# ------------------------------------------------------------------- outside the measuring window
+def _at(monkeypatch, *when):
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(*when, tzinfo=tz)
+
+    monkeypatch.setattr(fsg, "datetime", Clock)
+
+
+@pytest.mark.parametrize("mode", ["measure", "income", "skate"])
+@pytest.mark.parametrize(
+    "when",
+    [
+        (2026, 12, 30, 15, 45),  # a late start, past half an hour before the close
+        (2026, 11, 27, 14, 45),  # an early close: the window ended at 12:30
+    ],
+)
+def test_a_reading_that_came_too_late_is_lost_not_done(monkeypatch, capsys, mode, when):
+    """It exited 0 with nothing recorded, so the job table showed it as done."""
+    _at(monkeypatch, *when)
+    assert fsg.main([mode]) == 81
+    out, err = capsys.readouterr()
+    assert json.loads(out)["ok"] is False
+    ((part, lost),) = exitcodes.parse_outcome(err)["parts"].items()
+    clock = f"{when[3]:02d}:{when[4]:02d}"
+    assert part == f"{mode} reading at {clock}" and lost["code"] == 81
+    assert lost["said"].startswith(f"{clock} ET is outside the measuring window")
+
+
+def test_inside_the_window_and_when_forced_the_reading_goes_ahead(monkeypatch):
+    class Reached(Exception):
+        pass
+
+    def reached(*_a, **_k):
+        raise Reached
+
+    monkeypatch.setattr(fsg, "lists_to_measure", reached)  # the first thing `measure` does after the check
+    _at(monkeypatch, 2026, 12, 30, 14, 30)
+    with pytest.raises(Reached):
+        fsg.main(["measure"])
+    _at(monkeypatch, 2026, 12, 30, 15, 45)
+    with pytest.raises(Reached):
+        fsg.main(["measure", "--force"])

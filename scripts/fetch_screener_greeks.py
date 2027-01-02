@@ -65,7 +65,7 @@ import time
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
-from cherrypick.core import legbars, progress
+from cherrypick.core import exitcodes, legbars, progress
 from cherrypick.core.broker import standard_chains
 
 LISTS = (
@@ -960,26 +960,32 @@ async def _measure_then_legs(
     return measured, legs, None, spreads, None
 
 
+def outside_window(ub, now: datetime, mode: str) -> int | None:
+    """The exit code of a `mode` run that came outside the measuring window, None inside it. Quotes taken
+    later would not be that hour's, so the reading is lost: nothing is recorded, and the job table must not
+    show it as done."""
+    from cherrypick.core import calendar as cal
+
+    today = now.date()
+    if ub.in_window(now, cal.is_trading_day(today), cal.session_close_hhmm(today)):
+        return None
+    said = f"{now:%H:%M} ET is outside the measuring window ({ub.WINDOW_START} ET to 30 min before close)"
+    print(json.dumps({"ok": False, "skipped": said}))
+    part = f"{mode} reading at {now:%H:%M}"  # a job with two times can lose both
+    return exitcodes.report({part: exitcodes.EXIT_LOST}, said={part: said})
+
+
 def cmd_measure(args) -> int:
     from zoneinfo import ZoneInfo
 
-    from cherrypick.core import calendar as cal
     from cherrypick.core.auth import SHARED_SERVICE, CredentialStore, SessionManager
 
     ub = _universe_builder()
     et = ZoneInfo("America/New_York")
     now = datetime.now(et)
     today = now.date()
-    if not args.force and not ub.in_window(now, cal.is_trading_day(today), cal.session_close_hhmm(today)):
-        print(
-            json.dumps(
-                {
-                    "ok": True,
-                    "skipped": f"outside the measuring window ({ub.WINDOW_START} ET to 30 min before close)",
-                }
-            )
-        )
-        return 0
+    if not args.force and (code := outside_window(ub, now, "measure")) is not None:
+        return code
     day, lists = lists_to_measure()
     cands = set(ub._read_json(ub.store_dir() / "candidates.json", {}).get("names") or {})
     from cherrypick.technicals import liquidity
@@ -1453,26 +1459,18 @@ async def _income_quotes(
 def cmd_income(args) -> int:
     from zoneinfo import ZoneInfo
 
-    from cherrypick.core import calendar as cal
     from cherrypick.core.auth import SHARED_SERVICE, CredentialStore, SessionManager
-    from cherrypick.technicals import liquidity
-    from cherrypick.technicals import paths as tpaths
-    from cherrypick.technicals import store as tstore
 
     ub = _universe_builder()
     et = ZoneInfo("America/New_York")
     now = datetime.now(et)
     today = now.date()
-    if not args.force and not ub.in_window(now, cal.is_trading_day(today), cal.session_close_hhmm(today)):
-        print(
-            json.dumps(
-                {
-                    "ok": True,
-                    "skipped": f"outside the measuring window ({ub.WINDOW_START} ET to 30 min before close)",
-                }
-            )
-        )
-        return 0
+    if not args.force and (code := outside_window(ub, now, "income")) is not None:
+        return code
+    from cherrypick.technicals import liquidity
+    from cherrypick.technicals import paths as tpaths
+    from cherrypick.technicals import store as tstore
+
     verdicts, reference = liquidity.load(), liquidity.load_reference()
     names = income_names(verdicts, liquidity.reference_measured(reference))[: args.limit]
     stamp = name_verdicts(verdicts, reference)
@@ -1686,24 +1684,16 @@ async def _skate_quotes(
 def cmd_skate(args) -> int:
     from zoneinfo import ZoneInfo
 
-    from cherrypick.core import calendar as cal
     from cherrypick.core.auth import SHARED_SERVICE, CredentialStore, SessionManager
-    from cherrypick.technicals import skate
 
     ub = _universe_builder()
     et = ZoneInfo("America/New_York")
     now = datetime.now(et)
     today = now.date()
-    if not args.force and not ub.in_window(now, cal.is_trading_day(today), cal.session_close_hhmm(today)):
-        print(
-            json.dumps(
-                {
-                    "ok": True,
-                    "skipped": f"outside the measuring window ({ub.WINDOW_START} ET to 30 min before close)",
-                }
-            )
-        )
-        return 0
+    if not args.force and (code := outside_window(ub, now, "skate")) is not None:
+        return code
+    from cherrypick.technicals import skate
+
     doc = skate.latest_doc(today.isoformat())
     if doc is None:
         print(

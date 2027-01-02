@@ -302,6 +302,7 @@ the number; only 78 is read from all of them. The codes are in `cherrypick.core.
 | `technicals-index-bars`, `fundamentals-sec`, `technicals-stage-watchlists` | 75 when the broker or SEC could not be reached |
 | `technicals-yahoo-adjusted` | 75 when Yahoo refuses (403, 429) or five names in a row cannot be reached; 80 when some names failed, naming them |
 | `technicals-adjust-check` | 65 when our adjusted closes and Yahoo's disagree |
+| `report-screener-measure`, `report-income-chains`, `report-skate-quotes` | 81 when the run came outside the measuring window (10:00 ET to half an hour before the close), so a run set for the afternoon of an early close is lost |
 
 "Could not be reached" is a failed connection, a 429 or any 5xx; a 403 or 404 is an answer, and a plain
 failure unless the table says otherwise.
