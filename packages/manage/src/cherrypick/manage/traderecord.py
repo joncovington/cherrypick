@@ -286,8 +286,8 @@ def build(
     entry_closes: dict[str, dict[str, float]] | None = None,
     own_legs: bool = False,
 ) -> dict[str, Any]:
-    """{records, buckets, history_from, rolls, unclear, closing_from, options_ended}: one account's history as
-    trade records, the last four for the audit alone.
+    """{records, buckets, history_from, rolls, unclear, closing_from, options_ended, contracts_ended}: one
+    account's history as trade records, the last five for the audit alone.
 
     `own_legs` is the audit's reading, never the stored records': an order closing a contract two trades
     hold closes the lots of the trade whose other legs it closes too, not the oldest. An
@@ -297,7 +297,8 @@ def build(
 
     `rolls` is each trade a hand order closed lots of while opening new ones: the day and the gross P&L of
     those lots, null when the history does not hold all of their openings. `closing_from` is the day each
-    trade first closed anything, `options_ended` the day the last option of one that holds none was closed."""
+    trade first closed anything, `options_ended` the day the last option of one that holds none was closed,
+    `contracts_ended` the day each contract a trade no longer holds was last closed."""
     index = _ledger_index(ledger)
     book = _Book()
     buckets = {
@@ -350,6 +351,12 @@ def build(
     delivered_by = {id(sh): opt for opt, sh in pairs}
     closed_by_row: dict[int, list[tuple[str, float]]] = {}
 
+    if own_legs:  # an option and the shares it moved book together: the option says whose they are
+        for opt, sh in pairs:
+            i, j = (next(n for n, r in enumerate(rows) if r is x) for x in (opt, sh))
+            if j < i:
+                rows.insert(i, rows.pop(j))
+
     groups: list[list[dict[str, Any]]] = []
     by_order: dict[str, list[dict[str, Any]]] = {}
     for r in rows:
@@ -365,7 +372,7 @@ def build(
     cash_rows: list[dict[str, Any]] = []
     rolls: list[dict[str, Any]] = []
     unclear: dict[str, dict[str, str]] = {}
-    option_closed: dict[str, str] = {}
+    option_closed: dict[str, dict[str, str]] = defaultdict(dict)  # {trade: {contract: day}}
     closing_from: dict[str, str] = {}
     for group in groups:
         head = group[0]
@@ -423,7 +430,7 @@ def build(
                     closed_pnl[t] = closed_pnl.get(t, 0.0) + cash + unit * take
                     closing_from.setdefault(t, str(_et_day(r.get("executed_at"))))
                     if _occ(sym):
-                        option_closed[t] = str(_et_day(r.get("executed_at")))
+                        option_closed[t][sym] = str(_et_day(r.get("executed_at")))
                 if opt is not None and id(opt) in closed_by_row:
                     target = next((t for t, _ in closed_by_row[id(opt)] if t), None)
                     if len(took_from) > 1:
@@ -525,9 +532,13 @@ def build(
         "unclear": {book.find(t): why for t, why in unclear.items()},
         "closing_from": {t: day for t, day in closing_from.items() if book.find(t) == t},
         "options_ended": {
-            t: day
-            for t, day in option_closed.items()
+            t: max(days.values())
+            for t, days in option_closed.items()
             if book.find(t) == t and not any(_occ(x) for x in book.symbols(t))
+        },
+        "contracts_ended": {
+            t: {" ".join(x.split()): day for x, day in days.items() if x not in book.symbols(t)}
+            for t, days in option_closed.items()
         },
         "buckets": buckets,
         "kept": kept[0],
