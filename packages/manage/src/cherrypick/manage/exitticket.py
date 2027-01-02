@@ -257,6 +257,7 @@ def _levels_alone(
         **snapshot,
         "positions": {**snapshot["positions"], "accounts": [only]},
         "transactions": {name: fills},
+        "transactions_error": view.get("transactions_error"),
         "account_transactions": fills,
         "history_account": account["account_key"],
         "ladder_lots": None,
@@ -295,15 +296,17 @@ def attach(snapshot: dict[str, Any], result: dict[str, Any], rules: dict[str, An
                 for t in account["trades"]
                 if t is not trade and t["underlying"] == trade["underlying"] and not t.get("ladder")
             ]
-            # Legs the ruleset leaves out of the review are still held, and may still need their cover.
+            # Legs the ruleset leaves out of the review are still held, and may still need their cover: one
+            # group, since a same-day spread's own wing is what covers it.
             seen = {_evaluate._leg_symbol(x) for t in account["trades"] for x in t["legs"]}
-            others += [
-                [x]
+            left_out = [
+                x
                 for u in (held_in.get(key) or {}).get("underlyings") or []
                 if u["underlying"] == trade["underlying"]
                 for x in u["legs"]
                 if x.get("right") and _evaluate._leg_symbol(x) not in seen
             ]
+            others.append(left_out)
             if not refused and (why := _relied_on(trade["legs"], others)):
                 refused.append(why)
             own = None if refused else _split(trade, held, rows)
