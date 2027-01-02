@@ -16,12 +16,13 @@ NEXT = "2027-03-02"
 
 
 def legs_of(oid, *legs, root="XSP"):
-    """(action, right, strike, price, mid[, expiry]) as the order's fills and its held legs."""
+    """(action, right, strike, price, mid[, expiry[, quantity]]) as the order's fills and its held legs."""
     rows, positions = [], []
     for action, right, strike, price, mid, *exp in legs:
         symbol = occ(exp[0] if exp else DAY, right, strike, root)
-        rows.append(fill(oid, f"{action} to Open", symbol, 1, price, root=root))
-        positions.append(held(symbol, -1 if action == "Sell" else 1, price, mid, root))
+        qty = exp[1] if len(exp) > 1 else 1
+        rows.append(fill(oid, f"{action} to Open", symbol, qty, price, root=root))
+        positions.append(held(symbol, -qty if action == "Sell" else qty, price, mid, root))
     return rows, positions
 
 
@@ -50,6 +51,20 @@ def condor(oid=54):
     )
 
 
+def broken_wing(oid=59):
+    """A 600/595/585 put butterfly sold at 0.30: near even money, which the review judges on its risk."""
+    return legs_of(
+        oid, ("Buy", "P", 600, 4.0, 4.0), ("Sell", "P", 595, 2.6, 2.6, DAY, 2), ("Buy", "P", 585, 0.9, 0.9)
+    )
+
+
+def broken_wing_debit(oid=60):
+    """The same butterfly bought at 0.30."""
+    return legs_of(
+        oid, ("Buy", "P", 600, 4.4, 4.4), ("Sell", "P", 595, 2.5, 2.5, DAY, 2), ("Buy", "P", 585, 0.9, 0.9)
+    )
+
+
 def calendar(oid=55):
     """Today's 600 call sold against tomorrow's, bought at 1.00."""
     return legs_of(oid, ("Sell", "C", 600, 2.0, 1.9), ("Buy", "C", 600, 3.0, 3.0, NEXT))
@@ -67,6 +82,8 @@ def book(made, **kw):
         (condor, "credit.stop", "credit", -600.0, -300.0),
         (debit, "debit.stop", "debit", 100.0, -100.0),
         (calendar, "debit.stop", "debit", 50.0, -50.0),
+        (broken_wing, "credit.stop", "credit", -60.0, -30.0),
+        (broken_wing_debit, "debit.stop", "debit", 15.0, -15.0),
     ],
 )
 def test_a_same_day_credit_and_debit_get_the_stop(path, make, rule, basis, close_value, pnl):  # noqa: F811
@@ -78,6 +95,17 @@ def test_a_same_day_credit_and_debit_get_the_stop(path, make, rule, basis, close
     assert stop["close_value"] == pytest.approx(close_value)
     assert stop["pnl_gross"] == pytest.approx(pnl)
     assert rec["timing"] == "at_entry" and rec["plan"]["priced_from"] == "quotes"
+
+
+def test_a_missing_index_price_does_not_move_the_stop(path, tmp_path):  # noqa: F811
+    """A narrow spread's fallback needs its payoff, which its strikes settle with no price at all."""
+    run(book(narrow()), path)
+    other = tmp_path / "blind.json"
+    snapshot = book(narrow())
+    snapshot["metrics"] = {}
+    run(snapshot, other)
+    (seen,), (blind,) = records(path).values(), records(other).values()
+    assert blind["plan"]["stop"] == seen["plan"]["stop"] and blind["quotes"]["spot"] is None
 
 
 @pytest.mark.parametrize("make", [credit, debit, calendar])

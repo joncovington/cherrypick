@@ -13,7 +13,8 @@ beside it: two diagonals sharing a short contract have a plan each.
 
 **A same-day trade on an `exclude.zero_dte_underlyings` name gets a stop and no other exit.** The daily
 review judges none of its legs, so there are no levels to copy: its stop is the one that review would give
-the same legs at the same cash a day before they expire, and its last day is the day they do.
+the same legs at the same cash a day before they expire, read as a plain credit or debit even near even
+money (the owner's rule names no other stop), and its last day is the day they expire.
 
 **Every record says when it was made.** `timing` is `at_entry` when the snapshot was finished within
 `entry_plan.max_gap_seconds` of the order's last fill, the same session; otherwise `late`, with why. A
@@ -262,7 +263,10 @@ def _build(
         same_day = _same_day_index(name, opened, expiries, rules)
         # Legs expiring today have no level in the review; a day earlier they have their stop.
         judged_on = opened - timedelta(days=1) if same_day else opened
-        if quoted:
+        judged_by = (
+            {**rules, "directional": {**rules["directional"], "enabled": False}} if same_day else rules
+        )
+        if quoted and (spot is not None or len(expiries) > 1):
             at = metrics
         elif len(expiries) == 1:
             # Only centres the payoff's price grid: at a single expiry no price or volatility enters it.
@@ -275,7 +279,7 @@ def _build(
             at,
             judged_on,
             None,
-            rules,
+            judged_by,
             chain,
             broker_greeks=snapshot.get("broker_greeks") if quoted else None,
             trade_id=(joined or {}).get("trade_id"),

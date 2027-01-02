@@ -1009,9 +1009,10 @@ verdict. `entry_plan.enabled` turns it off.
 - **Never rewritten.** An order whose fills later read differently is named in `differs`; one a loop's ledger
   claims later is marked `claimed`. A loop's ledger error records nothing for that account.
 - **A same-day SPX or XSP order has a stop and no other exit** (`exclude.zero_dte_underlyings`, a leg
-  expiring the day it opened). The stop is the one the review gives the same legs at the same cash a day before
-  they expire, so it reads `credit.stop` and `debit.stop`, and where the most the trade can lose is less than
-  its credit it is half of that. Its last day is that day.
+  expiring the day it opened): a loss of `credit.stop` times the credit, or `debit.stop` of the debit, as the
+  review would set it with a day left. Where the most the trade can lose is less than its credit, the stop is
+  half of that. A trade opened near even money, such as a broken-wing butterfly, gets the same stop here, never
+  the `directional` one. Its last day is the day its legs expire.
 - **Not recorded:** an order still part-filled (it waits), and orders filled before the store's first session.
 
 ## The premium pace
