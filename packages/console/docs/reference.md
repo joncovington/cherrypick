@@ -74,7 +74,7 @@ Detail moved out of CLAUDE.md's Data rules. The rules there outrank it.
   and the ladder's with its arm pages (`/api/ladder/changes`);
   for automations the backtest's declared items go to core as `--declares`, a licensed one left out
   while `backtestResultsOn` is false.
-- **A MEIC arm's page** (`/meic/arm/<name>`, framed as the arms tab, `pages/Meic/MeicArmPage.tsx`)
+- **A MEIC arm's page** (`/meic/arm/<name>`, framed as the arms tab and named in the title, `pages/Meic/MeicArmPage.tsx`)
   reads what MEIC's tabs read, with the arm, symbol and era picked, and nothing of its own; the rest
   of the arm is links that open a tab with it picked. The header's arm picker moves
   between arms' pages there. Calendars, contango, pmcc and weeklyput use the shared
