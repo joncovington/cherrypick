@@ -559,7 +559,7 @@ def cmd_migrations(args) -> None:
 
 
 def cmd_status(cfg) -> None:
-    from cherrypick.orchestrator import supersnap
+    from cherrypick.orchestrator import datagaps, supersnap, timeutil
 
     # Supervisor-driven boxes report the job registry (+ the anchor task's OS truth) — the
     # `registry_snapshot` schtasks sweep survives only as the pre-cutover fallback.
@@ -578,6 +578,7 @@ def cmd_status(cfg) -> None:
                 out["heartbeats"][hb] = json.loads(p.read_text(encoding="utf-8"))
             except Exception:
                 out["heartbeats"][hb] = {"error": "unreadable"}
+    out["data_gaps"] = datagaps.recent(timeutil.now_et().date())
     _emit(out)
 
 
@@ -2398,7 +2399,7 @@ def cmd_external_run(cfg, report_id: str | None) -> None:
 
 def cmd_pipeline(cfg, name: str | None, fresh: bool = False) -> None:
     """The supervisor's `morning-data` and `evening-data` jobs: run the pipeline's steps in order
-    (orchestrator/pipeline.py). Exit 1 when any step failed."""
+    (orchestrator/pipeline.py). Its exit code says what is left to do (`pipeline.exit_code`)."""
     from cherrypick.orchestrator import pipeline
 
     if not name:

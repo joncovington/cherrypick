@@ -8,8 +8,7 @@ exits with `EXIT_AUTH_DEAD` on one, and its supervisor holds it instead of resta
 
 from __future__ import annotations
 
-EXIT_AUTH_DEAD = 78
-"""The exit code of a process whose broker login is dead. Clear of 0-3 and the supervisor's -1..-4."""
+from cherrypick.core.exitcodes import EXIT_AUTH_DEAD as EXIT_AUTH_DEAD
 
 _MARK = "invalid_grant"
 

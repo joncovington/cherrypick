@@ -67,6 +67,41 @@ def test_missed_jobs_are_one_finding_even_for_a_job_that_alerts_on_its_own_failu
     assert "log-archive, morning-factpack, review-final" in f.message
 
 
+def _pipe(*failed, **kw):
+    steps = [{"id": i, "status": "failed", "exit_code": c, "class": w} for i, c, w in failed]
+    return job(
+        last_exit_code=kw.pop("code", 1), last_exit_at=HOUR_AGO,
+        steps={"result": "failed", "failed_step": failed[0][0], "steps": steps}, **kw,
+    )  # fmt: skip
+
+
+def test_lost_data_is_not_a_failed_job():
+    jobs = {"x": job(last_exit_code=81, last_exit_class="lost", last_exit_at=HOUR_AGO)}
+    assert warnings(jobs) == []
+    # The number alone says nothing for a job whose codes are not read.
+    assert len(warnings({"x": job(last_exit_code=81, last_exit_at=HOUR_AGO)})) == 1
+
+
+def test_a_failure_names_its_class_and_a_plain_one_only_its_code():
+    jobs = {
+        "a": job(last_exit_code=65, last_exit_class="data disagrees", last_exit_at=HOUR_AGO),
+        "b": job(last_exit_code=1, last_exit_class="failed", last_exit_at=HOUR_AGO),
+        "c": _pipe(("check", 65, "data disagrees"), code=65, last_exit_class="data disagrees"),
+    }
+    (f,) = warnings(jobs)
+    assert "a (exit 65, data disagrees)" in f.message and "b (exit 1)" in f.message
+    assert "c step check (exit 65, data disagrees)" in f.message
+
+
+def test_a_pipeline_whose_failed_steps_all_send_their_own_alert_is_not_repeated():
+    assert warnings({"evening-data": _pipe(("market-files", 1, None))}) == []
+    (f,) = warnings({"evening-data": _pipe(("market-files", 1, None), ("technicals-land", 1, None))})
+    assert "step technicals-land" in f.message  # the one nobody else has announced
+    # One that never started could not send its own, and a pipeline with no failed step still says so.
+    assert len(warnings({"evening-data": _pipe(("market-files", 127, None))})) == 1
+    assert len(warnings({"evening-data": job(last_exit_code=1, last_exit_at=HOUR_AGO, steps=None)})) == 1
+
+
 def test_every_watchdog_check_is_called_somewhere():
     # A check that is defined and tested but never wired into the pass is coverage that cannot fire
     # (removing `_check_fixed_time_jobs(now)` from run() passed every other test, 2026-10-08).

@@ -64,6 +64,18 @@ jobs of their own. Which member is independent is a judgement made in `PIPELINES
 member's place, changes what a failure leaves unrun. The pipeline waits in its own process for a later
 step's time, so it is a long-lived child (the evening one ends after the 20:15 revisions fetch).
 
+**Exit codes are read only from the ids in `jobspec.EXIT_CODES_READ`** (`core.exitcodes` holds the
+numbers and their words; the table of what each does is in
+[operations.md](../../../docs/operations.md#what-an-exit-code-says)). `Supervisor._record_exit` also serves
+residents and live loops, whose 2 and 3 mean other things, so an id joins only with the change that makes its
+script exit with the codes, and only if it is a fixed-time job or step with a catch-up window: that window
+is what ends a wait (`jobspec.may_try_again`, which also keeps a wait inside its own day). The supervisor
+settles 81, 69 and 75 in `_record_read_exit` and lets the rest fall through to the failure rules; the
+pipeline decides in `_try_again` and answers with `_exit_code`. The registry row carries the word as
+`last_exit_class` after a nonzero exit and a pipeline step as `class`; read the word, never the number. `datagaps.record`
+writes `state/data-gaps.json` from both processes, under a lock file. 78 from a step does not hold the
+pipeline.
+
 **A job fed only by the vendor follows `market_report.collector`** (`cherrypick.core.vendor`, the
 switch every vendor reader shares): the collector itself, the two greeks runs over the vendor's list
 rows, and `technicals-screeners`. With it off they are disabled with that reason rather
