@@ -826,16 +826,17 @@ class _Broker:
 
 @pytest.fixture
 def income(tmp_path, monkeypatch):
-    """`income` over a stubbed broker, a temp data folder and a stubbed technicals, which the
-    orchestrator does not depend on."""
-    import tastytrade.instruments as instruments
-    import tastytrade.market_data as market_data
+    """`income` over a temp data folder, with stand-ins for the broker's SDK and technicals: the
+    orchestrator depends on neither."""
     from cherrypick.core import auth
 
     names = ("AAA", "BBB")
     broker = _Broker(names)
-    monkeypatch.setattr(instruments, "NestedOptionChain", SimpleNamespace(get=broker.chain))
-    monkeypatch.setattr(market_data, "get_market_data_by_type", broker.quotes)
+    instruments, market_data = ModuleType("tastytrade.instruments"), ModuleType("tastytrade.market_data")
+    instruments.NestedOptionChain = SimpleNamespace(get=broker.chain)
+    market_data.get_market_data_by_type = broker.quotes
+    for module in (ModuleType("tastytrade"), instruments, market_data):
+        monkeypatch.setitem(sys.modules, module.__name__, module)
     monkeypatch.setattr(auth, "CredentialStore", lambda _s: SimpleNamespace(missing_secrets=lambda: []))
     monkeypatch.setattr(auth, "SessionManager", lambda _s: SimpleNamespace(get_session=lambda: None))
     technicals = ModuleType("cherrypick.technicals")
