@@ -76,13 +76,22 @@ export function changeItems(
   limitWords?: LimitWords,
 ): ChangeItem[] {
   // The start a switch on gets is the module's: its check's answer (`after`) once it has one, else the view's `on_from`.
+  // One that has run keeps its old start, so a day gone by reads as today.
   const groupFrom = (name: string, start: string | undefined) =>
-    after?.groups.find((x) => x.name === name)?.start ??
-    laterOf(start, view.groups.find((x) => x.name === name)?.on_from ?? view.next_session);
+    laterOf(
+      after?.groups.find((x) => x.name === name)?.start ??
+        laterOf(start, view.groups.find((x) => x.name === name)?.on_from ?? view.next_session),
+      view.today,
+    );
   const ownFrom = (m: GroupsEditMember) =>
-    (after === null ? undefined : [...after.groups.flatMap((g) => g.members), ...after.ungrouped].find((x) => x.name === m.name)?.start) ??
-    m.on_from ??
-    view.next_session;
+    laterOf(
+      (after === null
+        ? undefined
+        : [...after.groups.flatMap((g) => g.members), ...after.ungrouped].find((x) => x.name === m.name)?.start) ??
+        m.on_from ??
+        view.next_session,
+      view.today,
+    );
   const out: ChangeItem[] = [];
   const before = startDraft(view).groups;
   for (const name of Object.keys(draft.groups).sort()) {

@@ -10,7 +10,7 @@
   "How is it doing, and what may it risk?",
   "Which of its automations trade?",
   "Do they help each other?",
-  "Change from Jan 3"
+  "Change the budget from Jan 3"
  ],
  "api": {
   "/api/automations/groups/edit": {

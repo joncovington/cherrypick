@@ -176,7 +176,8 @@ function switchWords(
   if (empty)
     return spec.enabled ? "no automation is left in it, so it cannot stay on" : "add an automation first, then it can be switched on";
   if (!spec.enabled) return was?.enabled ? "nothing in it will enter; what it holds is still managed" : "nothing in it enters";
-  if (!was?.enabled) return then?.start === undefined ? "on once you save" : `on from ${shortDay(then.start)}, once you save`;
+  if (!was?.enabled)
+    return then?.start === undefined ? "on once you save" : `on from ${shortDay(laterOf(then.start, today))}, once you save`;
   return spec.start !== undefined && spec.start > today ? `its automations trade from ${shortDay(spec.start)}` : "its automations trade";
 }
 

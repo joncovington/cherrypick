@@ -519,6 +519,10 @@ describe("a page with changes that wait", () => {
     expect(html(<GroupView group="off-one" {...props(on, null)} />, at)).toContain("<span>on once you save</span>");
     const next = { ...view, groups: view.groups.map((g) => (g.name === "off-one" ? { ...g, enabled: true, start: "2026-11-19" } : g)) };
     expect(html(<GroupView group="off-one" {...props(on, next)} />, at)).toContain("on from Nov 19, once you save");
+    // One that has run keeps its old start: a day gone by reads as today, in the bar too.
+    const ran = { ...view, groups: view.groups.map((g) => (g.name === "off-one" ? { ...g, enabled: true, start: "2026-11-02" } : g)) };
+    expect(html(<GroupView group="off-one" {...props(on, ran)} />, at)).toContain("on from Nov 18, once you save");
+    expect(changeItems(view, on, ran)[0]!.becomes).toBe("on from Nov 18");
   });
 
   it("counts who is ready to start out of those the draft leaves in the group", () => {
@@ -536,6 +540,10 @@ describe("a page with changes that wait", () => {
     const out = html(<GroupsCard {...props(into, null)} />);
     expect(out).toContain("<small>0 of 2 trading, 1 joining</small>");
     expect(out).toContain("<small>1 of 1 trading, 1 leaving</small>");
+    // Those in no group keep their row, and its figures, while the last of them leaves.
+    const alone = { ...view, ungrouped: [m("single", { enabled: false, state: "off_own" })] };
+    const joined = moveTo(startDraft(alone), "single", null, null, "off-one");
+    expect(html(<GroupsCard {...props(joined, null)} view={alone} />)).toContain("<small>0 of 1 trading, 1 leaving</small>");
   });
 
   it("sends a link to the group an automation is in, and leaves one to where it was or goes alone", () => {
