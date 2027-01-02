@@ -688,8 +688,17 @@ export function AutomationsClosedView({ breaks }: { breaks: AutomationsPayload["
   const q = useAutomationsClosed({ from, to, ...picked, show, at: trade });
   const t = q.isError ? null : (q.data ?? null);
 
-  // A trade a link asked for is scrolled to once it is listed.
+  /** The trade a link or a cycle asked for, until it is listed. */
   const wanted = useRef<string | null>(trade);
+  // New dates close the opened trade, or the list would still run back to it. This runs before the
+  // scroll below, which forgets what was asked for: a view already in hand lists it in the same pass.
+  const read = useRef(scope);
+  useEffect(() => {
+    if (read.current === scope) return;
+    read.current = scope;
+    if (trade !== null && wanted.current === null) set("trade", null);
+  });
+  // It is scrolled to once it is listed.
   const listed = t?.list.days.some((d) => d.rows.some((r) => r.positionId === trade)) === true;
   useEffect(() => {
     if (!listed || wanted.current === null || wanted.current !== trade) return;
@@ -701,13 +710,6 @@ export function AutomationsClosedView({ breaks }: { breaks: AutomationsPayload["
   useEffect(() => {
     if (answered && !listed) wanted.current = null;
   }, [answered, listed]);
-  // New dates close the opened trade, or the list would still run back to it.
-  const read = useRef(scope);
-  useEffect(() => {
-    if (read.current === scope) return;
-    read.current = scope;
-    if (trade !== null && wanted.current === null) set("trade", null);
-  });
 
   const filter = (changes: Partial<Picked>) => set({ ...changes, trade: null });
   const narrowed = scope !== "||||";

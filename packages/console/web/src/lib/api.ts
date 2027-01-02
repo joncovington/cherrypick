@@ -2529,7 +2529,9 @@ export function useAutomationTrade(id: string) {
   return useQuery<AutomationTrade>({
     queryKey: ["automation-trade", id],
     queryFn: () => getJson<AutomationTrade>(`/api/automations/trade?id=${encodeURIComponent(id)}`),
-    staleTime: 60_000,
+    // A trade that could not be read is asked for again, on its own and on opening it again.
+    staleTime: (query) => (query.state.data?.ok === false ? 0 : 60_000),
+    refetchInterval: (query) => (query.state.data?.ok === false ? 60_000 : false),
   });
 }
 
