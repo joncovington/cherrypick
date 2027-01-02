@@ -129,6 +129,8 @@ describe("Automations › positions", () => {
       trades: OPEN.trades.map((t, i) => (i === 0 ? { ...t, mark: { ...t.mark!, time: "10:00", older: true } } : t)),
     };
     expect(card(words(stuck), "Open trades")).toContain("priced 10:00 AM");
+    // Before the next open it is still the time that tells it from the rest of that session.
+    expect(card(words({ ...stuck, today: "2027-01-21" }), "Open trades", "Most they can lose, by automation")).toContain("priced 10:00 AM");
   });
 
   it("names the next to close as one whose time has not passed, and counts the late ones", () => {

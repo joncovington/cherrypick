@@ -214,3 +214,14 @@ def test_the_week_is_the_one_that_trades_next(tmp_path):
     w.conn.execute("UPDATE automations_positions SET expiration = '2026-11-25'")
     friday = read(w, today=date(2026, 11, 20), now=AFTER_CLOSE)["week"]
     assert (friday["next"], friday["open"]) == (True, 1)
+
+
+@pytest.mark.parametrize("text", ["{not json", '{"defaults": {"mark_interval_minutes": "often"}}'])
+def test_a_config_it_cannot_read_is_an_answer_and_not_a_crash(tmp_path, capsys, text):
+    from cherrypick.automations import cli
+
+    path = tmp_path / "automations.json"
+    path.write_text(text, encoding="utf-8")
+    cli.main(["--config", str(path), "--db", str(tmp_path / "none.db"), "open"])
+    doc = json.loads(capsys.readouterr().out)
+    assert doc["ok"] is False and doc["error"].startswith("arms: ")

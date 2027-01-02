@@ -402,15 +402,15 @@ def cmd_open(args) -> int:
 
     from . import db, openread
 
-    config = config_mod.load_config(args.config)
     try:
+        config = config_mod.load_config(args.config)
         arms = config_mod.load_arms(config)
+        every = float(config_mod.defaults(config)["mark_interval_minutes"])
     except ValueError as exc:
         return _print({"ok": False, "error": f"arms: {exc}"})
     if not Path(db.resolve_path(args.db)).exists():
         return _print({"ok": True, "absent": True, "trades": []})
     now = now_et()
-    every = float(config_mod.defaults(config)["mark_interval_minutes"])
     conn = db.connect_ro(args.db)
     try:
         return _print(

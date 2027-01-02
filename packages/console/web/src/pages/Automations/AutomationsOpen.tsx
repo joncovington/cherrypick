@@ -108,7 +108,7 @@ function moneyRows(
 }
 
 const LATE =
-  "The time its own rule set has passed and it is still open. It closes or rolls once the loop is running and has the prices it needs.";
+  "The time its own rule set has passed and it is still open. It closes or rolls once the loop is running and can price it; a roll also needs a new short it may sell.";
 
 function TotalChips({ doc }: { doc: AutomationsOpen }) {
   const { total, expired, priced } = doc;
@@ -268,9 +268,9 @@ function Ruler({ t, scale, price }: { t: AutomationOpenTrade; scale: Scale | und
   );
 }
 
-/** When a mark is from: its time today, else its day. */
+/** When an older mark is from: its time in the session the newest is from, else its day. */
 const pricedAt = (m: { session: string; time: string | null }, doc: AutomationsOpen) =>
-  m.session === doc.today && m.time !== null ? clock12(m.time) : shortDay(m.session);
+  m.session === doc.priced?.session && m.time !== null ? clock12(m.time) : shortDay(m.session);
 
 const HOW = { close: null, roll: "rolls", settle: "expires" } as const;
 
