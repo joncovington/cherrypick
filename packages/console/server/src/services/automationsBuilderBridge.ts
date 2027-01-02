@@ -1,4 +1,11 @@
-import type { BuilderAutomation, BuilderBlockState, BuilderResult, BuilderStrategyMatch, BuilderWindow } from "@console/shared";
+import type {
+  AutomationState,
+  BuilderAutomation,
+  BuilderBlockState,
+  BuilderResult,
+  BuilderStrategyMatch,
+  BuilderWindow,
+} from "@console/shared";
 import { AsyncMemo } from "./asyncMemo.js";
 import { spawnModuleCliAsync, type SpawnedJson } from "./moduleCli.js";
 
@@ -14,6 +21,8 @@ const UNAVAILABLE =
   "the automation builder is unavailable — the automations package must be installed (pip install -e packages/automations)";
 const TTL_MS = 60_000;
 const STATES = new Set<BuilderBlockState>(["backtested", "changed", "not_backtested"]);
+
+const MEMBER_STATES: AutomationState[] = ["on", "waiting", "off_group", "off_own", "retired"];
 
 type Caller = () => SpawnedJson | Promise<SpawnedJson>;
 const spawnCli: Caller = () => spawnModuleCliAsync(["-m", "cherrypick.automations.cli", "builder"], UNAVAILABLE);
@@ -87,6 +96,7 @@ export function shapeBuilder(json: Record<string, unknown> | null): BuilderAutom
       structure: str(r["structure"]),
       strategy: shapeStrategy(r["strategy"]),
       enabled: r["enabled"] !== false,
+      state: MEMBER_STATES.find((s) => s === r["state"]) ?? null,
       note: str(r["note"]),
       start: str(r["start"]),
       register: typeof reg["item"] === "number" ? { item: reg["item"], verdict: String(reg["verdict"] ?? "") } : null,

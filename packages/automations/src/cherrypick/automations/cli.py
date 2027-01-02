@@ -405,11 +405,15 @@ def cmd_replay(args) -> int:
 def cmd_builder(args) -> int:
     from cherrypick.core.clock import now_et
 
-    from . import enrollment, paper_loop
+    from . import enrollment, groupedit, paper_loop
 
     config = config_mod.load_config(args.config)
     arms = config_mod.load_arms(config)
     today = now_et().date()
+    # The state the Groups page gives each one, so the two pages never disagree on what is on.
+    groups = groupedit.view(config)
+    members = [*groups["ungrouped"], *(m for g in groups["groups"] for m in g["members"])]
+    states = {m["name"]: m["state"] for m in members}
     suggestions = paper_loop.backtest_suggestions(arms, today)
     from . import references
 
@@ -418,7 +422,11 @@ def cmd_builder(args) -> int:
     except ValueError:
         pinned = {}
     rows = [
-        {**enrollment.builder_view(a, suggestions.get(n)), "reference": pinned.get(n)}
+        {
+            **enrollment.builder_view(a, suggestions.get(n)),
+            "state": states.get(n),
+            "reference": pinned.get(n),
+        }
         for n, a in sorted(arms.items())
     ]
     return _print(

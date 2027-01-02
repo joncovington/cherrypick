@@ -664,23 +664,31 @@ def windows(arm: dict, inventory: dict, today: date, coverage, *, licensed_ok: b
     return out
 
 
+def structure_name(arm: dict, strategy: dict | None) -> str | None:
+    """What `arm` trades in a few words: its legs' own name, else the label of the `strategy` recognized in
+    them (`strategies.recognize`)."""
+    from . import arms, daywords, strategies
+
+    named = daywords.structure(arms.internal_legs(arm))
+    if strategy is not None and (named is None or " legs" in named):
+        return strategies.STRATEGIES[strategy["strategy"]]["label"]
+    return named
+
+
 def builder_view(arm: dict, suggestion_row: dict | None) -> dict:
     """One automation as the Builder page shows it: its identity, each block with its keys and label,
     its start and forward rule, and the backtest suggestion when it has one. `structure` names what it
     trades and `strategy` is the one whose settings write its legs (`strategies.recognize`), or None."""
-    from . import arms, daywords, strategies
+    from . import strategies
 
     strategy = strategies.recognize(arm)
-    named = daywords.structure(arms.internal_legs(arm))
-    if strategy is not None and (named is None or " legs" in named):
-        named = strategies.STRATEGIES[strategy["strategy"]]["label"]
     lab = labels(arm)
     reg = arm.get("register") or {}
     return {
         "name": arm["name"],
         "group": arm.get("group"),
         "symbol": arm["symbol"],
-        "structure": named,
+        "structure": structure_name(arm, strategy),
         "strategy": strategy,
         "enabled": bool(arm.get("enabled", True)),
         "note": arm.get("note"),

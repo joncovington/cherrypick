@@ -75,6 +75,39 @@ describe("the group read", () => {
     expect(out.ungrouped).toMatchObject({ members: ["c"], line: { net: 999 } });
   });
 
+  it("adds what each group holds open, and gives no figure once one of its trades is unpriced", async () => {
+    setGroupsReadCaller(() => ({
+      ok: true,
+      error: null,
+      json: {
+        ok: true,
+        groups: [
+          { name: "g", members: ["a", "b", "idle"], line: LINE },
+          { name: "h", members: ["d", "e"], line: LINE },
+          { name: "i", members: ["idle"], line: LINE },
+        ],
+        ungrouped: { members: ["c"], line: LINE },
+      },
+    }));
+    const open = {
+      a: { positions: 2, marked: 10.1 },
+      b: { positions: 1, marked: -30.25 },
+      c: { positions: 1, marked: 5 },
+      d: { positions: 1, marked: 7 },
+      e: { positions: 2, marked: null },
+    };
+    const out = await readGroupUnits(3, open);
+    expect(out.groups.map((g) => g.open)).toEqual([{ positions: 3, marked: -20.15 }, { positions: 3, marked: null }, null]);
+    expect(out.ungrouped.open).toEqual({ positions: 1, marked: 5 });
+  });
+
+  it("carries the stretch the worst fall ran over, and none where the package gives none that fits", () => {
+    expect(lineFrom({ ...LINE, fall: { start: 0, end: 1 } }).fall).toEqual({ start: 0, end: 1 });
+    expect(lineFrom({ ...LINE, fall: { start: null, end: 1 } }).fall).toEqual({ start: null, end: 1 });
+    for (const bad of [undefined, null, { start: 0, end: 2 }, { start: 1, end: 1 }, { start: 0.5, end: 1 }])
+      expect(lineFrom({ ...LINE, fall: bad }).fall).toBeNull();
+  });
+
   it("says why when the package refuses", async () => {
     setGroupsReadCaller(() => ({ ok: true, error: null, json: { ok: false, error: "groups.x: no arm belongs to this group" } }));
     expect((await readGroupUnits(2)).error).toBe("groups.x: no arm belongs to this group");

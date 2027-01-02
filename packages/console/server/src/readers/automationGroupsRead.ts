@@ -1,4 +1,10 @@
-import { readModelledCounts, type AutomationsGroupsRead, type AutomationsGroupUnit, type AutomationsLine } from "@console/shared";
+import {
+  readModelledCounts,
+  type AutomationsGroupsRead,
+  type AutomationsGroupUnit,
+  type AutomationsLine,
+  type AutomationsOpenMark,
+} from "@console/shared";
 import { AsyncMemo } from "../services/asyncMemo.js";
 import { spawnModuleCliAsync, type SpawnedJson } from "../services/moduleCli.js";
 
@@ -7,7 +13,7 @@ import { spawnModuleCliAsync, type SpawnedJson } from "../services/moduleCli.js"
  * members' line stacked, net and drawdown against its allocation, the most risk held at once against
  * its cap, the entries the cap or a share refused, and how its members move together. The package
  * computes all of it; here its snake-case line is put in the performance page's own line shape, and
- * nothing else.
+ * what its members hold open is added from the marks the performance page reads.
  */
 
 const UNAVAILABLE = "the group read is unavailable — the automations package must be installed (pip install -e packages/automations)";
@@ -24,8 +30,30 @@ export function setGroupsReadCaller(fn?: Caller): void {
   memo.clear();
 }
 
+/** Forget the memoised read, so a save's moves and budgets show at once. */
+export function invalidateGroupUnits(): void {
+  memo.clear();
+}
+
 function num(v: unknown): number | null {
   return typeof v === "number" && Number.isFinite(v) ? v : null;
+}
+
+/** What `members` hold open, added: null where they hold nothing, and no figure once any one is unpriced. */
+function openOf(members: unknown, open: Record<string, AutomationsOpenMark>): AutomationsOpenMark | null {
+  const held = (Array.isArray(members) ? members : []).flatMap((m) => open[String(m)] ?? []);
+  if (held.length === 0) return null;
+  const marked = held.some((o) => o.marked === null) ? null : Math.round(held.reduce((t, o) => t + o.marked!, 0) * 100) / 100;
+  return { positions: held.reduce((t, o) => t + o.positions, 0), marked };
+}
+
+/** The stretch of the curve the largest fall ran over, or null where the two do not fit. */
+function fallOf(v: unknown, points: number): AutomationsLine["fall"] {
+  const f = (typeof v === "object" && v !== null ? v : {}) as Record<string, unknown>;
+  const { start, end } = f;
+  if (!Number.isInteger(end) || (end as number) < 0 || (end as number) >= points) return null;
+  if (start !== null && (!Number.isInteger(start) || (start as number) < 0 || (start as number) >= (end as number))) return null;
+  return { start: start as number | null, end: end as number };
 }
 
 /** The package's line (`groupread.line`) in the performance page's shape. */
@@ -51,10 +79,14 @@ export function lineFrom(raw: unknown): AutomationsLine {
     // A line from a package before the counts by kind has the floor's count alone.
     modelled: "modeled" in r ? readModelledCounts(r["modeled"]) : readModelledCounts({ floor_settled: num(r["floor_settled"]) }),
     curve: curve.map((p) => ({ x: String(p["x"] ?? ""), y: num(p["y"]) ?? 0 })),
+    fall: fallOf(r["fall"], curve.length),
   };
 }
 
-export async function readGroupUnits(now: number = Date.now()): Promise<AutomationsGroupsRead> {
+export async function readGroupUnits(
+  now: number = Date.now(),
+  open: Record<string, AutomationsOpenMark> = {},
+): Promise<AutomationsGroupsRead> {
   const res = await memo.get("read", TTL_MS, now, () => caller());
   const empty: AutomationsGroupsRead = { groups: [], ungrouped: { members: [], line: lineFrom({}) }, error: null };
   if (!res.ok || res.json === null) return { ...empty, error: res.ok ? "the group read gave nothing" : res.error };
@@ -62,8 +94,12 @@ export async function readGroupUnits(now: number = Date.now()): Promise<Automati
   const groups = Array.isArray(res.json["groups"]) ? (res.json["groups"] as Array<Record<string, unknown>>) : [];
   const loose = (res.json["ungrouped"] ?? {}) as Record<string, unknown>;
   return {
-    groups: groups.map((g) => ({ ...(g as unknown as AutomationsGroupUnit), line: lineFrom(g["line"]) })),
-    ungrouped: { members: Array.isArray(loose["members"]) ? (loose["members"] as string[]) : [], line: lineFrom(loose["line"]) },
+    groups: groups.map((g) => ({ ...(g as unknown as AutomationsGroupUnit), line: lineFrom(g["line"]), open: openOf(g["members"], open) })),
+    ungrouped: {
+      members: Array.isArray(loose["members"]) ? (loose["members"] as string[]) : [],
+      line: lineFrom(loose["line"]),
+      open: openOf(loose["members"], open),
+    },
     error: null,
   };
 }

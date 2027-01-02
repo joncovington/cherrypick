@@ -722,8 +722,8 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
   // Each automation's readiness to be switched on: three warnings, never a refusal (the automations
   // package answers them from the backtest package's finished runs).
   app.get("/api/automations/readiness", async () => readAutomationsReadiness());
-  // Every group as one unit (the automations package computes it).
-  app.get("/api/automations/groups/read", async () => readGroupUnits());
+  // Every group as one unit (the automations package computes it), and what each holds open.
+  app.get("/api/automations/groups/read", async () => readGroupUnits(Date.now(), readAutomationsPerformance(config).open));
   // A module arm against the stored run whose arm has its settings (the backtest package computes it).
   app.get("/api/arm/reading", async (req, reply) => {
     const q = (req.query ?? {}) as Record<string, unknown>;

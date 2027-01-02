@@ -3,6 +3,7 @@ checked by the same load the loop runs, so the page can write only what the loop
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
 
@@ -391,3 +392,37 @@ def test_an_unchanged_member_is_not_a_move():
         {}, {"groups": {"default": _automations_on()}, "members": {"iron-fly-1000": "default"}}
     )
     assert r["problems"] == [] and r["moves"] == {}
+
+
+def test_each_member_says_what_it_trades_in_the_builders_words(tmp_path, capsys):
+    from cherrypick.automations import cli
+
+    path = tmp_path / "automations.json"
+    path.write_text("{}", encoding="utf-8")
+    assert cli.main(["--config", str(path), "builder"]) == 0
+    built = {a["name"]: a["structure"] for a in json.loads(capsys.readouterr().out)["automations"]}
+    (g,) = groupedit.view({})["groups"]
+    assert {m["name"]: m["structure"] for m in g["members"]} == built
+    assert {m["name"]: m["structure"] for m in g["members"]}["iron-condor-1345"] == "Iron condor"
+
+
+def test_the_builder_says_each_automations_state_as_the_groups_page_does(tmp_path, capsys):
+    from cherrypick.automations import cli
+
+    cfg = {
+        "groups": {"default": {"enabled": False}},
+        "automations": {
+            "iron-fly-1000": {"enabled": False},
+            "iron-condor-1345": {"group": None},
+            "put-spread-1300": {"enabled": False, "retired": "2026-11-21"},
+        },
+    }
+    path = tmp_path / "automations.json"
+    path.write_text(json.dumps(cfg), encoding="utf-8")
+    assert cli.main(["--config", str(path), "builder"]) == 0
+    got = {a["name"]: a["state"] for a in json.loads(capsys.readouterr().out)["automations"]}
+    v = groupedit.view(cfg)
+    want = {m["name"]: m["state"] for m in [*v["ungrouped"], *(m for g in v["groups"] for m in g["members"])]}
+    assert got == want
+    assert (got["iron-fly-1000"], got["put-spread-1300"]) == ("off_own", "retired")
+    assert "off_group" in got.values()
