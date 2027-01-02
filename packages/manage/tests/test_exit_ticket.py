@@ -529,3 +529,43 @@ def test_the_brokers_share_rows_carry_no_option_fields():
     }
     found = [t for t in judged(snap(rows, [*legs, shares])) if t["legs"][0]["right"]]
     assert found and found[0]["exit_tickets"][0]["eligible"]
+
+
+def test_a_same_day_spread_left_out_of_the_review_covers_itself():
+    short, wing, yours = occ(NEAR, "C", 110), occ(NEAR, "C", 115), occ(FAR, "C", 108)
+    rows = [
+        fill(11, "Sell to Open", short, 1, 2.0),
+        fill(11, "Buy to Open", wing, 1, 1.0),
+        fill(12, "Buy to Open", yours, 1, 3.0),
+    ]
+    snapshot = snap(rows, [held(short, -1, 2.0, 2.0), held(wing, 1, 1.0, 1.0), held(yours, 1, 3.0, 3.0)])
+    result = ev.evaluate(snapshot, RULES, [])
+    account = result["accounts"][0]
+    account["trades"] = [t for t in account["trades"] if t["legs"][0]["symbol"] == yours]
+    exitticket.attach(snapshot, result, RULES)
+    assert account["trades"][0]["exit_tickets"][0]["eligible"]
+
+
+def test_another_accounts_failed_history_does_not_price_this_ones_order():
+    """The top-level history fields are the default account's, its error among them."""
+    short, a, b = occ(NEAR, "C", 103), occ(FAR, "C", 98), occ(FAR, "C", 100)
+    rows = [
+        fill(21, "Buy to Open", a, 1, 6.0),
+        fill(21, "Sell to Open", short, 1, 3.0),
+        fill(22, "Buy to Open", b, 1, 5.0),
+        fill(22, "Sell to Open", short, 1, 1.0),
+    ]
+    snapshot = snap(rows, [held(a, 1, 6.0, 6.0), held(b, 1, 5.0, 5.0), held(short, -2, 2.0, 2.0)])
+    (own,) = snapshot["positions"]["accounts"]
+    own["role"] = "managed"
+    other = {**own, "account": "****0002", "account_key": "other", "underlyings": []}
+    own["designated"] = False
+    snapshot["positions"]["accounts"] = [other, own]
+    fields = ("transactions", "account_transactions", "working_orders")
+    snapshot["accounts_history"] = {KEY: {**{k: snapshot[k] for k in fields}, "transactions_error": None}}
+    snapshot |= {"history_account": "other", "transactions": {}, "transactions_error": "HTTP 502"}
+    result = ev.evaluate(snapshot, RULES, [])
+    exitticket.attach(snapshot, result, RULES)
+    (trade,) = result["accounts"][1]["trades"]
+    stops = {t["orders"][0]: t["stop"]["net_price"] for t in trade["exit_tickets"]}
+    assert stops == {"21": pytest.approx(1.5), "22": pytest.approx(2.0)}
