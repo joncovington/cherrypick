@@ -1014,6 +1014,12 @@ verdict. `entry_plan.enabled` turns it off.
   half of that. A trade opened near even money, such as a broken-wing butterfly, gets the same stop here, never
   the `directional` one. Its last day is the day its legs expire.
 - **Not recorded:** an order still part-filled (it waits), and orders filled before the store's first session.
+- **Trades already open when the record began** get a plan only when you ask.
+  `python -m cherrypick.manage entry-plans --backfill` shows one for each open hand trade in the newest stored
+  snapshot that has none, and adding `--apply` saves them. Such a plan has `timing: "backfill"`: it is priced from
+  the order's fills alone, under the ruleset of the day you ran it, with its dates counted from the real open and no
+  net liq at entry. A closed trade gets none, since the rules in force at its entry are not known. It never prices an
+  exit ticket. With no flag the command counts the saved plans by `timing`.
 
 ## The closing order each trade would get
 

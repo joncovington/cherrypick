@@ -7,6 +7,7 @@
     python -m cherrypick.manage check-roll --trade ID --close LEG ... --open LEG ...
     python -m cherrypick.manage exit-plans --lists PATH [--rules PATH]
     python -m cherrypick.manage trades [--session YYYY-MM-DD] [--year YYYY] [--apply]
+    python -m cherrypick.manage entry-plans [--session YYYY-MM-DD] [--backfill [--apply]] [--rules PATH]
 
 `evaluate` reads a broker snapshot (written by the orchestrator's `manage` verb, the only caller that
 touches the broker), stores it, and writes the evaluation beside it. `remark` moves the session's stored
@@ -18,6 +19,8 @@ trade records (traderecord.py) and totals them by origin and shape with their re
 `--apply` it starts or adds to the write-once store, which every later full evaluation then adds to.
 A full `evaluate` also records the exit plan of each new order placed by hand, once (entryplan.py), and
 what was done with each closing order on a hand trade: placed, moved, and how it ended (exitorders.py).
+`entry-plans` counts those plans; `--backfill` shows one for each hand trade that was open before the record
+began, and `--apply` saves them.
 `exit-plans` reads one day's income lists and writes the exit plan of every trade in them (exitplan.py),
 judged as if opened that day; it needs no snapshot. `rules` prints the effective ruleset and
 anything in the override file that could not be applied. Every command prints one JSON object.
@@ -144,14 +147,64 @@ def _add_trade_records(snapshot: dict) -> dict | None:
         return {"error": f"{type(exc).__name__}: {exc}"[:300]}
 
 
+def _snapshot_file(session: str | None) -> Path | None:
+    """A session's stored snapshot, the newest by default; None when there is none."""
+    found = sorted(_paths.data_dir().glob("snapshot-*.json"))
+    path = _paths.snapshot_path(session) if session else found[-1] if found else None
+    return path if path and path.exists() else None
+
+
+def cmd_entry_plans(args) -> dict:
+    """How many exit plans are saved, by when they were made; `--backfill` adds the hand trades of the
+    stored snapshot that were open before the record began, shown only unless `--apply`."""
+    if args.apply and not args.backfill:
+        return {"ok": False, "error": "--apply goes with --backfill"}
+    target = _paths.entry_plans_path()
+    out: dict = {"ok": True}
+    if args.backfill:
+        path, newest = _snapshot_file(args.session), _snapshot_file(None)
+        if path is None:
+            return {"ok": False, "error": "no stored snapshot; run `run.py manage` first"}
+        if args.apply and path != newest:
+            return {
+                "ok": False,
+                "error": "--apply reads the newest snapshot only: one open in an older may have closed",
+            }
+        snapshot = json.loads(path.read_text(encoding="utf-8"))
+        rules, warnings, source = _rules.load(Path(args.rules) if args.rules else None)
+        result = _evaluate.evaluate(snapshot, rules, warnings)
+        if not result.get("ok"):
+            return {"ok": False, "error": result.get("error") or "the snapshot could not be evaluated"}
+        done = _entryplan.backfill(snapshot, result, rules, target, source, apply=args.apply)
+        if done is None:
+            return {"ok": False, "error": "entry_plan.enabled is off"}
+        out |= {
+            "ok": not done["errors"],
+            "session": snapshot["session"],
+            "applied": bool(args.apply and done["added"]),
+            "waiting": done["waiting"],
+            "errors": done["errors"],
+            "rule_warnings": warnings,
+            "backfill": [
+                {
+                    "account": f"****{str(r['order']['account'])[-4:]}",
+                    **{k: r["order"][k] for k in ("underlying", "opened", "legs", "cash")},
+                    **{k: r["plan"][k] for k in ("shape", *_entryplan.LINES, "missing")},
+                    **{k: r["risk"][k] for k in ("risk", "risk_reason")},
+                }
+                for r in done["records"]
+            ],
+        }
+    counts = _entryplan.timings(target)
+    if counts is None:
+        return {**out, "ok": False, "error": f"{target.name} cannot be read"}
+    return {**out, "timing": counts}
+
+
 def cmd_trades(args) -> dict:
     """The stored snapshot's history as trade records, totalled; `--apply` adds them to the store."""
-    if args.session:
-        path = _paths.snapshot_path(args.session)
-    else:
-        found = sorted(_paths.data_dir().glob("snapshot-*.json"))
-        path = found[-1] if found else None
-    if path is None or not path.exists():
+    path = _snapshot_file(args.session)
+    if path is None:
         return {"ok": False, "error": "no stored snapshot; run `run.py manage` first"}
     snapshot = json.loads(path.read_text(encoding="utf-8"))
     built = _traderecord.from_snapshot(snapshot)
@@ -409,9 +462,17 @@ def main() -> None:
     p_trades.add_argument("--session", default=None)
     p_trades.add_argument("--year", default=None, help="total trades closed in this year, e.g. 2026")
     p_trades.add_argument("--apply", action="store_true", help="start or add to the trade-record store")
+    p_entry = sub.add_parser("entry-plans")
+    p_entry.add_argument("--session", default=None, help="the stored snapshot to read (default: the newest)")
+    p_entry.add_argument(
+        "--backfill", action="store_true", help="show a plan for each hand trade open before the record began"
+    )
+    p_entry.add_argument("--apply", action="store_true", help="with --backfill, save them")
+    p_entry.add_argument("--rules", default=None)
     args = parser.parse_args()
     commands = {
         "trades": cmd_trades,
+        "entry-plans": cmd_entry_plans,
         "evaluate": cmd_evaluate,
         "remark": cmd_remark,
         "reevaluate": cmd_reevaluate,
