@@ -312,7 +312,7 @@ export function GroupsCard({ view, draft, edit, reads }: GroupProps) {
         </div>
         <ul>
           {Object.keys(draft.groups).sort().map(row)}
-          {rows.some((r) => r.now === null) ? row(null) : null}
+          {rows.some((r) => r.now === null || r.was === null) ? row(null) : null}
         </ul>
       </div>
       <Legend items={STATES.map((s) => [`ag-s ${s.cls}`, s.label.toLowerCase()])} />
