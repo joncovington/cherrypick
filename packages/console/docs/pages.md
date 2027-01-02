@@ -1401,6 +1401,27 @@ behind the measurement-integrity chip.
   the module cannot answer. No price is recorded for each leg, so the two prices are the whole structure's.
 - Made-up states: `tools/states/automations-history-*.json`.
 
+**Automations' `decisions` tab** (`pages/Automations/AutomationsDecided.tsx`, words and places in
+`lib/automationsDecided.ts`, over `GET /api/automations/decided`, `/decided/one` and `/decided/rule` →
+`readers/automationsDecided.ts`) is what each automation decided on each session it was due. What a decision was, and
+why, is the module's. `?from=`, `?to=`, `?auto=` and `?symbol=` narrow the page; `?outcome=` and `?why=` light up
+squares and change no count. Sessions with no minute record are a chip.
+
+- **What did they decide?** The entries out of the decisions, the outcomes as one bar, and the reasons by how often.
+  Already full, no trade to place and no data are outcomes of their own, apart from a rule that said no. Today's that
+  are still to decide are a chip and in no count; a trade a roll opened is not an entry.
+- **Which days did each one trade?** A square per automation per session, 20 sessions at a time (10 on a phone). A dot
+  is a trade that ended that day, a ring one that rolled. One square takes the Tab key and the arrows move between them.
+  An automation with nothing in the sessions on view is counted under the grid.
+- **Why did it do that?** `?pick=` and `?date=` are the square opened; without them, the latest session's with most to
+  say. Each minute it tried (a run that read the same is one tile), every rule in order as it stood that session, and
+  what it opened. Beside it, that day by the clock, with the trades that ended and their net. On a tablet or a phone a
+  press brings the card into view.
+- **How close did it come on other days?** The rule that decided the square, on each session. Left out where no number
+  decided it. Passed is as the loop judged it that day; a chip says when its range was different on some of them.
+- An automation's own page keeps its journal of decisions, with its exits, rolls and settlements (`DecisionsCard`).
+- Made-up states: `tools/states/automations-decisions-*.json`.
+
 **A summary slide is a module's own.** MEIC's summary slide is the pattern — one-read payload
 computed server-side to the cent, presentation arithmetic only in the component, money in the
 suite's one layout, tone from a number's sign — and each module's summary carries its own KPIs in

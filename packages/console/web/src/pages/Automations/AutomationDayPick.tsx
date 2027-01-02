@@ -13,7 +13,7 @@ import { fmtGrouped, plural } from "../../lib/format";
 import { Legend, Rows, help, shortDay, type Row } from "../Earnings/EarningsParts";
 import { Lead } from "../Live/PortfolioCards";
 import { Cash, Cost, Foot, More } from "../Meic/SummarySlide";
-import { automationHref, modelledOf } from "./automationsModels";
+import { automationHref, decisionHref, modelledOf } from "./automationsModels";
 
 export const RIGHT: Record<string, string> = { P: "put", C: "call" };
 export const strikeText = (k: number | null) => (k === null ? "n/r" : String(k));
@@ -494,6 +494,7 @@ export function AutomationDayPick({
       {out && card.positions.length > 0 ? <WhyNot card={card} lead={false} /> : null}
       {out ? <RuleList card={card} /> : null}
       <Foot>
+        {card.due ? <More to={decisionHref(card.name, doc.session ?? "")}>Every rule it checked</More> : null}
         {out ? <More to={`/automations/entries#${encodeURIComponent(card.name)}`}>How often it enters</More> : null}
         <More to={automationHref(card.name)}>Its page</More>
         <More to={`/automations/groups?group=${encodeURIComponent(card.group ?? "_none")}&automation=${encodeURIComponent(card.name)}`}>

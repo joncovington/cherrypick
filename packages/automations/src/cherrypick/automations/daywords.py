@@ -176,6 +176,12 @@ def _read(gate: str, value, spec: dict) -> str | None:
     return f"{'$' if dollars else ''}{text}{'%' if percent else ''}"
 
 
+def bounds(gate: dict) -> list[dict]:
+    """The ends of a gate's range that are set, as numbers and in its unit: {side, value, read}."""
+    ends = ((side_, gate.get(side_)) for side_ in ("min", "max"))
+    return [{"side": s, "value": v, "read": _read(gate["gate"], v, {})} for s, v in ends if v is not None]
+
+
 def gate_reading(arm: dict | None, gate: str, value) -> dict:
     """A gate that said no: its label, what it read, what it needs and the numbers to draw it with."""
     w = words.GATES.get(gate, {})
@@ -227,6 +233,91 @@ def brief(reason: str | None, decision: dict) -> str | None:
         return None
     said = text.rstrip(".").removeprefix("It ")
     return said[:1].lower() + said[1:] if not said[:2].isupper() else said
+
+
+#: What stopped an entry, in the few words a list of reasons has room for. A gate's is `kept_out`'s.
+KEPT_OUT = {
+    "max_open": "Already full",
+    "group_max_open": "Its group was full",
+    "group_risk": "Its group's risk was full",
+    "group_per_day": "Its group had entered enough",
+    "group_same_side": "Its group held a trade like it",
+    "entered_today": "Had entered already that day",
+    "every_days": "Too soon after its last entry",
+    "one_per_expiry": "Held a trade on that expiry",
+    "half_day_no_entries": "Half day",
+    "weekday": "Not one of its weekdays",
+    "off_cycle": "Not its turn in the cycle",
+    "entry_not_due": "Its signal did not fire",
+    "no_breakout": "No breakout",
+    "no_expiry": "No expiry fits its rule",
+    "no_far_expiry": "No far expiry fits its rule",
+    "unpriced": "A leg had no price",
+    "unrealistic_price": "Its price made no sense",
+    "undefined_risk": "Its risk had no limit",
+    "size": "Too big for its budget",
+    "no_spot": "No price for its underlying",
+    "no_prev_close": "No previous close",
+    "no_chain": "No option chain",
+    "no_fresh_quote": "Old quotes",
+    "no_fresh_quotes": "Old quotes",
+    "no_snapshot": "No view of the market",
+    "no_tick_in_window": "The loop did not run",
+    "trail_incomplete": "Prices missing since the open",
+    "no_volume": "No volume recorded",
+    "event_dates_unknown": "Event dates not known",
+    "stale_bars": "Daily bars missing a session",
+    "no_data": "Its data was missing",
+    "needs_intraday": "Its data was missing",
+}
+#: A gate's subject in those words, where `SHORT` and its label do not start a line well.
+SUBJECT = {
+    "change_pct": "Day's move",
+    "sd_change": "Day's move",
+    "open_change_pct": "Move since the open",
+    "vix_level": "VIX",
+    "vix_change_pct": "VIX's move",
+    "gex_ratio": "Gamma ratio",
+    "mid_price": "Price of the trade",
+    "bid_ask": "Bid to ask",
+}
+
+
+def side(g: dict) -> str | None:
+    """How a reading missed, without its name: "too low", "too high", "not flat or down". None for one that
+    is not a number, or that the rule as given lets through."""
+    v = g["value"]
+    if not isinstance(v, int | float) or isinstance(v, bool):
+        return None
+    low = g["min"] is not None and v < g["min"]
+    if not low and not (g["max"] is not None and v > g["max"]):
+        return None
+    if g["needs"] in ("flat or down", "flat or up"):
+        return f"not {g['needs']}"
+    return "too low" if low else "too wide" if g["gate"] == "bid_ask" else "too high"
+
+
+def kept_out(reason: str | None, decision: dict) -> str | None:
+    """What kept an automation out, short enough to count by: "Stochastic too low", "Already full". None for
+    one that entered or has still to decide."""
+    if decision["state"] in ("entered", "pending"):
+        return None
+    reason = reason or "no_tick_in_window"
+    g = decision.get("gate")
+    if g is not None:
+        name = SUBJECT.get(g["gate"], g["label"])
+        if decision["state"] == "no_data":
+            return f"{name} could not be read"
+        if g["gate"] == "above_ma":
+            return "Price under its average"
+        if g["gate"] == "no_position_today":
+            return "Another automation held a trade"
+        return f"{name} {side(g) or 'outside its range'}"
+    if reason.startswith("event:"):
+        return f"Skips {ahead_mod._event_name(reason[len('event:') :])}"
+    if reason.startswith("strike:"):
+        return "No strike fits its rule"
+    return KEPT_OUT.get(reason) or reason.replace("_", " ").capitalize()
 
 
 # --------------------------------------------------------------------------- what it checks
@@ -351,6 +442,51 @@ def checks(arm: dict, read: list, *, held: int | None = None, window: str | None
         for g in left
     ]
     return {"checks": rows, "rest": unread}
+
+
+#: The checks that only say it was due and had room, which one row covers when they all passed.
+DUE = ("weekday", "entry_due", "limits")
+
+
+def checked(arm: dict, read: list, *, window: str | None = None, clock: str | None = None) -> list[dict]:
+    """Every rule in the order the engine reads them, each {check, label, state, read, needs}: `state` is
+    "ok", "bad" for the one that ended the try, or "rest" for one never reached. Being due with room is one
+    row ("due"), and so are the events that were not in the way ("events")."""
+    held = next((v for name, ok, v in read if name == "max_open" and not ok), None)
+    got = checks(arm, read, held=held, window=window, clock=clock)
+    rows: list[dict] = []
+    due = [r for r in got["checks"] if r["check"] in DUE and r["passed"]]
+    if due:
+        room = any(r["check"] == "limits" for r in due)
+        rows.append(_row("due", "Due, with room" if room else "Due", "ok"))
+    passed: list[dict] = []
+
+    def events(found: list[dict], state: str) -> None:
+        if found:
+            names = ", ".join(r["label"] for r in found)
+            rows.append(_row("events", "Events it skips", state, "none" if state == "ok" else None, names))
+
+    for r in got["checks"]:
+        if r in due:
+            continue
+        if r["check"].startswith("event:") and r["passed"] and r["read"] == "none":
+            passed.append(r)
+            continue
+        events(passed, "ok")
+        passed = []
+        rows.append(_row(r["check"], r["label"], "ok" if r["passed"] else "bad", r["read"], r["needs"]))
+    events(passed, "ok")
+    skips = list((arm.get("skip_events") or {}).get("labels") or [])
+    names = {ahead_mod._event_name(x) for x in skips}
+    events([r for r in got["rest"] if r["label"] in names], "rest")
+    rows += [
+        _row("gate", r["label"], "rest", None, r["needs"]) for r in got["rest"] if r["label"] not in names
+    ]
+    return rows
+
+
+def _row(check: str, label: str, state: str, read: str | None = None, need: str | None = None) -> dict:
+    return {"check": check, "label": label, "state": state, "read": read, "needs": need}
 
 
 def rules(arm: dict | None, stopped: str | None = None, value=None) -> list[dict]:

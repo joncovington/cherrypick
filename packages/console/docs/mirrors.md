@@ -165,6 +165,12 @@ a mirror with a test against the module itself. These are the current ones.
   twice: `closedOnOf` and the module's `closedread.closed_on`. `server/test/automations-closed.test.ts` holds the two
   equal, and the last point of the path equal to the row's net, over a ledger the module's own test world writes,
   skipping visibly when Python cannot.
+- **The automations' decisions are bridged** (`readers/automationsDecided.ts`, kept 30 s, a failure never):
+  `python -m cherrypick.automations.cli decided`, `decided-one --name --date` and `decided-rule --name --date` give the
+  `decisions` tab every decision, one opened and the rule it turned on. The reader narrows to the dates, the automation
+  and the symbol, and counts. `server/test/automations-decided.test.ts` holds the three answers' keys equal to what the
+  page reads, and a day's net equal to the `history` tab's, over a ledger the module's own test world writes, skipping
+  visibly when Python cannot.
 - **The ticker tape's symbol list** (`readers/tape.ts`, `requestedSymbols`) reads the stream request files as
   the streamer does: `core.streamrequests.union_symbols` plus the non-option part of `union_legs`, without
   running a `leg_sources` query. `server/test/tape-requests-mirror.test.ts` runs core's own functions (this

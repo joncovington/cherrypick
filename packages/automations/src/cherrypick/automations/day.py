@@ -129,6 +129,28 @@ def why_not(arm: dict | None, reason: str | None, detail, symbol: str, outcome: 
     return {"state": "no_data" if step == "data" else "passed", "step": step, "words": text}
 
 
+def decision_of(arm: dict | None, row: dict) -> dict:
+    """What a register row decided (`entries.final` has closed a finished session's): {state, step, words,
+    gate?, kind, brief}. The day read, the decisions read and their counts all take it from here."""
+    if row.get("outcome") == "entered":
+        decision = {"state": "entered", "step": None, "words": None}
+    else:
+        try:
+            detail = json.loads(row.get("detail") or "null")
+        except (TypeError, json.JSONDecodeError):
+            detail = row.get("detail")
+        decision = why_not(arm, row.get("refusal"), detail, row.get("symbol") or "", row.get("outcome"))
+        if row.get("outcome") == "pending":
+            decision["state"] = "pending"
+    decision["kind"] = dw.verdict(decision["state"], row.get("refusal"))
+    decision["brief"] = (
+        dw.brief(row.get("refusal"), decision)
+        if decision["kind"] in ("rule", "unplaced", "no_data")
+        else None
+    )
+    return decision
+
+
 # --------------------------------------------------------------------------- positions
 def _legs(pos: dict) -> list[dict]:
     e = json.loads(pos.get("entry_json") or "{}")
@@ -583,24 +605,7 @@ def read(arms: dict[str, dict], conn, *, session: str | None, today: date, now_m
         row = due.get(name)
         decision = None
         if row is not None:
-            if row.get("outcome") == "entered":
-                decision = {"state": "entered", "step": None, "words": None}
-            else:
-                try:
-                    detail = json.loads(row.get("detail") or "null")
-                except (TypeError, json.JSONDecodeError):
-                    detail = row.get("detail")
-                decision = why_not(
-                    arm, row.get("refusal"), detail, row.get("symbol") or "", row.get("outcome")
-                )
-                if row.get("outcome") == "pending":
-                    decision["state"] = "pending"
-            decision["kind"] = dw.verdict(decision["state"], row.get("refusal"))
-            decision["brief"] = (
-                dw.brief(row.get("refusal"), decision)
-                if decision["kind"] in ("rule", "unplaced", "no_data")
-                else None
-            )
+            decision = decision_of(arm, row)
             decision["window"] = _window_words(arm)
             decision["checks"] = (
                 checks.get((name, row.get("refusal") or "")) if decision["state"] != "entered" else None

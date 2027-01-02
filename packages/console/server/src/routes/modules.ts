@@ -123,6 +123,7 @@ import { readAllAutomationReadings } from "../readers/automationReadings.js";
 import { readAutomationEntriesFor, readAutomationsEntries } from "../readers/automationEntries.js";
 import { SESSION, readAutomationsDay } from "../readers/automationsDay.js";
 import { automationTradeId, readAutomationsClosed, readAutomationTrade } from "../readers/automationsClosed.js";
+import { readAutomationDecidedOne, readAutomationDecidedRule, readAutomationsDecided } from "../readers/automationsDecided.js";
 import { readAutomationsOpen } from "../readers/automationsOpen.js";
 import { readAutomationConditionsFor } from "../readers/automationConditions.js";
 import { readGroupUnits } from "../readers/automationGroupsRead.js";
@@ -747,6 +748,27 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
     const id = automationTradeId(((req.query ?? {}) as Record<string, unknown>)["id"]);
     if (id === null) return reply.code(400).send({ error: "id: a closed trade's id" });
     return readAutomationTrade(id);
+  });
+  // The decisions tab: what each automation decided on each session of a range; one of them opened; and the rule it
+  // turned on, on each session.
+  app.get("/api/automations/decided", async (req) => {
+    const q = (req.query ?? {}) as Record<string, unknown>;
+    const text = (k: string) => (typeof q[k] === "string" && q[k] !== "" && q[k].length <= 120 ? q[k] : null);
+    return readAutomationsDecided({ range: parseDateRange(q), automation: text("auto"), symbol: text("symbol") });
+  });
+  app.get("/api/automations/decided/one", async (req, reply) => {
+    const name = automationName(req.query);
+    if (name === null) return reply.code(400).send(BAD_AUTOMATION_NAME);
+    const date = isoDate((req.query as Record<string, unknown>)["date"]);
+    if (date === null) return reply.code(400).send({ error: "date: YYYY-MM-DD" });
+    return readAutomationDecidedOne(name, date);
+  });
+  app.get("/api/automations/decided/rule", async (req, reply) => {
+    const name = automationName(req.query);
+    if (name === null) return reply.code(400).send(BAD_AUTOMATION_NAME);
+    const date = isoDate((req.query as Record<string, unknown>)["date"]);
+    if (date === null) return reply.code(400).send({ error: "date: YYYY-MM-DD" });
+    return readAutomationDecidedRule(name, date, parseDateRange(req.query));
   });
   // Each automation's readiness to be switched on: three warnings, never a refusal (the automations
   // package answers them from the backtest package's finished runs).

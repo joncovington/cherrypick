@@ -29,7 +29,6 @@ import {
 import { FliesTile } from "../Flies/FliesSession";
 import { TimeLineChart } from "../../components/chart/TimeLineChart";
 import { SERIES_COLORS } from "../../components/Charts";
-import { DecisionsCard } from "../../components/DecisionsCard";
 import { GuideLink } from "../../components/GuideLink";
 import { useAutomationsHistory, useGroupUnits } from "../../lib/api";
 import { fmtCash, fmtMoney, fmtNum } from "../../lib/format";
@@ -47,6 +46,7 @@ import {
 } from "./automationsModels";
 import { AutomationsDayView } from "./AutomationsDay";
 import { AutomationsClosedView } from "./AutomationsClosed";
+import { AutomationsDecidedView } from "./AutomationsDecided";
 import { AutomationsOpenView } from "./AutomationsOpen";
 import { ByToggle, groupHref, groupRows, useBy, type By } from "./GroupUnit";
 
@@ -262,14 +262,10 @@ export function AutomationsHistory({ data }: { data: AutomationsPayload | undefi
   return <AutomationsClosedView breaks={data?.measurementBreaks ?? []} />;
 }
 
-export function AutomationsDecisions() {
-  return (
-    <div className="pf-layout">
-      <Section concept="add" tag="decisions" question="What did each arm decide, and why?">
-        <DecisionsCard module="automations" />
-      </Section>
-    </div>
-  );
+/** Decisions: what each automation decided on each session (`AutomationsDecidedView`, `/api/automations/decided`). */
+export function AutomationsDecisions({ data }: { data: AutomationsPayload | undefined }) {
+  if (data !== undefined && !data.dbPresent) return absentCard();
+  return <AutomationsDecidedView breaks={data?.measurementBreaks ?? []} />;
 }
 
 const COMBINED = "all arms";

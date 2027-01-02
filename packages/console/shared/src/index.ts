@@ -29,6 +29,7 @@ export * from "./types/automations.js";
 export * from "./types/automationsDay.js";
 export * from "./types/automationsOpen.js";
 export * from "./types/automationsClosed.js";
+export * from "./types/automationsDecided.js";
 export * from "./types/builderForm.js";
 export * from "./types/library.js";
 export * from "./types/armSettings.js";
