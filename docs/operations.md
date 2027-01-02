@@ -322,6 +322,8 @@ failure unless the table says otherwise.
   is independent, and again by each later run that day. A step that ended 2 or 65 is not run again that day
   unless something it reads was fetched again, or with `--fresh`. 78 from a step is a failed step: it
   does not hold the pipeline.
+- **`market-files` waits only until 20:15**, when the risk reversal is gone. After that a source that is still
+  down is a plain failure, and the run's two retries fetch the rest.
 - **The pipeline's own code** is 1 while a failed step can be retried, else 75 while one waits for its
   source, else 65 when what failed will not be tried again that day, else 0.
 - **A wait that runs out is a warning**, `jobs.failed`, naming the class after the code: `(exit 75,

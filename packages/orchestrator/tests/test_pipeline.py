@@ -692,11 +692,11 @@ def test_a_step_waiting_for_its_source_is_tried_between_later_steps_until_its_ca
     assert doc["exit_code"] == 65  # 20:15: its time is over, so the run is not started again for it
 
 
-def test_the_last_time_for_a_failure_does_not_end_the_waiting_for_a_source(read):
+def test_the_earlier_of_the_two_last_times_ends_the_waiting(read):
     read("market-files")
     fake = Source(fails=9, code=75)
     _run(_evening(retry_before="19:10", catchup_minutes=600), fake, now=EVENING)
-    assert fake.at == ["18:45", "19:05", "19:25", "19:45", "20:05"]
+    assert fake.at == ["18:45", "19:05"]
 
 
 def test_a_run_with_a_step_still_waiting_exits_source_down_and_the_next_run_tries_it(read):
@@ -794,6 +794,14 @@ def test_every_id_whose_codes_are_read_is_a_fixed_time_job_or_step_with_a_window
     """The window is what ends the waiting for a source that stays down."""
     jobs = {j.id: j for j in derive(_cfg(), pipelines=True)[0]}
     steps = {s.id: s for j in jobs.values() for s in j.steps}
+    # Exactly the jobs whose script exits with them: one left out is retried as a plain failure for ever.
+    scripts = Path(__file__).resolve().parents[3] / "scripts"
+    says = {"technicals-adjust-check"}  # a command of the package, not a script
+    for job_id, spec in {**jobs, **steps}.items():
+        for name in {Path(a).name for a in spec.argv if a.endswith(".py")}:
+            if (scripts / name).is_file() and "exitcodes.report(" in (scripts / name).read_text("utf-8"):
+                says.add(job_id)
+    assert says | set(jobspec.PIPELINES) == jobspec.EXIT_CODES_READ
     for job_id in jobspec.EXIT_CODES_READ:
         if job_id in jobs:
             assert jobspec.is_fixed_time(jobs[job_id]), job_id
@@ -864,7 +872,8 @@ def test_a_source_that_comes_back_after_the_in_run_tries_end_is_still_fetched_th
     read("market-files")
     spec = _evening(catchup_minutes=600)
     doc = _run(spec, Source(fails=99, code=75), now=EVENING)
-    assert doc["exit_code"] == 75  # still waiting: the supervisor starts the run again
+    # A failure, not a wait: two more runs, not one every ten minutes of the night for all nine sources.
+    assert doc["exit_code"] == 1
     fake = Fake()
     again = _run(spec, fake, now=EVENING.replace(hour=21, minute=5))
     assert fake.ran == ["market-files"] and again["exit_code"] == 0

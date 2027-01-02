@@ -614,7 +614,7 @@ between corporate actions whatever its level.
   and fails, so a fetch that stopped cannot pass as a clean check.
 - **What the declared names are:** spin-offs we do not model, ticker changes, and the other cases
   above; all other stored names agree with Yahoo. The check is shown to fail on the real store:
-  dropping a known 2:1 or 10:1 split from a copy flags that date at 2.0 / 10.0 and exits 1.
+  dropping a known 2:1 or 10:1 split from a copy flags that date at 2.0 / 10.0 and exits 65.
 
 **Every comparison with a capture adjusts AS OF the capture's last session**
 (`store.adjusted_bars(..., as_of=)`: bars, splits and dividends through that day). A capture states
