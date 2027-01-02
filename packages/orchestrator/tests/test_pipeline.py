@@ -9,9 +9,10 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
+from cherrypick.core import exitcodes as ec
 from test_jobspec import derive, suite_cfg
 
-from cherrypick.orchestrator import jobspec, pipeline, winupdate
+from cherrypick.orchestrator import datagaps, jobspec, pipeline, winupdate
 from cherrypick.orchestrator import watchdog as wd
 from cherrypick.orchestrator.jobspec import JobSpec, PipelineStep
 
@@ -613,6 +614,194 @@ def test_a_step_that_cannot_start_fails_with_127(tmp_path):
     step = PipelineStep(id="x", argv=("definitely-not-a-program-xyz",), at_et="06:00")
     assert pipeline.spawn_step(step, tmp_path / "x.log") == 127
     assert "could not start" in (tmp_path / "x.log").read_text()
+
+
+# -------------------------------------------------------------------------- what an exit code says
+@pytest.fixture
+def read(monkeypatch):
+    """Opt step ids in, as `jobspec.EXIT_CODES_READ` does for a script that exits with the codes."""
+    return lambda *ids: monkeypatch.setattr(jobspec, "EXIT_CODES_READ", frozenset(ids))
+
+
+def _steps(doc):
+    return {s["id"]: s for s in doc["steps"]}
+
+
+@pytest.mark.parametrize("code", [2, 65, 69, 75, 80, 81])
+def test_a_step_that_has_not_opted_in_fails_as_any_other_whatever_its_code(code):
+    """A guard: 2 and 3 mean other things in many scripts, and no script exits with the rest by plan."""
+    spec = _spec(_step("a", independent=True, catchup_minutes=600), _step("b"))
+    doc = _run(spec, Fake(codes={"a": code}))
+    a = _steps(doc)["a"]
+    assert a["status"] == "failed" and "class" not in a
+    assert doc["exit_code"] == 1  # the supervisor retries it
+    fake = Fake()
+    assert _run(spec, fake)["exit_code"] == 0 and fake.ran == ["a"]
+
+
+@pytest.mark.parametrize("code, word", [(2, "usage"), (65, "data disagrees")])
+def test_a_step_whose_retry_would_say_the_same_is_not_run_again_that_day(read, code, word):
+    read("check")
+    spec = _spec(_step("a"), _step("check", independent=True), _step("b"))
+    doc = _run(spec, Fake(codes={"check": code}))
+    assert doc["exit_code"] == 65 and _steps(doc)["check"]["class"] == word
+    fake = Fake()
+    doc = _run(spec, fake)
+    assert fake.ran == [] and doc["exit_code"] == 65 and doc["failed_step"] == "check"
+    assert _steps(doc)["check"]["status"] == "failed"
+    assert _steps(doc)["check"]["reason"] == f"not tried again today ({word})"
+    fake = Fake()
+    _run(spec, fake, fresh=True)
+    assert fake.ran == ["a", "check", "b"]
+
+
+def test_a_settled_failure_runs_again_when_what_it_reads_is_fetched_again(read):
+    read("land")
+    _run(_chain(), Fake(codes={"fetch": 1, "land": 65}))
+    fake = Fake()
+    doc = _run(_chain(), fake)
+    assert fake.ran == ["fetch", "land", "reader", "other"] and doc["exit_code"] == 0
+
+
+def test_a_settled_step_that_is_not_independent_still_stops_the_next_run(read):
+    read("land")
+    _run(_chain(), Fake(codes={"land": 65}))
+    fake = Fake()
+    doc = _run(_chain(), fake)
+    assert fake.ran == [] and _steps(doc)["reader"]["status"] == "not_run" and doc["exit_code"] == 65
+
+
+class Source(Flaky):
+    """Like `Flaky`, with the exit code the first tries give."""
+
+    def __init__(self, fails, code):
+        super().__init__(fails)
+        self.code = code
+
+    def __call__(self, step, log):
+        return self.code if super().__call__(step, log) else 0
+
+
+@pytest.mark.parametrize("code", [69, 75])
+def test_a_step_waiting_for_its_source_is_tried_between_later_steps_until_its_catch_up_ends(read, code):
+    read("market-files")
+    # 18:45 plus 45 minutes: the 19:05 and 19:25 tries fit, one at 19:45 does not.
+    fake = Source(fails=9, code=code)
+    doc = _run(_evening(retry_before=None, catchup_minutes=45), fake, now=EVENING)
+    assert fake.at == ["18:45", "19:05", "19:25"]
+    assert doc["exit_code"] == 65  # 20:15: its time is over, so the run is not started again for it
+
+
+def test_the_earlier_of_the_two_last_times_ends_the_waiting(read):
+    read("market-files")
+    fake = Source(fails=9, code=75)
+    _run(_evening(retry_before="19:10", catchup_minutes=600), fake, now=EVENING)
+    assert fake.at == ["18:45", "19:05"]
+
+
+def test_a_run_with_a_step_still_waiting_exits_source_down_and_the_next_run_tries_it(read):
+    read("fetch")
+    spec = _spec(_step("fetch", independent=True, catchup_minutes=600), _step("b"))
+    doc = _run(spec, Fake(codes={"fetch": 75}))
+    assert doc["exit_code"] == 75 and _steps(doc)["fetch"]["class"] == "source down"
+    fake = Fake()
+    assert _run(spec, fake)["exit_code"] == 0 and fake.ran == ["fetch"]
+    # A failure that can be retried outranks the wait.
+    _run(spec, Fake(codes={"fetch": 75, "b": 1}), fresh=True)
+    assert pipeline.load_state("pipe")["exit_code"] == 1
+
+
+def test_a_step_past_its_last_time_is_not_tried_by_a_later_run(read):
+    read("fetch")
+    spec = _spec(_step("fetch", independent=True, catchup_minutes=60), _step("b"))
+    _run(spec, Fake(codes={"fetch": 75}), now=MONDAY.replace(hour=6, minute=30))
+    fake = Fake()
+    doc = _run(spec, fake, now=MONDAY.replace(hour=7, minute=30))
+    assert fake.ran == [] and doc["exit_code"] == 65
+
+
+def test_a_wait_that_crosses_midnight_keeps_the_last_time_of_the_day_it_began(read):
+    read("fetch")
+    spec = _spec(_step("fetch", "23:00", independent=True, catchup_minutes=30), _step("b", "23:00"))
+    clock = [MONDAY.replace(hour=23), MONDAY.replace(hour=23) + timedelta(hours=2)]
+
+    class Long(Fake):
+        def __call__(self, step, log):
+            if step.id == "b":
+                clock.pop(0)
+            return super().__call__(step, log)
+
+    doc = pipeline.run(
+        "pipe", {}, spec=spec, now_fn=lambda: clock[0], spawn=Long({"fetch": 75}), holidays=set()
+    )
+    assert doc["exit_code"] == 65
+
+
+def test_a_partial_fetch_is_retried_and_its_later_success_runs_its_readers_again(read):
+    read("fetch")
+    tails = {"fetch": "two names failed\n" + ec.outcome_line({"SPX": 0, "NDX": 1}, missing=["NDX"] * 200)}
+    doc = _run(_chain(), Fake(codes={"fetch": 80}, tails=tails))
+    fetch = _steps(doc)["fetch"]
+    assert doc["exit_code"] == 1 and fetch["class"] == "partial"
+    assert fetch["outcome"]["missing"] == ["NDX"] * 200  # whole, however long the line
+    assert fetch["stderr_tail"] == "two names failed"  # and never in place of what the step said
+    fake = Fake()
+    doc = _run(_chain(), fake)
+    assert fake.ran == ["fetch", "land", "reader"]
+    assert "class" not in _steps(doc)["fetch"] and "outcome" not in _steps(doc)["fetch"]
+
+
+def test_lost_data_is_recorded_once_and_is_neither_a_failure_nor_tried_again(read):
+    read("fetch")
+    tails = {"fetch": ec.outcome_line({"vix": 0, "risk-reversal": 81}, said={"risk-reversal": "past 20:15"})}
+    lost = Fake(codes={"fetch": 81, "other": 1}, tails=tails)
+    doc = _run(_chain(), lost)
+    assert _steps(doc)["fetch"]["status"] == "lost" and doc["failed_step"] == "other"
+    fake = Fake()
+    doc = _run(_chain(), fake)
+    assert fake.ran == ["other"] and doc["result"] == "ok" and doc["exit_code"] == 0
+    assert _steps(doc)["fetch"]["status"] == "lost"
+    _run(_chain(), Fake(codes={"fetch": 81}, tails=tails))  # a whole new run the same day
+    assert datagaps.load() == [
+        {"job": "fetch", "part": "risk-reversal", "day": "2026-08-10", "said": "past 20:15"}
+    ]
+
+
+def test_a_fetch_that_ends_lost_on_a_retry_still_feeds_its_readers(read):
+    """Lost outranks nothing but done, so everything else the step fetches has landed."""
+    read("fetch")
+    _run(_chain(), Fake(codes={"fetch": 1}))
+    fake = Fake(codes={"fetch": 81})
+    _run(_chain(), fake)
+    assert fake.ran == ["fetch", "land", "reader"]
+
+
+def test_a_number_outside_the_table_is_a_plain_failure_even_when_codes_are_read(read):
+    read("a")
+    doc = _run(_spec(_step("a")), Fake(codes={"a": 3}))
+    assert doc["exit_code"] == 1 and _steps(doc)["a"]["class"] == "failed"
+
+
+def test_the_stderr_and_the_finding_say_the_class(read):
+    read("a")
+    doc = _run(_spec(_step("a", catchup_minutes=600)), Fake(codes={"a": 75}, tails={"a": "no route"}))
+    assert pipeline.report_lines(doc)[-1] == "pipeline pipe: step a failed (exit 75, source down): no route"
+    assert pipeline.failure_text("pipe") == "step a (exit 75, source down: no route)"
+    assert pipeline.summary("pipe")["steps"][0]["class"] == "source down"
+
+
+def test_every_id_whose_codes_are_read_is_a_fixed_time_job_or_step_with_a_window():
+    """The window is what ends the waiting for a source that stays down."""
+    jobs = {j.id: j for j in derive(_cfg(), pipelines=True)[0]}
+    steps = {s.id: s for j in jobs.values() for s in j.steps}
+    for job_id in jobspec.EXIT_CODES_READ:
+        if job_id in jobs:
+            assert jobspec.is_fixed_time(jobs[job_id]), job_id
+        else:
+            assert job_id in steps, f"{job_id} is no job and no step"
+        spec = jobs.get(job_id) or steps[job_id]
+        assert spec.catchup_minutes or getattr(spec, "slot_catchup_minutes", ()), job_id
+    assert set(jobspec.PIPELINES) <= jobspec.EXIT_CODES_READ  # or a morning that ends 65 runs three times
 
 
 # ------------------------------------------------------------------------------------ the watchdog

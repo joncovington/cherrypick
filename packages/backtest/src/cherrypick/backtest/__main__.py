@@ -22,7 +22,7 @@ python -m cherrypick.backtest run flies --arms range-high --window design|holdou
 python -m cherrypick.backtest run meic --arms bp-10k --window design [--cadence 60]   # MEIC's own engine
 python -m cherrypick.backtest inventory           # count every changed store into the Data tab's cache
 python -m cherrypick.backtest compress-runs [--apply]   # shrink finished runs on disk (dry run by default)
-python -m cherrypick.backtest lean-store --store TLT-near-1m.db [--apply]   # keep each row once (dry run)
+python -m cherrypick.backtest lean-store --all|--store FILE [--apply]   # keep each row once (dry run)
 python -m cherrypick.backtest purge [--derived] [--apply]   # expunge the vendor's data (dry run by default)
 """
 
@@ -910,8 +910,13 @@ def cmd_compress_runs(args) -> int:
 def cmd_lean_store(args) -> int:
     from . import leanstore
 
-    step = leanstore.drop_old if args.drop_old else leanstore.run
-    report = step(settings.load(args.config), args.store, apply=args.apply)
+    s = settings.load(args.config)
+    if args.all:
+        log = lambda m: print(m, file=sys.stderr, flush=True)  # noqa: E731
+        report = leanstore.run_all(s, apply=args.apply, drop=args.drop_old, log=log)
+    else:
+        step = leanstore.drop_old if args.drop_old else leanstore.run
+        report = step(s, args.store, apply=args.apply)
     _emit(report)
     return 0 if report["ok"] else 1
 
@@ -1237,8 +1242,14 @@ def main(argv: list[str] | None = None) -> int:
     cr.add_argument("--apply", action="store_true", help="actually compress (default is a dry run)")
     cr.set_defaults(fn=cmd_compress_runs)
     ls = sub.add_parser("lean-store")
-    ls.add_argument("--store", required=True, help="the intraday chain store's file name")
-    ls.add_argument("--drop-old", action="store_true", help="delete the old file a finished pass kept")
+    which = ls.add_mutually_exclusive_group(required=True)
+    which.add_argument("--store", help="the intraday chain store's file name")
+    which.add_argument("--all", action="store_true", help="every intraday chain store, the smallest first")
+    ls.add_argument(
+        "--drop-old",
+        action="store_true",
+        help="with --store, only delete the old file a pass kept; with --all, delete each as it goes",
+    )
     ls.add_argument("--apply", action="store_true", help="actually do it (default is a dry run)")
     ls.set_defaults(fn=cmd_lean_store)
     pg = sub.add_parser("purge")

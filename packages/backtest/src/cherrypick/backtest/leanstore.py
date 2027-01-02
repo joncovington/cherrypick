@@ -309,3 +309,28 @@ def drop_old(settings: dict, store: str, *, apply: bool = False) -> dict:
         return report | {"ok": True}
     except (Stopped, ValueError, sqlite3.Error, OSError) as exc:
         return report | {"error": str(exc)}
+
+
+def run_all(settings: dict, *, apply: bool = False, drop: bool = False, log=lambda _line: None) -> dict:
+    """Rebuild every intraday store on disk that is not lean yet, the smallest first, and stop at the
+    first that fails. With `drop`, each store's old file goes once that store has passed, so the disk
+    needs room for one copy of the largest store rather than of all. A second run carries on."""
+    here = [
+        (p.stat().st_size, n)
+        for n in intradayfetch.STORES
+        if (p := intradayfetch.db_path(settings, n)).exists()
+    ]
+    report: dict = {"ok": True, "dry_run": not apply, "drop_old": drop, "stores": []}
+    for _, name in sorted(here):
+        done = run(settings, name, apply=apply)
+        if done["ok"] and apply and drop and _beside(intradayfetch.db_path(settings, name), ".fat").exists():
+            done["dropped"] = drop_old(settings, name, apply=True)
+            done["ok"] = done["dropped"]["ok"]
+        report["stores"].append(done)
+        word = "done" if apply else "rebuilt already" if done.get("lean") else "to rebuild"
+        log(f"{name}: {done.get('error') or word}")
+        # A dry run asks each store on its own, so one too large for the disk today hides no other.
+        if apply and not done["ok"]:
+            break
+    report["ok"] = all(d["ok"] for d in report["stores"])
+    return report
