@@ -1460,9 +1460,6 @@ def cmd_income(args) -> int:
     from zoneinfo import ZoneInfo
 
     from cherrypick.core.auth import SHARED_SERVICE, CredentialStore, SessionManager
-    from cherrypick.technicals import liquidity
-    from cherrypick.technicals import paths as tpaths
-    from cherrypick.technicals import store as tstore
 
     ub = _universe_builder()
     et = ZoneInfo("America/New_York")
@@ -1470,6 +1467,10 @@ def cmd_income(args) -> int:
     today = now.date()
     if not args.force and (code := outside_window(ub, now, "income")) is not None:
         return code
+    from cherrypick.technicals import liquidity
+    from cherrypick.technicals import paths as tpaths
+    from cherrypick.technicals import store as tstore
+
     verdicts, reference = liquidity.load(), liquidity.load_reference()
     names = income_names(verdicts, liquidity.reference_measured(reference))[: args.limit]
     stamp = name_verdicts(verdicts, reference)
@@ -1684,7 +1685,6 @@ def cmd_skate(args) -> int:
     from zoneinfo import ZoneInfo
 
     from cherrypick.core.auth import SHARED_SERVICE, CredentialStore, SessionManager
-    from cherrypick.technicals import skate
 
     ub = _universe_builder()
     et = ZoneInfo("America/New_York")
@@ -1692,6 +1692,8 @@ def cmd_skate(args) -> int:
     today = now.date()
     if not args.force and (code := outside_window(ub, now, "skate")) is not None:
         return code
+    from cherrypick.technicals import skate
+
     doc = skate.latest_doc(today.isoformat())
     if doc is None:
         print(
