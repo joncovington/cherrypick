@@ -1035,6 +1035,7 @@ Each order gets five checks, never one grade:
 - **Stop:** the broker's gross cash at the close against the loss the plan allowed, with no tolerance
   (`at_close`, `past_by`). `past_sessions` lists the days it was still held past its stop at that day's last mark.
 - **Last day:** the closing day against the plan's. An open trade past its day is `overdue`.
+  A put on a name you wheel reads `review only`, and one whose options are gone but left shares reads `shares held`.
 - **Rolls:** each order that closed some of its contracts and opened new ones, and whether the contracts it closed
   had lost money, first in, first out.
 
@@ -1044,10 +1045,18 @@ that cannot (a call sold against a long already held) is judged by the levels sa
 has booked.
 
 **What it cannot show.** Nothing inside a day is recorded: a trade may have been past its stop at noon and back by
-the close, so every stop line says `intraday: "not recorded"`. After a roll or a partial close the order's own legs
-are no longer all held, so those days are counted in `sessions_unread`. Anything that could not be read is `unknown`
-with why, never a pass. Totals are kept apart by `timing`, so a plan added afterwards is never counted with one made
-at entry, and an order a loop has claimed is left out and counted.
+the close, so every stop line says `intraday: "not recorded"`. From the day any of an order's own contracts is closed
+or rolled, its plan no longer prices what is held, so those days, and days with no evaluation, are counted in
+`sessions_unread`. Anything that could not be read is `unknown` with why, never a pass.
+
+**Two trades on one contract.** An order that closes it along with one trade's other legs closes that trade's, even
+when the other is older. (`trades` closes the oldest first, so the two can split the same cash differently.) When
+nothing in the order says whose it was, or one order or assignment closed both and carried on as one, neither gets a
+stop or last-day verdict.
+
+**Totals** are kept apart by `timing`, so a plan added afterwards is never counted with one made
+at entry, and an order a loop has claimed is left out and counted. `past_stop_by` sums
+only orders judged by their own plans, since a joined trade's loss is already in theirs.
 
 ## The closing order each trade would get
 

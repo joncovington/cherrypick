@@ -33,7 +33,7 @@ def saved(tmp_path, rows, legs, **kw):
 
 def run(store, rows, legs=(), *, session=LATER, ids=None, evaluations=None, year=None, **kw):
     snapshot = snap(rows, list(legs), session=session, **kw)
-    built = traderecord.from_snapshot(snapshot)
+    built = traderecord.from_snapshot(snapshot, own_legs=True)
     return audit.audit(store, snapshot, built, {"ids": ids or {}}, evaluations or {}, year=year)
 
 
@@ -83,7 +83,7 @@ def test_past_the_stop_at_a_days_last_mark_is_listed_and_intraday_is_not_claimed
     stop = one(store, rows + close(90, (2.0, 0.8), "2027-03-09"), evaluations=evaluations)["stop"]
     assert stop["at_close"] == "not reached"
     assert stop["past_sessions"] == [{"session": "2027-03-03", "pnl_gross": -200.0}]
-    assert (stop["sessions_read"], stop["sessions_unread"]) == (2, 1)
+    assert (stop["sessions_read"], stop["sessions_unread"]) == (2, 4)  # the days with no evaluation too
     assert stop["intraday"] == "not recorded"
 
 
@@ -99,7 +99,7 @@ def test_legs_partly_gone_are_not_priced(spread):
     store, rows, legs = spread
     found = judge(snap(rows, [legs[0]], session="2027-03-03"))
     stop = one(store, rows, legs, evaluations={"2027-03-03": found})["stop"]
-    assert (stop["sessions_read"], stop["sessions_unread"]) == (0, 1)
+    assert (stop["sessions_read"], stop["sessions_unread"]) == (0, 8)
 
 
 def test_each_order_that_stands_alone_keeps_its_own_stop(tmp_path):
@@ -283,8 +283,9 @@ def test_a_same_day_trade_is_judged_on_cash(tmp_path):
         "pending settlement"
     )
     gone = [settle(short, "Assignment", 1, 0.0), settle(long, "Expiration", 1, 0.0)]
-    half = one(store, rows + gone, session=DAY, **SAME)["stop"]
-    assert half["at_close"] == "pending settlement"  # its legs are gone and its cash is not booked yet
+    half = one(store, rows + gone, session=DAY, **SAME)  # its legs are gone and its cash is not booked yet
+    assert half["stop"]["at_close"] == half["time"]["result"] == "pending settlement"
+    assert half["money"] is None
     paid = [settle(short, "Cash Settled Assignment", None, -300.0)]
     stop = one(store, rows + gone + paid, session=DAY, evaluations=marks, **SAME)["stop"]
     assert (stop["planned_pnl_gross"], stop["at_close"], stop["past_by"]) == (-100.0, "past", 100.0)
@@ -345,6 +346,7 @@ def test_an_unread_history_passes_nothing(spread):
     (order,) = found["orders"]
     assert found["errors"] and order["status"] == "not in the history read"
     assert order["stop"]["at_close"] == order["time"]["result"] == "unknown"
+    assert order["rolls"] is None and found["totals"]["at_entry"]["rolls_unread"] == 1
 
 
 def test_an_order_opened_after_the_snapshot_is_left_out(spread):
@@ -402,3 +404,198 @@ def test_it_reaches_no_broker_network_or_order():
     }
     assert {n for n in names if n.startswith("cherrypick.core")} == {"cherrypick.core.calendar"}
     assert not {n for n in names if "broker" in n or "order" in n or "http" in n}
+
+
+NEAR_CALL, FAR_A, FAR_B = occ(NEAR, "C", 103), occ(FAR, "C", 98), occ(FAR, "C", 100)
+
+
+def diagonals(tmp_path):
+    """Two on one short: 21 may lose 200 and 22 may lose 150."""
+    rows, legs = [], [held(NEAR_CALL, -2, 2.0, 2.0)]
+    for oid, long, price in ((21, FAR_A, 6.0), (22, FAR_B, 5.0)):
+        rows += [fill(oid, "Buy to Open", long, 1, price), fill(oid, "Sell to Open", NEAR_CALL, 1, 2.0)]
+        legs.append(held(long, 1, price, price))
+    return saved(tmp_path, rows, legs), rows, legs
+
+
+def sell(oid, long, got, paid, day):
+    at = f"{day}T18:00:00Z"
+    return [
+        fill(oid, "Buy to Close", NEAR_CALL, 1, paid, at),
+        fill(oid, "Sell to Close", long, 1, got, at),
+    ]
+
+
+def test_closing_the_newer_of_two_on_one_short_first_is_judged_as_closed(tmp_path):
+    """Oldest first would hand each the other's short, and swap their verdicts."""
+    store, rows, _ = diagonals(tmp_path)
+    shut = sell(31, FAR_B, 5.0, 0.5, "2027-03-04") + sell(32, FAR_A, 3.5, 4.0, "2027-03-09")
+    found = {o["order_id"]: o for o in run(store, rows + shut)["orders"]}
+    assert {k: (o["stop"]["at_close"], o["closed"], o["money"]["gross"]) for k, o in found.items()} == {
+        "21": ("past", "2027-03-09", -450.0),
+        "22": ("not reached", "2027-03-04", 150.0),
+    }
+
+
+def test_a_shared_contract_closed_on_its_own_gives_no_verdict(tmp_path):
+    """One short of two bought back by itself: nothing says whose it was."""
+    store, rows, _ = diagonals(tmp_path)
+    shut = sell(31, FAR_B, 5.0, 0.5, "2027-03-04")
+    shut[1]["order_id"] = 30
+    found = run(store, rows + shut + sell(32, FAR_A, 3.5, 4.0, "2027-03-09"))["orders"]
+    assert [(o["stop"]["at_close"], o["time"]["result"]) for o in found] == [("unknown", "unknown")] * 2
+    assert all("two trades" in o["stop"]["why"] for o in found)
+
+
+def test_both_closed_in_one_order_are_each_judged(tmp_path):
+    store, rows, _ = diagonals(tmp_path)
+    at = "2027-03-09T18:00:00Z"
+    shut = [
+        fill(31, "Buy to Close", NEAR_CALL, 2, 3.0, at),
+        fill(31, "Sell to Close", FAR_A, 1, 4.0, at),
+        fill(31, "Sell to Close", FAR_B, 1, 5.0, at),
+    ]
+    found = {o["order_id"]: o for o in run(store, rows + shut)["orders"]}
+    assert {k: o["money"]["gross"] for k, o in found.items()} == {"21": -300.0, "22": -100.0}
+
+
+def test_the_stored_records_keep_closing_the_oldest_first(tmp_path):
+    _, rows, _ = diagonals(tmp_path)
+    shut = rows + sell(31, FAR_B, 5.0, 0.5, "2027-03-04") + sell(32, FAR_A, 3.5, 4.0, "2027-03-09")
+    stored = traderecord.from_snapshot(snap(shut, [], session=LATER))["accounts"][KEY]["records"]
+    assert {r["id"][-2:]: r["gross"] for r in stored} == {"21": -100.0, "22": -200.0}
+
+
+def test_one_order_rolling_two_trades_judges_each_ones_lots_and_closes_neither(tmp_path):
+    rows = [
+        fill(11, "Sell to Open", SHORT, 1, 2.5, f"{DAY}T16:58:00Z"),
+        fill(13, "Sell to Open", SHORT, 1, 1.0),
+    ]
+    store = saved(tmp_path, rows, [held(SHORT, -2, 1.75, 1.75)])
+    new, at = occ(FAR, "P", 95), "2027-03-09T18:00:00Z"
+    rows += [fill(20, "Buy to Close", SHORT, 2, 2.0, at), fill(20, "Sell to Open", new, 2, 3.0, at)]
+    found = {o["order_id"]: o for o in run(store, rows, [held(new, -2, 3.0, 3.0)])["orders"]}
+    assert {k: o["rolls"][0]["closed_pnl_gross"] for k, o in found.items()} == {"11": 50.0, "13": -100.0}
+    assert {o["stop"]["at_close"] for o in found.values()} == {"unknown"}
+    assert {o["time"]["result"] for o in found.values()} == {"unknown"}
+
+
+def assigned(quantity, shares):
+    at = "2027-03-09T21:00:00Z"
+    option = {
+        **fill(None, "Buy to Close", SHORT, quantity, 0.0, at),
+        "id": "a-1",
+        "transaction_type": "Receive Deliver",
+        "transaction_sub_type": "Assignment",
+    }
+    stock = {
+        **fill(None, "Buy to Open", "XYZ", shares, 95.0, at),
+        "id": "a-2",
+        "transaction_type": "Receive Deliver",
+        "transaction_sub_type": "Buy to Open",
+    }
+    return [option, stock]
+
+
+def test_one_assignment_for_two_trades_gives_neither_a_verdict(tmp_path):
+    rows = [
+        fill(11, "Sell to Open", SHORT, 1, 2.5, f"{DAY}T16:58:00Z"),
+        fill(13, "Sell to Open", SHORT, 1, 1.0),
+    ]
+    store = saved(tmp_path, rows, [held(SHORT, -2, 1.75, 1.75)])
+    found = run(store, rows + assigned(2, 200), [held("XYZ", 200, 95.0, 95.0)])["orders"]
+    assert [o["stop"]["at_close"] for o in found] == ["unknown", "unknown"]
+
+
+def test_shares_left_by_an_assignment_are_not_overdue(tmp_path):
+    rows = [fill(11, "Sell to Open", SHORT, 1, 2.5)]
+    store = saved(tmp_path, rows, [held(SHORT, -1, 2.5, 2.5)])
+    order = one(store, rows + assigned(1, 100), [held("XYZ", 100, 95.0, 95.0)], session="2027-06-01")
+    assert (order["status"], order["time"]["result"], order["time"]["days_past"]) == (
+        "open",
+        "shares held",
+        None,
+    )
+
+
+def test_a_wheel_puts_day_is_a_review(spread):
+    store, rows, legs = spread
+    (rec,) = store["records"].values()
+    rec["plan"]["wheel_put"] = True
+    assert one(store, rows, legs, session="2027-04-12")["time"]["result"] == "review only"
+
+
+def test_an_order_added_since_is_no_part_of_the_trade_it_is_judged_by(tmp_path):
+    store, rows, near, far = joined(tmp_path)
+    at, other = "2027-03-09T18:00:00Z", occ(FAR, "C", 97)
+    rows += [
+        fill(23, "Buy to Open", other, 1, 5.0, "2027-03-08T18:00:00Z"),
+        fill(31, "Buy to Close", near, 1, 2.0, at),
+        fill(32, "Sell to Close", far, 1, 3.5, at),
+        fill(33, "Sell to Close", other, 1, 5.6, at),
+    ]
+    ids = {"XYZ-270301-1": {"orders": ["21", "22", "23"]}}
+    stop = {o["order_id"]: o for o in run(store, rows, ids=ids)["orders"]}["22"]["stop"]
+    assert (stop["at_close"], stop["past_by"]) == ("past", 50.0)
+    ids["XYZ-270301-1"]["orders"].append("99")  # an order the history does not hold
+    stop = {o["order_id"]: o for o in run(store, rows, ids=ids)["orders"]}["22"]["stop"]
+    assert stop["at_close"] == "unknown"
+
+
+def test_a_joined_trade_is_marked_only_while_it_is_the_one_saved(tmp_path):
+    store, rows, near, far = joined(tmp_path)
+    ids = {"XYZ-270301-1": {"orders": ["21", "22"]}}
+    legs = [held(far, 1, 6.0, 3.0), held(near, -1, 2.0, 2.0)]
+    other = occ(FAR, "C", 97)
+    added = [*rows, fill(23, "Buy to Open", other, 1, 5.0, "2027-03-03T18:00:00Z")]
+    evaluations = {
+        "2027-03-02": judge(snap(rows, legs, session="2027-03-02")),
+        "2027-03-03": judge(snap(added, [*legs, held(other, 1, 5.0, 5.0)], session="2027-03-03")),
+    }
+    for trade in evaluations["2027-03-02"]["accounts"][0]["trades"]:
+        trade["trade_ident"]["orders"] = ["21", "22"]
+        trade["pnl_gross"] = -300.0
+    for trade in evaluations["2027-03-03"]["accounts"][0]["trades"]:
+        trade["trade_ident"]["orders"] = ["21", "22", "23"]
+        trade["pnl_gross"] = -300.0
+    found = {o["order_id"]: o for o in run(store, rows, legs, ids=ids, evaluations=evaluations)["orders"]}
+    assert [x["session"] for x in found["22"]["stop"]["past_sessions"]] == ["2027-03-02"]
+
+
+def test_one_loss_is_summed_once(tmp_path):
+    """The long is past its own stop, and the short is past the level of the trade that holds both."""
+    store, rows, near, far = joined(tmp_path)
+    at = "2027-03-09T18:00:00Z"
+    rows += [fill(31, "Buy to Close", near, 1, 2.0, at), fill(32, "Sell to Close", far, 1, 2.0, at)]
+    found = run(store, rows, ids={"XYZ-270301-1": {"orders": ["21", "22"]}})
+    assert [(o["order_id"], o["stop"]["past_by"]) for o in found["orders"]] == [("21", 100.0), ("22", 200.0)]
+    assert found["totals"]["at_entry"]["past_stop_by"] == 100.0
+
+
+def test_a_contract_sold_again_by_another_order_does_not_stand_in_for_one_closed(tmp_path):
+    rows = [fill(11, "Sell to Open", SHORT, 2, 2.5)]
+    store = saved(tmp_path, rows, [held(SHORT, -2, 2.5, 2.5)])
+    rows += [
+        fill(12, "Buy to Close", SHORT, 1, 2.0, "2027-03-03T18:00:00Z"),
+        fill(13, "Sell to Open", SHORT, 1, 3.0, "2027-03-03T19:00:00Z"),
+    ]
+    legs = [held(SHORT, -2, 2.75, 6.0)]
+    marks = {d: judge(snap(rows, legs, session=d)) for d in ("2027-03-02", "2027-03-04")}
+    stop = one(store, rows, legs, evaluations=marks)["stop"]
+    assert [x["session"] for x in stop["past_sessions"]] == ["2027-03-02"] and stop["sessions_read"] == 1
+
+
+def test_a_trade_whose_last_day_was_its_first_is_same_day_only_if_it_expires_then(spread):
+    store, rows, legs = spread
+    (rec,) = store["records"].values()
+    rec["plan"]["time_exit"] = {"date": DAY, "rule": "expiry"}
+    order = one(store, rows, legs)
+    assert order["stop"]["at_close"] == "open" and order["time"]["result"] == "overdue"
+
+
+def test_an_order_with_no_level_of_its_trade_has_no_day_either(tmp_path):
+    store, rows, near, far = joined(tmp_path)
+    store["records"][f"hand:{KEY}:22"]["trade"]["exit_levels"] = None
+    legs = [held(far, 1, 6.0, 6.0), held(near, -1, 2.0, 2.0)]
+    time = {o["order_id"]: o for o in run(store, rows, legs)["orders"]}["22"]["time"]
+    assert time["result"] == "unknown" and time["why"]

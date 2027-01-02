@@ -228,7 +228,7 @@ def cmd_audit(args) -> dict:
             evaluations[session] = json.loads(found.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             unreadable.append(session)
-    built = _traderecord.from_snapshot(snapshot)
+    built = _traderecord.from_snapshot(snapshot, own_legs=True)
     out = _audit.audit(store, snapshot, built, trade_ids, evaluations, year=args.year)
     return {"ok": True, **out, "evaluations_unreadable": sorted(unreadable)}
 

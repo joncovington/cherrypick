@@ -183,6 +183,18 @@ class _Book:
     def open(self, symbol: str, tid: str, qty: float, value: float = 0.0) -> None:
         self.lots[symbol].append([tid, qty, value / abs(qty)])
 
+    def holders(self, symbol: str, qty: float) -> dict[str, float]:
+        """{trade id: contracts} of the lots a row of `qty` could close, oldest first."""
+        out: dict[str, float] = {}
+        for lot in self.lots[symbol]:
+            if lot[1] * qty < 0:
+                tid = self.find(lot[0])
+                out[tid] = out.get(tid, 0.0) + abs(lot[1])
+        return out
+
+    def symbols(self, tid: str) -> set[str]:
+        return {s for s, lots in self.lots.items() if any(self.find(lot[0]) == tid for lot in lots)}
+
     def close(
         self, symbol: str, qty: float, prefer: str | None = None, opened_for: list[float] | None = None
     ) -> list[tuple[str, float]]:
@@ -239,10 +251,18 @@ def build(
     account: str,
     ira: bool,
     entry_closes: dict[str, dict[str, float]] | None = None,
+    own_legs: bool = False,
 ) -> dict[str, Any]:
-    """{records, buckets, history_from, rolls}: one account's history as trade records. `rolls` is each hand
-    order that closed lots and opened new ones: its trade, its day and the gross P&L of the lots it closed
-    (first in, first out), null when the history does not hold all of their openings."""
+    """{records, buckets, history_from, and for the audit: rolls, unclear, closing_from, held}: one account's
+    history as trade records.
+
+    `own_legs` is the audit's reading, never the stored records': an order closing a contract two trades
+    hold closes the lots of the trade whose other legs it closes too, not the oldest. Where nothing in the
+    order says whose it was, or one order rolled two trades at once, the trades are named in `unclear`.
+
+    `rolls` is each trade a hand order closed lots of while opening new ones: the day and the gross P&L of
+    those lots, null when the history does not hold all of their openings. `closing_from` is the day each
+    trade first closed anything, `held` the contracts it still holds."""
     index = _ledger_index(ledger)
     book = _Book()
     buckets = {
@@ -309,6 +329,8 @@ def build(
 
     cash_rows: list[dict[str, Any]] = []
     rolls: list[dict[str, Any]] = []
+    unclear: dict[str, str] = {}
+    closing_from: dict[str, str] = {}
     for group in groups:
         head = group[0]
         if head.get("transaction_type") == "Money Movement" or not head.get("symbol"):
@@ -330,7 +352,14 @@ def build(
         # Close first, so a roll's new legs land on the trade it closed.
         closed_into: list[str] = []
         opening: list[dict[str, Any]] = []
-        closed_pnl: float | None = 0.0
+        closed_pnl: dict[str, float] = {}
+        unmatched = False
+        # How many of the contracts this order closes each trade holds: the whole of one trade names it.
+        reach: dict[str, int] = {}
+        if own_legs and not own:
+            for sym, q in {(r["symbol"], _qty(r) > 0): _qty(r) for r in group}.items():
+                for t in book.holders(sym[0], q):
+                    reach[t] = reach.get(t, 0) + 1
         for r in group:
             if r.get("transaction_sub_type") in CASH_ONLY:
                 cash_rows.append(r)
@@ -342,12 +371,23 @@ def build(
                 continue
             closes_lots = any(lot[1] * q < 0 for lot in book.lots[sym])
             if closes_lots:
+                chosen = None
+                holders = book.holders(sym, q)
+                if reach and len(holders) > 1 and sum(holders.values()) > abs(q) + EPS:
+                    most = max(reach[t] for t in holders)
+                    best = [t for t in holders if reach[t] == most]
+                    left = abs(q) - holders[best[0]]
+                    if len(best) == 1 and (left <= EPS or len(holders) == 2):
+                        chosen = best[0]
+                    elif len({frozenset(book.symbols(t)) for t in holders}) > 1:
+                        unclear |= dict.fromkeys(holders, "a contract two trades held was closed for one")
                 opened_for: list[float] = []
                 parts = book.close(
                     sym,
                     q,
                     opened_for=opened_for,
                     prefer=own
+                    or chosen
                     or (
                         book.find(closed_by_row[id(opt)][0][0])
                         if opt is not None and id(opt) in closed_by_row and closed_by_row[id(opt)][0][0]
@@ -355,9 +395,11 @@ def build(
                     ),
                 )
                 closed_by_row[id(r)] = parts
-                if closed_pnl is not None:
-                    whole = all(t for t, _ in parts)
-                    closed_pnl = closed_pnl + sum(opened_for) + (_f(r.get("value")) or 0.0) if whole else None
+                unmatched |= not all(t for t, _ in parts)
+                unit = (_f(r.get("value")) or 0.0) / abs(q)
+                for (t, take), cash in zip(parts, opened_for, strict=False):
+                    closed_pnl[t] = closed_pnl.get(t, 0.0) + cash + unit * take
+                    closing_from.setdefault(t, str(_et_day(r.get("executed_at"))))
                 if opt is not None and id(opt) in closed_by_row:
                     target = next((t for t, _ in closed_by_row[id(opt)] if t), None)
                     for t, _ in parts:
@@ -370,6 +412,8 @@ def build(
                     put(tid, r, v, fee)  # a part no lot covers ("") lands in `unreconciled`
             elif opt is not None and id(opt) in closed_by_row:
                 target = next((t for t, _ in closed_by_row[id(opt)] if t), None)
+                if len(took := {t for t, _ in closed_by_row[id(opt)] if t}) > 1:
+                    unclear |= dict.fromkeys(took, "one assignment delivered the shares of two trades")
                 if target:
                     book.open(sym, target, q, _f(r.get("value")) or 0.0)
                     put(target, r, _f(r.get("value")) or 0.0, _fee(r))
@@ -384,7 +428,7 @@ def build(
             else:
                 # A closing row with nothing open to close: the history entered mid-position.
                 closed_by_row[id(r)] = [("", abs(q))]
-                closed_pnl = None
+                unmatched = True
                 put("", r, _f(r.get("value")) or 0.0, _fee(r))
         if not opening:
             continue
@@ -392,14 +436,17 @@ def build(
             tid = own
         elif closed_into:
             tid = book.find(closed_into[0])
-            rolls.append(
-                {
-                    "trade": tid,
-                    "order_id": oid,
-                    "day": str(_et_day(head.get("executed_at"))),
-                    "closed_pnl_gross": None if closed_pnl is None else round(closed_pnl, 2),
-                }
-            )
+            for t in closed_into:
+                rolls.append(
+                    {
+                        "trade": t,
+                        "order_id": oid,
+                        "day": str(_et_day(head.get("executed_at"))),
+                        "closed_pnl_gross": None if unmatched else round(closed_pnl[t], 2),
+                    }
+                )
+            if len(closed_into) > 1:
+                unclear |= dict.fromkeys(closed_into, "one order rolled two trades at once")
         else:
             tid = f"hand:{account}:{oid or head.get('id')}"
             book.trade(tid, account=account, origin="hand", position=None, arm=None)
@@ -451,6 +498,9 @@ def build(
         "history_from": history_from,
         "records": records,
         "rolls": [{**r, "trade": book.find(r["trade"])} for r in rolls],
+        "unclear": {book.find(t): why for t, why in unclear.items()},
+        "closing_from": {t: day for t, day in closing_from.items() if book.find(t) == t},
+        "held": {t: sorted(book.symbols(t)) for t in still_open},
         "buckets": buckets,
         "kept": kept[0],
     }
@@ -585,8 +635,9 @@ def _account_kinds(snapshot: dict[str, Any]) -> dict[str, bool]:
     }
 
 
-def from_snapshot(snapshot: dict[str, Any]) -> dict[str, Any]:
-    """{accounts: {key: built or {error}}, ledger_copy: bool}: every account's records from one snapshot."""
+def from_snapshot(snapshot: dict[str, Any], *, own_legs: bool = False) -> dict[str, Any]:
+    """{accounts: {key: built or {error}}, ledger_copy: bool}: every account's records from one snapshot.
+    `own_legs` as `build` has it."""
     ledger = snapshot.get("live_ledger_positions")
     ledger_errors = [
         f"{loop}: {block.get('error')}"
@@ -613,7 +664,12 @@ def from_snapshot(snapshot: dict[str, Any]) -> dict[str, Any]:
             out[key] = {"error": f"no account history: {error or 'not read'}"}
             continue
         built = build(
-            rows, ledger, account=key, ira=kinds.get(key, False), entry_closes=snapshot.get("entry_closes")
+            rows,
+            ledger,
+            account=key,
+            ira=kinds.get(key, False),
+            entry_closes=snapshot.get("entry_closes"),
+            own_legs=own_legs,
         )
         built["ira"] = kinds.get(key, False)
         built["check"] = check_sum(rows, built)

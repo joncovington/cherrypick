@@ -14,7 +14,8 @@ its stop while it was still held. What happened inside a day is not recorded, an
 trade closed inside its stop may have been past it at noon.
 
 **What is not known is never a pass.** A level, an account size or a history that could not be read gives
-`unknown` with why.
+`unknown` with why. So does a trade whose closing cannot be told from another's: two trades held one
+contract and nothing in the order says whose it closed (`traderecord.build` with `own_legs`).
 
 **Plans made afterwards are never totalled with plans made at entry**, and an order a loop has claimed since
 is left out and counted.
@@ -28,14 +29,16 @@ from collections import Counter
 from datetime import date
 from typing import Any
 
-from cherrypick.core.calendar import is_trading_day
+from cherrypick.core.calendar import is_trading_day, next_trading_day
 
 from cherrypick.manage import entryplan as _entryplan
 from cherrypick.manage import evaluate as _evaluate
 from cherrypick.manage.premium import CASH_ONLY, _f
+from cherrypick.manage.wheel import occ
 
 MULTIPLIER = 100
 INTRADAY = "not recorded"
+UNREAD = "its trade is not in the history that was read"
 
 
 def _masked(account: str) -> str:
@@ -48,8 +51,9 @@ def _symbol(text: Any) -> str:
 
 def _same_day(rec: dict[str, Any]) -> bool:
     """A trade saved with a stop only, its last day the day it opened (entryplan._stop_only)."""
-    last = rec["plan"]["time_exit"] or {}
-    return last.get("rule") == "expiry" and last["date"] == rec["order"]["opened"]
+    last, opened = rec["plan"]["time_exit"] or {}, rec["order"]["opened"]
+    expiries = {(occ(leg["symbol"]) or {}).get("expiration") for leg in rec["order"]["legs"]}
+    return last.get("rule") == "expiry" and last["date"] == opened and opened in expiries
 
 
 def _settling(rec: dict[str, Any], found: dict[str, Any], rows: list[dict[str, Any]], session: str) -> bool:
@@ -64,18 +68,26 @@ def _settling(rec: dict[str, Any], found: dict[str, Any], rows: list[dict[str, A
     return any(k & {"Assignment", "Exercise"} and not k & CASH_ONLY for k in kinds.values())
 
 
-def _joined_cash(rec: dict[str, Any], orders: list[str], by_order: dict[str, list[dict[str, Any]]]) -> float:
-    """The cash of the trade this order joined, as it stood when the plan was saved."""
-    return sum(
-        _f(r.get("value")) or 0.0
-        for oid in orders
-        for r in by_order.get(oid, [])
-        if str(r.get("executed_at")) <= rec["filled_at"]
-    )
+def _joined(rec: dict[str, Any], orders: list[str], read: dict[str, Any]) -> dict[str, Any] | None:
+    """The trade this order joined as it stood when its plan was saved: its orders, their cash and the trade
+    records they belong to. None when any of it is not on record. An order added since is no part of it."""
+    by_order, account = read["by_order"], rec["order"]["account"]
+    if not orders or any(o not in by_order for o in orders):
+        return None
+    then = [o for o in orders if min(str(r.get("executed_at")) for r in by_order[o]) <= rec["filled_at"]]
+    parts = []
+    for o in then:
+        found = read["records"].get(f"hand:{account}:{o}")
+        if found:
+            parts.append(found)
+        elif not any(str(r.get("action") or "").endswith("to Close") for r in by_order[o]):
+            return None  # it opened something, and no record says how that ended
+    cash = sum(_f(r.get("value")) or 0.0 for o in then for r in by_order[o])
+    return {"orders": set(then), "cash": cash, "parts": parts}
 
 
 def _plan_stop(
-    rec: dict[str, Any], orders: list[str], by_order: dict[str, list[dict[str, Any]]]
+    rec: dict[str, Any], joined: dict[str, Any] | None
 ) -> tuple[str, float | None, str, str | None]:
     """(basis, the P&L the stop allows, `no stop` or `unknown` when there is none, why)."""
     if rec["risk"]["risk"] is not None:
@@ -90,9 +102,9 @@ def _plan_stop(
     stop = rec["trade"]["exit_levels"].get("stop")
     if not stop:
         return basis, None, "no stop", "no rule set a stop for the trade it joined"
-    if not orders:
-        return basis, None, "unknown", "the orders of the trade it joined are not on record"
-    return basis, round(stop["close_value"] + _joined_cash(rec, orders, by_order), 2), "", None
+    if joined is None:
+        return basis, None, "unknown", "the orders of the trade it joined are not all on record"
+    return basis, round(stop["close_value"] + joined["cash"], 2), "", None
 
 
 def _own_pnl(rec: dict[str, Any], account: dict[str, Any]) -> float | None:
@@ -115,10 +127,10 @@ def _own_pnl(rec: dict[str, Any], account: dict[str, Any]) -> float | None:
     return round(total, 2)
 
 
-def _joined_pnl(rec: dict[str, Any], account: dict[str, Any]) -> float | None:
-    wanted = rec["trade"]["trade_id"]
+def _joined_pnl(joined: dict[str, Any], account: dict[str, Any]) -> float | None:
+    """The joined trade's P&L at one evaluation, while it is still made of the same orders."""
     for trade in account.get("trades") or []:
-        if wanted == trade["trade_id"] or wanted in (trade.get("merged_ids") or []):
+        if {str(o) for o in (trade.get("trade_ident") or {}).get("orders") or []} == joined["orders"]:
             return trade.get("pnl_gross")
     return None
 
@@ -126,86 +138,118 @@ def _joined_pnl(rec: dict[str, Any], account: dict[str, Any]) -> float | None:
 def _marks(
     rec: dict[str, Any],
     allowed: float,
-    basis: str,
-    until: str,
+    joined: dict[str, Any] | None,
+    found: dict[str, Any],
+    closing_from: str | None,
     evaluations: dict[str, dict[str, Any]],
+    session: str,
 ) -> dict[str, Any]:
-    """The sessions the trade was held past its stop at the day's last mark, and how many could be read."""
+    """The sessions the trade was held past its stop at the day's last mark, and how many could be read.
+    `joined` is the trade to price when the order is not judged alone. Once any of an order's own contracts
+    was closed, its plan's value is no longer what is held, so those days are unread."""
     key = rec["order"]["account"]
-    read = _own_pnl if basis == "its own plan" else _joined_pnl
     past, seen, unread = [], 0, 0
-    for session, found in sorted(evaluations.items()):
-        # A weekend's or holiday's evaluation repeats the last session's marks.
-        if not rec["order"]["opened"] <= session <= until or not is_trading_day(date.fromisoformat(session)):
-            continue
+    day = date.fromisoformat(rec["order"]["opened"])
+    if not is_trading_day(day):
+        day = next_trading_day(day)
+    while True:
+        at = day.isoformat()
+        # Its closing day ends without it.
+        if at > session or (found["closed"] and at >= found["closed"]):
+            break
         # The first evaluations name an account only by its mask.
         account = next(
             (
                 a
-                for a in found.get("accounts") or []
+                for a in evaluations.get(at, {}).get("accounts") or []
                 if (a.get("account_key") or a.get("account")) in (key, _masked(key))
             ),
             {},
         )
-        pnl = read(rec, account)
+        if joined is not None:
+            pnl = _joined_pnl(joined, account)
+        else:
+            pnl = None if closing_from and at >= closing_from else _own_pnl(rec, account)
         if pnl is None:
             unread += 1
-            continue
-        seen += 1
-        if pnl < allowed:
-            past.append({"session": session, "pnl_gross": pnl})
+        else:
+            seen += 1
+            if pnl < allowed:
+                past.append({"session": at, "pnl_gross": pnl})
+        day = next_trading_day(day)
     return {"past_sessions": past, "sessions_read": seen, "sessions_unread": unread}
 
 
 def _stop(
     rec: dict[str, Any],
     found: dict[str, Any] | None,
-    joined: list[dict[str, Any]],
-    orders: list[str],
-    by_order: dict[str, list[dict[str, Any]]],
-    rows: list[dict[str, Any]],
+    joined: dict[str, Any] | None,
+    read: dict[str, Any],
     evaluations: dict[str, dict[str, Any]],
     session: str,
+    settling: bool,
 ) -> dict[str, Any]:
-    basis, allowed, none, why = _plan_stop(rec, orders, by_order)
+    basis, allowed, none, why = _plan_stop(rec, joined)
+    alone = basis == "its own plan"
     out = {"basis": basis, "planned_pnl_gross": allowed, "at_close": none, "why": why, "past_by": None}
     out |= {"past_sessions": [], "sessions_read": 0, "sessions_unread": 0, "intraday": INTRADAY}
     if allowed is None:
         return out
     if found is None:
-        return {**out, "at_close": "unknown", "why": "its trade is not in the history that was read"}
-    if _same_day(rec):
-        # The daily review leaves these legs out, so only the cash can be held against the plan.
-        if _settling(rec, found, rows, session):
-            return {**out, "at_close": "pending settlement"}
-    else:
-        out |= _marks(rec, allowed, basis, found["closed"] or session, evaluations)
-    parts = [found] if basis == "its own plan" else joined
-    if not parts or any(x["status"] != "closed" for x in parts):
+        return {**out, "at_close": "unknown", "why": UNREAD}
+    if settling:
+        return {**out, "at_close": "pending settlement"}
+    if not _same_day(rec):  # the daily review leaves a same-day trade out, so only its cash can be held
+        closing = read["closing_from"].get(found["id"])
+        out |= _marks(rec, allowed, None if alone else joined, found, closing, evaluations, session)
+    parts = [found] if alone else joined["parts"]
+    if unclear := next((read["unclear"][p["id"]] for p in parts if p["id"] in read["unclear"]), None):
+        return {**out, "at_close": "unknown", "why": unclear}
+    if any(p["status"] != "closed" for p in parts):
         return {**out, "at_close": "open"}
-    over = round(allowed - sum(x["gross"] for x in parts), 2)
+    over = round(allowed - sum(p["gross"] for p in parts), 2)
     return {**out, "at_close": "past", "past_by": over} if over > 0 else {**out, "at_close": "not reached"}
 
 
-def _time(rec: dict[str, Any], found: dict[str, Any] | None, session: str) -> dict[str, Any]:
+def _time(
+    rec: dict[str, Any], found: dict[str, Any] | None, read: dict[str, Any], session: str, settling: bool
+) -> dict[str, Any]:
     """The day it closed, or today while it is open, against the last day its plan gives."""
-    levels = (rec["trade"] or {}).get("exit_levels") or {}
-    own = rec["risk"]["risk"] is not None or not levels.get("time_exit")
-    planned = (rec["plan"] if own else levels)["time_exit"]
-    out = {
-        "basis": "its own plan" if own else "the trade it joined",
-        "planned": planned["date"] if planned else None,
-        "days_past": None,
-    }
+    own = rec["risk"]["risk"] is not None
+    levels = (rec["trade"] or {}).get("exit_levels")
+    out: dict[str, Any] = {"basis": "its own plan" if own else "the trade it joined"}
+    out |= {"planned": None, "days_past": None, "why": None}
+    if not own and levels is None:
+        why = "it cannot stand alone, and no levels of a trade it joined were saved"
+        return {**out, "result": "unknown", "why": why}
+    planned = rec["plan"]["time_exit"] if own else levels.get("time_exit")
     if not planned:
         return {**out, "result": "no date"}
+    out["planned"] = planned["date"]
     if found is None:
-        return {**out, "result": "unknown"}
+        return {**out, "result": "unknown", "why": UNREAD}
+    if rec["plan"]["wheel_put"]:
+        return {
+            **out,
+            "result": "review only",
+            "why": "a put on a name you wheel is reviewed that day, not closed",
+        }
+    if found["id"] in read["unclear"]:
+        return {**out, "result": "unknown", "why": read["unclear"][found["id"]]}
+    if settling:
+        return {**out, "result": "pending settlement"}
+    closed = found["status"] == "closed"
+    options = any(occ(leg["symbol"]) for leg in rec["order"]["legs"])
+    if not closed and options and not any(occ(x) for x in read["held"].get(found["id"], [])):
+        return {
+            **out,
+            "result": "shares held",
+            "why": "its options are gone and the shares they left are held",
+        }
     days = (date.fromisoformat(found["closed"] or session) - date.fromisoformat(planned["date"])).days
-    late = "past" if found["status"] == "closed" else "overdue"
     if days > 0:
-        return {**out, "result": late, "days_past": days}
-    return {**out, "result": "on time" if found["status"] == "closed" else "not due"}
+        return {**out, "result": "past" if closed else "overdue", "days_past": days}
+    return {**out, "result": "on time" if closed else "not due"}
 
 
 def _size(rec: dict[str, Any]) -> dict[str, Any]:
@@ -216,8 +260,11 @@ def _size(rec: dict[str, Any]) -> dict[str, Any]:
     return {"result": "within" if share <= cap else "over", "share": share, "cap": cap, "why": None}
 
 
-def _rolls(found: dict[str, Any] | None, rolls: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Each order that closed lots of this trade and opened new ones, and how the closed lots ended."""
+def _rolls(found: dict[str, Any] | None, rolls: list[dict[str, Any]]) -> list[dict[str, Any]] | None:
+    """Each order that closed lots of this trade and opened new ones, and how the closed lots ended; None
+    when the trade is not in the history."""
+    if found is None:
+        return None
     return [
         {
             "order_id": r["order_id"],
@@ -230,20 +277,24 @@ def _rolls(found: dict[str, Any] | None, rolls: list[dict[str, Any]]) -> list[di
             else "not a loser",
         }
         for r in rolls
-        if found and r["trade"] == found["id"]
+        if r["trade"] == found["id"]
     ]
 
 
-def _money(found: dict[str, Any] | None) -> dict[str, Any] | None:
-    """A closed trade's broker cash: gross less fees less settlement is net. None while it is open."""
-    if not found or found["status"] != "closed":
+def _money(found: dict[str, Any] | None, settling: bool) -> dict[str, Any] | None:
+    """A closed trade's broker cash: gross less fees less settlement is net. None while it is open or its
+    settlement has not booked."""
+    if not found or found["status"] != "closed" or settling:
         return None
     return {k: found[k] for k in ("gross", "fees", "settlement", "net")}
 
 
 def _totals(rows: list[dict[str, Any]]) -> dict[str, Any]:
     closed = [r["money"] for r in rows if r["money"]]
-    past = [r["stop"] for r in rows if r["stop"]["at_close"] == "past"]
+    # A trade's level covers orders judged on their own plans too, so only those are summed.
+    past = [
+        r["stop"] for r in rows if r["stop"]["at_close"] == "past" and r["stop"]["basis"] == "its own plan"
+    ]
     unread = sum(m["net"] is None for m in closed)
 
     def total(name: str) -> float | None:
@@ -259,7 +310,8 @@ def _totals(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "past_stop_by": round(sum(s["past_by"] for s in past), 2),
         "held_past_stop_at_a_last_mark": sum(bool(r["stop"]["past_sessions"]) for r in rows),
         "time": dict(Counter(r["time"]["result"] for r in rows)),
-        "rolled_a_loser": sum(any(x["result"] == "rolled a loser" for x in r["rolls"]) for r in rows),
+        "rolled_a_loser": sum(any(x["result"] == "rolled a loser" for x in r["rolls"] or []) for r in rows),
+        "rolls_unread": sum(r["rolls"] is None for r in rows),
         **{k: total(k) for k in ("gross", "fees", "settlement", "net")},
         "fees_unread": unread,
     }
@@ -274,7 +326,8 @@ def audit(
     *,
     year: str | None = None,
 ) -> dict[str, Any]:
-    """Every saved plan against the history of `snapshot`. `built` is `traderecord.from_snapshot` of it and
+    """Every saved plan against the history of `snapshot`. `built` is `traderecord.from_snapshot` of it with
+    `own_legs` and
     `evaluations` the stored ones by session. `year` keeps the trades closed in it and those still open."""
     session = str(snapshot["session"])
     errors: dict[str, str] = {}
@@ -291,9 +344,10 @@ def audit(
             "rows": rows,
             "by_order": _entryplan._order_rows(rows),
             "records": {r["id"]: r for r in block["records"]},
-            "rolls": block["rolls"],
+            **{k: block[k] for k in ("rolls", "unclear", "closing_from", "held")},
         }
     nothing: dict[str, Any] = {"rows": [], "by_order": {}, "records": {}, "rolls": []}
+    nothing |= {"unclear": {}, "closing_from": {}, "held": {}}
     ids = trade_ids.get("ids") or {}
     out: list[dict[str, Any]] = []
     left_out = Counter({"claimed": 0, "after_snapshot": 0, "other_year": 0})
@@ -313,9 +367,8 @@ def audit(
         joined_ids = [
             str(o) for o in (ids.get((rec["trade"] or {}).get("trade_id")) or {}).get("orders") or []
         ]
-        joined = [
-            r for o in joined_ids if (r := read["records"].get(f"hand:{order['account']}:{o}")) is not None
-        ]
+        joined = _joined(rec, joined_ids, read)
+        settling = bool(found and _same_day(rec) and _settling(rec, found, read["rows"], session))
         out.append(
             {
                 "account": _masked(order["account"]),
@@ -333,12 +386,10 @@ def audit(
                     "why": rec["risk"]["risk_reason"],
                 },
                 "size": _size(rec),
-                "stop": _stop(
-                    rec, found, joined, joined_ids, read["by_order"], read["rows"], evaluations, session
-                ),
-                "time": _time(rec, found, session),
+                "stop": _stop(rec, found, joined, read, evaluations, session, settling),
+                "time": _time(rec, found, read, session, settling),
                 "rolls": _rolls(found, read["rolls"]),
-                "money": _money(found),
+                "money": _money(found, settling),
             }
         )
     out.sort(key=lambda r: (r["opened"], r["underlying"], r["order_id"]))
