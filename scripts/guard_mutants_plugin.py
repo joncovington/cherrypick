@@ -1362,10 +1362,25 @@ MUTANTS: tuple[Mutant, ...] = (
         id="ladder-live-arm-takes-no-fund-levels",
         breaks="paper applies a fund's own level on the arm live trades by",
         package="ladder",
-        tests=("tests/test_paper_loop.py::test_an_arm_a_live_block_names_takes_no_levels",),
+        tests=(
+            "tests/test_paper_loop.py::test_an_arm_a_live_block_names_takes_no_levels",
+            "tests/test_paper_loop.py::test_symbols_of_another_shape_skip_that_arm_alone",
+        ),
         module="cherrypick.ladder.paper_loop",
         attr="live_arm_names",
         replacement="no_blockers",
+    ),
+    Mutant(
+        id="ladder-arm-symbols-never-reach-live",
+        breaks="the funds a paper arm lists reach the rule live and its twin trade by",
+        package="ladder",
+        tests=(
+            "tests/test_paper_loop.py::test_the_funds_on_lives_arm_never_reach_live_or_its_twin",
+            "tests/test_orders.py::test_lives_rule_is_the_same_whatever_funds_its_arm_lists",
+        ),
+        module="cherrypick.ladder.paper_loop",
+        attr="live_rule",
+        replacement="identity",
     ),
     Mutant(
         id="ladder-no-buy-on-stale-quote",

@@ -805,7 +805,7 @@ def _measurement_breaks(conn) -> list[str] | None:
     module that does not track them at all -- and a trend line through the second is only as
     trustworthy as the assumption that nothing changed.
     """
-    rows = _rows(conn, "SELECT break_date FROM measurement_breaks ORDER BY break_date")
+    rows = _rows(conn, "SELECT * FROM measurement_breaks ORDER BY break_date")
     if not rows:
         # Distinguish "table missing" from "table empty".
         exists = _rows(
@@ -814,7 +814,12 @@ def _measurement_breaks(conn) -> list[str] | None:
         return [] if exists else None
     # Deduped: a break is a date results must not be pooled across, and one date recorded under
     # three keys is still one break.
-    return sorted({r["break_date"] for r in rows})
+    # An arm's first list of the funds it bought already (the ladder's `symbols:<arm>`) changed nothing.
+    return sorted({r["break_date"] for r in rows if not _same_funds(dict(r))})
+
+
+def _same_funds(row: dict) -> bool:
+    return str(row.get("key")).startswith("symbols:") and row.get("old_value") == row.get("new_value")
 
 
 def _suspected_break(

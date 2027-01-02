@@ -22,6 +22,8 @@ export interface LadderRule {
   };
   /** Empty where every fund takes `drop` and the target's gain; absent from an older module. */
   levels?: LadderFundLevels;
+  /** The funds it buys where it lists its own; null where it buys every one, absent from an older module. */
+  symbols?: string[] | null;
 }
 
 export interface LadderLevel {

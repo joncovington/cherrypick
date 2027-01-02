@@ -982,3 +982,15 @@ def test_a_due_buy_is_cancelled_once_wherever_a_plan_is_made(over, state, why):
     p, _ = run(broker=b, live={**live, **over}, lots=held, part_filled=[first], part_due=[first], **state)
     assert actions(p, first) == [("cancel", why)]
     assert all(a.side == "buy" for a in p.cancels) and [a for a in p.places if a.side == "buy"] == []
+
+
+@pytest.mark.parametrize("symbols", [["TQQQ"], [], ["NOPE"], "TQQQ"])
+def test_lives_rule_is_the_same_whatever_funds_its_arm_lists(symbols):
+    from cherrypick.ladder import day
+    from cherrypick.ladder import orders as _orders
+
+    example = json.loads((SRC.parents[2] / "config.example.json").read_text(encoding="utf-8"))
+    own = json.loads(json.dumps(example))
+    own["arms"][own["live"]["arm"]]["symbols"] = symbols
+    assert _orders.arm_rule(own) == _orders.arm_rule(example) is not None
+    assert day._live_params(own) == day._live_params(example) is not None

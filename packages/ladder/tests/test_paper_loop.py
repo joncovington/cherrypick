@@ -3,7 +3,7 @@ import json
 import pytest
 from conftest import at
 
-from cherrypick.ladder import analytics, db, paper_loop, provider, stream_request
+from cherrypick.ladder import analytics, db, orders, paper_loop, provider, stream_request
 
 DAY = "2026-11-13"  # a Friday session
 NEXT = "2026-11-16"  # the Monday after
@@ -648,3 +648,148 @@ def test_status_shows_the_funds_own_next_level(config, ledger, cache, monkeypatc
     cache.summary("TQQQ", DAY, prev_day_close=100.0).quote("TQQQ", 99.0, 99.02)
     nxt = paper_loop.run_status(_levels(config), ledger, cache_path=cache.path)["funds"]["TQQQ"]["next_buy"]
     assert nxt == {"chain": 93.0, "once": 96.0, "decay": 93.0, "session": 93.0}
+
+
+# --------------------------------------------------------------------------- an arm's own funds
+def _symbols(config, symbols, arm="once", **names):
+    block = {**config["arms"][arm], "symbols": symbols}
+    return {**config, "names": {"TQQQ": {}, "SOXL": {}, **names}, "arms": {**config["arms"], arm: block}}
+
+
+def _symbol_rows(ledger):
+    return [
+        (r["break_date"], r["key"], r["old_value"], r["new_value"])
+        for r in db.measurement_breaks(ledger)
+        if r["key"].startswith("symbols:")
+    ]
+
+
+def test_an_arm_buys_its_own_funds_and_every_other_arm_all_of_them(config, ledger, cache):
+    cfg = _symbols(config, ["soxl"])
+    _dip(cache, "TQQQ", "SOXL")
+    out = _tick(cfg, ledger, cache)
+    assert {(x["arm"], x["symbol"]) for x in db.open_lots(ledger)} == {
+        ("once", "SOXL"),
+        *((a, s) for a in ("chain", "decay", "session") for s in ("TQQQ", "SOXL")),
+    }
+    assert "once:TQQQ" not in out["by_arm"]  # not its fund: nothing looked at, nothing refused
+    cache.conn.execute("DELETE FROM stream_quotes")
+    cache.conn.commit()
+    _tick(cfg, ledger, cache, hhmm="10:01")
+    refused = ledger.execute("SELECT arm, symbol FROM ladder_decisions WHERE reason = 'no_fresh_quote'")
+    assert ("once", "TQQQ") not in {tuple(r) for r in refused}
+
+
+@pytest.mark.parametrize("after", ["list", "off", "gone"])
+def test_a_lot_on_a_fund_an_arm_no_longer_buys_is_marked_and_sold(config, ledger, cache, after):
+    cfg = {**_only(config, "session"), "names": {"TQQQ": {}, "SOXL": {}}}
+    _dip(cache, "TQQQ", "SOXL")
+    _tick(cfg, ledger, cache)
+    if after == "list":
+        cfg = _only(_symbols(config, ["SOXL"], "session"), "session")
+    else:
+        cfg = {**cfg, "names": {"SOXL": {}, **({"TQQQ": {"enabled": False}} if after == "off" else {})}}
+    _dip(cache, "TQQQ", bid=17.00, ask=17.02)  # under its next step
+    _tick(cfg, ledger, cache, hhmm="10:01")
+    (lot,) = [x for x in db.open_lots(ledger) if x["symbol"] == "TQQQ"]  # no second one
+    assert lot["last_bid"] == lot["low_bid"] == 17.00
+    cache.quote("TQQQ", 19.50, 19.52)
+    _tick(cfg, ledger, cache, hhmm="10:02")
+    (sold,) = db.positions(ledger, status="closed")
+    assert sold["symbol"] == "TQQQ" and sold["net_pnl"] > 0
+    _dip(cache, "TQQQ", bid=17.00, ask=17.02)
+    _tick(cfg, ledger, cache, hhmm="10:03")
+    assert [x["symbol"] for x in db.open_lots(ledger)] == ["SOXL"]
+
+
+def test_a_fund_switched_off_still_sells_at_the_arms_own_level_for_it(config, ledger, cache):
+    cfg = _only(_levels(config), "once")
+    cache.summary("TQQQ", DAY, prev_day_close=100.0).quote("TQQQ", 95.98, 96.00)
+    _tick(cfg, ledger, cache)
+    cfg["names"] = {"TQQQ": {"enabled": False}, "SOXL": {}}
+    cache.quote("TQQQ", 97.95, 97.97)
+    _tick(cfg, ledger, cache, hhmm="10:01")
+    assert db.positions(ledger)[0]["target_price"] == 97.92 and db.open_lots(ledger) == []
+    assert len(_rows(ledger)) == 1  # the fund went off, the arm's levels did not change
+
+
+@pytest.mark.parametrize("bad", [None, [], "TQQQ", {}, ["NOPE"], ["TQQQ", 7], [["TQQQ"]]])
+def test_symbols_of_another_shape_skip_that_arm_alone(config, bad, monkeypatch):
+    said = []
+    monkeypatch.setattr(paper_loop, "_log", said.append)
+    assert set(paper_loop.arms(_symbols(config, bad))) == set(config["arms"]) - {"once"}
+    assert any(s.startswith("arm once: symbols") and s.endswith("skipped") for s in said)
+    # On an arm live trades by it is not read, and never a reason to stop.
+    live = {**_symbols(config, bad), "live": {"arm": "once"}}
+    assert paper_loop.arms(live) == paper_loop.arms({**config, "names": live["names"], "live": live["live"]})
+    assert any("arm once: symbols" in s and "not read" in s for s in said)
+
+
+def test_a_list_keeps_a_fund_that_is_switched_off_and_defaults_hold_none(config):
+    cfg = _symbols(config, ["SOXL", "TQQQ", "TQQQ"], SOXL={"enabled": False})
+    assert paper_loop.arms(cfg)["once"]["symbols"] == ["TQQQ", "SOXL"]
+    cfg["defaults"] = {**cfg["defaults"], "symbols": ["TQQQ"]}
+    assert "symbols" not in paper_loop.arms(cfg)["decay"]
+
+
+def test_the_funds_on_lives_arm_never_reach_live_or_its_twin(config, ledger, cache):
+    """Paper's list is paper's: a fund added to the account is bought by live and by its twin."""
+    plain = _follow(config, symbols=["TQQQ", "SOXL"])
+    cfg = {**plain, "arms": {**plain["arms"], "session": {**config["arms"]["session"], "symbols": ["TQQQ"]}}}
+    assert paper_loop.arms(cfg)["live-shadow"] == paper_loop.arms(plain)["live-shadow"]
+    assert orders.arm_rule(cfg) == orders.arm_rule(plain) is not None
+    _dip(cache, "TQQQ", "SOXL")
+    _tick(cfg, ledger, cache)
+    assert {x["symbol"] for x in _lots(ledger, "live-shadow")} == {"TQQQ", "SOXL"}
+    assert {x["symbol"] for x in _lots(ledger, "session")} == {"TQQQ"}
+
+
+def test_an_edit_to_an_arms_funds_journals_one_row(config, ledger, cache):
+    both = {**config, "names": {"TQQQ": {}, "SOXL": {}}}
+    _dip(cache, "TQQQ", "SOXL")
+    _tick(both, ledger, cache)
+    assert _symbol_rows(ledger) == []  # no arm lists its funds: nothing to say
+    _dip(cache, "TQQQ", "SOXL", "TECL", day=NEXT)
+    listed = _symbols(config, ["SOXL", "TQQQ"], TECL={})  # the same two, as a third fund joins
+    for hhmm in ("10:00", "10:01"):
+        _tick(listed, ledger, cache, day=NEXT, hhmm=hhmm)
+    assert _symbol_rows(ledger) == [(NEXT, "symbols:once", "SOXL, TQQQ", "SOXL, TQQQ")]
+    later = "2026-11-17"
+    _dip(cache, "TQQQ", "SOXL", "TECL", day=later)
+    _tick(listed, ledger, cache, day=later)
+    assert len(_symbol_rows(ledger)) == 1
+    _dip(cache, "TQQQ", "SOXL", "TECL", day="2026-11-18")
+    _tick({**listed, "arms": config["arms"]}, ledger, cache, day="2026-11-18")  # the list taken out again
+    assert _symbol_rows(ledger)[1:] == [("2026-11-18", "symbols:once", "SOXL, TQQQ", "SOXL, TECL, TQQQ")]
+
+
+@pytest.mark.parametrize("names", [{"TQQQ": {}, "SOXL": {"enabled": False}}, {"TQQQ": {}}])
+def test_a_first_list_is_read_on_the_funds_switched_on(config, ledger, cache, names):
+    """A fund switched off or taken out, ticked for a lot still held, is not read as a change."""
+    _dip(cache, "TQQQ", "SOXL")
+    _tick({**config, "names": {"TQQQ": {}, "SOXL": {}}}, ledger, cache)
+    _dip(cache, "TQQQ", "SOXL", day=NEXT)
+    _tick({**config, "names": names}, ledger, cache, day=NEXT)
+    later = "2026-11-17"
+    _dip(cache, "TQQQ", "SOXL", day=later)
+    block = {**config["arms"]["once"], "symbols": list(names)}
+    _tick({**config, "names": names, "arms": {**config["arms"], "once": block}}, ledger, cache, day=later)
+    said = ", ".join(sorted(names))
+    assert _symbol_rows(ledger) == [(later, "symbols:once", said, said)]
+
+
+def test_an_arm_that_starts_with_its_own_funds_had_none_before(config, ledger, cache):
+    both = {**config, "names": {"TQQQ": {}, "SOXL": {}}}
+    _dip(cache, "TQQQ", "SOXL")
+    _tick(both, ledger, cache)
+    _dip(cache, "TQQQ", "SOXL", day=NEXT)
+    new = {**both, "arms": {**config["arms"], "mine": {**config["arms"]["session"], "symbols": ["TQQQ"]}}}
+    _tick(new, ledger, cache, day=NEXT)
+    assert _symbol_rows(ledger) == [(NEXT, "symbols:mine", "", "TQQQ")]
+
+
+def test_the_status_reads_an_arm_on_its_own_funds(config, ledger, cache, monkeypatch):
+    monkeypatch.setattr(paper_loop, "now_et", lambda: at(DAY, "10:00"))
+    _dip(cache, "TQQQ", "SOXL")
+    funds = paper_loop.run_status(_symbols(config, ["SOXL"]), ledger, cache_path=cache.path)["funds"]
+    assert "once" not in funds["TQQQ"]["next_buy"] and "once" in funds["SOXL"]["next_buy"]
