@@ -3,13 +3,16 @@ recorded both and told no one; the watchdog now says so, once per kind."""
 
 from __future__ import annotations
 
+import json
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 import pytest
 
 from cherrypick.orchestrator import watchdog as wd
 
 NOW = datetime(2026, 10, 8, 23, 30, tzinfo=timezone.utc)
+ET = ZoneInfo("America/New_York")
 HOUR_AGO = (NOW - timedelta(hours=1)).isoformat()
 TWO_DAYS_AGO = (NOW - timedelta(days=2)).isoformat()
 
@@ -162,3 +165,80 @@ def test_a_list_announced_before_members_existed_is_not_reposted_on_upgrade(mana
     four = {**three, "d": job(missed=HOUR_AGO)}
     sent = [s[2] for s in _ticks([three, three, four]) if s[1] == "jobs.missed"]
     assert sent == ["4 scheduled job(s) did not run"]  # quiet on upgrade, but a newcomer still posts
+
+
+# ------------------------------------------------------------------- the income lists' refresh
+REFRESH = {"market_report": {"income_refresh_at": ["10:45", "11:45", "12:45", "13:45"]}}
+
+
+@pytest.fixture
+def refresh(tmp_path, monkeypatch):
+    """The finding at a time of 2026-10-29 (a Thursday), or of another day, with the quotes of the day's
+    refreshed list taken at `taken` (ET), or no list."""
+    monkeypatch.setenv("TECHNICALS_DATA_DIR", str(tmp_path))
+
+    def at(hhmm, taken=None, *, day="2026-10-29", cfg=REFRESH, complete=True):
+        folder = tmp_path / "income-lists" / "intraday"
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"{day}.json"
+        path.unlink(missing_ok=True)
+
+        def moment(clock):
+            return datetime.fromisoformat(f"{day}T{clock}:00").replace(tzinfo=ET)
+
+        if taken:
+            stamp = moment(taken).astimezone(timezone.utc).isoformat()
+            path.write_text(json.dumps({"chain_taken_at": stamp, "chain_complete": complete}), "utf-8")
+        found = wd._check_income_refresh(cfg, moment(hhmm))
+        assert all(f.key == "screeners.refresh" for f in found) and len(found) <= 1
+        return found[0].status if found else None
+
+    return at
+
+
+def test_one_missed_refresh_never_warns(refresh):
+    assert refresh("11:20") == wd.OK  # 10:45 is over, and it was the only one due
+    assert refresh("12:14") == wd.OK  # 11:45 can still start
+    assert refresh("12:20", "10:45") == wd.OK  # 11:45 missed, 10:45 was good
+    assert refresh("13:20", "11:46") == wd.OK  # 12:45 missed
+
+
+def test_two_missed_refreshes_warn_until_one_lands(refresh):
+    assert refresh("12:15") == wd.WARN
+    assert refresh("13:20", "10:46") == wd.WARN  # 11:45 and 12:45
+    assert refresh("12:50", "12:46") == wd.OK  # the next one landed
+    assert refresh("12:15", "11:46", complete=False) == wd.WARN
+
+
+def test_the_refresh_check_is_quiet_when_nothing_is_due(refresh):
+    assert refresh("14:20") == wd.WARN  # the last two are over, and the recorded run is not due yet
+    assert refresh("14:45") == wd.OK  # from here the day's recorded list takes over
+    assert refresh("15:20", "13:46") == wd.OK
+    assert refresh("09:30") == wd.OK
+    assert refresh("12:20", day="2026-10-31") == wd.OK  # a Saturday
+    assert refresh("12:20", day="2026-11-26") == wd.OK  # a holiday
+    assert refresh("12:20", cfg={}) is None  # off
+    assert refresh("12:20", cfg={"market_report": {**REFRESH["market_report"], "income": False}}) is None
+
+
+def test_on_an_early_close_the_refreshes_after_the_window_are_not_missed(refresh):
+    """The window ends at 12:30, half an hour before the 13:00 close."""
+    assert refresh("12:20", day="2026-11-27") == wd.WARN  # 10:45 and 11:45 were inside it
+    assert refresh("13:20", "11:46", day="2026-11-27") == wd.OK
+    assert refresh("14:20", "11:46", day="2026-11-27") == wd.OK
+
+
+def test_the_warning_says_what_the_page_still_shows(refresh, tmp_path):
+    refresh("13:20", "10:46")
+    now = datetime(2026, 10, 29, 13, 20, tzinfo=ET)
+    (f,) = wd._check_income_refresh(REFRESH, now)
+    assert "11:45 and 12:45 ET" in f.message and "still shows from" not in f.message
+    assert "10:46 ET" in f.message
+
+
+def test_a_failed_or_missed_refresh_is_in_no_other_finding():
+    jobs = {"report-income-refresh": job(last_exit_code=1, last_exit_at=HOUR_AGO)}
+    assert warnings(jobs) == []
+    jobs = {"report-income-refresh": job(missed=HOUR_AGO), "morning-factpack": job(missed=HOUR_AGO)}
+    (f,) = warnings(jobs)
+    assert f.title.startswith("1 ") and "report-income-refresh" not in f.message

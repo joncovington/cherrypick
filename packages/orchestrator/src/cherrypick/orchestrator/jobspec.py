@@ -40,6 +40,10 @@ KIND_DAILY = "daily"
 KIND_MONTHLY = "monthly"
 KIND_RESIDENT = "resident"
 
+# How late a refresh of the income lists may start, and how long before the recorded run the last one must
+# be due, so the two can never run together.
+INCOME_REFRESH_CATCHUP = 30
+
 # Per-job catchup windows (minutes) for daily/monthly jobs — how late a missed fixed-time fire may
 # still fire after wake/restart. Entry is tight (aligned under the 35-min entry-SLA grace so the
 # watchdog still owns that alarm); archive is a week (idempotent, only touches finished months).
@@ -210,6 +214,7 @@ CATCHUP_MINUTES = {
     # The script refuses outside regular hours, so a late catch-up records nothing rather than an
     # after-hours book; half an hour is all the window leaves.
     "report-income-chains": 30,
+    "report-income-refresh": INCOME_REFRESH_CATCHUP,
     # The same window rule: a late catch-up quotes nothing rather than an after-hours book.
     "report-skate-quotes-1": 30,
     "report-skate-quotes-2": 30,
@@ -296,8 +301,13 @@ NOTIFIES_OWN_FAILURE = frozenset(
         "manage-eval",  # "Position evaluation failed"
         "manage-eval-sunday",  # the same verb, so the same post
         "reconcile",  # its scheduled run pushes every non-FLAT verdict; the exit code is the verdict
+        "report-income-refresh",  # the watchdog's `screeners.refresh`: two refreshes in a row, not one
     }
 )
+
+# Of those, the jobs whose MISSED run is not reported either: the watchdog has a check of its own that
+# sees one as it sees a failure.
+MISS_WATCHED_ELSEWHERE = frozenset({"report-income-refresh"})
 
 
 def notifies_own_failure(job_id: str) -> bool:
@@ -1159,6 +1169,23 @@ def _slots(*pairs: tuple[str, int]) -> dict[str, Any]:
         "slot_catchup_minutes": tuple(ordered.values()),
         "catchup_minutes": ordered[times[0]],
     }
+
+
+def income_refresh_times(mr: dict[str, Any]) -> tuple[str, ...]:
+    """The times of `market_report.income_refresh_at` that a refresh of the income lists can run at, in
+    order. One before the measuring window opens reads nothing, and one within half an hour of the
+    recorded run (`income_chains_at`), or after it, would put a newer list on the page than the recorded
+    one: both are dropped. Empty when the income lists are off."""
+    if not mr["income"]:
+        return ()
+
+    def minutes(at: str) -> int:
+        h, m = _hhmm(at)
+        return h * 60 + m
+
+    last = minutes(str(mr["income_chains_at"])) - INCOME_REFRESH_CATCHUP
+    times = {str(at): minutes(str(at)) for at in mr["income_refresh_at"]}
+    return tuple(sorted((at for at, m in times.items() if 10 * 60 <= m < last), key=times.__getitem__))
 
 
 def _vendor_collector_script(launcher: str) -> str:
@@ -3293,6 +3320,28 @@ def derive_jobs(
             keep_stdout=True,  # it reports a failure on stdout
         ),
     )
+
+    def income_refresh() -> JobSpec:
+        times = income_refresh_times(mr)
+        if not mr["income"]:
+            reason = "disabled in config (market_report.income)"
+        else:
+            reason = "" if times else "no time a refresh can run at (market_report.income_refresh_at)"
+        return JobSpec(
+            id="report-income-refresh",
+            # The income lists read and built again through the day, for the Screeners page alone: its
+            # own files, which manage, the history and the recorded lists never read. Read-only REST.
+            argv=_run_py(pythonw, launcher, "income-refresh"),
+            kind=KIND_DAILY,
+            # Off, it still needs a time to be a job at all.
+            **_slots(*((at, CATCHUP_MINUTES["report-income-refresh"]) for at in times or ("10:45",))),
+            trading_days_only=True,
+            enabled=bool(times),
+            enabled_reason=reason,
+            tags=("network",),
+        )
+
+    add("report-income-refresh", income_refresh)
     skate_q_on = mr["screener_greeks"] and skate_on
     add(
         "report-skate-quotes",

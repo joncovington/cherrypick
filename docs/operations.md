@@ -146,6 +146,7 @@ live module refuses to arm. Your own scheduled reports are the `external-<id>` j
 | `technicals-yahoo-adjusted` | a step of `evening-data`, trading days | `scripts/fetch_yahoo_adjusted.py` | on (off with `technicals.adjust_check`) | a year of adjusted closes per name from Yahoo's public chart endpoint (no credential, one paced request per name) for the morning check to compare |
 | `technicals-revisions` | a step of `evening-data`, trading days | `scripts/fetch_analyst_revisions.py` | on (off with `technicals.revisions`) | Yahoo's per-firm analyst history (no credential, one paced request per name) into the append-only table `revisions.py` reads |
 | `report-income-chains` | daily **14:45**, trading days | `scripts/fetch_screener_greeks.py income` | on (`market_report.income`) | every tradable name's cycle-monthly chain and the covered call's 30-45 day monthly, for our income lists and manage's candidates |
+| `report-income-refresh` | each time in `market_report.income_refresh_at`, trading days | `run.py income-refresh` | off (no times set) | the same chains read again during the day and the income lists built from them, in `intraday` folders for the Screeners page alone. A read that is not whole leaves the last list. The watchdog warns (`screeners.refresh`) when two refreshes in a row brought nothing, and not for one |
 
 Research and screener collectors (the other `technicals-*` jobs, `report-screener-*`,
 `report-skate-quotes`, `report-earnings-strikes`, `pmcc-earnings-refresh`,
@@ -155,7 +156,7 @@ are off with `market_report.collector`, as the collector is.
 `report-screener-measure` and `report-skate-quotes` are off with `market_report.screener_greeks`.
 
 A job that runs several times a day is one row: `manage-eval`, `report-screener-measure`,
-`report-skate-quotes` and `universe-measure` list every time in their
+`report-income-refresh`, `report-skate-quotes` and `universe-measure` list every time in their
 schedule (System page and `run.py status`). Each time catches up on its own, and only until the next
 time: a run missed while the machine slept is not made up once the next one has begun, and the
 newer run is the one that fires. The page shows the last run as `fired MM-DD@HH:MM`.
