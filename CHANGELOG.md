@@ -17,11 +17,14 @@ beyond the latest release.
   goes back to the list.
 - **Every option trade you enter by hand has its exit plan saved.** The first daily-review reading after your order
   fills keeps its take profit, its stop, the last day to hold it and how much of the account it risks, along with the
-  rules you had that day. The plan is never changed afterwards, and it says whether it was made at entry or late. A
-  later release will compare these with what you did. A same-day SPX or XSP trade is saved with its stop only: a loss
+  rules you had that day. The plan is never changed afterwards, and it says whether it was made at entry or late. A same-day SPX or XSP trade is saved with its stop only: a loss
   equal to the credit, or half the debit. If it can't lose as much as its credit, the stop is half the most it can lose.
   `entry_plan.enabled` in `manage.json` turns it off. Trades you already had open can be added with
   `python -m cherrypick.manage entry-plans --backfill --apply`; they are marked as added afterwards.
+- **See whether you kept to your exits.** `python -m cherrypick.manage audit` compares each saved plan with what you
+  did: whether the loss was fixed and the size within your limit, whether you closed past the stop or after the last
+  day, which days you held it past the stop, and which rolls closed a loser. It reads only, and it says what it can't
+  know, such as what a price did during the day.
 - **What you do with an exit order is saved too.** When you place, move or cancel an order that closes one of your
   trades, the daily review keeps the time, the old and new prices and how it ended, including orders you enter on the
   broker's website or phone app. It tells a cancel apart from a moved order, from a linked order whose other side

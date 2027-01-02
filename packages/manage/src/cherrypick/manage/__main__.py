@@ -8,6 +8,7 @@
     python -m cherrypick.manage exit-plans --lists PATH [--rules PATH]
     python -m cherrypick.manage trades [--session YYYY-MM-DD] [--year YYYY] [--apply]
     python -m cherrypick.manage entry-plans [--session YYYY-MM-DD] [--backfill [--apply]] [--rules PATH]
+    python -m cherrypick.manage audit [--session YYYY-MM-DD] [--year YYYY]
 
 `evaluate` reads a broker snapshot (written by the orchestrator's `manage` verb, the only caller that
 touches the broker), stores it, and writes the evaluation beside it. `remark` moves the session's stored
@@ -20,7 +21,8 @@ trade records (traderecord.py) and totals them by origin and shape with their re
 A full `evaluate` also records the exit plan of each new order placed by hand, once (entryplan.py), and
 what was done with each closing order on a hand trade: placed, moved, and how it ended (exitorders.py).
 `entry-plans` counts those plans; `--backfill` shows one for each hand trade that was open before the record
-began, and `--apply` saves them.
+began, and `--apply` saves them. `audit` holds each saved plan against what was done: its stop, its last day,
+its size and its rolls (audit.py). It writes nothing.
 `exit-plans` reads one day's income lists and writes the exit plan of every trade in them (exitplan.py),
 judged as if opened that day; it needs no snapshot. `rules` prints the effective ruleset and
 anything in the override file that could not be applied. Every command prints one JSON object.
@@ -36,6 +38,7 @@ from pathlib import Path
 from cherrypick.core import clock as _clock
 from cherrypick.core.jsonio import write_json_atomic
 
+from cherrypick.manage import audit as _audit
 from cherrypick.manage import entrydelta as _entrydelta
 from cherrypick.manage import entryplan as _entryplan
 from cherrypick.manage import evaluate as _evaluate
@@ -202,6 +205,32 @@ def cmd_entry_plans(args) -> dict:
     if counts is None:
         return {**out, "ok": False, "error": f"{target.name} cannot be read"}
     return {**out, "timing": counts}
+
+
+def cmd_audit(args) -> dict:
+    """Each saved exit plan against the stored snapshot's history and evaluations; writes nothing."""
+    path = _snapshot_file(args.session)
+    if path is None:
+        return {"ok": False, "error": "no stored snapshot; run `run.py manage` first"}
+    target = _paths.entry_plans_path()
+    store = _entryplan.load(target)
+    if store is None:
+        return {"ok": False, "error": f"{target.name} cannot be read"}
+    snapshot = json.loads(path.read_text(encoding="utf-8"))
+    trade_ids, _ = _tradeids.load(_paths.trade_ids_path())
+    first, unreadable = _audit.first_session(store), []
+    evaluations = {}
+    for found in _paths.data_dir().glob("eval-*.json"):
+        session = found.stem[5:]
+        if first is None or not first <= session <= str(snapshot["session"]):
+            continue
+        try:
+            evaluations[session] = json.loads(found.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            unreadable.append(session)
+    built = _traderecord.from_snapshot(snapshot)
+    out = _audit.audit(store, snapshot, built, trade_ids, evaluations, year=args.year)
+    return {"ok": True, **out, "evaluations_unreadable": sorted(unreadable)}
 
 
 def cmd_trades(args) -> dict:
@@ -472,10 +501,14 @@ def main() -> None:
     )
     p_entry.add_argument("--apply", action="store_true", help="with --backfill, save them")
     p_entry.add_argument("--rules", default=None)
+    p_audit = sub.add_parser("audit")
+    p_audit.add_argument("--session", default=None, help="the stored snapshot to read (default: the newest)")
+    p_audit.add_argument("--year", default=None, help="only trades closed in this year, and those still open")
     args = parser.parse_args()
     commands = {
         "trades": cmd_trades,
         "entry-plans": cmd_entry_plans,
+        "audit": cmd_audit,
         "evaluate": cmd_evaluate,
         "remark": cmd_remark,
         "reevaluate": cmd_reevaluate,

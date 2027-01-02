@@ -1022,6 +1022,33 @@ verdict. `entry_plan.enabled` turns it off.
   first if you have traded since that snapshot. A closed trade gets none, since the rules in force at its entry are not known. It never prices an
   exit ticket. With no flag the command counts the saved plans by `timing`.
 
+## The audit of saved exit plans
+
+`python -m cherrypick.manage audit` holds each saved entry plan against what was done (`audit.py`). It reads the
+newest stored snapshot's history (`--session` for another), the trade IDs and the stored evaluations, and writes
+nothing. `--year 2027` keeps the trades closed that year and those still open.
+
+Each order gets five checks, never one grade:
+
+- **Fixed max loss:** whether the most it could lose was a figure when it was opened.
+- **Size:** the share of the account saved at entry against the cap saved with it.
+- **Stop:** the broker's gross cash at the close against the loss the plan allowed, with no tolerance
+  (`at_close`, `past_by`). `past_sessions` lists the days it was still held past its stop at that day's last mark.
+- **Last day:** the closing day against the plan's. An open trade past its day is `overdue`.
+- **Rolls:** each order that closed some of its contracts and opened new ones, and whether the contracts it closed
+  had lost money, first in, first out.
+
+An order is judged by its own plan when its legs stand alone, even where the evaluation joined it to another. One
+that cannot (a call sold against a long already held) is judged by the levels saved for the trade it joined, and
+`basis` says so. A same-day SPX or XSP trade is judged on its cash alone, and reads `pending settlement` until that
+has booked.
+
+**What it cannot show.** Nothing inside a day is recorded: a trade may have been past its stop at noon and back by
+the close, so every stop line says `intraday: "not recorded"`. After a roll or a partial close the order's own legs
+are no longer all held, so those days are counted in `sessions_unread`. Anything that could not be read is `unknown`
+with why, never a pass. Totals are kept apart by `timing`, so a plan added afterwards is never counted with one made
+at entry, and an order a loop has claimed is left out and counted.
+
 ## The closing order each trade would get
 
 Each evaluated trade carries `exit_tickets`: the order that would close it at its take profit or its stop, as you

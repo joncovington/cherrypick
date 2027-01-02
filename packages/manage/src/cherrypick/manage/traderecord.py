@@ -151,7 +151,9 @@ class _Book:
     def __init__(self) -> None:
         self.trades: dict[str, dict[str, Any]] = {}
         self.parent: dict[str, str] = {}
-        self.lots: dict[str, list[list[Any]]] = defaultdict(list)  # symbol -> [[trade id, qty], ...]
+        self.lots: dict[str, list[list[Any]]] = defaultdict(
+            list
+        )  # symbol -> [[trade id, qty, unit value], ...]
 
     def find(self, tid: str) -> str:
         while self.parent.get(tid, tid) != tid:
@@ -178,12 +180,15 @@ class _Book:
             self.parent[tid] = tid
         return self.trades[self.find(tid)]
 
-    def open(self, symbol: str, tid: str, qty: float) -> None:
-        self.lots[symbol].append([tid, qty])
+    def open(self, symbol: str, tid: str, qty: float, value: float = 0.0) -> None:
+        self.lots[symbol].append([tid, qty, value / abs(qty)])
 
-    def close(self, symbol: str, qty: float, prefer: str | None = None) -> list[tuple[str, float]]:
+    def close(
+        self, symbol: str, qty: float, prefer: str | None = None, opened_for: list[float] | None = None
+    ) -> list[tuple[str, float]]:
         """Close `qty` (signed, the row's) against lots of the other sign: `prefer`'s first, then oldest.
-        Returns [(trade id, contracts closed)]; what no lot covers is ("", left)."""
+        Returns [(trade id, contracts closed)]; what no lot covers is ("", left). `opened_for` collects the
+        signed cash each part was opened for, in the same order."""
         lots = self.lots[symbol]
         order = sorted(
             range(len(lots)), key=lambda i: (self.find(lots[i][0]) != prefer if prefer else False, i)
@@ -199,6 +204,8 @@ class _Book:
             lot[1] += take if lot[1] < 0 else -take
             left -= take
             out.append((self.find(lot[0]), take))
+            if opened_for is not None:
+                opened_for.append(lot[2] * take)
         self.lots[symbol] = [lot for lot in lots if abs(lot[1]) > EPS]
         if left > EPS:
             out.append(("", left))
@@ -233,7 +240,9 @@ def build(
     ira: bool,
     entry_closes: dict[str, dict[str, float]] | None = None,
 ) -> dict[str, Any]:
-    """{records, buckets, history_from}: one account's history as trade records."""
+    """{records, buckets, history_from, rolls}: one account's history as trade records. `rolls` is each hand
+    order that closed lots and opened new ones: its trade, its day and the gross P&L of the lots it closed
+    (first in, first out), null when the history does not hold all of their openings."""
     index = _ledger_index(ledger)
     book = _Book()
     buckets = {
@@ -299,6 +308,7 @@ def build(
             groups.append(by_order[str(oid)])
 
     cash_rows: list[dict[str, Any]] = []
+    rolls: list[dict[str, Any]] = []
     for group in groups:
         head = group[0]
         if head.get("transaction_type") == "Money Movement" or not head.get("symbol"):
@@ -320,6 +330,7 @@ def build(
         # Close first, so a roll's new legs land on the trade it closed.
         closed_into: list[str] = []
         opening: list[dict[str, Any]] = []
+        closed_pnl: float | None = 0.0
         for r in group:
             if r.get("transaction_sub_type") in CASH_ONLY:
                 cash_rows.append(r)
@@ -331,9 +342,11 @@ def build(
                 continue
             closes_lots = any(lot[1] * q < 0 for lot in book.lots[sym])
             if closes_lots:
+                opened_for: list[float] = []
                 parts = book.close(
                     sym,
                     q,
+                    opened_for=opened_for,
                     prefer=own
                     or (
                         book.find(closed_by_row[id(opt)][0][0])
@@ -342,6 +355,9 @@ def build(
                     ),
                 )
                 closed_by_row[id(r)] = parts
+                if closed_pnl is not None:
+                    whole = all(t for t, _ in parts)
+                    closed_pnl = closed_pnl + sum(opened_for) + (_f(r.get("value")) or 0.0) if whole else None
                 if opt is not None and id(opt) in closed_by_row:
                     target = next((t for t, _ in closed_by_row[id(opt)] if t), None)
                     for t, _ in parts:
@@ -355,7 +371,7 @@ def build(
             elif opt is not None and id(opt) in closed_by_row:
                 target = next((t for t, _ in closed_by_row[id(opt)] if t), None)
                 if target:
-                    book.open(sym, target, q)
+                    book.open(sym, target, q, _f(r.get("value")) or 0.0)
                     put(target, r, _f(r.get("value")) or 0.0, _fee(r))
                 else:
                     put("", r, _f(r.get("value")) or 0.0, _fee(r))
@@ -368,6 +384,7 @@ def build(
             else:
                 # A closing row with nothing open to close: the history entered mid-position.
                 closed_by_row[id(r)] = [("", abs(q))]
+                closed_pnl = None
                 put("", r, _f(r.get("value")) or 0.0, _fee(r))
         if not opening:
             continue
@@ -375,12 +392,20 @@ def build(
             tid = own
         elif closed_into:
             tid = book.find(closed_into[0])
+            rolls.append(
+                {
+                    "trade": tid,
+                    "order_id": oid,
+                    "day": str(_et_day(head.get("executed_at"))),
+                    "closed_pnl_gross": None if closed_pnl is None else round(closed_pnl, 2),
+                }
+            )
         else:
             tid = f"hand:{account}:{oid or head.get('id')}"
             book.trade(tid, account=account, origin="hand", position=None, arm=None)
         entry = own is not None and loop[3] == "entry" or tid.startswith("hand:") and not closed_into
         for r in opening:
-            book.open(r["symbol"], tid, _qty(r))
+            book.open(r["symbol"], tid, _qty(r), _f(r.get("value")) or 0.0)
             put(
                 tid,
                 r,
@@ -425,6 +450,7 @@ def build(
         "account": account,
         "history_from": history_from,
         "records": records,
+        "rolls": [{**r, "trade": book.find(r["trade"])} for r in rolls],
         "buckets": buckets,
         "kept": kept[0],
     }

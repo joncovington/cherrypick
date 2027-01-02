@@ -170,5 +170,6 @@ Package guardrails, on top of the root's:
 | `python -m cherrypick.manage trades [--session YYYY-MM-DD] [--year YYYY] [--apply]` | The stored snapshot's history as trade records, totalled by origin and shape with return on risk; `--apply` starts or adds to `trade-records.json`. |
 | `python run.py exit-plans` (orchestrator) | Make today's exit plans if the income lists are newer, what the `manage-exit-plans` job runs every five minutes from the lists' time. |
 | `python -m cherrypick.manage entry-plans [--session YYYY-MM-DD] [--backfill [--apply]] [--rules PATH]` | The saved exit plans counted by when they were made; `--backfill` shows one for each open hand trade that has none, `--apply` saves them (newest snapshot only). |
+| `python -m cherrypick.manage audit [--session YYYY-MM-DD] [--year YYYY]` | Each saved exit plan against what was done (`audit.py`): fixed max loss, size, stop, last day, rolls. Writes nothing; what was not read is `unknown`, never a pass. |
 | `python -m cherrypick.manage exit-plans --lists PATH [--rules PATH]` | One exit plan per trade in a day's income lists. Needs no snapshot. |
 | `python -m cherrypick.manage rules [--rules PATH]` | Print the effective ruleset and any override that could not be applied. |
