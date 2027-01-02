@@ -9,8 +9,11 @@ from __future__ import annotations
 
 import importlib.util
 import json
-from datetime import datetime
+import sys
+from datetime import UTC, date, datetime
 from pathlib import Path
+from types import ModuleType, SimpleNamespace
+from unittest.mock import MagicMock
 
 import pytest
 from cherrypick.core import exitcodes
@@ -782,3 +785,175 @@ def test_inside_the_window_and_when_forced_the_reading_goes_ahead(monkeypatch):
     _at(monkeypatch, 2026, 12, 30, 15, 45)
     with pytest.raises(Reached):
         fsg.main(["measure", "--force"])
+
+
+# ------------------------------------------------------------------- a refresh during the day
+class _Broker:
+    """The broker calls an income run makes, and what is asked of it."""
+
+    def __init__(self, names):
+        self.chains = {s: [_exp("2026-12-18", 50), _exp("2026-11-20", 35)] for s in names}
+        self.raises: dict[str, str] = {}
+        self.asked: list[str] = []
+        self.quotes_raise: str | None = None
+
+    async def chain(self, _session, symbol):
+        self.asked.append(symbol)
+        if symbol in self.raises:
+            raise RuntimeError(self.raises[symbol])
+        exps = [
+            SimpleNamespace(
+                expiration_date=date.fromisoformat(e["expiration"]),
+                days_to_expiration=e["dte"],
+                strikes=[
+                    SimpleNamespace(strike_price=k, call=f"{symbol}{c}", put=f"{symbol}{p}")
+                    for k, c, p in e["strikes"]
+                ],
+            )
+            for e in self.chains[symbol]
+        ]
+        return [SimpleNamespace(expirations=exps)]
+
+    async def quotes(self, _session, equities=(), options=()):
+        if self.quotes_raise:
+            raise RuntimeError(self.quotes_raise)
+        at = datetime(2026, 10, 29, 15, 0, tzinfo=UTC)
+        return [
+            SimpleNamespace(symbol=s, bid=b, ask=b + 0.1, volume=9, open_interest=900, updated_at=at)
+            for s, b in [*((s, 102.0) for s in equities), *((s, 1.0) for s in options)]
+        ]
+
+
+@pytest.fixture
+def income(tmp_path, monkeypatch):
+    """`income` over a temp data folder, with stand-ins for the broker's SDK and technicals: the
+    orchestrator depends on neither."""
+    from cherrypick.core import auth
+
+    names = ("AAA", "BBB")
+    broker = _Broker(names)
+    instruments, market_data = ModuleType("tastytrade.instruments"), ModuleType("tastytrade.market_data")
+    instruments.NestedOptionChain = SimpleNamespace(get=broker.chain)
+    market_data.get_market_data_by_type = broker.quotes
+    for module in (ModuleType("tastytrade"), instruments, market_data):
+        monkeypatch.setitem(sys.modules, module.__name__, module)
+    monkeypatch.setattr(auth, "CredentialStore", lambda _s: SimpleNamespace(missing_secrets=lambda: []))
+    monkeypatch.setattr(auth, "SessionManager", lambda _s: SimpleNamespace(get_session=lambda: None))
+    technicals = ModuleType("cherrypick.technicals")
+    technicals.liquidity = SimpleNamespace(
+        load=lambda: {s: {"verdict": "tradable"} for s in names},
+        load_reference=dict,
+        reference_measured=lambda _r: set(),
+    )
+    technicals.paths = SimpleNamespace(history_db=lambda: None)
+    technicals.store = SimpleNamespace(connect=lambda _p: None)
+    monkeypatch.setitem(sys.modules, "cherrypick.technicals", technicals)
+    ub = fsg._universe_builder()
+    monkeypatch.setattr(ub, "store_dir", lambda: tmp_path)
+    monkeypatch.setattr(ub, "TT_PAUSE_S", 0)
+    monkeypatch.setattr(ub, "is_monthly", lambda iso: iso in ("2026-11-20", "2026-12-18"))
+    monkeypatch.setattr(fsg, "_universe_builder", lambda: ub)
+    monkeypatch.setattr(fsg, "store_dir", lambda: tmp_path)
+    monkeypatch.setattr(fsg, "standard_chains", lambda chains, _s: chains)
+    monkeypatch.setattr(fsg, "stress_closes", lambda _c, _s: [])
+    monkeypatch.setattr(fsg, "fund_flags", lambda _c, _n: {})
+    monkeypatch.setattr(fsg.progress, "Reporter", lambda *_a, **_k: MagicMock())
+    _at(monkeypatch, 2026, 10, 29, 11, 45)
+    root = tmp_path / "screener-greeks"
+    return SimpleNamespace(
+        broker=broker,
+        ub=ub,
+        recorded=root / "income" / "2026-10-29.json",
+        refreshed=root / "income" / "intraday" / "2026-10-29.json",
+        shared=root / "chains" / "2026-10-29.json",
+        root=root,
+    )
+
+
+def test_a_refresh_writes_its_own_file_and_never_the_recorded_one(income):
+    assert fsg.main(["income", "--intraday"]) == 0
+    doc = json.loads(income.refreshed.read_text("utf-8"))
+    assert doc["session"] == "2026-10-29" and doc["complete"] is True
+    assert sorted(doc["symbols"]) == ["AAA", "BBB"] and doc["symbols"]["AAA"]["options"]
+    assert not income.recorded.exists() and not income.shared.exists()
+
+    # Without the flag the same reading goes where it always did, and the refresh is left alone.
+    before = income.refreshed.read_bytes()
+    assert fsg.main(["income"]) == 0
+    recorded = json.loads(income.recorded.read_text("utf-8"))
+    assert recorded["symbols"].keys() == doc["symbols"].keys() and recorded["rule"] == doc["rule"]
+    assert income.shared.exists() and income.refreshed.read_bytes() == before
+
+
+def test_a_refresh_that_is_not_complete_leaves_the_last_one(income, capsys):
+    assert fsg.main(["income", "--intraday"]) == 0
+    before = income.refreshed.read_bytes()
+    listings = income.root / "chains" / "intraday" / "2026-10-29.json"
+
+    listings.unlink()
+    income.broker.raises = {"BBB": "HTTP 429"}  # the listings stop: a partial run
+    assert fsg.main(["income", "--intraday"]) == 1
+    assert income.refreshed.read_bytes() == before
+
+    income.broker.raises = {}
+    income.broker.quotes_raise = "the broker went away"  # a failed one
+    assert fsg.main(["income", "--intraday"]) == 1
+    assert income.refreshed.read_bytes() == before
+    assert "went away" in capsys.readouterr().out
+
+    # The recorded run keeps a partial reading, marked, as before.
+    income.broker.quotes_raise = None
+    income.broker.raises = {"BBB": "HTTP 429"}
+    assert fsg.main(["income"]) == 1
+    assert json.loads(income.recorded.read_text("utf-8"))["complete"] is False
+
+
+@pytest.mark.parametrize(
+    "when",
+    [(2026, 10, 29, 15, 45), (2026, 10, 29, 9, 45), (2026, 11, 27, 12, 45)],  # the last, an early close
+)
+def test_a_refresh_outside_the_measuring_window_writes_nothing(income, monkeypatch, when):
+    _at(monkeypatch, *when)
+    assert fsg.main(["income", "--intraday"]) == 81
+    assert not income.root.exists() and not income.broker.asked
+
+
+def test_a_lookup_that_fails_in_a_refresh_is_asked_again(income):
+    """A name with a failed lookup is stored as one with no chain, and a stored name is not asked for
+    again that day: shared, one failure at 10:45 would take the name off the recorded list."""
+    income.broker.raises = {"BBB": "timed out"}
+    assert fsg.main(["income", "--intraday"]) == 0
+    income.broker.raises = {}
+    income.broker.asked.clear()
+    assert fsg.main(["income", "--intraday"]) == 0
+    assert income.broker.asked == ["BBB"]  # the next refresh, and only the name that failed
+    income.broker.asked.clear()
+    assert fsg.main(["income"]) == 0
+    assert income.broker.asked == ["AAA", "BBB"]
+    assert json.loads(income.recorded.read_text("utf-8"))["symbols"]["BBB"]["options"]
+
+
+def test_a_refresh_reads_the_shared_listings_and_never_writes_them(income):
+    assert fsg.main(["income"]) == 0
+    shared = json.loads(income.shared.read_text("utf-8"))
+    shared["BBB"] = []  # as a failed lookup in the 11:30 run leaves it
+    income.ub._write_json(income.shared, shared)
+    before = income.shared.read_bytes()
+    income.broker.asked.clear()
+    assert fsg.main(["income", "--intraday"]) == 0
+    assert income.broker.asked == ["BBB"]
+    assert income.shared.read_bytes() == before
+
+
+def test_intraday_goes_with_income_only(income):
+    with pytest.raises(SystemExit):
+        fsg.main(["measure", "--intraday"])
+
+
+def test_rebar_judges_the_recorded_readings_and_not_a_refresh(income, capsys):
+    assert fsg.main(["income", "--intraday"]) == 0
+    before = income.refreshed.read_bytes()
+    capsys.readouterr()
+    assert fsg.main(["rebar"]) == 0
+    assert json.loads(capsys.readouterr().out)["files"] == 0
+    assert income.refreshed.read_bytes() == before

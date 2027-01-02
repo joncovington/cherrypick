@@ -309,7 +309,12 @@ def cmd_income_lists(args) -> int:
 
     from . import incomelists
 
-    report = incomelists.build(day=args.day, source=Path(args.source) if args.source else None)
+    if args.intraday and (args.day or args.source):
+        print("--intraday builds today's refreshed reading: it takes no --day or --source", file=sys.stderr)
+        return 2
+    report = incomelists.build(
+        day=args.day, source=Path(args.source) if args.source else None, intraday=args.intraday
+    )
     print(json.dumps(report, indent=1))
     return 0 if report.get("ok") else 1
 
@@ -779,6 +784,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     il.add_argument("--day", help="the newest reading on or before this day (YYYY-MM-DD); default today")
     il.add_argument("--source", help="build from this income file instead (written as a .trial.json)")
+    il.add_argument("--intraday", action="store_true", help="today's refreshed reading, into its own folder")
     il.set_defaults(fn=cmd_income_lists)
     su = sub.add_parser(
         "seed-universe", help="the income lists' universe source; --write rewrites the shipped seed"

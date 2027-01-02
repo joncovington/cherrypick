@@ -44,6 +44,7 @@ against the same leg bars, and the spread priced at mid and at the natural fill.
     python scripts/fetch_screener_greeks.py rebar     # re-apply the leg bars to saved readings
     python scripts/fetch_screener_greeks.py strikes   # the earnings spreads' listed strikes, evening
     python scripts/fetch_screener_greeks.py income [--force] [--limit N]   # our own candidates, in hours
+    python scripts/fetch_screener_greeks.py income --intraday   # the same, refreshed for the page alone
     python scripts/fetch_screener_greeks.py skate [--force] [--limit N]    # skate strikes, scored
 
 **`income`: our own candidates** (2026-10-18). Every name the liquidity verdict calls tradable, on
@@ -52,6 +53,9 @@ judged by the same bars; with each name's earnings dates, IV, HV, beta and stres
 `screener-greeks/income/<date>.json` for manage to size against the account. Needs no vendor list.
 Beside it (`cs`, 2026-10-24), the credit-spread list's chain: the 30-45 day monthly, both sides,
 every strike out to 1.5 standard deviations, unthinned, since a spread's legs are neighbours.
+With `--intraday` the same reading is a refresh for the Screeners page: a complete run replaces
+`screener-greeks/income/intraday/<date>.json`, a partial or failed one leaves it as it was and exits
+1, and the recorded file and the day's shared chain listings are never written.
 """
 
 from __future__ import annotations
@@ -799,12 +803,19 @@ def plan_earnings_legs(rows: list[dict], chains: dict[str, list]) -> list[dict]:
 
 
 async def _chain_listings(
-    session, ub, symbols: list[str], cache: dict, dte_range: tuple[int, int] | None = None, rep=None
+    session,
+    ub,
+    symbols: list[str],
+    cache: dict,
+    dte_range: tuple[int, int] | None = None,
+    rep=None,
+    failed: set[str] | None = None,
 ) -> None:
     """Each name's chain listing (expirations in `dte_range`, the builder's listing range by default; strikes
     with their call and put symbols) into `cache`, in the universe builder's own format: listings
     only, no quotes. One call a name, a second apart; a 429 stops the run. `rep` is a progress
-    Reporter: names already in the cache count as skipped."""
+    Reporter: names already in the cache count as skipped. `failed` collects the names whose lookup
+    raised: the cache says the same of them as of a name with no chain."""
     from tastytrade.instruments import NestedOptionChain
 
     lo, hi = dte_range or ub.RULE["listing_dte_range"]
@@ -821,6 +832,8 @@ async def _chain_listings(
             if "429" in str(exc):
                 raise
             cache[sym] = []
+            if failed is not None:
+                failed.add(sym)
             continue
         exps = []
         # The broker's standard chain, not the root's spelling: a share class trades under a root
@@ -1386,6 +1399,10 @@ def income_metrics(rows: dict, sym: str) -> dict:
     return {k: r.get(k) for k in keys}
 
 
+# The folder, inside `income/` and `chains/`, of what a refresh during the day writes. Every reader of
+# the recorded readings lists the dated files of its own folder, so none of them sees it.
+INTRADAY = "intraday"
+
 # How old a name's own metrics reading may be and still stand for it (technicals `tradable`'s rule).
 METRICS_MAX_AGE_DAYS = 10
 
@@ -1418,7 +1435,7 @@ def latest_metrics() -> tuple[str | None, dict]:
 
 
 async def _income_quotes(
-    session, ub, names: list[str], cache: dict, ivs: dict | None = None, rep=None
+    session, ub, names: list[str], cache: dict, ivs: dict | None = None, rep=None, failed=None
 ) -> tuple[dict, dict, str | None]:
     """(spots, plans, problem): each name's price (mid in hours, else mark, else last), its plan on the
     cycle monthly, and the options quoted in place. Chain listings go through the day's shared cache,
@@ -1428,7 +1445,7 @@ async def _income_quotes(
 
     problem = None
     try:
-        await _chain_listings(session, ub, names, cache, rep=rep)
+        await _chain_listings(session, ub, names, cache, rep=rep, failed=failed)
     except Exception as exc:  # noqa: BLE001 -- a 429: keep what was listed
         problem = f"chain listings stopped: {type(exc).__name__}: {exc}"[:300]
     spots: dict[str, float | None] = {}
@@ -1457,6 +1474,8 @@ async def _income_quotes(
 
 
 def cmd_income(args) -> int:
+    """The income chains. With `--intraday`, a refresh for the page alone: it writes its own file, only when
+    the run was complete, and its own chain listings, so nothing the recorded run reads or writes changes."""
     from zoneinfo import ZoneInfo
 
     from cherrypick.core.auth import SHARED_SERVICE, CredentialStore, SessionManager
@@ -1465,7 +1484,10 @@ def cmd_income(args) -> int:
     et = ZoneInfo("America/New_York")
     now = datetime.now(et)
     today = now.date()
-    if not args.force and (code := outside_window(ub, now, "income")) is not None:
+    if (
+        not args.force
+        and (code := outside_window(ub, now, "income refresh" if args.intraday else "income")) is not None
+    ):
         return code
     from cherrypick.technicals import liquidity
     from cherrypick.technicals import paths as tpaths
@@ -1487,20 +1509,34 @@ def cmd_income(args) -> int:
         **ub._read_json(ub.store_dir() / "chains" / f"{today.isoformat()}.json", {}),
         **ub._read_json(chain_path, {}),
     }
+    failed: set[str] = set()
+    if args.intraday:
+        # An empty listing in the shared cache may be a lookup that failed: a refresh asks again.
+        chain_path = root / "chains" / INTRADAY / f"{today.isoformat()}.json"
+        cache = {**{s: c for s, c in cache.items() if c}, **ub._read_json(chain_path, {})}
+
+    def keep_listings() -> None:
+        listed = {s: c for s, c in cache.items() if s not in failed} if args.intraday else cache
+        ub._write_json(chain_path, listed)
+
     started = datetime.now(UTC)
     metrics_day, metric_rows = latest_metrics()
     ivs = {s: plan_vol(metric_rows.get(s) or {}) for s in names}
-    rep = progress.Reporter("fetch_screener_greeks-income")
+    rep = progress.Reporter(f"fetch_screener_greeks-income{'-refresh' if args.intraday else ''}")
     try:
         session = SessionManager(store).get_session()
-        spots, plans, problem = asyncio.run(_income_quotes(session, ub, names, cache, ivs, rep))
+        spots, plans, problem = asyncio.run(_income_quotes(session, ub, names, cache, ivs, rep, failed))
         rep.finish("done")
     except Exception as exc:  # noqa: BLE001 -- keep the listings gathered so far for the next run
         rep.finish("failed")
-        ub._write_json(chain_path, cache)
+        keep_listings()
         print(json.dumps({"ok": False, "reason": f"{type(exc).__name__}: {exc}"[:300]}))
         return 1
-    ub._write_json(chain_path, cache)
+    keep_listings()
+    if args.intraday and problem is not None:
+        # The last complete refresh is worth more than half of this one.
+        print(json.dumps({"ok": False, "problem": problem, "path": None}))
+        return 1
 
     conn = tstore.connect(tpaths.history_db())
     funds = fund_flags(conn, names)
@@ -1549,7 +1585,8 @@ def cmd_income(args) -> int:
         )
         symbols[sym] = entry
     # A trial (a --limit run) never stands in for the day's file, which manage would read as complete.
-    out = root / "income" / f"{today.isoformat()}{'.trial' if args.limit else ''}.json"
+    folder = root / "income" / INTRADAY if args.intraday else root / "income"
+    out = folder / f"{today.isoformat()}{'.trial' if args.limit else ''}.json"
     ub._write_json(
         out,
         {
@@ -1777,7 +1814,14 @@ def main(argv: list[str] | None = None) -> int:
     )
     ap.add_argument("--limit", type=int, help="record at most this many symbols (a trial run)")
     ap.add_argument("--force", action="store_true", help="measure: run outside the measuring window")
+    ap.add_argument(
+        "--intraday",
+        action="store_true",
+        help="income: a refresh during the day, kept apart from the recorded reading",
+    )
     args = ap.parse_args(argv)
+    if args.intraday and args.mode != "income":
+        ap.error("--intraday goes with income")
     if args.mode == "rebar":
         return cmd_rebar(args)
     if args.mode == "measure":
