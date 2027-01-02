@@ -101,6 +101,19 @@ def test_the_steps_carry_what_they_read_and_the_landings_read_their_fetches():
     assert steps["technicals-yahoo-adjusted"].reads == ()
 
 
+def test_a_late_index_warns_without_stopping_the_morning_and_is_checked_again_when_it_lands():
+    """The landing itself would stop every step after it, for one chart; its check does not. The index
+    bars landing late runs the landing again, and so the check."""
+    steps = {s.id: s for j in derive(_cfg(), pipelines=True)[0] for s in j.steps}
+    check = steps["technicals-land-check"]
+    assert check.enabled and check.independent and check.reads == ("technicals-land",)
+    assert check.argv[-1] == "check-landed"
+    for off in ({"index_bars": False}, {"enabled": False}):  # no index is fetched, or nothing lands
+        cfg = _cfg()
+        cfg["technicals"] = off
+        assert not {j.id: j for j in derive(cfg, pipelines=False)[0]}["technicals-land-check"].enabled
+
+
 def test_the_watchlist_sync_keeps_its_own_switch_inside_the_pipeline():
     cfg = _cfg()  # the universe on, the watchlist's own switch absent
     steps = {s.id: s for j in derive(cfg, pipelines=True)[0] if j.id == "evening-data" for s in j.steps}
@@ -796,7 +809,7 @@ def test_every_id_whose_codes_are_read_is_a_fixed_time_job_or_step_with_a_window
     steps = {s.id: s for j in jobs.values() for s in j.steps}
     # Exactly the jobs whose script exits with them: one left out is retried as a plain failure for ever.
     scripts = Path(__file__).resolve().parents[3] / "scripts"
-    says = {"technicals-adjust-check"}  # a command of the package, not a script
+    says = {"technicals-adjust-check", "technicals-land-check"}  # commands of the package, not scripts
     # One script with six modes, of which only the market-hours readings exit with them.
     hours_only = {"measure", "income", "skate"}
     for job_id, spec in {**jobs, **steps}.items():

@@ -1,6 +1,7 @@
 """cherrypick-technicals command line.
 
 python -m cherrypick.technicals land [--symbols A B ...]
+python -m cherrypick.technicals check-landed
 python -m cherrypick.technicals status
 python -m cherrypick.technicals bars SYMBOL [--raw] [--last N]
 python -m cherrypick.technicals check-vendor [--all]
@@ -35,6 +36,23 @@ def cmd_land(args) -> int:
         report["missing"] = missing[:20] + [f"... {len(missing) - 20} more"]
     print(json.dumps(report, indent=1))
     return 0 if report.get("ok") else 1
+
+
+def cmd_check_landed(_args) -> int:
+    """Whether the landed bars reach the store's newest session: 65 when a cash index's do not. Apart
+    from `land`, whose failure stops the morning's later steps, and a chart is not worth those."""
+    left = _land.standing(store.latest_dates(store.connect()), _land.symbols.all_symbols())
+    print(json.dumps(left, indent=1))
+    if left["through"] is None:
+        print("landed bars not checked: the store holds none", file=sys.stderr)
+        return exitcodes.EXIT_FAILED
+    late = left["indexes_behind"]
+    if not late:
+        return exitcodes.EXIT_OK
+    ends = ", ".join(f"{s} ends {d}" if d else f"{s} has no bars" for s, d in late.items())
+    said = f"{ends}; the store runs to {left['through']}"
+    print(f"index bars behind: {said}", file=sys.stderr)
+    return exitcodes.report({"index bars": exitcodes.EXIT_DISAGREES}, said={"index bars": said})
 
 
 def cmd_entry_context(args) -> int:
@@ -712,6 +730,9 @@ def main(argv: list[str] | None = None) -> int:
         "--symbols", nargs="*", help="only these symbols (default: candidates + ETFs + benchmarks)"
     )
     la.set_defaults(fn=cmd_land)
+    sub.add_parser(
+        "check-landed", help="the symbols whose bars end before the rest; fails when a cash index is one"
+    ).set_defaults(fn=cmd_check_landed)
     sub.add_parser("status").set_defaults(fn=cmd_status)
     sub.add_parser(
         "liquidity", help="judge every name liquid or not (local data); the illiquid are skipped and hidden"

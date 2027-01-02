@@ -81,6 +81,9 @@ beyond the latest release.
 - **The console gets its login back by itself.** If reading it at startup failed or took too long, the console used to
   go without quotes and broker data until you restarted it. It now keeps trying, and open pages pick up live quotes when it
   succeeds. `python run.py credentials show` and `probe` print their answers again on Windows.
+- **You're told when the SPX chart is out of date.** If SPX's daily bars didn't arrive in the morning, the update used to
+  report success with SPX a day behind the stocks. The System page and the warnings now say so, the rest of the morning
+  still runs, and the warning clears by itself when the bars arrive.
 - **The daily review closes trades sooner.** A trade open 30 days is told to close, counted from the day you opened
   it; rolling doesn't restart the count. The exit at 21 days to expiry now applies only to trades opened 45 days out or
   more. Both move to the next trading day when the market is shut. The most one trade may risk goes from 2% of the

@@ -417,6 +417,7 @@ def test_derive_full_suite_job_table():
         "research-queue-local-2",
         "reminders",
         "technicals-land",
+        "technicals-land-check",
         "technicals-dividends",
         "technicals-index-bars",
         "vol-curve-bars",
