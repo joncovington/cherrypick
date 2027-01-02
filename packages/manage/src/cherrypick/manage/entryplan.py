@@ -18,7 +18,9 @@ money (the owner's rule names no other stop), and its last day is the day they e
 
 **Every record says when it was made.** `timing` is `at_entry` when the snapshot was finished within
 `entry_plan.max_gap_seconds` of the order's last fill, the same session; otherwise `late`, with why. A
-plan made afterwards can never read as one made at entry.
+trade already open when the record began gets one only from `backfill`, run by hand: `timing: "backfill"`,
+priced from its fills alone. A plan made afterwards can never read as one made at entry, and only one saved
+by an evaluation prices an exit ticket (`carried`).
 
 **An order no longer held, or with a leg unquoted, is priced from its fills alone**: a line its cash, its
 dates and its payoff at a single expiry settle is given; one that needs a quote or the model is null with
@@ -35,6 +37,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+from collections import Counter
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -212,13 +215,22 @@ def _build(
     judged: dict[str, Any] | None,
     rules: dict[str, Any],
     rules_hash: str,
+    *,
+    backfill: str | None = None,
 ) -> dict[str, Any]:
-    """One order's record. `account` is its positions in the snapshot, `judged` its evaluation."""
+    """One order's record. `account` is its positions in the snapshot, `judged` its evaluation. A
+    `backfill`, the day one is run, takes no quote and no net liq: today's say nothing of its entry."""
     name, oid = rec["underlying"], str(rows[0]["order_id"])
     chain = _chains.from_orders([rows[0]["order_id"]], rows, [])
     (order,) = chain["orders"]
     opened = date.fromisoformat(rec["opened"])
     timing = _timing(rows, snapshot, float(rules["entry_plan"]["max_gap_seconds"]))
+    if backfill:
+        timing |= {
+            "timing": "backfill",
+            "late_reason": "made from its fills after the trade was open",
+            "made_on": backfill,
+        }
     metrics = (snapshot.get("metrics") or {}).get(name) or {}
 
     held = {
@@ -227,7 +239,7 @@ def _build(
         for leg in u.get("legs") or []
         if leg.get("priced") and leg.get("mid") is not None
     }
-    quoted = rec["status"] == "open" and all(leg["symbol"] in held for leg in order["legs"])
+    quoted = not backfill and rec["status"] == "open" and all(leg["symbol"] in held for leg in order["legs"])
     raw = _raw_legs(name, order["legs"], held if quoted else None)
     options = [leg for leg in raw if leg["right"]]
 
@@ -273,6 +285,8 @@ def _build(
             at = {"last": sum(leg["strike"] for leg in options) / len(options)}
         else:
             at = {}
+        if backfill:  # a report's date is no quote, and an earnings trade is out the day after it
+            at |= {k: metrics.get(k) for k in ("earnings_date", "earnings_time")}
         trade = _evaluate.evaluate_trade(
             name,
             raw,
@@ -281,6 +295,7 @@ def _build(
             None,
             judged_by,
             chain,
+            seen=snapshot.get("earnings_trades_seen") if backfill else None,
             broker_greeks=snapshot.get("broker_greeks") if quoted else None,
             trade_id=(joined or {}).get("trade_id"),
             div_yield=_pmcc._yield(
@@ -295,7 +310,7 @@ def _build(
             plan = _stop_only(plan, opened, rules)
 
     # The account's size is known at entry only from a snapshot of the same session.
-    this_session = rec["opened"] == str(snapshot.get("session"))
+    this_session = not backfill and rec["opened"] == str(snapshot.get("session"))
     net_liq = (judged or {}).get("net_liq") if this_session else None
     cands = rules["portfolio"]["candidates"]
     fees = [_traderecord._fee(r) for r in rows]
@@ -339,7 +354,7 @@ def _build(
             "grouped_by": joined.get("grouped_by"),
             "orders": len(joined["trade_ident"]["orders"]),
             "whole": whole,
-            "exit_levels": copy.deepcopy(joined["exit_levels"]),
+            "exit_levels": None if backfill else copy.deepcopy(joined["exit_levels"]),
         }
         if joined
         else None,
@@ -350,8 +365,9 @@ def _build(
 
 
 def carried(path: Path) -> dict[str, Any]:
-    """{record id: its legs and exit lines} of every saved plan still the hand's, for the snapshot to carry,
-    so a re-run of it reads the plans of its own day. An unreadable store carries none."""
+    """{record id: its legs and exit lines} of every plan an evaluation saved that is still the hand's, for
+    the snapshot to carry, so a re-run of it reads the plans of its own day. A backfilled one has no claim
+    over the evaluation's own levels. An unreadable store carries none."""
     try:
         store = json.loads(path.read_text(encoding="utf-8"))
         return {
@@ -367,7 +383,7 @@ def carried(path: Path) -> dict[str, Any]:
                 "timing": rec["timing"],
             }
             for rid, rec in store["records"].items()
-            if rec["claimed"] is None
+            if rec["claimed"] is None and rec["timing"] != "backfill"
         }
     except (OSError, ValueError, KeyError, TypeError):
         return {}
@@ -375,6 +391,82 @@ def carried(path: Path) -> dict[str, Any]:
 
 def _empty() -> dict[str, Any]:
     return {"added": [], "late": 0, "claimed": 0, "waiting": 0, "errors": {}}
+
+
+def _load(path: Path) -> dict[str, Any] | None:
+    """The store, empty when there is none yet, or None when it cannot be read. `since` is the first session
+    whose orders are recorded as they are seen: null until an evaluation has set it."""
+    if not path.exists():
+        return {"since": None, "rules": {}, "records": {}, "differs": []}
+    try:
+        read = json.loads(path.read_text(encoding="utf-8"))
+        since = read["since"]
+        if since is not None:
+            date.fromisoformat(since)
+        parts = {"rules": dict, "records": dict, "differs": list}
+        return {**read, "since": since, **{k: kind(read[k]) for k, kind in parts.items()}}
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def _openings(
+    snapshot: dict[str, Any], out: dict[str, Any]
+) -> tuple[set[str], list[tuple[str, dict[str, Any], list[dict[str, Any]], bool]]]:
+    """The accounts that could be read, and (account, trade record, fills, still filling) for each order
+    placed by hand that opened lots and closed none. An account with no readable history or ledger gives
+    none and is named in `errors`."""
+    read, found = set(), []
+    built = _traderecord.from_snapshot(snapshot)
+    for key, block in built["accounts"].items():
+        error = block.get("error") or "; ".join(block.get("ledger_errors") or [])
+        if not built["ledger_copy"]:
+            error = "the snapshot has no copy of the loops' ledgers"
+        if error:
+            out["errors"][f"****{str(key)[-4:]}"] = error
+            continue
+        read.add(key)
+        view = _history(snapshot, key)
+        rows = _order_rows(view.get("account_transactions") or [])
+        filling = {
+            str(o.get("id"))
+            for o in view.get("working_orders") or []
+            if str(o.get("status") or "").lower() not in DONE
+        }
+        for rec in block["records"]:
+            oid = rec["id"].rsplit(":", 1)[-1]
+            if rec["origin"] == "hand" and oid in rows and not any(_chains._closes(r) for r in rows[oid]):
+                found.append((key, rec, rows[oid], oid in filling))
+    return read, found
+
+
+def _add(
+    store: dict[str, Any],
+    out: dict[str, Any],
+    found: tuple[str, dict[str, Any], list[dict[str, Any]], bool],
+    snapshot: dict[str, Any],
+    result: dict[str, Any],
+    rules: dict[str, Any],
+    source: str | None,
+    *,
+    backfill: str | None = None,
+) -> None:
+    """Build one order's record into the store. One order's failure never costs another's."""
+    key, rec, rows, _ = found
+    text = json.dumps(rules, sort_keys=True)
+    digest = hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+    accounts = {a.get("account_key"): a for a in (snapshot.get("positions") or {}).get("accounts") or []}
+    judged = {a.get("account_key"): a for a in result.get("accounts") or []}
+    try:
+        new = _build(
+            rec, rows, snapshot, accounts.get(key), judged.get(key), rules, digest, backfill=backfill
+        )
+    except Exception as exc:  # noqa: BLE001 -- one order's plan never costs another's
+        out["errors"][f"****{str(key)[-4:]} {rec['underlying']}"] = f"{type(exc).__name__}: {exc}"[:300]
+        return
+    store["records"][rec["id"]] = new
+    store["rules"].setdefault(digest, {"source": source, "rules": json.loads(text)})
+    out["added"].append(rec["id"])
+    out["late"] += new["timing"] == "late"
 
 
 def record(
@@ -385,75 +477,89 @@ def record(
     rules_source: str | None = None,
 ) -> dict[str, Any] | None:
     """Add a record for each hand order the store lacks and return what was done, or None when the
-    record is off or the store cannot be read. The store starts on its first call and never reaches
-    back: an order filled on an earlier session than that is left to the backfill."""
+    record is off. It starts on its first call and never reaches back: an order filled on an earlier
+    session than that is left to `backfill`."""
     if not rules["entry_plan"]["enabled"]:
         return None
-    store: dict[str, Any] = {"since": snapshot["session"], "rules": {}, "records": {}, "differs": []}
-    started = path.exists()
-    if started:
-        try:
-            read = json.loads(path.read_text(encoding="utf-8"))
-            store = {**read, **{k: type(v)(read[k]) for k, v in store.items()}}
-        except (OSError, ValueError, KeyError, TypeError):
-            return {**_empty(), "errors": {"store": f"{path.name} cannot be read; nothing was recorded"}}
     out = _empty()
+    started = path.exists()
+    store = _load(path)
+    if store is None:
+        return {**out, "errors": {"store": f"{path.name} cannot be read; nothing was recorded"}}
     before = json.dumps(store, sort_keys=True)
-    built = _traderecord.from_snapshot(snapshot)
-    accounts = {a.get("account_key"): a for a in (snapshot.get("positions") or {}).get("accounts") or []}
-    judged = {a.get("account_key"): a for a in result.get("accounts") or []}
-    text = json.dumps(rules, sort_keys=True)
-    digest = hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
-    ledger = _traderecord._ledger_index(snapshot.get("live_ledger_positions"))
-
-    for key, block in built["accounts"].items():
-        masked = f"****{str(key)[-4:]}"
-        error = block.get("error") or "; ".join(block.get("ledger_errors") or [])
-        if not built["ledger_copy"]:
-            error = "the snapshot has no copy of the loops' ledgers"
-        if error:
-            out["errors"][masked] = error
+    store["since"] = store["since"] or snapshot["session"]
+    read, openings = _openings(snapshot, out)
+    for found in openings:
+        _, rec, rows, filling = found
+        if (rec["opened"] or "") < store["since"]:
             continue
-        view = _history(snapshot, key)
-        rows = _order_rows(view.get("account_transactions") or [])
-        filling = {
-            str(o.get("id"))
-            for o in view.get("working_orders") or []
-            if str(o.get("status") or "").lower() not in DONE
-        }
-        for rec in block["records"]:
-            oid = rec["id"].rsplit(":", 1)[-1]
-            if rec["origin"] != "hand" or oid not in rows or (rec["opened"] or "") < store["since"]:
-                continue
-            if any(_chains._closes(r) for r in rows[oid]):
-                continue
-            if oid in filling:
-                out["waiting"] += 1
-                continue
-            have = store["records"].get(rec["id"])
-            if have is not None:
-                (order,) = _chains.from_orders([rows[oid][0]["order_id"]], rows[oid], [])["orders"]
-                now = (order["legs"], round(order["net"], 2))
-                if (
-                    now != (have["order"]["legs"], have["order"]["cash"])
-                    and rec["id"] not in store["differs"]
-                ):
-                    store["differs"].append(rec["id"])
-                continue
-            try:
-                new = _build(rec, rows[oid], snapshot, accounts.get(key), judged.get(key), rules, digest)
-            except Exception as exc:  # noqa: BLE001 -- one order's plan never costs another's
-                out["errors"][f"{masked} {rec['underlying']}"] = f"{type(exc).__name__}: {exc}"[:300]
-                continue
-            store["records"][rec["id"]] = new
-            store["rules"].setdefault(digest, {"source": rules_source, "rules": json.loads(text)})
-            out["added"].append(rec["id"])
-            out["late"] += new["timing"] == "late"
-        for have in store["records"].values():
-            order = have["order"]
-            if order["account"] == key and have["claimed"] is None and order["order_id"] in ledger:
-                have["claimed"] = {"loop": ledger[order["order_id"]][0], "session": snapshot["session"]}
-                out["claimed"] += 1
+        if filling:
+            out["waiting"] += 1
+            continue
+        have = store["records"].get(rec["id"])
+        if have is None:
+            _add(store, out, found, snapshot, result, rules, rules_source)
+            continue
+        (order,) = _chains.from_orders([rows[0]["order_id"]], rows, [])["orders"]
+        now = (order["legs"], round(order["net"], 2))
+        if now != (have["order"]["legs"], have["order"]["cash"]) and rec["id"] not in store["differs"]:
+            store["differs"].append(rec["id"])
+    ledger = _traderecord._ledger_index(snapshot.get("live_ledger_positions"))
+    for have in store["records"].values():
+        order = have["order"]
+        if order["account"] in read and have["claimed"] is None and order["order_id"] in ledger:
+            have["claimed"] = {"loop": ledger[order["order_id"]][0], "session": snapshot["session"]}
+            out["claimed"] += 1
     if not started or json.dumps(store, sort_keys=True) != before:
         write_json_atomic(path, store)
     return out
+
+
+def backfill(
+    snapshot: dict[str, Any],
+    result: dict[str, Any],
+    rules: dict[str, Any],
+    path: Path,
+    rules_source: str | None = None,
+    *,
+    made_on: str,
+    apply: bool = False,
+) -> dict[str, Any] | None:
+    """A record for each hand trade still open that the store lacks, made after the fact: priced from its
+    fills alone, dated from its open, `timing: "backfill"`. Returns what was done with the new records, and
+    writes only with `apply`. An order the evaluation is still to record is left to it."""
+    if not rules["entry_plan"]["enabled"]:
+        return None
+    out = _empty()
+    store = _load(path)
+    if store is None:
+        return {
+            **out,
+            "records": [],
+            "errors": {"store": f"{path.name} cannot be read; nothing was recorded"},
+        }
+    for found in _openings(snapshot, out)[1]:
+        _, rec, _, filling = found
+        if rec["status"] != "open" or rec["id"] in store["records"]:
+            continue
+        if store["since"] is not None and (rec["opened"] or "") >= store["since"]:
+            continue
+        if filling:
+            out["waiting"] += 1
+            continue
+        _add(store, out, found, snapshot, result, rules, rules_source, backfill=made_on)
+    if apply and out["added"]:
+        # Read again at the last moment: an evaluation may have saved a plan while these were made.
+        now = _load(path) or store
+        for part in ("rules", "records"):
+            now[part] = {**store[part], **now[part]}
+        write_json_atomic(path, now)
+    return {**out, "records": [store["records"][rid] for rid in out["added"]]}
+
+
+def timings(path: Path) -> dict[str, int] | None:
+    """How many records the store holds of each `timing`; None when it cannot be read."""
+    store = _load(path)
+    if store is None:
+        return None
+    return dict(Counter(r["timing"] for r in store["records"].values()))

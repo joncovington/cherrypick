@@ -20,7 +20,8 @@ beyond the latest release.
   rules you had that day. The plan is never changed afterwards, and it says whether it was made at entry or late. A
   later release will compare these with what you did. A same-day SPX or XSP trade is saved with its stop only: a loss
   equal to the credit, or half the debit. If it can't lose as much as its credit, the stop is half the most it can lose.
-  `entry_plan.enabled` in `manage.json` turns it off.
+  `entry_plan.enabled` in `manage.json` turns it off. Trades you already had open can be added with
+  `python -m cherrypick.manage entry-plans --backfill --apply`; they are marked as added afterwards.
 - **What you do with an exit order is saved too.** When you place, move or cancel an order that closes one of your
   trades, the daily review keeps the time, the old and new prices and how it ended, including orders you enter on the
   broker's website or phone app. It tells a cancel apart from a moved order, from a linked order whose other side

@@ -59,7 +59,7 @@ explain is its own figure, never folded into a side.
   nothing for that account.
 - `entry-plans.json` — the exit plan of each order placed by hand (`entryplan.py`), written once by the
   first full evaluation that sees it, for an audit later. One plan per opening order, never per joined
-  trade; `timing` says `at_entry` or `late`, and nothing may write `at_entry` for a plan made afterwards.
+  trade; `timing` says `at_entry`, `late` or `backfill` (`entry-plans --backfill --apply`), and nothing may write `at_entry` for a plan made afterwards.
   Its levels are the evaluation's own (`exitplan.lines`); a same-day SPX or XSP order has a stop only. It
   changes no verdict.
 
@@ -169,5 +169,6 @@ Package guardrails, on top of the root's:
 | `python -m cherrypick.manage model --underlying NAME --leg LEG ... [--session YYYY-MM-DD] [--rules PATH]` | Model proposed legs on a held name against the latest snapshot (`model.py`): the payoff before and after, the legs' price (given, or at the IV index), vol, delta and theta, their worst case (unbounded for a naked call) and the candidate caps it would use. Prices a hypothesis; sends nothing. |
 | `python -m cherrypick.manage trades [--session YYYY-MM-DD] [--year YYYY] [--apply]` | The stored snapshot's history as trade records, totalled by origin and shape with return on risk; `--apply` starts or adds to `trade-records.json`. |
 | `python run.py exit-plans` (orchestrator) | Make today's exit plans if the income lists are newer, what the `manage-exit-plans` job runs every five minutes from the lists' time. |
+| `python -m cherrypick.manage entry-plans [--session YYYY-MM-DD] [--backfill [--apply]] [--rules PATH]` | The saved exit plans counted by when they were made; `--backfill` shows one for each open hand trade that has none, `--apply` saves them (newest snapshot only). |
 | `python -m cherrypick.manage exit-plans --lists PATH [--rules PATH]` | One exit plan per trade in a day's income lists. Needs no snapshot. |
 | `python -m cherrypick.manage rules [--rules PATH]` | Print the effective ruleset and any override that could not be applied. |

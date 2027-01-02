@@ -208,7 +208,7 @@ what it may write. The package's own CLAUDE.md holds the detail.
   `manage.enabled`. The snapshot also carries a read-only copy of every live loop's ledger positions and
   order ids, from which manage keeps the real account's trade records (`trade-records.json`, in its own
   home) for return on risk, and the exit plan of each order placed by hand, once, as it stood at entry
-  (`entry-plans.json`), and what was done with each closing order on a hand trade, from the broker's order
+  (`entry-plans.json`, where a trade already open can be added by hand and is marked so), and what was done with each closing order on a hand trade, from the broker's order
   history the snapshot carries (`exit-orders.json`). It also writes an exit plan for every trade in the day's income lists
   (`exit-plans-<session>.json`, from the technicals file the orchestrator hands it), judged by the same
   code as an opened trade.

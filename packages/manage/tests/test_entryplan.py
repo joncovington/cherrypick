@@ -378,6 +378,20 @@ def test_a_loop_claiming_an_order_later_is_noted_not_rewritten(path):
     assert records(path)["11"] == {**first, "claimed": {"loop": "meic", "session": DAY}}
 
 
+def test_an_account_not_in_the_snapshot_is_not_claimed_in(path):
+    """Only an account read this time can say whose its orders are."""
+    run(snap(*put_spread()), path)
+    store = stored(path)
+    (rec,) = store["records"].values()
+    rec["order"]["account"] = "gone-0001"  # the same last four as the one read
+    path.write_text(json.dumps(store), encoding="utf-8")
+    ledger = {
+        "meic": {"error": None, "positions": [{"key": "7", "orders": [{"order_id": "11", "role": "entry"}]}]}
+    }
+    run(snap(*put_spread(), ledger=ledger), path)
+    assert records(path)["11"]["claimed"] is None
+
+
 def test_a_ledger_error_records_nothing(path):
     s = snap(*put_spread(), ledger={"meic": {"error": "locked", "positions": []}})
     out = run(s, path)
