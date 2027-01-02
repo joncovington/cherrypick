@@ -111,8 +111,9 @@ def _pmcc_shorts(
 ) -> tuple[list[str], str | None]:
     """(the contracts the last day is about, why it cannot be told): the shorts this order sold, when the
     rules saved with its plan mark the trade a PMCC, whose long is meant to outlive them
-    (evaluate._closes_whole). Empty when it is no PMCC, or when the day falls after they expire, which
-    makes it the long's. Another short then held and expiring sooner may be the one the day was for."""
+    (evaluate._closes_whole). Empty when it is no PMCC, or when the day is not the one the rules give
+    those shorts, which makes it the long's. Another short then held and expiring sooner may be
+    the one the day was for."""
     name, opened = rec["order"]["underlying"], rec["order"]["opened"]
     others: list[dict[str, Any]] = []
     if joined is not None:
@@ -139,7 +140,9 @@ def _pmcc_shorts(
     due = min(leg["expiration"] for leg in shorts)
     if any(leg["right"] and leg["quantity"] < 0 and leg["expiration"] < due for leg in others):
         return [], "its day may be for a nearer short of the same PMCC"
-    if planned > due:
+    clocks = (rules["debit"]["time_exit"]["short_leg_dte"], rules["credit"]["time_exit"]["dte"])
+    clocks += (rules["directional"]["time_exit"]["dte"],)
+    if planned not in {_evaluate._exit_day(date.fromisoformat(due), int(n)) for n in clocks}:
         return [], None
     return [_symbol(leg["symbol"]) for leg in shorts if leg["expiration"] == due], None
 
@@ -298,7 +301,7 @@ def _time(
     if not planned:
         return {**out, "result": "no date"}
     out["planned"] = planned["date"]
-    if found is None and rec["id"] not in read["carried"]:
+    if found is None:
         return {**out, "result": "unknown", "why": _missing(rec, read)}
     if rec["plan"]["wheel_put"]:
         return {
@@ -309,18 +312,11 @@ def _time(
     if not own and joined is None:
         why = "the orders of the trade it joined are not all on record"
         return {**out, "result": "unknown", "why": why}
-    if own and found is None:
-        # Carried on in another order's trade: its own contracts still say when it was over.
-        found = read["records"][read["carried"][rec["id"]]]
-        symbols = [_symbol(leg["symbol"]) for leg in rec["order"]["legs"]]
-        if not all(occ(s) for s in symbols):
-            return {**out, "result": "unknown", "why": _missing(rec, read)}
-    else:
-        symbols, why = _pmcc_shorts(rec, None if own else joined, read, rules, planned["date"])
-        if why:
-            return {**out, "result": "unknown", "why": why}
-        if symbols:
-            out["basis"] = "its short, in a trade marked a PMCC"
+    symbols, why = _pmcc_shorts(rec, None if own else joined, read, rules, planned["date"])
+    if why:
+        return {**out, "result": "unknown", "why": why}
+    if symbols:
+        out["basis"] = "its short, in a trade marked a PMCC"
     parts = [found] if own else [p for p in joined["parts"] if p["entry_legs"]]
     if unclear := next((read["unclear"][p["id"]]["why"] for p in parts if p["id"] in read["unclear"]), None):
         return {**out, "result": "unknown", "why": unclear}
@@ -461,7 +457,9 @@ def audit(
             continue
         read = accounts.get(order["account"], nothing)
         found = read["records"].get(rec["id"])
-        if year and found and found["closed"] and not found["closed"].startswith(year):
+        # A carried order closed when the trade that holds its cash did.
+        ended = found or read["records"].get(read["carried"].get(rec["id"]))
+        if year and ended and ended["closed"] and not ended["closed"].startswith(year):
             left_out["other_year"] += 1
             continue
         timings[rec["id"]] = rec["timing"]

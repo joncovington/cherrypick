@@ -1034,11 +1034,12 @@ Each order gets five checks, never one grade:
 - **Size:** the share of the account saved at entry against the cap saved with it.
 - **Stop:** the broker's gross cash at the close against the loss the plan allowed, with no tolerance
   (`at_close`, `past_by`). `past_sessions` lists the days it was still held past its stop at that day's last mark.
-- **Last day:** the closing day against the plan's. An open trade past its day is `overdue`.
-  It counts to the day the options were gone: shares an assignment left are no part of it, and shares bought in the
-  order itself are. A put on a name you wheel reads `review only`. For a trade marked a PMCC when its plan
-  was saved the day is for the short the order sold, so it counts to the day that short was gone, however long the long is
-  kept. It reads `unknown` when a nearer short was held beside it, since the day may have been for that one.
+- **Last day:** the closing day against the plan's. An open trade past its day is `overdue`. It counts to the day the
+  options were gone: shares an assignment left are no part of it, and shares bought in the order itself are. A put on
+  a name you wheel reads `review only`. For a trade marked a PMCC when its plan was saved the day is for the short the
+  order sold, when it is the one the rules give that short, so it counts to the day that short was gone, however long
+  the long is kept. It reads `unknown` when a nearer short was held beside it, since the day may have been for that
+  one.
 - **Rolls:** each order that closed some of its contracts and opened new ones, and whether the contracts it closed
   had lost money, first in, first out.
 

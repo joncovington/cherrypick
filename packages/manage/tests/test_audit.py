@@ -752,7 +752,7 @@ def test_one_assignment_of_two_buy_writes_gives_neither_a_verdict():
 @pytest.mark.parametrize("mark", ["XYZ", "trade", "long", None])
 @pytest.mark.parametrize(
     ("bought", "result", "days"),
-    [("2027-03-04", "on time", None), ("2027-03-09", "past", 1), (None, "overdue", 2)],
+    [("2027-03-04", "on time", None), ("2027-03-30", "past", 1), (None, "overdue", 7)],
 )
 def test_the_last_day_of_a_marked_pmcc_is_its_shorts(tmp_path, mark, bought, result, days):
     """The long is meant to outlive the short, so its being held says nothing of the plan."""
@@ -760,8 +760,10 @@ def test_the_last_day_of_a_marked_pmcc_is_its_shorts(tmp_path, mark, bought, res
     rows += [fill(31, "Buy to Close", near, 1, 2.0, f"{bought}T18:00:00Z")] if bought else []
     legs = [held(far, 1, 6.0, 6.0)] + ([] if bought else [held(near, -1, 2.0, 2.0)])
     ids = {"XYZ-270301-1": {"orders": ["21", "22"]}}
-    time = {o["order_id"]: o for o in run(store, rows, legs, ids=ids)["orders"]}["22"]["time"]
-    assert (time["result"], time["days_past"]) == ((result, days) if mark else ("overdue", 2))
+    time = {o["order_id"]: o for o in run(store, rows, legs, ids=ids, session="2027-04-05")["orders"]}["22"][
+        "time"
+    ]
+    assert (time["result"], time["days_past"]) == ((result, days) if mark else ("overdue", 7))
 
 
 def marked_pmcc(tmp_path, mark):
@@ -772,13 +774,17 @@ def marked_pmcc(tmp_path, mark):
     elif mark:
         key = "XYZ-270301-1" if mark == "trade" else far
         kept["rules"]["trades"] = {key: {"intent": "pmcc"}}
+    levels = store["records"][f"hand:{KEY}:22"]["trade"]["exit_levels"]
+    levels["time_exit"] = {"date": "2027-03-29"}  # 21 days before the short expires is Good Friday
     return store, rows, near, far
 
 
-def test_a_marked_pmccs_day_after_its_short_expires_is_the_longs(tmp_path):
+@pytest.mark.parametrize("day", ["2027-04-05", "2027-04-16", "2027-04-30"])
+def test_a_marked_pmccs_day_that_is_not_its_shorts_is_the_longs(tmp_path, day):
+    """Before, on and after the day the short expires (04-16): only 03-29 is the short's own."""
     store, rows, near, far = marked_pmcc(tmp_path, "XYZ")
     levels = store["records"][f"hand:{KEY}:22"]["trade"]["exit_levels"]
-    levels["time_exit"] = {"date": "2027-04-30"}  # the short expires 04-16
+    levels["time_exit"] = {"date": day}
     rows.append(fill(31, "Buy to Close", near, 1, 2.0, "2027-03-04T18:00:00Z"))
     ids = {"XYZ-270301-1": {"orders": ["21", "22"]}}
     found = run(store, rows, [held(far, 1, 6.0, 6.0)], ids=ids, session="2027-05-03")
@@ -841,7 +847,9 @@ def test_a_marked_pmccs_short_is_gone_when_every_contract_is_and_its_wing_is_no_
     ids = {"XYZ-270301-1": {"orders": ["21", "22"]}}
 
     def time(legs):
-        return {o["order_id"]: o for o in run(store, rows, legs, ids=ids)["orders"]}["22"]["time"]["result"]
+        return {o["order_id"]: o for o in run(store, rows, legs, ids=ids, session="2027-04-05")["orders"]}[
+            "22"
+        ]["time"]["result"]
 
     longs = [held(far, 1, 6.0, 6.0), held(wing, 2, 0.5, 0.5)]
     assert time([*longs, held(near, -1, 2.0, 2.0)]) == "overdue"
@@ -853,8 +861,8 @@ def test_a_marked_pmccs_short_is_gone_when_every_contract_is_and_its_wing_is_no_
     ("first", "bought", "result", "days"),
     [
         ("2027-03-19", "2027-03-20", "on time", None),
-        ("2027-04-09", None, "overdue", 10),
-        ("2027-04-09", "2027-03-30", "past", 4),
+        ("2027-04-09", None, "overdue", 7),
+        ("2027-04-09", "2027-03-30", "past", 1),
     ],
 )
 @pytest.mark.parametrize("ended", ["bought back", "expired", "rolled"])
@@ -862,7 +870,6 @@ def test_a_pmccs_second_short_is_judged_by_its_own_dates(tmp_path, first, bought
     """An earlier short of the same long is over, however it ended, and says nothing of this one."""
     store, rows, near, far = marked_pmcc(tmp_path, "XYZ")
     store["records"][f"hand:{KEY}:22"]["trade"]["orders"] = 3
-    store["records"][f"hand:{KEY}:22"]["trade"]["exit_levels"]["time_exit"] = {"date": "2027-03-26"}
     (rows[0]["executed_at"],) = ("2027-02-01T17:00:00Z",)
     old, orders, at = occ(first, "C", 104), ["20", "21", "22"], "2027-02-26T17:00:00Z"
     if ended == "rolled":  # the contract was opened by a roll, so its trade is the order rolled from
@@ -906,10 +913,10 @@ def test_a_day_that_may_be_a_nearer_shorts_says_nothing_of_this_one(tmp_path, cl
     assert time["result"] == "unknown" and "nearer" in time["why"]
 
 
-def wheeled(tmp_path, quantity=1):
+def wheeled(tmp_path):
     """A put assigned on 03-09, and a call sold on its shares that took them away on 04-16."""
-    rows = [fill(11, "Sell to Open", SHORT, quantity, 2.5)]
-    store = saved(tmp_path, rows, [held(SHORT, -quantity, 2.5, 2.5)])
+    rows = [fill(11, "Sell to Open", SHORT, 1, 2.5)]
+    store = saved(tmp_path, rows, [held(SHORT, -1, 2.5, 2.5)])
     sold = fill(30, "Sell to Open", CALL, 1, 1.0, "2027-03-15T17:00:00Z")
     away = [
         {**r, "id": f"b-{i}", "executed_at": "2027-04-16T21:00:00Z"}
@@ -918,23 +925,13 @@ def wheeled(tmp_path, quantity=1):
     return store, rows + assigned(1, 100) + [sold] + away
 
 
-@pytest.mark.parametrize(
-    ("planned", "result", "days"), [("2027-03-30", "on time", None), ("2027-03-04", "past", 5)]
-)
-def test_a_carried_puts_last_day_is_still_the_day_it_was_gone(tmp_path, planned, result, days):
+def test_a_carried_put_has_no_verdict_and_closes_in_its_carriers_year(tmp_path):
+    """Its rolls and later closes are filed under the trade that took its shares."""
     store, rows = wheeled(tmp_path)
-    (rec,) = store["records"].values()
-    rec["plan"]["time_exit"]["date"] = planned
-    time = one(store, rows, session="2027-04-20")["time"]
-    assert (time["result"], time["days_past"]) == (result, days)
-
-
-def test_a_carried_put_assigned_in_part_is_not_gone(tmp_path):
-    store, rows = wheeled(tmp_path, quantity=2)
-    (rec,) = store["records"].values()
-    rec["plan"]["time_exit"]["date"] = "2027-03-30"
-    time = one(store, rows, [held(SHORT, -1, 2.5, 1.0)], session="2027-04-20")["time"]
-    assert (time["result"], time["days_past"]) == ("overdue", 21)
+    order = one(store, rows, session="2028-01-10", year="2027")
+    assert order["time"]["result"] == order["stop"]["at_close"] == "unknown"
+    later = run(store, rows, session="2028-01-10", year="2028")
+    assert later["orders"] == [] and later["left_out"]["other_year"] == 1
 
 
 @pytest.mark.parametrize("timing", ["at_entry", "late", None])
@@ -968,23 +965,7 @@ def test_a_pmcc_with_two_shorts_in_one_order_is_judged_by_the_nearer(tmp_path):
     (kept,) = store["rules"].values()
     kept["rules"]["positions"] = {"XYZ": {"intent": "pmcc"}}
     (rec,) = store["records"].values()
-    rec["plan"]["time_exit"] = {"date": "2027-03-26", "rule": "debit.time_exit"}
+    rec["plan"]["time_exit"] = {"date": "2027-03-29", "rule": "debit.time_exit"}
     rows.append(fill(31, "Buy to Close", near, 1, 1.0, "2027-03-20T18:00:00Z"))
     legs = [held(far, 2, 6.0, 6.0), held(later, -1, 2.5, 2.5)]
     assert one(store, rows, legs, session="2027-04-05")["time"]["result"] == "on time"
-
-
-def test_a_carried_buy_write_has_no_last_day_of_its_own(tmp_path):
-    """Its first call lapsed and a second one took its shares: when they went is the other trade's."""
-    rows = buy_write(20, 96.0)
-    store = saved(tmp_path, rows, [held("XYZ", 100, 96.0, 96.0), held(CALL, -1, 2.0, 2.0)])
-    (rec,) = store["records"].values()
-    rec["plan"]["time_exit"] = {"date": "2027-03-26", "rule": "credit.time_exit"}
-    second = occ(FAR, "C", 100)
-    rows += [
-        fill(31, "Buy to Close", CALL, 1, 1.0, "2027-03-20T18:00:00Z"),
-        fill(32, "Sell to Open", second, 1, 1.0, "2027-03-22T18:00:00Z"),
-    ]
-    option, stock = ({**r, "executed_at": "2027-05-21T21:00:00Z"} for r in called_away(1, 100))
-    order = one(store, [*rows, {**option, "symbol": second}, stock], session="2027-05-25")
-    assert order["status"] == audit.CARRIED and order["time"]["result"] == "unknown"
