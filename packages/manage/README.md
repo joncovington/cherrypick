@@ -1033,6 +1033,25 @@ would enter it (`exitticket.py`). It is advice; nothing in this package sends on
   would sell a long a short in another trade relies on (a spread entered one side at a time), whether the short is
   left uncovered or only covered further away. The ladder's shares cover nothing.
 
+## What was done with each exit order
+
+Each full evaluation adds to `exit-orders.json` what the broker's order history shows of every closing option
+order on a trade placed by hand (`exitorders.py`), whether it was entered here or in the broker's web or phone app.
+It is there so the exits can be audited, and nothing reads it back into a verdict.
+
+- **One record per order**, tied to the hand order that opened the trade (`entry`) when exactly one fits
+  (`candidates` counts them), with the prices its exit ticket planned beside the ones sent.
+- **Events are added, never rewritten:** placed, changed, part filled, and how it ended. The broker's apps move an
+  order by replacing it, so the new order names the old one and its prices (`moved_from`).
+- **How it ended** is `filled`, `expired`, `rejected`, `replaced`, `other side filled` (the broker cancels one side
+  of a linked pair when the other fills) or `cancelled outside`. The broker does not say who cancelled, so the last
+  means "cancelled, and not from the exit ticket"; a cancel sent with the broker tool reads the same.
+- **The trade's state** beside an event is its value at the first snapshot after it, with the seconds between. An
+  event from an earlier session, since that snapshot began, or on a trade already gone, has none and says why. It is never the quote at that moment.
+- **Left out:** a loop's orders, orders that open anything (a roll), and shares.
+- An account's first read goes back 45 days, and each later one starts three days before the last session in which
+  that account was read, so days the suite was off, or its login failed, are caught up.
+
 ## The premium pace
 
 `premium.py` reads three figures side by side for the broker tool's designated account (the

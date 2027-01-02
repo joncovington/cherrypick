@@ -3051,6 +3051,8 @@ _ACCOUNT_FIELDS = (
     "account_transactions_error",
     "working_orders",
     "working_orders_error",
+    "order_history",
+    "order_history_error",
 )
 
 
