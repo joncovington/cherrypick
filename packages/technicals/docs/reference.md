@@ -518,6 +518,7 @@ licensed option prices that stay local.
 | `python -m cherrypick.technicals liquidity` | Judge every name liquid or not from local data; the illiquid are skipped by broker-spending scripts and hidden from listed views until the monthly sweep. |
 | `python -m cherrypick.technicals bars SYMBOL [--raw] [--last N]` | Adjusted (or raw) bars and IV rank (ours, or tastytrade's where Dolt has none). |
 | `python -m cherrypick.technicals check-vendor [--all]` | Historical (captures end 2026-10-23): our adjusted bars against every vendor capture; non-zero exit on any disagreement. |
+| `python -m cherrypick.technicals check-landed` | The symbols whose bars end before the rest of the store; exits 65 when a cash index is one |
 | `python -m cherrypick.technicals check-adjust [--symbols ...] [--tolerance X] [--all]` | The live tripwire: steps in the ratio of our adjusted closes to Yahoo's (`scripts/fetch_yahoo_adjusted.py`), each with its date, size, likely cause and both sides' events; exits 65 on an undeclared step, 1 on a stale Yahoo file. |
 | `python -m cherrypick.technicals stages [--session D]` | Every candidate's stage on a session. |
 | `python -m cherrypick.technicals score-stages` | Stage rule against every saved edition: side recall, stage agreement, extra rate, counts. |
@@ -675,6 +676,10 @@ table. Read in **month-wide date windows with no symbol filter**, keep wanted sy
   new every run and re-reads three years each morning.
 - **Every read is incremental**: ten days behind a symbol's newest bar (so restatements land), three
   years for a new symbol (the vendor chart's depth), IV likewise over a year.
+- **The report names what was left behind** (`land.standing`): `behind` is each symbol whose newest bar
+  is before the newest stock bar, `stopped` the ones more than ten days before it (bought or delisted),
+  `indexes_behind` any cash index, however old. `check-landed` exits 65 on the last. It is a step of its
+  own because a failed landing stops the morning run.
 
 **What it lands** (`symbols.all_symbols()`): every universe **candidate** (not only members — the
 stage engine is scored against the vendor's whole table), the 35 rotation ETFs (every fund the
@@ -742,7 +747,8 @@ The rest run daily under the same `technicals` block (times ET, each overridable
 `technicals-index-bars` 06:00, `-history` 06:20, `-fundamentals` 06:25 (the fair-value file is
 packages/fundamentals', read here by path), `-report` 06:30,
 `-stage-lists` 06:35, `-stage-watchlists` 06:40 (off unless `technicals.stage_watchlists`; writes the broker's `cherrypick ...` watchlists), `-board` 06:45, `-adjust-check` 06:55 (with the
-landing; exit 1 is the watchdog's failed-job warning); in the evening `-sectors` 18:40,
+landing; exit 1 is the watchdog's failed-job warning), and `-land-check` last (off with
+`technicals.index_bars`); in the evening `-sectors` 18:40,
 `-yahoo-adjusted` 19:45 (Yahoo, no credential; both follow `technicals.adjust_check`),
 `-dollar-volume` 18:35 (the one that needs no Dolt: it follows the block's own switch),
 `-income-lists` 15:10 (after the 14:45 income chains, no Dolt; off with `market_report.income`),
