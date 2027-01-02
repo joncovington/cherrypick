@@ -31,6 +31,9 @@ RESTATE_DAYS = 10
 # is kept for later percentile work.
 IV_DAYS = 400
 WINDOW_DAYS = 31
+# A symbol whose bars end this many days before the store's newest has stopped trading (bought, delisted):
+# it is listed as that, not as behind, or it would be named every morning for good.
+STOPPED_DAYS = 10
 
 DEFAULTS = {"host": "127.0.0.1", "port": 3306, "user": "root", "stocks_db": "stocks", "options_db": "options"}
 
@@ -121,14 +124,39 @@ def keep(rows, starts: dict[str, str]):
             yield row
 
 
-def land_index_bars(conn, wanted) -> list[str]:
+def standing(latest: dict[str, str], wanted: list[str]) -> dict[str, Any]:
+    """Which wanted symbols' bars end before the rest of the store, each with its newest date: `behind`,
+    `stopped` (`STOPPED_DAYS`), and `indexes_behind`, where a cash index counts however old its bars are
+    and with None when it has none. `through` is the newest STOCK bar: an index comes from the broker and
+    can be a session ahead of Dolt, which puts no stock behind."""
+    stocks = {s: d for s, d in latest.items() if s not in symbols.INDEXES}
+    through = max(stocks.values(), default=None)
+    out: dict[str, Any] = {"through": through, "behind": {}, "stopped": {}, "indexes_behind": {}}
+    if through is None:
+        return out
+    cutoff = (date.fromisoformat(through) - timedelta(days=STOPPED_DAYS)).isoformat()
+    for s in sorted(set(wanted)):
+        if s in symbols.INDEXES:
+            if (latest.get(s) or "") < through:
+                out["indexes_behind"][s] = latest.get(s)
+        elif s in stocks and stocks[s] < through:
+            out["behind" if stocks[s] >= cutoff else "stopped"][s] = stocks[s]
+    return out
+
+
+def land_index_bars(conn, wanted, report: dict[str, Any] | None = None) -> list[str]:
     """The cash indexes (`symbols.INDEXES`) from the broker's daily candles, the file
     scripts/fetch_index_bars.py writes -- Dolt carries none. Every row, upserted: a few hundred per
     index, so a restated candle lands without a window to manage. No volume: an index has none.
-    Returns the symbols landed; a missing or unreadable file lands nothing."""
+    Returns the symbols landed; a missing or unreadable file lands nothing, and `report` says so
+    (`index_problem`)."""
+    report = {} if report is None else report
     want = [s for s in symbols.INDEXES if s in set(wanted)]
     path = paths.index_bars()
-    if not want or not path.exists():
+    if not want:
+        return []
+    if not path.exists():
+        report["index_problem"] = "no index bars file (scripts/fetch_index_bars.py writes it)"
         return []
     import sqlite3
 
@@ -142,7 +170,8 @@ def land_index_bars(conn, wanted) -> list[str]:
             ).fetchall()
         finally:
             src.close()
-    except sqlite3.Error:
+    except sqlite3.Error as exc:
+        report["index_problem"] = f"index bars file not read: {exc}"
         return []
     store.upsert_bars(conn, ((s, d, _f(o), _f(h), _f(lo), _f(c), None) for s, d, o, h, lo, c in rows))
     return sorted({r[0] for r in rows})
@@ -160,7 +189,7 @@ def land(
     report: dict[str, Any] = {"symbols": len(wanted), "bars": 0, "splits": 0, "dividends": 0, "iv": 0}
     # First, and independent of Dolt: the indexes come from the broker's file, so a Dolt outage
     # does not hold them back.
-    report["indexes"] = land_index_bars(conn, wanted)
+    report["indexes"] = land_index_bars(conn, wanted, report)
     conn.commit()
     try:
         stocks = _connect(cfg, cfg["stocks_db"])
@@ -242,6 +271,9 @@ def land(
     latest = store.latest_dates(conn)
     report["through"] = max(latest.values()) if latest else None
     report["missing"] = sorted(s for s in wanted if s not in latest and s not in report["not_in_dolt"])
+    unlisted = set(report["not_in_dolt"])
+    left = standing(latest, [s for s in wanted if s not in unlisted or s in symbols.INDEXES])
+    report.update({k: left[k] for k in ("behind", "stopped", "indexes_behind")})
     store.record_landing(conn, report["through"], len(wanted), report["bars"], report)
     conn.commit()
     conn.close()

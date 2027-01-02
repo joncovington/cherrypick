@@ -13,6 +13,11 @@ beyond the latest release.
 
 ### In detail
 
+- **The income lists can update through the day.** Set times in `market_report.income_refresh_at` and the Screeners page
+  opens on today's puts & calls, credit spreads, jade lizards and debit spreads from late morning, marked `today so far`
+  with the time of their prices. The list kept for the record is still the one built at 3:10 PM, and what fits your account is
+  checked then. If two updates in a row bring nothing, the page says `refresh is late` and you get one warning that day.
+  Off until you set the times; each update is about 110 read-only broker calls.
 - **A MEIC arm's page says which arm it is in its title**, as the Earnings and Ladder arm pages do. "arms" in the title
   goes back to the list.
 - **Every option trade you enter by hand has its exit plan saved.** The first daily-review reading after your order
@@ -80,6 +85,9 @@ beyond the latest release.
 - **The console gets its login back by itself.** If reading it at startup failed or took too long, the console used to
   go without quotes and broker data until you restarted it. It now keeps trying, and open pages pick up live quotes when it
   succeeds. `python run.py credentials show` and `probe` print their answers again on Windows.
+- **You're told when the SPX chart is out of date.** If SPX's daily bars didn't arrive in the morning, the update used to
+  report success with SPX a day behind the stocks. The System page and the warnings now say so, the rest of the morning
+  still runs, and the warning clears by itself when the bars arrive.
 - **The daily review closes trades sooner.** A trade open 30 days is told to close, counted from the day you opened
   it; rolling doesn't restart the count. The exit at 21 days to expiry now applies only to trades opened 45 days out or
   more. Both move to the next trading day when the market is shut. The most one trade may risk goes from 2% of the

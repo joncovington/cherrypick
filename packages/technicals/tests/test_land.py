@@ -253,3 +253,35 @@ def test_a_thin_market_day_stores_no_rank_cutoffs(dolt):
     dolt.ohlcv = [("SPY", d, 1, 1, 1, 1, 1e9) for d in days]  # one name is not a market
     land.land(wanted=["SPY"], today=days[-1] + timedelta(days=1))
     assert store.rank_cutoffs(store.connect(), days[-1].isoformat()) is None
+
+
+# --------------------------------------------------------------------------- symbols left behind
+
+
+def test_the_landing_names_each_symbol_whose_bars_stop_short_of_the_rest(dolt):
+    """2027-01-01: one session behind, and the report said nothing of it."""
+    dolt.ohlcv.append(("BBB", date(2026, 9, 24), 1, 1, 1, 1, 1))
+    report = land.land(wanted=["AAA", "BBB"], today=TODAY)
+    assert report["ok"] and report["behind"] == {"BBB": "2026-09-24"} and report["stopped"] == {}
+
+
+def test_a_symbol_that_stopped_trading_or_that_dolt_does_not_list_is_not_called_behind(dolt):
+    dolt.ohlcv.append(("BBB", date(2026, 9, 14), 1, 1, 1, 1, 1))  # eleven days before the newest bar
+    conn = store.connect()
+    store.upsert_bars(conn, [("GONE", "2026-09-24", 1, 1, 1, 1, 1)])
+    conn.commit()
+    report = land.land(wanted=["AAA", "BBB", "GONE", "NDX"], today=TODAY)
+    assert report["behind"] == {} and report["stopped"] == {"BBB": "2026-09-14"}
+    assert report["not_in_dolt"] == ["GONE", "NDX"]
+
+
+def test_an_index_ahead_of_a_late_dolt_does_not_put_every_stock_behind():
+    standing = land.standing({"SPX": "2026-09-28", "AAA": "2026-09-25"}, ["AAA", "SPX"])
+    assert standing["behind"] == {} and standing["indexes_behind"] == {}
+
+
+def test_an_index_is_behind_however_long_ago_its_bars_stopped_or_if_it_has_none():
+    held = {"AAA": "2026-09-25", "SPX": "2026-06-01"}
+    assert land.standing(held, ["AAA", "SPX"])["indexes_behind"] == {"SPX": "2026-06-01"}
+    assert land.standing({"AAA": "2026-09-25"}, ["AAA", "SPX"])["indexes_behind"] == {"SPX": None}
+    assert land.standing(held, ["AAA"])["indexes_behind"] == {}  # not wanted here

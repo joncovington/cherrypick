@@ -17,6 +17,7 @@ import pytest
 from cherrypick.core import exitcodes
 
 from cherrypick.technicals import chart, land, paths, store
+from cherrypick.technicals.__main__ import main
 
 SCRIPT = Path(__file__).resolve().parents[3] / "scripts" / "fetch_index_bars.py"
 _spec = importlib.util.spec_from_file_location("fetch_index_bars", SCRIPT)
@@ -174,3 +175,43 @@ def test_the_exit_code_says_whether_the_broker_was_down(monkeypatch, capsys, rai
     err = capsys.readouterr().err
     assert "index bars not fetched" in err
     assert exitcodes.parse_outcome(err)["parts"]["index bars"]["code"] == code
+
+
+def _hold(**newest):
+    conn = store.connect()
+    store.upsert_bars(conn, [(s, d, 1, 1, 1, 1, None) for s, d in newest.items()])
+    conn.commit()
+
+
+def test_an_index_a_session_behind_the_store_is_not_a_clean_success(monkeypatch, capsys):
+    """2027-01-01: the index fetch failed, the landing ran on the old file and exited 0."""
+    monkeypatch.setattr(land.symbols, "all_symbols", lambda: ["AAA", "SPX"])
+    _hold(AAA="2026-12-31", SPX="2026-12-30")
+    assert main(["check-landed"]) == exitcodes.EXIT_DISAGREES
+    err = capsys.readouterr().err
+    assert "SPX" in err and "2026-12-30" in err and "2026-12-31" in err
+    assert exitcodes.parse_outcome(err)["parts"]["index bars"]["code"] == exitcodes.EXIT_DISAGREES
+    _hold(SPX="2026-12-31")
+    assert main(["check-landed"]) == 0
+
+
+def test_a_stock_behind_is_named_but_does_not_fail_the_check(monkeypatch, capsys):
+    monkeypatch.setattr(land.symbols, "all_symbols", lambda: ["AAA", "BBB", "SPX"])
+    _hold(AAA="2026-12-31", BBB="2026-12-30", SPX="2026-12-31")
+    assert main(["check-landed"]) == 0
+    assert '"BBB": "2026-12-30"' in capsys.readouterr().out
+
+
+def test_an_empty_store_is_not_a_passed_check(monkeypatch):
+    monkeypatch.setattr(land.symbols, "all_symbols", lambda: ["AAA", "SPX"])
+    assert main(["check-landed"]) == exitcodes.EXIT_FAILED
+
+
+@pytest.mark.parametrize("make", [lambda p: None, lambda p: p.write_bytes(b"not a database, not at all")])
+def test_an_index_file_that_is_missing_or_unreadable_is_said_in_the_landing_report(make):
+    path = paths.index_bars()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    make(path)
+    report = {}
+    assert land.land_index_bars(store.connect(), ["SPX"], report) == []
+    assert "index bars" in report["index_problem"]

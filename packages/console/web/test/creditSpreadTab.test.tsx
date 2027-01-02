@@ -6,6 +6,7 @@ import { sortRows } from "../src/components/FilterSort";
 import { slides } from "../src/lightbox/manifests/ScreenersLightbox";
 import { writePref } from "../src/lib/prefs";
 import { exitPlan } from "./fixtures/exitPlan";
+import { LATE, REFRESHED } from "./fixtures/listRefresh";
 
 /**
  * Our credit-spread list on the page: what each switch hides, which spread a setup is read by, and what the
@@ -538,5 +539,18 @@ describe("the exit plan on the card", () => {
   it("says so where the day has none", () => {
     payload = base([row({})]);
     expect(plain(draw())).toContain("No plan saved for this trade");
+  });
+});
+
+describe("a list refreshed during the day", () => {
+  it("says so beside its prices, and promises no account check this tab never makes", () => {
+    payload = { ...base([row({})]), ...REFRESHED };
+    const t = plain(draw());
+    expect(t).toContain("today so far Refreshed through the day");
+    expect(t).toContain("replaces this one at 3:10 PM. Exit plans come with it.");
+    expect(t).toContain("priced Jan 4, 11:45 AM");
+    expect(t).not.toContain("against your account");
+    payload = { ...base([row({})]), ...LATE };
+    expect(plain(draw())).toContain("refresh is late Two refreshes brought nothing");
   });
 });

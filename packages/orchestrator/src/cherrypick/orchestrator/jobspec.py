@@ -136,6 +136,7 @@ CATCHUP_MINUTES = {
     "technicals-yahoo-adjusted": 240,
     # Local files only; a late check is the same check, and the next morning's covers a missed one.
     "technicals-adjust-check": 12 * 60,
+    "technicals-land-check": 12 * 60,
     # The source registry's spans: read-only and idempotent, so a late run is the same run.
     "sources-inventory": 12 * 60,
     # Each symbol's earnings and ex-dividend dates, replaced whole from local stores: a late run is the same.
@@ -366,6 +367,7 @@ EXIT_CODES_READ = frozenset(
         "fundamentals-sec",
         "technicals-stage-watchlists",
         "technicals-adjust-check",
+        "technicals-land-check",
         "technicals-yahoo-adjusted",
         # The readings taken in market hours only: one that came too late is lost.
         "report-screener-measure",
@@ -428,6 +430,8 @@ PIPELINES: dict[str, tuple[tuple[str, bool, str | None], ...]] = {
         ("technicals-board", True, None),
         ("technicals-skate", True, None),
         ("technicals-adjust-check", True, None),
+        # Apart from the landing, whose own failure would stop every step above for one late chart.
+        ("technicals-land-check", True, None),
     ),
     EVENING_PIPELINE: (
         # The stock universe: its rebuild writes the candidates the sector fetch reads and the members
@@ -482,6 +486,7 @@ STEP_READS: dict[str, dict[str, tuple[str, ...]]] = {
         "technicals-board": ("technicals-land", "technicals-fundamentals"),
         "technicals-skate": ("technicals-history",),
         "technicals-adjust-check": ("technicals-land",),
+        "technicals-land-check": ("technicals-land",),
     },
     EVENING_PIPELINE: {
         "universe-watchlist": ("universe-daily",),
@@ -2378,6 +2383,24 @@ def derive_jobs(
             enabled_reason=""
             if adjust_on
             else "disabled in config (technicals.adjust_check) or with technicals-land",
+        ),
+    )
+    landed_on = tc_on and tc["index_bars"]
+    add(
+        "technicals-land-check",
+        lambda: JobSpec(
+            id="technicals-land-check",
+            # A package command, local data only: exits 65 when a cash index's newest bar is behind the
+            # store's. Off with the index fetch, when nothing would bring the index up to date.
+            argv=(pythonw, "-m", "cherrypick.technicals", "check-landed"),
+            kind=KIND_DAILY,
+            at_et=tc["land_at"],
+            catchup_minutes=CATCHUP_MINUTES["technicals-land-check"],
+            trading_days_only=False,
+            enabled=landed_on,
+            enabled_reason=""
+            if landed_on
+            else "disabled in config (technicals.index_bars) or with technicals-land",
         ),
     )
     add(
