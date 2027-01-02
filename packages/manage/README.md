@@ -1022,6 +1022,53 @@ verdict. `entry_plan.enabled` turns it off.
   first if you have traded since that snapshot. A closed trade gets none, since the rules in force at its entry are not known. It never prices an
   exit ticket. With no flag the command counts the saved plans by `timing`.
 
+## The audit of saved exit plans
+
+`python -m cherrypick.manage audit` holds each saved entry plan against what was done (`audit.py`). It reads the
+newest stored snapshot's history (`--session` for another), the trade IDs and the stored evaluations, and writes
+nothing. `--year 2027` keeps the trades closed that year and those still open.
+
+Each order gets five checks, never one grade:
+
+- **Fixed max loss:** whether the most it could lose was a figure when it was opened.
+- **Size:** the share of the account saved at entry against the cap saved with it.
+- **Stop:** the broker's gross cash at the close against the loss the plan allowed, with no tolerance
+  (`at_close`, `past_by`). `past_sessions` lists the days it was still held past its stop at that day's last mark.
+- **Last day:** the closing day against the plan's. An open trade past its day is `overdue`. It counts to the day the
+  options were gone: shares an assignment left are no part of it, and shares bought in the order itself are. A put on
+  a name you wheel reads `review only`. For a trade marked a PMCC when its plan was saved the day is for the short the
+  order sold, when it is the one the rules give that short, so it counts to the day that short was gone, however long
+  the long is kept. It reads `unknown` when a nearer short was held beside it, since the day may have been for that
+  one.
+  A diagonal or calendar opened for an earnings report and held past its day reads `unknown`: the rules close a winner
+  whole and keep a loser's long, and which it was is not saved.
+- **Rolls:** each order that closed some of its contracts and opened new ones, and whether the contracts it closed
+  had lost money, first in, first out.
+
+An order is judged by its own plan when its legs stand alone, even where the evaluation joined it to another. One
+that cannot (a call sold against a long already held) is judged by the levels saved for the trade it joined, and
+`basis` says so. That trade is the orders it had when the plan was saved: what a short sold against the same long
+later took in is not counted, so such a stop can read `past` on a trade that made money in the end. A same-day SPX or
+XSP trade is judged on its cash alone, and reads `pending settlement` until that has booked.
+
+**What it cannot show.** Nothing inside a day is recorded: a trade may have been past its stop at noon and back by
+the close, so every stop line says `intraday: "not recorded"`. From the day any of an order's own contracts is closed
+or rolled, its plan no longer prices what is held, so those days, and days with no evaluation, are counted in
+`sessions_unread`. Anything that could not be read is `unknown` with why, never a pass.
+
+**Two trades on one contract.** An order that closes it along with one trade's other legs closes that trade's, even
+when the other is older, and an assignment takes the shares of the trade its option was in. Two trades holding the
+same contracts are closed oldest first. (`trades` closes the oldest first, so the two can split the same cash
+differently.) When nothing else says whose it was, or one order or assignment closed both and carried on as one, neither gets a
+stop or last-day verdict, or a figure for its money.
+
+**Totals** are kept apart by `timing`, so a plan added afterwards is never counted with one made
+at entry, and an order a loop has claimed is left out and counted. A closed trade with no money figure is counted in
+`money_unread`, one the history does not hold in `not_in_history`, and one whose cash an assignment carried into a trade
+of another timing in `carried_across`. The sums are then null. `past_stop_by` sums
+only orders judged by their own plans. A joined trade's loss can show on more than one of its orders, so those past its
+stop are counted in `past_on_joined_trade` instead.
+
 ## The closing order each trade would get
 
 Each evaluated trade carries `exit_tickets`: the order that would close it at its take profit or its stop, as you

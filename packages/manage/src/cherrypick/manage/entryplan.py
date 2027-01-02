@@ -393,7 +393,7 @@ def _empty() -> dict[str, Any]:
     return {"added": [], "late": 0, "claimed": 0, "waiting": 0, "errors": {}}
 
 
-def _load(path: Path) -> dict[str, Any] | None:
+def load(path: Path) -> dict[str, Any] | None:
     """The store, empty when there is none yet, or None when it cannot be read. `since` is the first session
     whose orders are recorded as they are seen: null until an evaluation has set it."""
     if not path.exists():
@@ -483,7 +483,7 @@ def record(
         return None
     out = _empty()
     started = path.exists()
-    store = _load(path)
+    store = load(path)
     if store is None:
         return {**out, "errors": {"store": f"{path.name} cannot be read; nothing was recorded"}}
     before = json.dumps(store, sort_keys=True)
@@ -531,7 +531,7 @@ def backfill(
     if not rules["entry_plan"]["enabled"]:
         return None
     out = _empty()
-    store = _load(path)
+    store = load(path)
     if store is None:
         return {
             **out,
@@ -550,7 +550,7 @@ def backfill(
         _add(store, out, found, snapshot, result, rules, rules_source, backfill=made_on)
     if apply and out["added"]:
         # Read again at the last moment: an evaluation may have saved a plan while these were made.
-        now = _load(path) or store
+        now = load(path) or store
         for part in ("rules", "records"):
             now[part] = {**store[part], **now[part]}
         write_json_atomic(path, now)
@@ -559,7 +559,7 @@ def backfill(
 
 def timings(path: Path) -> dict[str, int] | None:
     """How many records the store holds of each `timing`; None when it cannot be read."""
-    store = _load(path)
+    store = load(path)
     if store is None:
         return None
     return dict(Counter(r["timing"] for r in store["records"].values()))
