@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import gzip
+import http.client
 import json
 import os
 import sys
@@ -38,7 +39,7 @@ import urllib.request
 from datetime import UTC, date, datetime
 from pathlib import Path
 
-from cherrypick.core import jsonio, progress
+from cherrypick.core import exitcodes, jsonio, progress
 from cherrypick.fundamentals import paths
 
 PAUSE_S = 0.25  # four requests a second, under SEC's ten
@@ -49,7 +50,11 @@ FACTS_URL = "https://data.sec.gov/api/xbrl/companyfacts/CIK{:010d}.json"
 
 
 class Stop(RuntimeError):
-    """SEC refused or throttled: stop the run, keep what was read."""
+    """SEC refused, or cannot be reached: stop the run, keep what was read. `code` is the exit code."""
+
+    def __init__(self, said: str, code: int = exitcodes.EXIT_FAILED):
+        super().__init__(said)
+        self.code = code
 
 
 def user_agent() -> str:
@@ -74,13 +79,14 @@ def get(url: str, ua: str) -> bytes:
             if r.headers.get("Content-Encoding") == "gzip":
                 body = gzip.decompress(body)
     except urllib.error.HTTPError as exc:
-        if exc.code in (403, 429):
-            raise Stop(f"SEC answered {exc.code} for {url}") from exc
+        code = exitcodes.code_for(exc)
+        if exc.code == 403 or code == exitcodes.EXIT_SOURCE_DOWN:
+            raise Stop(f"SEC answered {exc.code} for {url}", code) from exc
         raise
-    except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
+    except (OSError, http.client.HTTPException) as exc:
         # No network (a name that will not resolve just after a restart, 2026-10-29): stop and keep
         # what was read; the next run resumes from the saved state.
-        raise Stop(f"no connection to SEC ({exc}) for {url}") from exc
+        raise Stop(f"no connection to SEC ({exc}) for {url}", exitcodes.code_for(exc)) from exc
     finally:
         time.sleep(PAUSE_S)
     return body
@@ -127,7 +133,7 @@ def run(names: list[str], force: bool = False, log=print, rep=None) -> dict:
     state_path = root / "fetched.json"
     state = json.loads(state_path.read_text(encoding="utf-8")) if state_path.exists() else {}
     counts = {"names": len(names), "no_cik": 0, "no_report": 0, "facts_fetched": 0, "unchanged": 0}
-    stopped = None
+    stopped, code = None, exitcodes.EXIT_OK
     try:
         ciks = tickers(ua, root)
         if rep is not None:
@@ -161,11 +167,11 @@ def run(names: list[str], force: bool = False, log=print, rep=None) -> dict:
             counts["facts_fetched"] += 1
             log(f"{sym}: {report['form']} for {report['period']}, filed {report['filed']}")
     except Stop as exc:
-        stopped = str(exc)
+        stopped, code = str(exc), exc.code
         log(stopped)
     finally:
         _save(state_path, state)
-    return {"ok": stopped is None, "stopped": stopped, **counts}
+    return {"ok": stopped is None, "stopped": stopped, "code": code, **counts}
 
 
 def _save(path: Path, state: dict) -> None:
@@ -182,7 +188,7 @@ def main(argv: list[str] | None = None) -> int:
     with progress.Reporter("fetch_sec_facts") as rep:
         out = run(names, force=args.force, log=lambda m: print(m, file=sys.stderr), rep=rep)
     print(json.dumps(out))
-    return 0 if out["ok"] else 1
+    return exitcodes.report({"sec": out["code"]}, said={"sec": out["stopped"] or ""})
 
 
 if __name__ == "__main__":

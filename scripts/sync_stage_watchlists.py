@@ -41,6 +41,7 @@ _HERE = str(Path(__file__).resolve().parent)
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 import _common  # noqa: E402
+from cherrypick.core import exitcodes  # noqa: E402
 
 GROUP = "cherrypick"
 PREFIX = "cherrypick "
@@ -126,12 +127,30 @@ def sync_logins(logins: list[str], sync_one) -> dict:
         try:
             r = sync_one(login)
         except Exception as exc:  # noqa: BLE001 -- one login's failure must not stop the others
-            r = {"ok": False, "reason": f"{type(exc).__name__}: {exc}"}
+            r = {
+                "ok": False,
+                "reason": f"{type(exc).__name__}: {exc}",
+                "code": exitcodes.code_for(exc),
+            }
         refused = [i for i in r.get("lists") or [] if i.get("action") == "refuse"]
         if refused and r.get("ok"):
             r = {**r, "ok": False, "reason": "; ".join(i["reason"] for i in refused)}
         out.append({"login": login, **r})
     return {"ok": all(r["ok"] for r in out), "logins": out}
+
+
+def finish(results: list[dict]) -> int:
+    """Warn about the logins that failed, and the exit code (`core.exitcodes`). A broker that cannot be
+    reached is not warned about here: the step is tried again every few minutes, and the pipeline's own
+    warning comes if it never answers."""
+    failed = {r["login"]: r for r in results if not r["ok"]}
+    codes = {r["login"]: 0 if r["ok"] else r.get("code", exitcodes.EXIT_FAILED) for r in results}
+    text = "; ".join(f"{login}: {r['reason']}" for login, r in failed.items())
+    if exitcodes.settle(codes) == exitcodes.EXIT_SOURCE_DOWN:
+        print(f"Stage watchlists not synced yet: {text}", file=sys.stderr)
+    elif failed:
+        _common.warn("market_report.stage_watchlists", "Stage watchlists not synced", text)
+    return exitcodes.report(codes, said={login: str(r["reason"])[:300] for login, r in failed.items()})
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -197,11 +216,8 @@ def main(argv: list[str] | None = None) -> int:
 
     logins = args.login or configured_logins(cfgmod.load_config())
     out = sync_logins(logins, sync_one)
-    failed = [f"{r['login']}: {r['reason']}" for r in out["logins"] if not r["ok"]]
-    if failed:
-        _common.warn("market_report.stage_watchlists", "Stage watchlists not synced", "; ".join(failed))
     print(json.dumps(out, indent=1))
-    return 0 if out["ok"] else 1
+    return finish(out["logins"])
 
 
 if __name__ == "__main__":

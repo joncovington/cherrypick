@@ -9,10 +9,12 @@ from __future__ import annotations
 
 import importlib.util
 import math
+import urllib.error
 from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
+from cherrypick.core import exitcodes
 
 from cherrypick.technicals import adjust, adjust_check, paths, store
 
@@ -370,15 +372,31 @@ def test_no_yahoo_file_at_all_is_stale_not_clean(days):
     assert result["stale"] and result["not_fetched"] == ["AAA"]
 
 
-def test_the_cli_exits_non_zero_on_a_disagreement(days, capsys):
+def test_the_cli_exits_65_on_a_disagreement_and_names_it(days, capsys):
     from cherrypick.technicals.__main__ import main
 
     split_day = days[40]
     bars = _raw(days, split_on=split_day)
     _land("AAA", bars, yahoo_closes=_yahoo_truth(bars, [adjust.Split(split_day, 2, 1)]))
-    assert main(["check-adjust", "--symbols", "AAA"]) == 1
+    assert main(["check-adjust", "--symbols", "AAA"]) == 65
+    outcome = exitcodes.parse_outcome(capsys.readouterr().err)
+    assert outcome["parts"]["adjusted closes"]["said"] == "AAA"
     _land("AAA", bars, splits=[adjust.Split(split_day, 2, 1)])
     assert main(["check-adjust", "--symbols", "AAA"]) == 0
+    assert exitcodes.parse_outcome(capsys.readouterr().err) is None
+
+
+def test_the_cli_exits_1_when_it_could_not_check(days, capsys):
+    """A stale file or no names is a plain failure even beside a disagreement: a rerun may mend it."""
+    from cherrypick.technicals.__main__ import main
+
+    split_day = days[40]
+    bars = _raw(days, split_on=split_day)
+    truth = _yahoo_truth(bars, [adjust.Split(split_day, 2, 1)])
+    _land("AAA", bars, yahoo_closes={d: c for d, c in truth.items() if d <= days[-10]})
+    assert adjust_check.check(names=["AAA"])["disagree"] == 1
+    assert main(["check-adjust", "--symbols", "AAA"]) == 1
+    assert main(["check-adjust", "--symbols", "NOTHELD"]) == 1
     capsys.readouterr()
 
 
@@ -465,3 +483,60 @@ def test_the_script_replaces_a_name_whole_and_skips_names_fetched_today():
     assert fy.due(["AAA", "BBB"], conn, today, force=True) == ["AAA", "BBB"]
     loaded = adjust_check.load(conn)
     assert loaded["AAA"]["dividends"] == [["2026-10-26", 0.5]] and loaded["AAA"]["last_date"] == "2026-10-26"
+
+
+def _run_script(monkeypatch, capsys, answers, names):
+    """The fetch over `names`, each answered by `answers[name]` (an exception to raise, or nothing for a
+    chart): (exit code, outcome line, names asked for)."""
+    fy = _script()
+    asked = []
+
+    def fetch(symbol):
+        asked.append(symbol)
+        if exc := answers.get(symbol):
+            raise exc
+        return _chart([1792762200], [10.0], [9.0])
+
+    monkeypatch.setattr(fy, "fetch", fetch)
+    monkeypatch.setattr(fy, "PAUSE_S", 0)
+    monkeypatch.setattr(fy, "RETRY_PAUSE_S", 0)
+    monkeypatch.setattr(fy.adjust_check, "default_symbols", lambda: list(names))
+    code = fy.main([])
+    return code, exitcodes.parse_outcome(capsys.readouterr().err), asked
+
+
+def _http(code):
+    return urllib.error.HTTPError("https://x", code, "said", {}, None)
+
+
+def test_some_names_failing_is_partial_and_a_rerun_asks_only_for_them(monkeypatch, capsys):
+    names = ["AAA", "BBB", "CCC"]
+    code, outcome, _ = _run_script(monkeypatch, capsys, {"BBB": _http(400), "CCC": _http(404)}, names)
+    assert code == 80 and outcome["missing"] == ["BBB"]  # a name Yahoo does not know is not missing
+    code, outcome, asked = _run_script(monkeypatch, capsys, {"BBB": _http(400), "CCC": _http(404)}, names)
+    assert asked == ["BBB", "CCC"] and code == 80  # the names saved earlier today landed
+    assert _run_script(monkeypatch, capsys, {"CCC": _http(404)}, names)[0] == 0
+
+
+def test_every_name_failing_is_a_plain_failure(monkeypatch, capsys):
+    assert (
+        _run_script(monkeypatch, capsys, {"AAA": _http(400), "BBB": ValueError("x")}, ["AAA", "BBB"])[0] == 1
+    )
+
+
+@pytest.mark.parametrize("refusal", [403, 429])
+def test_a_refusal_stops_the_run_and_says_the_source_is_down(monkeypatch, capsys, refusal):
+    code, outcome, asked = _run_script(monkeypatch, capsys, {"BBB": _http(refusal)}, ["AAA", "BBB", "CCC"])
+    assert code == 75 and asked == ["AAA", "BBB"]
+
+
+def test_names_that_cannot_be_reached_in_a_row_stop_the_run(monkeypatch, capsys):
+    """With the network down the run asked for all 760 names, three tries each: over three hours."""
+    names = [f"N{i:02d}" for i in range(20)]
+    down = dict.fromkeys(names, urllib.error.URLError(TimeoutError()))
+    code, _, asked = _run_script(monkeypatch, capsys, down, names)
+    assert code == 75 and len(set(asked)) == 5
+    # One that answers between them starts the count again: these are names failing on their own.
+    some = {n: e for n, e in down.items() if n not in ("N03", "N07", "N11", "N15")}
+    code, _, asked = _run_script(monkeypatch, capsys, some, names)
+    assert code == 80 and len(set(asked)) == 20

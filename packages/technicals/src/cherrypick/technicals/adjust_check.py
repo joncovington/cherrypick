@@ -367,7 +367,7 @@ def check(tolerance: float | None = None, names: list[str] | None = None) -> dic
     """Every name the store lands, read against Yahoo's file. A name with an undeclared step
     disagrees; a declared one is listed under `known`. `stale` is set when Yahoo's newest session is
     more than STALE_DAYS behind the store's, so a fetch that stopped working cannot pass as a clean
-    check. The CLI exits non-zero on either."""
+    check. The CLI exits 65 on a disagreement (`core.exitcodes`) and 1 on a stale file, which outranks it."""
     tol = TOLERANCE if tolerance is None else tolerance
     path = paths.yahoo_adjusted()
     yahoo: dict[str, dict] = {}

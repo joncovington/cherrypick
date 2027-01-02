@@ -224,22 +224,25 @@ def run_claude_json(
     return reply, model_id, error
 
 
-def warn(source: str, title: str, message: str) -> None:
+def warn(source: str, title: str, message: str) -> bool:
     """Print a WARNING to stderr, then best-effort send it through the orchestrator's notifier as
-    `source`. A missing orchestrator or notify config costs the message, never the run."""
+    `source`. A missing orchestrator or notify config costs the message, never the run. Whether it was
+    delivered, as `notify` says."""
     print(f"WARNING: {title}\n{message}", file=sys.stderr)
-    notify("WARNING", source, title, message)
+    return notify("WARNING", source, title, message)
 
 
-def notify(level: str, source: str, title: str, message: str) -> None:
-    """Best-effort send through the orchestrator's notifier; a missing config costs the message."""
+def notify(level: str, source: str, title: str, message: str) -> bool:
+    """Best-effort send through the orchestrator's notifier; a missing config costs the message. Whether
+    it reached anyone (`notifier.delivered`)."""
     try:
-        from cherrypick.notify.notifier import Notifier
+        from cherrypick.notify.notifier import Notifier, delivered
         from cherrypick.orchestrator import config as cfgmod
 
-        Notifier(cfgmod.load_config().get("notify")).notify(level, source, title, message)
+        sent = Notifier(cfgmod.load_config().get("notify")).notify(level, source, title, message)
+        return delivered(sent)
     except Exception:  # noqa: BLE001
-        pass
+        return False
 
 
 def cooldown_until(state_path: Path) -> datetime | None:

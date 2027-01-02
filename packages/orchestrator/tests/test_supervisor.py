@@ -1431,6 +1431,17 @@ def test_a_partial_fetch_is_retried_as_a_failure_is(coded):
     assert not coded.start()  # one run and two retries
 
 
+@pytest.mark.parametrize("code", [75, 80])
+def test_a_part_lost_beside_one_that_is_down_is_recorded_though_the_job_goes_on(coded, code):
+    from cherrypick.core import exitcodes
+
+    coded.add(_daily(RETRIED, "x.py")).read()
+    assert coded.start()
+    st = coded.finish(code, exitcodes.outcome_line({"rr": 81, "vix": 75}, days={"rr": "2026-08-07"}) + "\n")
+    assert [(r["part"], r["day"]) for r in datagaps.load()] == [("rr", "2026-08-07")]
+    assert "last_fire_day" not in st  # still tried again, for the other
+
+
 def test_lost_data_is_recorded_as_a_gap_and_is_not_a_failure(coded):
     from cherrypick.core import exitcodes
 

@@ -16,9 +16,11 @@ rerun after an interruption carries on where it stopped.
 
 **Unofficial and personal-use**, the footing of the sector and revision fetches
 (`scripts/fetch_sectors.py`, `scripts/fetch_analyst_revisions.py`): research input for one person's
-own report, stored locally and never redistributed. A 403 or 429 stops the run with everything
-fetched so far kept; a dropped connection or a 5xx is retried twice with a pause; a name Yahoo does
-not know (404) is listed as missing, not failed.
+own report, stored locally and never redistributed. A 403 or 429, or five names in a row
+that cannot be reached, stops the run with everything fetched so far kept, and the exit code says the
+source is down (`core.exitcodes`); a dropped connection or a 5xx is retried twice with a pause; a name
+Yahoo does not know (404) is listed as missing, not failed. Names that failed on their own end the run
+as partial, and a rerun asks only for them.
 
 A script, not package code: it reaches the network. `packages/technicals` reads the file read-only.
 Run nightly by the orchestrator's `technicals-yahoo-adjusted` job.
@@ -38,12 +40,15 @@ import urllib.parse
 import urllib.request
 from datetime import UTC, date, datetime, timedelta
 
-from cherrypick.core import progress
+from cherrypick.core import exitcodes, progress
 from cherrypick.technicals import adjust_check, paths
 
 PAUSE_S = 0.6
 RETRIES = 2
 RETRY_PAUSE_S = 5.0
+# Names in a row that could not be reached at all, each already tried RETRIES more times: Yahoo or the
+# network is down, and asking for the other 760 would take three hours to say so.
+UNREACHED_MAX = 5
 RANGE = "1y"
 URL = (
     "https://query1.finance.yahoo.com/v8/finance/chart/{}"
@@ -177,6 +182,7 @@ def main(argv=None) -> int:
     missing: list[str] = []
     saved = 0
     stopped = False
+    unreached = 0
     started = time.monotonic()
     rep = progress.Reporter("fetch_yahoo_adjusted")
     rep.split("names", todo, unit="names")
@@ -186,17 +192,23 @@ def main(argv=None) -> int:
         rep.advance("names", key=sym, current=sym)
         try:
             parsed = parse(fetch_with_retries(sym))
-        except urllib.error.HTTPError as exc:
-            if exc.code == 404:
+            unreached = 0
+        except Exception as exc:  # noqa: BLE001 -- one name failing is a gap, not the run
+            status = exc.code if isinstance(exc, urllib.error.HTTPError) else None
+            if status == 404:
                 missing.append(sym)
+                unreached = 0
                 continue
-            failed.append(f"{sym}: HTTP {exc.code}")
-            if exc.code in (403, 429):
+            failed.append(
+                f"{sym}: " + (f"HTTP {status}" if status else f"{type(exc).__name__}: {str(exc)[:100]}")
+            )
+            if status in (403, 429):
                 stopped = True
                 break
-            continue
-        except Exception as exc:  # noqa: BLE001 -- one name failing is a gap, not the run
-            failed.append(f"{sym}: {type(exc).__name__}: {str(exc)[:100]}")
+            unreached = unreached + 1 if exitcodes.code_for(exc) == exitcodes.EXIT_SOURCE_DOWN else 0
+            if unreached == UNREACHED_MAX:
+                stopped = True
+                break
             continue
         if not parsed or not parsed["rows"]:
             missing.append(sym)
@@ -217,8 +229,13 @@ def main(argv=None) -> int:
         "seconds": round(time.monotonic() - started),
     }
     print(json.dumps(report, indent=1))
-    # A refusal stops the run and fails it; scattered failures fail it only when they are most of it.
-    return 1 if stopped or len(failed) >= max(1, len(todo) // 2) else 0
+    if failed:
+        print(f"Yahoo closes: {len(failed)} name(s) failed, the last {failed[-1]}", file=sys.stderr)
+    if stopped:
+        return exitcodes.report({"yahoo": exitcodes.EXIT_SOURCE_DOWN}, said={"yahoo": failed[-1]})
+    # A name saved earlier today, or one Yahoo does not know, is done: the rest is what a rerun asks for.
+    done = {"the other names": exitcodes.EXIT_OK} if len(names) > len(failed) else {}
+    return exitcodes.report({**done, **{f.split(":", 1)[0]: exitcodes.EXIT_FAILED for f in failed}})
 
 
 if __name__ == "__main__":

@@ -26,7 +26,7 @@ class BrokerAuthDead(RuntimeError):
     response, so `is_invalid_grant` matches it as it matches the SDK's own error."""
 
 
-def _chain(exc: BaseException):
+def chain(exc: BaseException):
     """`exc`, then every exception inside a group or behind a cause or context, each once."""
     seen: set[int] = set()
     todo: list[BaseException] = [exc]
@@ -45,7 +45,7 @@ def _chain(exc: BaseException):
 
 def is_invalid_grant(exc: BaseException) -> bool:
     """True when the broker answered `invalid_grant` anywhere in `exc`'s chain."""
-    return any(_MARK in str(e) for e in _chain(exc))
+    return any(_MARK in str(e) for e in chain(exc))
 
 
 def _is_outage(e: BaseException) -> bool:
@@ -58,6 +58,6 @@ def error_class(exc: BaseException) -> str:
     carrying an HTML document, the page the broker served through the 2026-12-23 reset."""
     if is_invalid_grant(exc):
         return AUTH_DEAD
-    if any(_is_outage(e) for e in _chain(exc)):
+    if any(_is_outage(e) for e in chain(exc)):
         return OUTAGE
     return OTHER

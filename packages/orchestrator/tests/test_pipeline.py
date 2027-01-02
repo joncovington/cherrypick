@@ -692,11 +692,11 @@ def test_a_step_waiting_for_its_source_is_tried_between_later_steps_until_its_ca
     assert doc["exit_code"] == 65  # 20:15: its time is over, so the run is not started again for it
 
 
-def test_the_earlier_of_the_two_last_times_ends_the_waiting(read):
+def test_the_last_time_for_a_failure_does_not_end_the_waiting_for_a_source(read):
     read("market-files")
     fake = Source(fails=9, code=75)
     _run(_evening(retry_before="19:10", catchup_minutes=600), fake, now=EVENING)
-    assert fake.at == ["18:45", "19:05"]
+    assert fake.at == ["18:45", "19:05", "19:25", "19:45", "20:05"]
 
 
 def test_a_run_with_a_step_still_waiting_exits_source_down_and_the_next_run_tries_it(read):
@@ -856,3 +856,26 @@ def test_pipeline_ids_retry_inside_their_window():
 def test_a_pipeline_must_have_distinct_steps():
     with pytest.raises(ValueError):
         _spec(_step("a"), _step("a"))
+
+
+def test_a_source_that_comes_back_after_the_in_run_tries_end_is_still_fetched_that_evening(read):
+    """market-files has nine sources and only one is gone at 20:15. When the network returns later, the
+    next run fetches the other eight and the security list, which reads them, is built again."""
+    read("market-files")
+    spec = _evening(catchup_minutes=600)
+    doc = _run(spec, Source(fails=99, code=75), now=EVENING)
+    assert doc["exit_code"] == 75  # still waiting: the supervisor starts the run again
+    fake = Fake()
+    again = _run(spec, fake, now=EVENING.replace(hour=21, minute=5))
+    assert fake.ran == ["market-files"] and again["exit_code"] == 0
+
+
+def test_a_part_lost_beside_one_that_is_down_is_recorded_though_the_step_still_waits(read):
+    from cherrypick.core import exitcodes as ec
+
+    read("a")
+    spec = _spec(_step("a", independent=True, catchup_minutes=600))
+    tails = {"a": ec.outcome_line({"rr": 81, "vix": 75}, days={"rr": "2026-12-31"})}
+    doc = _run(spec, Fake(codes={"a": 75}, tails=tails))
+    assert doc["exit_code"] == 75
+    assert [(r["part"], r["day"]) for r in datagaps.load()] == [("rr", "2026-12-31")]

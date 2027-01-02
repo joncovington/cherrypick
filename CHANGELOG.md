@@ -26,8 +26,10 @@ beyond the latest release.
   **Would it enter now?**, and lists what each rule read, which one stops it, and which were not reached. A draft you
   leave is offered back until you reload the page.
 - **Data jobs can say why they failed.** A fetch can now tell the suite that its source is down, that only part of the
-  data came, or that the data can no longer be had, and the suite waits, retries or stops asking to match. No fetch uses
-  it yet. `run.py status` has a new `data_gaps` list for data that is gone for good. `evening-data` no longer repeats the
+  data came, or that the data can no longer be had, and the suite waits, retries or stops asking to match. Six use it: the
+  market files, the index bars, the SEC filings, Yahoo's closes, the check against them, and the broker stage
+  watchlists. When a source is down they keep trying until it is back or their time runs out, and you get one warning a
+  day about a market file instead of one for each try. `run.py status` has a new `data_gaps` list for data that is gone for good. `evening-data` no longer repeats the
   warning that its market files step sends itself.
 - **Finished backtest runs can take far less disk.** `python -m cherrypick.backtest compress-runs --apply` has Windows
   compress their session files where they are. Nothing is deleted and everything still opens them. Without `--apply`

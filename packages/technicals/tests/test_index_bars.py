@@ -13,6 +13,9 @@ from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import pytest
+from cherrypick.core import exitcodes
+
 from cherrypick.technicals import chart, land, paths, store
 
 SCRIPT = Path(__file__).resolve().parents[3] / "scripts" / "fetch_index_bars.py"
@@ -139,3 +142,35 @@ def test_since_reaches_back_past_the_three_year_start_and_never_shortens_it():
     assert fib.start_for({}, ["SPX"], today, since=date(2026, 12, 1)) == today - fib.timedelta(
         days=fib.FIRST_DAYS
     )
+
+
+@pytest.mark.parametrize(
+    "raised, code",
+    [
+        (ExceptionGroup("streamer", [ConnectionResetError("reset")]), 75),
+        (RuntimeError("HTTP 503: <HTML><HEAD>"), 75),
+        (RuntimeError("invalid_grant"), 78),
+        (ValueError("a bug"), 1),
+    ],
+)
+def test_the_exit_code_says_whether_the_broker_was_down(monkeypatch, capsys, raised, code):
+    class Store:
+        def __init__(self, *_a):
+            pass
+
+        def missing_secrets(self):
+            return []
+
+    class Sessions:
+        def __init__(self, *_a):
+            pass
+
+        def get_session(self):
+            raise raised
+
+    monkeypatch.setattr(fib, "CredentialStore", Store)
+    monkeypatch.setattr(fib, "SessionManager", Sessions)
+    assert fib.main([]) == code
+    err = capsys.readouterr().err
+    assert "index bars not fetched" in err
+    assert exitcodes.parse_outcome(err)["parts"]["index bars"]["code"] == code

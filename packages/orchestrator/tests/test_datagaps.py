@@ -27,6 +27,17 @@ def test_a_job_that_names_no_part_is_one_row_for_the_whole_job():
     assert datagaps.load()[0]["part"] is None
 
 
+def test_a_part_that_names_its_day_is_one_row_whichever_run_finds_it_gone():
+    """A late run that evening and the next trading morning's both find the same session's reading gone."""
+    said = exitcodes.parse_outcome(exitcodes.outcome_line({"a": 81}, days={"a": "2026-12-31"}))
+    assert datagaps.record("job", "2026-12-31", said) == 1
+    assert datagaps.record("job", "2027-01-04", said) == 0
+    assert [r["day"] for r in datagaps.load()] == ["2026-12-31"]
+    said["parts"]["a"]["day"] = "not a day"  # unreadable: the run's own day stands
+    assert datagaps.record("job", "2027-01-04", said) == 1
+    assert datagaps.load()[-1]["day"] == "2027-01-04"
+
+
 def test_an_account_number_in_what_it_said_is_masked():
     said = exitcodes.parse_outcome(exitcodes.outcome_line({"a": 81}, said={"a": "account=5WX12345 gone"}))
     datagaps.record("job", "2026-12-31", said)
