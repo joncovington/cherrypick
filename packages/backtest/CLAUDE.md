@@ -199,6 +199,10 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
 - **An intraday chain store may be rebuilt `WITHOUT ROWID`** (`leanstore.py`, the `lean-store` verb): same rows,
   each key kept once. So no code reads a row id of `intraday_chain_quotes`, and a read that needs an order
   says so. No study may import the module, or a change there marks finished results stale.
+- **A full-set intraday store keeps only its newest months in SQLite once `month-store` has run** (`monthstore.py`);
+  the rest are Parquet files it names. So everything reads those stores through `core.intradaychains`, never by
+  SQL on the quotes table, and a new one goes in `fullset.INTRADAY_STORES`. `intraday_chains.db` is never moved.
+  No study may import the module, or a change there marks finished results stale.
 - **The data must stay purgeable.** It lives in one directory carrying a marker file
   (`paths.LICENSED_MARKER`); `purge` removes only marked directories (dry run by default), and the
   nightly backup skips any marked directory (`orchestrator/backup.py` spells the same name; a test

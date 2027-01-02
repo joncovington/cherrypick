@@ -307,14 +307,14 @@ def test_the_intraday_history_counts_each_store_it_reads(tmp_path, monkeypatch):
     monkeypatch.setenv(progress.ENV, str(tmp_path / "q2.json"))
     rep = progress.Reporter("automation_backtest-run")
     seen, by = [], []
-    real = ab.history.IntradayChainHistory._sessions
+    real = ab.history.IntradayChains.sessions
 
-    def read(path, root):
+    def read(self, root):
         seen.append(_phases(rep))
         by.extend(p.get("by") for p in rep.doc["phases"] if p["name"] == "stores")
-        return real(path, root)
+        return real(self, root)
 
-    monkeypatch.setattr(ab.history.IntradayChainHistory, "_sessions", staticmethod(read))
+    monkeypatch.setattr(ab.history.IntradayChains, "sessions", read)
     step = ab._LoadSteps(rep)
     step("history")
     ab.intraday_history("spx", {}, [], step)

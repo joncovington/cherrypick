@@ -110,6 +110,17 @@ the largest store only. Expect hours for the full set.
 
 This is optional: both layouts read and write the same, and an upgrade never does it for you.
 
+Past months take far less room again as Parquet files. This moves every month but the newest two, compares every
+row, and leaves the stores reading as before:
+
+```
+python -m cherrypick.backtest month-store --all                        # dry run: how many months would move
+python -m cherrypick.backtest month-store --all --drop-old --apply     # move them, deleting each old file as it passes
+```
+
+Run it while no backtest is reading the stores. It is optional too, and can be stopped and run again. It needs
+`polars`, which comes with the vendor's client.
+
 Every row is compared before the new file takes the store's name, and a pass that stops leaves the store as it
 was. Run it while no study is reading the store; fetches wait for it. It needs free disk for the second copy,
 and the space comes back only with `--drop-old`. To go back instead, delete the store and give `<store>.fat`

@@ -36,6 +36,7 @@ from cherrypick.core import calendar as cal
 from cherrypick.core import sources as src
 from cherrypick.core.clock import ET
 from cherrypick.core.db import connect_ro
+from cherrypick.core.intradaychains import MONTHS, months_dir, moved_months
 from cherrypick.core.jsonio import write_text_atomic
 
 from . import fullset, fullsetadd, paths
@@ -320,6 +321,18 @@ def _symbol_spans(
     return out
 
 
+def _count_moved(tables: dict[str, Any], months) -> None:
+    """Add the months a store keeps as Parquet to its quotes' rows and span. Without them the store would
+    read as holding its newest months only, and a backtest over its history be refused as not covered."""
+    quotes = tables.get("intraday_chain_quotes")
+    days = [d for m in months for d in m.held]
+    if quotes is None or not days:
+        return
+    span = [*(quotes["span"] or ()), min(days), max(days)]
+    quotes["rows"] += sum(m.rows for m in months)
+    quotes["span"] = [min(span), max(span)]
+
+
 def _shape(path: Path) -> dict[str, Any]:
     """Tables with rows and the span of their first date-like column, and for a request ledger each
     symbol's span (`symbols`). Counts only."""
@@ -328,6 +341,8 @@ def _shape(path: Path) -> dict[str, Any]:
     try:
         for (t,) in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name"):
             cols = [r[1] for r in conn.execute(f'PRAGMA table_info("{t}")')]
+            if t == MONTHS:
+                continue  # counted with the quotes below
             n = conn.execute(f'SELECT COUNT(*) FROM "{t}"').fetchone()[0]
             col = next((c for c in DATE_COLUMNS if c in cols), None)
             span = (
@@ -341,11 +356,17 @@ def _shape(path: Path) -> dict[str, Any]:
                 out["tables"][t]["symbols"] = _symbol_spans(conn, t, day)
             elif n and t == UNLISTED and {"symbol", "trade_date"} <= set(cols):
                 out["tables"][t]["symbols"] = _symbol_spans(conn, t, "trade_date", complete=False)
+        _count_moved(out["tables"], moved_months(conn).values())
     except sqlite3.Error as exc:
         out["error"] = str(exc)
     finally:
         conn.close()
     return out
+
+
+def _bytes(p: Path) -> int:
+    """A store's size on disk, its moved months included."""
+    return p.stat().st_size + sum(f.stat().st_size for f in months_dir(p).glob("*.parquet"))
 
 
 def _cached_shape(p: Path, cache: dict, recount: bool, on_miss=None) -> dict[str, Any]:
@@ -414,11 +435,11 @@ def inventory(
         if p is None and e["file"] in UNTIL_ADDED and nothing_added:
             row["empty"] = True
         if p is not None:
-            row["bytes"] = p.stat().st_size
+            row["bytes"] = _bytes(p)
             row.update(_cached_shape(p, cache, recount, save))
         rows.append(row)
     undeclared = [
-        {"file": name, "bytes": p.stat().st_size, **_cached_shape(p, cache, recount, save)}
+        {"file": name, "bytes": _bytes(p), **_cached_shape(p, cache, recount, save)}
         for name, p in on_disk.items()
         if name not in declared
     ]

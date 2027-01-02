@@ -598,6 +598,18 @@ by row with the old file and swapped in only when they match. The old file stays
 as it goes. A dry run without `--apply`. New stores are still created in the old layout
 (`intradayfetch.SCHEMA`); both layouts read and write the same.
 
+**Closed months as Parquet** (`month-store --store FILE`, `monthstore.py`): each (symbol, month) of a full-set
+intraday store older than the newest two calendar months becomes one Parquet file in `<store>.months/`, and the
+store is rebuilt with the months that stay, the whole request log and `intraday_chain_months`, the list of what
+moved. `core.intradaychains` reads both as one store. Under the vendor session's lock, every row of every
+expiry is read from the old store and the new one through that reader and compared before the swap; the
+old file stays as `<store>.fat` until `--drop-old`. `--all` takes every full-set store, the smallest first. A dry
+run without `--apply`. The fetch is unchanged: it writes to SQLite, and an answer for a moved month (a refused
+request that came in, a refetch) replaces that window of the file when read, until the next pass writes the
+month again whole. A file the store does not name is never read, and the next pass clears it. The inventory
+counts moved months in the quotes' rows, span and bytes. `intraday_chains.db` is never moved: finished study
+scripts query it directly.
+
 **The intraday chain fetch** (`fetch-intraday-chains`, `intradayfetch.py`; item 31): a single name's expiry
 chain at the bars of a window of one session (`ThetaDataClient.chain_window`: quote, delta, implied
 volatility and the underlying's price per contract), from a `{requests: [{symbol, session, expiration,

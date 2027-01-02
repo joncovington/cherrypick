@@ -23,6 +23,7 @@ from pathlib import Path
 from cherrypick.core import calendar as cal
 from cherrypick.core import chaindelta, clock, regime
 from cherrypick.core import quotehistory as qh
+from cherrypick.core.intradaychains import IntradayChains
 
 OPEN_MINUTE = 570
 
@@ -255,13 +256,6 @@ class DailyChainHistory:
         return [r for d, r in self.bars.items() if d < session]
 
 
-#: The next session after one: an index seek on the table's key (symbol, session, ...). A `SELECT
-#: DISTINCT session` walks every row of the symbol instead, which over the full set's stores of tens
-#: of GiB runs for many minutes; this is one seek per session (under a second a store).
-NEXT_SESSION_SQL = "SELECT MIN(session) FROM intraday_chain_quotes WHERE symbol = ? AND session > ?"
-EXPIRIES_SQL = "SELECT DISTINCT expiration FROM intraday_chain_quotes WHERE symbol = ? AND session = ?"
-
-
 def _minute(bar: str) -> int:
     h, _, m = str(bar).partition(":")
     return int(h) * 60 + int(m)
@@ -307,11 +301,12 @@ class IntradayChainHistory:
         self.zero = StoreHistory(same_day, symbol, daily=daily) if same_day else None
         self.daily = sorted(daily or [], key=lambda r: r["session"])
         self.closes = {r["session"]: float(r["close"]) for r in self.daily if r.get("close") is not None}
+        self._readers: dict[Path, IntradayChains | None] = {}
         held: set[str] = set(self.zero.sessions) if self.zero else set()
         if self.zero and on_store:
             on_store(Path(same_day))
         for path, _ in self.stores:
-            held |= set(self._sessions(path, self.root))
+            held |= set(self._read(path, lambda r: r.sessions(self.root)))
             if on_store:
                 on_store(path)
         self.sessions = sorted(held)
@@ -321,34 +316,16 @@ class IntradayChainHistory:
         self._spot: dict[int, float] = {}
         self._trails: dict[str, list[tuple[int, float]]] = {}
 
-    @staticmethod
-    def _sessions(path: Path, root: str) -> list[str]:
-        """Every session the store holds quotes for under `root`, by one key seek each."""
-        if not path.exists():
-            return []
-        conn = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)
-        found: list[str] = []
+    def _read(self, path: Path, ask) -> list:
+        """`ask(reader)` of the store at `path` (`core.intradaychains`, opened once), or nothing where the
+        store is absent or not yet that shape. A moved month that cannot be read raises."""
         try:
-            nxt = ""
-            while (nxt := conn.execute(NEXT_SESSION_SQL, (root, nxt)).fetchone()[0]) is not None:
-                found.append(nxt)
+            if path not in self._readers:
+                self._readers[path] = IntradayChains.open(path) if path.exists() else None
+            reader = self._readers[path]
+            return [] if reader is None else ask(reader)
         except sqlite3.Error:
             return []
-        finally:
-            conn.close()
-        return found
-
-    @staticmethod
-    def _query(path: Path, sql: str, args: tuple) -> list:
-        if not path.exists():
-            return []
-        conn = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)
-        try:
-            return [r[0] if len(r) == 1 else r for r in conn.execute(sql, args)]
-        except sqlite3.Error:
-            return []
-        finally:
-            conn.close()
 
     def _open(self, session: str) -> None:
         """Read which expiries the stores hold for `session`, once; a new session drops the last."""
@@ -356,7 +333,7 @@ class IntradayChainHistory:
             return
         self._session, self._expiries, self._bars, self._spot = session, {}, {}, {}
         for path, step in self.stores:
-            for exp in self._query(path, EXPIRIES_SQL, (self.root, session)):
+            for exp in self._read(path, lambda r: r.expirations(self.root, session)):
                 if exp >= session:
                     self._expiries.setdefault(exp, (path, step))
         if not self._zero_holds(session):
@@ -370,11 +347,9 @@ class IntradayChainHistory:
         if expiry not in self._bars:
             path, _ = self._expiries[expiry]
             bars: dict[int, list[dict]] = {}
-            for bar, k, right, bid, ask, delta in self._query(
-                path,
-                "SELECT bar, strike, right, bid, ask, delta FROM intraday_chain_quotes "
-                "WHERE symbol = ? AND session = ? AND expiration = ?",
-                (self.root, session, expiry),
+            columns = ("bar", "strike", "right", "bid", "ask", "delta")
+            for bar, k, right, bid, ask, delta in self._read(
+                path, lambda r: r.quotes(self.root, session, expiry, None, columns)
             ):
                 r = "C" if str(right).upper().startswith("C") else "P"
                 bars.setdefault(_minute(bar), []).append(
