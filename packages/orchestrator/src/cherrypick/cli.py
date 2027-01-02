@@ -1159,6 +1159,49 @@ def _run_time_spreads(cfg, force: bool = False) -> None:
         sys.exit(1)
 
 
+def _run_income_refresh() -> None:
+    """The `report-income-refresh` job: the income chains read again during the day, then, only when that
+    read was complete, the income lists built from them. Both write their own `intraday` files; the recorded
+    lists are untouched. Outside the measuring window (the afternoon of an early close) there is nothing to
+    refresh and nothing is lost, so that run is not a failure. Read-only against the broker."""
+    from cherrypick.core import exitcodes
+
+    from cherrypick.orchestrator import jobspec
+
+    launcher = str(Path(__file__).resolve().parents[2] / "run.py")
+    fetch = jobspec._suite_script(launcher, "fetch_screener_greeks.py")
+    steps = (
+        ("fetch", [fetch, "income", "--intraday"], 1500),
+        ("lists", ["-m", "cherrypick.technicals", "income-lists", "--intraday"], 300),
+    )
+    rec: dict = {"job": "income-refresh", "ok": True, "error": None}
+    for step, args, timeout in steps:
+        try:
+            r = subprocess.run(
+                [cfgmod.python_exe(), *args],
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                creationflags=CREATE_NO_WINDOW,
+            )
+            result = first_json(r.stdout) or {}
+            code = r.returncode
+            said = result.get("reason") or result.get("problem") or (r.stderr or "")[-500:] or f"exit {code}"
+        except Exception as exc:  # noqa: BLE001 -- the page keeps the last list
+            result, code, said = {}, 1, f"{type(exc).__name__}: {exc}"
+        if step == "fetch" and code == exitcodes.EXIT_LOST:
+            rec["skipped"] = result.get("skipped") or "outside the measuring window"
+            break
+        rec[step] = {k: result[k] for k in ("names", "planned", "quoted", "rows", "seconds") if k in result}
+        if code != 0:
+            rec.update(ok=False, error=f"{step}: {said}")
+            break
+    _emit(rec)
+    if not rec["ok"]:
+        print(rec["error"], file=sys.stderr)
+        sys.exit(1)
+
+
 def _run_exit_plans(cfg) -> None:
     """The `manage-exit-plans` job: when today's income lists are newer than the exit plans made from
     them, hand the file to `packages/manage exit-plans`. The lists can land hours late or be built again,
@@ -3499,6 +3542,7 @@ def build_parser() -> argparse.ArgumentParser:
             "manage-marks",
             "time-spreads",
             "exit-plans",
+            "income-refresh",
             "restart-console",
             "power-watch",
             "broker-status",
@@ -4039,6 +4083,7 @@ def main() -> None:
         "manage-marks": lambda: _run_manage_marks(cfg),
         "time-spreads": lambda: _run_time_spreads(cfg, force=args.force),
         "exit-plans": lambda: _run_exit_plans(cfg),
+        "income-refresh": _run_income_refresh,
         "restart-console": lambda: cmd_restart_console(cfg),
         "ps": lambda: cmd_ps(cfg),
         "restart": lambda: cmd_restart(cfg, args.name, direct=args.direct, result=args.result),

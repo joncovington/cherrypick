@@ -404,6 +404,7 @@ def test_derive_full_suite_job_table():
         "report-screener-greeks-late",
         "report-earnings-strikes",
         "report-income-chains",
+        "report-income-refresh",
         "report-skate-quotes",
         "universe-measure",
         "universe-daily",
@@ -1722,6 +1723,41 @@ def test_the_income_chains_are_their_own_switch_on_by_default():
     off = {j.id: j for j in derive(suite_cfg(market_report={"income": False}))[0]}
     assert not off["report-income-chains"].enabled
     assert "market_report.income" in off["report-income-chains"].enabled_reason
+
+
+def _refresh_job(**mr):
+    return {j.id: j for j in derive(suite_cfg(market_report=mr))[0]}["report-income-refresh"]
+
+
+def test_the_income_refresh_ships_off_and_runs_at_each_time_set():
+    off = _refresh_job()
+    assert not off.enabled and "income_refresh_at" in off.enabled_reason
+    job = _refresh_job(income_refresh_at=["12:45", "10:45", "11:45", "13:45"])
+    assert job.enabled and job.trading_days_only and job.argv[-1] == "income-refresh"
+    assert job.times_et == ("10:45", "11:45", "12:45", "13:45")
+    assert job.slot_catchup_minutes == (30, 30, 30, 30)
+    assert jobspec.needs_network(job)
+    one = _refresh_job(income_refresh_at=["11:45"])
+    assert one.enabled and one.at_et == "11:45" and one.catchup_minutes == 30
+    no_lists = _refresh_job(income=False, income_refresh_at=["11:45"])
+    assert not no_lists.enabled and "market_report.income)" in no_lists.enabled_reason
+
+
+def test_a_refresh_too_near_the_recorded_run_is_dropped():
+    """It would put a newer list on the page than the recorded one, or run beside it."""
+    times = ["09:59", "10:00", "14:14", "14:15", "14:45", "15:20"]
+    assert _refresh_job(income_refresh_at=times).times_et == ("10:00", "14:14")
+    assert _refresh_job(income_refresh_at=times, income_chains_at="12:00").at_et == "10:00"
+    assert not _refresh_job(income_refresh_at=["14:30"]).enabled
+
+
+def test_the_refresh_changes_neither_recorded_job():
+    def recorded(**mr):
+        by_id = {j.id: j for j in derive(suite_cfg(market_report=mr))[0]}
+        return by_id["report-income-chains"], by_id["technicals-income-lists"]
+
+    assert recorded() == recorded(income_refresh_at=["10:45", "13:45"])
+    assert recorded()[0].at_et == "14:45" and recorded()[1].at_et == "15:10"
 
 
 def test_our_income_lists_follow_the_chains_and_need_no_dolt():
