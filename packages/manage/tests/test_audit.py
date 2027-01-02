@@ -969,3 +969,39 @@ def test_a_pmcc_with_two_shorts_in_one_order_is_judged_by_the_nearer(tmp_path):
     rows.append(fill(31, "Buy to Close", near, 1, 1.0, "2027-03-20T18:00:00Z"))
     legs = [held(far, 2, 6.0, 6.0), held(later, -1, 2.5, 2.5)]
     assert one(store, rows, legs, session="2027-04-05")["time"]["result"] == "on time"
+
+
+@pytest.mark.parametrize(
+    ("long_sold", "result"), [(None, "unknown"), ("2027-03-12", "unknown"), ("2027-03-08", "on time")]
+)
+@pytest.mark.parametrize("own", [True, False])
+def test_an_earnings_diagonal_held_on_may_have_been_kept_by_the_rules(tmp_path, own, long_sold, result):
+    """The day after the report closes a winner whole and keeps a loser's long: which it was is not saved."""
+    day = {"date": "2027-03-08", "rule": "earnings_trade"}
+    if own:
+        near, far = occ(NEAR, "C", 103), occ(FAR, "C", 98)
+        rows = [fill(22, "Buy to Open", far, 1, 6.0), fill(22, "Sell to Open", near, 1, 2.0)]
+        store = saved(tmp_path, rows, [held(far, 1, 6.0, 6.0), held(near, -1, 2.0, 2.0)])
+        store["records"][f"hand:{KEY}:22"]["plan"]["time_exit"] = day
+    else:
+        store, rows, near, far = joined(tmp_path)
+        store["records"][f"hand:{KEY}:22"]["trade"]["exit_levels"]["time_exit"] = day
+    rows.append(fill(31, "Buy to Close", near, 1, 2.0, "2027-03-08T18:00:00Z"))
+    rows += [fill(32, "Sell to Close", far, 1, 5.0, f"{long_sold}T18:00:00Z")] if long_sold else []
+    legs = [] if long_sold else [held(far, 1, 6.0, 5.0)]
+    found = run(store, rows, legs, ids={"XYZ-270301-1": {"orders": ["21", "22"]}}, session="2027-03-15")
+    assert {o["order_id"]: o for o in found["orders"]}["22"]["time"]["result"] == result
+
+
+def test_an_earnings_trade_with_no_later_long_is_held_to_its_day(spread):
+    store, rows, legs = spread
+    (rec,) = store["records"].values()
+    rec["plan"]["time_exit"] = {"date": "2027-03-08", "rule": "earnings_trade"}
+    assert one(store, rows, legs)["time"]["result"] == "overdue"
+
+
+def test_a_carried_wheel_put_is_still_a_review(tmp_path):
+    store, rows = wheeled(tmp_path)
+    (rec,) = store["records"].values()
+    rec["plan"]["wheel_put"] = True
+    assert one(store, rows, session="2027-04-20")["time"]["result"] == "review only"

@@ -147,6 +147,16 @@ def _pmcc_shorts(
     return [_symbol(leg["symbol"]) for leg in shorts if leg["expiration"] == due], None
 
 
+def _later_long(rec: dict[str, Any], joined: dict[str, Any] | None) -> bool:
+    """Whether a long in what the plan covers outlives a short of it."""
+    legs = rec["order"]["legs"] if joined is None else joined["rows"]
+    ends: dict[str, set[str]] = {"Buy to Open": set(), "Sell to Open": set()}
+    for leg in legs:
+        if (option := occ(leg.get("symbol"))) and leg.get("action") in ends:
+            ends[leg["action"]].add(option["expiration"])
+    return any(x < max(ends["Buy to Open"], default="") for x in ends["Sell to Open"])
+
+
 def _ended(part: dict[str, Any], read: dict[str, Any]) -> str | None:
     """The day a trade was over for its last day: when its options were gone, for shares an assignment left
     are no part of the plan; shares bought in the order itself are."""
@@ -301,14 +311,14 @@ def _time(
     if not planned:
         return {**out, "result": "no date"}
     out["planned"] = planned["date"]
-    if found is None:
-        return {**out, "result": "unknown", "why": _missing(rec, read)}
     if rec["plan"]["wheel_put"]:
         return {
             **out,
             "result": "review only",
             "why": "a put on a name you wheel is reviewed that day, not closed",
         }
+    if found is None:
+        return {**out, "result": "unknown", "why": _missing(rec, read)}
     if not own and joined is None:
         why = "the orders of the trade it joined are not all on record"
         return {**out, "result": "unknown", "why": why}
@@ -328,6 +338,9 @@ def _time(
         ended = [_ended(p, read) for p in parts]
     over = all(ended)
     days = (date.fromisoformat(max(ended) if over else session) - date.fromisoformat(planned["date"])).days
+    if days > 0 and planned.get("rule") == "earnings_trade" and _later_long(rec, None if own else joined):
+        why = "the rules close a winner after its report and keep a loser's long: which it was is not saved"
+        return {**out, "result": "unknown", "why": why}
     if days > 0:
         return {**out, "result": "past" if over else "overdue", "days_past": days}
     return {**out, "result": "on time" if over else "not due"}

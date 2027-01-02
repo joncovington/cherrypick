@@ -1040,6 +1040,8 @@ Each order gets five checks, never one grade:
   order sold, when it is the one the rules give that short, so it counts to the day that short was gone, however long
   the long is kept. It reads `unknown` when a nearer short was held beside it, since the day may have been for that
   one.
+  A diagonal or calendar opened for an earnings report and held past its day reads `unknown`: the rules close a winner
+  whole and keep a loser's long, and which it was is not saved.
 - **Rolls:** each order that closed some of its contracts and opened new ones, and whether the contracts it closed
   had lost money, first in, first out.
 
