@@ -210,9 +210,11 @@ def _scores(chain, ratio=1.0, **kw):
     return m.scores("KO", chain, strikes, {k: total for k in m.FORECASTS}, 0.30), strikes
 
 
-def test_a_fair_spread_scores_its_costs_and_a_dear_one_more():
+def test_a_fair_spread_scores_nothing_before_costs_and_a_dear_one_more():
     fair, strikes = _scores(_chain("2024-01-12"))
-    assert fair["forecast"] < 0 and fair["forecast"] == pytest.approx(fair["strike"], abs=2e-3)
+    assert fair["low_cost"] < -4e-3  # its costs would show in a score that took them off
+    assert fair["forecast"] == pytest.approx(0.0, abs=2e-3)
+    assert fair["strike"] == pytest.approx(0.0, abs=2e-3)
     low, _ = _scores(_chain("2024-01-12"), ratio=0.8)
     high, _ = _scores(_chain("2024-01-12"), ratio=1.2)
     assert low["forecast"] > fair["forecast"] > high["forecast"]

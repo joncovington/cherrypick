@@ -58,7 +58,8 @@ option price is read for it.*
   no rolls.
 
 - **Arm `forecast`, the score:** the spread's credit at mid, less what the spread is worth at the forecast
-  volatility, less the round trip's fees and slippage at the signal session's quotes, over the max loss.
+  volatility, over the max loss. It is before costs: a few dollars of them is a larger share of a small max
+  loss, and would sort the names by size. The trades it is judged on carry every cost.
   - **The forecast:** a pooled least-squares regression over the 28 names of the log of the variance over the
     next 42 sessions on the logs of the mean daily variance over the last 1, 5, 21 and 63 sessions, with an
     intercept. A day's variance is the squared overnight return plus the Garman-Klass variance of its open,
@@ -77,7 +78,7 @@ option price is read for it.*
     name's own skew is kept, and the score speaks of the level alone.
   - **At-the-money implied vol** is the mean of the out-of-the-money put's and call's nearest the forward.
 - **Arm `strike`, the score:** the spread's credit at mid, less what the spread is worth when each leg is
-  priced off its neighbors, less the same costs, over the max loss.
+  priced off its neighbors, over the max loss, before costs too.
   - **The neighbors:** for each leg, the three nearest listed strikes on each side of it with two-sided
     quotes, at least two a side; the spread's other leg is never one of them. A quadratic in log strike over
     forward is fitted to their implied vols by least squares, each weighted by the inverse square of its
@@ -119,9 +120,9 @@ option price is read for it.*
   - *Delta or a falling market:* the delta-adjusted difference is judged, and the floor has the delta bar.
   - *Stale quotes:* the entry is a session after the score; the same trades priced at the signal session are
     reported, and the gap is what a stale quote would have faked.
-  - *The score only sorts by costs:* a few dollars of costs is a larger share of a cheap name's small max
-    loss, in the score and in the result alike. A ranking by costs over max loss alone is reported beside both
-    arms, and each arm's difference before costs.
+  - *The result only sorts by costs:* they are out of the score, but a few dollars is still a larger share of
+    a cheap name's small max loss in the result. A ranking by costs over max loss alone is reported beside
+    both arms, and each arm's difference before costs.
   - *Costs:* fees and slippage on every leg both ways, and 1.5 times them in the test.
   - *One crash:* both arms reported without entries from 2020-02 to 2020-04.
 - **Reported, never judged:** the middle third, so a smooth order can be told from one odd third; the rank
@@ -160,7 +161,7 @@ option price is read for it.*
   "side": "bullish",
   "structure": "put-credit-spread",
   "window": "monthly",
-  "measure": "per monthly expiry, the mean net over max loss of the 20/10-delta put credit spreads in the top third of 28 liquid names less the bottom third's, ranked at the close before entry by expected profit over max loss, priced at a pooled volatility forecast (arm forecast) or at each leg's neighboring strikes (arm strike); entered 60 days out, managed by the owner's credit-trade rules, no report before the 21-day exit, net of core's fees and the suite's slippage model",
+  "measure": "per monthly expiry, the mean net over max loss of the 20/10-delta put credit spreads in the top third of 28 liquid names less the bottom third's, ranked at the close before entry by expected profit before costs over max loss, priced at a pooled volatility forecast (arm forecast) or at each leg's neighboring strikes (arm strike); entered 60 days out, managed by the owner's credit-trade rules, no report before the 21-day exit, net of core's fees and the suite's slippage model",
   "expected": "a fail is likelier than a pass: implied-over-realized and IV-rank filters failed, and a gap between neighboring strikes may be smaller than the bid-ask",
   "sample": "one run, expiries 2016-03-18 to 2026-11-20, no split, judged once; at most 129 months; a month needs 9 scored names; < 80 months = no verdict; > 10% of ranked names not filled = no verdict; item 127 read the 2016-2019 entries for another question",
   "rule": "RANK_RULE per arm: monthly top-third less bottom-third return on max loss, one-sided Newey-West (lag 1) t >= 2.0, above zero in both time-halves (cut 2021-06-01) and name-halves, at 1.5x costs and net of financed entry delta; RULE (the floor) on the top third, one row a month: the kit's capital, tail and delta bars, t bar 1.0, min 80 months, tail a year at the sample's rate, 10,000 resamples, seed 178, at most two years of mean net (max_ratio 2.0); a pass needs both",
@@ -178,7 +179,7 @@ option price is read for it.*
     {"explanation": "funds against stocks, not the signal", "check": "both arms reported on the stocks alone and on months with 12 or more names"},
     {"explanation": "delta: the top third leans further into the market", "check": "the difference net of each trade's financed entry delta must be above zero; the floor has the delta bar"},
     {"explanation": "a stale or wide quote looks like a dear strike", "check": "the trade is priced a session after the score; the same trades at the signal session are reported beside"},
-    {"explanation": "the score only sorts by costs over max loss", "check": "a ranking by costs over max loss alone, and each arm's difference before costs, are reported beside"},
+    {"explanation": "the result only sorts by costs over max loss", "check": "the score is before costs; a ranking by costs over max loss alone, and each arm's difference before costs, are reported beside"},
     {"explanation": "costs", "check": "core's fees and the slippage model on every leg both ways; the difference must hold at 1.5 times them"},
     {"explanation": "one crash and its rebound", "check": "both arms reported without 2020-02 to 2020-04; the tail bar"},
     {"explanation": "a few names decide it", "check": "both name-halves must agree; every name reported"}

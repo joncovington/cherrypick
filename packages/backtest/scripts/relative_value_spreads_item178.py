@@ -25,6 +25,7 @@ from datetime import date, timedelta
 
 from cherrypick.core import bs, fees, legbars, robustness, volindex
 from cherrypick.core import calendar as cal
+from cherrypick.core import progress as core_progress
 from cherrypick.core.jsonio import write_text_atomic
 
 from cherrypick.backtest.study import chainsource, cli, common
@@ -413,7 +414,8 @@ def neighbor_iv(chain, strike: float, other: float, a_side: int) -> float | None
 
 def scores(symbol: str, chain, strikes: tuple[float, float], variances: dict, rv21: float) -> dict:
     """Every ranking's score of one spread on the signal session's chain, None where it has none.
-    `variances` is each forecast's total variance to the expiry."""
+    `variances` is each forecast's total variance to the expiry. An arm's score is before costs: a few
+    dollars weigh more on a small max loss, and would sort the names by it. The trades carry the costs."""
     legs = [chain.by["P"][k] for k in strikes]
     ivs = [chain.iv(q) for q in legs]
     atm = atm_iv(chain)
@@ -431,7 +433,7 @@ def scores(symbol: str, chain, strikes: tuple[float, float], variances: dict, rv
         short, long = (
             bs.price(chain.forward, k, chain.years, v, "P", 0.0) for k, v in zip(strikes, vols, strict=True)
         )
-        return (credit - 100.0 * (short - long) - cost) / risk
+        return (credit - 100.0 * (short - long)) / risk
 
     out = {"atm_iv": atm, "iv_over_rv21": atm / rv21 if atm else None, "low_cost": -cost / risk}
     for k, total in variances.items():
@@ -1048,7 +1050,9 @@ def name_month(sym: str, m: dict, chain_at, prices: Prices, models: dict, report
     }
 
 
-def trades(inputs: chainsource.Inputs, conn, rep, *, quality="read", rate=None) -> common.Fills:
+def trades(
+    inputs: chainsource.Inputs, conn, rep: core_progress.Reporter, *, quality="read", rate=None
+) -> common.Fills:
     """Every month's names scored and traded, and each arm's top third as its rows. Reads the store only
     through `inputs`, one session's chain at a time, naming each, and counts the name-months."""
     folder = inputs.file.parent
