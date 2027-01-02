@@ -608,6 +608,48 @@ async def transaction_history(
     return [t.model_dump(mode="json") for t in transactions]
 
 
+# What the order history keeps. No account number, user name or id is among them; the broker leaves its
+# own `cancel_username` empty, so who cancelled an order is not something this read can say.
+ORDER_HISTORY_FIELDS = (
+    "id",
+    "status",
+    "underlying_symbol",
+    "order_type",
+    "time_in_force",
+    "price",
+    "stop_trigger",
+    "size",
+    "received_at",
+    "updated_at",
+    "cancelled_at",
+    "terminal_at",
+    "replaces_order_id",
+    "replacing_order_id",
+    "complex_order_id",
+    "complex_order_tag",
+    "source",
+    "external_identifier",
+    "reject_reason",
+)
+ORDER_HISTORY_LEG_FIELDS = ("symbol", "instrument_type", "action", "quantity", "remaining_quantity")
+
+
+async def order_history(account: Any, session: Any, *, start_date: date, end_date: date) -> list[dict]:
+    """Every order the account changed in a date range, finished ones included -- GET-only. An order is in
+    the range when it last changed in it, so one placed weeks ago and cancelled today is in today's.
+    `price` is signed: + is a credit, - a debit. Every page is read; the broker refuses pages over 100."""
+    orders = await account.get_order_history(
+        session, per_page=100, page_offset=None, start_date=start_date, end_date=end_date
+    )
+    out = []
+    for order in orders:
+        raw = order.model_dump(mode="json")
+        row = {k: raw.get(k) for k in ORDER_HISTORY_FIELDS}
+        row["legs"] = [{k: leg.get(k) for k in ORDER_HISTORY_LEG_FIELDS} for leg in raw.get("legs") or []]
+        out.append(row)
+    return out
+
+
 async def cancel_order(account: Any, session: Any, order_id: Any) -> dict:
     """Cancel a working order. Tastytrade's `delete_order` returns nothing on success and raises
     on failure (already cancelled/filled/unknown id) — both are reported here rather than raised,

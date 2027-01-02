@@ -49,6 +49,12 @@ def entry_plans_path() -> Path:
     return data_dir() / "entry-plans.json"
 
 
+def exit_orders_path() -> Path:
+    """Each closing order on a hand trade: placed, moved and how it ended (exitorders.py); added to,
+    never rewritten. `read_through` is the session the orchestrator's next history read starts from."""
+    return data_dir() / "exit-orders.json"
+
+
 def exit_plans_path(session: str) -> Path:
     """The exit plan of every trade in that day's income lists (exitplan.py)."""
     return data_dir() / f"exit-plans-{session}.json"

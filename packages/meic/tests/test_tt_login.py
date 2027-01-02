@@ -132,4 +132,5 @@ def test_the_read_verbs_are_exactly_the_account_reads():
         "get_positions",
         "get_transactions",
         "get_working_orders",
+        "get_order_history",
     }

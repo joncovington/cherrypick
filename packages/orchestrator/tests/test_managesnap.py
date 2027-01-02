@@ -56,7 +56,7 @@ def test_the_snapshot_carries_each_underlyings_trade_history(monkeypatch):
         },
     )
     snap = managesnap.build({})
-    assert snap["snapshot_version"] == 22 and snap["ladder_lots"] == []
+    assert snap["snapshot_version"] == managesnap.SNAPSHOT_VERSION and snap["ladder_lots"] == []
     # v18: the Cboe SPX/VIX history, null with a reason where the files are missing
     assert snap["spot_vol_history"] is not None or snap["spot_vol_history_error"]
     # v16: the loops' published order ids, read from the (isolated, empty) state folder
@@ -1190,7 +1190,10 @@ def test_a_cost_strike_chain_is_read_for_shares_with_no_call_written(monkeypatch
     assert [h["underlying"] for h in managesnap.cost_call_names(COST_HELD, set())] == ["AAA"]
     snap, calls = _cost_build(monkeypatch)
     cc = snap["cost_call"]
-    assert snap["snapshot_version"] == 22 and cc["window_strikes"] == managesnap.ROLL_STRIKES
+    assert (
+        snap["snapshot_version"] == managesnap.SNAPSHOT_VERSION
+        and cc["window_strikes"] == managesnap.ROLL_STRIKES
+    )
     assert list(cc["names"]) == ["AAA"] and cc["names"]["AAA"]["instance"] == "main"
     # Only the standard monthlies 30-60 days out of 2026-10-20: November's and December's third Fridays.
     # The weeklies, the monthly 9 days out and the one 87 days out are not read.
@@ -1258,3 +1261,31 @@ def test_a_five_week_gap_between_monthlies_still_has_a_hedge_and_cost_call_windo
     assert managesnap.HEDGE_DTE == managesnap.COST_CALL_DTE == (28, 63)
     listing = _listing(("2027-01-15", "Regular"), ("2027-02-19", "Regular"))
     assert managesnap.pick_hedge_expiry(listing, date(2026, 12, 17)) == "2027-01-15"
+
+
+def test_the_order_history_is_read_from_manages_last_full_read(tmp_path):
+    session = date(2027, 3, 1)
+    store = tmp_path / "exit-orders.json"
+    assert managesnap.order_history_from(session, store) == "2027-01-15"  # none yet: 45 days back
+    store.write_text(json.dumps({"read_through": "2027-02-20"}), encoding="utf-8")
+    assert managesnap.order_history_from(session, store) == "2027-02-17"  # days the suite was off included
+    for damaged in ("{", "[]", json.dumps({"read_through": None})):
+        store.write_text(damaged, encoding="utf-8")
+        assert managesnap.order_history_from(session, store) == "2027-01-15"
+
+
+def test_the_snapshot_carries_the_order_history(monkeypatch):
+    monkeypatch.setattr(managesnap, "order_history_from", lambda session: "2027-02-17")
+    calls = _fake(monkeypatch, {"get_order_history": {"ok": True, "orders": [{"id": 7}]}})
+    snap = managesnap.build({})
+    assert snap["order_history"] == [{"id": 7}] and snap["order_history_error"] is None
+    (argv,) = [c for c, _ in calls if "get_order_history" in c]
+    assert argv[-2:] == ["--since", "2027-02-17"]
+
+
+def test_an_unread_order_history_is_null_never_empty(monkeypatch):
+    monkeypatch.setattr(managesnap, "order_history_from", lambda session: "2027-02-17")
+    for answer in ({"ok": False, "error": "HTTP 502"}, {"ok": True}):
+        _fake(monkeypatch, {"get_order_history": answer})
+        snap = managesnap.build({})
+        assert snap["order_history"] is None and snap["order_history_error"]

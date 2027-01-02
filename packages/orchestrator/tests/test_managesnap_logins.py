@@ -65,6 +65,8 @@ def _fake(monkeypatch, positions):
             answer = {"ok": True, "transactions": {"XYZ": [{"order_id": "|".join(argv[2:4])}]}}
         elif verb == "get_working_orders":
             answer = {"ok": True, "orders": [{"id": 1, "status": "Live"}]}
+        elif verb == "get_order_history":
+            answer = {"ok": True, "orders": [{"id": 2, "from": "|".join(argv[2:4])}]}
         else:
             answer = {"ok": False, "error": f"{verb} not faked"}
         return subprocess.CompletedProcess(argv, 0, stdout=json.dumps(answer), stderr="")
@@ -98,6 +100,8 @@ def test_a_managed_account_reads_its_own_login_by_its_last_4(monkeypatch):
     own = snap["accounts_history"]["margin-1234"]
     assert own["transactions"] == {"XYZ": [{"order_id": "--login|margin"}]}
     assert own["working_orders"] and own["working_orders_error"] is None
+    assert own["order_history"] == [{"id": 2, "from": "--login|margin"}]
+    assert snap["order_history"] != own["order_history"] and own["order_history_error"] is None
     margin_calls = [c for c in calls if "--login" in c]
     assert margin_calls and all(
         c[2:4] == ["--login", "margin"] and "--account_suffix" in c for c in margin_calls
