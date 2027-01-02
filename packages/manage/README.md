@@ -1015,6 +1015,21 @@ verdict. `entry_plan.enabled` turns it off.
   the `directional` one. Its last day is the day its legs expire.
 - **Not recorded:** an order still part-filled (it waits), and orders filled before the store's first session.
 
+## The closing order each trade would get
+
+Each evaluated trade carries `exit_tickets`: the order that would close it at its take profit or its stop, as you
+would enter it (`exitticket.py`). It is advice; nothing in this package sends one.
+
+- **Prices** are the plan saved at entry when the trade is the whole of one hand order that has one
+  (`source: "entry_plan"`), else this evaluation's exit levels (`"evaluation"`). A line no rule prices is null, with
+  why in `missing`. The last day to hold it is stated beside the order and is never part of it.
+- **Trades that share a contract get a ticket each.** Two diagonals short the same strike are one trade to the
+  evaluation and two tickets, each buying back its own short. This needs every order to have opened legs on both
+  sides and closed nothing; otherwise the trade has one ticket, for all of it.
+- **Not eligible, with the reason:** shares, the ladder's lots, a leg with no price, a trade a loop holds, every trade
+  when a loop's ledger or the account's history could not be read, and a ticket that would sell a long covering a short
+  in another trade (a spread entered one side at a time).
+
 ## The premium pace
 
 `premium.py` reads three figures side by side for the broker tool's designated account (the
