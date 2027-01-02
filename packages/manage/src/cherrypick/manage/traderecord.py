@@ -290,8 +290,10 @@ def build(
     trade records, the last four for the audit alone.
 
     `own_legs` is the audit's reading, never the stored records': an order closing a contract two trades
-    hold closes the lots of the trade whose other legs it closes too, not the oldest. Where nothing in the
-    order says whose it was, or one order rolled two trades at once, the trades are named in `unclear`.
+    hold closes the lots of the trade whose other legs it closes too, not the oldest. An
+    assignment's shares are the trade's whose option it took. Trades holding the same contracts go oldest
+    first. Where nothing else says whose it was, or one order rolled two trades at once, the trades are named
+    in `unclear`.
 
     `rolls` is each trade a hand order closed lots of while opening new ones: the day and the gross P&L of
     those lots, null when the history does not hold all of their openings. `closing_from` is the day each
@@ -388,7 +390,11 @@ def build(
         opening: list[dict[str, Any]] = []
         closed_pnl: dict[str, float] = {}
         unmatched = False
-        chosen, doubtful = _whose(book, group) if own_legs and not own else ({}, set())
+        # An assignment's shares are the trade's whose option it took, when that trade holds them.
+        took_from = {t: n for r in group for t, n in closed_by_row.get(id(delivered_by.get(id(r))), ()) if t}
+        given = book.find(next(iter(took_from))) if took_from else None
+        named = given and book.holders(head["symbol"], _qty(head)).get(given, 0.0) >= abs(_qty(head)) - EPS
+        chosen, doubtful = _whose(book, group) if own_legs and not own and not named else ({}, set())
         if doubtful:
             day = str(_et_day(head.get("executed_at")))
             _mark(unclear, doubtful, "a contract two trades held was closed for one", day)
@@ -408,13 +414,7 @@ def build(
                     sym,
                     q,
                     opened_for=opened_for,
-                    prefer=own
-                    or chosen.get(sym)
-                    or (
-                        book.find(closed_by_row[id(opt)][0][0])
-                        if opt is not None and id(opt) in closed_by_row and closed_by_row[id(opt)][0][0]
-                        else None
-                    ),
+                    prefer=own or chosen.get(sym) or given,
                 )
                 closed_by_row[id(r)] = parts
                 unmatched |= not all(t for t, _ in parts)
@@ -426,6 +426,9 @@ def build(
                         option_closed[t] = str(_et_day(r.get("executed_at")))
                 if opt is not None and id(opt) in closed_by_row:
                     target = next((t for t, _ in closed_by_row[id(opt)] if t), None)
+                    if len(took_from) > 1:
+                        day = str(_et_day(r.get("executed_at")))
+                        _mark(unclear, took_from, "one assignment took the shares of two trades", day)
                     for t, _ in parts:
                         if t and target:
                             book.merge(target, t)
@@ -436,9 +439,9 @@ def build(
                     put(tid, r, v, fee)  # a part no lot covers ("") lands in `unreconciled`
             elif opt is not None and id(opt) in closed_by_row:
                 target = next((t for t, _ in closed_by_row[id(opt)] if t), None)
-                if len(took := {t for t, _ in closed_by_row[id(opt)] if t}) > 1:
+                if len(took_from) > 1:
                     day = str(_et_day(r.get("executed_at")))
-                    _mark(unclear, took, "one assignment delivered the shares of two trades", day)
+                    _mark(unclear, took_from, "one assignment delivered the shares of two trades", day)
                 if target:
                     book.open(sym, target, q, _f(r.get("value")) or 0.0)
                     put(target, r, _f(r.get("value")) or 0.0, _fee(r))

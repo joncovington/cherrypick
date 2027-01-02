@@ -660,7 +660,10 @@ def test_a_doubtful_close_gives_no_money(tmp_path):
     shut[1]["order_id"] = 30
     found = run(store, rows + shut + sell(32, FAR_A, 3.5, 4.0, "2027-03-09"))
     assert all(o["money"] is None and o["status"] == "closed" for o in found["orders"])
-    assert found["totals"]["at_entry"]["closed"] == 0
+    # A sum leaving them out would read as the whole of it.
+    total = found["totals"]["at_entry"]
+    assert (total["closed"], total["money_unread"]) == (2, 2)
+    assert all(total[k] is None for k in ("gross", "fees", "settlement", "net"))
 
 
 def test_a_shared_contract_filled_in_two_parts_is_one_close(tmp_path):
@@ -703,3 +706,74 @@ def test_an_order_closed_in_part_is_still_held_past_its_last_day(tmp_path):
     rows.append(fill(31, "Buy to Close", SHORT, 1, 1.0, "2027-03-03T18:00:00Z"))
     order = one(store, rows, [held(SHORT, -1, 2.5, 1.0)], session="2027-03-09")
     assert (order["time"]["result"], order["time"]["days_past"]) == ("overdue", 5)
+
+
+CALL = occ(NEAR, "C", 100)
+
+
+def called_away(quantity, shares):
+    """One assignment of the 100 call: the option's row sorts before the shares'."""
+    option, stock = assigned(quantity, shares)
+    return [
+        {**option, "symbol": CALL},
+        {
+            **stock,
+            **{"action": "Sell to Close", "transaction_sub_type": "Sell to Close", "price": "100.0"},
+            "value": str(shares * 100.0),
+        },
+    ]
+
+
+def buy_write(oid, price, at=f"{DAY}T17:00:00Z"):
+    return [fill(oid, "Buy to Open", "XYZ", 100, price, at), fill(oid, "Sell to Open", CALL, 1, 2.0, at)]
+
+
+def built_from(rows):
+    return traderecord.build(rows, None, account=KEY, ira=True, own_legs=True)
+
+
+@pytest.mark.parametrize("with_put", [False, True])
+def test_an_assignment_takes_the_shares_of_the_trade_it_was_in(with_put):
+    """Older shares are held too, alone or beside a put: the call's own trade gives up its shares."""
+    rows = [fill(10, "Buy to Open", "XYZ", 100, 95.0, f"{DAY}T16:00:00Z")]
+    rows += [fill(10, "Sell to Open", SHORT, 1, 1.0, f"{DAY}T16:00:00Z")] if with_put else []
+    built = built_from(rows + buy_write(20, 96.0) + called_away(1, 100))
+    found = {r["id"][-2:]: (r["status"], r["gross"]) for r in built["records"]}
+    assert found["20"] == ("closed", 600.0) and found["10"][0] == "open"
+    assert built["unclear"] == {}
+
+
+def test_one_assignment_of_two_buy_writes_gives_neither_a_verdict():
+    built = built_from(buy_write(20, 96.0, f"{DAY}T16:00:00Z") + buy_write(21, 90.0) + called_away(2, 200))
+    (record,) = built["records"]
+    assert record["id"] in built["unclear"]
+
+
+@pytest.mark.parametrize("mark", ["XYZ", "trade", "long", None])
+def test_the_last_day_of_a_marked_pmcc_is_its_shorts_and_is_a_review(tmp_path, mark):
+    """The long is meant to outlive the short, so its being held says nothing of the plan."""
+    store, rows, near, far = joined(tmp_path)
+    (kept,) = store["rules"].values()
+    if mark == "XYZ":
+        kept["rules"]["positions"] = {"XYZ": {"intent": "pmcc"}}
+    elif mark:
+        key = "XYZ-270301-1" if mark == "trade" else far
+        kept["rules"]["trades"] = {key: {"intent": "pmcc"}}
+    rows.append(fill(31, "Buy to Close", near, 1, 2.0, "2027-03-04T18:00:00Z"))
+    ids = {"XYZ-270301-1": {"orders": ["21", "22"]}}
+    found = {o["order_id"]: o for o in run(store, rows, [held(far, 1, 6.0, 6.0)], ids=ids)["orders"]}["22"]
+    assert found["time"]["result"] == ("review only" if mark else "overdue")
+
+
+def test_shares_bought_with_the_order_are_part_of_its_last_day(tmp_path):
+    rows = buy_write(20, 96.0)
+    store = saved(tmp_path, rows, [held("XYZ", 100, 96.0, 96.0), held(CALL, -1, 2.0, 2.0)])
+    (rec,) = store["records"].values()
+    assert rec["risk"]["risk"] is not None
+    rec["plan"]["time_exit"] = {"date": "2027-03-26", "rule": "credit.time_exit"}
+    rows.append(fill(31, "Buy to Close", CALL, 1, 1.0, "2027-03-20T18:00:00Z"))
+    time = one(store, rows, [held("XYZ", 100, 96.0, 96.0)], session="2027-04-02")["time"]
+    assert (time["result"], time["days_past"]) == ("overdue", 7)
+    rows.append(fill(32, "Sell to Close", "XYZ", 100, 97.0, "2027-03-29T18:00:00Z"))
+    time = one(store, rows, session="2027-04-02")["time"]
+    assert (time["result"], time["days_past"]) == ("past", 3)

@@ -1035,15 +1035,17 @@ Each order gets five checks, never one grade:
 - **Stop:** the broker's gross cash at the close against the loss the plan allowed, with no tolerance
   (`at_close`, `past_by`). `past_sessions` lists the days it was still held past its stop at that day's last mark.
 - **Last day:** the closing day against the plan's. An open trade past its day is `overdue`.
-  It counts to the day the options were gone: shares an assignment left are no part of it. A put on a name you wheel
-  reads `review only`.
+  It counts to the day the options were gone: shares an assignment left are no part of it, and shares bought in the
+  order itself are. A put on a name you wheel reads `review only`, and so does a trade marked a PMCC, whose day is its
+  short's.
 - **Rolls:** each order that closed some of its contracts and opened new ones, and whether the contracts it closed
   had lost money, first in, first out.
 
 An order is judged by its own plan when its legs stand alone, even where the evaluation joined it to another. One
 that cannot (a call sold against a long already held) is judged by the levels saved for the trade it joined, and
-`basis` says so. A same-day SPX or XSP trade is judged on its cash alone, and reads `pending settlement` until that
-has booked.
+`basis` says so. That trade is the orders it had when the plan was saved: what a short sold against the same long
+later took in is not counted, so such a stop can read `past` on a trade that made money in the end. A same-day SPX or
+XSP trade is judged on its cash alone, and reads `pending settlement` until that has booked.
 
 **What it cannot show.** Nothing inside a day is recorded: a trade may have been past its stop at noon and back by
 the close, so every stop line says `intraday: "not recorded"`. From the day any of an order's own contracts is closed
@@ -1051,12 +1053,14 @@ or rolled, its plan no longer prices what is held, so those days, and days with 
 `sessions_unread`. Anything that could not be read is `unknown` with why, never a pass.
 
 **Two trades on one contract.** An order that closes it along with one trade's other legs closes that trade's, even
-when the other is older. (`trades` closes the oldest first, so the two can split the same cash differently.) When
-nothing in the order says whose it was, or one order or assignment closed both and carried on as one, neither gets a
+when the other is older, and an assignment takes the shares of the trade its option was in. Two trades holding the
+same contracts are closed oldest first. (`trades` closes the oldest first, so the two can split the same cash
+differently.) When nothing else says whose it was, or one order or assignment closed both and carried on as one, neither gets a
 stop or last-day verdict, or a figure for its money.
 
 **Totals** are kept apart by `timing`, so a plan added afterwards is never counted with one made
-at entry, and an order a loop has claimed is left out and counted. `past_stop_by` sums
+at entry, and an order a loop has claimed is left out and counted. A closed trade with no money figure is counted in
+`money_unread`, and the sums are then null. `past_stop_by` sums
 only orders judged by their own plans. A joined trade's loss can show on more than one of its orders, so those past its
 stop are counted in `past_on_joined_trade` instead.
 

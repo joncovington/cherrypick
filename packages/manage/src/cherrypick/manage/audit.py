@@ -31,8 +31,10 @@ from typing import Any
 
 from cherrypick.core.calendar import is_trading_day, next_trading_day
 
+from cherrypick.manage import chains as _chains
 from cherrypick.manage import entryplan as _entryplan
 from cherrypick.manage import evaluate as _evaluate
+from cherrypick.manage import rules as _rules
 from cherrypick.manage.entrydelta import _when
 from cherrypick.manage.premium import CASH_ONLY, _f
 from cherrypick.manage.wheel import occ
@@ -91,7 +93,28 @@ def _joined(rec: dict[str, Any], orders: list[str], read: dict[str, Any]) -> dic
         elif not any(str(r.get("action") or "").endswith("to Close") for r in by_order[o]):
             return None  # it opened something, and no record says how that ended
     cash = sum(_f(r.get("value")) or 0.0 for o in then for r in by_order[o])
-    return {"orders": set(then), "cash": cash, "parts": parts}
+    return {"orders": set(then), "cash": cash, "parts": parts, "rows": [r for o in then for r in by_order[o]]}
+
+
+def _marked_pmcc(rec: dict[str, Any], joined: dict[str, Any] | None, rules: dict[str, Any]) -> bool:
+    """Whether the rules saved with the plan mark what it covers a PMCC: its last day is then the short's,
+    and the long is meant to outlive it (evaluate._closes_whole)."""
+    name = rec["order"]["underlying"]
+    legs = rec["order"]["legs"]
+    if joined is not None:
+        ids = list(dict.fromkeys(r["order_id"] for r in joined["rows"]))  # as the broker spells them
+        orders = _chains.from_orders(ids, joined["rows"], [])["orders"]
+        legs = [leg for o in orders for leg in o["legs"]]
+    raw = [leg for leg in _entryplan._raw_legs(name, legs, None) if leg["right"]]
+    intent = _rules.trade_intent(rules, name, (rec["trade"] or {}).get("trade_id"), raw)
+    return _evaluate._marked_pmcc(raw, intent, rules)
+
+
+def _ended(part: dict[str, Any], read: dict[str, Any]) -> str | None:
+    """The day a trade was over for its last day: when its options were gone, for shares an assignment left
+    are no part of the plan; shares bought in the order itself are."""
+    gone = None if part["entry_shares"] else read["options_ended"].get(part["id"])
+    return gone or part["closed"]
 
 
 def _plan_stop(
@@ -225,11 +248,11 @@ def _time(
     found: dict[str, Any] | None,
     joined: dict[str, Any] | None,
     read: dict[str, Any],
+    rules: dict[str, Any],
     session: str,
     settling: bool,
 ) -> dict[str, Any]:
-    """The day its options were gone, or today while any is held, against the last day its plan gives. Shares
-    an assignment left are no part of it."""
+    """The day it was over (`_ended`), or today while it is held, against the last day its plan gives."""
     own = rec["risk"]["risk"] is not None
     levels = (rec["trade"] or {}).get("exit_levels")
     out: dict[str, Any] = {"basis": "its own plan" if own else "the trade it joined"}
@@ -252,12 +275,15 @@ def _time(
     if not own and joined is None:
         why = "the orders of the trade it joined are not all on record"
         return {**out, "result": "unknown", "why": why}
+    if _marked_pmcc(rec, None if own else joined, rules):
+        why = "a marked PMCC's day is for its short, which is closed or rolled while the long is kept"
+        return {**out, "result": "review only", "why": why}
     parts = [found] if own else [p for p in joined["parts"] if p["entry_legs"]]
     if unclear := next((read["unclear"][p["id"]]["why"] for p in parts if p["id"] in read["unclear"]), None):
         return {**out, "result": "unknown", "why": unclear}
     if settling:
         return {**out, "result": "pending settlement"}
-    ended = [read["options_ended"].get(p["id"]) or p["closed"] for p in parts]
+    ended = [_ended(p, read) for p in parts]
     over = all(ended)
     days = (date.fromisoformat(max(ended) if over else session) - date.fromisoformat(planned["date"])).days
     if days > 0:
@@ -303,6 +329,7 @@ def _money(found: dict[str, Any] | None, read: dict[str, Any], settling: bool) -
 
 
 def _totals(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    shut = sum(r["status"] == "closed" for r in rows)
     closed = [r["money"] for r in rows if r["money"]]
     # A joined trade's loss can be in two orders' lines, so only orders judged on their own plans are summed
     # and the others are counted.
@@ -312,12 +339,16 @@ def _totals(rows: list[dict[str, Any]]) -> dict[str, Any]:
     unread = sum(m["net"] is None for m in closed)
 
     def total(name: str) -> float | None:
-        # A sum missing a trade's fees would not add up to its net, so none is given.
+        # A sum missing a trade would read as the whole, and one missing its fees would not add up to its
+        # net, so none is given.
+        if shut > len(closed):
+            return None
         return None if unread and name != "gross" else round(sum(m[name] for m in closed), 2)
 
     return {
         "orders": len(rows),
-        "closed": len(closed),
+        "closed": shut,
+        "money_unread": shut - len(closed),
         "fixed_max_loss": dict(Counter(r["fixed_max_loss"]["result"] for r in rows)),
         "size": dict(Counter(r["size"]["result"] for r in rows)),
         "stop": dict(Counter(r["stop"]["at_close"] for r in rows)),
@@ -383,6 +414,7 @@ def audit(
             str(o) for o in (ids.get((rec["trade"] or {}).get("trade_id")) or {}).get("orders") or []
         ]
         joined = _joined(rec, joined_ids, read)
+        rules = store["rules"][rec["rules"]]["rules"]
         settling = bool(found and _same_day(rec) and _settling(rec, found, read["rows"], session))
         out.append(
             {
@@ -402,7 +434,7 @@ def audit(
                 },
                 "size": _size(rec),
                 "stop": _stop(rec, found, joined, read, evaluations, session, settling),
-                "time": _time(rec, found, joined, read, session, settling),
+                "time": _time(rec, found, joined, read, rules, session, settling),
                 "rolls": _rolls(found, read["rolls"]),
                 "money": _money(found, read, settling),
             }
