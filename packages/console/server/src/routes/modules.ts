@@ -122,6 +122,7 @@ import { readAutomationReadingFor } from "../readers/automationReading.js";
 import { readAllAutomationReadings } from "../readers/automationReadings.js";
 import { readAutomationEntriesFor, readAutomationsEntries } from "../readers/automationEntries.js";
 import { SESSION, readAutomationsDay } from "../readers/automationsDay.js";
+import { automationTradeId, readAutomationsClosed, readAutomationTrade } from "../readers/automationsClosed.js";
 import { readAutomationsOpen } from "../readers/automationsOpen.js";
 import { readAutomationConditionsFor } from "../readers/automationConditions.js";
 import { readGroupUnits } from "../readers/automationGroupsRead.js";
@@ -722,6 +723,31 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
   });
   // Everything the automations hold now: worth, strikes, paths, what would end each, and what they can lose.
   app.get("/api/automations/open", async () => readAutomationsOpen());
+  // The history tab: the closed trades of a range, narrowed, and what they add up to; and one of them opened.
+  app.get("/api/automations/closed", async (req) => {
+    const q = (req.query ?? {}) as Record<string, unknown>;
+    const text = (k: string) => (typeof q[k] === "string" && q[k] !== "" && q[k].length <= 120 ? q[k] : null);
+    const show = Number(q["show"]);
+    const ending = text("how");
+    return readAutomationsClosed(
+      config,
+      {
+        range: parseDateRange(q),
+        automation: text("auto"),
+        symbol: text("symbol"),
+        // "none" asks for the trades that recorded no ending.
+        ending: ending === "none" ? "" : ending,
+        show: Number.isInteger(show) && show > 0 ? show : undefined,
+        at: text("at"),
+      },
+      await readMarketHolidays(),
+    );
+  });
+  app.get("/api/automations/trade", async (req, reply) => {
+    const id = automationTradeId(((req.query ?? {}) as Record<string, unknown>)["id"]);
+    if (id === null) return reply.code(400).send({ error: "id: a closed trade's id" });
+    return readAutomationTrade(id);
+  });
   // Each automation's readiness to be switched on: three warnings, never a refusal (the automations
   // package answers them from the backtest package's finished runs).
   app.get("/api/automations/readiness", async () => readAutomationsReadiness());

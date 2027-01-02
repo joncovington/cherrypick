@@ -33076,6 +33076,298 @@ li.ao-risk {
   }
 }
 
+/* Automations > history: one row of filters, what the closed trades made and how they ended, their days, and each trade
+   under the day it closed. Built on Earnings history (`ey-`, `ct-`) and the positions tab's two graphs (`ao-`). */
+.pf-plain .ac-filters.card {
+  padding: 14px 20px;
+}
+.ac-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-8);
+}
+.ac-filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-8);
+  margin-left: auto;
+}
+.ac-stack {
+  height: 12px;
+  margin-top: 4px;
+}
+:is(.ac-stack i, .ct-dot).ac-held {
+  background: var(--text-muted);
+}
+:is(.ac-stack i, .ct-dot).ac-time {
+  background: var(--accent-text);
+}
+:is(.ac-stack i, .ct-dot).ac-target {
+  background: var(--mt-pos);
+}
+:is(.ac-stack i, .ct-dot).ac-stop {
+  background: var(--mt-neg);
+}
+:is(.ac-stack i, .ct-dot).ac-roll {
+  background: color-mix(in srgb, var(--mt-pos) 40%, var(--accent));
+}
+:is(.ac-stack i, .ct-dot).ac-hand {
+  background: var(--warn);
+}
+:is(.ac-stack i, .ct-dot).ac-x1 {
+  background: color-mix(in srgb, var(--mt-neg) 50%, var(--accent));
+}
+:is(.ac-stack i, .ct-dot).ac-x2 {
+  background: color-mix(in srgb, var(--accent) 60%, var(--text-muted));
+}
+:is(.ac-stack i, .ct-dot).ac-x3 {
+  background: color-mix(in srgb, var(--mt-pos) 50%, var(--warn));
+}
+:is(.ac-stack i, .ct-dot).ac-x4 {
+  background: color-mix(in srgb, var(--mt-neg) 50%, var(--warn));
+}
+:is(.ac-stack i, .ct-dot).ac-other {
+  background: var(--border-strong);
+}
+.ac-made {
+  margin-top: 24px;
+}
+.ac-made h3 {
+  margin: 28px 0 8px;
+  font-size: var(--fs-12);
+  font-weight: var(--fw-strong);
+}
+.ac-figs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--sp-16);
+  margin: 0 0 28px;
+}
+.ac-figs :is(dt, dd) {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+}
+.ac-figs dt + dd {
+  color: var(--text);
+  font-family: var(--num-face);
+  font-size: var(--fs-16);
+  font-weight: var(--fw-strong);
+}
+.ac-bars.is-many .ey-plot > ul {
+  gap: 0;
+}
+.ac-row {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr) 48px 132px repeat(6, 84px) 88px;
+  gap: var(--sp-8);
+  align-items: center;
+  width: 100%;
+  padding: 0 8px;
+  font-size: var(--fs-12);
+}
+.ac-row > :nth-child(n + 5) {
+  text-align: right;
+}
+.ac-cols {
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-muted);
+}
+.ac-day h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-12);
+  min-height: 44px;
+  margin: 12px 0 0;
+  padding: 0 8px;
+  border-radius: var(--r-m);
+  background: var(--surface-hover);
+  font-size: var(--fs-13);
+  font-weight: var(--fw-strong);
+}
+.ac-day h3 small {
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+  font-weight: 400;
+  white-space: nowrap;
+}
+.ac-day h3 b {
+  margin-left: auto;
+}
+.ac-day > ul,
+.ac-chain {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ac-day > ul > li {
+  border-bottom: 1px solid var(--border);
+  scroll-margin-top: 12px;
+}
+button.ac-row {
+  min-height: 56px;
+  padding-block: 8px;
+  border: 0;
+  border-radius: var(--r-m);
+  background: none;
+  color: var(--text);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+button.ac-row:hover {
+  background: var(--surface-hover);
+}
+.ac-day > ul > li.is-open > .ac-row {
+  border-radius: var(--r-m) var(--r-m) 0 0;
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  box-shadow: inset 2px 0 0 var(--accent-text);
+}
+.ac-row > i {
+  color: var(--text-muted);
+  font-style: normal;
+}
+.ac-row small {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--fs-11);
+}
+.ac-name b {
+  display: block;
+  font-family: var(--num-face);
+  font-weight: var(--fw-strong);
+  overflow-wrap: anywhere;
+}
+.ac-from {
+  font-family: var(--num-face);
+}
+.ac-row-chips {
+  padding: 0 8px 10px 28px;
+}
+.ac-opened {
+  padding: 4px 20px 16px;
+  border-radius: 0 0 var(--r-m) var(--r-m);
+  background: color-mix(in srgb, var(--surface-hover) 50%, var(--surface));
+}
+.ac-two {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: var(--sp-24);
+}
+.ac-opened h4 {
+  margin: 28px 0 12px;
+  font-size: var(--fs-12);
+  font-weight: var(--fw-strong);
+}
+.ac-opened .ad-dot {
+  box-shadow: none;
+}
+.ac-opened .ac-money {
+  display: none;
+}
+.ac-opened .is-shown > .ac-money {
+  display: block;
+  max-width: 480px;
+}
+.ac-chain {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: var(--sp-8);
+  margin-bottom: 8px;
+}
+.ac-chain :is(button, .pf-more) {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 52px;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-m);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-12);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.ac-chain :is(button, .pf-more):hover {
+  background: var(--surface-hover);
+}
+.ac-chain .pf-more > [aria-hidden] {
+  display: none;
+}
+.ac-chain button.is-here {
+  border-color: var(--accent-text);
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+}
+.ac-chain small {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--fs-11);
+}
+.ac-foot {
+  justify-content: flex-start;
+  font-size: var(--fs-12);
+}
+@container pfcard (max-width: 980px) {
+  .ac-row {
+    grid-template-columns: 12px minmax(0, 1fr) 48px 116px repeat(2, 80px) 84px;
+  }
+  .ac-c2 {
+    display: none;
+  }
+  .ac-two {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .ac-opened .ac-money {
+    display: block;
+  }
+}
+@container pfcard (max-width: 560px) {
+  .ac-figs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ac-cols,
+  .ac-row > :is(.ac-c1, .ac-from) {
+    display: none;
+  }
+  button.ac-row {
+    grid-template-columns: 12px minmax(0, 1fr) auto;
+    gap: var(--sp-4) var(--sp-8);
+    padding-block: 12px;
+  }
+  .ac-row > b {
+    grid-row: 1;
+    grid-column: 3;
+  }
+  .ac-row > .ac-how {
+    grid-row: 2;
+    grid-column: 2 / -1;
+    text-align: left;
+    color: var(--text-muted);
+  }
+  .ac-row > .ac-how small {
+    display: inline;
+    margin-left: 8px;
+  }
+  .ac-opened {
+    padding-inline: 12px;
+  }
+}
+@media (max-width: 1000px) {
+  .pf-plain .ac-filters :is(.review-session-select, .dp-button, .mode-btn) {
+    min-height: 44px;
+  }
+  .ac-filter-chips {
+    margin-left: 0;
+  }
+}
+
 /* Automations > groups: every group in a list, and one group with its results, its budget, its automations beside the
    picked one, and how they move together. Built on the income lists' layout (`pk-`) and the builder's find box. */
 .ag-layout {

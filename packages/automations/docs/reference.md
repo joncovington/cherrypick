@@ -170,6 +170,11 @@ the first target and the first stop in dollars since it opened, and each other r
 and by the day a dated rule acts, add up to the whole. A position with no usable mark is in what they can
 lose and in no money total; one past its expiry's close is listed in `expired` and in neither.
 
+**One closed trade** (`closedread.py`; `cli trade --id`, the console's history tab). Over the ledger read-only: the
+open read's own path, ended at the close with the booked net (a settled trade at its expiry's close, on the price it
+settled at), its best and worst net over those points, the structure's price per share at both ends, and every cycle
+of a long that was rolled, walked both ways by `rolled_from`, with the net of the ones that have ended added up.
+
 **Groups as a unit** (`groupread.py`, pure; `cli groups-read`). Each group's members' closed trades
 stacked (`analytics`' line with its running net and where its largest fall starts and ends), the net and drawdown as shares of the
 allocation each trade's session carried (`config.budget_at`, the configured figure), added, never compounded, the most `capital` open at once against its `max_risk` and each member's against its

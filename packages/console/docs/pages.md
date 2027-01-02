@@ -1391,6 +1391,24 @@ leaves out falls back to the first in the list. The other cards always cover eve
   expires. A rolled trade starts at its last roll, and says rolled rather than opened.
 - Made-up states: `tools/states/automations-positions-*.json`.
 
+**Automations' `history` tab** (`pages/Automations/AutomationsClosed.tsx`, words in `lib/automationsClosed.ts`, over
+`GET /api/automations/closed` → `readers/automationsClosed.ts`) is every closed trade. The reader adds the ledger's own
+rows and nothing else. `?from=`, `?to=`, `?auto=`, `?symbol=` and `?how=` (the stored exit reason, `none` for one that
+recorded none) narrow every card at once; the lists of choices are the dates', whatever is picked. A trade counts on
+the session it ended, a settled one on the day its settlement was booked, which a chip says. The recording changes sit
+behind the measurement-integrity chip.
+
+- **What did they add up to?** The net and the rows that reach it, the winners' and the losers' net, and how each trade
+  ended with its count and net; pressing an ending picks it. A trade booked at a floor is a chip with the net without it.
+  A cost any row never recorded makes that sum n/r, and a trade with no net is counted in a chip and in no figure.
+- **Which days made it?** A bar per trading day from the first close to the last, an empty place where nothing closed.
+- **How did each trade go?** The trades under the day they closed, whole days only, so a day's net is its rows'; Older
+  asks for more. `?trade=` is the one opened in place, and the list runs back as far as it. Its graphs, legs, prices per
+  share and the cycles of a rolled long are the module's (`GET /api/automations/trade?id=` →
+  `python -m cherrypick.automations.cli trade`, `closedread.read`); its money is the ledger row's, and still shows when
+  the module cannot answer. No price is recorded for each leg, so the two prices are the whole structure's.
+- Made-up states: `tools/states/automations-history-*.json`.
+
 **A summary slide is a module's own.** MEIC's summary slide is the pattern — one-read payload
 computed server-side to the cent, presentation arithmetic only in the component, money in the
 suite's one layout, tone from a number's sign — and each module's summary carries its own KPIs in

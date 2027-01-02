@@ -354,6 +354,18 @@ export function automationsTradeCash(r: Record<string, unknown>, legs: Automatio
   };
 }
 
+/** Every closed structure with its ledger row, newest first; null with no ledger. The history tab's (`automationsClosed.ts`). */
+export function closedStructures(config: ConsoleConfig): Array<{ row: AutomationsHistoryRow; raw: Record<string, unknown> }> | null {
+  return withReadOnlyDb<Array<{ row: AutomationsHistoryRow; raw: Record<string, unknown> }> | null>(dbPath(config), null, (db) => {
+    if (!hasTable(db, "automations_positions")) return [];
+    const legs = legsByPosition(db);
+    return rows(db, "SELECT * FROM automations_positions WHERE status = 'closed' ORDER BY exit_time DESC, arm, position_id").map((raw) => ({
+      raw,
+      row: automationsTradeCash(raw, legs.get(str(raw["position_id"]) ?? "") ?? entryLegs(str(raw["entry_json"]))),
+    }));
+  });
+}
+
 export interface AutomationsHistoryFilter {
   arm: string | null;
   range?: DateRange;

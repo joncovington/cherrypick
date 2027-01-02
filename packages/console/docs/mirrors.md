@@ -159,6 +159,12 @@ a mirror with a test against the module itself. These are the current ones.
   entry costs, its path, what would end it, and the sums by automation and by day. The reader only turns the keys to
   camelCase; a failure is `{ok: false, error}`, never an empty book. `server/test/automations-open.test.ts` runs the
   module's own `openread.read` over a ledger the paper loop's test world writes, skipping visibly when Python cannot.
+- **One closed automations trade is bridged** (`readers/automationsClosed.ts`, kept 60 s, a failure never):
+  `python -m cherrypick.automations.cli trade --id` gives the `history` tab a trade's path, its best and worst net and
+  the cycles of a rolled long. The list beside it is read from the ledger here, so the day a trade counts on is written
+  twice: `closedOnOf` and the module's `closedread.closed_on`. `server/test/automations-closed.test.ts` holds the two
+  equal, and the last point of the path equal to the row's net, over a ledger the module's own test world writes,
+  skipping visibly when Python cannot.
 - **The ticker tape's symbol list** (`readers/tape.ts`, `requestedSymbols`) reads the stream request files as
   the streamer does: `core.streamrequests.union_symbols` plus the non-option part of `union_legs`, without
   running a `leg_sources` query. `server/test/tape-requests-mirror.test.ts` runs core's own functions (this

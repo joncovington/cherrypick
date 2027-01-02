@@ -79,7 +79,9 @@ import type {
   SessionsAhead,
   AutomationsEntries,
   AutomationsDay,
+  AutomationsClosed,
   AutomationsOpen,
+  AutomationTrade,
   ChangesModule,
   ModuleChanges,
   AutomationsGroupsRead,
@@ -2499,6 +2501,37 @@ export function useAutomationsHistory(filter: { arm: string | null; from: string
     queryFn: () => getJson<AutomationsHistory>(`/api/automations/history?${params.toString()}`),
     refetchInterval: 60_000,
     placeholderData: (prev) => prev,
+  });
+}
+
+/** The history tab: the closed trades of a range, narrowed, and what they add up to. */
+export function useAutomationsClosed(q: {
+  from: string | null;
+  to: string | null;
+  auto: string | null;
+  symbol: string | null;
+  how: string | null;
+  show: number | null;
+  at: string | null;
+}) {
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries(q)) if (v !== null) params.set(k, String(v));
+  return useQuery<AutomationsClosed>({
+    queryKey: ["automations-closed", params.toString()],
+    queryFn: () => getJson<AutomationsClosed>(`/api/automations/closed?${params.toString()}`),
+    refetchInterval: 60_000,
+    placeholderData: (prev) => prev,
+  });
+}
+
+/** One closed automations trade as it went, asked of the module. */
+export function useAutomationTrade(id: string) {
+  return useQuery<AutomationTrade>({
+    queryKey: ["automation-trade", id],
+    queryFn: () => getJson<AutomationTrade>(`/api/automations/trade?id=${encodeURIComponent(id)}`),
+    // A trade that could not be read is asked for again, on its own and on opening it again.
+    staleTime: (query) => (query.state.data?.ok === false ? 0 : 60_000),
+    refetchInterval: (query) => (query.state.data?.ok === false ? 60_000 : false),
   });
 }
 

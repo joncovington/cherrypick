@@ -25,6 +25,8 @@ is read-only.
     open       everything held now: each trade's net after entry costs, its price against the strikes it
                sold, its path since it opened, what would end it, and the most they can lose by automation
                and by closing day (`openread.read`). The console's positions page
+    trade      one closed trade as it went (--id): its price and its net while it was open, what it held,
+               and the cycles of a rolled long (`closedread.read`). The console's history page
     replay     run a replay record file again and say where the decisions differ
     ahead      one automation's next sessions (--name): what its weekdays, event skips and event exits
                do there, its filter gates in words, and its record on each kind of day (`core.ahead`)
@@ -420,6 +422,23 @@ def cmd_open(args) -> int:
         conn.close()
 
 
+def cmd_trade(args) -> int:
+    """One closed trade as it went (`closedread.read`). The ledger read-only; no ledger holds no trade."""
+    from . import closedread, db
+
+    try:
+        every = float(config_mod.defaults(config_mod.load_config(args.config))["mark_interval_minutes"])
+    except ValueError as exc:
+        return _print({"ok": False, "error": f"arms: {exc}"})
+    if not Path(db.resolve_path(args.db)).exists():
+        return _print({"ok": True, "found": False})
+    conn = db.connect_ro(args.db)
+    try:
+        return _print(closedread.read(conn, args.id, mark_minutes=every))
+    finally:
+        conn.close()
+
+
 def cmd_replay(args) -> int:
     from . import events, record
 
@@ -692,6 +711,9 @@ def main(argv=None) -> int:
     p.add_argument("--run-reasons", dest="run_reasons")
     p.set_defaults(fn=cmd_entries)
     sub.add_parser("open").set_defaults(fn=cmd_open)
+    p = sub.add_parser("trade")
+    p.add_argument("--id", required=True, help="a closed trade's position id")
+    p.set_defaults(fn=cmd_trade)
     p = sub.add_parser("day")
     p.add_argument("--date", help="YYYY-MM-DD; default today, or the latest session the ledger holds")
     p.set_defaults(fn=cmd_day)

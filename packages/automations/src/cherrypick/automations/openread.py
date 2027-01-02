@@ -66,12 +66,14 @@ def _marks(conn, position_id: str) -> list[dict]:
     ]
 
 
-def _path(pos: dict, marks: list[dict], costs: float, gap: float) -> dict:
+def _path(pos: dict, marks: list[dict], costs: float, gap: float, end: dict | None = None) -> dict:
     """The price and the net at each mark since the entry: `points` is [session's place in `sessions`, minute,
     spot, net], the net None where the mark was refused. Every trading day from the entry to the last mark has
-    its place, so one the loop missed is a space and not a jump."""
+    its place, so one the loop missed is a space and not a jump. `end` is how a closed trade finished,
+    {session, minute, spot, net}: the last point, with its booked net."""
     start = date.fromisoformat(pos["entry_session"])
-    last = date.fromisoformat(max([m["session"] for m in marks], default=pos["entry_session"]))
+    over = [end["session"]] if end else []
+    last = date.fromisoformat(max([m["session"] for m in marks] + over, default=pos["entry_session"]))
     days = [start]
     while days[-1] < last:
         days.append(cal.next_trading_day(days[-1]))
@@ -84,6 +86,8 @@ def _path(pos: dict, marks: list[dict], costs: float, gap: float) -> dict:
             continue
         net = None if m["value"] is None else round(pos["entry_value"] + m["value"] - costs, 2)
         points.append([at[m["session"]], m["minute"], m["spot"], net])
+    if end and end["session"] in at:
+        points.append([at[end["session"]], end["minute"], end["spot"], end["net"]])
     return {
         "open_minute": RTH_OPEN_MIN,
         "gap_minutes": gap,
