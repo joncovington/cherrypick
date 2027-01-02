@@ -373,27 +373,30 @@ describe("whether it trades, in words", () => {
     expect(whatHappens({ state: "off_group", from: null })).toBe("its group is off");
     expect(whatHappens({ state: "off_own", from: null })).toBe("its own switch is off");
     expect(whatHappens({ state: "retired", from: null })).toBe("retired");
-    expect(whatHappens({ state: "on", from: null }, true)).toBe("asking…");
+    expect(whatHappens({ state: "on", from: null }, "asking")).toBe("asking…");
+    // The module answered with a problem: the row stops asking.
+    expect(whatHappens({ state: "on", from: null }, "refused")).toBe("cannot be saved yet");
   });
 
   it("answers by the module's state, and says what a staged change will do", () => {
     const on = m("a", { state: "on" });
     const off = m("a", { state: "off_own", enabled: false });
     const soon = m("a", { state: "waiting", from: "2026-11-19" });
-    expect(answer(on, on, false, 0, "its next chance is today at 1:45 PM")).toEqual({
+    expect(answer(on, on, null, 0, "its next chance is today at 1:45 PM")).toEqual({
       word: "Yes",
       unit: "it trades",
       why: "its next chance is today at 1:45 PM",
     });
-    expect(answer(off, off, false, 0, null)).toEqual({ word: "No", unit: "it does not trade", why: "its own switch is off" });
-    expect(answer(on, off, false, 2, null)).toEqual({
+    expect(answer(off, off, null, 0, null)).toEqual({ word: "No", unit: "it does not trade", why: "its own switch is off" });
+    expect(answer(on, off, null, 2, null)).toEqual({
       word: "No",
       unit: "it will not trade",
       why: "once you save; its 2 open trades are still managed",
     });
-    expect(answer(off, soon, false, 0, null)).toEqual({ word: "Not yet", unit: "it starts Nov 19", why: "once you save" });
+    expect(answer(off, soon, null, 0, null)).toEqual({ word: "Not yet", unit: "it starts Nov 19", why: "once you save" });
     // While the module is asked, no answer is guessed.
-    expect(answer(on, on, true, 0, null).word).toBe("…");
+    expect(answer(on, on, "asking", 0, null).word).toBe("…");
+    expect(answer(on, on, "refused", 0, null)).toEqual({ word: "…", unit: "", why: "the change cannot be saved yet; the bar says why" });
   });
 
   it("gives the next chance from the day's list, and says when it is full", () => {

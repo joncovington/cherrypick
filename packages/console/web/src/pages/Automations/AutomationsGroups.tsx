@@ -346,7 +346,7 @@ export function GroupsFlow({ view, onSaved }: { view: GroupsEditView; onSaved?: 
   };
   const staged = changeItems(view, draft, null, words).length > 0;
   const check = useLiveCheck(view, draft, staged);
-  const props: GroupProps = { view, draft, edit, after: afterMap(check), staged, reads };
+  const props: GroupProps = { view, draft, edit, after: afterMap(check), staged, checked: check !== null, reads };
   const right = group === null ? null : rightGroup(view, draft, group, params.get("automation"));
   if (right !== null) return <Navigate to={right} replace />;
   return (

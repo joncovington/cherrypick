@@ -338,9 +338,13 @@ export function afterMap(check: GroupsCheckResult | null): After {
   return new Map(a ? [...a.groups.flatMap((g) => g.members), ...a.ungrouped].map((m) => [m.name, m]) : []);
 }
 
-/** What happens to an automation, from the module's state; `asking` while the check of a staged change is out. */
-export function whatHappens(m: Pick<GroupsEditMember, "state" | "from">, asking = false): string {
-  if (asking) return "asking…";
+/** Why an automation's state after a staged change is not known: the check is out, or it answered that the
+ *  change cannot be saved. */
+export type Unknown = "asking" | "refused" | null;
+
+/** What happens to an automation, from the module's state; nothing is guessed while that is not known. */
+export function whatHappens(m: Pick<GroupsEditMember, "state" | "from">, unknown: Unknown = null): string {
+  if (unknown !== null) return unknown === "asking" ? "asking…" : "cannot be saved yet";
   if (m.state === "on") return "trades";
   if (m.state === "waiting") return m.from === null ? "waits for its first day" : `starts ${shortDay(m.from)}`;
   if (m.state === "off_group") return "its group is off";

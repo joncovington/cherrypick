@@ -29,6 +29,7 @@ import {
   whatHappens,
   withoutStart,
   type After,
+  type Unknown,
   type Placed,
 } from "./groupDraft";
 import { Box, ClosedCell, Field, NO_GROUP, NumberBox, OpenCell, OwnSwitch, RiskCell, amount, dollars, type GroupReads } from "./groupParts";
@@ -42,6 +43,8 @@ export interface GroupProps {
   after: After;
   /** Something is staged. */
   staged: boolean;
+  /** The check has answered what is staged, whether or not it can be saved. */
+  checked: boolean;
   reads: GroupReads;
 }
 
@@ -138,6 +141,7 @@ export function MemberList({
   edit,
   after,
   staged,
+  checked,
   reads,
   rows,
   target,
@@ -262,7 +266,7 @@ export function MemberList({
                             state={reads.unitsState}
                           />
                         ) : (
-                          <span className="ag-what">{whatHappens(now, staged && !after.has(r.m.name))}</span>
+                          <span className="ag-what">{whatHappens(now, unknown(r.m.name, staged, checked, after))}</span>
                         )}
                         {traded ? <OpenCell open={reads.open[r.m.name]} state={reads.linesState} /> : null}
                         {traded ? <ClosedCell line={reads.lines[r.m.name]} state={reads.linesState} /> : null}
@@ -349,15 +353,23 @@ export function nextChance(day: AutomationsDay | undefined, name: string): strin
   return `its next chance is ${next.today ? "today" : `${next.list.weekday}, ${shortDay(next.list.session)},`} at ${clock12(item.time)}`;
 }
 
+const unknown = (name: string, staged: boolean, checked: boolean, after: After): Unknown =>
+  !staged || after.has(name) ? null : checked ? "refused" : "asking";
+
 /** Whether it trades, in one word, and why: the module's state, before and after what is staged. */
 export function answer(
   saved: GroupsEditMember,
   now: GroupsEditMember,
-  asking: boolean,
+  not: Unknown,
   open: number,
   next: string | null,
 ): { word: string; unit: string; why: string } {
-  if (asking) return { word: "…", unit: "", why: "asking the automations module" };
+  if (not !== null)
+    return {
+      word: "…",
+      unit: "",
+      why: not === "asking" ? "asking the automations module" : "the change cannot be saved yet; the bar says why",
+    };
   const was = mayTrade(saved.state);
   if (now.state === "on")
     return was
@@ -392,6 +404,7 @@ export function MemberCard({
   edit,
   after,
   staged,
+  checked,
   reads,
   r,
   unit,
@@ -401,9 +414,8 @@ export function MemberCard({
   const m = r.m;
   const name = m.name;
   const now = after.get(name) ?? m;
-  const asking = staged && !after.has(name);
   const open = reads.open[name]?.positions ?? 0;
-  const said = answer(m, now, asking, open, staged ? null : nextChance(day, name));
+  const said = answer(m, now, unknown(name, staged, checked, after), open, staged ? null : nextChance(day, name));
   const spec = r.now === null ? undefined : draft.groups[r.now];
   const saved = r.now === null ? undefined : startDraft(view).groups[r.now];
   const own = draft.starts?.[name];
