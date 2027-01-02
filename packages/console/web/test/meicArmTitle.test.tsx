@@ -29,6 +29,7 @@ describe("the title of a MEIC arm's page", () => {
   it("links the tab's name back to the arms, on the ledger the page is on", () => {
     expect(page("/meic/arm/xyz-n1")).toContain('class="mf-crumb-up" href="/meic/arms"');
     expect(page("/meic/arm/xyz-n1?mode=live")).toContain('class="mf-crumb-up" href="/meic/arms?mode=live"');
+    expect(page("/meic/arm/xyz-n1?mode=paper")).toContain('class="mf-crumb-up" href="/meic/arms?mode=paper"');
   });
 
   it("names no arm on the tab itself", () => {
