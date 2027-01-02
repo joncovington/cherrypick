@@ -436,6 +436,7 @@ export function MeicLightbox({ slide }: { slide: string }) {
       module="meic"
       slide={slide}
       slides={slides}
+      leaf={armPage === null ? undefined : { name: armPage, back: meicHref("/meic/arms") }}
       badge={
         help || (ownControls && (mode === "paper" || slide === "regime")) ? (
           <span className="chip">paper</span>

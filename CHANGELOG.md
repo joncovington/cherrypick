@@ -13,6 +13,8 @@ beyond the latest release.
 
 ### In detail
 
+- **A MEIC arm's page says which arm it is in its title**, as the Earnings and Ladder arm pages do. "arms" in the title
+  goes back to the list.
 - **Every option trade you enter by hand has its exit plan saved.** The first daily-review reading after your order
   fills keeps its take profit, its stop, the last day to hold it and how much of the account it risks, along with the
   rules you had that day. The plan is never changed afterwards, and it says whether it was made at entry or late. A
