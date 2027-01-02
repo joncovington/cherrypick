@@ -14,7 +14,7 @@ import { PLACE_CHIP, STATE_WORDS } from "./AutomationWorking";
  * Automations › vs backtest: every automation's paper record against the Builder run pinned as its
  * backtest reference, one row each, with the reading chip its own page's "Is it working?" shows. Every
  * figure is the backtest package's (`read automation-readings`, one read for every pin); the page lays
- * them out and links each row to its automation's reading. The same chip sits on each automation's row
+ * them out and links each row to its automation's reading. The same chip sits on the picked automation
  * in Groups (`ReadingChip`).
  */
 

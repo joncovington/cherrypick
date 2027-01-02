@@ -30,7 +30,7 @@ A page the suite has switched off is not shown (see *What is off is not shown* b
 | MEIC | `/meic` | today, arms, forest, attempts, positions, history, sessions, exits, regime cuts, performance, report, costs, changes, help | Active; live behind its own gate. |
 | BWB | `/bwb` | today, positions, history, decisions, arms, entry vol, live vs paper, performance, analysis, help | Retired; ships off. |
 | Earnings | `/earnings` | today, positions, history, decisions, screening, performance, costs, report, changes, help | Active; shows the paper record only. |
-| Automations | `/automations` | today, builder, groups, positions, history, decisions, entries, vs backtest, performance, costs, changes, help (12 tabs) | Paper only. The automations are whatever the ledger names; the Builder writes them (a saved one is tested from Backtest › library's Hand-built tab, which its Test it link opens, and shows its readiness chips), and `groups` (every group › one group › one automation, staged in the save bar) switches, budgets and groups them; an automation's own page retires it. |
+| Automations | `/automations` | today, builder, groups, positions, history, decisions, entries, vs backtest, performance, costs, changes, help (12 tabs) | Paper only. The automations are whatever the ledger names; the Builder writes them (a saved one is tested from Backtest › library's Hand-built tab, which its Test it link opens, and shows its readiness chips), and `groups` (every group, or one group by name in the title, staged in the save bar) switches, budgets and groups them; an automation's own page retires it. |
 | Ladder | `/ladder` | today, open lots, history, arms, decisions, performance, costs, changes, help (9 tabs) | Experimental. Paper by default; the header's Paper/Live selector (`?mode=live`) swaps today, open lots, history, arms, decisions, performance, costs and changes for the live path's read, which only reads and ships in dry-run and off. Not a tested edge; the help tab lists the verdicts. |
 | Experiments | `/experiments` | experiments | The comparison page for the paper-only experiments and the retired modules below. |
 | PMCC | `/pmcc` | today, by arm, positions, tracker, history, decisions, arms, performance, costs, help | Retired; ships off. |
@@ -874,7 +874,7 @@ words under a table holding a marked row, since a touch screen has no hover. Onl
 leaves a total: totals give the P&L without the floor closes beside the whole net, which stays the
 figure, and count the other kinds with no figure (beside other kinds the note says "without the N at
 a floor"; the history's totals chip counts the floor alone): the history footer (over the dates the URL names), the groups' "net,
-all" (each group's in the index note, the members' in the group's), the by-arm net and the group's
+all" (each group's row, and the group's own), the by-arm net and the group's
 net P&L tile (`floorFoot`). Drawdowns (the count in a tile's foot too, `modelledFoot`), costs, the
 premium card, the strip, drawdown by session and every analysis card give the flag and the count only. The strip and drawdown by session count from
 their own current-era read (`modelled` on the metrics group), the analysis cards from the arm's

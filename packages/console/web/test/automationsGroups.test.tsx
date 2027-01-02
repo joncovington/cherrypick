@@ -2,24 +2,28 @@ import { describe, it, expect } from "vitest";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { GroupsEditMember, GroupsEditView } from "@console/shared";
+import type { AutomationsDay, GroupsChange, GroupsCheckResult, GroupsEditMember, GroupsEditView } from "@console/shared";
 import {
   addable,
+  afterMap,
   changeItems,
   changeToSend,
-  FieldTip,
-  GROUP_TIPS,
-  GroupsFlow,
+  emptyGroups,
   impact,
+  keepIn,
   moveTo,
-  outcomeWords,
   placement,
   removeFromGroup,
   saveReady,
-  emptyGroups,
+  setShare,
   startDraft,
-  stateWords,
-} from "../src/pages/Automations/AutomationsGroups";
+  switchOwn,
+  whatHappens,
+} from "../src/pages/Automations/groupDraft";
+import { AutomationsGroupsHead, GroupsFlow, groupLeaf } from "../src/pages/Automations/AutomationsGroups";
+import { SaveBar } from "../src/pages/Automations/GroupSaveBar";
+import { answer, nextChance } from "../src/pages/Automations/GroupMembers";
+import { amount } from "../src/pages/Automations/groupParts";
 import { RetiredSection, retiredWords } from "../src/pages/Automations/RetiredSection";
 import fs from "node:fs";
 import path from "node:path";
@@ -30,7 +34,9 @@ const html = (el: React.ReactElement, url = "/automations/groups") =>
     <QueryClientProvider client={new QueryClient()}>
       <MemoryRouter initialEntries={[url]}>{el}</MemoryRouter>
     </QueryClientProvider>,
-  ).replace(/<!--\s*-->/g, "");
+  )
+    .replace(/<!--\s*-->/g, "")
+    .replace(/ data-discover="true"/g, "");
 
 const m = (name: string, over: Partial<GroupsEditMember> = {}): GroupsEditMember => ({
   name,
@@ -60,15 +66,6 @@ const VIEW: GroupsEditView = {
   ],
   ungrouped: [m("par-a1-fly-1000", { enabled: false, state: "off_own", verdict: null })],
 };
-
-describe("states in words", () => {
-  it("names the one thing that stops an automation", () => {
-    expect(stateWords("on", null)).toBe("on");
-    expect(stateWords("waiting", "2026-11-19")).toBe("from 2026-11-19");
-    expect(stateWords("off_group", null)).toBe("off · its group");
-    expect(stateWords("off_own", null)).toBe("off · its own switch");
-  });
-});
 
 describe("the draft", () => {
   it("starts from the groups as they are, nothing moved or switched", () => {
@@ -100,10 +97,10 @@ describe("the draft", () => {
     };
     const items = changeItems(VIEW, draft).map((c) => [c.where, c.what, c.was, c.becomes]);
     expect(items).toEqual([
-      ["default", "group switch", "off", "on from 2026-11-19"],
+      ["default", "group switch", "off", "on from Nov 19"],
       ["iron-fly-1000", "its own switch", "on", "off"],
       ["par-a1-fly-1000", "group", "no group", "default"],
-      ["par-a1-fly-1000", "its own switch", "off", "on from 2026-11-19"],
+      ["par-a1-fly-1000", "its own switch", "off", "on from Nov 19"],
     ]);
     expect(changeToSend(VIEW, draft)).toEqual({
       groups: { default: draft.groups.default },
@@ -126,12 +123,12 @@ describe("the draft", () => {
       switches: { "par-a1-fly-1000": true },
     };
     expect(changeItems(today, draft).map((c) => [c.where, c.becomes])).toEqual([
-      ["default", "on from 2026-11-18"],
-      ["par-a1-fly-1000", "on from 2026-11-18"],
+      ["default", "on from Nov 18"],
+      ["par-a1-fly-1000", "on from Nov 18"],
     ]);
     // A later start the page holds is kept.
     const later = { ...draft, groups: { default: { ...draft.groups.default, start: "2026-12-01" } } };
-    expect(changeItems(today, later)[0]!.becomes).toBe("on from 2026-12-01");
+    expect(changeItems(today, later)[0]!.becomes).toBe("on from Dec 1");
     // Once the module's check answers, its written starts are the words: here the member's entry was inside the lead.
     const after: GroupsEditView = {
       ...today,
@@ -139,8 +136,8 @@ describe("the draft", () => {
       ungrouped: [m("par-a1-fly-1000", { start: "2026-11-19", state: "waiting", from: "2026-11-19" })],
     };
     expect(changeItems(today, draft, after).map((c) => [c.where, c.becomes])).toEqual([
-      ["default", "on from 2026-11-19"],
-      ["par-a1-fly-1000", "on from 2026-11-19"],
+      ["default", "on from Nov 19"],
+      ["par-a1-fly-1000", "on from Nov 19"],
     ]);
   });
 
@@ -153,7 +150,7 @@ describe("the draft", () => {
     };
     const d = { ...startDraft(view), starts: { "iron-condor-1345": "2026-11-18" } };
     expect(changeItems(view, d).map((c) => [c.where, c.what, c.was, c.becomes])).toEqual([
-      ["iron-condor-1345", "its own start", "2026-12-01", "2026-11-18"],
+      ["iron-condor-1345", "its first day", "Dec 1", "Nov 18"],
     ]);
     expect(changeToSend(view, d).starts).toEqual({ "iron-condor-1345": "2026-11-18" });
     const undone = changeItems(view, d)[0]!.undo(d);
@@ -196,47 +193,74 @@ describe("what a change does to trading", () => {
   });
 });
 
-describe("the three levels", () => {
-  it("every group: the four states counted, a row per group and one for none, nothing staged", () => {
+const GROUP = "/automations/groups?group=default";
+
+describe("every group", () => {
+  it("says how many trade, what stops the rest and where, with a row for each group and one for none", () => {
     const out = html(<GroupsFlow view={VIEW} />);
-    expect(out).toContain("What is trading now, and what stops the rest?");
-    expect(out).toContain("off by its group");
+    expect(out).toContain("What is trading, and what stops the rest?");
+    expect(out).toContain("0 of 3");
+    expect(out).toContain("<small>default 2</small>");
+    expect(out).toContain("<small>in no group 1</small>");
     expect(out).toContain('href="/automations/groups?group=default"');
     expect(out).toContain('href="/automations/groups?group=_none"');
-    // The group's switch is a toggle in its row: no separate Switch on button, and nothing staged to save.
     expect(out).toContain('role="switch" aria-checked="false" aria-label="default: group switch"');
-    expect(out).not.toContain(">Switch on</button>");
-    expect(out).toContain("it waits here until you save");
+    expect(out).toContain("New group");
+  });
+
+  it("shows no bar until something is staged", () => {
+    const out = html(<GroupsFlow view={VIEW} />);
+    expect(out).not.toContain("not saved");
     expect(out).not.toContain(">Save</button>");
   });
 
-  it("one group: its switch and budget, each member's own switch and the state it is in", () => {
-    const out = html(<GroupsFlow view={VIEW} />, "/automations/groups?group=default");
-    expect(out).toContain('<nav class="grp-crumbs" aria-label="Where you are"><a href="/automations/groups"');
-    expect(out).toContain(">groups</a> / <b>default</b></nav>");
+  it("leaves out the row for none when every automation is in a group", () => {
+    expect(html(<GroupsFlow view={{ ...VIEW, ungrouped: [] }} />)).not.toContain("group=_none");
+  });
+
+  it("is a tab of the automations module, with a header of its own", () => {
+    expect(AUTOMATIONS_SLIDES.map((s) => s.id)).toContain("groups");
+    expect(html(<AutomationsGroupsHead />)).toContain(">paper</span>");
+  });
+});
+
+describe("the title", () => {
+  it("names the group in the address, and none on the page of every group", () => {
+    const back = "/automations/groups";
+    expect(groupLeaf(new URLSearchParams("group=default&automation=iron-fly-1000"))).toEqual({ name: "default", back });
+    expect(groupLeaf(new URLSearchParams("group=_none"))).toEqual({ name: "in no group", back });
+    expect(groupLeaf(new URLSearchParams(""))).toBeUndefined();
+  });
+});
+
+describe("one group", () => {
+  it("has its switch, and each automation's own beside what happens to it", () => {
+    const out = html(<GroupsFlow view={VIEW} />, GROUP);
     expect(out).toContain('aria-label="default: group switch"');
-    expect(out).toContain('aria-label="iron-condor-1345: its own switch"');
+    expect(out).toContain("nothing in it enters");
     expect(out).toContain('role="switch" aria-checked="true" aria-label="iron-condor-1345: its own switch"');
-    expect(out).toContain("Held: its group is off");
-    expect(out).toContain("what happens");
-    expect(out).toContain('aria-label="iron-condor-1345 share percent"');
-    expect(out).toContain("+ Add automations");
-    // The add button sits under the members, not in the card head.
-    expect(out.indexOf("+ Add automations")).toBeGreaterThan(out.indexOf("</table>"));
-    expect(out).toContain('href="/automations/groups?group=default&amp;automation=iron-condor-1345"');
-    expect(out).toContain('href="/automations/automation/iron-condor-1345"');
+    expect(out).toContain('<span class="ag-what">its group is off</span>');
+    expect(out).toContain("Add automations");
   });
 
-  it("one automation: the three things it needs, and where it sits", () => {
-    const out = html(<GroupsFlow view={VIEW} />, "/automations/groups?group=default&automation=iron-condor-1345");
-    expect(out).toContain("<b>iron-condor-1345</b>");
-    expect(out).toContain("Will it trade, and if not, what stops it?");
-    expect(out).toMatch(/grp-check is-no.*Its group/);
-    expect(out).toContain('href="/automations/automation/iron-condor-1345"');
-    expect(out).not.toContain("What does it place, and when?");
+  it("opens the first automation, or the one the address names, with the three things it needs", () => {
+    const first = html(<GroupsFlow view={VIEW} />, GROUP);
+    expect(first).toContain('href="/automations/automation/iron-condor-1345"');
+    expect(first).toContain(">backtest passed</span>");
+    expect(first).toMatch(/<li class="is-no">.{0,80}<b>Its group is off<\/b>/);
+    expect(first).toMatch(/<li class="is-ok">.{0,80}<b>Its own switch is on<\/b>/);
+    const named = html(<GroupsFlow view={VIEW} />, `${GROUP}&automation=iron-fly-1000`);
+    expect(named).toContain('href="/automations/automation/iron-fly-1000"');
+    expect(named).toContain(">backtest failed</span>");
   });
 
-  it("a retired member: locked, folded at the foot, its reason in words and a link to why", () => {
+  it("offers a share only where the group has money or a cap", () => {
+    expect(html(<GroupsFlow view={VIEW} />, GROUP)).toContain("Share of the cap</label>");
+    const bare = { ...VIEW, groups: [{ name: "default", enabled: false, members: VIEW.groups[0]!.members }] };
+    expect(html(<GroupsFlow view={bare} />, GROUP)).not.toContain("Share of the cap</label>");
+  });
+
+  it("locks a retired one, counts it apart, and leads to its own page", () => {
     const view: GroupsEditView = {
       ...VIEW,
       groups: [
@@ -249,66 +273,222 @@ describe("the three levels", () => {
         },
       ],
     };
-    const out = html(<GroupsFlow view={view} />, "/automations/groups?group=default");
-    expect(out).toContain("Retired (1)");
-    expect(out).toContain('<span class="tgl-locked"');
-    expect(out).not.toContain('aria-label="iron-fly-1000: its own switch"');
-    expect(out).toContain("Retired: backtest failed");
-    expect(out).toContain('href="/automations/automation/iron-fly-1000#automation-retired"');
-    // The fold sits after the members still in play.
-    expect(out.indexOf("iron-condor-1345")).toBeLessThan(out.indexOf("Retired (1)"));
+    const out = html(<GroupsFlow view={view} />, GROUP);
+    expect(out).toContain(">in use 1</button>");
+    expect(out).toContain(">retired 1</button>");
+    expect(out).not.toContain("<b>iron-fly-1000</b>");
+    // Named in the address, its part of the list is the one shown.
+    const own = html(<GroupsFlow view={view} />, `${GROUP}&automation=iron-fly-1000`);
+    expect(own).toContain("<b>iron-fly-1000</b>");
+    expect(own).toContain('<span class="tgl-locked"');
+    expect(own).not.toContain('aria-label="iron-fly-1000: its own switch"');
+    expect(own).toContain('href="/automations/automation/iron-fly-1000#automation-retired"');
+    expect(own).not.toContain("No first day set");
   });
 
-  it("a group that has run: its budget read-only, with the suggestion and what is waiting", () => {
-    const view: GroupsEditView = {
-      ...VIEW,
-      groups: [
-        {
-          ...VIEW.groups[0]!,
-          enabled: true,
-          allocation: 12000,
-          budget: { today: { allocation: 10000 }, pending: { from: "2026-11-19", allocation: 12000 }, dated: true, history: [] },
-          suggested: { allocation: 9300, members: [{ name: "iron-condor-1345", risk: 9300, why: null }] },
-        },
-      ],
-    };
-    const out = html(<GroupsFlow view={view} />, "/automations/groups?group=default");
-    expect(out).toContain("allocation $10,000");
-    expect(out).toContain("Changes to allocation $12,000 from 2026-11-19.");
-    expect(out).toContain(">Change from next session</button>");
-    expect(out).not.toContain('id="grp-default-allocation"');
-    expect(out).toContain("Suggested allocation $9,300");
+  it("says so when no group has that name, and leads back", () => {
+    const out = html(<GroupsFlow view={VIEW} />, "/automations/groups?group=gone");
+    expect(out).toContain("No group is named gone");
+    expect(out).toContain('href="/automations/groups"');
   });
 
-  it("a group that has not run edits its budget, and says when no allocation can be suggested", () => {
-    const view: GroupsEditView = {
-      ...VIEW,
-      groups: [
-        {
-          ...VIEW.groups[0]!,
-          budget: { today: {}, pending: null, dated: false, history: [] },
-          suggested: { allocation: null, members: [{ name: "iron-fly-1000", risk: null, why: "a wing is placed by delta or percent" }] },
-        },
-      ],
-    };
-    const out = html(<GroupsFlow view={view} />, "/automations/groups?group=default");
-    expect(out).toContain('id="grp-default-allocation"');
-    expect(out).toContain("No suggested allocation: iron-fly-1000 (a wing is placed by delta or percent).");
+  it("the automations in none have no switch, no budget and no way out of a group", () => {
+    const out = html(<GroupsFlow view={VIEW} />, "/automations/groups?group=_none");
+    expect(out).toContain("Which automations are in no group?");
+    expect(out).toContain("it answers to its own switch alone");
+    expect(out).not.toContain("Budget and limits");
+    expect(out).not.toContain("Take it out of the group");
+    expect(out).not.toContain("group switch");
   });
 
-  it("is a tab of the automations module", () => {
-    expect(AUTOMATIONS_SLIDES.map((s) => s.id)).toContain("groups");
+  it("draws twelve of a long list and offers the rest", () => {
+    const many = Array.from({ length: 30 }, (_, i) => m(`auto-${String(i).padStart(2, "0")}`));
+    const view = { ...VIEW, groups: [{ name: "default", enabled: false, members: many }] };
+    const out = html(<GroupsFlow view={view} />, GROUP);
+    expect(out).toContain("<b>auto-11</b>");
+    expect(out).not.toContain("<b>auto-12</b>");
+    expect(out).toContain("Show all 30");
+    // One named in the address is drawn wherever it sits.
+    expect(html(<GroupsFlow view={view} />, `${GROUP}&automation=auto-25`)).toContain("<b>auto-25</b>");
   });
 });
 
-describe("what happens, in words", () => {
-  it("names each state as the row says it", () => {
-    expect(outcomeWords({ state: "on", from: null, verdict: null }).words).toBe("Trades");
-    expect(outcomeWords({ state: "waiting", from: "2026-11-23", verdict: null }).words).toBe("Trades from 2026-11-23");
-    expect(outcomeWords({ state: "off_group", from: null, verdict: null }).words).toBe("Held: its group is off");
-    expect(outcomeWords({ state: "off_own", from: null, verdict: null }).words).toBe("Off by its own switch");
-    expect(outcomeWords({ state: "retired", from: null, verdict: "failed" }).words).toBe("Retired: backtest failed");
-    expect(outcomeWords({ state: "retired", from: null, verdict: "passed" }).words).toBe("Retired");
+describe("a group's budget", () => {
+  const ran = (over = {}): GroupsEditView => ({
+    ...VIEW,
+    groups: [
+      {
+        ...VIEW.groups[0]!,
+        enabled: true,
+        allocation: 12000,
+        budget: { today: { allocation: 10000 }, pending: { from: "2026-11-19", allocation: 12000 }, dated: true, history: [] },
+        suggested: { allocation: 9300, members: [{ name: "iron-condor-1345", risk: 9300, why: null }] },
+        ...over,
+      },
+    ],
+  });
+
+  it("is fixed once the group has run: today's amounts, what is waiting, and the day a change starts", () => {
+    const out = html(<GroupsFlow view={ran()} />, GROUP);
+    expect(out).toContain("<dt>Money</dt><dd>$10,000</dd>");
+    expect(out).toContain("changes Nov 19");
+    expect(out).toContain("money $12,000");
+    expect(out).toContain("Change from Nov 19");
+    expect(out).toContain("fixed while it runs");
+    expect(out).not.toContain('id="grp-default-allocation"');
+  });
+
+  it("is a form before that, each field named, with the suggested money beside it", () => {
+    const out = html(
+      <GroupsFlow view={ran({ allocation: undefined, budget: { today: {}, pending: null, dated: false, history: [] } })} />,
+      GROUP,
+    );
+    for (const k of ["allocation", "max_risk", "per_day", "max_open", "exclude", "start"]) expect(out).toContain(`for="grp-default-${k}"`);
+    expect(out).toContain("Use $9,300");
+    expect(out).toContain("Where $9,300 comes from");
+    expect(out).toContain("all optional");
+  });
+
+  it("reads an amount as typed, blank as none, and refuses what is not one", () => {
+    expect(amount(" $12,500 ")).toBe(12500);
+    expect(amount("")).toBeUndefined();
+    for (const bad of ["0", "-5", "ten"]) expect(amount(bad)).toBeNull();
+  });
+
+  it("names the money and the cap in the change list, from the next trading day once it has run", () => {
+    const view = ran({ max_risk: 2000 });
+    const d = startDraft(view);
+    const draft = { ...d, groups: { default: { ...d.groups.default!, allocation: 15000, max_risk: 1500 } } };
+    expect(changeItems(view, draft).map((c) => [c.what, c.was, c.becomes])).toEqual([
+      ["money", "$12,000", "$15,000 from Nov 19"],
+      ["risk cap", "$2,000", "$1,500 from Nov 19"],
+    ]);
+  });
+});
+
+describe("whether it trades, in words", () => {
+  it("names each state", () => {
+    expect(whatHappens({ state: "on", from: null })).toBe("trades");
+    expect(whatHappens({ state: "waiting", from: "2026-11-23" })).toBe("starts Nov 23");
+    expect(whatHappens({ state: "off_group", from: null })).toBe("its group is off");
+    expect(whatHappens({ state: "off_own", from: null })).toBe("its own switch is off");
+    expect(whatHappens({ state: "retired", from: null })).toBe("retired");
+    expect(whatHappens({ state: "on", from: null }, true)).toBe("asking…");
+  });
+
+  it("answers by the module's state, and says what a staged change will do", () => {
+    const on = m("a", { state: "on" });
+    const off = m("a", { state: "off_own", enabled: false });
+    const soon = m("a", { state: "waiting", from: "2026-11-19" });
+    expect(answer(on, on, false, 0, "its next chance is today at 1:45 PM")).toEqual({
+      word: "Yes",
+      unit: "it trades",
+      why: "its next chance is today at 1:45 PM",
+    });
+    expect(answer(off, off, false, 0, null)).toEqual({ word: "No", unit: "it does not trade", why: "its own switch is off" });
+    expect(answer(on, off, false, 2, null)).toEqual({
+      word: "No",
+      unit: "it will not trade",
+      why: "once you save; its 2 open trades are still managed",
+    });
+    expect(answer(off, soon, false, 0, null)).toEqual({ word: "Not yet", unit: "it starts Nov 19", why: "once you save" });
+    // While the module is asked, no answer is guessed.
+    expect(answer(on, on, true, 0, null).word).toBe("…");
+  });
+
+  it("gives the next chance from the day's list, and says when it is full", () => {
+    const due = (name: string, full: boolean) => ({ kind: "due", name, time: "13:45", full, rules: [] });
+    const day = (later: unknown, ahead: unknown) => ({ ok: true, later, ahead }) as unknown as AutomationsDay;
+    const items = [due("a", false), due("b", true)];
+    const today = day({ session: "2026-11-18", weekday: "Wed", items }, null);
+    expect(nextChance(today, "a")).toBe("its next chance is today at 1:45 PM");
+    expect(nextChance(today, "b")).toBe("it holds the most it may, so one has to close first");
+    expect(nextChance(today, "c")).toBeNull();
+    expect(nextChance(day(null, { session: "2026-11-19", weekday: "Thu", items }), "a")).toBe("its next chance is Thu, Nov 19, at 1:45 PM");
+    expect(nextChance(undefined, "a")).toBeNull();
+  });
+});
+
+describe("the bar of changes that wait", () => {
+  const d = startDraft(VIEW);
+  const draft: GroupsChange = {
+    ...d,
+    groups: { default: { ...d.groups.default!, enabled: true } },
+    switches: { "iron-fly-1000": false },
+  };
+  const after: GroupsEditView = {
+    ...VIEW,
+    groups: [
+      {
+        ...VIEW.groups[0]!,
+        members: [
+          m("iron-condor-1345", { state: "waiting", from: "2026-11-19", verdict: "failed" }),
+          m("iron-fly-1000", { state: "off_own", enabled: false }),
+        ],
+      },
+    ],
+  };
+  const bar = (check: GroupsCheckResult | null, over: GroupsChange = draft) =>
+    html(<SaveBar view={VIEW} draft={over} edit={() => {}} check={check} saved={null} onSaved={() => {}} />);
+
+  it("says who starts by the module's check, and a failed backtest among them, and can be saved", () => {
+    const out = bar({ ok: true, problems: [], after });
+    expect(out).toContain("2 changes not saved");
+    expect(out).toContain("iron-condor-1345 starts Nov 19");
+    expect(out).toContain("1 failed its backtest");
+    expect(out).toContain('<button type="button" class="btn btn-primary">Save</button>');
+  });
+
+  it("cannot be saved while the module is asked, or while it has a problem, which it says", () => {
+    expect(bar(null)).toContain("asking the automations module…");
+    expect(bar(null)).toMatch(/disabled="">Save</);
+    const out = bar({ ok: true, problems: ["a made-up problem"], after });
+    expect(out).toContain("Cannot be saved as it stands.");
+    expect(out).toContain("<li>a made-up problem</li>");
+    expect(out).toMatch(/disabled="">Save</);
+  });
+
+  it("holds a group that is on with nothing in it", () => {
+    const empty = { ...d, groups: { ...d.groups, testing: { enabled: true } } };
+    expect(bar({ ok: true, problems: [], after: VIEW }, empty)).toContain("testing has no automation left, so it cannot be on.");
+  });
+
+  it("is not drawn with nothing staged, and says what was saved after a save", () => {
+    const still = (saved: string | null) =>
+      html(<SaveBar view={VIEW} draft={d} edit={() => {}} check={null} saved={saved} onSaved={() => {}} />);
+    expect(still(null)).toBe("");
+    expect(still("Saved 2 changes.")).toContain('role="status">Saved 2 changes.');
+  });
+});
+
+describe("the draft's small steps", () => {
+  it("sets an own switch, and back to what is saved it is no change", () => {
+    const d = startDraft(VIEW);
+    const fly = m("iron-fly-1000");
+    const off = switchOwn(d, fly, false);
+    expect(off.switches).toEqual({ "iron-fly-1000": false });
+    expect(switchOwn(off, fly, true)).toEqual(d);
+  });
+
+  it("keeps one that was leaving, its switch and its share with it", () => {
+    const d = startDraft(VIEW);
+    const at = (x: GroupsChange) => placement(VIEW, x).find((r) => r.m.name === "iron-condor-1345")!;
+    const out = removeFromGroup(d, at(d));
+    expect(changeItems(VIEW, out)).toHaveLength(3);
+    expect(keepIn(VIEW, out, at(out))).toEqual(d);
+  });
+
+  it("sets a share, and the last one taken away takes the key with it", () => {
+    const d = startDraft(VIEW);
+    const more = setShare(d, "default", "iron-fly-1000", 20);
+    expect(more.groups.default!.shares).toEqual({ "iron-condor-1345": 50, "iron-fly-1000": 20 });
+    const none = setShare(setShare(more, "default", "iron-fly-1000", undefined), "default", "iron-condor-1345", undefined);
+    expect("shares" in none.groups.default!).toBe(false);
+  });
+
+  it("maps the check's answer by name, those in no group with it", () => {
+    expect([...afterMap({ ok: true, after: VIEW }).keys()]).toEqual(["iron-condor-1345", "iron-fly-1000", "par-a1-fly-1000"]);
+    expect(afterMap(null).size).toBe(0);
   });
 });
 
@@ -323,31 +503,9 @@ describe("the retired switch at the foot of an automation's page", () => {
   });
 });
 
-describe("the budget's help and its backtest suggestion", () => {
-  it("puts a ? beside allocation, max risk and share, each explaining itself", () => {
-    const out = html(<GroupsFlow view={VIEW} />, "/automations/groups?group=default");
-    expect(out).toContain('aria-label="What is the allocation?"');
-    expect(out).toContain('aria-label="What is the max risk?"');
-    expect(out).toContain('aria-label="What is a share?"');
-    for (const tip of Object.values(GROUP_TIPS)) expect(tip.length).toBeGreaterThan(60);
-    expect(html(<FieldTip id="share" label="What is a share?" />)).toContain('aria-expanded="false"');
-  });
-
-  it("asks the members' backtests for the max risk and shares", () => {
-    const view: GroupsEditView = {
-      ...VIEW,
-      groups: [{ ...VIEW.groups[0]!, budget: { today: {}, pending: null, dated: false, history: [] } }],
-    };
-    expect(html(<GroupsFlow view={view} />, "/automations/groups?group=default")).toContain('class="wait"');
-  });
-});
-
 describe("removing an automation from its group", () => {
-  it("each member has Remove and no move-to menu", () => {
-    const out = html(<GroupsFlow view={VIEW} />, "/automations/groups?group=default");
-    expect(out).toContain('aria-label="Remove iron-condor-1345 from default"');
-    expect(out).not.toContain('aria-label="Move iron-condor-1345"');
-    expect(out).not.toContain(">move to<");
+  it("is offered on the picked one", () => {
+    expect(html(<GroupsFlow view={VIEW} />, GROUP)).toContain("Take it out of the group");
   });
 
   it("takes it out and switches it off, so it does not trade on its own", () => {
@@ -385,6 +543,9 @@ describe("the add list", () => {
     };
     const rows = placement(view, startDraft(view));
     expect(addable(rows, "default").map((r) => r.m.name)).toEqual(["orb-put-spread"]);
+    // One just added stays listed, so it can be taken back.
+    const added = placement(view, moveTo(startDraft(view), "orb-put-spread", null, null, "default"));
+    expect(addable(added, "default").map((r) => [r.m.name, r.now])).toEqual([["orb-put-spread", "default"]]);
   });
 });
 
@@ -451,18 +612,15 @@ describe("readiness warns and never holds a save", () => {
   });
 
   it("nothing in the save's check reads readiness", () => {
-    const src = fs.readFileSync(path.join(__dirname, "../src/pages/Automations/AutomationsGroups.tsx"), "utf-8");
-    const body = src.slice(src.indexOf("export function saveReady("), src.indexOf("function SaveBar("));
+    const at = (f: string) => fs.readFileSync(path.join(__dirname, "../src/pages/Automations", f), "utf-8");
+    const draft = at("groupDraft.ts");
+    const from = draft.slice(draft.indexOf("export function saveReady("));
+    const body = from.slice(0, from.indexOf("\n}"));
     expect(body).toContain("check.ok");
-    expect(body.replace(/^\s*\*.*$/gm, "")).not.toMatch(/readiness|notReady/i);
-    const save = src.slice(src.indexOf("function SaveBar("));
+    expect(body).not.toMatch(/readiness|notReady/i);
+    const save = at("GroupSaveBar.tsx");
     expect(save).toContain("const ready = saveReady(items.length, empty.on.length, check);");
     expect(save).toMatch(/disabled=\{busy \|\| !ready\}/);
     expect(save).not.toMatch(/useAutomationsReadiness|notReady\(/);
-  });
-
-  it("each member's row has a readiness cell", () => {
-    const out = html(<GroupsFlow view={VIEW} />, "/automations/groups?group=default");
-    expect(out).toContain("<th>readiness</th>");
   });
 });

@@ -2,15 +2,15 @@ import { describe, it, expect } from "vitest";
 import type { GroupsEditView } from "@console/shared";
 import {
   limitCount,
-  limitSentences,
   limitsMoved,
+  limitName,
   limitValue,
   pendingWords,
   refusedFoot,
   refusedTotal,
   refusedRow,
 } from "../src/pages/Automations/groupLimits";
-import { changeItems, startDraft } from "../src/pages/Automations/AutomationsGroups";
+import { changeItems, startDraft } from "../src/pages/Automations/groupDraft";
 
 /** A group's limits on the Groups page (#1732), in the module's own words (`words.GROUP_LIMITS`). */
 const W = {
@@ -41,24 +41,15 @@ const R = {
 };
 
 describe("a group's limits", () => {
-  it("reads each limit set as its sentence, and none as nothing", () => {
-    expect(limitSentences({ per_day: 2, max_open: 3, exclude: "same_side" }, W)).toEqual([
-      "at most 2 entries a day",
-      "at most 3 open at once",
-      "one bet per symbol and side",
-    ]);
-    expect(limitSentences({ allocation: 9300 }, W)).toEqual([]);
-    expect(limitSentences(undefined, W)).toEqual([]);
-  });
-
   it("words a limit's value for the change list, blank as any and no rule as allowed", () => {
     expect(limitValue("per_day", 3, W)).toBe("3");
     expect(limitValue("max_open", undefined, W)).toBe("any");
     expect(limitValue("exclude", undefined, W)).toBe("allowed");
     expect(limitValue("exclude", "same_side_expiry", W)).toBe("one per symbol, side and expiry");
-    // Before the module's words load: no rule still reads "allowed", a rule its own key.
+    // Before the module's words load: the same words, never a raw key.
     expect(limitValue("exclude", undefined, undefined)).toBe("allowed");
-    expect(limitValue("exclude", "same_side", undefined)).toBe("same_side");
+    expect(limitValue("exclude", "same_side", undefined)).toBe("one per symbol and side");
+    expect(limitName("per_day", undefined)).toBe("Entries a day");
   });
 
   it("knows when a limit moved", () => {
@@ -72,8 +63,8 @@ describe("a group's limits", () => {
     const today = { allocation: 9300, max_risk: 4000, per_day: 2, exclude: "same_side" as const };
     expect(pendingWords(today, { ...today, per_day: 3 }, W)).toBe("at most 3 entries a day");
     expect(pendingWords(today, { allocation: 9300, max_risk: 4000, per_day: 2 }, W)).toBe("same bet allowed");
-    expect(pendingWords(today, { ...today, max_risk: 5000, max_open: 4 }, W)).toBe("max risk $5,000 · at most 4 open at once");
-    expect(pendingWords(today, { max_risk: 4000, exclude: "same_side" }, W)).toBe("no allocation · entries a day any");
+    expect(pendingWords(today, { ...today, max_risk: 5000, max_open: 4 }, W)).toBe("risk cap $5,000 · at most 4 open at once");
+    expect(pendingWords(today, { max_risk: 4000, exclude: "same_side" }, W)).toBe("no money set · entries a day any");
   });
 
   it("counts every rule's refusals and names the ones that bound", () => {

@@ -160,7 +160,7 @@ when one member has no bound. The groups view carries it, each member's `shape` 
 `budget` (today, a change waiting, whether a change is dated).
 
 **Groups as a unit** (`groupread.py`, pure; `cli groups-read`). Each group's members' closed trades
-stacked (`analytics`' line with its running net), the net and drawdown as shares of the
+stacked (`analytics`' line with its running net and where its largest fall starts and ends), the net and drawdown as shares of the
 allocation each trade's session carried (`config.budget_at`, the configured figure), added, never compounded, the most `capital` open at once against its `max_risk` and each member's against its
 share (a position counts from its entry session through its exit session, so the figure is an upper
 bound at a session's grain), the sessions missed with a group rule by which one bound

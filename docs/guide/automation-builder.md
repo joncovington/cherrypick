@@ -666,19 +666,19 @@ never a verdict. Declaring changes nothing the automation trades. See [Research]
 2. **Test it ›**, then **Explore run** in Backtest › library, over one contract first, to see whether
    the trade works at all.
 3. **Add it to a group.** Open `/automations/groups` (**Its group ›** on the saved automation goes there). In
-   the group's drill-in, **+ Add automations** brings it in. A new group starts off.
+   the group's page, **Add automations** brings it in. A new group starts off.
 4. **Switch it on.** Switch the automation on in its group, and the group on if it is off, then **Review**
    and **Save** in the bar along the bottom. **Review** lists each change and asks the automations module
    what it does to trading: who starts, who stops, and anything starting that failed its research.
    An automation that starts with something not ready gets an amber chip in the bar and its three
    readiness chips in the Review: no finished explore run of it as saved, no reference pinned, or a skip
    label the calendar cannot answer for today. They are warnings. Nothing is blocked, and Save works as
-   it would without them. The same chips sit at the top right of the automation's own page and its page
-   in Groups, and each row of a group's members has one chip that says `ready` or counts what is not.
-5. **Start date.** Anything switched on starts today when today is a trading day and its first entry window
+   it would without them. The same chips sit at the top right of the automation's own page, and the one
+   picked in Groups has one chip that says `ready` or counts what is not.
+5. **First day.** Anything switched on starts today when today is a trading day and its first entry window
    opens more than ten minutes (the stream lead) from the moment of saving, else the next trading day. A
    group starts today only when every automation it switches on would. You can set an automation's own
-   start to any later date.
+   first day to any later date.
 
 The orchestrator ticks the paper loop every minute and reads the file each tick. An automation switched on
 in the file by hand works the same way, but the Groups check is safer: it sets the start and refuses an
