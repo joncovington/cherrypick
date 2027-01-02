@@ -62,7 +62,8 @@ It prints JSON, which looks like a lot but has a few fields worth reading.
 - Under `jobs`, one entry per job. For each, read:
   - `enabled` and `enabled_reason`. A job that is off with a reason is healthy.
   - `schedule`, and `next_run` for an interval job.
-  - `last_start` and `last_exit_code`. Zero is a clean finish.
+  - `last_start` and `last_exit_code`. Zero is a clean finish. Some data jobs add `last_exit_class`, the
+    reason in words: `source down` means it is still trying, `lost` means that data can no longer be had.
   - `consecutive_failures` and `backoff_until`. A job that keeps failing waits longer between tries,
     up to ten minutes, so it cannot loop hot.
   - `missed` on a daily job: the time it was due passed before the supervisor could run it.

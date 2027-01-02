@@ -179,7 +179,10 @@ never a second opinion. Two reads go beyond a file, both cached and read-only: `
 checkout holds; which processes predate their package's newest commit) and one `python -c`
 (interpreter and package versions). No control path: restarts and holds stay with `run.py`.
 The supervisor tab's jobs table opens on the jobs that need attention (a warn or critical level) and
-says so when none does; running jobs and every job are on its filter.
+says so when none does; running jobs and every job are on its filter. A last exit shows the suite's
+word for it (`last_exit_class`; a pipeline's is its failed step's) instead of a bare code, with the code
+on hover. The page reads the word, never the number: lost data is not a failure, and a source that is down
+or has not posted is `waiting`, out of the attention list, until the job's window ends.
 The data tab also asks `cherrypick.core` two things (`services/dataEvidenceBridge.ts`): quote-history
 coverage (`python -m cherrypick.core.quotehistory coverage`, which reads only through
 `core.quotehistory.session()`, so this package holds no SQL against `gex_quote_history`) and

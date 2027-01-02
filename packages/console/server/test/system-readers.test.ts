@@ -87,6 +87,62 @@ describe("supervisor jobs", () => {
     expect(byId["running"]).toMatchObject({ state: "running", runningPid: process.pid });
   });
 
+  it("an exit is read from the suite's word for it, never its number", () => {
+    const { config, root } = home();
+    const soon = Date.now() / 1000 + 600;
+    const row = (code: number, word: string | null, over: Record<string, unknown> = {}) => ({
+      kind: "daily",
+      enabled: true,
+      last_exit_code: code,
+      consecutive_failures: 0,
+      ...(word === null ? {} : { last_exit_class: word }),
+      ...over,
+    });
+    const steps = (...s: Array<Record<string, unknown>>) => ({ result: "failed", failed_step: s[0]!["id"], steps: s });
+    write(root, "state/supervisor-jobs.json", {
+      written_at: NOW_ISO(),
+      jobs: {
+        lost: row(81, "lost"),
+        waiting: row(75, "source down", { backoff_until: soon }),
+        due: row(69, "not posted yet", { backoff_until: soon - 1200 }), // its time came; the next pass starts it
+        gaveup: row(75, "source down", { backoff_until: null, last_fire_day: "2027-01-01" }),
+        missed: row(75, "source down", { backoff_until: soon, missed: NOW_ISO() }),
+        disagrees: row(65, "data disagrees", { consecutive_failures: 1 }),
+        unlisted: row(75, null, { backoff_until: soon, consecutive_failures: 1 }), // its 75 is its own
+        pipe: row(65, "data disagrees", {
+          consecutive_failures: 1,
+          steps: steps({ id: "fetch", status: "failed", class: "source down" }, { id: "b", status: "ok" }),
+        }),
+        pipewaits: row(75, "source down", {
+          backoff_until: soon,
+          steps: steps({ id: "check", status: "failed", class: "data disagrees" }, { id: "fetch", status: "failed", class: "source down" }),
+        }),
+        pipeplain: row(1, "failed", { consecutive_failures: 1, steps: steps({ id: "land", status: "failed" }) }),
+        pipelost: row(0, null, { steps: { result: "ok", failed_step: null, steps: [{ id: "a", status: "lost", class: "lost" }] } }),
+      },
+    });
+    const byId = Object.fromEntries(readSystemSupervisor(config).jobs.map((j) => [j.id, j]));
+    const quiet = { lastExitFailed: false };
+    const failing = { state: "failing", level: "warn", lastExitFailed: true };
+    expect(byId["lost"]).toMatchObject({ state: "idle", level: "ok", lastExitClass: "lost", ...quiet });
+    expect(byId["waiting"]).toMatchObject({ state: "waiting", level: "unknown", lastExitClass: "source down", ...quiet });
+    expect(byId["due"]).toMatchObject({ state: "waiting", lastExitClass: "not posted yet", ...quiet });
+    // The window is over: the same word is a failure now.
+    expect(byId["gaveup"]).toMatchObject({ ...failing, lastExitClass: "source down" });
+    expect(byId["missed"]).toMatchObject({ level: "warn", lastExitFailed: true });
+    expect(byId["disagrees"]).toMatchObject({ ...failing, lastExitClass: "data disagrees" });
+    expect(byId["unlisted"]).toMatchObject({ state: "backoff", lastExitClass: null, lastExitFailed: true });
+    // A pipeline says what its step said, not its own code for "not tried again today".
+    expect(byId["pipe"]).toMatchObject({ ...failing, lastExitClass: "source down", lastExitStep: "fetch" });
+    expect(byId["pipewaits"]).toMatchObject({ state: "waiting", lastExitClass: "source down", lastExitStep: null, ...quiet });
+    expect(byId["pipeplain"]).toMatchObject({ ...failing, lastExitClass: "failed", lastExitStep: "land" });
+    expect(byId["pipelost"]).toMatchObject({ state: "idle", level: "ok", lastExitClass: null, ...quiet });
+
+    const tile = readSystemHealth(config).checks.find((c) => c.key === "jobs")!;
+    expect(tile.value).toBe("6 of 11 need attention");
+    expect(tile.lines).toContain("disagrees: failing (data disagrees)");
+  });
+
   it("the supervisor is alive only with a fresh heartbeat AND its pid present", () => {
     const { config, root } = home();
     write(root, "state/supervisor.last.json", { ts: NOW_ISO(), pid: process.pid, started_at: NOW_ISO(), loop_seq: 9 });
