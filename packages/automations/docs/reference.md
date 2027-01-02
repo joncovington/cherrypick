@@ -175,6 +175,15 @@ open read's own path, ended at the close with the booked net (a settled trade at
 settled at), its best and worst net over those points, the structure's price per share at both ends, and every cycle
 of a long that was rolled, walked both ways by `rolled_from`, with the net of the ones that have ended added up.
 
+**Every decision** (`decided.py`; `cli decided`, `decided-one`, `decided-rule`, the console's decisions tab). Over the
+entry register, the ledger and the minute record, all read-only. `read` is one decision per automation per session it
+was due, worded by the same function as the day's own read (`day.decision_of`), with the trades that ended or rolled and
+the sessions with no minute record. `one` opens a decision from that session's record: each try with its reading, every
+rule as the automation stood then, passed, not met or not reached, and what it opened. `rule` follows the gate a
+decision turned on over its other sessions, at most 60 read: each reading, whether the loop passed it that day by the
+range it had then, and the closest miss. A decision that turned on no number has no rule to follow.
+Where the loop was stopped again after the last try on record, the register's reason stands, and `one` gives no rules and `rule` nothing.
+
 **Groups as a unit** (`groupread.py`, pure; `cli groups-read`). Each group's members' closed trades
 stacked (`analytics`' line with its running net and where its largest fall starts and ends), the net and drawdown as shares of the
 allocation each trade's session carried (`config.budget_at`, the configured figure), added, never compounded, the most `capital` open at once against its `max_risk` and each member's against its

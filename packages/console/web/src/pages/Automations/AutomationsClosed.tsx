@@ -22,12 +22,10 @@ import { CardHelpButton } from "../../components/CardHelp";
 import { CardWait } from "../../components/CardWait";
 import { Card } from "../../components/DataTable";
 import { ExperimentalChip } from "../../components/ExperimentalChip";
-import { MeasurementBreaks } from "../../components/MeasurementBreaks";
 import { MODELLED_WORDS } from "../../components/ModelledMark";
 import { Section } from "../../components/Section";
 import { WarnChip } from "../../components/WarnChip";
-import { DateRangePicker } from "../../components/table/DatePicker";
-import { etToday, presetRange, useUrlDateRange } from "../../components/table/DateRange";
+import { etToday, useUrlDateRange } from "../../components/table/DateRange";
 import { useAutomationsClosed, useAutomationTrade } from "../../lib/api";
 import { capital, endedClass, endedWords, reach } from "../../lib/automationsClosed";
 import { strikeWords } from "../../lib/automationsOpen";
@@ -37,13 +35,14 @@ import { fmtUsd } from "../../components/summary/kit";
 import { TESTED_STATUS } from "../../lib/testedStatus";
 import { Money, NR, NetBars, Rows, help, shortDay, type Row } from "../Earnings/EarningsParts";
 import { Lead } from "../Live/PortfolioCards";
-import { Cash, Cost, Foot, IntegrityChip, More, Pick, ZeroBar, dayLabel } from "../Meic/SummarySlide";
+import { Cash, Cost, Foot, More, ZeroBar, dayLabel } from "../Meic/SummarySlide";
 import { Empty } from "../Screeners/IncomeParts";
 import { useParamState } from "../Screeners/ScreenerParts";
 import { Legs } from "./AutomationDayPick";
+import { AutomationFilters } from "./AutomationFilters";
 import { LoopChip } from "./AutomationsDay";
 import { OpenGraphs } from "./OpenGraphs";
-import { automationHref } from "./automationsModels";
+import { automationHref, decisionHref } from "./automationsModels";
 
 /* --- the header ----------------------------------------------------------------------------- */
 
@@ -69,25 +68,7 @@ export function AutomationsHistoryHead() {
 
 /* --- the filters ---------------------------------------------------------------------------- */
 
-const SPANS = ["week", "month", "30 days", "all"] as const;
-type Span = (typeof SPANS)[number];
-const spanRange = (s: Span, today: string): [string | null, string | null] =>
-  s === "all" ? [null, null] : presetRange(s === "30 days" ? "30d" : s, today);
-const spanOf = (from: string | null, to: string | null, today: string): Span | null =>
-  SPANS.find((s) => {
-    const [f, t] = spanRange(s, today);
-    return f === from && t === to;
-  }) ?? null;
-
-const FILTERS = ["auto", "symbol", "how"] as const;
-type Filter = (typeof FILTERS)[number];
-type Picked = Record<Filter, string | null>;
-
-const FILTER: Record<Filter, { name: string; all: string; of: (v: string) => string }> = {
-  auto: { name: "automation", all: "every automation", of: (v) => v },
-  symbol: { name: "symbol", all: "every symbol", of: (v) => v },
-  how: { name: "ending", all: "every ending", of: endedWords },
-};
+type Picked = Record<"auto" | "symbol" | "how", string | null>;
 const NONE: Picked = { auto: null, symbol: null, how: null };
 
 function FilterRow({
@@ -101,58 +82,30 @@ function FilterRow({
   onFilter: (changes: Partial<Picked>) => void;
   breaks: AutomationsPayload["measurementBreaks"];
 }) {
-  const [open, setOpen] = useState(false);
-  const { from, to, setRange } = useUrlDateRange();
-  const today = t?.today ?? etToday();
-  const choices: Record<Filter, string[]> = {
-    auto: t?.options.automations ?? [],
-    symbol: t?.options.symbols ?? [],
-    how: (t?.options.endings ?? []).map((e) => (e === "" ? "none" : e)),
-  };
   return (
-    <div className="card mt-head ac-filters" role="group" aria-label="Which trades">
-      <div className="ac-filter-row">
-        <Pick label="range" options={SPANS} value={spanOf(from, to, today)} onPick={(s) => setRange(...spanRange(s, today))} />
-        <DateRangePicker from={from} to={to} today={today} onChange={setRange} />
-        {FILTERS.map((k) => {
-          const value = picked[k];
-          // A choice from the address stays listed when the range holds none of it.
-          const list = value === null || choices[k].includes(value) ? choices[k] : [value, ...choices[k]];
-          return (
-            <select
-              key={k}
-              className={`review-session-select ${value === null ? "" : "scope-select-off-default"}`}
-              aria-label={FILTER[k].name}
-              value={value ?? ""}
-              onChange={(e) => onFilter({ [k]: e.target.value === "" ? null : e.target.value })}
-            >
-              <option value="">{FILTER[k].all}</option>
-              {list.map((v) => (
-                <option key={v} value={v}>
-                  {FILTER[k].of(v)}
-                </option>
-              ))}
-            </select>
-          );
-        })}
-        {FILTERS.some((k) => picked[k] !== null) && (
-          <button type="button" className="link-button" onClick={() => onFilter(NONE)}>
-            Clear filters
-          </button>
-        )}
-        <span className="ac-filter-chips">
-          <span className="chip" title="A trade that expired counts on the day its settlement is booked, usually the next morning.">
-            by the day a trade closed
-          </span>
-          {breaks.length > 0 ? <IntegrityChip p={{ integrity: true }} open={open} onToggle={() => setOpen((v) => !v)} /> : null}
+    <AutomationFilters
+      label="Which trades"
+      today={t?.today ?? etToday()}
+      picked={picked}
+      onFilter={onFilter}
+      breaks={breaks}
+      filters={[
+        { key: "auto", name: "automation", all: "every automation", choices: t?.options.automations ?? [] },
+        { key: "symbol", name: "symbol", all: "every symbol", choices: t?.options.symbols ?? [] },
+        {
+          key: "how",
+          name: "ending",
+          all: "every ending",
+          choices: (t?.options.endings ?? []).map((e) => (e === "" ? "none" : e)),
+          of: endedWords,
+        },
+      ]}
+      chips={
+        <span className="chip" title="A trade that expired counts on the day its settlement is booked, usually the next morning.">
+          by the day a trade closed
         </span>
-      </div>
-      {open ? (
-        <div className="mt-integrity-body">
-          <MeasurementBreaks breaks={breaks} />
-        </div>
-      ) : null}
-    </div>
+      }
+    />
   );
 }
 
@@ -466,6 +419,7 @@ function TradeDetail({ row, onCycle }: { row: AutomationClosedRow; onCycle: (c: 
       <More to={`/automations/summary?date=${row.exitSession ?? row.closedOn}&auto=${encodeURIComponent(row.arm)}`}>
         What it did that day
       </More>
+      {d?.rolled === true ? null : <More to={decisionHref(row.arm, row.entrySession)}>Why it entered</More>}
     </Foot>
   );
   const money = (

@@ -152,6 +152,9 @@ describe("Automations › history", () => {
     expect(said).toContain("Price per share, opened 42.10 db");
     expect(said).toContain("Price per share, closed 52.45 cr");
     expect(said).toContain("Held 5 sessions");
+    // A roll opened by itself: there is no entry decision to read.
+    expect(out).toContain(`href="/automations/decisions?pick=${d.positionId.replace(":", "&amp;date=")}"`);
+    expect(html(list(CLOSED), at, { ...d, rolled: true })).not.toContain("decisions?pick=");
     expect(said).not.toContain("One long, rolled");
     expect(words(list(CLOSED), at, { ...d, priced: false })).toContain("No price was recorded between the two ends.");
   });

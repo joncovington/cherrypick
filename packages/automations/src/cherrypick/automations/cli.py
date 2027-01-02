@@ -27,6 +27,10 @@ is read-only.
                and by closing day (`openread.read`). The console's positions page
     trade      one closed trade as it went (--id): its price and its net while it was open, what it held,
                and the cycles of a rolled long (`closedread.read`). The console's history page
+    decided    every decision on the register, and each trade that ended or rolled (`decided.read`).
+               `decided-one` (--name, --date) opens one: its tries, its rules and what it opened;
+               `decided-rule` (and --from, --to) reads the rule it turned on, on each of its sessions.
+               The console's decisions page
     replay     run a replay record file again and say where the decisions differ
     ahead      one automation's next sessions (--name): what its weekdays, event skips and event exits
                do there, its filter gates in words, and its record on each kind of day (`core.ahead`)
@@ -439,6 +443,67 @@ def cmd_trade(args) -> int:
         conn.close()
 
 
+def _decided(args, read) -> int:
+    """A decisions read: `read(decided, arms, conn, now)` over the ledger read-only and the minute record. No
+    ledger has decided nothing."""
+    from datetime import date
+
+    from cherrypick.core.clock import minute_of_day, now_et
+
+    from . import db, decided
+
+    for flag in ("date", "first", "last"):
+        value = getattr(args, flag, None)
+        try:
+            if value is not None:
+                date.fromisoformat(value)
+        except ValueError:
+            return _print({"ok": False, "error": f"{value!r} is not YYYY-MM-DD"})
+    try:
+        arms = config_mod.load_arms(config_mod.load_config(args.config))
+    except ValueError as exc:
+        return _print({"ok": False, "error": f"arms: {exc}"})
+    if not Path(db.resolve_path(args.db)).exists():
+        return _print({"ok": True, "absent": True})
+    now = now_et()
+    conn = db.connect_ro(args.db)
+    try:
+        return _print(read(decided, arms, conn, {"today": now.date(), "now_minute": minute_of_day(now)}))
+    finally:
+        conn.close()
+
+
+def cmd_decided(args) -> int:
+    """Every decision, and every trade that ended or rolled (`decided.read`)."""
+    from . import record
+
+    where = record.replay_dir()
+    return _decided(args, lambda d, arms, conn, now: d.read(arms, conn, directory=where, **now))
+
+
+def cmd_decided_one(args) -> int:
+    """One decision opened (`decided.one`)."""
+    from . import record
+
+    where = record.replay_dir()
+    return _decided(
+        args, lambda d, arms, conn, now: d.one(arms, conn, args.name, args.date, directory=where, **now)
+    )
+
+
+def cmd_decided_rule(args) -> int:
+    """The rule one decision turned on, on each session (`decided.rule`)."""
+    from . import record
+
+    where = record.replay_dir()
+    return _decided(
+        args,
+        lambda d, arms, conn, now: d.rule(
+            conn, args.name, args.date, directory=where, first=args.first, last=args.last, **now
+        ),
+    )
+
+
 def cmd_replay(args) -> int:
     from . import events, record
 
@@ -714,6 +779,15 @@ def main(argv=None) -> int:
     p = sub.add_parser("trade")
     p.add_argument("--id", required=True, help="a closed trade's position id")
     p.set_defaults(fn=cmd_trade)
+    sub.add_parser("decided").set_defaults(fn=cmd_decided)
+    for command, fn in (("decided-one", cmd_decided_one), ("decided-rule", cmd_decided_rule)):
+        p = sub.add_parser(command)
+        p.add_argument("--name", required=True, help="an automation")
+        p.add_argument("--date", required=True, help="YYYY-MM-DD: the session it decided on")
+        if fn is cmd_decided_rule:
+            p.add_argument("--from", dest="first", help="YYYY-MM-DD: the first session to read")
+            p.add_argument("--to", dest="last", help="YYYY-MM-DD: the last")
+        p.set_defaults(fn=fn)
     p = sub.add_parser("day")
     p.add_argument("--date", help="YYYY-MM-DD; default today, or the latest session the ledger holds")
     p.set_defaults(fn=cmd_day)

@@ -80,6 +80,9 @@ import type {
   AutomationsEntries,
   AutomationsDay,
   AutomationsClosed,
+  AutomationsDecided,
+  AutomationDecidedOne,
+  AutomationDecidedRule,
   AutomationsOpen,
   AutomationTrade,
   ChangesModule,
@@ -2532,6 +2535,38 @@ export function useAutomationTrade(id: string) {
     // A trade that could not be read is asked for again, on its own and on opening it again.
     staleTime: (query) => (query.state.data?.ok === false ? 0 : 60_000),
     refetchInterval: (query) => (query.state.data?.ok === false ? 60_000 : false),
+  });
+}
+
+/** The decisions tab: every decision of a range, narrowed, and the trades that ended in it. */
+export function useAutomationsDecided(q: { from: string | null; to: string | null; auto: string | null; symbol: string | null }) {
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries(q)) if (v !== null) params.set(k, v);
+  return useQuery<AutomationsDecided>({
+    queryKey: ["automations-decided", params.toString()],
+    queryFn: () => getJson<AutomationsDecided>(`/api/automations/decided?${params.toString()}`),
+    refetchInterval: 60_000,
+    placeholderData: (prev) => prev,
+  });
+}
+
+/** One decision opened: its tries, its rules and what it opened. */
+export function useAutomationDecidedOne(name: string, date: string) {
+  return useQuery<AutomationDecidedOne>({
+    queryKey: ["automation-decided-one", name, date],
+    queryFn: () => getJson<AutomationDecidedOne>(`/api/automations/decided/one?name=${encodeURIComponent(name)}&date=${date}`),
+    refetchInterval: 60_000,
+  });
+}
+
+/** The rule one decision turned on, on each session of the range. */
+export function useAutomationDecidedRule(q: { name: string; date: string; from: string | null; to: string | null }) {
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries(q)) if (v !== null) params.set(k, v);
+  return useQuery<AutomationDecidedRule>({
+    queryKey: ["automation-decided-rule", params.toString()],
+    queryFn: () => getJson<AutomationDecidedRule>(`/api/automations/decided/rule?${params.toString()}`),
+    refetchInterval: 60_000,
   });
 }
 

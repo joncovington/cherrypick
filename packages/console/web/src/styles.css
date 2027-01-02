@@ -33368,6 +33368,515 @@ button.ac-row:hover {
   }
 }
 
+/* Automations > decisions: a square for every decision, the one picked with its tries and its rules beside that day by the
+   clock, and its rule on every session. The filters are history's (`ac-`). */
+.dq-layout {
+  --dq-rule: color-mix(in srgb, var(--text-muted) 40%, var(--surface));
+}
+.dq-layout i.dq-k,
+.dq-layout .dq-sq.dq-k {
+  background: var(--dq-rule);
+}
+.dq-layout :is(i, button).dq-k.is-entered {
+  background: var(--accent-text);
+}
+.dq-layout :is(i, button).dq-k.is-full {
+  background: color-mix(in srgb, var(--accent-text) 42%, var(--surface));
+}
+.dq-layout :is(i, button).dq-k.is-unplaced {
+  background: color-mix(in srgb, var(--text-muted) 78%, var(--surface));
+}
+.dq-layout :is(i, button).dq-k.is-no_data {
+  background: color-mix(in srgb, var(--neg) 78%, var(--surface));
+}
+.dq-layout :is(i, button).dq-k.is-pending {
+  background: none;
+  box-shadow: inset 0 0 0 2px var(--accent-text);
+}
+.dq-layout i.dq-key.is-none {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--text-muted);
+}
+.dq-layout i.dq-key:is(.is-end, .is-roll) {
+  border-radius: 50%;
+  background: var(--text);
+}
+.dq-layout i.dq-key.is-roll {
+  background: none;
+  box-shadow: inset 0 0 0 2px var(--text);
+}
+.dq-layout .mt-legend b {
+  margin-left: 4px;
+  color: var(--text);
+  font-family: var(--num-face);
+  font-weight: var(--fw-strong);
+}
+.dq-stack.mt-stack {
+  height: 14px;
+  margin: 28px 0 12px;
+}
+.dq-layout .dq-stack ~ .lt-sums {
+  margin-top: 28px;
+}
+.dq-why,
+.dq-tries,
+.dq-rules,
+.dq-day {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dq-why li + li,
+.dq-day li + li {
+  border-top: 1px solid var(--border);
+}
+.dq-why button {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) 32px;
+  align-items: center;
+  gap: var(--sp-16);
+  width: 100%;
+  min-height: 52px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--r-m);
+  background: none;
+  color: var(--text);
+  font-size: var(--fs-12);
+  text-align: left;
+  cursor: pointer;
+}
+.dq-why button:hover,
+.dq-day li > :is(button, a):hover {
+  background: var(--surface-hover);
+}
+.dq-why button[aria-pressed="true"],
+.dq-day li.is-on > button {
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  box-shadow: inset 2px 0 0 var(--accent-text);
+}
+.dq-why small {
+  display: block;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--fs-11);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dq-why b {
+  font-family: var(--num-face);
+  font-weight: var(--fw-strong);
+  text-align: right;
+}
+.dq-bar {
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: var(--surface-hover);
+  overflow: hidden;
+}
+.dq-bar i {
+  display: block;
+  height: 100%;
+  border-radius: var(--r-pill);
+}
+/* The grid. */
+.dq-grid {
+  margin-bottom: 16px;
+}
+.dq-row {
+  display: grid;
+  grid-template-columns: 176px minmax(0, 1fr) 64px;
+  align-items: center;
+  gap: var(--sp-16);
+  min-height: 48px;
+  border-top: 1px solid var(--border);
+  font-size: var(--fs-12);
+}
+.dq-row.dq-cols {
+  align-items: end;
+  min-height: 0;
+  padding-bottom: 8px;
+  border-top: 0;
+  color: var(--text-muted);
+}
+.dq-cells {
+  display: grid;
+  gap: var(--sp-4);
+}
+.dq-cols .dq-cells > span {
+  font-family: var(--num-face);
+  font-size: var(--fs-11);
+  text-align: center;
+}
+.dq-cols small {
+  display: block;
+  height: 16px;
+  font-size: var(--fs-11);
+}
+.dq-name b,
+.dq-day b {
+  font-family: var(--num-face);
+  font-weight: var(--fw-strong);
+}
+.dq-name b {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.dq-name small {
+  color: var(--text-muted);
+  font-size: var(--fs-11);
+}
+.dq-row > :last-child {
+  color: var(--text-muted);
+  font-family: var(--num-face);
+  text-align: right;
+  white-space: nowrap;
+}
+.dq-sq {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 28px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-s);
+}
+.dq-sq.is-none {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+button.dq-sq {
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+button.dq-sq:hover {
+  filter: brightness(1.2);
+}
+.dq-sq.is-dim {
+  opacity: 0.22;
+}
+.dq-sq.is-dim[aria-pressed="true"] {
+  opacity: 0.5;
+}
+/* A shadow, so the shared focus ring is still seen on it. */
+.dq-sq[aria-pressed="true"] {
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 4px var(--text);
+}
+.dq-sq u {
+  position: absolute;
+  top: calc(50% - 4px);
+  left: calc(50% - 4px);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text);
+  box-shadow: 0 0 0 1px var(--surface);
+}
+.dq-sq u.is-roll {
+  background: none;
+  box-shadow: inset 0 0 0 2px var(--text);
+}
+.dq-pages {
+  justify-content: flex-start;
+  font-size: var(--fs-12);
+}
+.dq-pages button:disabled {
+  color: var(--text-muted);
+  cursor: default;
+  opacity: 0.5;
+}
+/* The square picked, and that day. */
+.pf-layout .pf-row > .card.dq-pick {
+  grid-column: span 7;
+  align-self: start;
+}
+.pf-layout .pf-row > .card.dq-log {
+  grid-column: span 5;
+  align-self: start;
+}
+.dq-leads {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-16);
+}
+.dq-graph .ad-times span {
+  white-space: nowrap;
+}
+.dq-needs {
+  font-family: var(--text-face);
+  font-size: var(--fs-20);
+}
+.dq-pick h4 {
+  margin: 28px 0 12px;
+  font-size: var(--fs-12);
+  font-weight: var(--fw-strong);
+}
+.dq-note {
+  margin: 16px 0 0;
+  font-size: var(--fs-12);
+}
+.dq-tries {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+  gap: var(--sp-8);
+}
+.dq-tries li {
+  max-width: 220px;
+  padding: 10px 12px;
+  border-bottom: 2px solid var(--dq-rule);
+  border-radius: var(--r-m);
+  background: var(--surface-raised);
+}
+.dq-tries li.is-entered {
+  border-bottom-color: var(--accent-text);
+}
+.dq-tries small {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--fs-11);
+}
+.dq-tries b {
+  display: block;
+  margin: 2px 0;
+  font-family: var(--num-face);
+  font-size: var(--fs-16);
+  font-weight: var(--fw-strong);
+}
+.dq-tries b.is-words {
+  font-family: inherit;
+  font-size: var(--fs-12);
+}
+.dq-rules li {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) auto 104px;
+  align-items: center;
+  gap: var(--sp-12);
+  min-height: 48px;
+  border-top: 1px solid var(--border);
+  font-size: var(--fs-12);
+}
+.dq-rules i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--mt-pos);
+}
+.dq-rules .is-bad i {
+  background: var(--warn);
+}
+.dq-rules .is-rest i {
+  background: none;
+  box-shadow: inset 0 0 0 2px var(--text-muted);
+}
+.dq-rules small {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--fs-11);
+}
+.dq-rules b {
+  max-width: 220px;
+  font-family: var(--num-face);
+  font-weight: var(--fw-strong);
+  text-align: right;
+}
+.dq-rules .is-bad b {
+  color: var(--warn);
+}
+.dq-rules .is-rest,
+.dq-rules .is-rest b {
+  color: var(--text-muted);
+  font-weight: inherit;
+}
+.dq-rules li > :last-child {
+  justify-self: end;
+}
+.dq-day {
+  margin-top: 12px;
+}
+.dq-day li > :is(button, a) {
+  display: grid;
+  grid-template-columns: 64px 10px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-12);
+  width: 100%;
+  min-height: 52px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--r-m);
+  background: none;
+  color: var(--text);
+  font-size: var(--fs-12);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.dq-day i {
+  width: 10px;
+  height: 10px;
+  border-radius: var(--r-bar);
+}
+.dq-day .dq-at {
+  color: var(--text-muted);
+  font-family: var(--num-face);
+  font-size: var(--fs-11);
+  white-space: nowrap;
+}
+.dq-day b {
+  overflow-wrap: anywhere;
+}
+.dq-day small {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--fs-11);
+}
+.dq-day em {
+  margin-left: 8px;
+  font-style: normal;
+}
+/* The rule on every session: a dot on its stem from the end of the range it stood against. */
+.dq-close {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 3fr);
+  align-items: center;
+  gap: var(--sp-24);
+}
+.dq-graph {
+  padding: 12px 68px 0 0;
+  margin-bottom: 12px;
+}
+.dq-plot {
+  position: relative;
+  height: 180px;
+  border-bottom: 1px solid var(--border-strong);
+}
+.dq-line {
+  position: absolute;
+  right: 0;
+  left: 0;
+  border-top: 2px dashed var(--warn);
+}
+.dq-line > span {
+  position: absolute;
+  left: calc(100% + 8px);
+  transform: translateY(-50%);
+  font-size: var(--fs-11);
+  line-height: 1.25;
+  white-space: nowrap;
+}
+/* Two limits keep their words on either side, however close they are. */
+.dq-line.is-max > span {
+  transform: translateY(-100%);
+}
+.dq-line.is-min > span {
+  transform: none;
+}
+.dq-line b {
+  display: block;
+  color: var(--warn);
+  font-family: var(--num-face);
+  font-size: var(--fs-12);
+  font-weight: var(--fw-strong);
+}
+.dq-line small {
+  color: var(--text-muted);
+  font-size: var(--fs-11);
+}
+.dq-stem {
+  position: absolute;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--border-strong);
+}
+.dq-layout i.dq-dot {
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+.dq-plot .dq-dot {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+}
+.dq-layout i.dq-dot.is-entered {
+  background: var(--accent-text);
+}
+.dq-layout i.dq-dot.is-passed {
+  background: color-mix(in srgb, var(--accent-text) 42%, var(--surface));
+}
+.dq-layout i.dq-dot.is-none {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 2px var(--text-muted);
+}
+@container pfcard (max-width: 760px) {
+  .dq-row {
+    grid-template-columns: 136px minmax(0, 1fr) 60px;
+    gap: var(--sp-12);
+  }
+  .dq-cells {
+    gap: var(--sp-2);
+  }
+  .dq-close {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--sp-12);
+  }
+}
+@container pfcard (max-width: 560px) {
+  .dq-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--sp-8);
+    padding: 12px 0;
+  }
+  .dq-row > .dq-cells {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    gap: var(--sp-4);
+  }
+  .dq-cols > :is(:first-child, :last-child) {
+    display: none;
+  }
+  .dq-sq {
+    height: 36px;
+  }
+  .dq-why button {
+    gap: var(--sp-8);
+  }
+  .dq-leads {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dq-tries {
+    grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+  }
+  .dq-rules li {
+    grid-template-columns: 8px minmax(0, 1fr) auto;
+    padding: 8px 0;
+  }
+  .dq-rules b {
+    max-width: 150px;
+  }
+  .dq-rules li > :last-child {
+    grid-column: 2 / -1;
+    justify-self: start;
+  }
+  .dq-rules li > span:empty {
+    display: none;
+  }
+}
+@media (max-width: 1000px) {
+  .pf-layout .pf-row > .card:is(.dq-pick, .dq-log) {
+    grid-column: 1 / -1;
+  }
+  /* While it loads, room for the page to bring it to the top. */
+  .dq-pick.is-loading {
+    min-height: 100vh;
+  }
+  .dq-pages .pf-more {
+    min-height: 44px;
+  }
+}
+
 /* Automations > groups: every group in a list, and one group with its results, its budget, its automations beside the
    picked one, and how they move together. Built on the income lists' layout (`pk-`) and the builder's find box. */
 .ag-layout {

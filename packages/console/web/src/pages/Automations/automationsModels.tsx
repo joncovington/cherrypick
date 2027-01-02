@@ -22,6 +22,11 @@ export function automationHref(name: string): string {
   return `/automations/automation/${encodeURIComponent(name)}`;
 }
 
+/** What one automation decided on one session, on the decisions tab. */
+export function decisionHref(name: string, session: string): string {
+  return `/automations/decisions?pick=${encodeURIComponent(name)}&date=${session}`;
+}
+
 /** How a trade's close was modeled rather than measured: the exit's kinds, or a settling estimate at its floor
  *  (an estimate is counted only as a floor: its own chip says it is an estimate). */
 export function modelledOf(v: AutomationDayPosition): ModelledKind[] {

@@ -53,6 +53,10 @@ beyond the latest release.
   the whole page follows: the net and each cost that leads to it, how the trades ended, which days made money, and each
   trade under the day it closed. Press a trade to see its price and its net while it was open. A long that was rolled
   shows each of its cycles and what they made together.
+- **The automations decisions page shows why each one did or did not trade.** A square for every automation on every
+  session it was due, how many entered, and what kept the rest out. Press a square to see each minute it tried, every
+  rule in the order it was checked and which one stopped it, what it opened, and that whole day in order. Below, how
+  close the same rule came on the other days.
 - **Data jobs can say why they failed.** A fetch can now tell the suite that its source is down, that only part of the
   data came, or that the data can no longer be had, and the suite waits, retries or stops asking to match. Nine use
   it: the market files, the index bars, the SEC filings, Yahoo's closes, the check against them, the broker stage
