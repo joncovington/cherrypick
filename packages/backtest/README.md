@@ -104,6 +104,12 @@ python -m cherrypick.backtest lean-store --store TLT-near-1m.db --apply    # reb
 python -m cherrypick.backtest lean-store --store TLT-near-1m.db --drop-old --apply   # then delete the old file
 ```
 
+`--all` in place of `--store` rebuilds every store, the smallest first, and can be stopped and run again. Add
+`--drop-old` to it to delete each old file once its store has passed, so that the disk needs room for one copy of
+the largest store only. Expect hours for the full set.
+
+This is optional: both layouts read and write the same, and an upgrade never does it for you.
+
 Every row is compared before the new file takes the store's name, and a pass that stops leaves the store as it
 was. Run it while no study is reading the store; fetches wait for it. It needs free disk for the second copy,
 and the space comes back only with `--drop-old`. To go back instead, delete the store and give `<store>.fat`
