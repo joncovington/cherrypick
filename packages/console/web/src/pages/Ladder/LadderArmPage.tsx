@@ -40,7 +40,7 @@ import { Legend, NR, Rows, help, shortDay } from "../Earnings/EarningsParts";
 import { AxisWords } from "../Meic/MeicRecord";
 import { Cash, Foot, More } from "../Meic/SummarySlide";
 import { BidChip } from "./LadderArmsTab";
-import { GapBar, LeftOut, LotRows, changeWords, ruleChangeWords, stateWords, whyWords } from "./LadderChangesTab";
+import { BothTrade, GapBar, LeftOut, LotRows, changeWords, ruleChangeWords, stateWords, whyWords } from "./LadderChangesTab";
 import { ListDialog, MoreButton } from "./LadderDecisionsTab";
 import { LadderHead } from "./LadderHead";
 import {
@@ -293,10 +293,7 @@ export function RecordCard({ a, p }: { a: LadderPerformanceArm; p: Pick<LadderPe
 
 const LADDER_HELP = help("Its ladder now", [
   ["Height", "How far the price must move from the bid, in percent. Every fund is on the same scale, so the distances compare."],
-  [
-    "Green rungs",
-    "The price each open lot sells at. A lot of an arm that is off, or of a fund the ladder dropped, has none: it is not being sold.",
-  ],
+  ["Green rungs", "The price each open lot sells at. A lot of an arm that is off has none: it is not being sold."],
   ["Dashed rung", "The next price at which the arm buys. None is drawn while a limit stops it."],
   ["Slots", "The lots open in each fund, out of the most it may hold."],
   [`Old`, `Held more than ${String(LADDER_HOSPITAL_DAYS)} days: the mark of the group whose rule this is. Nothing acts on it.`],
@@ -351,7 +348,7 @@ function FundLadder({ a, t, symbol, scale }: { a: LadderArmsRow; t: LadderArms; 
           ))}
         </div>
       )}
-      <p className="lap-room">{roomSaid(a, t.funds, symbol, t.live_funds)}</p>
+      <p className="lap-room">{roomSaid(a, symbol, t.live_funds)}</p>
     </div>
   );
 }
@@ -388,7 +385,7 @@ function Lots({ a, funds }: { a: LadderArmsRow; funds: LadderArms["funds"] }) {
                 </small>
               </span>
               <span className="ey-n">{p2(l.price)}</span>
-              <span className="ey-n">{!selling(a, funds, l.symbol) ? DASH : l.target === null ? NR : p2(l.target)}</span>
+              <span className="ey-n">{!selling(a) ? DASH : l.target === null ? NR : p2(l.target)}</span>
               <span className="ey-n">
                 <Cash v={l.mark} />
               </span>
@@ -415,8 +412,8 @@ export function LadderCard({ a, t }: { a: LadderArmsRow; t: LadderArms }) {
   const has = (kind: string) => all.some((r) => r.kind === kind);
   const known = t.funds.filter((f) => funds.includes(f.symbol));
   const stale = funds.filter((s) => !known.some((f) => f.symbol === s) && bidOf(a, t.funds, s) !== null);
-  const next = nearestSale(a, t.funds);
-  const sells = a.lots.filter((l) => selling(a, t.funds, l.symbol));
+  const next = nearestSale(a);
+  const sells = selling(a) ? a.lots : [];
   const past = sells.filter((l) => l.stage !== "gain").length;
   const kept = a.lots.length - sells.length;
   const slots = funds.map((s) => [a.held[s] ?? 0, a.room?.per_fund.find((f) => f.symbol === s)?.lots ?? 0] as const);
@@ -443,14 +440,14 @@ export function LadderCard({ a, t }: { a: LadderArmsRow; t: LadderArms }) {
           )}
           {kept > 0 && (
             <WarnChip label={`${plural(kept, "lot")} not being sold`} title="Held, with no sale waiting">
-              <p>The loop sells only for an arm that runs, on a fund the ladder still trades. Any other lot stays open at any price.</p>
+              <p>The loop sells only for an arm that runs. A lot of one that is off stays open at any price.</p>
             </WarnChip>
           )}
           <span className="chip">distance from the bid</span>
           {known.length > 0 && <BidChip funds={known} today={t.date} />}
           {stale.length > 0 && (
-            <WarnChip label={`${stale.join(", ")}: old bid`} title="A fund no longer read">
-              <p>The ladder stopped reading this price when it dropped the fund. It is the last one a lot was marked at.</p>
+            <WarnChip label={`${stale.join(", ")}: last bid read`} title="A fund no longer bought">
+              <p>The ladder no longer buys this fund, and still sells the lots held. The bid is the last one they were marked at.</p>
             </WarnChip>
           )}
         </>
@@ -529,7 +526,10 @@ export function GapCard({ c, least }: { c: LadderChange; least: number }) {
               <LeftOut c={c} />
             </WarnChip>
           )}
-          <span className="chip">{c.differs.length > 1 ? `${String(c.differs.length)} rules differ` : "one rule differs"}</span>
+          <BothTrade c={c} />
+          {c.differs.length > 0 && (
+            <span className="chip">{c.differs.length > 1 ? `${String(c.differs.length)} rules differ` : "one rule differs"}</span>
+          )}
           {c.to !== null && <span className="chip">to {shortDay(c.to)}&apos;s close</span>}
         </>
       }

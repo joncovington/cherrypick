@@ -393,3 +393,13 @@ describe("the page", () => {
     expect(out).not.toMatch(/\b(once|one \w+|buys?|lots?|quotes?) a (session|day|minute|share)\b/i);
   });
 });
+
+describe("an arm with funds or percentages of its own", () => {
+  it("is named with them under its buy rule", () => {
+    const base = paper();
+    const own = { symbols: ["TRIQ"], levels: { TRIQ: { drop: 0.04, gain: 0.02 } } };
+    const g = paper({ arms: base.arms.map((a) => (a.arm === "chain" ? { ...a, ...own } : a)) });
+    expect(said.buyRows(g).find((r) => r.entry === "chain")!.arms).toEqual(["From the last lot (TRIQ only; TRIQ: 4% under, 2% over cost)"]);
+    expect(said.buyRows(base).find((r) => r.entry === "chain")!.arms).toEqual(["From the last lot"]);
+  });
+});

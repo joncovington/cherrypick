@@ -28,7 +28,7 @@ import { useLadder, useLadderDay, useLadderLive, useLadderLiveDay, useLadderLive
 import { clock12 } from "../../lib/earningsToday";
 import { etTimeOfDay, etToday } from "../../lib/etTime";
 import { plural } from "../../lib/format";
-import { armWords, byArmOrder, skipChip } from "../../lib/ladderWords";
+import { armWords, byArmOrder, ownLevels, skipChip } from "../../lib/ladderWords";
 import { Card } from "../../components/DataTable";
 import { CardWait } from "../../components/CardWait";
 import { ModalShell } from "../../components/ModalShell";
@@ -207,7 +207,7 @@ const PRICE_HELP = help("The price, and where the next lots buy", [
   ],
   [
     "Next buys",
-    "Each step is 7% under the one before. The first is priced from the last close, or from the last lot bought for the arm that works that way.",
+    "Each step is the arm's own percentage under the one before, which a fund may have its own of. The first is priced from the last close, or from the last lot bought for the arm that works that way.",
   ],
   ["Waits for a sale", "The lots before that step would fill the limit. The step buys only once a lot has sold."],
   ["Resting", "In Live, a buy at that price is waiting at the broker."],
@@ -235,6 +235,8 @@ function PriceCard({
   held,
   latest,
   why = null,
+  own = [],
+  unbought = [],
 }: {
   hours: { start: string; end: string };
   funds: Array<[string, LadderDayFund]>;
@@ -251,6 +253,10 @@ function PriceCard({
   latest: boolean;
   /** Why there is no step at all, where the arm's rule says. */
   why?: string | null;
+  /** The funds the arm trades by percentages of their own, in words. */
+  own?: readonly string[];
+  /** Funds here only for a lot held or sold: the arm buys none of them. */
+  unbought?: readonly string[];
 }) {
   return (
     <Card
@@ -271,6 +277,13 @@ function PriceCard({
             <WarnChip label="quotes missing" title="No quotes recorded">
               {gaps.map((g) => (
                 <p key={g}>{g}</p>
+              ))}
+            </WarnChip>
+          )}
+          {own.length > 0 && (
+            <WarnChip tone="plain" label="own percentages" title="A fund with its own drop and gain">
+              {own.map((f) => (
+                <p key={f}>{f}</p>
               ))}
             </WarnChip>
           )}
@@ -298,7 +311,7 @@ function PriceCard({
                 steps={shown}
                 bid={fund.last_bid}
                 head={next === null ? "Next buys" : `Next buys, ${dayLabel(next.date)}${next.half_day ? ", a half day" : ""}`}
-                none={noStep(next, why)}
+                none={unbought.includes(symbol) && why === null ? "The arm does not buy this fund." : noStep(next, why)}
               />
             </PriceChart>
           );
@@ -497,6 +510,9 @@ export function LadderPaperToday({
               gaps={gaps}
               held={[]}
               latest={isLatest(day)}
+              own={ownLevels(day.levels?.[a.arm])}
+              // The read has an entry for every fund the arm buys, empty where no close is known.
+              unbought={funds.flatMap(([s]) => (a.enabled && a.steps[s] === undefined ? [s] : []))}
               why={
                 !a.enabled
                   ? "This arm is switched off, so it buys nothing."

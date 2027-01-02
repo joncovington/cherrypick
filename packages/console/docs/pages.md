@@ -1760,7 +1760,8 @@ answer, with the masked account beside it. "history test failed" always shows. A
 - **Where is the price, and where would it buy next?** Each fund's session by five minutes with the close
   before, its fills, the lots' sell prices (one too far above the session is named over the chart, not
   drawn) and the stretches with no quotes. Under it the next two buys, each with what keeps it from buying
-  (a full limit "waits for a sale"; only on the latest session, since the config holds today's limits) or, on
+  (a full limit "waits for a sale"; only on the latest session, since the config holds today's limits; a fund the arm
+  only holds a lot of says it does not buy it) or, on
   live, whether it rests at the broker. Once the session is over
   and its close has posted they are the next session's. Live records no prices, so both ledgers read the
   paper loop's.
@@ -1811,7 +1812,8 @@ Arms are listed by buy rule, never ranked and never added.
   and which the lowest ask has reached since those levels started (the session, the close an `Every close` arm
   prices from, or the last lot bought). Arms fold into one row only when their rule, step and start agree. Each row
   draws one fund: one where the rule prices from a lot, else live's. Then the sell rules, fixed and falling, drawn
-  against days held. Every percentage and day is the arm's own, from the read.
+  against days held. Every percentage and day is the arm's own, from the read,
+  and a fund it trades at a drop and gain of its own is named under the rule.
 - **What does each hold, and what has it made?** (paper) Lots held of the places it has, net of sold lots, open lots at the
   bid, their fees and the total, which is the history tab's. A bar puts sold and open on either side of zero. An
   arm holding a lot with no bid has no total. An arm switched off stays while its lots are on record.
@@ -1899,9 +1901,11 @@ is ahead of the one it changes a rule of, and which rules changed. Every dollar,
 
 - **Every change under test** (paper): each running arm beside the arm it differs from by a rule, worked out from the two
   arms' rules. Both sides count only lots bought since the later of the two began (the day it joined, or its first lot), or since a rule change that restarts
-  the count, sold and open, after fees (owner's call), to the last session that is over. The gap per session has the
+  the count, sold and open, after fees (owner's call), to the last session that is over. Two arms that buy different funds are compared
+  on the ones both buy, and the row says which. The gap per session has the
   suite's 95% range and is read from 10 sessions. A falling target no lot has reached reads "not used yet".
-- **The picked change** (paper; the arm carries over from the other tabs): the two rules line by line, and the average
+- **The picked change** (paper; the arm carries over from the other tabs): the two rules line by line, each fund at its
+  own percentages and the funds each buys where they list them, and the average
   gap with its range as sessions add up. A session with no price for a held fund is carried into the next with one.
 - **Rule changes** (paper and live): each day a rule or limit changed or an arm joined, from the loop's own record, and
   whether it restarts a count. No new lots on a half day restarts none (owner's call).
@@ -1928,9 +1932,9 @@ alone. Opening it picks its arm, so a ladder tab opened from there opens on it.
   stood below its best. `per_lot` (net of the lots sold over their number) and the arm's own `sessions` are the module's.
 - **What does it hold?** Each fund as a ladder: a rung for every sale, the bid and the next buy, placed by the
   module's percent from the bid, every fund on one scale. Labels move apart; rungs never do. No buy is drawn while a
-  limit stops it, and the line under the ladder says which. The paper loop sells only for an arm that is on, in a fund
-  it still lists, so any other open lot has no rung, no sale price and a "not being sold" chip. A dropped fund stands at
-  the last bid its lots were marked at, labelled so.
+  limit stops it, and the line under the ladder says which. The paper loop sells only for an arm that is on, so a lot of
+  one that is off has no rung, no sale price and a "not being sold" chip. A fund the ladder no longer buys keeps its
+  sales, at the last bid its lots were marked at, labelled so.
 - **Is its one change helping?** For an arm that changes a rule of another: the changes tab's reading, range and gap,
   and the lots behind it. An arm others are measured against lists them. Live's twin shows the performance tab's pair.
 - **How long do its lots take, and what did it miss?** Days held, buys skipped by limit, and the rule changes that touched it. An arm

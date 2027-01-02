@@ -154,6 +154,38 @@ describe("the arms by rule", () => {
     expect(page.ruleRows(paper([chain("a", 50), chain("b", 50), chain("c", 48), chain("d", 50, 0.1)]))).toHaveLength(3);
   });
 
+  it("keeps apart an arm with a fund at its own percentages, and names them", () => {
+    const own = row("own", { rule: { entry: "session", drop: 0.06, target: FIXED, levels: { AAAX: { drop: 0.03, gain: 0.02 } } } });
+    const t = paper([row("session"), own]);
+    expect(page.ruleRows(t).map((r) => r.own)).toEqual([[], ["AAAX: 3% under"]]);
+    const listed = row("listed", {
+      rule: { entry: "session", drop: 0.06, target: FIXED, symbols: ["AAAX"] },
+      levels: { AAAX: levels(50, [step(47)]) },
+    });
+    expect(page.ruleRows(paper([row("session"), listed])).map((r) => [r.symbol, r.own])).toEqual([
+      ["BBBX", []],
+      ["AAAX", ["AAAX only"]],
+    ]);
+    const out = words(show(t));
+    expect(out).toContain("AAAX: 3% under");
+    expect(out).toContain("AAAX: 2% over cost");
+  });
+
+  it("says an arm by its listed funds' own percentage where all of them share one", () => {
+    const rule = { entry: "session", drop: 0.06, target: FIXED, symbols: ["AAAX"], levels: { AAAX: { drop: 0.03, gain: 0.02 } } };
+    const t = paper([row("own", { rule, levels: { AAAX: levels(50, [step(48.5)]) } })]);
+    expect(page.ruleRows(t).map((r) => [r.drop, r.own])).toEqual([[0.03, ["AAAX only"]]]);
+    const out = words(show(t));
+    expect(out).toContain("2% over what the lot cost");
+    expect(out).not.toMatch(/\b[56]%/);
+  });
+
+  it("leaves out a fund whose own percentage is the arm's", () => {
+    const rule = { entry: "session", drop: 0.06, target: FIXED, levels: { AAAX: { drop: 0.03, gain: 0.05 } } };
+    const t = paper([row("session"), row("own", { rule })]);
+    expect(words(show(t))).not.toContain("AAAX: 5% over cost");
+  });
+
   it("says each rule in its own numbers, never fixed ones", () => {
     const out = words(show(paper([row("session"), row("decay", { rule: { entry: "once", drop: 0.06, target: FALLS } })])));
     expect(out).toContain("Each further lot is one 6% step lower.");
@@ -263,6 +295,9 @@ describe("what each waits for", () => {
   it("names what stops a buy, and nothing when one rests", () => {
     const why = (a: LadderArmsRow, s = "BBBX") => page.stopped(a, s, ["BBBX"]);
     expect(why(row("session"))).toBeNull();
+    const listed = { entry: "session", drop: 0.06, target: FIXED, symbols: ["AAAX"] };
+    expect(why(row("x", { rule: listed, levels: { AAAX: levels(50, []) } }))).toEqual(["not traded", "it buys AAAX only"]);
+    expect(why(row("x", { rule: listed, levels: {} }))).toEqual(["not traded", "none of its funds is on"]);
     expect(why(full("name_cap_full", 2))).toEqual(["full, 2 of 2", "needs a sale first"]);
     expect(why({ ...full("arm_cap_full", 1), room: { ...row("x").room!, taken: 4 } })).toEqual(["full, 4 of 4", "needs a sale first"]);
     expect(why(full("dollar_ceiling", 1))).toEqual(["at its dollar limit", "needs a sale first"]);

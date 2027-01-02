@@ -261,7 +261,7 @@ describe("a lot opened", () => {
     const out = words(detail(lot()));
     expect(out).toContain("Lowest bid seen 38.00, Nov 24, 11:00 AM");
     expect(out).toContain("The lot then, before fees -$20.00");
-    expect(out).toContain("Target, +4% over cost 41.60");
+    expect(out).toContain("Target, gain over cost 41.60");
   });
 
   it("words each target by the reason it sold", () => {
@@ -281,7 +281,7 @@ describe("a lot opened", () => {
       />
     );
     expect(words(shared({}))).not.toContain("The lot then");
-    expect(words(shared({}))).toContain("Target, +4% over cost 41.60");
+    expect(words(shared({}))).toContain("Target, gain over cost 41.60");
     expect(words(shared({ reason: "target_breakeven" }))).toContain("Why it sold differs by arm");
     expect(words(shared({ buy_level: 39 }))).toContain("Buy level differs by arm");
   });

@@ -338,6 +338,16 @@ describe("paper's session", () => {
     const unpriced = paper({ arms: [arm("chain", { bought: 1, steps: { SEMX: [] } })] });
     expect(paperText(unpriced)).toContain("No buy step: no close to price one from.");
   });
+
+  it("says a fund it only holds a lot of is not one it buys, and names its own percentages", () => {
+    const held = paper().arms.find((x) => x.open_lots.length > 0)!;
+    const symbol = held.open_lots[0]!.symbol;
+    const out = paperText(paper({ arms: [{ ...held, steps: {} }], levels: { [held.arm]: { [symbol]: { drop: 0.04, gain: 0.02 } } } }));
+    expect(out).toContain("The arm does not buy this fund.");
+    expect(out).not.toContain("no close to price one from");
+    expect(out).toContain("own percentages");
+    expect(paperText(paper())).not.toMatch(/does not buy this fund|own percentages/);
+  });
 });
 
 describe("the open lots", () => {

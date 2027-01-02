@@ -1,3 +1,5 @@
+import type { LadderFundLevels, LadderRule } from "@console/shared";
+
 /** The ladder's words shared by its tabs. An arm goes by what it does; its config name is on its own page. */
 
 const ARMS: Record<string, string> = {
@@ -12,6 +14,26 @@ const ARMS: Record<string, string> = {
 
 /** The arm in plain words; one the console has no words for keeps its config name. */
 export const armWords = (arm: string): string => ARMS[arm] ?? arm;
+
+/** A fraction of the settings as a percent, to the hundredth: 0.07 is "7%", 0.0325 "3.25%". */
+export const pct = (v: number): string => `${String(Math.round(v * 10000) / 100)}%`;
+
+/** The funds an arm buys and sells by a drop and gain of its own, a phrase each: "TQQQ: 4% under, 2% over cost". */
+export const ownLevels = (levels: LadderFundLevels | undefined): string[] =>
+  Object.entries(levels ?? {}).map(([fund, x]) => `${fund}: ${pct(x.drop)} under, ${pct(x.gain)} over cost`);
+
+type Side = "drop" | "gain";
+const SAID: Record<Side, string> = { drop: "under", gain: "over cost" };
+
+/** The drop or gain an arm's rule is said by, and each fund it trades at another ("TQQQ: 4% under"). An arm whose
+ *  listed funds all share one of their own is said by that one: the arm's applies to none of them. */
+export function ruleSide(rule: Pick<LadderRule, "drop" | "target" | "levels" | "symbols">, side: Side): { flat: number; own: string[] } {
+  const arms = side === "drop" ? rule.drop : rule.target.gain;
+  const levels = Object.entries(rule.levels ?? {});
+  const listed = (rule.symbols ?? []).map((f) => rule.levels?.[f]?.[side]);
+  const shared = listed[0] !== undefined && listed.every((v) => v === listed[0]) ? listed[0] : arms;
+  return { flat: shared, own: levels.filter(([, x]) => x[side] !== shared).map(([f, x]) => `${f}: ${pct(x[side])} ${SAID[side]}`) };
+}
 
 const ENTRIES: Record<string, string> = { session: "session", once: "once", chain: "chain", close_reset: "close-reset" };
 /** A buy rule and its target in the arms' own words: "Every session, target falls". */

@@ -331,6 +331,11 @@ describe("its rule", () => {
     expect(of("close_reset").buys[0]).toContain("4 PM close");
     expect(of("once").sells).toEqual(["5% over cost", "no stop, no time limit"]);
   });
+  it("names each fund it trades by a percentage of its own", () => {
+    const own = w.ruleSaid(row({ rule: { entry: "chain", drop: 0.06, target: fixed, levels: { BBBX: { drop: 0.0325, gain: 0.02 } } } }))!;
+    expect(own.buys[1]).toBe("under yesterday's close when none is open; BBBX: 3.25% under");
+    expect(own.sells).toEqual(["5% over cost", "no stop, no time limit; BBBX: 2% over cost"]);
+  });
   it("gives one total where it trades one fund, or where the funds' limits differ", () => {
     const one = row({ levels: { BBBX: levels(39) }, room: { ...row().room!, lots: 2, per_fund: [row().room!.per_fund[1]!] } });
     expect(w.ruleSaid(one)!.room).toEqual(["2 lots in all", "$700 lots, BBBX only"]);
@@ -401,10 +406,10 @@ describe("its ladder", () => {
       room: { ...row().room!, per_fund: [row().room!.per_fund[0]!, { ...row().room!.per_fund[1]!, taken: 3 }] },
     });
     expect(w.rungsOf(full, arms([]).funds, "BBBX").some((r) => r.kind === "buy")).toBe(false);
-    expect(w.roomSaid(full, arms([]).funds, "BBBX", [])).toBe("Full, 3 of 3, needs a sale first");
-    expect(w.roomSaid(row(), arms([]).funds, "BBBX", [])).toBe("Room for 1 more");
-    expect(w.roomSaid(row({ room: { ...row().room!, more: 2 } }), arms([]).funds, "AAAX", [])).toBe("Room for 2 more");
-    expect(w.roomSaid(row({ room: { ...row().room!, more: 0 } }), arms([]).funds, "AAAX", [])).toBe("No room for another full-size lot");
+    expect(w.roomSaid(full, "BBBX", [])).toBe("Full, 3 of 3, needs a sale first");
+    expect(w.roomSaid(row(), "BBBX", [])).toBe("Room for 1 more");
+    expect(w.roomSaid(row({ room: { ...row().room!, more: 2 } }), "AAAX", [])).toBe("Room for 2 more");
+    expect(w.roomSaid(row({ room: { ...row().room!, more: 0 } }), "AAAX", [])).toBe("No room for another full-size lot");
   });
   it("puts every fund on one scale that holds the outermost rung", () => {
     expect(w.scaleOf([])).toMatchObject({ marks: [-5, 5] });
@@ -460,22 +465,24 @@ describe("its ladder", () => {
   });
 });
 
-describe("a fund the ladder dropped", () => {
+describe("a fund the arm no longer buys", () => {
   const gone = lot({ position_id: "decay:CCCX:1", symbol: "CCCX", bid: 20, to_go_pct: 1.1, stage: "gain" });
   const a = row({ lots: [NEW, gone], held: { BBBX: 1, CCCX: 1 }, next_sale: { symbol: "CCCX", price: 42.05, to_go_pct: 1.1 } });
-  it("stands at the bid its lot was marked at, with no sale, and never as the nearest one", () => {
-    expect(w.rungsOf(a, arms([]).funds, "CCCX").map((r) => [r.kind, r.price])).toEqual([["bid", 20]]);
-    expect(w.nearestSale(a, arms([]).funds)!.symbol).toBe("BBBX");
-    expect(w.roomSaid(a, arms([]).funds, "CCCX", ["BBBX"])).toBe("No longer one of the ladder's funds, so its lots are not sold");
+  it("stands at the bid its lot was marked at, and its lot is still sold", () => {
+    expect(w.rungsOf(a, arms([]).funds, "CCCX").map((r) => [r.kind, r.price])).toEqual([
+      ["sale", 42.05],
+      ["bid", 20],
+    ]);
+    expect(w.nearestSale(a)!.symbol).toBe("CCCX");
+    expect(w.roomSaid(a, "CCCX", ["BBBX"])).toBe("It buys no more of this fund, and still sells these lots");
     const t = text(html(<page.LadderCard a={a} t={arms([a])} />));
-    expect(t).toContain("2.5% to go to its nearest sale, BBBX at 41.00");
-    expect(t).toContain("1 lot not being sold");
-    expect(t).toContain("42.00 – -$22.00");
+    expect(t).toContain("1.1% to go to its nearest sale, CCCX at 42.05");
+    expect(t).not.toContain("not being sold");
     expect(t).not.toContain("No bid on record");
-    expect(t).toContain("CCCX: old bid");
-    expect(w.rungsOf(a, arms([]).funds, "CCCX")[0]!.words).toBe("last bid read");
+    expect(t).toContain("CCCX: last bid read");
+    expect(w.rungsOf(a, arms([]).funds, "CCCX")[1]!.words).toBe("last bid read");
     const only = text(html(<page.LadderCard a={row({ lots: [gone], held: { CCCX: 1 }, levels: {} })} t={arms([a])} />));
-    expect(only).toContain("CCCX: old bid");
+    expect(only).toContain("CCCX: last bid read");
     expect(only).not.toContain("no bid on record");
     expect(only).not.toContain("bid now");
   });

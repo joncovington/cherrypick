@@ -19,7 +19,7 @@ import type {
 import { useLadderChanges, useLadderLive, useLadderLiveChanges } from "../../lib/api";
 import { plural } from "../../lib/format";
 import { clock12 } from "../../lib/earningsToday";
-import { armWords, ruleName } from "../../lib/ladderWords";
+import { armWords, ownLevels, pct, ruleName, ruleSide } from "../../lib/ladderWords";
 import { roundAxis } from "../../lib/meicRecord";
 import { armHref } from "../../components/armpage/ModuleArmPage";
 import { Card } from "../../components/DataTable";
@@ -50,7 +50,6 @@ const Layout = ({ children }: { children: ReactNode }) => (
   <div className="pf-layout pf-plain pa-layout mt-layout ey-layout">{children}</div>
 );
 
-export const pct = (v: number) => `${String(Math.round(v * 1000) / 10)}%`;
 /** "$1,000", "$250.50": a setting, so never signed. */
 const money = (v: number) => `$${v.toLocaleString("en-US", { minimumFractionDigits: v % 1 === 0 ? 0 : 2, maximumFractionDigits: 2 })}`;
 
@@ -88,8 +87,8 @@ export function whyWords(c: LadderChange, least: number): string {
 }
 
 /** Where an arm buys, in a few words. */
-export function buysWords(r: Pick<LadderChangeRule, "entry" | "drop">): string {
-  const d = pct(r.drop);
+export function buysWords(r: Pick<LadderChangeRule, "entry" | "drop" | "target" | "levels" | "symbols">): string {
+  const d = pct(ruleSide(r, "drop").flat);
   const words: Record<string, string> = {
     session: `${d} steps under the last close`,
     once: `${d} under the last close, one a day`,
@@ -100,7 +99,7 @@ export function buysWords(r: Pick<LadderChangeRule, "entry" | "drop">): string {
 }
 
 /** What the arm does that the other does not, in one line. */
-export function changeWords(c: Pick<LadderChange, "differs" | "rules">): string {
+export function changeWords(c: Pick<LadderChange, "differs" | "rules" | "funds">): string {
   const { own, against } = c.rules;
   const says: Record<LadderChange["differs"][number], () => string> = {
     entry: () =>
@@ -116,9 +115,12 @@ export function changeWords(c: Pick<LadderChange, "differs" | "rules">): string 
         : `after day ${String(own.target.hold_days)}, sells at breakeven`,
     gain: () => `sells at ${pct(own.target.gain)} over cost, not ${pct(against.target.gain)}`,
     size: () => "other lot sizes or limits",
-    levels: () => "its own buy and sell levels on some funds",
+    levels: () => ownLevels(own.levels).join("; ") || `no percentage of its own on ${Object.keys(against.levels ?? {}).join(" and ")}`,
   };
-  return c.differs.length === 0 ? "another setting differs" : c.differs.map((k) => says[k]()).join("; ");
+  // Every figure beside these words leaves out the lots of a fund only one of the two buys.
+  const on = c.funds ? [`compared on ${c.funds.join(" and ")} only`] : [];
+  if (c.differs.length === 0) return c.funds ? ["the same rule", ...on].join("; ") : "another setting differs";
+  return [...c.differs.map((k) => says[k]()), ...on].join("; ");
 }
 
 /* ---------------------------------------------------------------- every change */
@@ -126,7 +128,7 @@ export function changeWords(c: Pick<LadderChange, "differs" | "rules">): string 
 const EVERY_HELP = help("Every change under test", [
   [
     "The difference",
-    "What each arm has made, sold and open together, after fees, counting only lots bought since the later of the two began. A lot the older arm already held is one the newer could never have bought.",
+    "What each arm has made, sold and open together, after fees, counting only lots bought since the later of the two began. A lot the older arm already held is one the newer could never have bought. Two arms that buy different funds are compared on the ones both buy.",
   ],
   [
     "Gap per session",
@@ -344,6 +346,10 @@ export function ruleLines({ rules: { own, against } }: Pick<LadderChange, "rules
     ["Where it buys", buysWords(against), buysWords(own)],
     ["Lots and size", size(against), size(own)],
   ];
+  const levels = ({ levels: x }: LadderChangeRule) => ownLevels(x).join("; ") || "none";
+  if (levels(own) !== "none" || levels(against) !== "none") buys.push(["Funds at their own percentages", levels(against), levels(own)]);
+  const funds = ({ symbols }: LadderChangeRule) => symbols?.join(", ") ?? "every fund";
+  if (own.symbols || against.symbols) buys.push(["Funds it buys", funds(against), funds(own)]);
   if (falls === undefined) return [...buys, ["Sells at", fixed(against), fixed(own)]];
   const [hold, even] = [falls.hold_days!, falls.breakeven_days!];
   const later = (r: LadderChangeRule, words: string) => (r.target.hold_days === null ? fixed(r) : words);
@@ -355,6 +361,14 @@ export function ruleLines({ rules: { own, against } }: Pick<LadderChange, "rules
     [`From day ${String(even + 1)}`, last(against), last(own)],
   ];
 }
+
+/** The funds two arms are compared on, where they do not buy the same ones. */
+export const BothTrade = ({ c }: { c: Pick<LadderChange, "funds"> }) =>
+  c.funds ? (
+    <WarnChip tone="plain" label={`on ${c.funds.join(", ")} only`} title="The funds both trade">
+      <p>The two do not buy the same funds. Lots of a fund only one of them buys are on neither side.</p>
+    </WarnChip>
+  ) : null;
 
 /** Why the lots bought before the pair's first day are on neither side. */
 export function LeftOut({ c }: { c: Pick<LadderChange, "since" | "restarted" | "left_out"> }) {
@@ -395,6 +409,7 @@ export function OneChange({ c, least }: { c: LadderChange; least: number }) {
             </WarnChip>
           )}
           {n === 1 && <span className="chip">one rule differs</span>}
+          <BothTrade c={c} />
           {left > 0 && c.since !== null && (
             <WarnChip
               tone="plain"
@@ -490,6 +505,16 @@ export function ruleChangeWords(r: LadderRuleChange, live: boolean): { title: st
       now: "each fund rests its own buys; a full account cancels them until a lot sells",
       was: "a resting buy counted as a lot",
     };
+  if (r.key.startsWith("levels:"))
+    return {
+      title: "Its own percentages for a fund",
+      now: r.now || "none: the arm's own on every fund",
+      was: r.was || "none",
+    };
+  if (r.key.startsWith("symbols:"))
+    return r.was === r.now
+      ? { title: "Its funds are now listed", now: `${r.now ?? ""}, the ones it bought already`, was: null }
+      : { title: "The funds it buys", now: r.now, was: r.was || null };
   const name = r.key.split(":")[0]!.replace(/_/g, " ");
   return { title: `${name.charAt(0).toUpperCase()}${name.slice(1)}`, now: r.now, was: r.was };
 }
@@ -593,10 +618,12 @@ export function lotWords(s: LadderLotSide, target: LadderChangeRule["target"], s
 
 function LotRow({ r, c }: { r: LadderLotApart; c: LadderChange }) {
   const sizes = r.own !== null && r.against !== null && r.own.shares !== r.against.shares;
+  /** The arm's target at its own gain for the fund, where it has one. */
+  const targetOf = (rule: LadderChangeRule) => ({ ...rule.target, gain: rule.levels?.[r.symbol]?.gain ?? rule.target.gain });
   const cell = (s: LadderLotSide | null, arm: string, rule: LadderChangeRule) => (
     <span className="ldc-side">
       <em>{armWords(arm)}</em>
-      <small>{s === null ? "not bought" : lotWords(s, rule.target, sizes)}</small>
+      <small>{s === null ? "not bought" : lotWords(s, targetOf(rule), sizes)}</small>
       <span className="ey-n">{s === null ? <span className="muted">$0.00</span> : <Cash v={s.value} />}</span>
     </span>
   );

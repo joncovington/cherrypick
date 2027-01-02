@@ -21,7 +21,7 @@ import type { GuidePath } from "../../components/GuideLink";
 import { Section } from "../../components/Section";
 import { WarnChip } from "../../components/WarnChip";
 import { useLadderGuide } from "../../lib/api";
-import { armWords } from "../../lib/ladderWords";
+import { armWords, pct } from "../../lib/ladderWords";
 import { studyHref, useStudies } from "../Backtest/studyIndex";
 import { Legend, NR, Rows, help } from "../Earnings/EarningsParts";
 import { Lead } from "../Live/PortfolioCards";
@@ -37,7 +37,6 @@ import {
   buyRows,
   clockRows,
   dollars,
-  pct,
   stops,
   testRows,
   testsLead,
