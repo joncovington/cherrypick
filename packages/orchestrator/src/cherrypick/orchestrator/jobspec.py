@@ -357,6 +357,10 @@ EXIT_CODES_READ = frozenset(
         "technicals-stage-watchlists",
         "technicals-adjust-check",
         "technicals-yahoo-adjusted",
+        # The readings taken in market hours only: one that came too late is lost.
+        "report-screener-measure",
+        "report-income-chains",
+        "report-skate-quotes",
     }
 )
 

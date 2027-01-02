@@ -32,6 +32,8 @@ beyond the latest release.
   day about a market file instead of one for each try. `run.py status` has a new `data_gaps` list for data that is
   gone for good. `evening-data` no longer repeats the warning that its market files step sends itself. The
   System page shows the reason instead of an exit number, and a job waiting for its source is not listed as a failure.
+  The three option readings taken in market hours used to read as done when they came too late to record anything. They
+  now read as lost, and are in `data_gaps`. That includes the afternoon ones on a day the market closes early.
 - **Finished backtest runs can take far less disk.** `python -m cherrypick.backtest compress-runs --apply` has Windows
   compress their session files where they are. Nothing is deleted and everything still opens them. Without `--apply`
   it only says what it would do. Windows only; on Linux the filesystem can do it.
