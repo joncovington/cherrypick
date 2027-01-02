@@ -86,7 +86,8 @@ describe("Automations › positions", () => {
     expect(out).toContain("+$2,209.96 net, if all closed now");
     expect(out).toContain("$18,625 of $37,405");
     // The trade named is another automation's, so the first of the list is drawn.
-    expect(one).toMatch(/pk-trade[\s\S]*?calendar-14-28/);
+    expect(one.match(/aria-pressed="true"/g)).toHaveLength(1);
+    expect(out).toMatch(/calendar-14-28 \? opened Jan 8/);
     // One that holds nothing is no filter.
     expect(html(OPEN, "/automations/positions?auto=gone").match(/class="pk-row"/g)).toHaveLength(9);
   });
