@@ -30,7 +30,6 @@ import { FliesTile } from "../Flies/FliesSession";
 import { TimeLineChart } from "../../components/chart/TimeLineChart";
 import { SERIES_COLORS } from "../../components/Charts";
 import { DecisionsCard } from "../../components/DecisionsCard";
-import { MeasurementBreaks } from "../../components/MeasurementBreaks";
 import { GuideLink } from "../../components/GuideLink";
 import { useAutomationsHistory, useGroupUnits } from "../../lib/api";
 import { fmtCash, fmtMoney, fmtNum } from "../../lib/format";
@@ -47,6 +46,7 @@ import {
   sumOpen,
 } from "./automationsModels";
 import { AutomationsDayView } from "./AutomationsDay";
+import { AutomationsClosedView } from "./AutomationsClosed";
 import { AutomationsOpenView } from "./AutomationsOpen";
 import { ByToggle, groupHref, groupRows, useBy, type By } from "./GroupUnit";
 
@@ -256,15 +256,10 @@ export function ClosedStructures({ arm }: { arm: string | null }) {
   );
 }
 
+/** History: every closed trade (`AutomationsClosedView`, `/api/automations/closed`). */
 export function AutomationsHistory({ data }: { data: AutomationsPayload | undefined }) {
-  return (
-    <div className="pf-layout">
-      <Section concept="hist" tag="the record" question="How did each structure end?">
-        <ClosedStructures arm={null} />
-      </Section>
-      <MeasurementBreaks breaks={data?.measurementBreaks ?? []} />
-    </div>
-  );
+  if (data !== undefined && !data.dbPresent) return absentCard();
+  return <AutomationsClosedView breaks={data?.measurementBreaks ?? []} />;
 }
 
 export function AutomationsDecisions() {
