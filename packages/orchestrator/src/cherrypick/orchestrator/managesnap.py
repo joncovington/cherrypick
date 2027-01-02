@@ -155,6 +155,13 @@ loop's own position. Local files read with `connect_ro`, never the broker; a mis
 positions, an unreadable one is that loop's `error`. It also carries `entry_closes`: each name's close
 (history store) on each day a put was sold to open on it in any account, which the trade record sizes a
 naked put's Reg T requirement at. A snapshot without the fields is read as before.
+
+Version 23 carries `order_history`, for the history account and in each `accounts_history` entry: every order
+the account changed since the last session manage recorded that account's (`order_history_from`: its store's
+`read_through`, less ORDER_HISTORY_OVERLAP_DAYS), finished ones included, with the times, the trigger, the
+linked-order id and the order it replaced. manage records from it what was done with each closing order on a
+hand trade, wherever it was entered. Read through the broker tool's read-only `get_order_history`; no account
+number or user name is in it. A failed read is `order_history_error`, and the next starts from the same day.
 """
 
 from __future__ import annotations
@@ -174,7 +181,7 @@ from . import doctor
 from . import positions as positions_mod
 from .util import first_json, read_json
 
-SNAPSHOT_VERSION = 22
+SNAPSHOT_VERSION = 23
 # Greeks move far more slowly than a bid; the cache's are used up to this old, the feed's otherwise.
 GREEKS_MAX_AGE_SECONDS = 900.0
 # Monday reads Friday's afternoon reading; anything older is a stale book of quotes.
@@ -210,6 +217,10 @@ HISTORY_DAYS = 400
 # ledger sees every trade (2026-11-04; it read HISTORY_DAYS before). The broker reads every page since
 # core's fix the same day; the account's history was about 0.9 MB at six months.
 ACCOUNT_HISTORY_FROM = "2000-01-01"
+# How far back the first read of the order history goes, and how many days each later one reads again, for an
+# order the broker was late to update.
+ORDER_HISTORY_FIRST_DAYS = 45
+ORDER_HISTORY_OVERLAP_DAYS = 3
 # The band file is built at 06:45 ET from the previous session's bars, so it is normally one session
 # behind; two is one missed build, three two. Past that the range under the band is a week old and its
 # weekly expiries have begun to roll off, so the wheel check says it has no band rather than use it.
@@ -402,6 +413,39 @@ def working_orders(
     return [_slim_order(o) for o in payload.get("orders") or [] if isinstance(o, dict)], error
 
 
+def order_history_from(session: date, account: str | None, path=None) -> str:
+    """The day one account's order history is read from: a few days before the last session manage recorded
+    it, or ORDER_HISTORY_FIRST_DAYS back when it has recorded none or its store cannot be read. Each account
+    has its own, so one that could not be read for a while is caught up whatever the others did."""
+    from cherrypick.core import home
+
+    path = home.data_dir("manage", env="MANAGE_DATA_DIR") / "exit-orders.json" if path is None else path
+    try:
+        through = date.fromisoformat(json.loads(path.read_text(encoding="utf-8"))["read_through"][account])
+    except (OSError, ValueError, KeyError, TypeError):
+        return (session - timedelta(days=ORDER_HISTORY_FIRST_DAYS)).isoformat()
+    return (through - timedelta(days=ORDER_HISTORY_OVERLAP_DAYS)).isoformat()
+
+
+def order_history(
+    cfg: dict[str, Any],
+    since: str,
+    prefer: str | None = None,
+    *,
+    login: str | None = None,
+    suffix: str | None = None,
+) -> tuple[list[dict] | None, str | None]:
+    """Every order the account changed since `since` (v23); None with an error when it could not be read,
+    never an empty list, which would say nothing was done."""
+    payload, error = _first_answer(
+        cfg, prefer, ["get_order_history", "--since", since, *_which(suffix)], timeout=60, login=login
+    )
+    rows = payload.get("orders")
+    if error is None and not isinstance(rows, list):
+        return None, "the broker tool answered without an order list"
+    return (None, error) if error else (rows, None)
+
+
 def history_account_key(entries: list[dict[str, Any]]) -> str | None:
     """The account the snapshot's top-level history belongs to: the broker tool's default, which is
     the designated account, or the main login's only account. None when neither: the tool would read
@@ -425,10 +469,10 @@ def evaluated_elsewhere(entries: list[dict[str, Any]], history_key: str | None) 
 
 
 def account_histories(
-    cfg: dict[str, Any], entries: list[dict[str, Any]], prefer: str | None
+    cfg: dict[str, Any], entries: list[dict[str, Any]], prefer: str | None, session: date
 ) -> dict[str, dict[str, Any]]:
-    """{account_key: its own trade history, account-wide history and day's orders} for each account in
-    `entries`, read from its own login by its last 4. One account's failed read is that account's
+    """{account_key: its own trade history, account-wide history, day's orders and order history} for each
+    account in `entries`, read from its own login by its last 4. One account's failed read is that account's
     error, never another's. Read-only, like every call here."""
     out: dict[str, dict[str, Any]] = {}
     for e in entries:
@@ -440,6 +484,8 @@ def account_histories(
         tx, tx_error = transactions(cfg, symbols, prefer, login=login, suffix=suffix)
         acct, acct_error = account_transactions(cfg, prefer, login=login, suffix=suffix)
         orders, orders_error = working_orders(cfg, prefer, login=login, suffix=suffix)
+        since = order_history_from(session, e["account_key"])
+        past, past_error = order_history(cfg, since, prefer, login=login, suffix=suffix)
         out[e["account_key"]] = {
             "transactions": tx,
             "transactions_error": tx_error,
@@ -447,6 +493,8 @@ def account_histories(
             "account_transactions_error": acct_error,
             "working_orders": orders,
             "working_orders_error": orders_error,
+            "order_history": past,
+            "order_history_error": past_error,
         }
     return out
 
@@ -1633,13 +1681,22 @@ def build(cfg: dict[str, Any]) -> dict[str, Any]:
     # named logins (and main's code on a rollback) reads them.
     entries = positions.get("accounts") or []
     history_key = history_account_key(entries)
-    others = account_histories(cfg, evaluated_elsewhere(entries, history_key), prefer) if ok else {}
     session = clock.today_iso()
+    others = (
+        account_histories(cfg, evaluated_elsewhere(entries, history_key), prefer, date.fromisoformat(session))
+        if ok
+        else {}
+    )
     fill_earnings_times(metrics, earnings_times(date.fromisoformat(session)))
     hedge_spot = (metrics.get(HEDGE_ROOT) or {}).get("last")
     hedge = hedge_chain(cfg, hedge_spot, date.fromisoformat(session), prefer) if ok else None
     greeks, greeks_error = broker_greeks(cfg, positions, prefer) if ok else ({}, None)
     orders, orders_error = working_orders(cfg, prefer) if ok else ([], None)
+    past, past_error = (
+        order_history(cfg, order_history_from(date.fromisoformat(session), history_key), prefer)
+        if ok
+        else (None, "the positions were not read")
+    )
     chains = roll_chains(cfg, positions, metrics, prefer) if ok else {}
     roll_out = (
         roll_out_chains(
@@ -1699,6 +1756,8 @@ def build(cfg: dict[str, Any]) -> dict[str, Any]:
         "broker_greeks_error": greeks_error,
         "working_orders": orders,
         "working_orders_error": orders_error,
+        "order_history": past,
+        "order_history_error": past_error,
         "roll_chains": chains,
         "roll_out_chains": roll_out,
         "cost_call": cost_call,

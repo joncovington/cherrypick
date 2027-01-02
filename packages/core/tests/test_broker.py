@@ -630,6 +630,34 @@ def test_transaction_history_respects_explicit_end_date_and_symbol():
     assert acct.calls == [(start, end, None, leg_symbol)]
 
 
+# --------------------------------------------------------------------------- order_history
+def test_order_history_reads_every_page_and_keeps_no_account_or_user():
+    raw = {
+        "id": 7,
+        "status": "Cancelled",
+        "price": "-0.75",
+        "stop_trigger": "3.00",
+        "replacing_order_id": 8,
+        "account_number": "5WT12345",
+        "username": "someone",
+        "user_id": "99",
+        "legs": [{"symbol": "XYZ", "action": "Buy to Close", "quantity": 1, "fills": [{"fill_id": "x"}]}],
+    }
+
+    class _Acct:
+        async def get_order_history(self, session, per_page, page_offset, start_date, end_date):
+            assert per_page <= 100 and page_offset is None  # the broker refuses more; None is every page
+            self.asked = (start_date, end_date)
+            return [FakeTransaction(**raw)]
+
+    acct, start, end = _Acct(), date(2026, 12, 1), date(2026, 12, 31)
+    (row,) = _run(broker.order_history(acct, "sess", start_date=start, end_date=end))
+    assert acct.asked == (start, end)
+    assert set(row) == {*broker.ORDER_HISTORY_FIELDS, "legs"}
+    assert (row["price"], row["stop_trigger"], row["replacing_order_id"]) == ("-0.75", "3.00", 8)
+    assert "5WT12345" not in str(row) and "someone" not in str(row) and "fill_id" not in str(row)
+
+
 # --------------------------------------------------------------------------- wait_for_order_alerts
 class FakePlacedAlertOrder:
     def __init__(self, order_id, status="Filled", cancellable=False, price="1.05"):

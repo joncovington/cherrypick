@@ -21,6 +21,10 @@ beyond the latest release.
   later release will compare these with what you did. A same-day SPX or XSP trade is saved with its stop only: a loss
   equal to the credit, or half the debit. If it can't lose as much as its credit, the stop is half the most it can lose.
   `entry_plan.enabled` in `manage.json` turns it off.
+- **What you do with an exit order is saved too.** When you place, move or cancel an order that closes one of your
+  trades, the daily review keeps the time, the old and new prices and how it ended, including orders you enter on the
+  broker's website or phone app. It tells a cancel apart from a moved order, from a linked order whose other side
+  filled, and from a day order that ran out. A later release will use this to compare your exits with your plan.
 - **The automation builder opens on a start page and goes one step at a time.** Pick a strategy from cards that show its
   shape, or find a saved automation. A draft is set up in five steps, with what it will do always beside them: the rules
   as a sentence, the most one contract can make and lose, and one graph. A saved automation opens to read, with every

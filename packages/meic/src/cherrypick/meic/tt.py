@@ -13,6 +13,7 @@ Usage:
   python src/tt.py get_strategies --symbol XSP [--target_dte N] [--wing_width N]
       [--short_delta F] [--around_price F]
   python src/tt.py get_working_orders [--account_number X]
+  python src/tt.py get_order_history --since YYYY-MM-DD [--account_number X]
   python src/tt.py execute_trade --order '<JSON>' [--account_number X] [--live | --deploy_limit_pct P]
   python src/tt.py close_position --order_id N [--account_number X]
   python src/tt.py stream_status
@@ -1082,6 +1083,19 @@ async def cmd_get_working_orders(args) -> dict:
         return _error(exc)
 
 
+async def cmd_get_order_history(args) -> dict:
+    """Every order the account changed since a date, finished ones included -- GET only
+    (`core.broker.order_history`)."""
+    try:
+        account = await _read_account(args)
+        orders = await _broker.order_history(
+            account, get_session(), start_date=date.fromisoformat(args.since), end_date=date.today()
+        )
+        return {"ok": True, "since": args.since, "orders": orders}
+    except Exception as exc:
+        return _error(exc)
+
+
 # ---------------------------------------------------------------------------
 # Order tools (gated behind live trading)
 # ---------------------------------------------------------------------------
@@ -1765,6 +1779,7 @@ LOGIN_READ_VERBS = frozenset(
         "get_positions",
         "get_transactions",
         "get_working_orders",
+        "get_order_history",
     }
 )
 
@@ -1864,6 +1879,11 @@ def main():
     p_wo = sub.add_parser("get_working_orders")
     p_wo.add_argument("--account_number", default=None)
     p_wo.add_argument("--account_suffix", default=None, help="the account by its last 4 (read-only)")
+
+    p_oh = sub.add_parser("get_order_history")
+    p_oh.add_argument("--since", required=True, help="YYYY-MM-DD")
+    p_oh.add_argument("--account_number", default=None)
+    p_oh.add_argument("--account_suffix", default=None, help="the account by its last 4 (read-only)")
 
     p_et = sub.add_parser("execute_trade")
     p_et.add_argument("--order", required=True, help="JSON order spec")
@@ -1979,6 +1999,7 @@ def main():
         "get_strategies": cmd_get_strategies,
         "get_gex": cmd_get_gex,
         "get_working_orders": cmd_get_working_orders,
+        "get_order_history": cmd_get_order_history,
         "execute_trade": cmd_execute_trade,
         "close_position": cmd_close_position,
         "stream_subscribe": cmd_stream_subscribe,

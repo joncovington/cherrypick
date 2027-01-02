@@ -22,6 +22,7 @@ the `tt` command table, then the Loop Steps. The rules in CLAUDE.md apply throug
 | `python -m cherrypick.meic.tt get_account_info` | Buying power, NLV, balances | No |
 | `python -m cherrypick.meic.tt get_positions` | Open positions detail | No |
 | `python -m cherrypick.meic.tt get_working_orders` | Live/unfilled orders | No |
+| `python -m cherrypick.meic.tt get_order_history --since 2026-01-01` | Every order changed since a date, finished ones included, GET only | No |
 | `python -m cherrypick.meic.tt get_quotes --symbols .APO260918C120 ...` | Bid/ask/mid for specific streamer symbols **without writing the shared cache** — for symbols no module declared, where seeding the cache would leave rows nothing refreshes | No |
 | `python -m cherrypick.meic.tt get_greeks --symbols .APO260918C120 ...` | The broker's per-share greeks for specific streamer symbols, under the same no-cache-write rule (the manage snapshot's check against the broker's model) | No |
 | `python -m cherrypick.meic.tt list_accounts` | Account numbers | No |

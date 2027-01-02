@@ -63,6 +63,17 @@ explain is its own figure, never folded into a side.
   Its levels are the evaluation's own (`exitplan.lines`); a same-day SPX or XSP order has a stop only. It
   changes no verdict.
 
+- `exit-orders.json` — what was done with each closing order on a hand trade (`exitorders.py`): placed, moved
+  (old and new prices) and how it ended, from the broker's order history (snapshot v23 `order_history`), so an
+  order entered in the broker's own apps is there too. Events are added, never written over. The broker never
+  says who cancelled, so `cancelled outside` means "cancelled, and not from the exit ticket"; rule out a replacement and
+  the linked side's fill before calling anything that. A loop's orders are left out.
+
+Each evaluated trade carries `exit_tickets` (`exitticket.py`): the closing order a person would enter at its
+take profit or its stop, with contracts, quantities and net prices. It works out no level, so never price one
+there: the lines are the saved entry plan's (`entry_plan_lines`, carried in the snapshot) or the evaluation's own.
+Nothing here sends it. Whatever a loop holds, or might hold when a ledger or the history is unread, is not eligible.
+
 The evaluation embeds the **effective ruleset** it was judged by, so a page read later shows the rules
 of that day, not today's.
 
