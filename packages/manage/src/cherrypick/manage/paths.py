@@ -51,7 +51,8 @@ def entry_plans_path() -> Path:
 
 def exit_orders_path() -> Path:
     """Each closing order on a hand trade: placed, moved and how it ended (exitorders.py); added to,
-    never rewritten. `read_through` is the session the orchestrator's next history read starts from."""
+    never rewritten. `read_through` is, for each account, the session the
+    orchestrator's next history read starts from."""
     return data_dir() / "exit-orders.json"
 
 

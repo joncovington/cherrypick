@@ -157,7 +157,7 @@ positions, an unreadable one is that loop's `error`. It also carries `entry_clos
 naked put's Reg T requirement at. A snapshot without the fields is read as before.
 
 Version 23 carries `order_history`, for the history account and in each `accounts_history` entry: every order
-the account changed since the last session manage recorded one (`order_history_from`: its store's
+the account changed since the last session manage recorded that account's (`order_history_from`: its store's
 `read_through`, less ORDER_HISTORY_OVERLAP_DAYS), finished ones included, with the times, the trigger, the
 linked-order id and the order it replaced. manage records from it what was done with each closing order on a
 hand trade, wherever it was entered. Read through the broker tool's read-only `get_order_history`; no account
@@ -413,14 +413,15 @@ def working_orders(
     return [_slim_order(o) for o in payload.get("orders") or [] if isinstance(o, dict)], error
 
 
-def order_history_from(session: date, path=None) -> str:
-    """The day the order history is read from: a few days before the last session manage recorded every
-    account's, or ORDER_HISTORY_FIRST_DAYS back when it has recorded none or its store cannot be read."""
+def order_history_from(session: date, account: str | None, path=None) -> str:
+    """The day one account's order history is read from: a few days before the last session manage recorded
+    it, or ORDER_HISTORY_FIRST_DAYS back when it has recorded none or its store cannot be read. Each account
+    has its own, so one that could not be read for a while is caught up whatever the others did."""
     from cherrypick.core import home
 
     path = home.data_dir("manage", env="MANAGE_DATA_DIR") / "exit-orders.json" if path is None else path
     try:
-        through = date.fromisoformat(json.loads(path.read_text(encoding="utf-8"))["read_through"])
+        through = date.fromisoformat(json.loads(path.read_text(encoding="utf-8"))["read_through"][account])
     except (OSError, ValueError, KeyError, TypeError):
         return (session - timedelta(days=ORDER_HISTORY_FIRST_DAYS)).isoformat()
     return (through - timedelta(days=ORDER_HISTORY_OVERLAP_DAYS)).isoformat()
@@ -468,7 +469,7 @@ def evaluated_elsewhere(entries: list[dict[str, Any]], history_key: str | None) 
 
 
 def account_histories(
-    cfg: dict[str, Any], entries: list[dict[str, Any]], prefer: str | None, orders_since: str
+    cfg: dict[str, Any], entries: list[dict[str, Any]], prefer: str | None, session: date
 ) -> dict[str, dict[str, Any]]:
     """{account_key: its own trade history, account-wide history, day's orders and order history} for each
     account in `entries`, read from its own login by its last 4. One account's failed read is that account's
@@ -483,7 +484,8 @@ def account_histories(
         tx, tx_error = transactions(cfg, symbols, prefer, login=login, suffix=suffix)
         acct, acct_error = account_transactions(cfg, prefer, login=login, suffix=suffix)
         orders, orders_error = working_orders(cfg, prefer, login=login, suffix=suffix)
-        past, past_error = order_history(cfg, orders_since, prefer, login=login, suffix=suffix)
+        since = order_history_from(session, e["account_key"])
+        past, past_error = order_history(cfg, since, prefer, login=login, suffix=suffix)
         out[e["account_key"]] = {
             "transactions": tx,
             "transactions_error": tx_error,
@@ -1680,9 +1682,10 @@ def build(cfg: dict[str, Any]) -> dict[str, Any]:
     entries = positions.get("accounts") or []
     history_key = history_account_key(entries)
     session = clock.today_iso()
-    orders_since = order_history_from(date.fromisoformat(session))
     others = (
-        account_histories(cfg, evaluated_elsewhere(entries, history_key), prefer, orders_since) if ok else {}
+        account_histories(cfg, evaluated_elsewhere(entries, history_key), prefer, date.fromisoformat(session))
+        if ok
+        else {}
     )
     fill_earnings_times(metrics, earnings_times(date.fromisoformat(session)))
     hedge_spot = (metrics.get(HEDGE_ROOT) or {}).get("last")
@@ -1690,7 +1693,9 @@ def build(cfg: dict[str, Any]) -> dict[str, Any]:
     greeks, greeks_error = broker_greeks(cfg, positions, prefer) if ok else ({}, None)
     orders, orders_error = working_orders(cfg, prefer) if ok else ([], None)
     past, past_error = (
-        order_history(cfg, orders_since, prefer) if ok else (None, "the positions were not read")
+        order_history(cfg, order_history_from(date.fromisoformat(session), history_key), prefer)
+        if ok
+        else (None, "the positions were not read")
     )
     chains = roll_chains(cfg, positions, metrics, prefer) if ok else {}
     roll_out = (

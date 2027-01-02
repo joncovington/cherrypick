@@ -66,8 +66,8 @@ explain is its own figure, never folded into a side.
 - `exit-orders.json` — what was done with each closing order on a hand trade (`exitorders.py`): placed, moved
   (old and new prices) and how it ended, from the broker's order history (snapshot v23 `order_history`), so an
   order entered in the broker's own apps is there too. Events are added, never written over. The broker never
-  says who cancelled, so `cancelled outside` means "cancelled, and not by this suite"; rule out a replacement, the
-  linked side's fill and a day order's end before calling anything that. A loop's orders are left out.
+  says who cancelled, so `cancelled outside` means "cancelled, and not from the exit ticket"; rule out a replacement and
+  the linked side's fill before calling anything that. A loop's orders are left out.
 
 Each evaluated trade carries `exit_tickets` (`exitticket.py`): the closing order a person would enter at its
 take profit or its stop, with contracts, quantities and net prices. It works out no level, so never price one

@@ -1266,16 +1266,18 @@ def test_a_five_week_gap_between_monthlies_still_has_a_hedge_and_cost_call_windo
 def test_the_order_history_is_read_from_manages_last_full_read(tmp_path):
     session = date(2027, 3, 1)
     store = tmp_path / "exit-orders.json"
-    assert managesnap.order_history_from(session, store) == "2027-01-15"  # none yet: 45 days back
-    store.write_text(json.dumps({"read_through": "2027-02-20"}), encoding="utf-8")
-    assert managesnap.order_history_from(session, store) == "2027-02-17"  # days the suite was off included
-    for damaged in ("{", "[]", json.dumps({"read_through": None})):
+    assert managesnap.order_history_from(session, "K1", store) == "2027-01-15"  # none yet: 45 days back
+    store.write_text(json.dumps({"read_through": {"K1": "2027-02-20", "K2": "2027-02-27"}}), encoding="utf-8")
+    assert managesnap.order_history_from(session, "K1", store) == "2027-02-17"  # however far the other got
+    assert managesnap.order_history_from(session, "K2", store) == "2027-02-24"
+    assert managesnap.order_history_from(session, "K3", store) == "2027-01-15"  # an account new to manage
+    for damaged in ("{", "[]", json.dumps({"read_through": None}), json.dumps({"read_through": {"K1": 5}})):
         store.write_text(damaged, encoding="utf-8")
-        assert managesnap.order_history_from(session, store) == "2027-01-15"
+        assert managesnap.order_history_from(session, "K1", store) == "2027-01-15"
 
 
 def test_the_snapshot_carries_the_order_history(monkeypatch):
-    monkeypatch.setattr(managesnap, "order_history_from", lambda session: "2027-02-17")
+    monkeypatch.setattr(managesnap, "order_history_from", lambda session, account: "2027-02-17")
     calls = _fake(monkeypatch, {"get_order_history": {"ok": True, "orders": [{"id": 7}]}})
     snap = managesnap.build({})
     assert snap["order_history"] == [{"id": 7}] and snap["order_history_error"] is None
@@ -1284,7 +1286,7 @@ def test_the_snapshot_carries_the_order_history(monkeypatch):
 
 
 def test_an_unread_order_history_is_null_never_empty(monkeypatch):
-    monkeypatch.setattr(managesnap, "order_history_from", lambda session: "2027-02-17")
+    monkeypatch.setattr(managesnap, "order_history_from", lambda session, account: "2027-02-17")
     for answer in ({"ok": False, "error": "HTTP 502"}, {"ok": True}):
         _fake(monkeypatch, {"get_order_history": answer})
         snap = managesnap.build({})

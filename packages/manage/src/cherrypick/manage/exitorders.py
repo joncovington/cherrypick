@@ -6,11 +6,13 @@ order placed, moved or cancelled in the broker's web or phone app is recorded li
 added to a record and never written over. A loop's orders are not the hand's and are left out.
 
 **How it ended is stated, never guessed.** The broker does not say who cancelled an order. So a cancel reads
-`cancelled outside` (not by this suite) only once the things that look like one are ruled out: the order was
-replaced by another, the linked order on the other side filled, or a day order's day was over.
+`cancelled outside` (not from the exit ticket) only once the things that look like one are ruled out: the
+order was replaced by another, or the linked order on the other side filled. A day order that ran out is the
+broker's own `Expired`.
 
 **The trade's state beside an event is the first snapshot after it, and says how long after.** It is given
-only for an event of the same session on a trade still held. It is never the quote at that moment.
+only for an event of the same session, before the snapshot began, on a trade still held. It is
+never the quote at that moment.
 
 Advice only: this module knows no broker, and `record` touches the one store file.
 """
@@ -21,21 +23,18 @@ import json
 from pathlib import Path
 from typing import Any
 
-from cherrypick.core.calendar import session_close_hhmm
 from cherrypick.core.jsonio import write_json_atomic
 
 from cherrypick.manage import entryplan as _entryplan
 from cherrypick.manage import traderecord as _traderecord
 from cherrypick.manage.entrydelta import _when
-from cherrypick.manage.premium import ET, _et_day
+from cherrypick.manage.premium import _et_day
 
 FIELDS = ("price", "stop_trigger", "size")
 # The suite's order ids that are still a person's order: the exit ticket's and the broker tool's.
 HAND_PREFIXES = ("exit.", "meic-")
 # A linked order is cancelled by the broker the moment the other side fills; the two stamps sit this close.
 PAIR_SECONDS = 120
-# When an evening-session day order's day is over, in Eastern time; an ordinary one ends at the close.
-EVENING_END = "20:00"
 CANCELS = {"Cancelled", "Removed", "Partially Removed"}
 ENDS = {"Filled": "filled", "Expired": "expired", "Rejected": "rejected"}
 
@@ -76,18 +75,6 @@ def _filled(order: dict[str, Any]) -> float:
     )
 
 
-def _day_over(order: dict[str, Any]) -> bool:
-    """Whether a day order was still working when its day ended."""
-    words = str(order.get("time_in_force") or "").split()
-    ended = _when(order.get("cancelled_at") or order.get("terminal_at"))
-    received = _when(order.get("received_at"))
-    if "GTC" in words or "GTD" in words or ended is None or received is None:
-        return False
-    local = ended.astimezone(ET)
-    close = EVENING_END if "Ext" in words else session_close_hhmm(local.date())
-    return local.date() > received.astimezone(ET).date() or f"{local:%H:%M}" >= close
-
-
 def _ended(order: dict[str, Any], linked: list[dict[str, Any]]) -> str | None:
     """How a finished order ended; None while it is working. `linked` is the other orders of its pair."""
     status = order.get("status")
@@ -97,21 +84,27 @@ def _ended(order: dict[str, Any], linked: list[dict[str, Any]]) -> str | None:
         return None if order.get("terminal_at") is None else "unknown"
     if order.get("replacing_order_id"):
         return "replaced"
-    at = _when(order.get("cancelled_at") or order.get("terminal_at"))
+    at = _when(order.get("cancelled_at"))
+    if at is None:
+        return "unknown"
     for other in linked:
         filled = _when(other.get("terminal_at")) if other.get("status") == "Filled" else None
-        if at and filled and abs((at - filled).total_seconds()) <= PAIR_SECONDS:
+        if filled and abs((at - filled).total_seconds()) <= PAIR_SECONDS:
             return "other side filled"
-    return "day over" if _day_over(order) else "cancelled outside"
+    return "cancelled outside"
 
 
 def _trade_state(
     at: Any, quantities: dict[str, float], trade: dict[str, Any] | None, snapshot: dict[str, Any]
 ) -> dict[str, Any]:
     """The closed part of the trade priced at this snapshot's mids: the nearest reading after the event."""
-    happened, taken = _when(at), _when(snapshot.get("generated_at"))
+    # The positions are read first and the order history later, so the reading is dated at its start.
+    read_at = snapshot.get("started_at") or snapshot.get("generated_at")
+    happened, taken = _when(at), _when(read_at)
     if happened is None or taken is None or str(_et_day(at)) != str(snapshot.get("session")):
         return {"why_none": "no reading that session"}
+    if happened > taken:
+        return {"why_none": "the positions were read before it"}
     mids = {_symbol(leg["symbol"]): leg["mid"] for leg in (trade or {}).get("legs") or []}
     if any(mids.get(symbol) is None for symbol in quantities):
         return {"why_none": "the trade was no longer held, or had no price, at the next reading"}
@@ -121,7 +114,7 @@ def _trade_state(
         "pnl_gross": trade["pnl_gross"]
         if {_symbol(x["symbol"]): x["quantity"] for x in trade["legs"]} == quantities
         else None,
-        "read_at": snapshot["generated_at"],
+        "read_at": read_at,
         "gap_seconds": round((taken - happened).total_seconds(), 1),
     }
 
@@ -211,11 +204,11 @@ def record(snapshot: dict[str, Any], result: dict[str, Any], path: Path) -> dict
         return None
     session = str(snapshot["session"])
     out: dict[str, Any] = {"orders": 0, "events": 0, "loops": 0, "errors": {}}
-    store: dict[str, Any] = {"since": session, "read_through": None, "orders": {}}
+    store: dict[str, Any] = {"since": session, "read_through": {}, "orders": {}}
     if path.exists():
         try:
             read = json.loads(path.read_text(encoding="utf-8"))
-            store = {**read, "orders": dict(read["orders"])}
+            store = {**read, "read_through": dict(read["read_through"]), "orders": dict(read["orders"])}
         except (OSError, ValueError, KeyError, TypeError):
             return {**out, "errors": {"store": f"{path.name} cannot be read; nothing was recorded"}}
     built = _traderecord.from_snapshot(snapshot)
@@ -297,7 +290,6 @@ def record(snapshot: dict[str, Any], result: dict[str, Any], path: Path) -> dict
                 have["events"] += [{**e, "seen_at": snapshot.get("generated_at")} for e in events]
                 out["events"] += len(events)
                 store["orders"][rid] = have
-    if not out["errors"]:
-        store["read_through"] = session
+        store["read_through"][key] = session
     write_json_atomic(path, store)
     return out

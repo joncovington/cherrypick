@@ -155,20 +155,43 @@ def test_an_unlinked_fill_explains_no_cancel(path):
     assert stored(path)["32"]["ended"] == "cancelled outside"
 
 
-@pytest.mark.parametrize(
-    ("tif", "at", "ended"),
-    [
-        ("Day", f"{DAY}T21:00:01Z", "day over"),
-        ("Day", f"{DAY}T20:30:00Z", "cancelled outside"),
-        ("Ext", f"{DAY}T21:30:00Z", "cancelled outside"),
-        ("Ext", "2027-03-02T01:00:05Z", "day over"),
-        ("GTC Ext", "2027-03-02T01:00:05Z", "cancelled outside"),
-        ("GTC", "2027-03-02T15:00:00Z", "cancelled outside"),
-    ],
-)
-def test_a_day_order_that_ran_out_was_not_cancelled_by_a_person(path, tif, at, ended):
-    run(path, [done(31, "Cancelled", at, time_in_force=tif)])
-    assert stored(path)["31"]["ended"] == ended
+def test_a_day_order_entered_after_the_close_and_cancelled_next_morning_was_cancelled(path):
+    """The broker says `Expired` of a day order that ran out, so no clock is asked about a cancel."""
+    at, gone = "2027-02-26T22:00:00Z", f"{DAY}T14:20:00Z"
+    run(path, [done(31, "Cancelled", gone, received_at=at, time_in_force="Day")])
+    assert stored(path)["31"]["ended"] == "cancelled outside"
+
+
+def test_a_cancel_the_broker_gives_no_time_for_is_unknown(path):
+    run(path, [order(31, status="Removed", terminal_at=AT)])
+    assert stored(path)["31"]["ended"] == "unknown"
+
+
+def test_an_event_after_the_positions_were_read_has_no_state(path):
+    """The order history is read a minute or more after them, so its newest orders are not in them."""
+    snapshot = {
+        **snap(ROWS, HELD),
+        "started_at": f"{DAY}T17:00:30Z",
+        "order_history": [order(31), order(32, at=f"{DAY}T17:00:00Z")],
+        "order_history_error": None,
+    }
+    result = ev.evaluate(snapshot, RULES, [])
+    exitticket.attach(snapshot, result, RULES)
+    exitorders.record(snapshot, result, path)
+    late, early = (stored(path)[x]["events"][0]["trade"] for x in ("31", "32"))
+    assert late == {"why_none": "the positions were read before it"}
+    assert early["gap_seconds"] == 30.0 and early["read_at"] == snapshot["started_at"]
+
+
+def test_an_account_left_out_of_a_reading_keeps_its_own_place(path):
+    """A login that cannot be read is not in the snapshot at all: its orders are caught up later."""
+    run(path, [order(31)])
+    store = json.loads(path.read_text(encoding="utf-8"))
+    path.write_text(
+        json.dumps({**store, "read_through": {KEY: "x", "other": "2027-02-20"}}), encoding="utf-8"
+    )
+    run(path, [order(31)])
+    assert json.loads(path.read_text(encoding="utf-8"))["read_through"] == {KEY: DAY, "other": "2027-02-20"}
 
 
 @pytest.mark.parametrize(
@@ -231,12 +254,14 @@ def test_an_order_on_no_known_trade_is_kept_and_says_so(path):
 
 def test_an_unread_history_or_ledger_records_nothing_and_is_read_again(path):
     run(path, [order(31)])
-    assert json.loads(path.read_text(encoding="utf-8"))["read_through"] == DAY
+    assert json.loads(path.read_text(encoding="utf-8"))["read_through"] == {KEY: DAY}
     later = {"session": "2027-03-02", "taken": "2027-03-02T12:02:00-0500"}
     snapshot = {**snap(ROWS, HELD, **later), "order_history": None, "order_history_error": "timed out"}
     out = exitorders.record(snapshot, ev.evaluate(snapshot, RULES, []), path)
     assert out["errors"] == {"****0001": "timed out"}
-    assert json.loads(path.read_text(encoding="utf-8"))["read_through"] == DAY  # so that day is read again
+    assert json.loads(path.read_text(encoding="utf-8"))["read_through"] == {
+        KEY: DAY
+    }  # so that day is read again
     broken = {"meic": {"error": "locked", "positions": []}}
     assert run(path, [order(32)], ledger=broken)["errors"] and "32" not in stored(path)
 
@@ -269,7 +294,4 @@ def test_it_reaches_no_broker_network_or_order():
     tree = ast.parse(Path(exitorders.__file__).read_text(encoding="utf-8"))
     names = {n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
     assert not {m for m in names if "broker" in m or "execution" in m}
-    assert {m for m in names if m.startswith("cherrypick.core")} == {
-        "cherrypick.core.calendar",
-        "cherrypick.core.jsonio",
-    }
+    assert {m for m in names if m.startswith("cherrypick.core")} == {"cherrypick.core.jsonio"}

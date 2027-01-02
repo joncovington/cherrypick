@@ -1044,13 +1044,13 @@ It is there so the exits can be audited, and nothing reads it back into a verdic
 - **Events are added, never rewritten:** placed, changed, part filled, and how it ended. The broker's apps move an
   order by replacing it, so the new order names the old one and its prices (`moved_from`).
 - **How it ended** is `filled`, `expired`, `rejected`, `replaced`, `other side filled` (the broker cancels one side
-  of a linked pair when the other fills), `day over` (a day order that ran out) or `cancelled outside`. The broker
-  does not say who cancelled, so the last means "cancelled, and not by this suite".
+  of a linked pair when the other fills) or `cancelled outside`. The broker does not say who cancelled, so the last
+  means "cancelled, and not from the exit ticket"; a cancel sent with the broker tool reads the same.
 - **The trade's state** beside an event is its value at the first snapshot after it, with the seconds between. An
-  event from an earlier session, or on a trade already gone, has none and says why. It is never the quote at that moment.
+  event from an earlier session, since that snapshot began, or on a trade already gone, has none and says why. It is never the quote at that moment.
 - **Left out:** a loop's orders, orders that open anything (a roll), and shares.
-- The first read goes back 45 days, and each later one starts three days before the last session in which every
-  account was read, so days the suite was off are caught up.
+- An account's first read goes back 45 days, and each later one starts three days before the last session in which
+  that account was read, so days the suite was off, or its login failed, are caught up.
 
 ## The premium pace
 
