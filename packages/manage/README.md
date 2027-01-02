@@ -246,7 +246,8 @@ exits limit losses; none has a tested edge.
 later against a long you already held, or one in a trade marked a PMCC, is rolled week by week.
 
 **Same-day SPX and XSP trades are left to you.** They are not evaluated here (`exclude.zero_dte_underlyings`).
-Your rule for them: a stop where the loss equals the credit, or half the debit.
+Your rule for them, a stop where the loss equals the credit, or half the debit, is saved with each order you place
+(below) and is still not judged here: watching it is yours.
 
 **A naked short put may roll out instead of closing** (`roll.naked_put`, practice). When a rule
 says to close a trade that is nothing but short puts at one strike, the evaluation prices the same
@@ -1007,8 +1008,11 @@ verdict. `entry_plan.enabled` turns it off.
   their own field and no closing fee is estimated.
 - **Never rewritten.** An order whose fills later read differently is named in `differs`; one a loop's ledger
   claims later is marked `claimed`. A loop's ledger error records nothing for that account.
-- **Not recorded:** an order still part-filled (it waits), orders filled before the store's first session,
-  and same-day trades on the `exclude.zero_dte_underlyings` names, which have no level here.
+- **A same-day SPX or XSP order has a stop and no other exit** (`exclude.zero_dte_underlyings`, a leg
+  expiring the day it opened). The stop is the one the review gives the same legs at the same cash a day before
+  they expire, so it reads `credit.stop` and `debit.stop`, and where the most the trade can lose is less than
+  its credit it is half of that. Its last day is that day.
+- **Not recorded:** an order still part-filled (it waits), and orders filled before the store's first session.
 
 ## The premium pace
 
@@ -1081,7 +1085,8 @@ months alone. An account whose own history the snapshot carries gets one.
 - **Earnings dates are the broker's expected dates**, which can move.
 - **0DTE on the listed underlyings is left out** (`exclude.zero_dte_underlyings`, SPX and XSP by default): a
   same-day, cash-settled position is managed by whoever placed it (a trading loop, or the hand) and
-  settles at the close. The exclusion is about the position's lifetime, not about any one module.
+  settles at the close. The exclusion is about the position's lifetime, not about any one module. A hand order
+  on them still has its stop recorded at entry.
 - **A covered call the PMCC link does not reach counts only its two chains.** Earlier shorts sold in orders of
   their own and expired are not in its basis, and an ambiguous pairing (two lone longs or shorts on
   one name) is left split.

@@ -399,11 +399,6 @@ def test_the_store_never_reaches_back_past_its_first_session(path):
     assert out["added"] == [] and stored(path)["since"] == DAY
 
 
-def test_a_same_day_index_order_waits_for_its_own_rule(path):
-    out = run(snap(*put_spread(root="XSP", exp=DAY), root="XSP"), path)
-    assert out["same_day_index"] == 1 and records(path) == {}
-
-
 def test_shares_are_recorded_with_no_levels(path):
     run(snap([fill(41, "Buy to Open", "XYZ", 100, 100.0)], [held("XYZ", 100, 100.0, 100.0)]), path)
     plan = records(path)["41"]["plan"]

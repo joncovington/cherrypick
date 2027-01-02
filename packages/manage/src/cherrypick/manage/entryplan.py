@@ -11,6 +11,10 @@ trade's own levels. One that joined a trade (an add, a short sold against a held
 `evaluate.evaluate_trade` by itself, as a chain of that one order, and the joined trade's levels are kept
 beside it: two diagonals sharing a short contract have a plan each.
 
+**A same-day trade on an `exclude.zero_dte_underlyings` name gets a stop and no other exit.** The daily
+review judges none of its legs, so there are no levels to copy: its stop is the one that review would give
+the same legs at the same cash a day before they expire, and its last day is the day they do.
+
 **Every record says when it was made.** `timing` is `at_entry` when the snapshot was finished within
 `entry_plan.max_gap_seconds` of the order's last fill, the same session; otherwise `late`, with why. A
 plan made afterwards can never read as one made at entry.
@@ -30,7 +34,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -170,6 +174,35 @@ def _plan(
     }
 
 
+def _same_day_index(name: str, opened: date, expiries: list[str], rules: dict[str, Any]) -> bool:
+    """A trade with a leg expiring the day it opened, on a name whose same-day legs the review leaves out."""
+    names = {s.upper() for s in rules["exclude"]["zero_dte_underlyings"]}
+    return name.upper() in names and opened.isoformat() in expiries
+
+
+def _stop_only(plan: dict[str, Any], opened: date, rules: dict[str, Any]) -> dict[str, Any]:
+    """A same-day trade's plan: its stop, and the day its legs expire as its last."""
+    why = "a same-day trade has a stop only: it is closed there or settles that day"
+    return {
+        **plan,
+        "take_profit": None,
+        "price_stop": None,
+        "time_exit": {
+            "date": opened.isoformat(),
+            "days": 0,
+            "rule": "expiry",
+            "count": 0,
+            "falls_on": None,
+            "evidence": rules["expiry"]["evidence"],
+        },
+        "missing": {
+            "take_profit": why,
+            "price_stop": why,
+            **{k: v for k, v in plan["missing"].items() if k == "stop"},
+        },
+    }
+
+
 def _build(
     rec: dict[str, Any],
     rows: list[dict[str, Any]],
@@ -226,6 +259,9 @@ def _build(
         plan = _plan(joined, opened, order["net"], rules, {})
     else:
         expiries = sorted({leg["expiration"] for leg in options})
+        same_day = _same_day_index(name, opened, expiries, rules)
+        # Legs expiring today have no level in the review; a day earlier they have their stop.
+        judged_on = opened - timedelta(days=1) if same_day else opened
         if quoted:
             at = metrics
         elif len(expiries) == 1:
@@ -237,7 +273,7 @@ def _build(
             name,
             raw,
             at,
-            opened,
+            judged_on,
             None,
             rules,
             chain,
@@ -250,11 +286,13 @@ def _build(
             else None,
         )
         gaps = {} if quoted else _unquoted_gaps(trade, expiries, rules)
-        plan = _plan(trade, opened, order["net"], rules, gaps)
+        plan = _plan(trade, judged_on, order["net"], rules, gaps)
+        if same_day:
+            plan = _stop_only(plan, opened, rules)
 
     # The account's size is known at entry only from a snapshot of the same session.
-    same_day = rec["opened"] == str(snapshot.get("session"))
-    net_liq = (judged or {}).get("net_liq") if same_day else None
+    this_session = rec["opened"] == str(snapshot.get("session"))
+    net_liq = (judged or {}).get("net_liq") if this_session else None
     cands = rules["portfolio"]["candidates"]
     fees = [_traderecord._fee(r) for r in rows]
     return {
@@ -307,17 +345,8 @@ def _build(
     }
 
 
-def _same_day_index(rec: dict[str, Any], rules: dict[str, Any]) -> bool:
-    """An order on a name whose same-day legs the ruleset leaves out, holding one: no level is set yet."""
-    names = {s.upper() for s in rules["exclude"]["zero_dte_underlyings"]}
-    day = rec["opened"][2:].replace("-", "")
-    return str(rec["underlying"]).upper() in names and any(
-        leg["expiration"] == day for leg in rec["entry_legs"]
-    )
-
-
 def _empty() -> dict[str, Any]:
-    return {"added": [], "late": 0, "claimed": 0, "waiting": 0, "same_day_index": 0, "errors": {}}
+    return {"added": [], "late": 0, "claimed": 0, "waiting": 0, "errors": {}}
 
 
 def record(
@@ -382,9 +411,6 @@ def record(
                     and rec["id"] not in store["differs"]
                 ):
                     store["differs"].append(rec["id"])
-                continue
-            if _same_day_index(rec, rules):
-                out["same_day_index"] += 1
                 continue
             try:
                 new = _build(rec, rows[oid], snapshot, accounts.get(key), judged.get(key), rules, digest)
