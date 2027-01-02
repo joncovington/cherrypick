@@ -44,6 +44,10 @@ beyond the latest release.
   entry fees and entry slippage, and the most they can lose. Each trade's strikes are drawn on a line with the price, so
   you can see which are close to a strike they sold. Pick one to see its price and its net since it opened, what it
   holds, and what would end it. Below, the most they can lose by automation and by the day each one closes or rolls.
+- **The automations history page adds up every closed trade.** Pick dates, an automation, a symbol or an ending, and
+  the whole page follows: the net and each cost that leads to it, how the trades ended, which days made money, and each
+  trade under the day it closed. Press a trade to see its price and its net while it was open. A long that was rolled
+  shows each of its cycles and what they made together.
 - **Data jobs can say why they failed.** A fetch can now tell the suite that its source is down, that only part of the
   data came, or that the data can no longer be had, and the suite waits, retries or stops asking to match. Nine use
   it: the market files, the index bars, the SEC filings, Yahoo's closes, the check against them, the broker stage

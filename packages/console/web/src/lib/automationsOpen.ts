@@ -32,7 +32,8 @@ export function ordered(trades: readonly AutomationOpenTrade[], by: Order): Auto
 }
 
 const RIGHT: Record<string, string> = { P: "put", C: "call" };
-const named = (legs: readonly AutomationDayLeg[]) => {
+type Strike = Pick<AutomationDayLeg, "right" | "side" | "strike">;
+const named = (legs: readonly Strike[]) => {
   const seen = new Set<string>();
   const list = [...legs].sort((a, b) => (a.strike ?? 0) - (b.strike ?? 0));
   for (const l of list) seen.add(`${l.strike ?? "n/r"} ${RIGHT[l.right ?? ""] ?? l.right ?? ""}`.trim());
@@ -40,7 +41,7 @@ const named = (legs: readonly AutomationDayLeg[]) => {
 };
 
 /** "2445 put, 2500 call" where the same strikes are sold and bought on two dates, else what it sold and what it owns. */
-export function strikeWords(legs: readonly AutomationDayLeg[]): string {
+export function strikeWords(legs: readonly Strike[]): string {
   if (legs.length === 0) return "strikes n/r";
   const sold = legs.filter((l) => (l.side ?? 0) < 0);
   const own = legs.filter((l) => (l.side ?? 0) >= 0);
