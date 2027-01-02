@@ -534,6 +534,12 @@ def _reader_before_its_writer():
     return {**jobspec.STEP_READS, jobspec.MORNING_PIPELINE: morning}
 
 
+def _exit_code_read_from_every_job():
+    from cherrypick.core import exitcodes
+
+    return lambda _job_id, code: None if code is None else exitcodes.read_code(code)
+
+
 def _dispersion_moves_together():
     """The real `dispersion`'s shock, except every name moves the same way by beta, as the stress line
     does: the perfect correlation under which a hedge across names can never lose on both sides."""
@@ -662,6 +668,7 @@ REPLACEMENTS = {
     "identity": lambda: _identity,
     "dispersion_moves_together": _dispersion_moves_together,
     "reader_before_its_writer": _reader_before_its_writer,
+    "exit_code_read_from_every_job": _exit_code_read_from_every_job,
     "gates_ignore_weekdays": _gates_ignore_weekdays,
     "gate_sees_ahead": lambda: _gate_sees_ahead,
     "replay_overwrites": lambda: _replay_overwrites,
@@ -873,6 +880,30 @@ MUTANTS: tuple[Mutant, ...] = (
         module="cherrypick.orchestrator.jobspec",
         attr="STEP_READS",
         replacement="reader_before_its_writer",
+    ),
+    Mutant(
+        id="exit-codes-opt-in",
+        breaks="every job's exit code is read as core.exitcodes means it, opted in or not",
+        package="orchestrator",
+        tests=(
+            "tests/test_supervisor.py::test_a_job_that_has_not_opted_in_is_retried_whatever_its_code",
+            "tests/test_pipeline.py::test_a_step_that_has_not_opted_in_fails_as_any_other_whatever_its_code",
+        ),
+        module="cherrypick.orchestrator.jobspec",
+        attr="read_exit",
+        replacement="exit_code_read_from_every_job",
+    ),
+    Mutant(
+        id="exit-wait-has-an-end",
+        breaks="a job whose source is down is tried again for ever, past its window and into the next day",
+        package="orchestrator",
+        tests=(
+            "tests/test_supervisor.py::test_a_wait_never_reaches_into_the_next_day",
+            "tests/test_supervisor.py::test_a_job_with_no_window_is_not_waited_for",
+        ),
+        module="cherrypick.orchestrator.jobspec",
+        attr="may_try_again",
+        replacement="always_true",
     ),
     Mutant(
         id="supervisor-overlap-guard",

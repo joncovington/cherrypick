@@ -667,11 +667,11 @@ never a verdict. Declaring changes nothing the automation trades. See [Research]
    the trade works at all.
 3. **Add it to a group.** Open `/automations/groups` (**Its group ›** on the saved automation goes there). In
    the group's page, **Add automations** brings it in. A new group starts off.
-4. **Switch it on.** Switch the automation on in its group, and the group on if it is off, then **Review**
-   and **Save** in the bar along the bottom. **Review** lists each change and asks the automations module
-   what it does to trading: who starts, who stops, and anything starting that failed its research.
+4. **Switch it on.** Switch the automation on in its group, and the group on if it is off, then **Save**
+   in the bar along the bottom. The bar asks the automations module what the changes do to trading: who
+   starts, who stops, and anything starting that failed its backtest. **See the list** shows each change.
    An automation that starts with something not ready gets an amber chip in the bar and its three
-   readiness chips in the Review: no finished explore run of it as saved, no reference pinned, or a skip
+   readiness chips in the list: no finished explore run of it as saved, no reference pinned, or a skip
    label the calendar cannot answer for today. They are warnings. Nothing is blocked, and Save works as
    it would without them. The same chips sit at the top right of the automation's own page, and the one
    picked in Groups has one chip that says `ready` or counts what is not.
@@ -686,7 +686,7 @@ automation that is retired. If you share the machine with a resident loop, resta
 resident loop reads the config at start.
 
 Adding an automation to a group with a budget changes that group's risk: its positions count against the
-group's caps, and a group's budget that was not sized for it is a caution on the Review.
+group's caps, and a group's budget that was not sized for it is a caution in the bar.
 
 ## How it shows on the Automations pages
 

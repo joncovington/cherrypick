@@ -16,7 +16,8 @@ beyond the latest release.
 - **Every option trade you enter by hand has its exit plan saved.** The first daily-review reading after your order
   fills keeps its take profit, its stop, the last day to hold it and how much of the account it risks, along with the
   rules you had that day. The plan is never changed afterwards, and it says whether it was made at entry or late. A
-  later release will compare these with what you did. Same-day SPX and XSP trades are not saved yet.
+  later release will compare these with what you did. A same-day SPX or XSP trade is saved with its stop only: a loss
+  equal to the credit, or half the debit. If it can't lose as much as its credit, the stop is half the most it can lose.
   `entry_plan.enabled` in `manage.json` turns it off.
 - **The automation builder opens on a start page and goes one step at a time.** Pick a strategy from cards that show its
   shape, or find a saved automation. A draft is set up in five steps, with what it will do always beside them: the rules
@@ -29,6 +30,10 @@ beyond the latest release.
   budget and limits, each automation with its own switch, and whether they win and lose on the same days. Press an
   automation and it answers in one word: yes, not yet or no. The builder's start page also shows retired automations,
   and ones whose group is off, as such from the first look.
+- **Data jobs can say why they failed.** A fetch can now tell the suite that its source is down, that only part of the
+  data came, or that the data can no longer be had, and the suite waits, retries or stops asking to match. No fetch uses
+  it yet. `run.py status` has a new `data_gaps` list for data that is gone for good. `evening-data` no longer repeats the
+  warning that its market files step sends itself.
 - **Finished backtest runs can take far less disk.** `python -m cherrypick.backtest compress-runs --apply` has Windows
   compress their session files where they are. Nothing is deleted and everything still opens them. Without `--apply`
   it only says what it would do. Windows only; on Linux the filesystem can do it.
@@ -36,8 +41,9 @@ beyond the latest release.
   a retry, the steps that load its data had already run and were skipped, so the stores stayed a day behind until the
   next morning. Those steps now run again, and so does everything that reads them.
 - **The large intraday option stores can be rebuilt smaller.** They keep part of every row twice.
-  `python -m cherrypick.backtest lean-store --store TLT-near-1m.db --apply` rebuilds one so it keeps each row once,
-  compares every row, and keeps the old file until you run it again with `--drop-old --apply`.
+  `python -m cherrypick.backtest lean-store --all --drop-old --apply` rebuilds each so it keeps a row once, compares
+  every row, and only then deletes the old file. Leave out `--drop-old` to keep the old files. It takes hours on a
+  full set, and you don't have to: everything works with either kind.
 - **One place for your tastytrade login.** The suite no longer looks for a login under two old names: `tastytrade-mcp`,
   from before a rename, and a copy the console once kept for itself. If yours is only under the first, move it before you
   upgrade: `python -m cherrypick.core.auth migrate --from-service tastytrade-mcp`. If the console loses its quotes after

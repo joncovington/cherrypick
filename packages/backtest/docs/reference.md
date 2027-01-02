@@ -594,7 +594,8 @@ and the script's step together.
 **The lean rebuild** (`lean-store --store FILE`, `leanstore.py`): one intraday chain store written again with
 its quotes table `WITHOUT ROWID`, under the vendor session's lock so no fetch writes meanwhile, compared row
 by row with the old file and swapped in only when they match. The old file stays as `<store>.fat` until
-`--drop-old`. A dry run without `--apply`. New stores are still created in the old layout
+`--drop-old`. `--all` takes every store on disk, the smallest first, and with `--drop-old` deletes each old file
+as it goes. A dry run without `--apply`. New stores are still created in the old layout
 (`intradayfetch.SCHEMA`); both layouts read and write the same.
 
 **The intraday chain fetch** (`fetch-intraday-chains`, `intradayfetch.py`; item 31): a single name's expiry

@@ -264,3 +264,46 @@ def test_the_command_reports_and_fails_on_a_refusal(s, monkeypatch, capsys):
     assert cli.main(["lean-store", "--store", STORE, "--drop-old", "--apply"]) == 0
     assert cli.main(["lean-store", "--store", "GLD-near-1m.db"]) == 1
     assert '"kept"' in capsys.readouterr().out
+
+
+def _second(s):
+    """A second, smaller store beside the first."""
+    conn = intradayfetch.connect(s, "GLD-near-1m.db")
+    row = {"bar": "09:30", "strike": 1.0, "right": "PUT"}
+    intradayfetch.write_window(conn, ("GLD", DAYS[0], "2026-12-04", "09:30", "16:00", "1m"), [row])
+    conn.close()
+    conn = sqlite3.connect(_path(s))
+    conn.executemany(
+        "INSERT INTO intraday_chain_quotes VALUES ('ZZZ','d','e','09:30',?,'PUT',1,1,1,1,1)",
+        [(float(n),) for n in range(2_000)],
+    )
+    conn.commit()
+    conn.close()
+    return intradayfetch.db_path(s, "GLD-near-1m.db")
+
+
+@pytest.mark.parametrize("drop", [True, False])
+def test_every_store_is_rebuilt_the_smallest_first_and_again_finds_nothing_to_do(s, drop):
+    gld = _second(s)
+    out = leanstore.run_all(s, apply=True, drop=drop)
+    assert out["ok"] and [d["store"] for d in out["stores"]] == ["GLD-near-1m.db", STORE]
+    for p in (gld, _path(s)):
+        assert _layout(p)[0] is True and leanstore._beside(p, ".fat").exists() is not drop
+    again = leanstore.run_all(s, apply=True, drop=True)  # asked to later, it deletes what was kept
+    assert again["ok"] and not any("rows" in d for d in again["stores"])
+    assert not leanstore._beside(gld, ".fat").exists()
+
+
+def test_the_first_store_that_fails_ends_the_run_and_keeps_its_old_file(s, monkeypatch):
+    gld = _second(s)
+    monkeypatch.setattr(leanstore, "compare", lambda old, new, rep: ["a row"])
+    out = leanstore.run_all(s, apply=True, drop=True)
+    assert not out["ok"] and len(out["stores"]) == 1 and "a row" in out["stores"][0]["error"]
+    assert _layout(gld)[0] is False and _layout(_path(s))[0] is False
+
+
+def test_a_dry_run_over_every_store_changes_none(s):
+    gld = _second(s)
+    out = leanstore.run_all(s, drop=True)
+    assert out["ok"] and [d["lean"] for d in out["stores"]] == [False, False]
+    assert _layout(gld)[0] is False and _layout(_path(s))[0] is False
