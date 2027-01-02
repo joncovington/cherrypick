@@ -38,7 +38,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from cherrypick.core import calendar as _cal
-from cherrypick.core import progress, streamcache
+from cherrypick.core import exitcodes, progress, streamcache
 from cherrypick.core.auth import SHARED_SERVICE, CredentialStore, SessionManager
 from cherrypick.technicals import paths, symbols
 
@@ -257,8 +257,12 @@ def main(argv=None) -> int:
             bars, hourly_raw, gaps = asyncio.run(collect(session, wanted, start, today, held_dates))
         except Exception as exc:  # noqa: BLE001 -- a failed fetch keeps every bar already held
             rep.finish("failed")
-            print(json.dumps({"ok": False, "reason": f"{type(exc).__name__}: {exc}"}))
-            return 1
+            reason = f"{type(exc).__name__}: {exc}"
+            print(json.dumps({"ok": False, "reason": reason}))
+            print(f"index bars not fetched: {reason}", file=sys.stderr)
+            return exitcodes.report(
+                {"index bars": exitcodes.code_for(exc)}, said={"index bars": reason[:300]}
+            )
         result = {}
         for sym in wanted:
             rep.advance("symbols", key=sym, current=sym)

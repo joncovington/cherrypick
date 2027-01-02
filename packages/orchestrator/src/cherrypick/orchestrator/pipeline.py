@@ -25,8 +25,9 @@ retried. Of the ones that are read:
 - usage and data disagrees: `failed`, and not run again that day unless something it reads was fetched
   again, or `--fresh`. A step that is not independent still stops each run of that day.
 - source down and not posted yet: tried again between later steps, if independent, every
-  `RETRY_IN_RUN_SECONDS`, and by the next runs of the day, until its catch-up ends, or its `retry_before`
-  when that is earlier. Then `failed` for the day.
+  `RETRY_IN_RUN_SECONDS`, and by the next runs of the day, until its catch-up ends. Then `failed` for
+  the day. A `retry_before` inside the catch-up ends the waiting sooner, and from then on it is retried as
+  a plain failure is: what it fetches besides the thing now gone is still worth having.
 - partial and login refused: retried as a plain failure is.
 - lost: `lost`, not failed, never run again that day, and recorded in `state/data-gaps.json`. Everything
   else the step fetches did land, so what reads it runs as after an `ok`.
@@ -216,10 +217,12 @@ def _again_reason(writer: str) -> str:
 def _deadline(step: jobspec.PipelineStep, day: datetime) -> datetime:
     """Until when a step waiting for its source is tried: its catch-up's end, or its `retry_before` when
     that is earlier. A step with no catch-up has no window to wait in."""
-    ends = [_at(day, step.at_et) + timedelta(minutes=step.catchup_minutes)]
-    if step.retry_before:
-        ends.append(_at(day, step.retry_before))
-    return min(ends)
+    end = _catchup_end(step, day)
+    return min(end, _at(day, step.retry_before)) if step.retry_before else end
+
+
+def _catchup_end(step: jobspec.PipelineStep, day: datetime) -> datetime:
+    return _at(day, step.at_et) + timedelta(minutes=step.catchup_minutes)
 
 
 NOW, WAIT, NO = "now", "wait", "no"
@@ -232,7 +235,10 @@ def _try_again(step: jobspec.PipelineStep, code: int | None, now: datetime, day:
     if read in (exitcodes.EXIT_USAGE, exitcodes.EXIT_DISAGREES):
         return NO
     if read in (exitcodes.EXIT_SOURCE_DOWN, exitcodes.EXIT_NOT_POSTED):
-        return WAIT if now < _deadline(step, day) else NO
+        if now < _deadline(step, day):
+            return WAIT
+        # Past its `retry_before` only one thing it fetches is gone: the rest gets a failure's retries.
+        return NOW if now < _catchup_end(step, day) else NO
     return NOW
 
 
@@ -333,7 +339,7 @@ def run(
             entry["class"] = exitcodes.CLASSES[read]
             if outcome := outcome_of(log):
                 entry["outcome"] = outcome
-        if lost:
+        if lost or datagaps.names_lost(entry.get("outcome")):
             try:
                 datagaps.record(step.id, key, entry.get("outcome"))
             except OSError as exc:

@@ -168,23 +168,179 @@ def test_umich_fetch_folds_the_next_release_and_refuses_a_page_without_one(tmp_p
     assert report["problems"] == ["UMich: no next-release note on the page; kept the old dates"]
 
 
-def test_a_clean_run_after_a_warning_says_it_recovered_once(monkeypatch, tmp_path):
-    # 2026-10-21: FRED's empty body warned three times that evening; the next morning's clean run
-    # said nothing, so the warning stayed the last word in the channel.
+TODAY = date(2026, 10, 21)
+FRED_EMPTY = {"FRED": {"code": 1, "said": "FRED: Expecting value: line 1 column 1 (char 0)", "day": None}}
+
+
+@pytest.fixture
+def sent(monkeypatch, tmp_path):
+    """The messages the script sends, each delivered unless the test empties `up`."""
     from cherrypick.overview import files
 
-    fmf = _module()
     monkeypatch.setattr(files, "store_dir", lambda: tmp_path)
-    sent = []
-    monkeypatch.setattr(fmf._common, "notify", lambda level, source, title, msg: sent.append((level, title)))
-    fmf._note_outcome([])
+
+    class Sent(list):
+        up = True
+
+    out = Sent()
+
+    def notify(level, source, title, msg):
+        out.append((level, title))
+        return out.up
+
+    monkeypatch.setattr(fmf._common, "notify", notify)
+    return out
+
+
+def test_a_clean_run_after_a_warning_says_it_recovered_once(sent):
+    # 2026-10-21: FRED's empty body warned three times that evening; the next morning's clean run
+    # said nothing, so the warning stayed the last word in the channel.
+    fmf._note_outcome({}, TODAY)
     assert sent == []  # nothing to recover from
-    fmf._note_outcome(["FRED: Expecting value: line 1 column 1 (char 0)"])
+    fmf._note_outcome(FRED_EMPTY, TODAY)
     assert sent == [("WARNING", "Market files incomplete")]
-    fmf._note_outcome([])
+    fmf._note_outcome({}, TODAY)
     assert sent[-1] == ("INFO", "Recovered: Market files incomplete")
-    fmf._note_outcome([])
+    fmf._note_outcome({}, TODAY)
     assert len(sent) == 2  # said once, then forgotten
+
+
+def test_a_source_that_stays_down_is_warned_about_once_a_day(sent):
+    """The run is started again every few minutes while a source is down."""
+    fmf._note_outcome(FRED_EMPTY, TODAY)
+    fmf._note_outcome(FRED_EMPTY, TODAY)
+    assert len(sent) == 1
+    bea = {"BEA": {"code": 75, "said": "BEA: no route", "day": None}}
+    fmf._note_outcome({**FRED_EMPTY, **bea}, TODAY)  # another one joins it
+    fmf._note_outcome(bea, TODAY)
+    assert len(sent) == 2
+    fmf._note_outcome(bea, TODAY + timedelta(days=1))
+    assert len(sent) == 3
+
+
+def test_a_warning_that_did_not_go_out_is_sent_on_the_next_try(sent):
+    # 2026-12-31: the network that failed the fetch failed the message too, and nobody heard.
+    sent.up = False
+    fmf._note_outcome(FRED_EMPTY, TODAY)
+    sent.up = True
+    fmf._note_outcome(FRED_EMPTY, TODAY)
+    fmf._note_outcome(FRED_EMPTY, TODAY)
+    assert sent == [("WARNING", "Market files incomplete")] * 2
+
+
+def _gone(day):
+    return {fmf.RR_PART: {"code": 81, "said": f"no row for {day}", "day": day}}
+
+
+def test_a_lost_reading_is_warned_about_once_for_its_session(sent):
+    for today in (date(2026, 12, 31), date(2027, 1, 4), date(2027, 1, 4)):
+        fmf._note_outcome(_gone("2026-12-31"), today)
+    assert sent == [("WARNING", "Market data can no longer be fetched")]
+    fmf._note_outcome(_gone("2027-01-04"), date(2027, 1, 5))
+    assert len(sent) == 2
+
+
+def test_a_failure_that_ended_in_a_loss_is_not_called_recovered(sent):
+    down = {fmf.RR_PART: {"code": 75, "said": "broker down", "day": None}}
+    fmf._note_outcome(down, date(2026, 12, 31))
+    fmf._note_outcome(_gone("2026-12-31"), date(2026, 12, 31))
+    fmf._note_outcome(_gone("2026-12-31"), date(2027, 1, 4))
+    assert [title for _, title in sent] == [fmf.INCOMPLETE, fmf.LOST]
+    # What came back beside the loss is said, once.
+    fmf._note_outcome(FRED_EMPTY, date(2027, 1, 4))
+    fmf._note_outcome(_gone("2026-12-31"), date(2027, 1, 4))
+    fmf._note_outcome(_gone("2026-12-31"), date(2027, 1, 4))
+    assert sent[2:] == [("WARNING", fmf.INCOMPLETE), ("INFO", f"Recovered: {fmf.INCOMPLETE}")]
+
+
+SOURCES = ("cboe", "risk_reversal", "treasury", "bea", "census", "umich", "fred", "listings", "occ")
+
+
+def _fetch_with(monkeypatch, capsys, failing: dict) -> tuple[int, dict | None]:
+    """One whole fetch, each source landing but the `failing` ones: (the exit code, the outcome line)."""
+    from cherrypick.core import exitcodes
+
+    monkeypatch.setattr(fmf.progress, "Reporter", _NoProgress)
+    for name in SOURCES:
+        parts = failing.get(name, {})
+
+        def fetch(report, *_a, parts=parts):
+            for part, (code, day) in parts.items():
+                fmf._problem(report, part, f"{part}: said", code, day)
+
+        monkeypatch.setattr(fmf, f"fetch_{name}", fetch)
+    code = fmf.main(["fetch"])
+    return code, exitcodes.parse_outcome(capsys.readouterr().err)
+
+
+class _NoProgress:
+    def __init__(self, *_a):
+        pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_a):
+        return False
+
+    def phase(self, *_a, **_k):
+        pass
+
+    advance = phase
+
+
+@pytest.mark.parametrize(
+    "failing, code",
+    [
+        ({}, 0),
+        ({"risk_reversal": {"SPX risk reversal": (81, "2026-12-31")}}, 81),
+        ({"cboe": {"Cboe VIX": (75, None)}, "risk_reversal": {"SPX risk reversal": (81, "2026-12-31")}}, 75),
+        ({"cboe": {"Cboe VIX": (75, None)}, "fred": {"FRED": (1, None)}}, 80),
+        ({name: {name: (75, None)} for name in SOURCES}, 75),
+        ({name: {name: (1, None)} for name in SOURCES}, 1),
+    ],
+)
+def test_the_fetch_settles_its_nine_sources_on_one_code(sent, monkeypatch, capsys, failing, code):
+    got, outcome = _fetch_with(monkeypatch, capsys, failing)
+    assert got == code
+    if code == 81:
+        part = outcome["parts"]["SPX risk reversal"]
+        assert part["day"] == "2026-12-31" and part["said"] == "SPX risk reversal: said"
+    if code == 80:
+        assert outcome["missing"] == ["Cboe VIX", "FRED"]
+
+
+def test_each_source_says_down_only_when_it_could_not_be_reached(monkeypatch, tmp_path):
+    import urllib.error
+
+    from cherrypick.overview import files
+
+    monkeypatch.setattr(files, "store_dir", lambda: tmp_path)
+    monkeypatch.setattr(fmf, "_pause", lambda *_a: None)
+    monkeypatch.setattr(fmf, "_fred_key", lambda: "SECRET")
+    today = date(2026, 10, 1)
+    for raised, code in (
+        (urllib.error.URLError(TimeoutError("timed out")), 75),
+        (urllib.error.HTTPError("https://x?api_key=SECRET", 404, "Not Found", {}, None), 1),
+    ):
+
+        def get(_url, raised=raised):
+            raise raised
+
+        monkeypatch.setattr(fmf, "_get", get)
+        report = {"cboe": {}, "treasury": {}, "calendar": {}, "problems": []}
+        fmf.fetch_cboe(report)
+        fmf.fetch_treasury(report, today)
+        fmf.fetch_bea(report)
+        fmf.fetch_census(report)
+        fmf.fetch_umich(report, today)
+        fmf.fetch_fred(report, today)
+        fmf.fetch_listings(report)
+        fmf.fetch_occ(report, today)
+        parts = report["parts"]
+        assert {"BEA", "Census", "UMich", "FRED", "Treasury 2026", "OCC 2026-10-01"} <= set(parts)
+        assert {p["code"] for p in parts.values()} == {code}, parts
+        assert [p["said"] for p in parts.values()] == report["problems"]
 
 
 # --------------------------------------------------------------------------- the risk reversal
@@ -254,6 +410,7 @@ def test_outside_the_window_nothing_is_read_and_only_a_missing_row_is_a_problem(
     assert report["problems"] == [
         "SPX risk reversal: no row for 2026-11-19; it is read between the close and 20:15 ET"
     ]
+    assert (report["parts"][fmf.RR_PART]["code"], report["parts"][fmf.RR_PART]["day"]) == (81, "2026-11-19")
     files.risk_reversal_path().parent.mkdir(parents=True)
     files.risk_reversal_path().write_text(
         json.dumps({"2026-11-19": {"session": "2026-11-19"}}), encoding="utf-8"
@@ -282,6 +439,21 @@ def test_a_broker_failure_or_an_unreadable_chain_is_a_problem_and_writes_nothing
         "SPX risk reversal: the broker's chain gave no 25-delta reading (0 options read)",
     ]
     assert not files.risk_reversal_path().exists()
+    assert report["parts"][fmf.RR_PART]["code"] == 1  # neither is the broker being down
+
+
+def test_a_broker_that_cannot_be_reached_in_the_window_is_down_not_lost(monkeypatch, tmp_path):
+    from cherrypick.overview import files
+
+    monkeypatch.setattr(files, "store_dir", lambda: tmp_path)
+
+    def down(_day):
+        raise ExceptionGroup("streamer", [ConnectionResetError("reset")])
+
+    clock = _clock(_et(2026, 12, 31, 18, 45))
+    report = {"problems": []}
+    fmf.fetch_risk_reversal(report, clock(), read=down, sleep=clock.sleep, clock=clock)
+    assert report["parts"][fmf.RR_PART]["code"] == 75
 
 
 class _clock:

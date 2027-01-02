@@ -515,7 +515,7 @@ licensed option prices that stay local.
 | `python -m cherrypick.technicals liquidity` | Judge every name liquid or not from local data; the illiquid are skipped by broker-spending scripts and hidden from listed views until the monthly sweep. |
 | `python -m cherrypick.technicals bars SYMBOL [--raw] [--last N]` | Adjusted (or raw) bars and IV rank (ours, or tastytrade's where Dolt has none). |
 | `python -m cherrypick.technicals check-vendor [--all]` | Historical (captures end 2026-10-23): our adjusted bars against every vendor capture; non-zero exit on any disagreement. |
-| `python -m cherrypick.technicals check-adjust [--symbols ...] [--tolerance X] [--all]` | The live tripwire: steps in the ratio of our adjusted closes to Yahoo's (`scripts/fetch_yahoo_adjusted.py`), each with its date, size, likely cause and both sides' events; non-zero exit on an undeclared step or a stale Yahoo file. |
+| `python -m cherrypick.technicals check-adjust [--symbols ...] [--tolerance X] [--all]` | The live tripwire: steps in the ratio of our adjusted closes to Yahoo's (`scripts/fetch_yahoo_adjusted.py`), each with its date, size, likely cause and both sides' events; exits 65 on an undeclared step, 1 on a stale Yahoo file. |
 | `python -m cherrypick.technicals stages [--session D]` | Every candidate's stage on a session. |
 | `python -m cherrypick.technicals score-stages` | Stage rule against every saved edition: side recall, stage agreement, extra rate, counts. |
 | `python -m cherrypick.technicals rotation [--session D]` | Every rotation fund's state on a session. |
@@ -614,7 +614,7 @@ between corporate actions whatever its level.
   and fails, so a fetch that stopped cannot pass as a clean check.
 - **What the declared names are:** spin-offs we do not model, ticker changes, and the other cases
   above; all other stored names agree with Yahoo. The check is shown to fail on the real store:
-  dropping a known 2:1 or 10:1 split from a copy flags that date at 2.0 / 10.0 and exits 1.
+  dropping a known 2:1 or 10:1 split from a copy flags that date at 2.0 / 10.0 and exits 65.
 
 **Every comparison with a capture adjusts AS OF the capture's last session**
 (`store.adjusted_bars(..., as_of=)`: bars, splits and dividends through that day). A capture states

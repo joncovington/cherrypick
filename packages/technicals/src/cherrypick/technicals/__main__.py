@@ -15,6 +15,7 @@ import sys
 from datetime import date, timedelta
 from pathlib import Path
 
+from cherrypick.core import exitcodes
 from cherrypick.core import home as _home
 
 from . import land as _land
@@ -171,7 +172,15 @@ def cmd_check_adjust(args) -> int:
             if len(result[key]) > 20:
                 result[key] = f"{len(result[key])} names"
     print(json.dumps(result, indent=1))
-    return 0 if result["symbols"] and not result["disagree"] and not result["stale"] else 1
+    if not result["symbols"] or result["stale"]:
+        why = "Yahoo's file is stale" if result["stale"] else "no name was read"
+        print(f"adjusted closes not checked: {why}", file=sys.stderr)
+        return exitcodes.EXIT_FAILED
+    if not result["disagree"]:
+        return exitcodes.EXIT_OK
+    said = ", ".join(list(result["by_symbol"])[:20])
+    print(f"{result['disagree']} name(s) disagree with Yahoo's adjusted closes: {said}", file=sys.stderr)
+    return exitcodes.report({"adjusted closes": exitcodes.EXIT_DISAGREES}, said={"adjusted closes": said})
 
 
 def cmd_score_stages(args) -> int:

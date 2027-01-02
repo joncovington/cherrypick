@@ -52,7 +52,7 @@ from datetime import UTC, date, datetime, timedelta
 from datetime import time as dt_time
 from pathlib import Path
 
-from cherrypick.core import progress
+from cherrypick.core import exitcodes, progress
 from cherrypick.core.jsonio import write_text_atomic
 from cherrypick.overview import files, occ
 
@@ -98,6 +98,16 @@ def _pause(pause_range: tuple[float, float] = PAUSE_RANGE_S) -> None:
     time.sleep(random.uniform(*pause_range))
 
 
+def _problem(
+    report: dict, part: str, text: str, code: int = exitcodes.EXIT_FAILED, day: str | None = None
+) -> None:
+    """Note one thing that did not land: its text for the warning, and its exit code (`core.exitcodes`)
+    under `part`. `day` is the session it belongs to, when that is not the day of the run. Every caller's
+    report has `problems`; only this script's own run reads `parts`."""
+    report["problems"].append(text)
+    report.setdefault("parts", {})[part] = {"code": code, "said": text, "day": day}
+
+
 def _write(path: Path, text: str) -> None:
     write_text_atomic(path, text)
 
@@ -125,11 +135,11 @@ def fetch_cboe(report: dict, rep=None) -> None:
         try:
             text = _get(files.CBOE_URL.format(symbol=symbol)).decode("utf-8", errors="replace")
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
-            report["problems"].append(f"Cboe {symbol}: {exc}")
+            _problem(report, f"Cboe {symbol}", f"Cboe {symbol}: {exc}", exitcodes.code_for(exc))
             continue
         refused = _replace_history(files.cboe_path(symbol), text, files.parse_cboe)
         if refused:
-            report["problems"].append(f"Cboe {symbol} not replaced: {refused}")
+            _problem(report, f"Cboe {symbol}", f"Cboe {symbol} not replaced: {refused}")
         else:
             rows = files.parse_cboe(text)
             report["cboe"][symbol] = {"rows": len(rows), "last": rows[-1][0].isoformat()}
@@ -143,6 +153,7 @@ RR_OVERNIGHT_OPENS = dt_time(20, 15)
 RR_ATTEMPTS = 3  # a broker error is tried again while the window is open (`fetch_risk_reversal`)
 RR_RETRY_S = 60.0
 RR_BATCH = 100
+RR_PART = "SPX risk reversal"
 RR_SUBSCRIBE_PACE_S = 1.0
 RR_BATCH_TIMEOUT_S = 12.0
 
@@ -241,21 +252,21 @@ def read_rr_options(day: date) -> tuple[float | None, list[dict]]:
     return asyncio.run(_rr_options(SessionManager(store).get_session(), day))
 
 
-def _read_rr_in_window(session: date, read, sleep, clock) -> tuple[tuple | None, str, int]:
-    """(spot and options, or None; the last error; attempts made): `read` tried up to `RR_ATTEMPTS`
-    times, `RR_RETRY_S` apart, and not again once the next try would fall after the window closes for
-    `session` (a read then would not be this session's close), so no wait is spent on a try that
+def _read_rr_in_window(session: date, read, sleep, clock) -> tuple[tuple | None, str, int, int]:
+    """(spot and options, or None; the last error; its exit code; attempts made): `read` tried up to
+    `RR_ATTEMPTS` times, `RR_RETRY_S` apart, and not again once the next try would fall after the window
+    closes for `session` (a read then would not be this session's close), so no wait is spent on a try that
     cannot be made."""
-    error, attempt = "", 0
+    error, code, attempt = "", exitcodes.EXIT_OK, 0
     for attempt in range(1, RR_ATTEMPTS + 1):
         try:
-            return read(session), "", attempt
+            return read(session), "", exitcodes.EXIT_OK, attempt
         except Exception as exc:  # noqa: BLE001 -- the broker's failure is reported, never raised
-            error = f"{type(exc).__name__}: {exc}"
+            error, code = f"{type(exc).__name__}: {exc}", exitcodes.code_for(exc)
         if attempt == RR_ATTEMPTS or rr_window(clock() + timedelta(seconds=RR_RETRY_S)) != (session, True):
             break
         sleep(RR_RETRY_S)
-    return None, error, attempt
+    return None, error, code, attempt
 
 
 def fetch_risk_reversal(
@@ -264,7 +275,7 @@ def fetch_risk_reversal(
     """The broker's SPX chain reduced to one row: the 30-day 25-delta risk reversal at the session's
     close (`files.risk_reversal`). Only the row is kept, in a file keyed by session, so a re-run in
     the window replaces that session's row and never touches another's. Outside the window nothing
-    is read; a session left without a row is a problem.
+    is read; a session left without a row is lost, since no later run can read it.
 
     A broker error is tried again, `RR_ATTEMPTS` in all and `RR_RETRY_S` apart, while the window is
     still open for the same session: the broker serves live greeks only, so a row not read by 20:15 is
@@ -280,20 +291,26 @@ def fetch_risk_reversal(
         rows = {}
     if not open_:
         if session.isoformat() not in rows:
-            report["problems"].append(
-                f"SPX risk reversal: no row for {session}; it is read between the close and 20:15 ET"
+            _problem(
+                report,
+                RR_PART,
+                f"SPX risk reversal: no row for {session}; it is read between the close and 20:15 ET",
+                exitcodes.EXIT_LOST,
+                session.isoformat(),
             )
         return
-    got, error, attempts = _read_rr_in_window(session, read, sleep, clock)
+    got, error, code, attempts = _read_rr_in_window(session, read, sleep, clock)
     if got is None:
         # The error cut first, so the attempt count always survives the cut.
-        report["problems"].append(f"SPX risk reversal: broker: {error[:250]} ({attempts} attempt(s))")
+        _problem(report, RR_PART, f"SPX risk reversal: broker: {error[:250]} ({attempts} attempt(s))", code)
         return
     spot, options = got
     row = files.risk_reversal(session, spot, options) if spot else None
     if row is None:
-        report["problems"].append(
-            f"SPX risk reversal: the broker's chain gave no 25-delta reading ({len(options)} options read)"
+        _problem(
+            report,
+            RR_PART,
+            f"SPX risk reversal: the broker's chain gave no 25-delta reading ({len(options)} options read)",
         )
         return
     rows[row["session"]] = row
@@ -312,11 +329,11 @@ def fetch_treasury(report: dict, today: date) -> None:
         try:
             text = _get(files.TREASURY_URL.format(year=year)).decode("utf-8", errors="replace")
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
-            report["problems"].append(f"Treasury {year}: {exc}")
+            _problem(report, f"Treasury {year}", f"Treasury {year}: {exc}", exitcodes.code_for(exc))
             continue
         refused = _replace_history(files.treasury_path(year), text, files.parse_treasury)
         if refused:
-            report["problems"].append(f"Treasury {year} not replaced: {refused}")
+            _problem(report, f"Treasury {year}", f"Treasury {year} not replaced: {refused}")
         else:
             rows = files.parse_treasury(text)
             report["treasury"][str(year)] = {"rows": len(rows), "last": rows[-1][0].isoformat()}
@@ -326,11 +343,11 @@ def fetch_bea(report: dict) -> None:
     try:
         text = _get(files.BEA_URL).decode("utf-8-sig", errors="replace")
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
-        report["problems"].append(f"BEA: {exc}")
+        _problem(report, "BEA", f"BEA: {exc}", exitcodes.code_for(exc))
         return
     rows = files.parse_bea(text)
     if not rows:
-        report["problems"].append("BEA: the release-dates file parsed to nothing; kept the old one")
+        _problem(report, "BEA", "BEA: the release-dates file parsed to nothing; kept the old one")
         return
     _write(files.bea_path(), text)
     report["calendar"]["bea_releases"] = len(rows)
@@ -398,10 +415,10 @@ def fetch_census(report: dict, get=None) -> None:
     try:
         rows = _events.parse_census(get(CENSUS_URL).decode("utf-8", errors="replace"))
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
-        report["problems"].append(f"Census: {exc}")
+        _problem(report, "Census", f"Census: {exc}", exitcodes.code_for(exc))
         return
     if not rows:
-        report["problems"].append("Census: the calendar parsed to nothing; kept the old one")
+        _problem(report, "Census", "Census: the calendar parsed to nothing; kept the old one")
         return
     path = _events.census_path(files.store_dir() / "calendar")
     try:
@@ -426,10 +443,10 @@ def fetch_umich(report: dict, today: date, get=None) -> None:
     try:
         rows = _events.parse_umich(get(UMICH_URL).decode("utf-8", errors="replace"))
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
-        report["problems"].append(f"UMich: {exc}")
+        _problem(report, "UMich", f"UMich: {exc}", exitcodes.code_for(exc))
         return
     if not rows:
-        report["problems"].append("UMich: no next-release note on the page; kept the old dates")
+        _problem(report, "UMich", "UMich: no next-release note on the page; kept the old dates")
         return
     path = _events.umich_path(files.store_dir() / "calendar")
     try:
@@ -473,10 +490,10 @@ def fetch_fred(report: dict, today: date) -> None:
         pages = fred_release_pages(key, today)
     except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
         # The key rides in the URL; never let it reach a report or a log line.
-        report["problems"].append(f"FRED: {str(exc).replace(key, '****')}")
+        _problem(report, "FRED", f"FRED: {str(exc).replace(key, '****')}", exitcodes.code_for(exc))
         return
     except RuntimeError as exc:
-        report["problems"].append(f"FRED: {exc}")
+        _problem(report, "FRED", f"FRED: {exc}")
         return
     body = {"release_dates": [row for page in pages for row in page.get("release_dates") or []]}
     rows = fred_releases(body)
@@ -515,30 +532,33 @@ def fetch_occ(report: dict, today: date, get=None) -> None:
         try:
             body = get(occ.OCC_URL.format(yyyymmdd=d.strftime("%Y%m%d")))
         except urllib.error.HTTPError as exc:
-            report["problems"].append(f"OCC {d}: HTTP {exc.code}")
+            _problem(report, f"OCC {d}", f"OCC {d}: HTTP {exc.code}", exitcodes.code_for(exc))
             if exc.code in (403, 429):
                 break
             continue
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
-            report["problems"].append(f"OCC {d}: {exc}")
+            _problem(report, f"OCC {d}", f"OCC {d}: {exc}", exitcodes.code_for(exc))
             continue
         if len(body) < occ.OCC_MIN_BYTES:
             out["unpublished"].append(d.isoformat())
             if cal.previous_trading_day(today) > d:
-                report["problems"].append(f"OCC {d}: still not published")
+                _problem(report, f"OCC {d}", f"OCC {d}: still not published")
             continue
         parsed = occ.parse_occ(body.decode("utf-8", errors="replace"))
         if parsed is None:
-            report["problems"].append(f"OCC {d}: the file is not a daily volume report; nothing stored")
+            _problem(report, f"OCC {d}", f"OCC {d}: the file is not a daily volume report; nothing stored")
             continue
         if parsed["session"] != d.isoformat():
-            report["problems"].append(f"OCC {d}: the file is for {parsed['session']}; nothing stored")
+            _problem(report, f"OCC {d}", f"OCC {d}: the file is for {parsed['session']}; nothing stored")
             continue
         parsed.update(source="occ_volume_query", fetched_at=datetime.now(UTC).isoformat())
         parsed["columns"] = occ.COLUMNS
         _write(occ.session_path(parsed["session"]), json.dumps(parsed, separators=(",", ":")))
         out["landed"].append(parsed["session"])
     out["stored"] = len(occ.stored_sessions())
+
+
+LISTINGS_PART = "Nasdaq Trader directory"
 
 
 def fetch_listings(report: dict, get=None) -> None:
@@ -548,88 +568,137 @@ def fetch_listings(report: dict, get=None) -> None:
     try:
         text = get(occ.LISTINGS_URL).decode("utf-8", errors="replace")
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
-        report["problems"].append(f"Nasdaq Trader directory: {exc}")
+        _problem(report, LISTINGS_PART, f"Nasdaq Trader directory: {exc}", exitcodes.code_for(exc))
         return
     new = occ.parse_listings(text)
     old, _ = occ.read_listings()
     if not new:
-        report["problems"].append("Nasdaq Trader directory: parsed to nothing; kept the old one")
+        _problem(report, LISTINGS_PART, "Nasdaq Trader directory: parsed to nothing; kept the old one")
         return
     if old and len(new) < 0.9 * len(old):
-        report["problems"].append(
-            f"Nasdaq Trader directory not replaced: {len(new)} symbols, against {len(old)} on disk"
+        _problem(
+            report,
+            LISTINGS_PART,
+            f"Nasdaq Trader directory not replaced: {len(new)} symbols, against {len(old)} on disk",
         )
         return
     _write(occ.listings_path(), text)
     report["listings"] = {"symbols": len(new), "as_of": occ.listings_as_of(text)}
 
 
-def _warn(title: str, message: str) -> None:
-    _common.warn("market_files", title, message)
+def _warn(title: str, message: str) -> bool:
+    return _common.warn("market_files", title, message)
 
 
 INCOMPLETE = "Market files incomplete"
+LOST = "Market data can no longer be fetched"
 
 
 def _alert_path() -> Path:
     return files.store_dir() / "alert.json"
 
 
-def _note_outcome(problems: list[str]) -> None:
-    """Warn on an incomplete run and remember it; on the next clean run, say it recovered (as the
-    watchdog's findings do) and forget it. FRED answered one evening's three tries (2026-10-21) with
-    an empty body; the next morning's run fetched it, and the last word in the channel was still the
-    warning."""
-    path = _alert_path()
-    if problems:
-        _warn(INCOMPLETE, "\n".join(problems))
-        try:
-            path.write_text(json.dumps({"warned_at": datetime.now(UTC).isoformat()}), encoding="utf-8")
-        except OSError:
-            pass
-        return
-    if not path.exists():
-        return
-    _common.notify("INFO", "market_files", f"Recovered: {INCOMPLETE}", "every source fetched on this run")
+def _read_alert() -> dict:
     try:
-        path.unlink()
+        doc = json.loads(_alert_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return doc if isinstance(doc, dict) else {}
+
+
+def _save_alert(doc: dict) -> None:
+    path = _alert_path()
+    try:
+        if doc:
+            _write(path, json.dumps(doc))
+        else:
+            path.unlink(missing_ok=True)
     except OSError:
         pass
+
+
+def _say(title: str, parts: dict, new: bool) -> bool:
+    """Send the warning when it is `new`, else only print it (stderr is what the job's log keeps).
+    Whether it was delivered."""
+    text = "\n".join(p["said"] for p in parts.values())
+    if new:
+        return _warn(title, text)
+    print(f"{title} (already sent)\n{text}", file=sys.stderr)
+    return False
+
+
+def _note_outcome(parts: dict[str, dict], today: date) -> None:
+    """Warn on an incomplete run and remember it; on the next run with nothing left to fetch, say it
+    recovered (as the watchdog's findings do) and forget it. FRED answered one evening's three tries
+    (2026-10-21) with an empty body; the next morning's run fetched it, and the last word in the channel
+    was still the warning.
+
+    While a source is down this runs again every few minutes, so a part is warned about once a day, and a
+    session's lost reading once for good. Only a delivered warning is remembered: on 2026-12-31 the
+    network that failed the fetch failed the message too, and the next try has to send it."""
+    state = _read_alert()
+    lost = {n: p for n, p in parts.items() if p["code"] == exitcodes.EXIT_LOST}
+    failed = {n: p for n, p in parts.items() if n not in lost}
+    if lost:
+        days = {n: p["day"] for n, p in lost.items()}
+        if _say(LOST, lost, state.get("lost") != days):
+            state["lost"] = days
+    if failed:
+        said_today = set(state.get("warned") or []) if state.get("day") == today.isoformat() else set()
+        if _say(INCOMPLETE, failed, not set(failed) <= said_today):
+            state.update(
+                day=today.isoformat(),
+                warned=sorted(said_today | set(failed)),
+                warned_at=datetime.now(UTC).isoformat(),
+            )
+    elif "warned_at" in state:
+        # A file from before parts were kept names none; the risk reversal is the one that may be lost.
+        if set(state.get("warned") or [RR_PART]) - set(lost):
+            _common.notify(
+                "INFO",
+                "market_files",
+                f"Recovered: {INCOMPLETE}",
+                "every source that can still be fetched was fetched on this run",
+            )
+        state = {k: v for k, v in state.items() if k == "lost"}
+    _save_alert(state)
 
 
 def cmd_fetch(_args) -> int:
     today = datetime.now(files.ET).date()
     report: dict = {"cboe": {}, "treasury": {}, "calendar": {}, "problems": []}
+    landed: dict[str, int] = {}
     with progress.Reporter("fetch_market_files-fetch") as rep:
         # Nine sources, none of them one symbol's: the step count is the overall, the Cboe indexes the split.
-        rep.phase("sources", total=9, unit="sources")
-        fetch_cboe(report, rep)
-        rep.advance("sources", current="cboe")
-        _pause()
-        fetch_risk_reversal(report)
-        rep.advance("sources", current="risk reversal")
-        _pause()
-        fetch_treasury(report, today)
-        rep.advance("sources", current="treasury")
-        _pause()
-        fetch_bea(report)
-        rep.advance("sources", current="bea")
-        fetch_census(report)
-        rep.advance("sources", current="census")
-        fetch_umich(report, today)
-        rep.advance("sources", current="umich")
-        fetch_fred(report, today)
-        rep.advance("sources", current="fred")
-        _pause()
-        fetch_listings(report)
-        rep.advance("sources", current="listings")
-        _pause()
-        fetch_occ(report, today)
-        rep.advance("sources", current="occ")
+        sources = (  # name, fetch, whether to pause after it
+            ("cboe", lambda: fetch_cboe(report, rep), True),
+            ("risk reversal", lambda: fetch_risk_reversal(report), True),
+            ("treasury", lambda: fetch_treasury(report, today), True),
+            ("bea", lambda: fetch_bea(report), False),
+            ("census", lambda: fetch_census(report), False),
+            ("umich", lambda: fetch_umich(report, today), False),
+            ("fred", lambda: fetch_fred(report, today), True),
+            ("listings", lambda: fetch_listings(report), True),
+            ("occ", lambda: fetch_occ(report, today), False),
+        )
+        rep.phase("sources", total=len(sources), unit="sources")
+        for name, fetch, pause in sources:
+            before = len(report["problems"])
+            fetch()
+            if len(report["problems"]) == before:
+                landed[name] = exitcodes.EXIT_OK
+            rep.advance("sources", current=name)
+            if pause:
+                _pause()
+    parts = report.pop("parts", {})
     report["ok"] = not report["problems"]
     print(json.dumps(report, indent=1))
-    _note_outcome(report["problems"])
-    return 0 if report["ok"] else 1
+    _note_outcome(parts, today)
+    return exitcodes.report(
+        {**landed, **{n: p["code"] for n, p in parts.items()}},
+        said={n: p["said"] for n, p in parts.items()},
+        days={n: p["day"] for n, p in parts.items()},
+    )
 
 
 def cmd_fred_key(_args) -> int:

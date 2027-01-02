@@ -794,6 +794,14 @@ def test_every_id_whose_codes_are_read_is_a_fixed_time_job_or_step_with_a_window
     """The window is what ends the waiting for a source that stays down."""
     jobs = {j.id: j for j in derive(_cfg(), pipelines=True)[0]}
     steps = {s.id: s for j in jobs.values() for s in j.steps}
+    # Exactly the jobs whose script exits with them: one left out is retried as a plain failure for ever.
+    scripts = Path(__file__).resolve().parents[3] / "scripts"
+    says = {"technicals-adjust-check"}  # a command of the package, not a script
+    for job_id, spec in {**jobs, **steps}.items():
+        for name in {Path(a).name for a in spec.argv if a.endswith(".py")}:
+            if (scripts / name).is_file() and "exitcodes.report(" in (scripts / name).read_text("utf-8"):
+                says.add(job_id)
+    assert says | set(jobspec.PIPELINES) == jobspec.EXIT_CODES_READ
     for job_id in jobspec.EXIT_CODES_READ:
         if job_id in jobs:
             assert jobspec.is_fixed_time(jobs[job_id]), job_id
@@ -856,3 +864,27 @@ def test_pipeline_ids_retry_inside_their_window():
 def test_a_pipeline_must_have_distinct_steps():
     with pytest.raises(ValueError):
         _spec(_step("a"), _step("a"))
+
+
+def test_a_source_that_comes_back_after_the_in_run_tries_end_is_still_fetched_that_evening(read):
+    """market-files has nine sources and only one is gone at 20:15. When the network returns later, the
+    next run fetches the other eight and the security list, which reads them, is built again."""
+    read("market-files")
+    spec = _evening(catchup_minutes=600)
+    doc = _run(spec, Source(fails=99, code=75), now=EVENING)
+    # A failure, not a wait: two more runs, not one every ten minutes of the night for all nine sources.
+    assert doc["exit_code"] == 1
+    fake = Fake()
+    again = _run(spec, fake, now=EVENING.replace(hour=21, minute=5))
+    assert fake.ran == ["market-files"] and again["exit_code"] == 0
+
+
+def test_a_part_lost_beside_one_that_is_down_is_recorded_though_the_step_still_waits(read):
+    from cherrypick.core import exitcodes as ec
+
+    read("a")
+    spec = _spec(_step("a", independent=True, catchup_minutes=600))
+    tails = {"a": ec.outcome_line({"rr": 81, "vix": 75}, days={"rr": "2026-12-31"})}
+    doc = _run(spec, Fake(codes={"a": 75}, tails=tails))
+    assert doc["exit_code"] == 75
+    assert [(r["part"], r["day"]) for r in datagaps.load()] == [("rr", "2026-12-31")]

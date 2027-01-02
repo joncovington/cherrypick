@@ -6,6 +6,9 @@ import importlib.util
 from datetime import date
 from pathlib import Path
 
+import pytest
+from cherrypick.core import exitcodes
+
 SCRIPT = Path(__file__).resolve().parents[3] / "scripts" / "sync_stage_watchlists.py"
 spec = importlib.util.spec_from_file_location("sync_stage_watchlists", SCRIPT)
 ssw = importlib.util.module_from_spec(spec)
@@ -82,3 +85,47 @@ def test_the_logins_come_from_the_suites_config_main_first():
     cfg = {"broker": {"logins": [{"name": "margin"}, {"name": "Bad Name"}]}}
     assert ssw.configured_logins(cfg) == ["main", "margin"]
     assert ssw.configured_logins({}) == ["main"]
+
+
+def _login(raised=None, **result):
+    def one(_login):
+        if raised:
+            raise raised
+        return {"ok": True, "session": "2026-10-16", "lists": [], **result}
+
+    return one
+
+
+@pytest.fixture
+def warned(monkeypatch):
+    out = []
+    monkeypatch.setattr(ssw._common, "warn", lambda source, title, message: out.append(message))
+    return out
+
+
+@pytest.mark.parametrize(
+    "one, code, warnings",
+    [
+        (_login(), 0, 0),
+        # 2026-12-28: an outage page, and a warning for each try. The pipeline's own comes if it lasts.
+        (_login(RuntimeError("HTTP 503: <HTML><HEAD>")), 75, 0),
+        (_login(ConnectionResetError()), 75, 0),
+        (_login(RuntimeError("invalid_grant")), 78, 1),
+        (_login(ok=False, reason="credentials_missing"), 1, 1),
+        (_login(ok=False, reason="not built today"), 1, 1),
+    ],
+)
+def test_the_exit_code_says_why_a_login_was_not_synced(warned, capsys, one, code, warnings):
+    assert ssw.finish(ssw.sync_logins(["main"], one)["logins"]) == code
+    assert len(warned) == warnings
+    outcome = exitcodes.parse_outcome(capsys.readouterr().err)
+    assert outcome is None if code == 0 else outcome["parts"]["main"]["code"] == code
+
+
+def test_a_login_that_failed_for_its_own_reason_is_warned_about_beside_one_that_is_down(warned):
+    results = [
+        {"login": "main", "ok": False, "reason": "down", "code": 75},
+        {"login": "margin", "ok": False, "reason": "a list named x exists without the group"},
+        {"login": "joint", "ok": True},
+    ]
+    assert ssw.finish(results) == 80 and "margin" in warned[0]

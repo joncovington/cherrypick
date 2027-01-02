@@ -141,7 +141,7 @@ live module refuses to arm. Your own scheduled reports are the `external-<id>` j
 | `manage-exit-plans` | every **5 min** from `income_lists_at` to 18:55, trading days | `run.py exit-plans` | follows `technicals-income-lists` | the exit plan of every trade in those lists, made by `packages/manage` when the lists are newer than the plans, and nothing otherwise. Lists built later than that need `run.py exit-plans` by hand. No broker call |
 | `technicals-board` | a step of `morning-data`, every day | `-m cherrypick.technicals board` | on (off with `technicals.board` or without `technicals-land`) | reads only the technicals store, the sector maps and the revisions table; writes `board/<session>.json` |
 | `technicals-stage-watchlists` | a step of `morning-data`, after `technicals-stage-lists`, trading days (`technicals.stage_watchlists_at`, 06:40) | `scripts/sync_stage_watchlists.py --apply --built-today` | **off** (`technicals.stage_watchlists`) | mirrors the stage lists to the broker's cherrypick watchlists: a write to the account, never an order, and only lists it made. Writes nothing if that morning's build failed |
-| `technicals-adjust-check` | a step of `morning-data`, trading days | `-m cherrypick.technicals check-adjust` | on (off with `technicals.adjust_check`) | our adjusted closes against the file the evening fetch wrote; exits 1 on an unexplained step (a split, spin-off or dividend one side lacks), which the watchdog reports as a failed job |
+| `technicals-adjust-check` | a step of `morning-data`, trading days | `-m cherrypick.technicals check-adjust` | on (off with `technicals.adjust_check`) | our adjusted closes against the file the evening fetch wrote; exits 65 on an unexplained step (a split, spin-off or dividend one side lacks), which the watchdog reports as a failed job and no retry repeats that day, and 1 when it could not check (Yahoo's file is stale) |
 | `technicals-liquidity` | a step of `evening-data`, trading days | `-m cherrypick.technicals liquidity` | on with technicals | judges every stored and listed screener name liquid or not from local data (the IV-rank file and the candle file's dollar volume); the broker-spending scripts skip by these verdicts and the listed views hide by them |
 | `technicals-yahoo-adjusted` | a step of `evening-data`, trading days | `scripts/fetch_yahoo_adjusted.py` | on (off with `technicals.adjust_check`) | a year of adjusted closes per name from Yahoo's public chart endpoint (no credential, one paced request per name) for the morning check to compare |
 | `technicals-revisions` | a step of `evening-data`, trading days | `scripts/fetch_analyst_revisions.py` | on (off with `technicals.revisions`) | Yahoo's per-firm analyst history (no credential, one paced request per name) into the append-only table `revisions.py` reads |
@@ -293,8 +293,18 @@ that runs long delays the later ones instead of leaving them to read yesterday's
 
 A job or pipeline step listed in `jobspec.EXIT_CODES_READ` says with its exit code why it ended, and the
 supervisor and the pipeline act on it. For every other job a nonzero code is a plain failure, whatever
-the number; only 78 is read from all of them. Listed today: `morning-data` and `evening-data`. The codes
-are in `cherrypick.core.exitcodes`.
+the number; only 78 is read from all of them. The codes are in `cherrypick.core.exitcodes`. Listed today:
+`morning-data`, `evening-data`, and these fetches and checks:
+
+| Job or step | Says |
+|---|---|
+| `market-files` | 81 when all that is missing is an SPX risk reversal whose window has closed; 75 when the rest of what is missing could not be reached; 80 when something else failed |
+| `technicals-index-bars`, `fundamentals-sec`, `technicals-stage-watchlists` | 75 when the broker or SEC could not be reached |
+| `technicals-yahoo-adjusted` | 75 when Yahoo refuses (403, 429) or five names in a row cannot be reached; 80 when some names failed, naming them |
+| `technicals-adjust-check` | 65 when our adjusted closes and Yahoo's disagree |
+
+"Could not be reached" is a failed connection, a 429 or any 5xx; a 403 or 404 is an answer, and a plain
+failure unless the table says otherwise.
 
 | Code | Shown as | What happens |
 |---|---|---|
@@ -312,13 +322,17 @@ are in `cherrypick.core.exitcodes`.
   is independent, and again by each later run that day. A step that ended 2 or 65 is not run again that day
   unless something it reads was fetched again, or with `--fresh`. 78 from a step is a failed step: it
   does not hold the pipeline.
+- **`market-files` waits only until 20:15**, when the risk reversal is gone. After that a source that is still
+  down is a plain failure, and the run's two retries fetch the rest.
 - **The pipeline's own code** is 1 while a failed step can be retried, else 75 while one waits for its
-  source, else 65 when what failed will not be tried again that day, else 0. Only a listed step can give
-  75 or 65, and no step is listed today, so a run still ends 0 or 1.
+  source, else 65 when what failed will not be tried again that day, else 0.
 - **A wait that runs out is a warning**, `jobs.failed`, naming the class after the code: `(exit 75,
   source down: ...)`.
 - **Lost data** is a row in `~/.cherrypick/state/data-gaps.json` (job, part, day, what it said), one per
-  part and day. `run.py status` shows the last 14 days under `data_gaps`.
+  part and day, under the day the data was for. `run.py status` shows the last 14 days under `data_gaps`. A
+  lost part is recorded even when the run ends on another code, because something beside it is only down.
+- **`market-files` sends its own warnings**: a source that stays down once a day, a lost reading once for
+  its session, and again on the next try when a warning could not be sent.
 - **A job made of parts** prints one stderr line beside its code, `outcome: {...}`, naming each part that
   is not done and what is missing. A pipeline step's is kept in the pipeline's state file.
 

@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import errno
 import io
 import json
 import os
 import re
+import socket
+import ssl
+import urllib.error
 from pathlib import Path
 
 import pytest
@@ -96,3 +100,66 @@ def test_a_finished_job_prints_no_line_and_a_broken_one_is_passed_over():
     assert ec.parse_outcome("outcome: fine, thanks") is None
     assert not ec.is_outcome_line("outcome: fine") and ec.is_outcome_line(good)
     assert "\n" not in ec.outcome_line({"a": 1}, said={"a": "two\nlines"}) and json.loads(good[9:])
+
+
+def _http(code):
+    return urllib.error.HTTPError("https://x", code, "said", {}, None)
+
+
+def _raised_from(outer, cause):
+    try:
+        raise outer from cause
+    except type(outer) as exc:
+        return exc
+
+
+class _Refused(Exception):
+    """An error that carries its answer, as the SDK's upgrade error does."""
+
+    def __init__(self, status):
+        super().__init__(f"<Response [{status}]>")
+        self.response = type("Response", (), {"status_code": status})()
+
+
+_ConnectTimeout = type(
+    "ConnectTimeout", (type("TransportError", (Exception,), {"__module__": "httpx2"}),), {}
+)
+
+
+@pytest.mark.parametrize(
+    "exc, code",
+    [
+        # What the suite's own logs held: DNS down (12-31), no answer, a cut TLS handshake, Census's 500.
+        (urllib.error.URLError(socket.gaierror(11001, "getaddrinfo failed")), 75),
+        (urllib.error.URLError(TimeoutError(10060, "no answer")), 75),
+        (urllib.error.URLError(ssl.SSLEOFError(8, "EOF occurred in violation of protocol")), 75),
+        (_http(500), 75),
+        (_http(429), 75),
+        (ConnectionResetError(), 75),
+        (OSError(errno.ENETUNREACH, "unreachable"), 75),
+        # The broker's: httpx's errors are not OSErrors, and the streamer raises its own inside a group.
+        (_ConnectTimeout(), 75),
+        (ExceptionGroup("streamer", [_Refused(502)]), 75),  # noqa: F821 -- a builtin from 3.11
+        (dead.BrokerOutage("HTTP 503"), 75),
+        (_raised_from(RuntimeError("no connection to SEC"), TimeoutError()), 75),
+        # A source that is up and says no, though HTTPError is a URLError and an OSError.
+        (_http(404), 1),
+        (_http(403), 1),
+        (_Refused(401), 1),
+        # Ours to fix, and waiting does not.
+        (PermissionError(errno.EACCES, "denied"), 1),
+        (OSError(errno.ENOSPC, "disk full"), 1),
+        (urllib.error.URLError("unknown url type"), 1),
+        (urllib.error.URLError(ssl.SSLCertVerificationError(1, "expired")), 1),
+        (ValueError("empty body"), 1),
+        # A refused login outranks the outage it arrives with.
+        (_raised_from(RuntimeError("invalid_grant"), TimeoutError()), 78),
+    ],
+)
+def test_what_a_failed_fetch_exits_with(exc, code):
+    assert ec.code_for(exc) == code
+
+
+def test_a_part_says_the_day_its_data_is_for_when_it_is_not_the_runs():
+    doc = ec.parse_outcome(ec.outcome_line({"a": 81, "b": 81}, days={"a": "2026-12-31"}))
+    assert doc["parts"]["a"]["day"] == "2026-12-31" and "day" not in doc["parts"]["b"]

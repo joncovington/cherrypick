@@ -347,7 +347,18 @@ RETRY_IN_RUN_BEFORE = {"market-files": "20:15"}
 # (78, the refused login, is read from every job as before). An id joins with the change that makes
 # its script exit with them. Fixed-time jobs and steps only, each with a catch-up window: that window
 # is what ends the waiting for a source that stays down.
-EXIT_CODES_READ = frozenset({"morning-data", "evening-data"})
+EXIT_CODES_READ = frozenset(
+    {
+        "morning-data",
+        "evening-data",
+        "market-files",  # also a job of its own: the morning retry
+        "technicals-index-bars",
+        "fundamentals-sec",
+        "technicals-stage-watchlists",
+        "technicals-adjust-check",
+        "technicals-yahoo-adjusted",
+    }
+)
 
 
 def read_exit(job_id: str, code: int | None) -> int | None:

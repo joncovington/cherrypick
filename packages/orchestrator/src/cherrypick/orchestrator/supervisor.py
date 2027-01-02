@@ -803,17 +803,18 @@ class Supervisor:
             return False
         word = exitcodes.CLASSES[read]
         st["last_exit_class"] = word
-        if read == exitcodes.EXIT_LOST:
-            st["attempt"] = int(st.get("consecutive_failures") or 0) + 1
-            st["consecutive_failures"] = 0
-            st["backoff_until"] = None
-            st.pop("last_error", None)
-            outcome = stderr_outcome(spec.id, st.get("stderr_offset"))
+        outcome = stderr_outcome(spec.id, st.get("stderr_offset")) if code != 0 else None
+        if read == exitcodes.EXIT_LOST or datagaps.names_lost(outcome):
             day = str(st.get("last_fire_day") or timeutil.now_et().strftime("%Y-%m-%d"))[:10]
             try:
                 datagaps.record(spec.id, day, outcome)
             except OSError as exc:
                 _log(f"{spec.id}: the gap could not be written to {datagaps.path().name}: {exc}")
+        if read == exitcodes.EXIT_LOST:
+            st["attempt"] = int(st.get("consecutive_failures") or 0) + 1
+            st["consecutive_failures"] = 0
+            st["backoff_until"] = None
+            st.pop("last_error", None)
             _log(f"{spec.id}: exit {code} ({word}) -- recorded as a gap, not retried")
             return True
         if read not in (exitcodes.EXIT_SOURCE_DOWN, exitcodes.EXIT_NOT_POSTED):
