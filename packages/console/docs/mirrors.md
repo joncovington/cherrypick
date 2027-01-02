@@ -16,6 +16,9 @@ a mirror with a test against the module itself. These are the current ones.
   allow-list (`pnl IS NOT NULL`), never a deny-list of statuses, or open rows leak fees with no gross.
 - `server/test/meic-report.test.ts` — `readers/meicReport.ts`'s `VIX_BANDS` and `MIN_CONDORS` vs
   `core.volindex.MEIC_BANDS` and `core.tradereport.MIN_TRADES`, read from core's source in this checkout.
+- `server/test/list-refresh.test.ts` — `readers/listRefresh.ts`'s last refresh on an early close (12:30) and the
+  two times it reads from the `screeners.refresh` warning vs the orchestrator's `watchdog._check_income_refresh`, read
+  from its source in this checkout.
 - `server/test/earnings-rules-mirror.test.ts` — `readers/earningsCommon.ts`'s `EARNINGS_RULES` (the
   day's clock, the held-session limit, the wide-quote wait, the widest leg, the closes a check may take and the pin window), `exitLimits` (where a strategy's own rule closes a trade)
   and `sessionsBetween` (sessions held, weekends and holidays included) vs the earnings module's own

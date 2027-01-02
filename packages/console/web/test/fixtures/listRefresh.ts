@@ -7,7 +7,7 @@ export const REFRESH: ListRefresh = {
   current: true,
   times: ["10:45", "11:45", "12:45", "13:45"],
   next: "12:45",
-  record: { read: "14:45", built: "15:10" },
+  record: { read: "14:45", built: "15:10", overdue: false },
   late: null,
 };
 

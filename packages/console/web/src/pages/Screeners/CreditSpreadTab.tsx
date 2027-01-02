@@ -108,8 +108,8 @@ export function creditHelp(data: CreditSpreadPayload | undefined): CardHelpConte
         <HelpSection title="The spread">
           <p>
             On the monthly 30–45 days out, else 28–63. The sold strike is the one nearest {rule?.shortDelta ?? 0.4} delta. The bought one is
-            the widest whose credit is {share} of the width, before fees. Prices are the afternoon reading’s, a little under the middle of
-            the quote: get a new one before sending.
+            the widest whose credit is {share} of the width, before fees. Prices are that day’s reading’s, a little under the middle of the
+            quote: get a new one before sending.
           </p>
         </HelpSection>
         <HelpSection title="The loss limit">

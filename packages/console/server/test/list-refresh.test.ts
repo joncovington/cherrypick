@@ -147,7 +147,7 @@ describe.each(READERS)("%s", (_name, read) => {
       current: true,
       times: ["10:45", "11:45", "12:45", "13:45"],
       next: "12:45",
-      record: { read: "14:45", built: "15:10" },
+      record: { read: "14:45", built: "15:10", overdue: false },
       late: null,
     });
   });
@@ -222,8 +222,13 @@ describe("the watchdog's word", () => {
   });
 
   it("is over once a list was read after it was given", () => {
-    watchdog({}, "2027-01-04T16:30:00Z");
-    refreshed(MON);
+    // Read at 10:45, landed after the watchdog's run: its next one will call this over, so the page does.
+    refreshed(MON, `${MON}T15:45:02Z`);
+    watchdog({}, "2027-01-04T17:00:00Z");
+    expect(late()).toBeNull();
+    refreshed(MON, `${MON}T15:44:58Z`);
+    expect(late()).toEqual({ slots: ["10:45", "11:45"] });
+    watchdog({ message: "two refreshes brought nothing" }, "2027-01-04T15:00:00Z");
     expect(late()).toBeNull();
   });
 
@@ -237,9 +242,14 @@ describe("the recorded list still to come", () => {
   const refresh = (clock: ListClock) => readIncomeList(config, "short-puts", null, clock).refresh;
   beforeEach(() => refreshed(MON));
 
-  it("is waited for until half an hour past its time", () => {
-    expect(refresh(at("2027-01-04T20:39:00Z"))?.record).toEqual({ read: "14:45", built: "15:10" });
-    expect(refresh(at("2027-01-04T20:41:00Z"))?.record).toBeNull();
+  it("is waited for all day, and overdue from its own time", () => {
+    expect(refresh(at("2027-01-04T20:09:00Z"))?.record).toEqual({ read: "14:45", built: "15:10", overdue: false });
+    expect(refresh(at("2027-01-04T20:10:00Z"))?.record).toMatchObject({ overdue: true });
+    expect(refresh(at("2027-01-05T02:00:00Z"))?.record).toMatchObject({ overdue: true });
+  });
+
+  it("is not promised, nor is another refresh, when the calendar could not be read", () => {
+    expect(refresh({ now: NOON.now, earlyCloses: null })).toMatchObject({ shown: true, current: true, record: null, next: null });
   });
 
   it("is never due on an early close, whose refreshes end at 12:30", () => {
@@ -281,6 +291,24 @@ describe("GET /api/screeners/own/:list", () => {
     expect(await get("debit-spreads")).toHaveProperty("rule.ivRankMax");
     expect(await get("jade-lizards")).toHaveProperty("rule.putDelta");
     expect((await app.inject("/api/screeners/own/nope")).statusCode).toBe(404);
+    // A calendar that cannot be read is not one with no early close.
+    setMarketHolidaysCaller(() => ({ ok: false, json: null, error: "no python" }) as unknown as SpawnedJson);
+    expect(await get("short-puts")).toMatchObject({ refresh: { shown: true, record: null } });
     await app.close();
+  });
+});
+
+describe("what the page restates from the orchestrator", () => {
+  // Read from this checkout's source: the early-close cut, and the words the late times are read out of.
+  const root = path.resolve(import.meta.dirname, "..", "..", "..", "orchestrator", "src", "cherrypick", "orchestrator", "watchdog.py");
+  const check = /def _check_income_refresh[\s\S]*?\ndef /.exec(fs.readFileSync(root, "utf-8"))![0];
+
+  it("the chains are read until half an hour before the close, 12:30 on an early one", () => {
+    expect(check).toContain("close.hour, minute=close.minute, second=0, microsecond=0) - timedelta(minutes=30)");
+  });
+
+  it("the warning names its two times the way they are read here, and carries its day", () => {
+    expect(check).toContain("the {over[0]:%H:%M} and {over[1]:%H:%M} ET refreshes");
+    expect(check).toContain("members=(now.date().isoformat(),)");
   });
 });

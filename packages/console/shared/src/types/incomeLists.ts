@@ -27,8 +27,9 @@ export interface ListRefresh {
   /** When the lists are read again today; empty while the job is off. */
   times: string[];
   next: string | null;
-  /** When today's recorded list is read and built; null once none is expected, as on an early close. */
-  record: { read: string; built: string } | null;
+  /** When today's recorded list is read and built, and whether that time has passed; null where none is
+   *  expected, as on an early close. */
+  record: { read: string; built: string; overdue: boolean } | null;
   /** The watchdog's word that two refreshes in a row brought nothing; `slots` are their times, where it names them. */
   late: { slots: string[] } | null;
 }

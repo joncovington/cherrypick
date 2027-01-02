@@ -216,7 +216,7 @@ export function incomeHelp(list: IncomeList): CardHelpContent {
             {calls
               ? "The call nearest 16 delta above the price, on the monthly 30-45 days out (else the cycle monthly), for shares you hold."
               : "The put nearest 16 delta below the price, on the cycle monthly (45-60 days out, else 28-63)."}{" "}
-            Priced from the afternoon reading, a little under the middle of the quote: get a new price before sending.
+            Priced from that day’s reading, a little under the middle of the quote: get a new price before sending.
           </p>
         </HelpSection>
         <HelpSection title="Counting what is hidden">

@@ -497,9 +497,25 @@ describe("a list refreshed during the day", () => {
 
   it("promises no recorded list on a day that will have none", () => {
     const t = words({ ...REFRESHED, refresh: { ...REFRESH, record: null } });
-    expect(t).toContain("refreshed list Not the list for the record");
+    expect(t).toContain("refreshed list Not the list for the record There is no list for the record for this day");
     expect(t).toContain("nothing has checked this day against your account");
     expect(t).not.toMatch(/3:10|today so far/);
+  });
+
+  it("names no read or list whose time has passed as still to come", () => {
+    const late = { ...REFRESH.record!, overdue: true };
+    const over = words({ ...REFRESHED, refresh: { ...REFRESH, next: null } });
+    expect(over).toContain("The last read of the day was due at 1:45. The list kept for the record is read at 2:45");
+    const t = words({ ...REFRESHED, refresh: { ...REFRESH, next: null, record: late } });
+    expect(t).toContain("was due at 3:10 PM and is not here. If it is built it replaces this one.");
+    expect(t).toContain("not checked against your account");
+    expect(t).not.toMatch(/after 3:10 PM|is checked then/);
+  });
+
+  it("never promises another day's list a check", () => {
+    const t = words({ ...LATE, refresh: { ...LATE.refresh, current: false } });
+    expect(t).toContain("nothing has checked this day against your account");
+    expect(t).not.toContain("checked against your account after");
   });
 
   it("a recorded list reads as it did", () => {

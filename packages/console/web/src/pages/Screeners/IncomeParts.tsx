@@ -151,9 +151,12 @@ export const stepDays = (d: Refreshable): string[] => (d.refresh?.day != null ? 
 
 /** In place of what fits the account, on a refreshed list, which nothing has judged. */
 export const accountLater = (refresh: ListRefresh): string =>
-  refresh.record === null
+  // Another day's list is replaced by today's, never checked.
+  refresh.record === null || !refresh.current
     ? "nothing has checked this day against your account"
-    : `checked against your account after ${clock12(refresh.record.built)}`;
+    : refresh.record.overdue
+      ? "not checked against your account"
+      : `checked against your account after ${clock12(refresh.record.built)}`;
 
 /** Said beside the prices: that the list is read again today, or that two reads in a row brought nothing.
  *  `later` is what the recorded list adds to this tab. */
@@ -171,7 +174,7 @@ export function RefreshChip({ data, later }: { data: Refreshable; later: string 
         {r.next || r.record ? (
           <p>
             {r.next ? `The next one is due at ${hour(r.next)}. ` : ""}
-            {r.record ? `The list for the record at ${clock12(r.record.built)} does not depend on them.` : ""}
+            {r.record && !r.record.overdue ? `The list for the record at ${clock12(r.record.built)} does not depend on them.` : ""}
           </p>
         ) : null}
       </WarnChip>
@@ -181,15 +184,24 @@ export function RefreshChip({ data, later }: { data: Refreshable; later: string 
   if (r.record === null)
     return (
       <WarnChip tone="plain" label="refreshed list" title="Not the list for the record">
-        <p>This day has no list for the record, so the page shows the last one read during the day.</p>
+        <p>There is no list for the record for this day, so the page shows the last one read during the day.</p>
         <p>Nothing has checked it against your account, and a later day will not keep it.</p>
       </WarnChip>
     );
   return (
     <WarnChip tone="plain" label="today so far" title="Refreshed through the day">
-      <p>{r.times.length > 0 ? `The list is read again at ${spoken(r.times)}.` : "This list was read during the day."}</p>
       <p>
-        The list kept for the record is read at {hour(r.record.read)} and replaces this one at {clock12(r.record.built)}. {later}
+        {r.times.length > 0
+          ? r.next
+            ? `The list is read again at ${spoken(r.times)}.`
+            : `The last read of the day was due at ${hour(r.times[r.times.length - 1]!)}.`
+          : "This list was read during the day."}
+      </p>
+      <p>
+        {r.record.overdue
+          ? `The list kept for the record was due at ${clock12(r.record.built)} and is not here. If it is built it replaces this one. `
+          : `The list kept for the record is read at ${hour(r.record.read)} and replaces this one at ${clock12(r.record.built)}. `}
+        {r.record.overdue ? "" : later}
       </p>
     </WarnChip>
   );

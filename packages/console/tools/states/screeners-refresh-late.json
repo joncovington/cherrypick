@@ -32,7 +32,8 @@
         "next": "13:45",
         "record": {
           "read": "14:45",
-          "built": "15:10"
+          "built": "15:10",
+          "overdue": false
         },
         "late": {
           "slots": [

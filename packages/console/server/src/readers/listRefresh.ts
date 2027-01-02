@@ -15,15 +15,14 @@ import { num, obj as rec, readJsonObject as readJson, str } from "./db.js";
 import { etParts } from "./earningsCommon.js";
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-/** How long after its time the recorded list is still waited for: its job's catch-up, in minutes. */
-const RECORD_GRACE = 30;
 /** The chains are read from 10:00 until this many minutes before the close; an early close is at 13:00. */
 const EARLY_CLOSE_LAST = "12:30";
 
 export interface ListClock {
   now: number;
-  /** Days that close at 13:00: no afternoon chains are read, so no list is recorded. */
-  earlyCloses: readonly string[];
+  /** Days that close at 13:00: no afternoon chains are read, so no list is recorded. Null when the calendar
+   *  could not be read: nothing still to come today is then promised. */
+  earlyCloses: readonly string[] | null;
 }
 
 export interface PickedList {
@@ -47,8 +46,6 @@ function days(dir: string): string[] {
   }
 }
 
-const minutes = (at: string) => Number(at.slice(0, 2)) * 60 + Number(at.slice(3));
-
 /** The times a supervisor job runs at, "HH:MM" ET in order; none while it is off. */
 function timesOf(config: ConsoleConfig, id: string): string[] {
   const jobs = rec(readJson(path.join(config.paths.cherrypick, "state", "supervisor-jobs.json"))?.["jobs"]);
@@ -57,16 +54,18 @@ function timesOf(config: ConsoleConfig, id: string): string[] {
 }
 
 /** The watchdog's WARN that two of `today`'s refreshes in a row brought nothing, with their times where its
- *  message names them. Null for another day's warning, for a check that failed to run (it names no day), and
- *  for a warning older than the list now shown. */
+ *  message names them. Null for another day's warning and for a check that failed to run (it names no day).
+ *  Over once today's list shown was read at or after the earlier of the two, the watchdog's own test: the list
+ *  can land before its next run says so. */
 function lateOf(config: ConsoleConfig, today: string, takenAt: string | null): ListRefresh["late"] {
   const doc = rec(readJson(config.paths.watchdogLast));
   const findings = Array.isArray(doc["findings"]) ? doc["findings"] : [];
   const f = findings.map(rec).find((x) => x["key"] === "screeners.refresh");
   if (f === undefined || f["status"] !== "WARN" || !Array.isArray(f["members"]) || !f["members"].includes(today)) return null;
-  if (takenAt !== null && Date.parse(takenAt) > Date.parse(str(doc["ts"]) ?? "")) return null;
   const slots = /\b(\d{2}:\d{2}) and (\d{2}:\d{2}) ET refreshes/.exec(str(f["message"]) ?? "");
-  return { slots: slots === null ? [] : [slots[1]!, slots[2]!] };
+  const taken = takenAt === null ? NaN : Date.parse(takenAt);
+  const since = slots === null ? taken > Date.parse(str(doc["ts"]) ?? "") : !Number.isNaN(taken) && etParts(taken).time >= slots[1]!;
+  return since ? null : { slots: slots === null ? [] : [slots[1]!, slots[2]!] };
 }
 
 /** The list for `dayParam`, else the newest: a refreshed one only where it is newer than every recorded day
@@ -88,10 +87,10 @@ export function pickList(config: ConsoleConfig, list: string, dayParam: string |
   const picked = { all, day, doc: shown ? doc : day === null ? null : readJson(path.join(dir, `${day}.json`)) };
   if (doc === null && late === null) return { ...picked, refresh: null };
 
-  const early = clock.earlyCloses.includes(today);
+  const early = clock.earlyCloses?.includes(today) === true;
   const times = timesOf(config, "report-income-refresh").filter((t) => !early || t <= EARLY_CLOSE_LAST);
   const [read, built] = [timesOf(config, "report-income-chains")[0], timesOf(config, "technicals-income-lists")[0]];
-  const due = !early && read !== undefined && built !== undefined && minutes(time) < minutes(built) + RECORD_GRACE;
+  const due = clock.earlyCloses !== null && !early && read !== undefined && built !== undefined;
   return {
     ...picked,
     refresh: {
@@ -99,9 +98,9 @@ export function pickList(config: ConsoleConfig, list: string, dayParam: string |
       shown,
       current,
       times,
-      next: times.find((t) => t > time) ?? null,
+      next: clock.earlyCloses === null ? null : (times.find((t) => t > time) ?? null),
       // Another day's refreshed list has no recorded one coming.
-      record: due && (current || late !== null) ? { read, built } : null,
+      record: due && (current || late !== null) ? { read, built, overdue: time >= built } : null,
       late,
     },
   };

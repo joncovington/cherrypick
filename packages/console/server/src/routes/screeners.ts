@@ -67,7 +67,9 @@ export function registerScreenerRoutes(app: FastifyInstance, config: ConsoleConf
       const now = Date.now();
       const payload = read({ now, earlyCloses: [] });
       // Only what is said about a refresh turns on the calendar, which a cold read spawns a process for.
-      return payload.refresh ? read({ now, earlyCloses: (await readMarketHolidays(now)).earlyCloses }) : payload;
+      if (!payload.refresh) return payload;
+      const calendar = await readMarketHolidays(now);
+      return read({ now, earlyCloses: calendar.available ? calendar.earlyCloses : null });
     },
   );
   app.get<{ Querystring: { day?: string } }>("/api/screeners/board", async (req): Promise<SignalBoardPayload> =>

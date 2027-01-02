@@ -591,7 +591,8 @@ board and skate. Then the income lists: short puts, covered calls and credit spr
   refreshed one carries no fit, no cash needed, no amount for an account and no exit plan, even when that day has an
   evaluation. The times come from the supervisor's job registry. `refresh is late` is the watchdog's
   `screeners.refresh` warning for today, read from its last run and never judged here. On a day with no recorded list
-  to come (an early close, or one whose list never arrived) the chip reads `refreshed list`.
+  to come (an early close, or a day gone by whose list never arrived), or while the market calendar cannot be read, the
+  chip reads `refreshed list`. No time already past is named as still to come.
 - **The exit plan** (`ExitPlanBox.tsx`) is on the picked trade of every option list and of the time spreads: where to
   take the gain, where to cut the loss, the last day to hold it, and the most it can lose as a share of the account.
   Manage makes it (`exitplan.py`), by the code that judges the open trade. `readers/exitPlans.ts` reads

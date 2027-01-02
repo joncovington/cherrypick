@@ -100,7 +100,7 @@ export function lizardHelp(data: JadeLizardPayload | undefined): CardHelpContent
         <HelpSection title="The trade">
           <p>
             Sell the put nearest {data?.rule.putDelta ?? 0.25} delta, and a call spread one strike wide: the farthest one whose total
-            credit, before fees, still covers its width. On the monthly 30–45 days out, else 28–63. Prices are the afternoon reading’s, a
+            credit, before fees, still covers its width. On the monthly 30–45 days out, else 28–63. Prices are that day’s reading’s, a
             little under the middle of the quotes: get new ones before sending.
           </p>
         </HelpSection>
@@ -236,7 +236,10 @@ function Names({
       collapseKey="jade-names"
       className="ss-card pk-names"
       help={help("Jade lizards", [
-        ["Each row", "One contract, in the form your account takes. Pick a row to see what it could make or lose."],
+        [
+          "Each row",
+          "One contract, in the form your account takes, or cash-secured where that was not checked. Pick a row to see what it could make or lose.",
+        ],
         ["The strikes", "P is the put side, C the call side. Of two strikes, the first is sold and the second bought."],
         ["Kept above", "What is left of the credit if the share jumps past both calls."],
         ["Credit", "For the whole contract, after the opening fee. A day built before fees were counted says so."],
@@ -617,7 +620,12 @@ export function JadeLizardTab() {
           ) : null}
           <Section concept="income" tag={null} question="Which one, and what could it do?">
             {picked === null || form === null ? (
-              <Card title={fits ? "Jade lizards that fit" : "Jade lizards"} collapseKey="jade-names" className="lv-12 ss-card">
+              <Card
+                title={fits ? "Jade lizards that fit" : "Jade lizards"}
+                collapseKey="jade-names"
+                className="lv-12 ss-card"
+                warnings={data.rows.length === 0 && data.refresh ? <PricedChips data={data} later={false} /> : undefined}
+              >
                 {data.rows.length === 0 ? (
                   <Empty title={none.title}>{none.words}</Empty>
                 ) : all.length === 0 ? (

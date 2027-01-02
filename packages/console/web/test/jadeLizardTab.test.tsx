@@ -540,6 +540,10 @@ describe("a list refreshed during the day", () => {
     payload = base(unjudged, { account: null });
     expect(text()).toContain("not sized");
     expect(text()).toContain("No form fits the account");
+    // With no name on it there is no first card, and the prices still carry their time and state.
+    payload = base([], { ...LATE, account: null });
+    expect(text()).toContain("refresh is late Two refreshes brought nothing");
+    expect(text()).toContain("priced Jan 4, 10:45 AM");
     payload = base(unjudged, { ...LATE, account: null });
     expect(text()).toContain("refresh is late Two refreshes brought nothing");
   });
