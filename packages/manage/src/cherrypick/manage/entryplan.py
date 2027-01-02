@@ -349,6 +349,30 @@ def _build(
     }
 
 
+def carried(path: Path) -> dict[str, Any]:
+    """{record id: its legs and exit lines} of every saved plan still the hand's, for the snapshot to carry,
+    so a re-run of it reads the plans of its own day. An unreadable store carries none."""
+    try:
+        store = json.loads(path.read_text(encoding="utf-8"))
+        return {
+            rid: {
+                "legs": {
+                    " ".join(leg["symbol"].split()): -leg["quantity"]
+                    if leg["action"].startswith("Sell")
+                    else leg["quantity"]
+                    for leg in rec["order"]["legs"]
+                },
+                **{name: rec["plan"][name] for name in ("take_profit", "stop", "time_exit", "missing")},
+                "wheel_put": rec["plan"]["wheel_put"],
+                "timing": rec["timing"],
+            }
+            for rid, rec in store["records"].items()
+            if rec["claimed"] is None
+        }
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+
+
 def _empty() -> dict[str, Any]:
     return {"added": [], "late": 0, "claimed": 0, "waiting": 0, "errors": {}}
 

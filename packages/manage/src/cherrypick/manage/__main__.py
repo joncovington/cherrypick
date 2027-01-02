@@ -35,6 +35,7 @@ from cherrypick.manage import entrydelta as _entrydelta
 from cherrypick.manage import entryplan as _entryplan
 from cherrypick.manage import evaluate as _evaluate
 from cherrypick.manage import exitplan as _exitplan
+from cherrypick.manage import exitticket as _exitticket
 from cherrypick.manage import paths as _paths
 from cherrypick.manage import pnlsource as _pnlsource
 from cherrypick.manage import remark as _remark
@@ -49,6 +50,7 @@ def _run(snapshot: dict, rules_path: str | None, *, store: bool = True) -> dict:
     full snapshot, which retires the session's overlay (it was read against the one it replaces)."""
     rules, warnings, source = _rules.load(Path(rules_path) if rules_path else None)
     result = _evaluate.evaluate(snapshot, rules, warnings)
+    _add_exit_tickets(snapshot, result, rules)
     result["rules_source"] = source
     result["remark"] = snapshot.get("remark")
     session = result["session"]
@@ -82,6 +84,18 @@ def _run(snapshot: dict, rules_path: str | None, *, store: bool = True) -> dict:
         "trade_records": trade_records,
         "entry_plans": entry_plans,
     }
+
+
+def _add_exit_tickets(snapshot: dict, result: dict, rules: dict) -> None:
+    """The closing order each trade would get (exitticket.py). A failure leaves the trades without one and
+    is stated on the evaluation, never the end of it."""
+    result["exit_tickets_error"] = None
+    try:
+        _exitticket.attach(snapshot, result, rules)
+    except Exception as exc:  # noqa: BLE001 -- a missing ticket, never a missing evaluation
+        result["exit_tickets_error"] = f"{type(exc).__name__}: {exc}"[:300]
+        for trade in (t for a in result["accounts"] for t in a["trades"]):
+            trade["exit_tickets"] = []
 
 
 def _add_entry_plans(snapshot: dict, result: dict, rules: dict, source: str | None) -> dict | None:
@@ -186,6 +200,9 @@ def cmd_evaluate(args) -> dict:
     # The trade IDs as they stand, carried so a re-run of this snapshot assigns the same ones.
     if "trade_ids" not in snapshot:
         snapshot["trade_ids"], _ = _tradeids.load(_paths.trade_ids_path())
+    # The exit plans saved at entry, carried so a re-run of this snapshot draws up the same tickets.
+    if "entry_plan_lines" not in snapshot:
+        snapshot["entry_plan_lines"] = _entryplan.carried(_paths.entry_plans_path())
     # Each account's net liq and marks when the week and the months began, for the P&L by source.
     if "pnl_anchors" not in snapshot and snapshot.get("session"):
         snapshot["pnl_anchors"] = _pnlsource.anchors(
