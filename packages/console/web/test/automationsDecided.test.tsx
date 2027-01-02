@@ -192,6 +192,12 @@ describe("Automations › decisions", () => {
     expect(words(STOPPED, { t, at: "/automations/decisions?symbol=GLDR" })).toContain("No decision matches these filters");
   });
 
+  it("says none may still enter where the dates hold only trades that ended", () => {
+    const t = { ...all(STOPPED), decided: 0, reasons: [], counts: { entered: 0, full: 0, rule: 0, unplaced: 0, no_data: 0 } };
+    expect(words(STOPPED, { t })).toContain("Nothing was due Only trades that ended are here.");
+    expect(words(STOPPED, { t: { ...t, pending: 2 } })).toContain("None decided yet Each one here may still enter today.");
+  });
+
   it("sums the trades that ended that day as the server did, and counts one with no net apart", () => {
     const t = all(STOPPED);
     expect(card(words(STOPPED), "That day, in order")).toContain("2 trades ended, net +$2,213.86");

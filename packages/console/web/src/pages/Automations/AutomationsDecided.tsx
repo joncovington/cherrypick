@@ -171,10 +171,20 @@ function WhyCard({ t, light, onWhy }: { t: AutomationsDecided; light: Light; onW
     <Card title="What kept them out" collapseKey="automations-decided-why" className="fl-w6 pf-cq" help={WHY_HELP}>
       {listed.length === 0 ? (
         <Empty
-          title={t.decided === 0 ? "None decided yet" : t.decided === t.counts.entered ? "Nothing kept one out" : "No reason of this kind"}
+          title={
+            t.decided === 0
+              ? t.pending > 0
+                ? "None decided yet"
+                : "Nothing was due"
+              : t.decided === t.counts.entered
+                ? "Nothing kept one out"
+                : "No reason of this kind"
+          }
         >
           {t.decided === 0
-            ? "Each one here may still enter today."
+            ? t.pending > 0
+              ? "Each one here may still enter today."
+              : "Only trades that ended are here."
             : t.decided === t.counts.entered
               ? "Every decision here was an entry."
               : "Pick every outcome to see them all."}
