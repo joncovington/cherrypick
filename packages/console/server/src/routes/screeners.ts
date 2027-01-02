@@ -26,11 +26,13 @@ import {
   readIncomeList,
   readJadeLizardList,
 } from "../readers/incomeLists.js";
+import type { ListClock } from "../readers/listRefresh.js";
 import { readSignalBoard } from "../readers/signalBoard.js";
 import { readSkate } from "../readers/skate.js";
 import { readSkateRecord } from "../readers/skateRecord.js";
 import { readTimeSpreads } from "../readers/timeSpreads.js";
 import { readValuation } from "../readers/valuation.js";
+import { readMarketHolidays } from "../services/marketHolidaysBridge.js";
 
 export function registerScreenerRoutes(app: FastifyInstance, config: ConsoleConfig): void {
   // The time-spread scanner's file (scripts/fetch_time_spreads.py): no tested edge, ordered by the
@@ -47,15 +49,27 @@ export function registerScreenerRoutes(app: FastifyInstance, config: ConsoleConf
   app.get<{ Params: { list: string }; Querystring: { day?: string } }>(
     "/api/screeners/own/:list",
     async (req, reply): Promise<IncomeListPayload | CreditSpreadPayload | DebitSpreadPayload | JadeLizardPayload | undefined> => {
-      if (req.params.list === CREDIT_SPREADS) return readCreditSpreadList(config, req.query.day ?? null);
-      if (req.params.list === DEBIT_SPREADS) return readDebitSpreadList(config, req.query.day ?? null);
-      if (req.params.list === JADE_LIZARDS) return readJadeLizardList(config, req.query.day ?? null);
-      const which = req.params.list as IncomeList;
-      if (!INCOME_LISTS.includes(which)) {
-        await reply.code(404).send({ error: `no list of ours named ${req.params.list}` });
+      const { list } = req.params;
+      const which = list as IncomeList;
+      if (!INCOME_LISTS.includes(which) && ![CREDIT_SPREADS, DEBIT_SPREADS, JADE_LIZARDS].includes(list)) {
+        await reply.code(404).send({ error: `no list of ours named ${list}` });
         return undefined;
       }
-      return readIncomeList(config, which, req.query.day ?? null);
+      const day = req.query.day ?? null;
+      const read = (clock: ListClock) =>
+        list === CREDIT_SPREADS
+          ? readCreditSpreadList(config, day, clock)
+          : list === DEBIT_SPREADS
+            ? readDebitSpreadList(config, day, clock)
+            : list === JADE_LIZARDS
+              ? readJadeLizardList(config, day, clock)
+              : readIncomeList(config, which, day, clock);
+      const now = Date.now();
+      const payload = read({ now, earlyCloses: [] });
+      // Only what is said about a refresh turns on the calendar, which a cold read spawns a process for.
+      if (!payload.refresh) return payload;
+      const calendar = await readMarketHolidays(now);
+      return read({ now, earlyCloses: calendar.available ? calendar.earlyCloses : null });
     },
   );
   app.get<{ Querystring: { day?: string } }>("/api/screeners/board", async (req): Promise<SignalBoardPayload> =>

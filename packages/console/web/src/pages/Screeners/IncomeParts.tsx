@@ -1,7 +1,11 @@
 /** The pieces the income-list tabs share: the bar of what each filter hides with its switches, the reasons no
  *  row was built, the day stepper and the name search. They place counts and words, and decide nothing. */
 import { useEffect, useRef, type ReactNode } from "react";
+import type { ListRefresh } from "@console/shared";
+import { WarnChip } from "../../components/WarnChip";
+import { clock12 } from "../../lib/earningsToday";
 import { fmtCount } from "../../lib/format";
+import { at12, shortDay } from "../Earnings/EarningsParts";
 import { dayLabel } from "../Meic/SummarySlide";
 
 export function Layout({ children }: { children: ReactNode }) {
@@ -125,6 +129,94 @@ export function Drops({
         </li>
       ))}
     </ul>
+  );
+}
+
+/* --- a list refreshed during the day ------------------------------------------------------ */
+
+interface Refreshable {
+  day: string | null;
+  days: string[];
+  chainTakenAt: string | null;
+  refresh?: ListRefresh | null;
+}
+
+/** 13:45 as 1:45: the lists are read in market hours, so the half of the day needs no saying. */
+const hour = (at: string) => clock12(at).replace(/ [AP]M$/, "");
+const spoken = (at: string[]) =>
+  at.length < 2 ? at.map(hour).join("") : `${at.slice(0, -1).map(hour).join(", ")} and ${hour(at[at.length - 1]!)}`;
+
+/** The days the stepper walks: the recorded ones, and the refreshed day in front of them. */
+export const stepDays = (d: Refreshable): string[] => (d.refresh?.day != null ? [d.refresh.day, ...d.days] : d.days);
+
+/** In place of what fits the account, on a refreshed list, which nothing has judged. */
+export const accountLater = (refresh: ListRefresh): string =>
+  // Another day's list is replaced by today's, never checked.
+  refresh.record === null || !refresh.current
+    ? "nothing has checked this day against your account"
+    : refresh.record.overdue
+      ? "not checked against your account"
+      : `checked against your account after ${clock12(refresh.record.built)}`;
+
+/** Said beside the prices: that the list is read again today, or that two reads in a row brought nothing.
+ *  `later` is what the recorded list adds to this tab. */
+export function RefreshChip({ data, later }: { data: Refreshable; later: string }) {
+  const r = data.refresh;
+  if (r == null) return null;
+  if (r.late !== null) {
+    const which = r.late.slots.length === 2 ? `The ${spoken(r.late.slots)} refreshes` : "The last two refreshes";
+    const from = r.current && data.chainTakenAt ? at12(data.chainTakenAt).replace(/ [AP]M$/, "") : data.day ? shortDay(data.day) : null;
+    return (
+      <WarnChip label="refresh is late" title="Two refreshes brought nothing">
+        <p>
+          {which} did not finish{from === null ? "" : `, so these prices are from ${from}`}.
+        </p>
+        {r.next || r.record ? (
+          <p>
+            {r.next ? `The next one is due at ${hour(r.next)}. ` : ""}
+            {r.record && !r.record.overdue ? `The list for the record at ${clock12(r.record.built)} does not depend on them.` : ""}
+          </p>
+        ) : null}
+      </WarnChip>
+    );
+  }
+  if (!r.shown) return null;
+  if (r.record === null)
+    return (
+      <WarnChip tone="plain" label="refreshed list" title="Not the list for the record">
+        <p>There is no list for the record for this day, so the page shows the last one read during the day.</p>
+        <p>Nothing has checked it against your account, and a later day will not keep it.</p>
+      </WarnChip>
+    );
+  return (
+    <WarnChip tone="plain" label="today so far" title="Refreshed through the day">
+      <p>
+        {r.times.length > 0
+          ? r.next
+            ? `The list is read again at ${spoken(r.times)}.`
+            : `The last read of the day was due at ${hour(r.times[r.times.length - 1]!)}.`
+          : "This list was read during the day."}
+      </p>
+      <p>
+        {r.record.overdue
+          ? `The list kept for the record was due at ${clock12(r.record.built)} and is not here. If it is built it replaces this one. `
+          : `The list kept for the record is read at ${hour(r.record.read)} and replaces this one at ${clock12(r.record.built)}. `}
+        {r.record.overdue ? "" : later}
+      </p>
+    </WarnChip>
+  );
+}
+
+/** When the prices were read, on every list: an old price is the one thing that is never left out. */
+export function PricedChip({ data }: { data: Refreshable }) {
+  if (!data.chainTakenAt || data.day === null) return null;
+  return (
+    <WarnChip label={`priced ${shortDay(data.day)}, ${at12(data.chainTakenAt)}`} title="Not a live price">
+      <p>
+        {data.refresh?.shown ? "These prices were read during the day." : "These are the afternoon reading’s prices."} Get a new one before
+        you send an order.
+      </p>
+    </WarnChip>
   );
 }
 

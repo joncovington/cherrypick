@@ -493,7 +493,7 @@ export function useIncomeList(list: IncomeList, day: string | null) {
   return useQuery<IncomeListPayload>({
     queryKey: ["income-list", list, day],
     queryFn: () => getJson<IncomeListPayload>(`/api/screeners/own/${list}${day ? `?day=${encodeURIComponent(day)}` : ""}`),
-    // Built once a session, after the afternoon chains.
+    // Built after the afternoon chains, and read again during the day where that is switched on.
     refetchInterval: 300_000,
   });
 }
@@ -2569,7 +2569,7 @@ export function useDebitSpreadList(day: string | null) {
   return useQuery<DebitSpreadPayload>({
     queryKey: ["income-list", "debit-spreads", day],
     queryFn: () => getJson<DebitSpreadPayload>(`/api/screeners/own/debit-spreads${day ? `?day=${encodeURIComponent(day)}` : ""}`),
-    staleTime: 60_000,
+    refetchInterval: 300_000,
   });
 }
 

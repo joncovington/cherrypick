@@ -15,7 +15,19 @@ import { Cash, Pick, dayLabel } from "../Meic/SummarySlide";
 import { PricedChips } from "./CreditSpreadTab";
 import { setupWords } from "./CreditTrade";
 import { DebitTrade, amount, spreadName, strikes } from "./DebitTrade";
-import { DayStep, Drops, Empty, FindName, FunnelBody, Layout, Switch, useTradeJump, type Reason } from "./IncomeParts";
+import {
+  accountLater,
+  DayStep,
+  Drops,
+  Empty,
+  FindName,
+  FunnelBody,
+  Layout,
+  stepDays,
+  Switch,
+  useTradeJump,
+  type Reason,
+} from "./IncomeParts";
 import { useParamState } from "./ScreenerParts";
 import { DEBIT_SORTS, applyFilters, costOf, madeOf, rowId, type DebitFilters, type HiddenBy, type Spread } from "./debitRows";
 
@@ -140,7 +152,7 @@ function AccountChip({ account }: { account: DebitSpreadAccount | null }) {
 /** Rows drawn before the rest are asked for. */
 const ROWS = 12;
 
-function RowChips({ s, dollars, mixed }: { s: Spread; dollars: number | null; mixed: boolean }) {
+function RowChips({ s, dollars, mixed, refreshed }: { s: Spread; dollars: number | null; mixed: boolean; refreshed: boolean }) {
   const { row: r, width: w } = s;
   const chip = (cls: string, words: string, title: string) => (
     <span key={words} className={`chip ${cls}`} title={title}>
@@ -151,7 +163,7 @@ function RowChips({ s, dollars, mixed }: { s: Spread; dollars: number | null; mi
     s.sizing === "too-big" && dollars !== null
       ? chip("chip-warn", "over budget", `Even its narrowest spread costs more than ${amount(dollars)}.`)
       : null,
-    s.sizing === "not-sized"
+    s.sizing === "not-sized" && !refreshed
       ? chip("", "not sized", "No amount for the account that day, so this is the narrowest spread, not one that fits.")
       : null,
     w.passes === false
@@ -194,6 +206,7 @@ function Spreads({
   sorted,
   fits,
   later,
+  refreshed,
   onPick,
 }: {
   rows: Spread[];
@@ -203,6 +216,8 @@ function Spreads({
   fits: boolean;
   /** Every spread on the day's list is on a later monthly, said once at the top. */
   later: boolean;
+  /** Nothing has sized any of them yet, said once at the top. */
+  refreshed: boolean;
   onPick: (id: string) => void;
 }) {
   const { params, set } = useParamState();
@@ -295,7 +310,7 @@ function Spreads({
                     <Cash v={madeOf(w)} />
                   </b>
                 </button>
-                <RowChips s={s} dollars={dollars} mixed={!later} />
+                <RowChips s={s} dollars={dollars} mixed={!later} refreshed={refreshed} />
               </li>
             );
           })}
@@ -582,7 +597,7 @@ export function DebitSpreadTab() {
     <Layout>
       <div className="pk-controls">
         {sides}
-        <DayStep days={data.days} day={day} onDay={(d) => set({ day: d, width: null })} />
+        <DayStep days={stepDays(data)} day={day} onDay={(d) => set({ day: d, width: null })} />
         <FindName value={params.get("q") ?? ""} onChange={(v) => set("q", v === "" ? null : v)} />
         <span className="pk-ends">
           <select className="pk-sort" aria-label="order" value={by.id} onChange={(e) => setSort({ id: e.target.value, reversed: false })}>
@@ -610,8 +625,11 @@ export function DebitSpreadTab() {
               help={FUNNEL_HELP}
               warnings={
                 <>
-                  <AccountChip account={data.account} />
-                  <PricedChips data={data} />
+                  {data.refresh?.shown ? null : <AccountChip account={data.account} />}
+                  <PricedChips
+                    data={data}
+                    later="What fits your account is checked then. Until then each name shows its narrowest spread."
+                  />
                 </>
               }
             >
@@ -630,7 +648,9 @@ export function DebitSpreadTab() {
                         ? "nothing was listed"
                         : shown.length === 0
                           ? "the filters beside this hide every one"
-                          : "one contract each"}
+                          : data.refresh?.shown
+                            ? accountLater(data.refresh)
+                            : "one contract each"}
                   </Lead>
                 }
               >
@@ -676,6 +696,7 @@ export function DebitSpreadTab() {
                   sorted={by.label}
                   fits={fits}
                   later={later}
+                  refreshed={data.refresh?.shown === true}
                   onPick={(id) => {
                     jump();
                     set({ pick: id, width: null });

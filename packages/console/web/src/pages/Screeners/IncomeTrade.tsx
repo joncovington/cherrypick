@@ -320,7 +320,7 @@ export function IncomeTrade({
         </>
       ) : (
         <Lead value="No quote" unit="for this option">
-          the afternoon reading had no price to work from
+          that reading had no price to work from
         </Lead>
       )}
       <dl className="pk-facts">
