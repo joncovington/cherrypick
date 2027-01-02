@@ -918,3 +918,7 @@ file. The early items' provisional looks and pass tests are in
 ### 177. Rolling a time spread's short at 30 days, against closing the whole trade, on SPY, QQQ and IWM
 
 [Declaration](items/item177.md)
+
+### 178. Which monthly put spread is dear against the others: names ranked by a volatility forecast, and by strikes priced above their neighbors
+
+[Declaration](items/item178.md)
