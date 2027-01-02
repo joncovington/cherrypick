@@ -1037,7 +1037,8 @@ Each order gets five checks, never one grade:
 - **Last day:** the closing day against the plan's. An open trade past its day is `overdue`.
   It counts to the day the options were gone: shares an assignment left are no part of it, and shares bought in the
   order itself are. A put on a name you wheel reads `review only`. For a trade marked a PMCC when its plan
-  was saved the day is its short's, so it counts to the day that short was gone, however long the long is kept.
+  was saved the day is for the short the order sold, so it counts to the day that short was gone, however long the long is
+  kept. It reads `unknown` when a nearer short was held beside it, since the day may have been for that one.
 - **Rolls:** each order that closed some of its contracts and opened new ones, and whether the contracts it closed
   had lost money, first in, first out.
 
@@ -1060,7 +1061,8 @@ stop or last-day verdict, or a figure for its money.
 
 **Totals** are kept apart by `timing`, so a plan added afterwards is never counted with one made
 at entry, and an order a loop has claimed is left out and counted. A closed trade with no money figure is counted in
-`money_unread` and one the history does not hold in `not_in_history`, and the sums are then null. `past_stop_by` sums
+`money_unread`, one the history does not hold in `not_in_history`, and one whose cash an assignment carried into a trade
+of another timing in `carried_across`. The sums are then null. `past_stop_by` sums
 only orders judged by their own plans. A joined trade's loss can show on more than one of its orders, so those past its
 stop are counted in `past_on_joined_trade` instead.
 

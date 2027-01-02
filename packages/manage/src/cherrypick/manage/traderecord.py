@@ -537,7 +537,7 @@ def build(
             if book.find(t) == t and not any(_occ(x) for x in book.symbols(t))
         },
         "contracts_ended": {
-            t: {" ".join(x.split()): day for x, day in days.items() if x not in book.symbols(t)}
+            t: {" ".join(x.split()): day for x, day in days.items() if x not in book.symbols(book.find(t))}
             for t, days in option_closed.items()
         },
         "buckets": buckets,
