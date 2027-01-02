@@ -39,6 +39,13 @@ thresholds.
 
 ### The income lists
 
+The list kept for each day is read at 2:45 PM ET and shows from about 3:10 PM. Puts & calls, credit spreads, jade lizards
+and debit spreads can also be read again during the day: set the times in `market_report.income_refresh_at` (off by
+default; `["10:45", "11:45", "12:45", "13:45"]` is suggested). Until the day's own list is ready, the page then
+opens on the latest of these, marked `today so far`, with the time its prices were read. What fits your account and the exit
+plans come with the 3:10 PM list. `refresh is late` means two in a row brought nothing, so the prices are older than they
+should be. Lists read during the day are not kept as history.
+
 - **puts & calls** (`/screeners/income`) has a switch between `short puts` and `covered calls`: for each name
   in the universe, the strike nearest 16 delta, priced at the working price. Put on the cycle monthly 45 to
   60 days out; call on the monthly 30 to 45 days out, for shares you hold.

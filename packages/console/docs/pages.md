@@ -584,6 +584,15 @@ board and skate. Then the income lists: short puts, covered calls and credit spr
   (`TimeSpreadsCard.tsx`, manage's `book.time_spreads`), under the income card.
 - **The income lists are OURS only**: no outside source is shown and there is no source toggle. All three tabs read `technicals income-lists`' file through
   `readers/incomeLists.ts` (`GET /api/screeners/own/:list[?day=]`); the reader and page decide nothing.
+- **Refreshed through the day** (`readers/listRefresh.ts`, `RefreshChip` in `IncomeParts.tsx`): with no `?day=`, the four
+  lists above built by `technicals income-lists --intraday` are shown while they are newer than every recorded day, and
+  give way to that day's recorded list once it is there. `days` never holds a refreshed day; `refresh.day` names it, and
+  the day stepper puts it in front. A `?day=` always reads a recorded list. Manage judges only recorded lists, so a
+  refreshed one carries no fit, no cash needed, no amount for an account and no exit plan, even when that day has an
+  evaluation. The times come from the supervisor's job registry. `refresh is late` is the watchdog's
+  `screeners.refresh` warning for today, read from its last run and never judged here. On a day with no recorded list
+  to come (an early close, or a day gone by whose list never arrived), or while the market calendar cannot be read, the
+  chip reads `refreshed list`. No time already past is named as still to come.
 - **The exit plan** (`ExitPlanBox.tsx`) is on the picked trade of every option list and of the time spreads: where to
   take the gain, where to cut the loss, the last day to hold it, and the most it can lose as a share of the account.
   Manage makes it (`exitplan.py`), by the code that judges the open trade. `readers/exitPlans.ts` reads

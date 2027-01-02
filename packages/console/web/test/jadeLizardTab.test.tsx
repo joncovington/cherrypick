@@ -3,6 +3,7 @@ import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import type { JadeLizardForm, JadeLizardPayload, JadeLizardRow, JadeLizardTerms } from "@console/shared";
 import { exitPlan } from "./fixtures/exitPlan";
+import { LATE, REFRESHED } from "./fixtures/listRefresh";
 
 /**
  * The jade lizard tab: the form each name is read in, what each switch hides, the picked trade's money, and a day
@@ -525,5 +526,25 @@ describe("the exit plan on the card", () => {
     expect(text()).not.toContain("can lose more");
     expect(text("?pick=AAA&way=classic")).toContain("can lose more");
     expect(text()).toContain("exit at 0.78 or 3.12, out by Jan 29");
+  });
+});
+
+describe("a list refreshed during the day", () => {
+  it("reads no form as the account's, and says when that is checked", () => {
+    const unjudged = [row("AAA", { accountForm: null, accountBp: null })];
+    payload = base(unjudged, { ...REFRESHED, account: null });
+    expect(text()).toMatch(/1 of 1 names shown checked against your account after 3:10 PM/);
+    expect(text()).toContain("today so far Refreshed through the day");
+    expect(text()).toContain("What fits your account is checked then. Until then names show cash-secured.");
+    expect(text()).not.toMatch(/not sized|No form fits the account|your account Fits/);
+    payload = base(unjudged, { account: null });
+    expect(text()).toContain("not sized");
+    expect(text()).toContain("No form fits the account");
+    // With no name on it there is no first card, and the prices still carry their time and state.
+    payload = base([], { ...LATE, account: null });
+    expect(text()).toContain("refresh is late Two refreshes brought nothing");
+    expect(text()).toContain("priced Jan 4, 10:45 AM");
+    payload = base(unjudged, { ...LATE, account: null });
+    expect(text()).toContain("refresh is late Two refreshes brought nothing");
   });
 });
