@@ -363,6 +363,8 @@ def carried(path: Path) -> dict[str, Any]:
                     for leg in rec["order"]["legs"]
                 },
                 **{name: rec["plan"][name] for name in ("take_profit", "stop", "time_exit", "missing")},
+                "wheel_put": rec["plan"]["wheel_put"],
+                "timing": rec["timing"],
             }
             for rid, rec in store["records"].items()
             if rec["claimed"] is None

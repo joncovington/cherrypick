@@ -1020,15 +1020,18 @@ verdict. `entry_plan.enabled` turns it off.
 Each evaluated trade carries `exit_tickets`: the order that would close it at its take profit or its stop, as you
 would enter it (`exitticket.py`). It is advice; nothing in this package sends one.
 
-- **Prices** are the plan saved at entry when the trade is the whole of one hand order that has one
-  (`source: "entry_plan"`), else this evaluation's exit levels (`"evaluation"`). A line no rule prices is null, with
-  why in `missing`. The last day to hold it is stated beside the order and is never part of it.
+- **Prices** are the plan saved for the hand order the ticket closes the whole of (`source: "entry_plan"`, with
+  `plan_timing: "late"` when it was not saved at entry), else this evaluation's exit levels (`"evaluation"`). A put
+  marked for the wheel since it was sold takes the evaluation's. A line no rule prices, or that the position can
+  never close at (a rolled trade's levels count money already taken or paid), is null, with why in `missing`. The last day to hold it is stated beside the order and is never part of it.
 - **Trades that share a contract get a ticket each.** Two diagonals short the same strike are one trade to the
   evaluation and two tickets, each buying back its own short. This needs every order to have opened legs on both
-  sides and closed nothing; otherwise the trade has one ticket, for all of it.
-- **Not eligible, with the reason:** shares, the ladder's lots, a leg with no price, a trade a loop holds, every trade
-  when a loop's ledger or the account's history could not be read, and a ticket that would sell a long covering a short
-  in another trade (a spread entered one side at a time).
+  sides and closed nothing, and no order's short to rely on another's long; otherwise the trade has one ticket, for
+  all of it. An order with no saved plan is evaluated on its own, as of today.
+- **Not eligible, with the reason:** shares, the ladder's lots, a leg with no price, a trade holding a contract a
+  loop has traded, every trade when a loop's ledger or the account's history could not be read, and a ticket that
+  would sell a long a short in another trade relies on (a spread entered one side at a time), whether the short is
+  left uncovered or only covered further away. The ladder's shares cover nothing.
 
 ## What was done with each exit order
 
