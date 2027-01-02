@@ -15,6 +15,24 @@ export type IncomeEarnings = "in-trade" | "clear" | "unknown" | "none";
 /** A covered call's ex-dividend date against its expiry. Only `after` is clear of the trade. */
 export type IncomeExDividend = "in-trade" | "after" | "past" | "unknown";
 
+/** What a tab says about the lists read again during the day (`technicals income-lists --intraday`). Null on a
+ *  payload when there is no such list newer than the last recorded day and none is late. Times are "HH:MM" ET. */
+export interface ListRefresh {
+  /** The refreshed list's day, newer than every day in `days`, which never holds it; null when there is none. */
+  day: string | null;
+  /** The payload is that list. Manage never judged it, so nothing on it is said to fit an account. */
+  shown: boolean;
+  /** The day shown is today. */
+  current: boolean;
+  /** When the lists are read again today; empty while the job is off. */
+  times: string[];
+  next: string | null;
+  /** When today's recorded list is read and built; null once none is expected, as on an early close. */
+  record: { read: string; built: string } | null;
+  /** The watchdog's word that two refreshes in a row brought nothing; `slots` are their times, where it names them. */
+  late: { slots: string[] } | null;
+}
+
 /** One contract held to expiry, whole dollars after the opening fee (income-lists version 6). A covered
  *  call counts its 100 shares from the list's own share price, never the holder's cost. */
 export interface IncomeTradeTerms {
@@ -101,6 +119,7 @@ export interface IncomeListRow {
 export interface IncomeListPayload {
   /** What a plan's risk is read against; null with no evaluation that day. */
   planAccount?: PlanAccount | null;
+  refresh?: ListRefresh | null;
   list: IncomeList;
   /** The session shown; null when no list has been built. */
   day: string | null;
@@ -241,6 +260,7 @@ export interface CreditSpreadSelection {
 export interface CreditSpreadPayload {
   /** What a plan's risk is read against; null with no evaluation that day. */
   planAccount?: PlanAccount | null;
+  refresh?: ListRefresh | null;
   day: string | null;
   days: string[];
   builtAt: string | null;
@@ -359,6 +379,7 @@ export interface JadeLizardRow {
 export interface JadeLizardPayload {
   /** What a plan's risk is read against; null with no evaluation that day. */
   planAccount?: PlanAccount | null;
+  refresh?: ListRefresh | null;
   day: string | null;
   days: string[];
   builtAt: string | null;
@@ -460,6 +481,7 @@ export interface DebitSpreadAccount {
 export interface DebitSpreadPayload {
   /** What a plan's risk is read against; null with no evaluation that day. */
   planAccount?: PlanAccount | null;
+  refresh?: ListRefresh | null;
   day: string | null;
   days: string[];
   builtAt: string | null;

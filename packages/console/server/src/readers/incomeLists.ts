@@ -3,8 +3,11 @@
  * session (`technicals/income-lists/<session>.json`); this renames its rows and decides nothing. The
  * strike, delta, working price, return, liquidity verdict and earnings state are all the builder's.
  * A `*.trial.json` is never read.
+ *
+ * With no day asked for, a list refreshed during the day is shown while it is newer than every recorded one
+ * (`listRefresh.ts`). Manage judges only the recorded lists, so a refreshed one carries no fit, no amount for
+ * an account and no exit plan, whatever that day's evaluation holds.
  */
-import fs from "node:fs";
 import path from "node:path";
 import type {
   CreditSpreadPayload,
@@ -40,27 +43,17 @@ import { num, str, obj as rec, readJsonObject as readJson } from "./db.js";
 import { readEvalDoc } from "./evalDoc.js";
 import { accountName } from "./accountName.js";
 import { planAccount, readExitPlans, type PlanLookup } from "./exitPlans.js";
+import { pickList, type ListClock } from "./listRefresh.js";
+
+/** Now, on a calendar with no early close: what a caller that has read none gets. */
+const CLOCK = (): ListClock => ({ now: Date.now(), earlyCloses: [] });
 
 export const INCOME_LISTS: readonly IncomeList[] = ["short-puts", "covered-calls"];
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const EARNINGS: readonly IncomeEarnings[] = ["in-trade", "clear", "unknown", "none"];
 const EX_DIVIDEND: readonly IncomeExDividend[] = ["in-trade", "after", "past", "unknown"];
 
 function bool(v: unknown): boolean | null {
   return typeof v === "boolean" ? v : null;
-}
-
-function days(dir: string): string[] {
-  try {
-    return fs
-      .readdirSync(dir)
-      .filter((n) => /^\d{4}-\d{2}-\d{2}\.json$/.test(n))
-      .map((n) => n.slice(0, 10))
-      .sort()
-      .reverse();
-  } catch {
-    return [];
-  }
 }
 
 const FAIR_STATES: readonly string[] = ["valued", "not-applicable", "no-statements", "refused", "unbuilt", "unlisted"];
@@ -181,14 +174,19 @@ function fitOf(list: IncomeList, row: IncomeListRow, fit: Record<string, unknown
   return { fit: bool(f["fits"]), cashNeeded: num(f["bp"]) };
 }
 
-export function readIncomeList(config: ConsoleConfig, list: IncomeList, dayParam: string | null): IncomeListPayload {
-  const dir = path.join(config.paths.technicalsDir, "income-lists");
-  const all = days(dir);
-  const day = dayParam !== null && DAY.test(dayParam) && all.includes(dayParam) ? dayParam : (all[0] ?? null);
+export function readIncomeList(
+  config: ConsoleConfig,
+  list: IncomeList,
+  dayParam: string | null,
+  clock: ListClock = CLOCK(),
+): IncomeListPayload {
+  const { all, day, doc, refresh } = pickList(config, list, dayParam, clock);
+  const refreshed = refresh?.shown === true;
   const empty: IncomeListPayload = {
     list,
     day: null,
     days: all,
+    refresh,
     builtAt: null,
     chainTakenAt: null,
     chainComplete: null,
@@ -200,7 +198,6 @@ export function readIncomeList(config: ConsoleConfig, list: IncomeList, dayParam
     fitBasis: null,
   };
   if (day === null) return empty;
-  const doc = readJson(path.join(dir, `${day}.json`));
   if (doc === null) return { ...empty, day };
   const rule = rec(doc["rule"]);
   const dropped: Record<string, number> = {};
@@ -209,13 +206,14 @@ export function readIncomeList(config: ConsoleConfig, list: IncomeList, dayParam
     if (n !== null) dropped[k] = n;
   }
   const rawRows = rec(doc["lists"])[list];
-  const judged = screenFit(config, day);
+  const judged = refreshed ? null : screenFit(config, day);
   const plans = readExitPlans(config, day, str(doc["built_at"]));
   const rows = (Array.isArray(rawRows) ? rawRows : []).map((v) => toRow(v, list, plans)).filter((r): r is IncomeListRow => r !== null);
   return {
     list,
     day,
     days: all,
+    refresh,
     builtAt: str(doc["built_at"]),
     chainTakenAt: str(doc["chain_taken_at"]),
     chainComplete: bool(doc["chain_complete"]),
@@ -225,7 +223,7 @@ export function readIncomeList(config: ConsoleConfig, list: IncomeList, dayParam
     targetDelta: num(rule[list === "short-puts" ? "short_put_delta" : "covered_call_delta"]),
     rows: judged === null ? rows : rows.map((r) => ({ ...r, ...fitOf(list, r, judged.fit) })),
     fitBasis: judged?.basis ?? null,
-    planAccount: planAccount(config, day),
+    planAccount: refreshed ? null : planAccount(config, day),
   };
 }
 
@@ -353,13 +351,13 @@ function toSpread(v: unknown, plans: PlanLookup): CreditSpreadRow | null {
 /** The credit-spread list for `dayParam` (else the newest session). A session built before the list
  *  existed, or without the history store, has no `credit-spreads` key: `built` false, never an empty
  *  list that would read as "no signals today". */
-export function readCreditSpreadList(config: ConsoleConfig, dayParam: string | null): CreditSpreadPayload {
-  const dir = path.join(config.paths.technicalsDir, "income-lists");
-  const all = days(dir);
-  const day = dayParam !== null && DAY.test(dayParam) && all.includes(dayParam) ? dayParam : (all[0] ?? null);
+export function readCreditSpreadList(config: ConsoleConfig, dayParam: string | null, clock: ListClock = CLOCK()): CreditSpreadPayload {
+  const { all, day, doc, refresh } = pickList(config, CREDIT_SPREADS, dayParam, clock);
+  const refreshed = refresh?.shown === true;
   const empty: CreditSpreadPayload = {
     day: null,
     days: all,
+    refresh,
     builtAt: null,
     chainTakenAt: null,
     chainComplete: null,
@@ -371,7 +369,6 @@ export function readCreditSpreadList(config: ConsoleConfig, dayParam: string | n
     rows: [],
   };
   if (day === null) return empty;
-  const doc = readJson(path.join(dir, `${day}.json`));
   if (doc === null) return { ...empty, day };
   const lists = rec(doc["lists"]);
   const rules = rec(doc["rule"]);
@@ -388,6 +385,7 @@ export function readCreditSpreadList(config: ConsoleConfig, dayParam: string | n
   return {
     day,
     days: all,
+    refresh,
     builtAt: str(doc["built_at"]),
     chainTakenAt: str(doc["chain_taken_at"]),
     chainComplete: bool(doc["chain_complete"]),
@@ -395,7 +393,7 @@ export function readCreditSpreadList(config: ConsoleConfig, dayParam: string | n
     names: num(doc["names"]) ?? 0,
     dropped,
     built: Array.isArray(raw),
-    planAccount: planAccount(config, day),
+    planAccount: refreshed ? null : planAccount(config, day),
     rule: {
       shortDelta: num(rule["short_delta"]),
       creditShare: share.length === 2 && lo !== null && hi !== null ? [lo, hi] : null,
@@ -521,13 +519,13 @@ function toLizard(v: unknown, fit: Record<string, unknown> | null, plans: PlanLo
 /** The jade lizard list for `dayParam` (else the newest session), each row joined to manage's form
  *  for the account (`candidates.lizard_fit`). A session built before the list has no key: `built`
  *  false. With no evaluation, or one from before the entry, every row is unjudged (both forms). */
-export function readJadeLizardList(config: ConsoleConfig, dayParam: string | null): JadeLizardPayload {
-  const dir = path.join(config.paths.technicalsDir, "income-lists");
-  const all = days(dir);
-  const day = dayParam !== null && DAY.test(dayParam) && all.includes(dayParam) ? dayParam : (all[0] ?? null);
+export function readJadeLizardList(config: ConsoleConfig, dayParam: string | null, clock: ListClock = CLOCK()): JadeLizardPayload {
+  const { all, day, doc, refresh } = pickList(config, JADE_LIZARDS, dayParam, clock);
+  const refreshed = refresh?.shown === true;
   const empty: JadeLizardPayload = {
     day: null,
     days: all,
+    refresh,
     builtAt: null,
     chainTakenAt: null,
     chainComplete: null,
@@ -540,7 +538,6 @@ export function readJadeLizardList(config: ConsoleConfig, dayParam: string | nul
     rows: [],
   };
   if (day === null) return empty;
-  const doc = readJson(path.join(dir, `${day}.json`));
   if (doc === null) return { ...empty, day };
   const rule = rec(rec(doc["rule"])["jade_lizards"]);
   const dropped: Record<string, number> = {};
@@ -548,7 +545,7 @@ export function readJadeLizardList(config: ConsoleConfig, dayParam: string | nul
     const n = num(v);
     if (n !== null) dropped[k] = n;
   }
-  const judged = screenFit(config, day);
+  const judged = refreshed ? null : screenFit(config, day);
   const plans = readExitPlans(config, day, str(doc["built_at"]));
   const evalDir = config.paths.manageDir;
   const evalDoc = judged && evalDir ? readEvalDoc(evalDir, day) : null;
@@ -557,6 +554,7 @@ export function readJadeLizardList(config: ConsoleConfig, dayParam: string | nul
   return {
     day,
     days: all,
+    refresh,
     builtAt: str(doc["built_at"]),
     chainTakenAt: str(doc["chain_taken_at"]),
     chainComplete: bool(doc["chain_complete"]),
@@ -564,7 +562,7 @@ export function readJadeLizardList(config: ConsoleConfig, dayParam: string | nul
     names: num(doc["names"]) ?? 0,
     dropped,
     built: Array.isArray(raw),
-    planAccount: planAccount(config, day),
+    planAccount: refreshed ? null : planAccount(config, day),
     account: judged ? { name: accountName(acct), basis: judged.basis.basis, availableBp: judged.basis.availableBp } : null,
     rule: { putDelta: num(rule["put_delta"]), maxLoss: num(rule["max_loss"]), tested: str(rule["tested"]) },
     rows: (Array.isArray(raw) ? raw : [])
@@ -707,13 +705,13 @@ function lastFit(config: ConsoleConfig, dir: string, earlier: string[]): string 
 /** The debit-spread list for `dayParam` (else the newest session), every width as written, beside the
  *  account's budget: the page picks the width. A session built before the list has no key: `built`
  *  false, never an empty list. */
-export function readDebitSpreadList(config: ConsoleConfig, dayParam: string | null): DebitSpreadPayload {
-  const dir = path.join(config.paths.technicalsDir, "income-lists");
-  const all = days(dir);
-  const day = dayParam !== null && DAY.test(dayParam) && all.includes(dayParam) ? dayParam : (all[0] ?? null);
+export function readDebitSpreadList(config: ConsoleConfig, dayParam: string | null, clock: ListClock = CLOCK()): DebitSpreadPayload {
+  const { all, day, doc, refresh } = pickList(config, DEBIT_SPREADS, dayParam, clock);
+  const refreshed = refresh?.shown === true;
   const empty: DebitSpreadPayload = {
     day: null,
     days: all,
+    refresh,
     builtAt: null,
     chainTakenAt: null,
     chainComplete: null,
@@ -727,7 +725,6 @@ export function readDebitSpreadList(config: ConsoleConfig, dayParam: string | nu
     rows: [],
   };
   if (day === null) return empty;
-  const doc = readJson(path.join(dir, `${day}.json`));
   if (doc === null) return { ...empty, day };
   const rule = rec(rec(doc["rule"])["debit_spreads"]);
   const dropped: Record<string, number> = {};
@@ -737,10 +734,11 @@ export function readDebitSpreadList(config: ConsoleConfig, dayParam: string | nu
   }
   const raw = rec(doc["lists"])[DEBIT_SPREADS];
   const rows = debitRows(raw, readExitPlans(config, day, str(doc["built_at"])));
-  const account = debitBudget(config, day);
+  const account = refreshed ? null : debitBudget(config, day);
   return {
     day,
     days: all,
+    refresh,
     builtAt: str(doc["built_at"]),
     chainTakenAt: str(doc["chain_taken_at"]),
     chainComplete: bool(doc["chain_complete"]),
@@ -749,8 +747,11 @@ export function readDebitSpreadList(config: ConsoleConfig, dayParam: string | nu
     dropped,
     built: Array.isArray(raw),
     account,
-    planAccount: planAccount(config, day),
-    lastFit: anyFits(rows, account) ? null : lastFit(config, dir, all.slice(all.indexOf(day) + 1)),
+    planAccount: refreshed ? null : planAccount(config, day),
+    lastFit:
+      refreshed || anyFits(rows, account)
+        ? null
+        : lastFit(config, path.join(config.paths.technicalsDir, "income-lists"), all.slice(all.indexOf(day) + 1)),
     rule: {
       recentSessions: num(rule["recent_sessions"]),
       ivRankMax: num(rule["iv_rank_max"]),

@@ -15,7 +15,21 @@ import { writePref } from "../../lib/prefs";
 import { at12, help, shortDay } from "../Earnings/EarningsParts";
 import { Lead } from "../Live/PortfolioCards";
 import { Cash, Pick } from "../Meic/SummarySlide";
-import { DayStep, Drops, Empty, FindName, FunnelBody, Layout, Switch, useTradeJump, type Reason } from "./IncomeParts";
+import {
+  accountLater,
+  DayStep,
+  Drops,
+  Empty,
+  FindName,
+  FunnelBody,
+  Layout,
+  PricedChip,
+  RefreshChip,
+  stepDays,
+  Switch,
+  useTradeJump,
+  type Reason,
+} from "./IncomeParts";
 import { IncomeTrade, tradeName } from "./IncomeTrade";
 import { useParamState } from "./ScreenerParts";
 import { sameSessionRun, skateLens, type SkateLens } from "./skateRows";
@@ -260,7 +274,9 @@ function Funnel({
   const fits = judged && fitOn ? shown - unjudged : shown;
   const sub =
     basis === null
-      ? "nothing has checked this day against your account"
+      ? data.refresh?.shown
+        ? accountLater(data.refresh)
+        : "nothing has checked this day against your account"
       : calls
         ? lots === 0
           ? judged
@@ -284,11 +300,8 @@ function Funnel({
               <p>The afternoon reading did not finish{data.chainProblem ? ` (${data.chainProblem})` : ""}.</p>
             </WarnChip>
           ) : null}
-          {data.chainTakenAt ? (
-            <WarnChip label={`priced ${shortDay(data.day!)}, ${at12(data.chainTakenAt)}`} title="Not a live price">
-              <p>These are the afternoon reading’s prices. Get a new one before you send an order.</p>
-            </WarnChip>
-          ) : null}
+          <RefreshChip data={data} later="What fits your account is checked then." />
+          <PricedChip data={data} />
         </>
       }
     >
@@ -646,7 +659,7 @@ export function OwnListTab({ list }: { list: IncomeList }) {
     {
       id: "thin",
       label: "Too thin to trade",
-      why: "Fails the spread or open-interest limit in the afternoon reading.",
+      why: "Fails the spread or open-interest limit in that reading.",
       hidden: hidden.thin,
       marked: count((r) => r.passes === false),
       on: !allTrades,
@@ -746,7 +759,7 @@ export function OwnListTab({ list }: { list: IncomeList }) {
     <Layout>
       <div className="pk-controls">
         {choose}
-        <DayStep days={data.days} day={day} onDay={(d) => set("day", d)} />
+        <DayStep days={stepDays(data)} day={day} onDay={(d) => set("day", d)} />
         <FindName value={params.get("q") ?? ""} onChange={(v) => set("q", v === "" ? null : v)} />
         <select className="pk-sort" aria-label="order" value={by.id} onChange={(e) => setSort({ id: e.target.value, reversed: false })}>
           {INCOME_LIST_SORTS.map((s) => (

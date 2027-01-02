@@ -315,7 +315,7 @@ export function CreditTrade({
     >
       {p === null ? (
         <Lead value="No spread" unit="could be priced">
-          the afternoon reading had no strike to buy against the {sold}
+          that reading had no strike to buy against the {sold}
         </Lead>
       ) : (
         <>

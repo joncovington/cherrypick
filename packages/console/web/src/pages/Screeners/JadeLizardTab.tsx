@@ -12,7 +12,21 @@ import { fmtCount, fmtGrouped, plural } from "../../lib/format";
 import { at12, help, shortDay } from "../Earnings/EarningsParts";
 import { Lead } from "../Live/PortfolioCards";
 import { Cash, Pick } from "../Meic/SummarySlide";
-import { DayStep, Drops, Empty, FindName, FunnelBody, Layout, Switch, useTradeJump, type Reason } from "./IncomeParts";
+import {
+  accountLater,
+  DayStep,
+  Drops,
+  Empty,
+  FindName,
+  FunnelBody,
+  Layout,
+  PricedChip,
+  RefreshChip,
+  stepDays,
+  Switch,
+  useTradeJump,
+  type Reason,
+} from "./IncomeParts";
 import { FORM, JadeTrade, THIN_ABOVE, cents, dollars, lizardStrikes } from "./JadeTrade";
 import { FAIR_TITLE } from "./OwnListTab";
 import { useParamState } from "./ScreenerParts";
@@ -129,7 +143,7 @@ function PricedChips({ data, later }: { data: JadeLizardPayload; later: boolean 
           <p>No monthly fell 30–45 days out, so these are on the one {data.rows[0]!.window!.replace("-", "–")} days out.</p>
         </WarnChip>
       ) : null}
-      {data.account === null ? (
+      {data.refresh?.shown ? null : data.account === null ? (
         <WarnChip label="not sized" title="No account to size to">
           <p>That day’s reading of the account is missing, so nothing here says which form it takes. Names show cash-secured.</p>
         </WarnChip>
@@ -138,11 +152,8 @@ function PricedChips({ data, later }: { data: JadeLizardPayload; later: boolean 
           account {data.account.name ?? "not named"}
         </span>
       )}
-      {data.chainTakenAt ? (
-        <WarnChip label={`priced ${shortDay(data.day!)}, ${at12(data.chainTakenAt)}`} title="Not a live price">
-          <p>These are the afternoon reading’s prices. Get a new one before you send an order.</p>
-        </WarnChip>
-      ) : null}
+      <RefreshChip data={data} later="What fits your account is checked then. Until then names show cash-secured." />
+      <PricedChip data={data} />
     </>
   );
 }
@@ -447,15 +458,20 @@ export function JadeLizardTab() {
   const near = shown.length === 0 ? closest(all, f) : null;
 
   const reasons: Reason[] = [
-    {
-      id: "fit",
-      label: "No form fits the account",
-      why: "The form the account takes is not on the list, or uses more buying power than it has free. A name never sized stays, marked.",
-      hidden: hidden.fit,
-      marked: count((l) => noFormFits(l, f.available)),
-      on: !f.allSizes,
-      control: <Switch label="no form fits the account" on={!f.allSizes} onChange={flip("size")} />,
-    },
+    // Nothing has judged a refreshed list, so there is nothing to hide for the account.
+    ...(data.refresh?.shown
+      ? []
+      : [
+          {
+            id: "fit",
+            label: "No form fits the account",
+            why: "The form the account takes is not on the list, or uses more buying power than it has free. A name never sized stays, marked.",
+            hidden: hidden.fit,
+            marked: count((l) => noFormFits(l, f.available)),
+            on: !f.allSizes,
+            control: <Switch label="no form fits the account" on={!f.allSizes} onChange={flip("size")} />,
+          },
+        ]),
     {
       id: "earnings",
       label: "Earnings before expiry",
@@ -550,7 +566,7 @@ export function JadeLizardTab() {
     <Layout>
       <div className="pk-controls">
         {forms}
-        <DayStep days={data.days} day={day} onDay={(d) => set({ day: d, way: null })} />
+        <DayStep days={stepDays(data)} day={day} onDay={(d) => set({ day: d, way: null })} />
         <FindName value={params.get("q") ?? ""} onChange={(v) => set("q", v === "" ? null : v)} />
         <span className="pk-ends">
           <select className="pk-sort" aria-label="order" value={by.id} onChange={(e) => setSort({ id: e.target.value, reversed: false })}>
@@ -584,13 +600,15 @@ export function JadeLizardTab() {
                   reasons={reasons}
                   lead={
                     <Lead value={`${fmtCount(shown.length)} of ${fmtCount(all.length)}`} unit={fits ? "names fit" : "names shown"}>
-                      {safe
-                        ? "none loses money if the share jumps"
-                        : shown.length === 0
-                          ? "each is hidden by the first reason it meets"
-                          : priced
-                            ? "one contract each"
-                            : "one contract each, before fees"}
+                      {data.refresh?.shown && shown.length > 0
+                        ? accountLater(data.refresh)
+                        : safe
+                          ? "none loses money if the share jumps"
+                          : shown.length === 0
+                            ? "each is hidden by the first reason it meets"
+                            : priced
+                              ? "one contract each"
+                              : "one contract each, before fees"}
                     </Lead>
                   }
                 />

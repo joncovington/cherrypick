@@ -13,6 +13,11 @@ beyond the latest release.
 
 ### In detail
 
+- **The income lists can update through the day.** Set times in `market_report.income_refresh_at` and the Screeners page
+  opens on today's puts & calls, credit spreads, jade lizards and debit spreads from late morning, marked `today so far`
+  with the time of their prices. The list kept for the record is still the one built at 3:10 PM, and what fits your account is
+  checked then. If two updates in a row bring nothing, the page says `refresh is late` and you get one warning that day.
+  Off until you set the times; each update is about 110 read-only broker calls.
 - **A MEIC arm's page says which arm it is in its title**, as the Earnings and Ladder arm pages do. "arms" in the title
   goes back to the list.
 - **Every option trade you enter by hand has its exit plan saved.** The first daily-review reading after your order

@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import type { IncomeListPayload, IncomeListRow } from "@console/shared";
 import { sortRows } from "../src/components/FilterSort";
 import { exitPlan } from "./fixtures/exitPlan";
+import { LATE, LATE_NONE, REFRESH, REFRESHED } from "./fixtures/listRefresh";
 
 /**
  * Our own income lists on the page: what the defaults hide, the order, and the standing note. The
@@ -443,5 +444,66 @@ describe("the exit plan on the card", () => {
     payload = base([row({})]);
     expect(render()).not.toContain(WHY);
     expect(render()).toContain("No plan saved for this trade");
+  });
+});
+
+describe("a list refreshed during the day", () => {
+  const words = (over: Partial<IncomeListPayload>, url?: string) => {
+    payload = { ...base([row({ symbol: "AAA" }), row({ symbol: "ERN", earnings: "in-trade" })]), ...over };
+    return render(url)
+      .replace(/<[^>]+>/g, " ")
+      .replace(/\s+/g, " ");
+  };
+
+  it("says it is today so far, when it is read again and when the recorded one takes over", () => {
+    const t = words(REFRESHED);
+    expect(t).toContain("1 of 2 puts shown checked against your account after 3:10 PM");
+    expect(t).toContain("today so far Refreshed through the day The list is read again at 10:45, 11:45, 12:45 and 1:45.");
+    expect(t).toContain(
+      "The list kept for the record is read at 2:45 and replaces this one at 3:10 PM. What fits your account is checked then.",
+    );
+    expect(t).toContain("priced Jan 4, 11:45 AM");
+    expect(t).not.toMatch(/Cash needed|afternoon reading’s prices|more cash than you have|refresh is late/);
+  });
+
+  it("puts its day in front of the recorded ones, so the last of them is a step back", () => {
+    words(REFRESHED);
+    const options = (html: string) =>
+      [...html.matchAll(/<option value="(20[^"]+)"( selected="")?/g)].map((m) => [m[1], m[2] !== undefined]);
+    expect(options(render())).toEqual([
+      ["2027-01-04", true],
+      ["2026-12-31", false],
+      ["2026-12-30", false],
+    ]);
+    // On a recorded day the refreshed one is still ahead of it, and nothing else on the page speaks of it.
+    const back = words({ day: "2026-12-31", days: REFRESHED.days, refresh: { ...REFRESH, shown: false, current: false } });
+    expect(options(render())[0]).toEqual(["2027-01-04", false]);
+    expect(back).toContain("nothing has checked this day against your account");
+    expect(back).not.toMatch(/today so far|refresh is late/);
+  });
+
+  it("says a refresh is late, which ones, and how old the prices are", () => {
+    const t = words(LATE);
+    expect(t).toContain(
+      "refresh is late Two refreshes brought nothing The 11:45 and 12:45 refreshes did not finish, so these prices are from 10:45.",
+    );
+    expect(t).toContain("The next one is due at 1:45. The list for the record at 3:10 PM does not depend on them.");
+    expect(t).not.toContain("today so far");
+    expect(words(LATE_NONE)).toContain("The 11:45 and 12:45 refreshes did not finish, so these prices are from Dec 31.");
+    expect(words({ ...LATE, refresh: { ...LATE.refresh, next: null, late: { slots: [] } } })).toContain(
+      "The last two refreshes did not finish, so these prices are from 10:45. The list for the record",
+    );
+  });
+
+  it("promises no recorded list on a day that will have none", () => {
+    const t = words({ ...REFRESHED, refresh: { ...REFRESH, record: null } });
+    expect(t).toContain("refreshed list Not the list for the record");
+    expect(t).toContain("nothing has checked this day against your account");
+    expect(t).not.toMatch(/3:10|today so far/);
+  });
+
+  it("a recorded list reads as it did", () => {
+    expect(words({ refresh: null })).toBe(words({}));
+    expect(words({})).toContain("These are the afternoon reading’s prices. Get a new one before you send an order.");
   });
 });

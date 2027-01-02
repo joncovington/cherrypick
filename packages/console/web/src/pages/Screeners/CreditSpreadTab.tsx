@@ -14,7 +14,20 @@ import { at12, help, shortDay } from "../Earnings/EarningsParts";
 import { Lead } from "../Live/PortfolioCards";
 import { Cash, Pick } from "../Meic/SummarySlide";
 import { CreditTrade, setupWords, sharePct, spreadName, strikes } from "./CreditTrade";
-import { DayStep, Drops, Empty, FindName, FunnelBody, Layout, Switch, useTradeJump, type Reason } from "./IncomeParts";
+import {
+  DayStep,
+  Drops,
+  Empty,
+  FindName,
+  FunnelBody,
+  Layout,
+  PricedChip,
+  RefreshChip,
+  stepDays,
+  Switch,
+  useTradeJump,
+  type Reason,
+} from "./IncomeParts";
 import { FAIR_TITLE } from "./OwnListTab";
 import { useParamState } from "./ScreenerParts";
 import {
@@ -130,11 +143,16 @@ const FUNNEL_HELP = help("What is left, and why", [
 /** What the reader must know about the day's prices, for either list of spreads on the setups. */
 export function PricedChips({
   data,
+  later,
 }: {
-  data: Pick<CreditSpreadPayload, "day" | "chainTakenAt" | "chainComplete" | "chainProblem"> & { rows: Array<{ window: string | null }> };
+  data: Pick<CreditSpreadPayload, "day" | "days" | "chainTakenAt" | "chainComplete" | "chainProblem" | "refresh"> & {
+    rows: Array<{ window: string | null }>;
+  };
+  /** What the recorded list adds to this tab, said on a refreshed one. */
+  later: string;
 }) {
   const window = data.rows[0]?.window ?? "30-45";
-  const later = data.rows.length > 0 && data.rows.every((r) => (r.window ?? "30-45") !== "30-45");
+  const late = data.rows.length > 0 && data.rows.every((r) => (r.window ?? "30-45") !== "30-45");
   return (
     <>
       {data.chainComplete === false ? (
@@ -142,16 +160,13 @@ export function PricedChips({
           <p>The afternoon reading did not finish{data.chainProblem ? ` (${data.chainProblem})` : ""}.</p>
         </WarnChip>
       ) : null}
-      {later ? (
+      {late ? (
         <WarnChip label="later monthly" title="Outside the days the study tested">
           <p>No monthly fell 30–45 days out, so these are on the one {window.replace("-", "–")} days out. The study did not test it.</p>
         </WarnChip>
       ) : null}
-      {data.chainTakenAt ? (
-        <WarnChip label={`priced ${shortDay(data.day!)}, ${at12(data.chainTakenAt)}`} title="Not a live price">
-          <p>These are the afternoon reading’s prices. Get a new one before you send an order.</p>
-        </WarnChip>
-      ) : null}
+      <RefreshChip data={data} later={later} />
+      <PricedChip data={data} />
     </>
   );
 }
@@ -554,7 +569,7 @@ export function CreditSpreadTab() {
     <Layout>
       <div className="pk-controls">
         {sides}
-        <DayStep days={data.days} day={day} onDay={(d) => set({ day: d, width: null })} />
+        <DayStep days={stepDays(data)} day={day} onDay={(d) => set({ day: d, width: null })} />
         <FindName value={params.get("q") ?? ""} onChange={(v) => set("q", v === "" ? null : v)} />
         <span className="pk-ends">
           {selections.length > 1 ? (
@@ -594,7 +609,7 @@ export function CreditSpreadTab() {
               collapseKey="credit-funnel"
               className="lv-12 ss-card"
               help={FUNNEL_HELP}
-              warnings={<PricedChips data={data} />}
+              warnings={<PricedChips data={data} later="Exit plans come with it." />}
             >
               <FunnelBody
                 shown={shown.length}

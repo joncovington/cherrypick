@@ -5,6 +5,7 @@ import type { DebitSpreadAccount, DebitSpreadPayload, DebitSpreadRow, DebitSprea
 import { sortRows } from "../src/components/FilterSort";
 import { slides } from "../src/lightbox/manifests/ScreenersLightbox";
 import { exitPlan } from "./fixtures/exitPlan";
+import { LATE, REFRESHED } from "./fixtures/listRefresh";
 
 /**
  * The debit-spread list on the page: which width a spread is read by, what each switch hides, what the picked one
@@ -442,5 +443,18 @@ describe("the exit plan on the card", () => {
 
   it("says so where the day has none", () => {
     expect(text(base([row()]))).toContain("No plan saved for this trade");
+  });
+});
+
+describe("a list refreshed during the day", () => {
+  it("names no amount for the account, hides nothing for cost and says when that is checked", () => {
+    const t = text(base([row(), big()], { ...REFRESHED, account: null }));
+    expect(t).toContain("2 of 2 spreads shown checked against your account after 3:10 PM");
+    expect(t).toContain("today so far Refreshed through the day");
+    expect(t).toContain("What fits your account is checked then. Until then each name shows its narrowest spread.");
+    expect(t).not.toMatch(/not sized|per spread|Costs more than/);
+    // A recorded day with no reading of the account still says so.
+    expect(text(base([row()], { account: null }))).toContain("not sized");
+    expect(text(base([row()], { ...LATE, account: null }))).toContain("refresh is late Two refreshes brought nothing");
   });
 });
