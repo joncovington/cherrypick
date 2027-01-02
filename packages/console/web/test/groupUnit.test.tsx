@@ -2,8 +2,9 @@ import { describe, it, expect } from "vitest";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { AutomationsGroupUnit, AutomationsGroupsRead, AutomationsLine, AutomationsPerformance } from "@console/shared";
-import { GroupUnitBody, groupHref, groupRows, NO_GROUP_LABEL } from "../src/pages/Automations/GroupUnit";
+import type { GroupsEditView, AutomationsGroupUnit, AutomationsGroupsRead, AutomationsLine, AutomationsPerformance } from "@console/shared";
+import { groupHref, groupRows, NO_GROUP_LABEL } from "../src/pages/Automations/GroupUnit";
+import { GroupsFlow } from "../src/pages/Automations/AutomationsGroups";
 import { AutomationsCosts, AutomationsPerformancePage } from "../src/pages/Automations/AutomationsPages";
 
 const html = (el: React.ReactElement, url = "/") =>
@@ -59,56 +60,147 @@ const UNIT: AutomationsGroupUnit = {
   },
 };
 
-describe("a group as a unit", () => {
-  it("reads its net, drawdown and risk against its allocation and cap, and what it refused", () => {
-    const out = html(<GroupUnitBody g={UNIT} />);
-    expect(out).toContain("-2.0% of its $10,000.00 allocation");
-    expect(out).toContain("5.0% of its allocation");
-    expect(out).toContain("80.0% of its $2,000.00 cap, on 2026-11-06");
-    expect(out).toContain("2 by the group&#x27;s cap · 1 by its share");
-    // A member over its share is marked.
-    expect(out).toContain('class="pnl-neg">$800.00 · 112.5%');
-  });
-
-  it("counts every group rule's refusals and says what bound each, in the module's words (#1732)", () => {
-    const words = {
-      cap: "the group's cap",
-      share: "its share",
-      per_day: "the group's entries a day",
-      same_side: "the same bet",
-    };
-    const g: AutomationsGroupUnit = {
-      ...UNIT,
-      refused: {
-        cap: 2,
-        share: 0,
-        unknown: 0,
-        per_day: 3,
-        max_open: 0,
-        same_side: 1,
-        latest: [
-          { session: "2026-11-06", automation: "b", by: "same_side", words: "the same bet: SPX already held leaning bullish" },
-          { session: "2026-11-05", automation: "a", by: "per_day" },
-        ],
+/** One group's page on a made-up read of it. */
+const shown = (over: Partial<AutomationsGroupUnit> = {}, perf?: AutomationsPerformance, words?: Record<string, string>, dated = false) => {
+  const view = {
+    today: "2026-11-18",
+    next_session: "2026-11-19",
+    counts: { on: 2, waiting: 0, off_group: 0, off_own: 0, retired: 0 },
+    groups: [
+      {
+        name: "default",
+        enabled: true,
+        allocation: 10000,
+        max_risk: 2000,
+        shares: { a: 60, b: 40 },
+        ...(dated ? { budget: { today: { allocation: 10000 }, pending: null, dated, history: [] } } : {}),
+        members: ["a", "b"].map((name) => ({ name, enabled: true, start: null, state: "on", from: null, verdict: null, symbol: "XYZ" })),
       },
-    };
-    const out = html(<GroupUnitBody g={g} refusedWords={words} />);
-    expect(out).toContain(">6<");
+    ],
+    ungrouped: [],
+  } as unknown as GroupsEditView;
+  const c = new QueryClient();
+  c.setQueryData(["automations-group-units"], { groups: [{ ...UNIT, ...over }], ungrouped: { members: [], line: line(0) }, error: null });
+  c.setQueryData(
+    ["automations-performance"],
+    perf ?? { dbPresent: true, arms: { a: line(100), b: line(-300) }, open: {}, combined: line(-200) },
+  );
+  if (words) c.setQueryData(["automations-builder-schema"], { schema: { words: { group_refused: words } }, error: null });
+  return renderToString(
+    <QueryClientProvider client={c}>
+      <MemoryRouter initialEntries={["/automations/groups?group=default"]}>
+        <GroupsFlow view={view} />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+    .replace(/<!--\s*-->/g, "")
+    .replace(/ data-discover="true"/g, "");
+};
+
+describe("a group as one", () => {
+  it("reads its net, worst fall and risk against its money and its cap", () => {
+    const out = shown();
+    expect(out).toContain("-$200.00");
+    expect(out).toContain("3 trades, -2.0% of its $10,000");
+    expect(out).toContain("-5.0% of its $10,000");
+    expect(out).toContain("on Nov 6, 80% of its $2,000 cap");
+    expect(out).toContain('aria-label="$1,600 of a $2,000 cap"');
+    // Each automation against its share: one over it is drawn so.
+    expect(out).toContain("$900 of $1,200");
+    expect(out).toMatch(/class="is-over" style="width:100%".{0,120}\$900 of \$800/);
+  });
+
+  it("says since when its money is read, where trades closed before it had any, and names no one amount once it changed", () => {
+    const out = shown({ against_allocation: { net: -0.02, drawdown: 0.05, since: "2026-11-05", changes: ["2026-11-04"] } });
+    expect(out).toContain("3 trades, -2.0% of its money since Nov 5");
+  });
+
+  it("says the cap it had then, when that is no longer its cap", () => {
+    const out = shown({ risk: { peak: 1600, session: "2026-11-06", cap: 3000, of_cap: 0.5333 } });
+    expect(out).toContain("53% of the $3,000 cap it had then");
+  });
+
+  it("gives what is open at the middle price, and n/r while one has no price", () => {
+    expect(shown({ open: { positions: 2, marked: 75.5 } })).toContain("2 trades, middle price");
+    const out = shown({ open: { positions: 2, marked: null } });
+    expect(out).toContain("2 trades, not all priced yet");
+    expect(out).not.toContain("$0.00");
+  });
+
+  it("draws the running net with the stretch of its worst fall, and no graph for one trade", () => {
+    const l = { ...line(50, 30), curve: [10, 60, 30, 50].map((y, i) => ({ x: `2026-11-0${i + 2}`, y })), fall: { start: 1, end: 2 } };
+    const out = shown({ line: l });
+    expect(out.match(/class="is-fall" points="([^"]*)"/)?.[1]?.split(" ")).toHaveLength(2);
+    expect(out).toContain("Closed net added up over 4 trades, Nov 2 to Nov 5");
+    // A fall from the zero before the first trade starts at the left edge.
+    const zero = shown({ line: { ...l, curve: l.curve.map((p) => ({ ...p, y: p.y - 100 })), fall: { start: null, end: 0 } } });
+    expect(zero).toMatch(/class="is-fall" points="0\.00,/);
+    expect(shown()).not.toContain("ag-plot");
+  });
+
+  it("counts every rule that stopped an entry and says what bound each, in the module's words (#1732)", () => {
+    const out = shown(
+      {
+        refused: {
+          cap: 2,
+          share: 0,
+          unknown: 0,
+          per_day: 3,
+          max_open: 0,
+          same_side: 1,
+          latest: [
+            { session: "2026-11-06", automation: "b", by: "same_side", words: "the same bet: XYZ already held leaning bullish" },
+            { session: "2026-11-05", automation: "a", by: "per_day" },
+          ],
+        },
+      },
+      undefined,
+      { cap: "the group's cap", per_day: "the group's entries a day", same_side: "the same bet" },
+    );
+    expect(out).toContain(">6 stopped<");
     expect(out).toContain("2 by the group&#x27;s cap · 3 by the group&#x27;s entries a day · 1 by the same bet");
-    expect(out).toContain("the same bet: SPX already held leaning bullish");
-    expect(out).toContain("<td>the group&#x27;s entries a day</td>");
+    expect(out).toContain("the same bet: XYZ already held leaning bullish");
+    expect(out).toContain("<span>the group&#x27;s entries a day</span>");
   });
 
-  it("says how its members move together, and marks what is thin", () => {
-    const out = html(<GroupUnitBody g={UNIT} />);
-    expect(out).toContain("1.38 of 2 counted");
-    expect(out).toContain("37.5% less");
-    expect(out).toContain("0.42");
-    expect(out).toContain("grp-thin");
+  it("says how its automations move together, and marks too few days", () => {
+    const out = shown();
+    expect(out).toMatch(/1\.4.{0,60}of 2/);
+    expect(out).toContain('title="b and a: 0.42 over 31 days"');
+    expect(out).toContain("-$500.00");
+    expect(out).toContain("-$800.00");
+    expect(out).toContain(">31 days</span>");
+    const thin = shown({ together: { ...UNIT.together!, shared_periods: 12, thin: true, effective_members: null } });
+    expect(thin).toContain("thin, 12 days");
+    expect(thin).toContain("too few days to tell");
   });
 
-  it("says so when fewer than two members have closed a trade", () => {
-    expect(html(<GroupUnitBody g={{ ...UNIT, together: null }} />)).toContain("Fewer than two of its members");
+  it("writes a link of nothing without a sign", () => {
+    const pairs = [{ ...UNIT.together!.pairs[0]!, zero_filled: -0.001 }];
+    expect(shown({ together: { ...UNIT.together!, pairs } })).toContain("b and a: 0.00 over");
+  });
+
+  it("lets a running group's first day be changed while its budget is fixed", () => {
+    const out = shown({}, undefined, undefined, true);
+    expect(out).toContain("fixed while it runs");
+    expect(out).toContain('id="grp-default-start"');
+    expect(out).not.toContain('id="grp-default-allocation"');
+  });
+
+  it("says so when fewer than two have closed a trade", () => {
+    expect(shown({ together: null })).toContain("once two of its automations have closed a trade");
+  });
+
+  it("says nothing has traded, with no money and no bar, for a group that has not", () => {
+    const none = { ...line(0), trades: 0, curve: [] };
+    const out = shown(
+      { line: none, risk: null, together: null, against_allocation: null },
+      { dbPresent: true, arms: {}, open: {}, combined: none },
+    );
+    expect(out).toContain("Nothing has traded yet");
+    expect(out).toContain("What may it spend and risk?");
+    expect(out).not.toContain("$0.00");
+    expect(out).not.toContain("Do they help each other?");
   });
 
   it("lists each group's line and the automations in none, each name leading to Groups", () => {

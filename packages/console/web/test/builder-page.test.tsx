@@ -91,7 +91,6 @@ const READY: AutomationsReadiness = {
     },
   },
 };
-const GROUPS = { groups: [{ name: "default", enabled: true, members: [] }], ungrouped: [] };
 
 describe("a saved automation", () => {
   const view = (a = BASE, reads: Array<[string, unknown]> = []) =>
@@ -110,9 +109,9 @@ describe("a saved automation", () => {
   });
 
   it("is never on while its group is off", () => {
-    const on = { ...BASE, enabled: true };
-    expect(view(on, [["automations-groups-edit", GROUPS]])).toMatch(/class="[^"]*chip-ok[^"]*"[^>]*>on</);
-    const off = view(on, [["automations-groups-edit", { groups: [{ name: "default", enabled: false, members: [] }], ungrouped: [] }]]);
+    // Each state comes with the automation itself, so it is right on the first drawing, with no other read.
+    expect(view({ ...BASE, enabled: true, state: "on" })).toMatch(/class="[^"]*chip-ok[^"]*"[^>]*>on</);
+    const off = view({ ...BASE, state: "off_group" });
     expect(off).toContain("on, group off");
     expect(off).not.toMatch(/chip-ok[^>]*>on, group off/);
   });
@@ -138,7 +137,7 @@ describe("a saved automation", () => {
     const link = 'href="/backtest/library?tab=hand-built&amp;automation=mine"';
     expect(view().split(link)).toHaveLength(2);
     expect(view({ ...BASE, register: null })).toContain(link);
-    const retired = view(BASE, [["automations-groups-edit", { groups: [], ungrouped: [{ name: "mine", state: "retired" }] }]]);
+    const retired = view({ ...BASE, state: "retired" });
     expect(retired).not.toContain(link);
     expect(retired).toMatch(/>retired</);
   });
@@ -237,22 +236,34 @@ describe("a draft", () => {
 
 describe("the start page", () => {
   const ALL: BuilderAutomation[] = [
-    { ...BASE, name: "condor-tuesday", structure: "Iron condor", symbol: "INDX", enabled: true },
-    { ...BASE, name: "diagonal-weekly", structure: "Call diagonal", symbol: "BRDX", group: "income" },
-    { ...BASE, name: "old-put", structure: "Long put", symbol: "INDX", enabled: true },
+    { ...BASE, name: "condor-tuesday", structure: "Iron condor", symbol: "INDX", enabled: true, state: "on" },
+    { ...BASE, name: "diagonal-weekly", structure: "Call diagonal", symbol: "BRDX", group: "income", state: "off_group" },
+    { ...BASE, name: "old-put", structure: "Long put", symbol: "INDX", state: "retired" },
   ];
-  const start = () =>
-    read(<StartPage schema={WORDED} automations={ALL} onStrategy={() => {}} onOpen={() => {}} onDraft={() => {}} />, [
-      ["automations-groups-edit", { groups: [], ungrouped: [{ name: "old-put", state: "retired" }] }],
-    ]);
+  const start = () => read(<StartPage schema={WORDED} automations={ALL} onStrategy={() => {}} onOpen={() => {}} onDraft={() => {}} />, []);
   afterEach(() => keepDraft(null));
 
   it("finds by any words of the name, the trade, the symbol or the group, and counts a retired one once", () => {
-    const names = (find: string) => Object.values(found(ALL, new Set(["old-put"]), find)).map((l) => l.map((a) => a.name));
+    const names = (find: string) => Object.values(found(ALL, find)).map((l) => l.map((a) => a.name));
     expect(names("")).toEqual([["condor-tuesday"], ["diagonal-weekly"], ["old-put"]]);
     expect(names("INDX condor")).toEqual([["condor-tuesday"], [], []]);
     expect(names("income")).toEqual([[], ["diagonal-weekly"], []]);
     expect(names("condor brdx")).toEqual([[], [], []]);
+  });
+
+  it("counts a retired one as retired before any other read arrives", () => {
+    for (const t of ["on 1", "off 1", "retired 1"]) expect(start()).toContain(`>${t}</button>`);
+  });
+
+  it("counts one waiting for its first day as on, and reads an older module's switch alone", () => {
+    const by = found(
+      [
+        { ...BASE, name: "soon", state: "waiting" },
+        { ...BASE, name: "old", enabled: true },
+      ],
+      "",
+    );
+    expect(by.on.map((a) => a.name)).toEqual(["soon", "old"]);
   });
 
   it("offers the strategies and the saved ones that are on", () => {

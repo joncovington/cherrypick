@@ -2,8 +2,6 @@ import { useState } from "react";
 import type { BuilderAutomation, BuilderSchema } from "@console/shared";
 import { Card } from "../../components/DataTable";
 import { Section } from "../../components/Section";
-import { useGroupsEdit } from "../../lib/api";
-import { retiredNames } from "../Backtest/libraryView";
 import { help } from "../Earnings/EarningsParts";
 import { Foot, More } from "../Meic/SummarySlide";
 import { keepDraft, keptDraft, type KeptDraft } from "./draftKeep";
@@ -18,7 +16,7 @@ const NEW_HELP = help("Start a new one", [
 ]);
 const SAVED_HELP = help("Open a saved one", [
   ["To read", "A saved automation opens to read. To change one you work on a copy, so its record stays true to its rules."],
-  ["On and off", "An automation's own switch. It trades on paper only while its group is on too, and from its start date."],
+  ["On and off", "On: its own switch and its group's are both on, so it trades on paper from its start date. Off: either one is off."],
   ["Retired", "Taken out of use, with its record kept."],
   ["Backtest", "What a finished backtest says about it, or that there is none."],
 ]);
@@ -26,13 +24,20 @@ const SAVED_HELP = help("Open a saved one", [
 type State = "on" | "off" | "retired";
 const STATES: State[] = ["on", "off", "retired"];
 
+/** Where an automation is listed, by the state the module gives it; an older module's by its switch. */
+function stateOf(a: BuilderAutomation): State {
+  if (a.state === "retired") return "retired";
+  if (a.state) return a.state === "on" || a.state === "waiting" ? "on" : "off";
+  return a.enabled ? "on" : "off";
+}
+
 /** The automations in one state whose name, structure, symbol or group holds every word typed. */
-export function found(all: BuilderAutomation[], retired: ReadonlySet<string>, find: string): Record<State, BuilderAutomation[]> {
+export function found(all: BuilderAutomation[], find: string): Record<State, BuilderAutomation[]> {
   const words = find.toLowerCase().split(/\s+/).filter(Boolean);
   const out: Record<State, BuilderAutomation[]> = { on: [], off: [], retired: [] };
   for (const a of all) {
     const hay = [a.name, a.structure ?? "", a.symbol, a.group ?? ""].join(" ").toLowerCase();
-    if (words.every((w) => hay.includes(w))) out[retired.has(a.name) ? "retired" : a.enabled ? "on" : "off"].push(a);
+    if (words.every((w) => hay.includes(w))) out[stateOf(a)].push(a);
   }
   return out;
 }
@@ -56,8 +61,7 @@ export function StartPage({
   const [state, setState] = useState<State>("on");
   const [all, setAll] = useState(false);
   const [draft, setDraft] = useState(keptDraft);
-  const groups = useGroupsEdit().data;
-  const by = found(automations, retiredNames(groups), find);
+  const by = found(automations, find);
   // A search that finds nothing in the state shown, and something in another, shows that one.
   const shown = by[state].length === 0 && find.trim() ? (STATES.find((s) => by[s].length > 0) ?? state) : state;
   const list = by[shown];

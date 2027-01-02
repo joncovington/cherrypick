@@ -55,6 +55,21 @@ def test_the_groups_line_stacks_its_members_and_reads_against_its_allocation():
     assert g["against_allocation"] == {"net": -0.02, "drawdown": 0.05, "since": "2026-11-02", "changes": []}
 
 
+def test_the_line_says_which_stretch_was_its_largest_fall():
+    def fall(*nets):
+        days = [f"2026-11-{d:02d}" for d in range(2, 2 + len(nets))]
+        ln = groupread.line([_pos("a", d, d, n) for d, n in zip(days, nets, strict=True)])
+        return ln["drawdown"], ln["fall"]
+
+    # Up 300, down 100, up 50, down 500, up 20: from the 300 after the first to the -250 after the fourth.
+    assert fall(300, -100, 50, -500, 20) == (550.0, {"start": 0, "end": 3})
+    # It lost from its first trade: the fall starts at zero, before any point of the curve.
+    assert fall(-100, 40, -200) == (260.0, {"start": None, "end": 2})
+    # Of two equal falls, the first; and none where it never fell.
+    assert fall(100, -50, 100, -50) == (50.0, {"start": 0, "end": 1})
+    assert fall(100, 50) == (0.0, None) and groupread.line([])["fall"] is None
+
+
 def test_the_automations_in_no_group_are_one_line_beside_the_groups():
     out = groupread.read(ARMS, SPEC, [_pos("c", "2026-11-03", "2026-11-03", 999)], [])
     assert out["ungrouped"]["members"] == ["c"]

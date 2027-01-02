@@ -11,26 +11,28 @@ Detail moved out of CLAUDE.md's Data rules. The rules there outrank it.
   and `?new=<strategy>` a draft. One unsaved draft is kept in memory (`draftKeep.ts`), never on disk.
 - **Automations › Groups writes the groups and the switches by the same path**
   (`/api/automations/groups/edit`, `/check`, `/save`; configcli `automation_groups*`,
-  `orchestrator.groupedit`). Three levels (every group, `?group=`, `?group=&automation=`), each
-  change staged in the save bar along the bottom and written only from it. The route sends the groups that will have members
+  `orchestrator.groupedit`). Two pages: every group, and one group (`?group=`, `_none` for the
+  automations in none), whose title ends in the group's name; `?automation=` picks one in its list, and
+  an address naming one that sits in another group leads there. Each change is staged
+  (`groupDraft.ts`, pure) in the save bar and written only from it. The route sends the groups that will have members
   (each spec whole), the automations that move and the automations whose own switch flips (true or
   false), nothing else; the module (`cli groups-check`) loads the change as the paper loop would and
   returns the `groups` block, the moves and the switches with the start it gave each one switched on
   (the next session, so a paper record never begins mid-day), which are all the orchestrator
-  writes. Each automation's state (`on`, `waiting`, `off_group`, `off_own`, `retired`) and its
-  shape (the icon at the start of its row, `sketch.sketch`'s curve) are the module's (`cli
-  groups-view`); while anything is staged the page asks `cli groups-check` and every row says what
-  its after-view says, and the save bar lists who starts and who stops by it and shows the check's
-  `cautions` for each move as they are; the page derives no state. The add list leaves out a retired
+  writes. Each automation's state (`on`, `waiting`, `off_group`, `off_own`, `retired`) is the
+  module's (`cli groups-view`, and the builder's list, which carries the same `state`); while anything is
+  staged the page asks `cli groups-check`, each switch and the picked automation's answer follow its
+  after-view, and the save bar lists who starts and who stops by it with the check's `cautions` as they
+  are; the page derives no state. Figures stay as saved until a save. The add list leaves out a retired
   automation. Every on/off is the one sliding switch (`Toggle.tsx`); a retired automation's is locked
-  (`LockedSwitch`). A group that has run shows its budget read-only until "Change from next
-  session": the module dates the change (`budget_changes`) and gives the suggested allocation
-  (`budgets.suggested`). Beside it, "From the backtest" (`/api/automations/groups/budget`,
-  `readers/groupBudget.ts`) passes through the backtest package's `read group-budget` over the
-  pinned runs of the members not retired: a max risk and shares, each with a Use button that only
+  (`LockedSwitch`). A group that has run shows its budget read-only until "Change the budget from" the next
+  trading day: the module dates the change (`budget_changes`) and gives the suggested money
+  (`budgets.suggested`). Its "Suggested amounts" box holds that and the backtest's
+  (`/api/automations/groups/budget`,
+  `readers/groupBudget.ts`), which passes through the backtest package's `read group-budget` over the
+  pinned runs of the members not retired: a risk cap and shares, each with a Use button that only
   stages the value; until every member has a pinned run it names those without one, and a reading
-  over a licensed run is withheld while licensed results are hidden. Allocation, max risk, the
-  read-only budget and Share % each carry a ? (`FieldTip`, `GROUP_TIPS`). Paper only: nothing
+  over a licensed run is withheld while licensed results are hidden. Paper only: nothing
   here places an order. One automation's own page
   (`/automations/automation/<name>`, framed as the groups tab) shows its rule, its switches' state,
   its record and its decisions, each filtered to its name from the module's own endpoints (in the
@@ -46,13 +48,13 @@ Detail moved out of CLAUDE.md's Data rules. The rules there outrank it.
   licensed run's figures are withheld while `backtestResultsOn` is false. The `backtest` tab ("vs
   backtest", `/api/automations/readings`, `readers/automationReadings.ts`) is every pin's reading
   in one `read automation-readings`, cut to a row, withheld the same way; its chip
-  (`ReadingChip`) sits on each automation's row in Groups too. Its
+  (`ReadingChip`) sits on the automation picked in Groups too. Its
   readiness (`/api/automations/readiness`, `readers/automationReadiness.ts`, `Readiness.tsx`) is the
   automations package's `cli readiness` over the backtest package's `read automation-specs`: a finished
   explore run of it as saved, a pinned reference, and the calendar speaking today for the labels its
-  skips read. Three chips (`ReadinessChips`) sit at the top right of its own page and in the warnings
-  slot of the Groups automation level's "three things, all needed" card; a group's members table has a
-  readiness column with one chip per row (`ReadinessCount`); and the save bar shows one amber chip, and
+  skips read. Three chips (`ReadinessChips`) sit at the top right of its own page; the
+  automation picked in Groups has one chip that says ready or counts what is not (`ReadinessCount`);
+  and the save bar shows one amber chip, and
   in its details each starting automation's three, when a save would start one with something not ready
   (`StartsReadiness`, read from the check's `starts`). They warn and never hold a save: `saveReady` takes
   no readiness (`web/test/automationsGroups.test.tsx`). Its entries
@@ -61,7 +63,9 @@ Detail moved out of CLAUDE.md's Data rules. The rules there outrank it.
   with it) passed as `--run-reasons` so the run is cut by the same steps; the `entries` tab
   (`/api/automations/entries`) is `cli entries` for every automation. Each group as a unit
   (`/api/automations/groups/read`, `readers/automationGroupsRead.ts`) is the package's `cli
-  groups-read`, its lines put in the performance page's shape; Groups' group view and the
+  groups-read`, its lines put in the performance page's shape, each with its `fall` (the
+  two curve points its worst fall runs between) and each group with what it holds `open` (its members'
+  marks added here, null while one has no price). A save drops the cached read. Groups and the
   performance and costs pages' by-group rows read it. Each line carries `floorSettled`, `netPriced`
   and `modelled` (counts by kind: the ledger's `floor_settled`, `estimated` and `bounded` columns, or
   the package line's `modeled`; a line from before it, its floor count alone); history rows carry

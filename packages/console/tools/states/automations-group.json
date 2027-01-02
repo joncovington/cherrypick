@@ -1,0 +1,4852 @@
+{
+ "route": "/automations/groups?group=core",
+ "note": "One made-up group: how it is doing, its budget and limits, each automation beside the picked one, and how they move together. Nothing here switches or saves: a fixture run refuses writes, so a staged change says its check failed.",
+ "widths": [
+  1440,
+  768,
+  390
+ ],
+ "expect": [
+  "How is it doing, and what may it risk?",
+  "Which of its automations trade?",
+  "Do they help each other?",
+  "Change the budget from Jan 3"
+ ],
+ "api": {
+  "/api/automations/groups/edit": {
+   "today": "2030-01-02",
+   "next_session": "2030-01-03",
+   "counts": {
+    "on": 9,
+    "waiting": 1,
+    "off_group": 6,
+    "off_own": 19,
+    "retired": 3
+   },
+   "groups": [
+    {
+     "name": "core",
+     "enabled": true,
+     "start": "2029-11-26",
+     "allocation": 50000,
+     "max_risk": 15000,
+     "per_day": 3,
+     "exclude": "same_side",
+     "shares": {
+      "calendar-7-30": 45,
+      "calendar-14-28": 35,
+      "condor-1345": 10
+     },
+     "members": [
+      {
+       "name": "calendar-7-30",
+       "enabled": true,
+       "start": null,
+       "state": "on",
+       "from": null,
+       "verdict": "passed",
+       "symbol": "INDX",
+       "structure": "Double calendar",
+       "shipped": true,
+       "forward": false,
+       "on_from": "2030-01-03",
+       "earliest": "2030-01-03",
+       "retired": null,
+       "shape": null
+      },
+      {
+       "name": "calendar-14-28",
+       "enabled": true,
+       "start": null,
+       "state": "on",
+       "from": null,
+       "verdict": null,
+       "symbol": "INDX",
+       "structure": "Double calendar",
+       "shipped": true,
+       "forward": false,
+       "on_from": "2030-01-03",
+       "earliest": "2030-01-03",
+       "retired": null,
+       "shape": null
+      },
+      {
+       "name": "call-spread-next-day",
+       "enabled": true,
+       "start": null,
+       "state": "on",
+       "from": null,
+       "verdict": null,
+       "symbol": "GLDR",
+       "structure": "Call debit spread",
+       "shipped": true,
+       "forward": false,
+       "on_from": "2030-01-03",
+       "earliest": "2030-01-03",
+       "retired": null,
+       "shape": null
+      },
+      {
+       "name": "condor-1345",
+       "enabled": true,
+       "start": null,
+       "state": "on",
+       "from": null,
+       "verdict": "passed",
+       "symbol": "INDX",
+       "structure": "Iron condor",
+       "shipped": true,
+       "forward": false,
+       "on_from": "2030-01-03",
+       "earliest": "2030-01-03",
+       "retired": null,
+       "shape": null
+      },
+      {
+       "name": "friday-calendar",
+       "enabled": true,
+       "start": null,
+       "state": "on",
+       "from": null,
+       "verdict": null,
+       "symbol": "INDX",
+       "structure": "Double calendar",
+       "shipped": true,
+       "forward": false,
+       "on_from": "2030-01-03",
+       "earliest": "2030-01-03",
+       "retired": null,
+       "shape": null
+      },
+      {
+       "name": "long-put-1030",
+       "enabled": true,
+       "start": null,
+       "state": "on",
+       "from": null,
+       "verdict": "failed",
+       "symbol": "INDX",
+       "structure": "Long put",
+       "shipped": true,
+       "forward": false,
+       "on_from": "2030-01-03",
+       "earliest": "2030-01-03",
+       "retired": null,
+       "shape": null
+      },
+      {
+       "name": "put-spread-1300",
+       "enabled": true,
+       "start": null,
+       "state": "on",
+       "from": null,
+       "verdict": "no_verdict",
+       "symbol": "INDX",
+       "structure": "Put credit spread",
+       "shipped": true,
+       "forward": false,
+       "on_from": "2030-01-03",
+       "earliest": "2030-01-03",
+       "retired": null,
+       "shape": null
+      },
+      {
+       "name": "condor-1000",
+       "enabled": false,
+       "start": null,
+       "state": "retired",
+       "from": null,
+       "verdict": null,
+       "symbol": "INDX",
+       "structure": "Iron condor",
+       "shipped": true,
+       "forward": false,
+       "on_from": "2030-01-03",
+       "earliest": "2030-01-03",
+       "retired": "2029-12-20",
+       "shape": null
+      }
+     ],
+     "on_from": "2030-01-03",
+     "budget": {
+      "today": {
+       "allocation": 50000,
+       "max_risk": 15000,
+       "per_day": 3,
+       "exclude": "same_side",
+       "shares": {
+        "calendar-7-30": 45,
+        "calendar-14-28": 35,
+        "condor-1345": 10
+       }
+      },
+      "pending": null,
+      "dated": true,
+      "history": []
+     },
+     "suggested": {
+      "allocation": 36000,
+      "members": [
+       {
+        "name": "calendar-7-30",
+        "risk": 5142,
+        "why": null
+       },
+       {
+        "name": "calendar-14-28",
+        "risk": 5142,
+        "why": null
+       },
+       {
+        "name": "call-spread-next-day",
+        "risk": 5142,
+        "why": null
+       },
+       {
+        "name": "condor-1345",
+        "risk": 5142,
+        "why": null
+       },
+       {
+        "name": "friday-calendar",
+        "risk": 5142,
+        "why": null
+       },
+       {
+        "name": "long-put-1030",
+        "risk": 5142,
+        "why": null
+       },
+       {
+        "name": "put-spread-1300",
+        "risk": 5142,
+        "why": null
+       }
+      ]
+     }
+    },
+    {
+     "name": "income",
+     "enabled": true,
+     "start": "2029-12-03",
+     "members": [
+      {
+       "name": "diagonal-weekly",
+       "enabled": true,
+       "start": null,
+       "state": "on",
+       "from": null,
+       "verdict": null,
+       "symbol": "BRDX",
+       "structure": "Call diagonal",
+       "shipped": true,
+       "forward": false,
+       "on_from": "2030-01-03",
+       "earliest": "2030-01-03",
+       "retired": null,
+       "shape": null
+      },
+      {
+       "name": "put-monthly",
+       "enabled": true,
+       "start": null,
+       "state": "on",
+       "from": null,
+       "verdict": "passed",
+       "symbol": "GLDR",
+       "structure": "Short put",
+       "shipped": true,
+       "forward": false,
+       "on_from": "2030-01-03",
+       "earliest": "2030-01-03",
+       "retired": null,
+       "shape": null
+      },
+      {
+       "name": "diagonal-spring",
+       "enabled": true,
+       "start": "2030-01-07",
+       "state": "waiting",
+       "from": "2030-01-07",
+       "verdict": null,
+       "symbol": "BRDX",
+       "structure": "Call diagonal",
+       "shipped": true,
+       "forward": false,
+       "on_from": "2030-01-03",
+       "earliest": "2030-01-03",
+       "retired": null,
+       "shape": null
+      },
+      {
+       "name": "put-quarterly",
+       "enabled": false,
+       "start": null,
+       "state": "off_own",
+       "from": null,
+       "verdict": null,
+       "symbol": "GLDR",
+       "structure": "Short put",
+       "shipped": true,
+       "forward": false,
+       "on_from": "2030-01-03",
+       "earliest": "2030-01-03",
+       "retired": null,
+       "shape": null
+      },
+      {
+       "name": "diagonal-old",
+       "enabled": false,
+       "start": null,
+       "state": "retired",
+       "from": null,
+       "verdict": "failed",
+       "symbol": "BRDX",
+       "structure": "Call diagonal",
+       "shipped": true,
+       "forward": false,
+       "on_from": "2030-01-03",
+       "earliest": "2030-01-03",
+       "retired": "2029-12-10",
+       "shape": null
+      }
+     ],
+     "on_from": "2030-01-03",
+     "budget": {
+      "today": {},
+      "pending": null,
+      "dated": true,
+      "history": []
+     },
+     "suggested": {
+      "allocation": null,
+      "members": [
+       {
+        "name": "put-monthly",
+        "risk": null,
+        "why": "a wing is placed by delta"
+       }
+      ]
+     }
+    },
+    {
+     "name": "testing",
+     "enabled": false,
+     "members": [
+      {
+       "name": "test-butterfly-1030",
+       "enabled": true,
+       "start": null,
+       "state": "off_group",
+       "from": null,
+       "verdict": null,
+       "symbol": "INDX",
+       "structure": "Butterfly",
+       "shipped": true,
+       "forward": false,
+       "on_from": "2030-01-03",
+       "earliest": "2030-01-03",
+       "retired": null,
+       "shape": null
+      },
+      {
+       "name": "test-butterfly-1130",
+       "enabled": true,
+       "start": null,
+       "state": "off_group",
+       "from": null,
+       "verdict": null,
+       "symbol": "INDX",
+       "structure": "Butterfly",
+       "shipped": true,
+       "forward": false,
+       "on_from": "2030-01-03",
+       "earliest": "2030-01-03",
+       "retired": null,
+       "shape": null
+      },
+      {
+       "name": "test-butterfly-1230",
+       "enabled": true,
+       "start": null,
+       "state": "off_group",
+       "from": null,
+       "verdict": null,
+       "symbol": "INDX",
+       "structure": "Butterfly",
+       "shipped": true,
+       "forward": false,
+       "on_from": "2030-01-03",
+       "earliest": "2030-01-03",
+       "retired": null,
+       "shape": null
+      },
+      {
+       "name": "test-butterfly-1330",
+       "enabled": false,
+       "start": null,
+       "state": "off_own",
+       "from": null,
+       "verdict": null,
+       "symbol": "INDX",
+       "structure": "Butterfly",
+       "shipped": true,
+       "forward": false,
+       "on_from": "2030-01-03",
+       "earliest": "2030-01-03",
+       "retired": null,
+       "shape": null
+      },
+      {
+       "name": "test-butterfly-1430",
+       "enabled": false,
+       "start": null,
+       "state": "off_own",
+       "from": null,
+       "verdict": null,
+       "symbol": "INDX",
+       "structure": "Butterfly",
+       "shipped": true,
+       "forward": false,
+       "on_from": "2030-01-03",
+       "earliest": "2030-01-03",
+       "retired": null,
+       "shape": null
+      },
+      {
+       "name": "test-butterfly-1530",
+       "enabled": false,
+       "start": null,
+       "state": "off_own",
+       "from": null,
+       "verdict": null,
+       "symbol": "INDX",
+       "structure": "Butterfly",
+       "shipped": true,
+       "forward": false,
+       "on_from": "2030-01-03",
+       "earliest": "2030-01-03",
+       "retired": null,
+       "shape": null
+      },
+      {
+       "name": "test-call-spread-1045",
+       "enabled": false,
+       "start": null,
+       "state": "off_own",
+       "from": null,
+       "verdict": null,
+       "symbol": "INDX",
+       "structure": "Call credit spread",
+       "shipped": true,
+       "forward": false,
+       "on_from": "2030-01-03",
+       "earliest": "2030-01-03",
+       "retired": null,
+       "shape": null
+      },
+      {
+       "name": "test-call-spread-1145",
+       "enabled": false,
+       "start": null,
+       "state": "off_own",
+       "from": null,
+       "verdict": null,
+       "symbol": "INDX",
+       "structure": "Call credit spread",
+       "shipped": true,
+       "forward": false,
+       "on_from": "2030-01-03",
+       "earliest": "2030-01-03",
+       "retired": null,
+       "shape": null
+      },
+      {
+       "name": "test-call-spread-1245",
+       "enabled": false,
+       "start": null,
+       "state": "off_own",
+       "from": null,
+       "verdict": null,
+       "symbol": "INDX",
+       "structure": "Call credit spread",
+       "shipped": true,
+       "forward": false,
+       "on_from": "2030-01-03",
+       "earliest": "2030-01-03",
+       "retired": null,
+       "shape": null
+      },
+      {
+       "name": "test-call-spread-1345",
+       "enabled": false,
+       "start": null,
+       "state": "off_own",
+       "from": null,
+       "verdict": null,
+       "symbol": "INDX",
+       "structure": "Call credit spread",
+       "shipped": true,
+       "forward": false,
+       "on_from": "2030-01-03",
+       "earliest": "2030-01-03",
+       "retired": null,
+       "shape": null
+      },
+      {
+       "name": "test-call-spread-1445",
+       "enabled": false,
+       "start": null,
+       "state": "off_own",
+       "from": null,
+       "verdict": null,
+       "symbol": "INDX",
+       "structure": "Call credit spread",
+       "shipped": true,
+       "forward": false,
+       "on_from": "2030-01-03",
+       "earliest": "2030-01-03",
+       "retired": null,
+       "shape": null
+      },
+      {
+       "name": "test-call-spread-1545",
+       "enabled": false,
+       "start": null,
+       "state": "off_own",
+       "from": null,
+       "verdict": null,
+       "symbol": "INDX",
+       "structure": "Call credit spread",
+       "shipped": true,
+       "forward": false,
+       "on_from": "2030-01-03",
+       "earliest": "2030-01-03",
+       "retired": null,
+       "shape": null
+      },
+      {
+       "name": "test-condor-1015",
+       "enabled": true,
+       "start": null,
+       "state": "off_group",
+       "from": null,
+       "verdict": null,
+       "symbol": "INDX",
+       "structure": "Iron condor",
+       "shipped": true,
+       "forward": false,
+       "on_from": "2030-01-03",
+       "earliest": "2030-01-03",
+       "retired": null,
+       "shape": null
+      },
+      {
+       "name": "test-condor-1115",
+       "enabled": true,
+       "start": null,
+       "state": "off_group",
+       "from": null,
+       "verdict": null,
+       "symbol": "INDX",
+       "structure": "Iron condor",
+       "shipped": true,
+       "forward": false,
+       "on_from": "2030-01-03",
+       "earliest": "2030-01-03",
+       "retired": null,
+       "shape": null
+      },
+      {
+       "name": "test-condor-1215",
+       "enabled": true,
+       "start": null,
+       "state": "off_group",
+       "from": null,
+       "verdict": null,
+       "symbol": "INDX",
+       "structure": "Iron condor",
+       "shipped": true,
+       "forward": false,
+       "on_from": "2030-01-03",
+       "earliest": "2030-01-03",
+       "retired": null,
+       "shape": null
+      },
+      {
+       "name": "test-condor-1315",
+       "enabled": false,
+       "start": null,
+       "state": "off_own",
+       "from": null,
+       "verdict": null,
+       "symbol": "INDX",
+       "structure": "Iron condor",
+       "shipped": true,
+       "forward": false,
+       "on_from": "2030-01-03",
+       "earliest": "2030-01-03",
+       "retired": null,
+       "shape": null
+      },
+      {
+       "name": "test-condor-1415",
+       "enabled": false,
+       "start": null,
+       "state": "off_own",
+       "from": null,
+       "verdict": null,
+       "symbol": "INDX",
+       "structure": "Iron condor",
+       "shipped": true,
+       "forward": false,
+       "on_from": "2030-01-03",
+       "earliest": "2030-01-03",
+       "retired": null,
+       "shape": null
+      },
+      {
+       "name": "test-condor-1515",
+       "enabled": false,
+       "start": null,
+       "state": "off_own",
+       "from": null,
+       "verdict": null,
+       "symbol": "INDX",
+       "structure": "Iron condor",
+       "shipped": true,
+       "forward": false,
+       "on_from": "2030-01-03",
+       "earliest": "2030-01-03",
+       "retired": null,
+       "shape": null
+      },
+      {
+       "name": "test-put-spread-1000",
+       "enabled": false,
+       "start": null,
+       "state": "off_own",
+       "from": null,
+       "verdict": null,
+       "symbol": "INDX",
+       "structure": "Put credit spread",
+       "shipped": true,
+       "forward": false,
+       "on_from": "2030-01-03",
+       "earliest": "2030-01-03",
+       "retired": null,
+       "shape": null
+      },
+      {
+       "name": "test-put-spread-1100",
+       "enabled": false,
+       "start": null,
+       "state": "off_own",
+       "from": null,
+       "verdict": null,
+       "symbol": "INDX",
+       "structure": "Put credit spread",
+       "shipped": true,
+       "forward": false,
+       "on_from": "2030-01-03",
+       "earliest": "2030-01-03",
+       "retired": null,
+       "shape": null
+      },
+      {
+       "name": "test-put-spread-1200",
+       "enabled": false,
+       "start": null,
+       "state": "off_own",
+       "from": null,
+       "verdict": null,
+       "symbol": "INDX",
+       "structure": "Put credit spread",
+       "shipped": true,
+       "forward": false,
+       "on_from": "2030-01-03",
+       "earliest": "2030-01-03",
+       "retired": null,
+       "shape": null
+      },
+      {
+       "name": "test-put-spread-1300",
+       "enabled": false,
+       "start": null,
+       "state": "off_own",
+       "from": null,
+       "verdict": null,
+       "symbol": "INDX",
+       "structure": "Put credit spread",
+       "shipped": true,
+       "forward": false,
+       "on_from": "2030-01-03",
+       "earliest": "2030-01-03",
+       "retired": null,
+       "shape": null
+      },
+      {
+       "name": "test-put-spread-1400",
+       "enabled": false,
+       "start": null,
+       "state": "off_own",
+       "from": null,
+       "verdict": null,
+       "symbol": "INDX",
+       "structure": "Put credit spread",
+       "shipped": true,
+       "forward": false,
+       "on_from": "2030-01-03",
+       "earliest": "2030-01-03",
+       "retired": null,
+       "shape": null
+      },
+      {
+       "name": "test-put-spread-1500",
+       "enabled": false,
+       "start": null,
+       "state": "off_own",
+       "from": null,
+       "verdict": null,
+       "symbol": "INDX",
+       "structure": "Put credit spread",
+       "shipped": true,
+       "forward": false,
+       "on_from": "2030-01-03",
+       "earliest": "2030-01-03",
+       "retired": null,
+       "shape": null
+      }
+     ],
+     "on_from": "2030-01-03",
+     "budget": {
+      "today": {},
+      "pending": null,
+      "dated": false,
+      "history": []
+     },
+     "suggested": {
+      "allocation": 36000,
+      "members": [
+       {
+        "name": "test-butterfly-1030",
+        "risk": 1500,
+        "why": null
+       },
+       {
+        "name": "test-butterfly-1130",
+        "risk": 1500,
+        "why": null
+       },
+       {
+        "name": "test-butterfly-1230",
+        "risk": 1500,
+        "why": null
+       },
+       {
+        "name": "test-butterfly-1330",
+        "risk": 1500,
+        "why": null
+       },
+       {
+        "name": "test-butterfly-1430",
+        "risk": 1500,
+        "why": null
+       },
+       {
+        "name": "test-butterfly-1530",
+        "risk": 1500,
+        "why": null
+       },
+       {
+        "name": "test-call-spread-1045",
+        "risk": 1500,
+        "why": null
+       },
+       {
+        "name": "test-call-spread-1145",
+        "risk": 1500,
+        "why": null
+       },
+       {
+        "name": "test-call-spread-1245",
+        "risk": 1500,
+        "why": null
+       },
+       {
+        "name": "test-call-spread-1345",
+        "risk": 1500,
+        "why": null
+       },
+       {
+        "name": "test-call-spread-1445",
+        "risk": 1500,
+        "why": null
+       },
+       {
+        "name": "test-call-spread-1545",
+        "risk": 1500,
+        "why": null
+       },
+       {
+        "name": "test-condor-1015",
+        "risk": 1500,
+        "why": null
+       },
+       {
+        "name": "test-condor-1115",
+        "risk": 1500,
+        "why": null
+       },
+       {
+        "name": "test-condor-1215",
+        "risk": 1500,
+        "why": null
+       },
+       {
+        "name": "test-condor-1315",
+        "risk": 1500,
+        "why": null
+       },
+       {
+        "name": "test-condor-1415",
+        "risk": 1500,
+        "why": null
+       },
+       {
+        "name": "test-condor-1515",
+        "risk": 1500,
+        "why": null
+       },
+       {
+        "name": "test-put-spread-1000",
+        "risk": 1500,
+        "why": null
+       },
+       {
+        "name": "test-put-spread-1100",
+        "risk": 1500,
+        "why": null
+       },
+       {
+        "name": "test-put-spread-1200",
+        "risk": 1500,
+        "why": null
+       },
+       {
+        "name": "test-put-spread-1300",
+        "risk": 1500,
+        "why": null
+       },
+       {
+        "name": "test-put-spread-1400",
+        "risk": 1500,
+        "why": null
+       },
+       {
+        "name": "test-put-spread-1500",
+        "risk": 1500,
+        "why": null
+       }
+      ]
+     }
+    }
+   ],
+   "ungrouped": [
+    {
+     "name": "loose-fly",
+     "enabled": false,
+     "start": null,
+     "state": "retired",
+     "from": null,
+     "verdict": null,
+     "symbol": "XYZ",
+     "structure": "Butterfly",
+     "shipped": true,
+     "forward": false,
+     "on_from": "2030-01-03",
+     "earliest": "2030-01-03",
+     "retired": "2029-12-21",
+     "shape": null
+    }
+   ]
+  },
+  "/api/automations/groups/read": {
+   "groups": [
+    {
+     "name": "core",
+     "enabled": true,
+     "allocation": 50000,
+     "max_risk": 15000,
+     "shares": {
+      "calendar-7-30": 45,
+      "calendar-14-28": 35,
+      "condor-1345": 10
+     },
+     "members": [
+      "calendar-14-28",
+      "calendar-7-30",
+      "call-spread-next-day",
+      "condor-1000",
+      "condor-1345",
+      "friday-calendar",
+      "long-put-1030",
+      "put-spread-1300"
+     ],
+     "line": {
+      "trades": 80,
+      "net": 950.53,
+      "gross": 2190.53,
+      "fees": 520,
+      "settlement": 0,
+      "slippage": 720,
+      "netStress": 630.53,
+      "netMid": 1670.53,
+      "wins": 43,
+      "mean": 11.88,
+      "worst": -498.62,
+      "drawdown": 1940.3,
+      "floorSettled": 0,
+      "netPriced": 950.53,
+      "modelled": {},
+      "curve": [
+       {"x":"2029-11-26","y":-157.86},
+       {"x":"2029-11-26","y":-40.89},
+       {"x":"2029-11-26","y":-371.26},
+       {"x":"2029-11-26","y":-287.02},
+       {"x":"2029-11-26","y":-550.17},
+       {"x":"2029-11-27","y":-541.57},
+       {"x":"2029-11-27","y":-796.96},
+       {"x":"2029-11-27","y":-1012.94},
+       {"x":"2029-11-27","y":-866.51},
+       {"x":"2029-11-28","y":-752.82},
+       {"x":"2029-11-29","y":-983.37},
+       {"x":"2029-11-29","y":-962.48},
+       {"x":"2029-11-29","y":-913.3},
+       {"x":"2029-11-29","y":-962.82},
+       {"x":"2029-11-30","y":-1057.13},
+       {"x":"2029-11-30","y":-1104.4},
+       {"x":"2029-12-03","y":-831.92},
+       {"x":"2029-12-03","y":-1061.05},
+       {"x":"2029-12-03","y":-948.07},
+       {"x":"2029-12-04","y":-844.18},
+       {"x":"2029-12-04","y":-862.63},
+       {"x":"2029-12-04","y":-932.93},
+       {"x":"2029-12-04","y":-668.41},
+       {"x":"2029-12-04","y":-803.66},
+       {"x":"2029-12-05","y":-929.76},
+       {"x":"2029-12-05","y":-1011.96},
+       {"x":"2029-12-05","y":-1176.63},
+       {"x":"2029-12-05","y":-892.46},
+       {"x":"2029-12-06","y":-1136.02},
+       {"x":"2029-12-06","y":-1523.29},
+       {"x":"2029-12-07","y":-1542.26},
+       {"x":"2029-12-07","y":-1523.97},
+       {"x":"2029-12-10","y":-1509.56},
+       {"x":"2029-12-10","y":-1519.46},
+       {"x":"2029-12-10","y":-1708.27},
+       {"x":"2029-12-10","y":-1861.41},
+       {"x":"2029-12-10","y":-1909.39},
+       {"x":"2029-12-11","y":-1792.93},
+       {"x":"2029-12-11","y":-1791.17},
+       {"x":"2029-12-11","y":-1895.96},
+       {"x":"2029-12-11","y":-1940.3},
+       {"x":"2029-12-12","y":-1655.58},
+       {"x":"2029-12-12","y":-1543.74},
+       {"x":"2029-12-12","y":-1481.22},
+       {"x":"2029-12-12","y":-1450.25},
+       {"x":"2029-12-13","y":-1244.82},
+       {"x":"2029-12-13","y":-1210.48},
+       {"x":"2029-12-14","y":-601.23},
+       {"x":"2029-12-17","y":-379.46},
+       {"x":"2029-12-17","y":-41.26},
+       {"x":"2029-12-17","y":123.58},
+       {"x":"2029-12-17","y":303.48},
+       {"x":"2029-12-18","y":379.55},
+       {"x":"2029-12-18","y":539.69},
+       {"x":"2029-12-18","y":489.94},
+       {"x":"2029-12-19","y":579.54},
+       {"x":"2029-12-19","y":80.92},
+       {"x":"2029-12-19","y":330.85},
+       {"x":"2029-12-20","y":580.1},
+       {"x":"2029-12-20","y":588.27},
+       {"x":"2029-12-20","y":679.24},
+       {"x":"2029-12-21","y":817.2},
+       {"x":"2029-12-21","y":784.2},
+       {"x":"2029-12-24","y":1066.73},
+       {"x":"2029-12-24","y":1035.02},
+       {"x":"2029-12-26","y":964.13},
+       {"x":"2029-12-26","y":988.57},
+       {"x":"2029-12-26","y":929.89},
+       {"x":"2029-12-27","y":858.41},
+       {"x":"2029-12-27","y":933.12},
+       {"x":"2029-12-27","y":820.43},
+       {"x":"2029-12-27","y":788.38},
+       {"x":"2029-12-28","y":1156.42},
+       {"x":"2029-12-28","y":1197.76},
+       {"x":"2029-12-28","y":1169.17},
+       {"x":"2029-12-28","y":756.69},
+       {"x":"2029-12-31","y":948.07},
+       {"x":"2029-12-31","y":910.52},
+       {"x":"2029-12-31","y":929.61},
+       {"x":"2029-12-31","y":950.53}
+      ],
+      "fall": {
+       "start": null,
+       "end": 40
+      }
+     },
+     "against_allocation": {
+      "net": 0.019,
+      "drawdown": 0.0388,
+      "since": "2029-11-26",
+      "changes": []
+     },
+     "risk": {
+      "peak": 14949.4,
+      "session": "2029-12-31",
+      "cap": 15000,
+      "of_cap": 0.9966
+     },
+     "member_risk": [
+      {
+       "name": "calendar-14-28",
+       "share": 35,
+       "peak": 5151,
+       "session": "2029-12-31",
+       "limit": 5250,
+       "of_limit": 0.9811
+      },
+      {
+       "name": "calendar-7-30",
+       "share": 45,
+       "peak": 6048,
+       "session": "2029-12-28",
+       "limit": 6750,
+       "of_limit": 0.896
+      },
+      {
+       "name": "call-spread-next-day",
+       "share": null,
+       "peak": 420,
+       "session": "2029-11-27",
+       "limit": null,
+       "of_limit": null
+      },
+      {
+       "name": "condor-1000",
+       "share": null,
+       "peak": 1300,
+       "session": "2029-11-26",
+       "limit": null,
+       "of_limit": null
+      },
+      {
+       "name": "condor-1345",
+       "share": 10,
+       "peak": 1320,
+       "session": "2029-11-26",
+       "limit": 1500,
+       "of_limit": 0.88
+      },
+      {
+       "name": "friday-calendar",
+       "share": null,
+       "peak": 1968.4,
+       "session": "2029-12-31",
+       "limit": null,
+       "of_limit": null
+      },
+      {
+       "name": "long-put-1030",
+       "share": null,
+       "peak": 640,
+       "session": "2029-11-27",
+       "limit": null,
+       "of_limit": null
+      },
+      {
+       "name": "put-spread-1300",
+       "share": null,
+       "peak": 910,
+       "session": "2029-11-26",
+       "limit": null,
+       "of_limit": null
+      }
+     ],
+     "refused": {
+      "cap": 1,
+      "share": 2,
+      "unknown": 0,
+      "per_day": 0,
+      "max_open": 0,
+      "same_side": 0,
+      "latest": [
+       {
+        "session": "2029-12-28",
+        "automation": "friday-calendar",
+        "by": "cap",
+        "words": "the group's cap"
+       },
+       {
+        "session": "2029-12-20",
+        "automation": "calendar-7-30",
+        "by": "share",
+        "words": "its share"
+       },
+       {
+        "session": "2029-12-17",
+        "automation": "condor-1345",
+        "by": "share",
+        "words": "its share"
+       }
+      ]
+     },
+     "together": {
+      "pairs": [
+       {
+        "a": "calendar-14-28",
+        "b": "calendar-7-30",
+        "zero_filled": 0.0112,
+        "zero_filled_periods": 23,
+        "similarity": null,
+        "similarity_periods": 2,
+        "thin": true
+       },
+       {
+        "a": "calendar-14-28",
+        "b": "call-spread-next-day",
+        "zero_filled": -0.044,
+        "zero_filled_periods": 24,
+        "similarity": null,
+        "similarity_periods": 2,
+        "thin": true
+       },
+       {
+        "a": "calendar-14-28",
+        "b": "condor-1000",
+        "zero_filled": -0.0793,
+        "zero_filled_periods": 25,
+        "similarity": -0.2245,
+        "similarity_periods": 4,
+        "thin": true
+       },
+       {
+        "a": "calendar-14-28",
+        "b": "condor-1345",
+        "zero_filled": 0.0696,
+        "zero_filled_periods": 25,
+        "similarity": 0.1134,
+        "similarity_periods": 6,
+        "thin": true
+       },
+       {
+        "a": "calendar-14-28",
+        "b": "friday-calendar",
+        "zero_filled": -0.0784,
+        "zero_filled_periods": 25,
+        "similarity": null,
+        "similarity_periods": 2,
+        "thin": true
+       },
+       {
+        "a": "calendar-14-28",
+        "b": "long-put-1030",
+        "zero_filled": 0.0295,
+        "zero_filled_periods": 24,
+        "similarity": null,
+        "similarity_periods": 1,
+        "thin": true
+       },
+       {
+        "a": "calendar-14-28",
+        "b": "put-spread-1300",
+        "zero_filled": 0.4498,
+        "zero_filled_periods": 25,
+        "similarity": 0.8903,
+        "similarity_periods": 4,
+        "thin": true
+       },
+       {
+        "a": "calendar-7-30",
+        "b": "call-spread-next-day",
+        "zero_filled": -0.0493,
+        "zero_filled_periods": 23,
+        "similarity": 0.3883,
+        "similarity_periods": 4,
+        "thin": true
+       },
+       {
+        "a": "calendar-7-30",
+        "b": "condor-1000",
+        "zero_filled": 0.3818,
+        "zero_filled_periods": 23,
+        "similarity": 0.951,
+        "similarity_periods": 4,
+        "thin": true
+       },
+       {
+        "a": "calendar-7-30",
+        "b": "condor-1345",
+        "zero_filled": -0.0621,
+        "zero_filled_periods": 23,
+        "similarity": 0.4512,
+        "similarity_periods": 5,
+        "thin": true
+       },
+       {
+        "a": "calendar-7-30",
+        "b": "friday-calendar",
+        "zero_filled": 0.1507,
+        "zero_filled_periods": 23,
+        "similarity": 0.7621,
+        "similarity_periods": 3,
+        "thin": true
+       },
+       {
+        "a": "calendar-7-30",
+        "b": "long-put-1030",
+        "zero_filled": -0.3139,
+        "zero_filled_periods": 23,
+        "similarity": null,
+        "similarity_periods": 2,
+        "thin": true
+       },
+       {
+        "a": "calendar-7-30",
+        "b": "put-spread-1300",
+        "zero_filled": -0.0234,
+        "zero_filled_periods": 23,
+        "similarity": null,
+        "similarity_periods": 1,
+        "thin": true
+       },
+       {
+        "a": "call-spread-next-day",
+        "b": "condor-1000",
+        "zero_filled": -0.0009,
+        "zero_filled_periods": 24,
+        "similarity": -0.0566,
+        "similarity_periods": 5,
+        "thin": true
+       },
+       {
+        "a": "call-spread-next-day",
+        "b": "condor-1345",
+        "zero_filled": -0.2109,
+        "zero_filled_periods": 24,
+        "similarity": -0.1782,
+        "similarity_periods": 7,
+        "thin": true
+       },
+       {
+        "a": "call-spread-next-day",
+        "b": "friday-calendar",
+        "zero_filled": -0.1391,
+        "zero_filled_periods": 24,
+        "similarity": -0.632,
+        "similarity_periods": 4,
+        "thin": true
+       },
+       {
+        "a": "call-spread-next-day",
+        "b": "long-put-1030",
+        "zero_filled": 0.2367,
+        "zero_filled_periods": 24,
+        "similarity": 0.3988,
+        "similarity_periods": 7,
+        "thin": true
+       },
+       {
+        "a": "call-spread-next-day",
+        "b": "put-spread-1300",
+        "zero_filled": -0.2795,
+        "zero_filled_periods": 24,
+        "similarity": null,
+        "similarity_periods": 2,
+        "thin": true
+       },
+       {
+        "a": "condor-1000",
+        "b": "condor-1345",
+        "zero_filled": 0.1213,
+        "zero_filled_periods": 25,
+        "similarity": 0.1969,
+        "similarity_periods": 6,
+        "thin": true
+       },
+       {
+        "a": "condor-1000",
+        "b": "friday-calendar",
+        "zero_filled": 0.4142,
+        "zero_filled_periods": 25,
+        "similarity": 1,
+        "similarity_periods": 3,
+        "thin": true
+       },
+       {
+        "a": "condor-1000",
+        "b": "long-put-1030",
+        "zero_filled": -0.3411,
+        "zero_filled_periods": 24,
+        "similarity": null,
+        "similarity_periods": 2,
+        "thin": true
+       },
+       {
+        "a": "condor-1000",
+        "b": "put-spread-1300",
+        "zero_filled": -0.2831,
+        "zero_filled_periods": 25,
+        "similarity": -0.7632,
+        "similarity_periods": 3,
+        "thin": true
+       },
+       {
+        "a": "condor-1345",
+        "b": "friday-calendar",
+        "zero_filled": 0.0622,
+        "zero_filled_periods": 25,
+        "similarity": 0.2967,
+        "similarity_periods": 5,
+        "thin": true
+       },
+       {
+        "a": "condor-1345",
+        "b": "long-put-1030",
+        "zero_filled": -0.1128,
+        "zero_filled_periods": 24,
+        "similarity": -0.1663,
+        "similarity_periods": 6,
+        "thin": true
+       },
+       {
+        "a": "condor-1345",
+        "b": "put-spread-1300",
+        "zero_filled": 0.5388,
+        "zero_filled_periods": 25,
+        "similarity": 0.897,
+        "similarity_periods": 5,
+        "thin": true
+       },
+       {
+        "a": "friday-calendar",
+        "b": "long-put-1030",
+        "zero_filled": -0.1141,
+        "zero_filled_periods": 24,
+        "similarity": -0.2976,
+        "similarity_periods": 3,
+        "thin": true
+       },
+       {
+        "a": "friday-calendar",
+        "b": "put-spread-1300",
+        "zero_filled": -0.1381,
+        "zero_filled_periods": 25,
+        "similarity": -0.3671,
+        "similarity_periods": 3,
+        "thin": true
+       },
+       {
+        "a": "long-put-1030",
+        "b": "put-spread-1300",
+        "zero_filled": -0.2127,
+        "zero_filled_periods": 24,
+        "similarity": -0.5138,
+        "similarity_periods": 4,
+        "thin": true
+       }
+      ],
+      "effective_members": 7.24,
+      "members_counted": [
+       "calendar-14-28",
+       "calendar-7-30",
+       "call-spread-next-day",
+       "condor-1000",
+       "condor-1345",
+       "friday-calendar",
+       "long-put-1030",
+       "put-spread-1300"
+      ],
+      "shared_periods": 23,
+      "thin": false,
+      "drawdown": {
+       "combined": 2089.25,
+       "sum_of_arms": 4222.98,
+       "benefit": 0.5053
+      },
+      "min_periods": 20
+     },
+     "open": {
+      "positions": 8,
+      "marked": 207.5
+     }
+    },
+    {
+     "name": "income",
+     "enabled": true,
+     "allocation": null,
+     "max_risk": null,
+     "shares": {},
+     "members": [
+      "diagonal-old",
+      "diagonal-spring",
+      "diagonal-weekly",
+      "put-monthly",
+      "put-quarterly"
+     ],
+     "line": {
+      "trades": 5,
+      "net": 864.2,
+      "gross": 941.7,
+      "fees": 32.5,
+      "settlement": 0,
+      "slippage": 45,
+      "netStress": 844.2,
+      "netMid": 909.2,
+      "wins": 4,
+      "mean": 172.84,
+      "worst": -148.4,
+      "drawdown": 148.4,
+      "floorSettled": 1,
+      "netPriced": 1012.6,
+      "modelled": {
+       "floor_settled": 1
+      },
+      "curve": [
+       {"x":"2029-12-10","y":155.2},
+       {"x":"2029-12-11","y":300.2},
+       {"x":"2029-12-17","y":600.3},
+       {"x":"2029-12-21","y":1012.6},
+       {"x":"2029-12-24","y":864.2}
+      ],
+      "fall": {
+       "start": 3,
+       "end": 4
+      }
+     },
+     "against_allocation": null,
+     "risk": {
+      "peak": 10500,
+      "session": "2029-12-03",
+      "cap": null,
+      "of_cap": null
+     },
+     "member_risk": [
+      {
+       "name": "diagonal-old",
+       "share": null,
+       "peak": null,
+       "session": null,
+       "limit": null,
+       "of_limit": null
+      },
+      {
+       "name": "diagonal-spring",
+       "share": null,
+       "peak": null,
+       "session": null,
+       "limit": null,
+       "of_limit": null
+      },
+      {
+       "name": "diagonal-weekly",
+       "share": null,
+       "peak": 4200,
+       "session": "2029-12-03",
+       "limit": null,
+       "of_limit": null
+      },
+      {
+       "name": "put-monthly",
+       "share": null,
+       "peak": 6300,
+       "session": "2029-12-03",
+       "limit": null,
+       "of_limit": null
+      },
+      {
+       "name": "put-quarterly",
+       "share": null,
+       "peak": null,
+       "session": null,
+       "limit": null,
+       "of_limit": null
+      }
+     ],
+     "refused": {
+      "cap": 0,
+      "share": 0,
+      "unknown": 0,
+      "per_day": 0,
+      "max_open": 0,
+      "same_side": 0,
+      "latest": []
+     },
+     "together": {
+      "pairs": [
+       {
+        "a": "diagonal-weekly",
+        "b": "put-monthly",
+        "zero_filled": null,
+        "zero_filled_periods": 2,
+        "similarity": null,
+        "similarity_periods": 0,
+        "thin": true
+       }
+      ],
+      "effective_members": null,
+      "members_counted": [],
+      "shared_periods": 0,
+      "thin": true,
+      "drawdown": {
+       "combined": 148.4,
+       "sum_of_arms": 148.4,
+       "benefit": 0
+      },
+      "min_periods": 20
+     },
+     "open": {
+      "positions": 2,
+      "marked": -96
+     }
+    },
+    {
+     "name": "testing",
+     "enabled": false,
+     "allocation": null,
+     "max_risk": null,
+     "shares": {},
+     "members": [
+      "test-butterfly-1030",
+      "test-butterfly-1130",
+      "test-butterfly-1230",
+      "test-butterfly-1330",
+      "test-butterfly-1430",
+      "test-butterfly-1530",
+      "test-call-spread-1045",
+      "test-call-spread-1145",
+      "test-call-spread-1245",
+      "test-call-spread-1345",
+      "test-call-spread-1445",
+      "test-call-spread-1545",
+      "test-condor-1015",
+      "test-condor-1115",
+      "test-condor-1215",
+      "test-condor-1315",
+      "test-condor-1415",
+      "test-condor-1515",
+      "test-put-spread-1000",
+      "test-put-spread-1100",
+      "test-put-spread-1200",
+      "test-put-spread-1300",
+      "test-put-spread-1400",
+      "test-put-spread-1500"
+     ],
+     "line": {
+      "trades": 0,
+      "net": 0,
+      "gross": 0,
+      "fees": 0,
+      "settlement": 0,
+      "slippage": 0,
+      "netStress": 0,
+      "netMid": 0,
+      "wins": 0,
+      "mean": null,
+      "worst": null,
+      "drawdown": 0,
+      "floorSettled": 0,
+      "netPriced": null,
+      "modelled": {},
+      "curve": [],
+      "fall": null
+     },
+     "against_allocation": null,
+     "risk": null,
+     "member_risk": [
+      {
+       "name": "test-butterfly-1030",
+       "share": null,
+       "peak": null,
+       "session": null,
+       "limit": null,
+       "of_limit": null
+      },
+      {
+       "name": "test-butterfly-1130",
+       "share": null,
+       "peak": null,
+       "session": null,
+       "limit": null,
+       "of_limit": null
+      },
+      {
+       "name": "test-butterfly-1230",
+       "share": null,
+       "peak": null,
+       "session": null,
+       "limit": null,
+       "of_limit": null
+      },
+      {
+       "name": "test-butterfly-1330",
+       "share": null,
+       "peak": null,
+       "session": null,
+       "limit": null,
+       "of_limit": null
+      },
+      {
+       "name": "test-butterfly-1430",
+       "share": null,
+       "peak": null,
+       "session": null,
+       "limit": null,
+       "of_limit": null
+      },
+      {
+       "name": "test-butterfly-1530",
+       "share": null,
+       "peak": null,
+       "session": null,
+       "limit": null,
+       "of_limit": null
+      },
+      {
+       "name": "test-call-spread-1045",
+       "share": null,
+       "peak": null,
+       "session": null,
+       "limit": null,
+       "of_limit": null
+      },
+      {
+       "name": "test-call-spread-1145",
+       "share": null,
+       "peak": null,
+       "session": null,
+       "limit": null,
+       "of_limit": null
+      },
+      {
+       "name": "test-call-spread-1245",
+       "share": null,
+       "peak": null,
+       "session": null,
+       "limit": null,
+       "of_limit": null
+      },
+      {
+       "name": "test-call-spread-1345",
+       "share": null,
+       "peak": null,
+       "session": null,
+       "limit": null,
+       "of_limit": null
+      },
+      {
+       "name": "test-call-spread-1445",
+       "share": null,
+       "peak": null,
+       "session": null,
+       "limit": null,
+       "of_limit": null
+      },
+      {
+       "name": "test-call-spread-1545",
+       "share": null,
+       "peak": null,
+       "session": null,
+       "limit": null,
+       "of_limit": null
+      },
+      {
+       "name": "test-condor-1015",
+       "share": null,
+       "peak": null,
+       "session": null,
+       "limit": null,
+       "of_limit": null
+      },
+      {
+       "name": "test-condor-1115",
+       "share": null,
+       "peak": null,
+       "session": null,
+       "limit": null,
+       "of_limit": null
+      },
+      {
+       "name": "test-condor-1215",
+       "share": null,
+       "peak": null,
+       "session": null,
+       "limit": null,
+       "of_limit": null
+      },
+      {
+       "name": "test-condor-1315",
+       "share": null,
+       "peak": null,
+       "session": null,
+       "limit": null,
+       "of_limit": null
+      },
+      {
+       "name": "test-condor-1415",
+       "share": null,
+       "peak": null,
+       "session": null,
+       "limit": null,
+       "of_limit": null
+      },
+      {
+       "name": "test-condor-1515",
+       "share": null,
+       "peak": null,
+       "session": null,
+       "limit": null,
+       "of_limit": null
+      },
+      {
+       "name": "test-put-spread-1000",
+       "share": null,
+       "peak": null,
+       "session": null,
+       "limit": null,
+       "of_limit": null
+      },
+      {
+       "name": "test-put-spread-1100",
+       "share": null,
+       "peak": null,
+       "session": null,
+       "limit": null,
+       "of_limit": null
+      },
+      {
+       "name": "test-put-spread-1200",
+       "share": null,
+       "peak": null,
+       "session": null,
+       "limit": null,
+       "of_limit": null
+      },
+      {
+       "name": "test-put-spread-1300",
+       "share": null,
+       "peak": null,
+       "session": null,
+       "limit": null,
+       "of_limit": null
+      },
+      {
+       "name": "test-put-spread-1400",
+       "share": null,
+       "peak": null,
+       "session": null,
+       "limit": null,
+       "of_limit": null
+      },
+      {
+       "name": "test-put-spread-1500",
+       "share": null,
+       "peak": null,
+       "session": null,
+       "limit": null,
+       "of_limit": null
+      }
+     ],
+     "refused": {
+      "cap": 0,
+      "share": 0,
+      "unknown": 0,
+      "per_day": 0,
+      "max_open": 0,
+      "same_side": 0,
+      "latest": []
+     },
+     "together": null,
+     "open": null
+    }
+   ],
+   "ungrouped": {
+    "members": [
+     "loose-fly"
+    ],
+    "line": {
+     "trades": 4,
+     "net": -418.35,
+     "gross": -356.35,
+     "fees": 26,
+     "settlement": 0,
+     "slippage": 36,
+     "netStress": -434.35,
+     "netMid": -382.35,
+     "wins": 1,
+     "mean": -104.59,
+     "worst": -210.5,
+     "drawdown": 418.35,
+     "floorSettled": 0,
+     "netPriced": -418.35,
+     "modelled": {},
+     "curve": [
+      {"x":"2029-12-09","y":-180},
+      {"x":"2029-12-11","y":-390.5},
+      {"x":"2029-12-12","y":-323.25},
+      {"x":"2029-12-13","y":-418.35}
+     ],
+     "fall": {
+      "start": null,
+      "end": 3
+     }
+    },
+    "open": null
+   },
+   "error": null
+  },
+  "/api/automations/performance": {
+   "dbPresent": true,
+   "arms": {
+    "calendar-7-30": {
+     "trades": 10,
+     "net": 1615.32,
+     "gross": 1770.32,
+     "fees": 65,
+     "settlement": 0,
+     "slippage": 90,
+     "netStress": 1575.32,
+     "netMid": 1705.32,
+     "wins": 9,
+     "mean": 161.53,
+     "worst": -243.56,
+     "drawdown": 243.56,
+     "floorSettled": 0,
+     "netPriced": 1615.32,
+     "modelled": {},
+     "curve": [
+      {"x":"2029-11-28","y":113.69},
+      {"x":"2029-11-29","y":134.58},
+      {"x":"2029-12-06","y":-108.98},
+      {"x":"2029-12-10","y":-94.57},
+      {"x":"2029-12-11","y":21.89},
+      {"x":"2029-12-12","y":133.73},
+      {"x":"2029-12-14","y":742.98},
+      {"x":"2029-12-17","y":964.75},
+      {"x":"2029-12-24","y":1247.28},
+      {"x":"2029-12-28","y":1615.32}
+     ],
+     "fall": {
+      "start": 1,
+      "end": 2
+     }
+    },
+    "calendar-14-28": {
+     "trades": 7,
+     "net": 162.59,
+     "gross": 271.09,
+     "fees": 45.5,
+     "settlement": 0,
+     "slippage": 63,
+     "netStress": 134.59,
+     "netMid": 225.59,
+     "wins": 3,
+     "mean": 23.23,
+     "worst": -230.55,
+     "drawdown": 388.41,
+     "floorSettled": 0,
+     "netPriced": 162.59,
+     "modelled": {},
+     "curve": [
+      {"x":"2029-11-26","y":-157.86},
+      {"x":"2029-11-29","y":-388.41},
+      {"x":"2029-12-03","y":-115.93},
+      {"x":"2029-12-05","y":-242.03},
+      {"x":"2029-12-12","y":42.69},
+      {"x":"2029-12-27","y":-28.79},
+      {"x":"2029-12-31","y":162.59}
+     ],
+     "fall": {
+      "start": null,
+      "end": 1
+     }
+    },
+    "call-spread-next-day": {
+     "trades": 12,
+     "net": 393.91,
+     "gross": 579.91,
+     "fees": 78,
+     "settlement": 0,
+     "slippage": 108,
+     "netStress": 345.91,
+     "netMid": 501.91,
+     "wins": 8,
+     "mean": 32.83,
+     "worst": -82.2,
+     "drawdown": 111.07,
+     "floorSettled": 0,
+     "netPriced": 393.91,
+     "modelled": {},
+     "curve": [
+      {"x":"2029-11-27","y":8.6},
+      {"x":"2029-11-29","y":57.78},
+      {"x":"2029-12-04","y":161.67},
+      {"x":"2029-12-05","y":79.47},
+      {"x":"2029-12-07","y":60.5},
+      {"x":"2029-12-10","y":50.6},
+      {"x":"2029-12-11","y":52.36},
+      {"x":"2029-12-13","y":257.79},
+      {"x":"2029-12-18","y":333.86},
+      {"x":"2029-12-19","y":423.46},
+      {"x":"2029-12-26","y":352.57},
+      {"x":"2029-12-28","y":393.91}
+     ],
+     "fall": {
+      "start": 2,
+      "end": 5
+     }
+    },
+    "condor-1345": {
+     "trades": 14,
+     "net": 142.64,
+     "gross": 359.64,
+     "fees": 91,
+     "settlement": 0,
+     "slippage": 126,
+     "netStress": 86.64,
+     "netMid": 268.64,
+     "wins": 7,
+     "mean": 10.19,
+     "worst": -330.37,
+     "drawdown": 614.32,
+     "floorSettled": 0,
+     "netPriced": 142.64,
+     "modelled": {},
+     "curve": [
+      {"x":"2029-11-26","y":-330.37},
+      {"x":"2029-11-27","y":-546.35},
+      {"x":"2029-11-29","y":-595.87},
+      {"x":"2029-12-04","y":-614.32},
+      {"x":"2029-12-05","y":-330.15},
+      {"x":"2029-12-10","y":-483.29},
+      {"x":"2029-12-12","y":-452.32},
+      {"x":"2029-12-13","y":-417.98},
+      {"x":"2029-12-17","y":-253.14},
+      {"x":"2029-12-20","y":-3.89},
+      {"x":"2029-12-21","y":134.07},
+      {"x":"2029-12-27","y":208.78},
+      {"x":"2029-12-28","y":180.19},
+      {"x":"2029-12-31","y":142.64}
+     ],
+     "fall": {
+      "start": null,
+      "end": 3
+     }
+    },
+    "friday-calendar": {
+     "trades": 7,
+     "net": 84.6,
+     "gross": 193.1,
+     "fees": 45.5,
+     "settlement": 0,
+     "slippage": 63,
+     "netStress": 56.6,
+     "netMid": 147.6,
+     "wins": 4,
+     "mean": 12.09,
+     "worst": -104.79,
+     "drawdown": 223.07,
+     "floorSettled": 0,
+     "netPriced": 84.6,
+     "modelled": {},
+     "curve": [
+      {"x":"2029-11-26","y":84.24},
+      {"x":"2029-12-04","y":13.94},
+      {"x":"2029-12-10","y":-34.04},
+      {"x":"2029-12-11","y":-138.83},
+      {"x":"2029-12-17","y":41.07},
+      {"x":"2029-12-26","y":65.51},
+      {"x":"2029-12-31","y":84.6}
+     ],
+     "fall": {
+      "start": 0,
+      "end": 3
+     }
+    },
+    "long-put-1030": {
+     "trades": 11,
+     "net": -68.16,
+     "gross": 102.34,
+     "fees": 71.5,
+     "settlement": 0,
+     "slippage": 99,
+     "netStress": -112.16,
+     "netMid": 30.84,
+     "wins": 5,
+     "mean": -6.2,
+     "worst": -412.48,
+     "drawdown": 616.85,
+     "floorSettled": 0,
+     "netPriced": -68.16,
+     "modelled": {},
+     "curve": [
+      {"x":"2029-11-27","y":146.43},
+      {"x":"2029-11-30","y":52.12},
+      {"x":"2029-12-04","y":316.64},
+      {"x":"2029-12-07","y":334.93},
+      {"x":"2029-12-11","y":290.59},
+      {"x":"2029-12-19","y":540.52},
+      {"x":"2029-12-20","y":548.69},
+      {"x":"2029-12-21","y":515.69},
+      {"x":"2029-12-26","y":457.01},
+      {"x":"2029-12-27","y":344.32},
+      {"x":"2029-12-28","y":-68.16}
+     ],
+     "fall": {
+      "start": 6,
+      "end": 10
+     }
+    },
+    "put-spread-1300": {
+     "trades": 9,
+     "net": -334.31,
+     "gross": -194.81,
+     "fees": 58.5,
+     "settlement": 0,
+     "slippage": 81,
+     "netStress": -370.31,
+     "netMid": -253.31,
+     "wins": 3,
+     "mean": -37.15,
+     "worst": -263.15,
+     "drawdown": 382.44,
+     "floorSettled": 0,
+     "netPriced": -334.31,
+     "modelled": {},
+     "curve": [
+      {"x":"2029-11-26","y":-263.15},
+      {"x":"2029-11-30","y":-310.42},
+      {"x":"2029-12-03","y":-197.44},
+      {"x":"2029-12-04","y":-332.69},
+      {"x":"2029-12-18","y":-382.44},
+      {"x":"2029-12-20","y":-291.47},
+      {"x":"2029-12-24","y":-323.18},
+      {"x":"2029-12-27","y":-355.23},
+      {"x":"2029-12-31","y":-334.31}
+     ],
+     "fall": {
+      "start": null,
+      "end": 4
+     }
+    },
+    "condor-1000": {
+     "trades": 10,
+     "net": -1046.06,
+     "gross": -891.06,
+     "fees": 65,
+     "settlement": 0,
+     "slippage": 90,
+     "netStress": -1086.06,
+     "netMid": -956.06,
+     "wins": 4,
+     "mean": -104.61,
+     "worst": -498.62,
+     "drawdown": 1225.27,
+     "floorSettled": 0,
+     "netPriced": -1046.06,
+     "modelled": {},
+     "curve": [
+      {"x":"2029-11-26","y":116.97},
+      {"x":"2029-11-27","y":-138.42},
+      {"x":"2029-12-03","y":-367.55},
+      {"x":"2029-12-05","y":-532.22},
+      {"x":"2029-12-06","y":-919.49},
+      {"x":"2029-12-10","y":-1108.3},
+      {"x":"2029-12-12","y":-1045.78},
+      {"x":"2029-12-17","y":-707.58},
+      {"x":"2029-12-18","y":-547.44},
+      {"x":"2029-12-19","y":-1046.06}
+     ],
+     "fall": {
+      "start": 0,
+      "end": 5
+     }
+    },
+    "diagonal-weekly": {
+     "trades": 2,
+     "net": 263.9,
+     "gross": 294.9,
+     "fees": 13,
+     "settlement": 0,
+     "slippage": 18,
+     "netStress": 255.9,
+     "netMid": 281.9,
+     "wins": 1,
+     "mean": 131.95,
+     "worst": -148.4,
+     "drawdown": 148.4,
+     "floorSettled": 1,
+     "netPriced": 412.3,
+     "modelled": {
+      "floor_settled": 1
+     },
+     "curve": [
+      {"x":"2029-12-21","y":412.3},
+      {"x":"2029-12-24","y":263.9}
+     ],
+     "fall": {
+      "start": 0,
+      "end": 1
+     }
+    },
+    "put-monthly": {
+     "trades": 3,
+     "net": 600.3,
+     "gross": 646.8,
+     "fees": 19.5,
+     "settlement": 0,
+     "slippage": 27,
+     "netStress": 588.3,
+     "netMid": 627.3,
+     "wins": 3,
+     "mean": 200.1,
+     "worst": 145,
+     "drawdown": 0,
+     "floorSettled": 0,
+     "netPriced": 600.3,
+     "modelled": {},
+     "curve": [
+      {"x":"2029-12-10","y":155.2},
+      {"x":"2029-12-11","y":300.2},
+      {"x":"2029-12-17","y":600.3}
+     ],
+     "fall": null
+    },
+    "loose-fly": {
+     "trades": 4,
+     "net": -418.35,
+     "gross": -356.35,
+     "fees": 26,
+     "settlement": 0,
+     "slippage": 36,
+     "netStress": -434.35,
+     "netMid": -382.35,
+     "wins": 1,
+     "mean": -104.59,
+     "worst": -210.5,
+     "drawdown": 418.35,
+     "floorSettled": 0,
+     "netPriced": -418.35,
+     "modelled": {},
+     "curve": [
+      {"x":"2029-12-09","y":-180},
+      {"x":"2029-12-11","y":-390.5},
+      {"x":"2029-12-12","y":-323.25},
+      {"x":"2029-12-13","y":-418.35}
+     ],
+     "fall": {
+      "start": null,
+      "end": 3
+     }
+    }
+   },
+   "open": {
+    "calendar-7-30": {
+     "positions": 4,
+     "marked": 312.5
+    },
+    "calendar-14-28": {
+     "positions": 3,
+     "marked": -145
+    },
+    "friday-calendar": {
+     "positions": 1,
+     "marked": 40
+    },
+    "diagonal-weekly": {
+     "positions": 2,
+     "marked": -96
+    }
+   },
+   "combined": {
+    "trades": 89,
+    "net": 1396.38,
+    "gross": 2775.88,
+    "fees": 578.5,
+    "settlement": 0,
+    "slippage": 801,
+    "netStress": 1040.38,
+    "netMid": 2197.38,
+    "wins": 48,
+    "mean": 15.69,
+    "worst": -498.62,
+    "drawdown": 2030.6,
+    "floorSettled": 1,
+    "netPriced": 1544.78,
+    "modelled": {
+     "floor_settled": 1
+    },
+    "curve": [
+     {"x":"2029-11-26","y":-157.86},
+     {"x":"2029-11-26","y":-40.89},
+     {"x":"2029-11-26","y":-371.26},
+     {"x":"2029-11-26","y":-287.02},
+     {"x":"2029-11-26","y":-550.17},
+     {"x":"2029-11-27","y":-541.57},
+     {"x":"2029-11-27","y":-796.96},
+     {"x":"2029-11-27","y":-1012.94},
+     {"x":"2029-11-27","y":-866.51},
+     {"x":"2029-11-28","y":-752.82},
+     {"x":"2029-11-29","y":-983.37},
+     {"x":"2029-11-29","y":-962.48},
+     {"x":"2029-11-29","y":-913.3},
+     {"x":"2029-11-29","y":-962.82},
+     {"x":"2029-11-30","y":-1057.13},
+     {"x":"2029-11-30","y":-1104.4},
+     {"x":"2029-12-03","y":-831.92},
+     {"x":"2029-12-03","y":-1061.05},
+     {"x":"2029-12-03","y":-948.07},
+     {"x":"2029-12-04","y":-844.18},
+     {"x":"2029-12-04","y":-862.63},
+     {"x":"2029-12-04","y":-932.93},
+     {"x":"2029-12-04","y":-668.41},
+     {"x":"2029-12-04","y":-803.66},
+     {"x":"2029-12-05","y":-929.76},
+     {"x":"2029-12-05","y":-1011.96},
+     {"x":"2029-12-05","y":-1176.63},
+     {"x":"2029-12-05","y":-892.46},
+     {"x":"2029-12-06","y":-1136.02},
+     {"x":"2029-12-06","y":-1523.29},
+     {"x":"2029-12-07","y":-1542.26},
+     {"x":"2029-12-07","y":-1523.97},
+     {"x":"2029-12-09","y":-1703.97},
+     {"x":"2029-12-10","y":-1548.77},
+     {"x":"2029-12-10","y":-1534.36},
+     {"x":"2029-12-10","y":-1544.26},
+     {"x":"2029-12-10","y":-1733.07},
+     {"x":"2029-12-10","y":-1886.21},
+     {"x":"2029-12-10","y":-1934.19},
+     {"x":"2029-12-11","y":-1789.19},
+     {"x":"2029-12-11","y":-1999.69},
+     {"x":"2029-12-11","y":-1883.23},
+     {"x":"2029-12-11","y":-1881.47},
+     {"x":"2029-12-11","y":-1986.26},
+     {"x":"2029-12-11","y":-2030.6},
+     {"x":"2029-12-12","y":-1963.35},
+     {"x":"2029-12-12","y":-1678.63},
+     {"x":"2029-12-12","y":-1566.79},
+     {"x":"2029-12-12","y":-1504.27},
+     {"x":"2029-12-12","y":-1473.3},
+     {"x":"2029-12-13","y":-1568.4},
+     {"x":"2029-12-13","y":-1362.97},
+     {"x":"2029-12-13","y":-1328.63},
+     {"x":"2029-12-14","y":-719.38},
+     {"x":"2029-12-17","y":-419.28},
+     {"x":"2029-12-17","y":-197.51},
+     {"x":"2029-12-17","y":140.69},
+     {"x":"2029-12-17","y":305.53},
+     {"x":"2029-12-17","y":485.43},
+     {"x":"2029-12-18","y":561.5},
+     {"x":"2029-12-18","y":721.64},
+     {"x":"2029-12-18","y":671.89},
+     {"x":"2029-12-19","y":761.49},
+     {"x":"2029-12-19","y":262.87},
+     {"x":"2029-12-19","y":512.8},
+     {"x":"2029-12-20","y":762.05},
+     {"x":"2029-12-20","y":770.22},
+     {"x":"2029-12-20","y":861.19},
+     {"x":"2029-12-21","y":1273.49},
+     {"x":"2029-12-21","y":1411.45},
+     {"x":"2029-12-21","y":1378.45},
+     {"x":"2029-12-24","y":1230.05},
+     {"x":"2029-12-24","y":1512.58},
+     {"x":"2029-12-24","y":1480.87},
+     {"x":"2029-12-26","y":1409.98},
+     {"x":"2029-12-26","y":1434.42},
+     {"x":"2029-12-26","y":1375.74},
+     {"x":"2029-12-27","y":1304.26},
+     {"x":"2029-12-27","y":1378.97},
+     {"x":"2029-12-27","y":1266.28},
+     {"x":"2029-12-27","y":1234.23},
+     {"x":"2029-12-28","y":1602.27},
+     {"x":"2029-12-28","y":1643.61},
+     {"x":"2029-12-28","y":1615.02},
+     {"x":"2029-12-28","y":1202.54},
+     {"x":"2029-12-31","y":1393.92},
+     {"x":"2029-12-31","y":1356.37},
+     {"x":"2029-12-31","y":1375.46},
+     {"x":"2029-12-31","y":1396.38}
+    ],
+    "fall": {
+     "start": null,
+     "end": 44
+    }
+   }
+  },
+  "/api/automations/day": {
+   "ok": true,
+   "error": null,
+   "absent": false,
+   "session": "2027-01-20",
+   "weekday": "Wed",
+   "isToday": true,
+   "sessionOver": false,
+   "halfDay": false,
+   "tradingDay": true,
+   "sessions": [
+    "2027-01-14",
+    "2027-01-15",
+    "2027-01-19",
+    "2027-01-20"
+   ],
+   "latest": "2027-01-20",
+   "previous": "2027-01-19",
+   "next": null,
+   "paths": {
+    "INDX": {
+     "openMinute": 570,
+     "closeMinute": 960,
+     "points": [
+      [
+       570,
+       2492
+      ],
+      [
+       573,
+       2491.34
+      ],
+      [
+       576,
+       2491.91
+      ],
+      [
+       579,
+       2491.3
+      ],
+      [
+       582,
+       2490.54
+      ],
+      [
+       585,
+       2488.8
+      ],
+      [
+       588,
+       2488.21
+      ],
+      [
+       591,
+       2489.74
+      ],
+      [
+       594,
+       2490.17
+      ],
+      [
+       597,
+       2491.58
+      ],
+      [
+       600,
+       2491.73
+      ],
+      [
+       603,
+       2492.11
+      ],
+      [
+       606,
+       2492.15
+      ],
+      [
+       609,
+       2489.24
+      ],
+      [
+       612,
+       2490.36
+      ],
+      [
+       615,
+       2490.92
+      ],
+      [
+       618,
+       2491.46
+      ],
+      [
+       621,
+       2488.51
+      ],
+      [
+       624,
+       2485.47
+      ],
+      [
+       627,
+       2483.79
+      ],
+      [
+       630,
+       2482.79
+      ],
+      [
+       633,
+       2483.03
+      ],
+      [
+       636,
+       2482.71
+      ],
+      [
+       639,
+       2483.29
+      ],
+      [
+       642,
+       2482.01
+      ],
+      [
+       645,
+       2482.26
+      ],
+      [
+       648,
+       2482.64
+      ],
+      [
+       651,
+       2481.33
+      ],
+      [
+       654,
+       2483.83
+      ],
+      [
+       657,
+       2484.47
+      ],
+      [
+       660,
+       2486.13
+      ],
+      [
+       663,
+       2484.89
+      ],
+      [
+       666,
+       2483.46
+      ],
+      [
+       669,
+       2482.65
+      ],
+      [
+       672,
+       2482.23
+      ],
+      [
+       675,
+       2482.99
+      ],
+      [
+       678,
+       2483.14
+      ],
+      [
+       681,
+       2482.18
+      ],
+      [
+       684,
+       2480.39
+      ],
+      [
+       687,
+       2479.31
+      ],
+      [
+       690,
+       2481.01
+      ],
+      [
+       693,
+       2479.47
+      ],
+      [
+       696,
+       2479.61
+      ],
+      [
+       699,
+       2480.04
+      ],
+      [
+       702,
+       2477.41
+      ],
+      [
+       705,
+       2477.24
+      ],
+      [
+       708,
+       2479.08
+      ],
+      [
+       711,
+       2475.6
+      ],
+      [
+       714,
+       2474.84
+      ],
+      [
+       717,
+       2474.42
+      ],
+      [
+       720,
+       2472.86
+      ],
+      [
+       723,
+       2473.41
+      ],
+      [
+       726,
+       2473.06
+      ],
+      [
+       729,
+       2470.46
+      ],
+      [
+       732,
+       2471.54
+      ],
+      [
+       735,
+       2472.36
+      ],
+      [
+       738,
+       2473.62
+      ],
+      [
+       741,
+       2475.68
+      ],
+      [
+       744,
+       2476.01
+      ],
+      [
+       747,
+       2475.95
+      ],
+      [
+       750,
+       2473.62
+      ],
+      [
+       753,
+       2474.35
+      ],
+      [
+       756,
+       2473.12
+      ],
+      [
+       759,
+       2472.15
+      ],
+      [
+       762,
+       2469.87
+      ],
+      [
+       765,
+       2468.07
+      ],
+      [
+       768,
+       2466.97
+      ],
+      [
+       771,
+       2468.79
+      ],
+      [
+       774,
+       2465.29
+      ],
+      [
+       777,
+       2462.7
+      ],
+      [
+       780,
+       2462.84
+      ],
+      [
+       783,
+       2464.89
+      ],
+      [
+       786,
+       2465.57
+      ],
+      [
+       789,
+       2462.28
+      ],
+      [
+       792,
+       2458
+      ]
+     ],
+     "first": {
+      "minute": 570,
+      "time": "09:30",
+      "spot": 2492
+     },
+     "last": {
+      "minute": 792,
+      "time": "13:12",
+      "spot": 2458
+     },
+     "low": 2458,
+     "high": 2492.15,
+     "gap": null
+    },
+    "BRDX": {
+     "openMinute": 570,
+     "closeMinute": 960,
+     "points": [
+      [
+       570,
+       414.1
+      ],
+      [
+       573,
+       414.16
+      ],
+      [
+       576,
+       414.63
+      ],
+      [
+       579,
+       414.34
+      ],
+      [
+       582,
+       414.71
+      ],
+      [
+       585,
+       414.65
+      ],
+      [
+       588,
+       414.59
+      ],
+      [
+       591,
+       415.29
+      ],
+      [
+       594,
+       415.37
+      ],
+      [
+       597,
+       415.39
+      ],
+      [
+       600,
+       415.67
+      ],
+      [
+       603,
+       416.1
+      ],
+      [
+       606,
+       416.12
+      ],
+      [
+       609,
+       416.35
+      ],
+      [
+       612,
+       416.04
+      ],
+      [
+       615,
+       415.95
+      ],
+      [
+       618,
+       415.82
+      ],
+      [
+       621,
+       415.39
+      ],
+      [
+       624,
+       414.89
+      ],
+      [
+       627,
+       414.35
+      ],
+      [
+       630,
+       414.3
+      ],
+      [
+       633,
+       414.27
+      ],
+      [
+       636,
+       414.19
+      ],
+      [
+       639,
+       414.24
+      ],
+      [
+       642,
+       413.8
+      ],
+      [
+       645,
+       413.81
+      ],
+      [
+       648,
+       413.92
+      ],
+      [
+       651,
+       414.21
+      ],
+      [
+       654,
+       413.95
+      ],
+      [
+       657,
+       413.84
+      ],
+      [
+       660,
+       413.16
+      ],
+      [
+       663,
+       413.02
+      ],
+      [
+       666,
+       412.28
+      ],
+      [
+       669,
+       411.81
+      ],
+      [
+       672,
+       412.23
+      ],
+      [
+       675,
+       411.49
+      ],
+      [
+       678,
+       411.8
+      ],
+      [
+       681,
+       411.94
+      ],
+      [
+       684,
+       411.86
+      ],
+      [
+       687,
+       412.06
+      ],
+      [
+       690,
+       412.27
+      ],
+      [
+       693,
+       412.67
+      ],
+      [
+       696,
+       412.62
+      ],
+      [
+       699,
+       412.44
+      ],
+      [
+       702,
+       412.26
+      ],
+      [
+       705,
+       411.94
+      ],
+      [
+       708,
+       411.96
+      ],
+      [
+       711,
+       411.71
+      ],
+      [
+       714,
+       412.12
+      ],
+      [
+       717,
+       411.49
+      ],
+      [
+       720,
+       411.14
+      ],
+      [
+       723,
+       410.84
+      ],
+      [
+       726,
+       410.14
+      ],
+      [
+       729,
+       410.83
+      ],
+      [
+       732,
+       410.02
+      ],
+      [
+       735,
+       409.95
+      ],
+      [
+       738,
+       409.8
+      ],
+      [
+       741,
+       410.41
+      ],
+      [
+       744,
+       409.74
+      ],
+      [
+       747,
+       410.15
+      ],
+      [
+       750,
+       409.92
+      ],
+      [
+       753,
+       409.9
+      ],
+      [
+       756,
+       409.69
+      ],
+      [
+       759,
+       409.95
+      ],
+      [
+       762,
+       409.58
+      ],
+      [
+       765,
+       409.58
+      ],
+      [
+       768,
+       409.74
+      ],
+      [
+       771,
+       410.41
+      ],
+      [
+       774,
+       409.6
+      ],
+      [
+       777,
+       410.17
+      ],
+      [
+       780,
+       410.53
+      ],
+      [
+       783,
+       410.39
+      ],
+      [
+       786,
+       410.53
+      ],
+      [
+       789,
+       410.39
+      ],
+      [
+       792,
+       411
+      ]
+     ],
+     "first": {
+      "minute": 570,
+      "time": "09:30",
+      "spot": 414.1
+     },
+     "last": {
+      "minute": 792,
+      "time": "13:12",
+      "spot": 411
+     },
+     "low": 409.58,
+     "high": 416.35,
+     "gap": null
+    },
+    "GLDR": {
+     "openMinute": 570,
+     "closeMinute": 960,
+     "points": [
+      [
+       570,
+       251
+      ],
+      [
+       573,
+       250.74
+      ],
+      [
+       576,
+       250.5
+      ],
+      [
+       579,
+       250.61
+      ],
+      [
+       582,
+       250.13
+      ],
+      [
+       585,
+       250.08
+      ],
+      [
+       588,
+       249.61
+      ],
+      [
+       591,
+       249.82
+      ],
+      [
+       594,
+       249.84
+      ],
+      [
+       597,
+       250.09
+      ],
+      [
+       600,
+       249.97
+      ],
+      [
+       603,
+       250.03
+      ],
+      [
+       606,
+       249.95
+      ],
+      [
+       609,
+       249.79
+      ],
+      [
+       612,
+       249.8
+      ],
+      [
+       615,
+       249.52
+      ],
+      [
+       618,
+       249.43
+      ],
+      [
+       621,
+       249.55
+      ],
+      [
+       624,
+       249.55
+      ],
+      [
+       627,
+       249.45
+      ],
+      [
+       630,
+       249.86
+      ],
+      [
+       633,
+       249.86
+      ],
+      [
+       636,
+       249.72
+      ],
+      [
+       639,
+       249.73
+      ],
+      [
+       642,
+       249.61
+      ],
+      [
+       645,
+       249.51
+      ],
+      [
+       648,
+       249.42
+      ],
+      [
+       651,
+       249.81
+      ],
+      [
+       654,
+       249.79
+      ],
+      [
+       657,
+       249.81
+      ],
+      [
+       660,
+       249.93
+      ],
+      [
+       663,
+       250.31
+      ],
+      [
+       666,
+       250.25
+      ],
+      [
+       669,
+       250.1
+      ],
+      [
+       672,
+       250.58
+      ],
+      [
+       675,
+       250.27
+      ],
+      [
+       678,
+       250.17
+      ],
+      [
+       681,
+       250.29
+      ],
+      [
+       684,
+       250.73
+      ],
+      [
+       687,
+       250.52
+      ],
+      [
+       690,
+       250.01
+      ],
+      [
+       693,
+       250.12
+      ],
+      [
+       696,
+       250
+      ],
+      [
+       699,
+       249.9
+      ],
+      [
+       702,
+       249.98
+      ],
+      [
+       705,
+       250
+      ],
+      [
+       708,
+       250.04
+      ],
+      [
+       711,
+       249.94
+      ],
+      [
+       714,
+       250.17
+      ],
+      [
+       717,
+       250.46
+      ],
+      [
+       720,
+       250.44
+      ],
+      [
+       723,
+       250.33
+      ],
+      [
+       726,
+       250.46
+      ],
+      [
+       729,
+       250.54
+      ],
+      [
+       732,
+       250.31
+      ],
+      [
+       735,
+       250.2
+      ],
+      [
+       738,
+       250.39
+      ],
+      [
+       741,
+       250.35
+      ],
+      [
+       744,
+       250.27
+      ],
+      [
+       747,
+       250.29
+      ],
+      [
+       750,
+       250.26
+      ],
+      [
+       753,
+       250.24
+      ],
+      [
+       756,
+       249.84
+      ],
+      [
+       759,
+       250.17
+      ],
+      [
+       762,
+       250.19
+      ],
+      [
+       765,
+       250
+      ],
+      [
+       768,
+       250.17
+      ],
+      [
+       771,
+       250.21
+      ],
+      [
+       774,
+       250.2
+      ],
+      [
+       777,
+       250.39
+      ],
+      [
+       780,
+       250.82
+      ],
+      [
+       783,
+       250.91
+      ],
+      [
+       786,
+       251.21
+      ],
+      [
+       789,
+       251.62
+      ],
+      [
+       792,
+       251.4
+      ]
+     ],
+     "first": {
+      "minute": 570,
+      "time": "09:30",
+      "spot": 251
+     },
+     "last": {
+      "minute": 792,
+      "time": "13:12",
+      "spot": 251.4
+     },
+     "low": 249.42,
+     "high": 251.62,
+     "gap": null
+    }
+   },
+   "cards": [
+    {
+     "name": "calendar-7-30",
+     "symbol": "INDX",
+     "group": "core",
+     "structure": "Double calendar",
+     "maxOpen": 5,
+     "open": 4,
+     "rules": [],
+     "due": true,
+     "state": "entered",
+     "decision": {
+      "state": "entered",
+      "kind": "entered",
+      "brief": null,
+      "step": null,
+      "words": null,
+      "window": "09:45–09:49",
+      "checks": null,
+      "gate": null
+     },
+     "positions": [
+      {
+       "positionId": "c7:0114",
+       "symbol": "INDX",
+       "state": "held",
+       "entrySession": "2027-01-14",
+       "entryTime": "09:45",
+       "entryMinute": 585,
+       "entrySpot": null,
+       "expiration": "2027-01-21",
+       "quantity": 1,
+       "legs": [
+        {
+         "name": "sp",
+         "right": "P",
+         "side": -1,
+         "strike": 2445,
+         "expiry": "2027-01-21",
+         "far": false
+        },
+        {
+         "name": "lp",
+         "right": "P",
+         "side": 1,
+         "strike": 2445,
+         "expiry": "2027-02-26",
+         "far": true
+        },
+        {
+         "name": "sc",
+         "right": "C",
+         "side": -1,
+         "strike": 2500,
+         "expiry": "2027-01-21",
+         "far": false
+        },
+        {
+         "name": "lc",
+         "right": "C",
+         "side": 1,
+         "strike": 2500,
+         "expiry": "2027-02-26",
+         "far": true
+        }
+       ],
+       "entryMid": -44.8,
+       "entryValue": -4480,
+       "entryFees": 6.88,
+       "entrySlippage": 11.25,
+       "nextExit": {
+        "session": "2027-01-21",
+        "time": "15:30",
+        "how": "close"
+       },
+       "mark": {
+        "time": "13:12",
+        "value": 5490,
+        "spot": 2458
+       },
+       "changeToday": 360,
+       "unrealised": 1010,
+       "settling": null,
+       "exit": null
+      },
+      {
+       "positionId": "c7:0115",
+       "symbol": "INDX",
+       "state": "held",
+       "entrySession": "2027-01-15",
+       "entryTime": "09:45",
+       "entryMinute": 585,
+       "entrySpot": null,
+       "expiration": "2027-01-22",
+       "quantity": 1,
+       "legs": [
+        {
+         "name": "sp",
+         "right": "P",
+         "side": -1,
+         "strike": 2455,
+         "expiry": "2027-01-22",
+         "far": false
+        },
+        {
+         "name": "lp",
+         "right": "P",
+         "side": 1,
+         "strike": 2455,
+         "expiry": "2027-02-26",
+         "far": true
+        },
+        {
+         "name": "sc",
+         "right": "C",
+         "side": -1,
+         "strike": 2510,
+         "expiry": "2027-01-22",
+         "far": false
+        },
+        {
+         "name": "lc",
+         "right": "C",
+         "side": 1,
+         "strike": 2510,
+         "expiry": "2027-02-26",
+         "far": true
+        }
+       ],
+       "entryMid": -46.3,
+       "entryValue": -4630,
+       "entryFees": 6.88,
+       "entrySlippage": 11.25,
+       "nextExit": {
+        "session": "2027-01-22",
+        "time": "15:30",
+        "how": "close"
+       },
+       "mark": {
+        "time": "13:12",
+        "value": 5405,
+        "spot": 2458
+       },
+       "changeToday": 100,
+       "unrealised": 775,
+       "settling": null,
+       "exit": null
+      },
+      {
+       "positionId": "c7:0119",
+       "symbol": "INDX",
+       "state": "held",
+       "entrySession": "2027-01-19",
+       "entryTime": "09:45",
+       "entryMinute": 585,
+       "entrySpot": null,
+       "expiration": "2027-01-26",
+       "quantity": 1,
+       "legs": [
+        {
+         "name": "sp",
+         "right": "P",
+         "side": -1,
+         "strike": 2470,
+         "expiry": "2027-01-26",
+         "far": false
+        },
+        {
+         "name": "lp",
+         "right": "P",
+         "side": 1,
+         "strike": 2470,
+         "expiry": "2027-02-26",
+         "far": true
+        },
+        {
+         "name": "sc",
+         "right": "C",
+         "side": -1,
+         "strike": 2525,
+         "expiry": "2027-01-26",
+         "far": false
+        },
+        {
+         "name": "lc",
+         "right": "C",
+         "side": 1,
+         "strike": 2525,
+         "expiry": "2027-02-26",
+         "far": true
+        }
+       ],
+       "entryMid": -50.1,
+       "entryValue": -5010,
+       "entryFees": 6.88,
+       "entrySlippage": 11.25,
+       "nextExit": {
+        "session": "2027-01-26",
+        "time": "15:30",
+        "how": "close"
+       },
+       "mark": {
+        "time": "13:12",
+        "value": 4825,
+        "spot": 2458
+       },
+       "changeToday": -220,
+       "unrealised": -185,
+       "settling": null,
+       "exit": null
+      },
+      {
+       "positionId": "c7:0120",
+       "symbol": "INDX",
+       "state": "entered",
+       "entrySession": "2027-01-20",
+       "entryTime": "09:45",
+       "entryMinute": 585,
+       "entrySpot": 2486.4,
+       "expiration": "2027-01-27",
+       "quantity": 1,
+       "legs": [
+        {
+         "name": "sp",
+         "right": "P",
+         "side": -1,
+         "strike": 2460,
+         "expiry": "2027-01-27",
+         "far": false
+        },
+        {
+         "name": "lp",
+         "right": "P",
+         "side": 1,
+         "strike": 2460,
+         "expiry": "2027-02-26",
+         "far": true
+        },
+        {
+         "name": "sc",
+         "right": "C",
+         "side": -1,
+         "strike": 2515,
+         "expiry": "2027-01-27",
+         "far": false
+        },
+        {
+         "name": "lc",
+         "right": "C",
+         "side": 1,
+         "strike": 2515,
+         "expiry": "2027-02-26",
+         "far": true
+        }
+       ],
+       "entryMid": -52.1,
+       "entryValue": -5210,
+       "entryFees": 6.88,
+       "entrySlippage": 11.25,
+       "nextExit": {
+        "session": "2027-01-27",
+        "time": "15:30",
+        "how": "close"
+       },
+       "mark": {
+        "time": "13:12",
+        "value": 5070,
+        "spot": 2458
+       },
+       "changeToday": -140,
+       "unrealised": -140,
+       "settling": null,
+       "exit": null
+      }
+     ],
+     "realised": null,
+     "settling": null,
+     "change": 100,
+     "unrealised": 1460,
+     "realisedFloor": 0,
+     "realisedPriced": null,
+     "realisedModelled": {},
+     "settlingFloor": 0,
+     "unmarked": 0
+    },
+    {
+     "name": "calendar-14-28",
+     "symbol": "INDX",
+     "group": "core",
+     "structure": "Double calendar",
+     "maxOpen": 10,
+     "open": 3,
+     "rules": [
+      {
+       "name": "VIX",
+       "needs": "30 or less",
+       "stopped": false
+      }
+     ],
+     "due": true,
+     "state": "entered",
+     "decision": {
+      "state": "entered",
+      "kind": "entered",
+      "brief": null,
+      "step": null,
+      "words": null,
+      "window": "10:00–10:04",
+      "checks": null,
+      "gate": null
+     },
+     "positions": [
+      {
+       "positionId": "c14:0114",
+       "symbol": "INDX",
+       "state": "held",
+       "entrySession": "2027-01-14",
+       "entryTime": "09:45",
+       "entryMinute": 585,
+       "entrySpot": null,
+       "expiration": "2027-01-28",
+       "quantity": 1,
+       "legs": [
+        {
+         "name": "sp",
+         "right": "P",
+         "side": -1,
+         "strike": 2445,
+         "expiry": "2027-01-28",
+         "far": false
+        },
+        {
+         "name": "lp",
+         "right": "P",
+         "side": 1,
+         "strike": 2445,
+         "expiry": "2027-02-26",
+         "far": true
+        },
+        {
+         "name": "sc",
+         "right": "C",
+         "side": -1,
+         "strike": 2500,
+         "expiry": "2027-01-28",
+         "far": false
+        },
+        {
+         "name": "lc",
+         "right": "C",
+         "side": 1,
+         "strike": 2500,
+         "expiry": "2027-02-26",
+         "far": true
+        }
+       ],
+       "entryMid": -61,
+       "entryValue": -6100,
+       "entryFees": 6.88,
+       "entrySlippage": 11.25,
+       "nextExit": {
+        "session": "2027-01-28",
+        "time": "15:30",
+        "how": "close"
+       },
+       "mark": {
+        "time": "13:12",
+        "value": 6700,
+        "spot": 2458
+       },
+       "changeToday": 150,
+       "unrealised": 600,
+       "settling": null,
+       "exit": null
+      },
+      {
+       "positionId": "c14:0119",
+       "symbol": "INDX",
+       "state": "held",
+       "entrySession": "2027-01-19",
+       "entryTime": "09:45",
+       "entryMinute": 585,
+       "entrySpot": null,
+       "expiration": "2027-02-02",
+       "quantity": 1,
+       "legs": [
+        {
+         "name": "sp",
+         "right": "P",
+         "side": -1,
+         "strike": 2470,
+         "expiry": "2027-02-02",
+         "far": false
+        },
+        {
+         "name": "lp",
+         "right": "P",
+         "side": 1,
+         "strike": 2470,
+         "expiry": "2027-02-26",
+         "far": true
+        },
+        {
+         "name": "sc",
+         "right": "C",
+         "side": -1,
+         "strike": 2525,
+         "expiry": "2027-02-02",
+         "far": false
+        },
+        {
+         "name": "lc",
+         "right": "C",
+         "side": 1,
+         "strike": 2525,
+         "expiry": "2027-02-26",
+         "far": true
+        }
+       ],
+       "entryMid": -64.8,
+       "entryValue": -6480,
+       "entryFees": 6.88,
+       "entrySlippage": 11.25,
+       "nextExit": {
+        "session": "2027-02-02",
+        "time": "15:30",
+        "how": "close"
+       },
+       "mark": {
+        "time": "13:12",
+        "value": 6500,
+        "spot": 2458
+       },
+       "changeToday": -30,
+       "unrealised": 20,
+       "settling": null,
+       "exit": null
+      },
+      {
+       "positionId": "c14:0120",
+       "symbol": "INDX",
+       "state": "entered",
+       "entrySession": "2027-01-20",
+       "entryTime": "09:45",
+       "entryMinute": 585,
+       "entrySpot": 2484,
+       "expiration": "2027-02-03",
+       "quantity": 1,
+       "legs": [
+        {
+         "name": "sp",
+         "right": "P",
+         "side": -1,
+         "strike": 2460,
+         "expiry": "2027-02-03",
+         "far": false
+        },
+        {
+         "name": "lp",
+         "right": "P",
+         "side": 1,
+         "strike": 2460,
+         "expiry": "2027-02-26",
+         "far": true
+        },
+        {
+         "name": "sc",
+         "right": "C",
+         "side": -1,
+         "strike": 2515,
+         "expiry": "2027-02-03",
+         "far": false
+        },
+        {
+         "name": "lc",
+         "right": "C",
+         "side": 1,
+         "strike": 2515,
+         "expiry": "2027-02-26",
+         "far": true
+        }
+       ],
+       "entryMid": -66.2,
+       "entryValue": -6620,
+       "entryFees": 6.88,
+       "entrySlippage": 11.25,
+       "nextExit": {
+        "session": "2027-02-03",
+        "time": "15:30",
+        "how": "close"
+       },
+       "mark": {
+        "time": "13:12",
+        "value": 6580,
+        "spot": 2458
+       },
+       "changeToday": -40,
+       "unrealised": -40,
+       "settling": null,
+       "exit": null
+      }
+     ],
+     "realised": null,
+     "settling": null,
+     "change": 80,
+     "unrealised": 580,
+     "realisedFloor": 0,
+     "realisedPriced": null,
+     "realisedModelled": {},
+     "settlingFloor": 0,
+     "unmarked": 0
+    },
+    {
+     "name": "condor-1345",
+     "symbol": "INDX",
+     "group": "core",
+     "structure": "Iron condor",
+     "maxOpen": 1,
+     "open": 0,
+     "rules": [
+      {
+       "name": "VIX",
+       "needs": "15 to 30",
+       "stopped": false
+      },
+      {
+       "name": "Move today",
+       "needs": "between -1% and 1%",
+       "stopped": false
+      },
+      {
+       "name": "Credit taken in",
+       "needs": "at least $1.50",
+       "stopped": false
+      }
+     ],
+     "due": true,
+     "state": "pending",
+     "decision": {
+      "state": "pending",
+      "kind": "pending",
+      "brief": null,
+      "step": null,
+      "words": null,
+      "window": "13:45–13:49",
+      "checks": null,
+      "gate": null
+     },
+     "positions": [],
+     "realised": null,
+     "settling": null,
+     "change": null,
+     "unrealised": null,
+     "realisedFloor": 0,
+     "realisedPriced": null,
+     "realisedModelled": {},
+     "settlingFloor": 0,
+     "unmarked": 0
+    },
+    {
+     "name": "diagonal-monthly",
+     "symbol": "BRDX",
+     "group": "core",
+     "structure": "Call diagonal",
+     "maxOpen": 1,
+     "open": 1,
+     "rules": [],
+     "due": true,
+     "state": "held",
+     "decision": {
+      "state": "pending",
+      "kind": "pending",
+      "brief": null,
+      "step": null,
+      "words": null,
+      "window": "15:45–15:49",
+      "checks": null,
+      "gate": null
+     },
+     "positions": [
+      {
+       "positionId": "dm",
+       "symbol": "BRDX",
+       "state": "held",
+       "entrySession": "2026-12-18",
+       "entryTime": "15:45",
+       "entryMinute": 945,
+       "entrySpot": null,
+       "expiration": "2027-02-19",
+       "quantity": 1,
+       "legs": [
+        {
+         "name": "l",
+         "right": "C",
+         "side": 1,
+         "strike": 360,
+         "expiry": "2027-06-17",
+         "far": true
+        },
+        {
+         "name": "s",
+         "right": "C",
+         "side": -1,
+         "strike": 425,
+         "expiry": "2027-02-19",
+         "far": false
+        }
+       ],
+       "entryMid": -56,
+       "entryValue": -5600,
+       "entryFees": 2.58,
+       "entrySlippage": 5,
+       "nextExit": {
+        "session": "2027-02-19",
+        "time": "15:30",
+        "how": "roll"
+       },
+       "mark": {
+        "time": "13:12",
+        "value": 6040,
+        "spot": 2458
+       },
+       "changeToday": -250,
+       "unrealised": 440,
+       "settling": null,
+       "exit": null
+      }
+     ],
+     "realised": null,
+     "settling": null,
+     "change": -250,
+     "unrealised": 440,
+     "realisedFloor": 0,
+     "realisedPriced": null,
+     "realisedModelled": {},
+     "settlingFloor": 0,
+     "unmarked": 0
+    },
+    {
+     "name": "long-put-1030",
+     "symbol": "INDX",
+     "group": "core",
+     "structure": "Long put",
+     "maxOpen": 1,
+     "open": 0,
+     "rules": [
+      {
+       "name": "VIX today",
+       "needs": "flat or down",
+       "stopped": true
+      },
+      {
+       "name": "Move since the open",
+       "needs": "down 0.2% or more",
+       "stopped": false
+      }
+     ],
+     "due": true,
+     "state": "passed",
+     "decision": {
+      "state": "passed",
+      "kind": "rule",
+      "brief": "VIX up 6.2%, needs flat or down",
+      "step": "vix_change_pct",
+      "words": "VIX was up 6.2%; it needs flat or down.",
+      "window": "10:30–10:34",
+      "checks": 5,
+      "gate": {
+       "gate": "vix_change_pct",
+       "label": "VIX today",
+       "value": 6.2,
+       "read": "up 6.2%",
+       "rule": "flat or down",
+       "needs": "flat or down",
+       "min": null,
+       "max": 0,
+       "scale": null
+      }
+     },
+     "positions": [],
+     "realised": null,
+     "settling": null,
+     "change": null,
+     "unrealised": null,
+     "realisedFloor": 0,
+     "realisedPriced": null,
+     "realisedModelled": {},
+     "settlingFloor": 0,
+     "unmarked": 0
+    },
+    {
+     "name": "put-spread-1300",
+     "symbol": "INDX",
+     "group": "core",
+     "structure": "Put credit spread",
+     "maxOpen": 1,
+     "open": 0,
+     "rules": [
+      {
+       "name": "Stochastic",
+       "needs": "50 or more",
+       "stopped": true
+      },
+      {
+       "name": "Price against its 50-day average",
+       "needs": "above it",
+       "stopped": false
+      },
+      {
+       "name": "VIX",
+       "needs": "25 or less",
+       "stopped": false
+      },
+      {
+       "name": "Bid to ask",
+       "needs": "at most $0.10",
+       "stopped": false
+      },
+      {
+       "name": "Credit taken in",
+       "needs": "at least $0.60",
+       "stopped": false
+      }
+     ],
+     "due": true,
+     "state": "passed",
+     "decision": {
+      "state": "passed",
+      "kind": "rule",
+      "brief": "stochastic 31, needs 50 or more",
+      "step": "stoch",
+      "words": "The stochastic read 31; it needs 50 or more.",
+      "window": "13:00–13:04",
+      "checks": 5,
+      "gate": {
+       "gate": "stoch",
+       "label": "Stochastic",
+       "value": 31,
+       "read": "31",
+       "rule": "50 or more",
+       "needs": "50 or more",
+       "min": 50,
+       "max": null,
+       "scale": [
+        0,
+        100
+       ]
+      }
+     },
+     "positions": [],
+     "realised": null,
+     "settling": null,
+     "change": null,
+     "unrealised": null,
+     "realisedFloor": 0,
+     "realisedPriced": null,
+     "realisedModelled": {},
+     "settlingFloor": 0,
+     "unmarked": 0
+    },
+    {
+     "name": "call-spread-next-day",
+     "symbol": "GLDR",
+     "group": "core",
+     "structure": "Call debit spread",
+     "maxOpen": 2,
+     "open": 0,
+     "rules": [
+      {
+       "name": "Price against its 20-day average",
+       "needs": "above it",
+       "stopped": false
+      },
+      {
+       "name": "Price of the trade",
+       "needs": "at most $2.00",
+       "stopped": false
+      }
+     ],
+     "due": true,
+     "state": "no_data",
+     "decision": {
+      "state": "no_data",
+      "kind": "no_data",
+      "brief": "no option prices at 12:20 PM",
+      "step": "quotes",
+      "words": "No option prices were recorded at 12:20 PM.",
+      "window": "12:20–12:24",
+      "checks": 5,
+      "gate": null
+     },
+     "positions": [],
+     "realised": null,
+     "settling": null,
+     "change": null,
+     "unrealised": null,
+     "realisedFloor": 0,
+     "realisedPriced": null,
+     "realisedModelled": {},
+     "settlingFloor": 0,
+     "unmarked": 0
+    },
+    {
+     "name": "diagonal-weekly",
+     "symbol": "BRDX",
+     "group": "core",
+     "structure": "Call diagonal",
+     "maxOpen": 1,
+     "open": 1,
+     "rules": [],
+     "due": false,
+     "state": "held",
+     "decision": null,
+     "positions": [
+      {
+       "positionId": "dw",
+       "symbol": "BRDX",
+       "state": "held",
+       "entrySession": "2027-01-15",
+       "entryTime": "15:45",
+       "entryMinute": 945,
+       "entrySpot": null,
+       "expiration": "2027-01-22",
+       "quantity": 1,
+       "legs": [
+        {
+         "name": "l",
+         "right": "C",
+         "side": 1,
+         "strike": 370,
+         "expiry": "2027-06-17",
+         "far": true
+        },
+        {
+         "name": "s",
+         "right": "C",
+         "side": -1,
+         "strike": 420,
+         "expiry": "2027-01-22",
+         "far": false
+        }
+       ],
+       "entryMid": -47,
+       "entryValue": -4700,
+       "entryFees": 2.58,
+       "entrySlippage": 5,
+       "nextExit": {
+        "session": "2027-01-22",
+        "time": "15:30",
+        "how": "roll"
+       },
+       "mark": {
+        "time": "13:12",
+        "value": 4920,
+        "spot": 2458
+       },
+       "changeToday": -260,
+       "unrealised": 220,
+       "settling": null,
+       "exit": null
+      }
+     ],
+     "realised": null,
+     "settling": null,
+     "change": -260,
+     "unrealised": 220,
+     "realisedFloor": 0,
+     "realisedPriced": null,
+     "realisedModelled": {},
+     "settlingFloor": 0,
+     "unmarked": 0
+    }
+   ],
+   "notDue": [
+    {
+     "name": "friday-calendar",
+     "weekdays": "Fri",
+     "why": "enters on Fridays"
+    },
+    {
+     "name": "weekly-put-spread",
+     "weekdays": "Mon",
+     "why": "starts Jan 25"
+    }
+   ],
+   "off": 5,
+   "retired": 3,
+   "counts": {
+    "due": 7,
+    "entered": 2,
+    "passed": 2,
+    "full": 0,
+    "rule": 2,
+    "unplaced": 0,
+    "noData": 1,
+    "pending": 2,
+    "settling": 0,
+    "settled": 0,
+    "closed": 0,
+    "open": 9
+   },
+   "book": {
+    "realised": null,
+    "settling": null,
+    "change": -330,
+    "unrealised": 2700,
+    "realisedFloor": 0,
+    "realisedPriced": null,
+    "realisedModelled": {},
+    "settlingFloor": 0,
+    "unmarked": 0
+   },
+   "later": {
+    "session": "2030-01-02",
+    "weekday": "Wed",
+    "items": [
+     {
+      "kind": "due",
+      "name": "condor-1345",
+      "time": "13:45",
+      "holds": 0,
+      "maxOpen": null,
+      "full": false,
+      "rules": []
+     },
+     {
+      "kind": "due",
+      "name": "friday-calendar",
+      "time": "15:30",
+      "holds": 3,
+      "maxOpen": 3,
+      "full": true,
+      "rules": []
+     },
+     {
+      "kind": "due",
+      "name": "calendar-7-30",
+      "time": "15:45",
+      "holds": 0,
+      "maxOpen": null,
+      "full": false,
+      "rules": []
+     }
+    ]
+   },
+   "ahead": null
+  },
+  "/api/automations/readiness": {
+   "date": "2030-01-02",
+   "error": null,
+   "automations": {
+    "calendar-7-30": {
+     "run": {
+      "state": "ready",
+      "run": "builder-made-up",
+      "generated_at": null,
+      "blocks": []
+     },
+     "reference": {
+      "state": "pinned",
+      "run": null
+     },
+     "events": {
+      "state": "none_read",
+      "labels": []
+     }
+    },
+    "calendar-14-28": {
+     "run": {
+      "state": "ready",
+      "run": "builder-made-up",
+      "generated_at": null,
+      "blocks": []
+     },
+     "reference": {
+      "state": "none",
+      "run": null
+     },
+     "events": {
+      "state": "none_read",
+      "labels": []
+     }
+    },
+    "call-spread-next-day": {
+     "run": {
+      "state": "none",
+      "run": null,
+      "generated_at": null,
+      "blocks": []
+     },
+     "reference": {
+      "state": "none",
+      "run": null
+     },
+     "events": {
+      "state": "none_read",
+      "labels": []
+     }
+    },
+    "condor-1345": {
+     "run": {
+      "state": "none",
+      "run": null,
+      "generated_at": null,
+      "blocks": []
+     },
+     "reference": {
+      "state": "none",
+      "run": null
+     },
+     "events": {
+      "state": "none_read",
+      "labels": []
+     }
+    },
+    "friday-calendar": {
+     "run": {
+      "state": "none",
+      "run": null,
+      "generated_at": null,
+      "blocks": []
+     },
+     "reference": {
+      "state": "none",
+      "run": null
+     },
+     "events": {
+      "state": "none_read",
+      "labels": []
+     }
+    },
+    "long-put-1030": {
+     "run": {
+      "state": "none",
+      "run": null,
+      "generated_at": null,
+      "blocks": []
+     },
+     "reference": {
+      "state": "none",
+      "run": null
+     },
+     "events": {
+      "state": "none_read",
+      "labels": []
+     }
+    },
+    "put-spread-1300": {
+     "run": {
+      "state": "none",
+      "run": null,
+      "generated_at": null,
+      "blocks": []
+     },
+     "reference": {
+      "state": "none",
+      "run": null
+     },
+     "events": {
+      "state": "none_read",
+      "labels": []
+     }
+    },
+    "condor-1000": {
+     "run": {
+      "state": "none",
+      "run": null,
+      "generated_at": null,
+      "blocks": []
+     },
+     "reference": {
+      "state": "none",
+      "run": null
+     },
+     "events": {
+      "state": "none_read",
+      "labels": []
+     }
+    },
+    "diagonal-weekly": {
+     "run": {
+      "state": "none",
+      "run": null,
+      "generated_at": null,
+      "blocks": []
+     },
+     "reference": {
+      "state": "none",
+      "run": null
+     },
+     "events": {
+      "state": "none_read",
+      "labels": []
+     }
+    },
+    "put-monthly": {
+     "run": {
+      "state": "none",
+      "run": null,
+      "generated_at": null,
+      "blocks": []
+     },
+     "reference": {
+      "state": "none",
+      "run": null
+     },
+     "events": {
+      "state": "none_read",
+      "labels": []
+     }
+    },
+    "diagonal-spring": {
+     "run": {
+      "state": "none",
+      "run": null,
+      "generated_at": null,
+      "blocks": []
+     },
+     "reference": {
+      "state": "none",
+      "run": null
+     },
+     "events": {
+      "state": "none_read",
+      "labels": []
+     }
+    },
+    "put-quarterly": {
+     "run": {
+      "state": "none",
+      "run": null,
+      "generated_at": null,
+      "blocks": []
+     },
+     "reference": {
+      "state": "none",
+      "run": null
+     },
+     "events": {
+      "state": "none_read",
+      "labels": []
+     }
+    },
+    "diagonal-old": {
+     "run": {
+      "state": "none",
+      "run": null,
+      "generated_at": null,
+      "blocks": []
+     },
+     "reference": {
+      "state": "none",
+      "run": null
+     },
+     "events": {
+      "state": "none_read",
+      "labels": []
+     }
+    },
+    "test-butterfly-1030": {
+     "run": {
+      "state": "none",
+      "run": null,
+      "generated_at": null,
+      "blocks": []
+     },
+     "reference": {
+      "state": "none",
+      "run": null
+     },
+     "events": {
+      "state": "none_read",
+      "labels": []
+     }
+    },
+    "test-butterfly-1130": {
+     "run": {
+      "state": "none",
+      "run": null,
+      "generated_at": null,
+      "blocks": []
+     },
+     "reference": {
+      "state": "none",
+      "run": null
+     },
+     "events": {
+      "state": "none_read",
+      "labels": []
+     }
+    },
+    "test-butterfly-1230": {
+     "run": {
+      "state": "none",
+      "run": null,
+      "generated_at": null,
+      "blocks": []
+     },
+     "reference": {
+      "state": "none",
+      "run": null
+     },
+     "events": {
+      "state": "none_read",
+      "labels": []
+     }
+    },
+    "test-butterfly-1330": {
+     "run": {
+      "state": "none",
+      "run": null,
+      "generated_at": null,
+      "blocks": []
+     },
+     "reference": {
+      "state": "none",
+      "run": null
+     },
+     "events": {
+      "state": "none_read",
+      "labels": []
+     }
+    },
+    "test-butterfly-1430": {
+     "run": {
+      "state": "none",
+      "run": null,
+      "generated_at": null,
+      "blocks": []
+     },
+     "reference": {
+      "state": "none",
+      "run": null
+     },
+     "events": {
+      "state": "none_read",
+      "labels": []
+     }
+    },
+    "test-butterfly-1530": {
+     "run": {
+      "state": "none",
+      "run": null,
+      "generated_at": null,
+      "blocks": []
+     },
+     "reference": {
+      "state": "none",
+      "run": null
+     },
+     "events": {
+      "state": "none_read",
+      "labels": []
+     }
+    },
+    "test-call-spread-1045": {
+     "run": {
+      "state": "none",
+      "run": null,
+      "generated_at": null,
+      "blocks": []
+     },
+     "reference": {
+      "state": "none",
+      "run": null
+     },
+     "events": {
+      "state": "none_read",
+      "labels": []
+     }
+    },
+    "test-call-spread-1145": {
+     "run": {
+      "state": "none",
+      "run": null,
+      "generated_at": null,
+      "blocks": []
+     },
+     "reference": {
+      "state": "none",
+      "run": null
+     },
+     "events": {
+      "state": "none_read",
+      "labels": []
+     }
+    },
+    "test-call-spread-1245": {
+     "run": {
+      "state": "none",
+      "run": null,
+      "generated_at": null,
+      "blocks": []
+     },
+     "reference": {
+      "state": "none",
+      "run": null
+     },
+     "events": {
+      "state": "none_read",
+      "labels": []
+     }
+    },
+    "test-call-spread-1345": {
+     "run": {
+      "state": "none",
+      "run": null,
+      "generated_at": null,
+      "blocks": []
+     },
+     "reference": {
+      "state": "none",
+      "run": null
+     },
+     "events": {
+      "state": "none_read",
+      "labels": []
+     }
+    },
+    "test-call-spread-1445": {
+     "run": {
+      "state": "none",
+      "run": null,
+      "generated_at": null,
+      "blocks": []
+     },
+     "reference": {
+      "state": "none",
+      "run": null
+     },
+     "events": {
+      "state": "none_read",
+      "labels": []
+     }
+    },
+    "test-call-spread-1545": {
+     "run": {
+      "state": "none",
+      "run": null,
+      "generated_at": null,
+      "blocks": []
+     },
+     "reference": {
+      "state": "none",
+      "run": null
+     },
+     "events": {
+      "state": "none_read",
+      "labels": []
+     }
+    },
+    "test-condor-1015": {
+     "run": {
+      "state": "none",
+      "run": null,
+      "generated_at": null,
+      "blocks": []
+     },
+     "reference": {
+      "state": "none",
+      "run": null
+     },
+     "events": {
+      "state": "none_read",
+      "labels": []
+     }
+    },
+    "test-condor-1115": {
+     "run": {
+      "state": "none",
+      "run": null,
+      "generated_at": null,
+      "blocks": []
+     },
+     "reference": {
+      "state": "none",
+      "run": null
+     },
+     "events": {
+      "state": "none_read",
+      "labels": []
+     }
+    },
+    "test-condor-1215": {
+     "run": {
+      "state": "none",
+      "run": null,
+      "generated_at": null,
+      "blocks": []
+     },
+     "reference": {
+      "state": "none",
+      "run": null
+     },
+     "events": {
+      "state": "none_read",
+      "labels": []
+     }
+    },
+    "test-condor-1315": {
+     "run": {
+      "state": "none",
+      "run": null,
+      "generated_at": null,
+      "blocks": []
+     },
+     "reference": {
+      "state": "none",
+      "run": null
+     },
+     "events": {
+      "state": "none_read",
+      "labels": []
+     }
+    },
+    "test-condor-1415": {
+     "run": {
+      "state": "none",
+      "run": null,
+      "generated_at": null,
+      "blocks": []
+     },
+     "reference": {
+      "state": "none",
+      "run": null
+     },
+     "events": {
+      "state": "none_read",
+      "labels": []
+     }
+    },
+    "test-condor-1515": {
+     "run": {
+      "state": "none",
+      "run": null,
+      "generated_at": null,
+      "blocks": []
+     },
+     "reference": {
+      "state": "none",
+      "run": null
+     },
+     "events": {
+      "state": "none_read",
+      "labels": []
+     }
+    },
+    "test-put-spread-1000": {
+     "run": {
+      "state": "none",
+      "run": null,
+      "generated_at": null,
+      "blocks": []
+     },
+     "reference": {
+      "state": "none",
+      "run": null
+     },
+     "events": {
+      "state": "none_read",
+      "labels": []
+     }
+    },
+    "test-put-spread-1100": {
+     "run": {
+      "state": "none",
+      "run": null,
+      "generated_at": null,
+      "blocks": []
+     },
+     "reference": {
+      "state": "none",
+      "run": null
+     },
+     "events": {
+      "state": "none_read",
+      "labels": []
+     }
+    },
+    "test-put-spread-1200": {
+     "run": {
+      "state": "none",
+      "run": null,
+      "generated_at": null,
+      "blocks": []
+     },
+     "reference": {
+      "state": "none",
+      "run": null
+     },
+     "events": {
+      "state": "none_read",
+      "labels": []
+     }
+    },
+    "test-put-spread-1300": {
+     "run": {
+      "state": "none",
+      "run": null,
+      "generated_at": null,
+      "blocks": []
+     },
+     "reference": {
+      "state": "none",
+      "run": null
+     },
+     "events": {
+      "state": "none_read",
+      "labels": []
+     }
+    },
+    "test-put-spread-1400": {
+     "run": {
+      "state": "none",
+      "run": null,
+      "generated_at": null,
+      "blocks": []
+     },
+     "reference": {
+      "state": "none",
+      "run": null
+     },
+     "events": {
+      "state": "none_read",
+      "labels": []
+     }
+    },
+    "test-put-spread-1500": {
+     "run": {
+      "state": "none",
+      "run": null,
+      "generated_at": null,
+      "blocks": []
+     },
+     "reference": {
+      "state": "none",
+      "run": null
+     },
+     "events": {
+      "state": "none_read",
+      "labels": []
+     }
+    },
+    "loose-fly": {
+     "run": {
+      "state": "none",
+      "run": null,
+      "generated_at": null,
+      "blocks": []
+     },
+     "reference": {
+      "state": "none",
+      "run": null
+     },
+     "events": {
+      "state": "none_read",
+      "labels": []
+     }
+    }
+   }
+  },
+  "/api/automations/readings": {
+   "automations": [
+    {
+     "name": "calendar-7-30",
+     "group": "core",
+     "pinned": "builder-made-up",
+     "withheld": false,
+     "error": null,
+     "state": "inside",
+     "paper": null,
+     "reference": null
+    },
+    {
+     "name": "long-put-1030",
+     "group": "core",
+     "pinned": "builder-made-up",
+     "withheld": false,
+     "error": null,
+     "state": "early",
+     "paper": null,
+     "reference": null
+    }
+   ],
+   "error": null
+  }
+ }
+}

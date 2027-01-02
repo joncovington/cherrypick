@@ -4,11 +4,10 @@ import type { AutomationReadiness, BuilderAutomation, BuilderSchema, BuilderToda
 import { Card } from "../../components/DataTable";
 import { Section } from "../../components/Section";
 import { WarnChip } from "../../components/WarnChip";
-import { builderDraft, builderToday, useAutomationsReadiness, useGroupsEdit } from "../../lib/api";
+import { builderDraft, builderToday, useAutomationsReadiness } from "../../lib/api";
 import { etToday } from "../../lib/etTime";
 import { automationHref } from "../Automations/automationsModels";
 import { ReadinessFor } from "../Automations/Readiness";
-import { retiredNames } from "../Backtest/libraryView";
 import { help, shortDay } from "../Earnings/EarningsParts";
 import { StateChip, type Spec } from "./BuilderForm";
 import { TodayView } from "./BuilderToday";
@@ -181,7 +180,6 @@ export function SavedView({
   const [today, setToday] = useState<BuilderToday | null>(null);
   const [busy, setBusy] = useState(false);
   const payoff = usePayoff(name, undefined);
-  const groups = useGroupsEdit().data;
   const W = schema.words;
   useEffect(() => {
     let live = true;
@@ -200,8 +198,9 @@ export function SavedView({
     setBusy(false);
     setToday(r.error ? { name, state: "not_decided", reason: r.error } : r);
   };
-  const retired = retiredNames(groups).has(name);
-  const group = groups?.groups.find((g) => g.name === a?.group);
+  const retired = a?.state === "retired";
+  const groupOff = a?.state === "off_group";
+  const on = a?.state ? a.state === "on" || a.state === "waiting" : a?.enabled === true;
   const said = a?.strategy ? { name: a.strategy.strategy, settings: a.strategy.settings } : null;
   const words = W && spec ? automationWords(W, schema, spec, said, a?.structure).paragraph : null;
   const rows = W && spec ? ruleRows(W, schema, spec, a?.structure) : null;
@@ -216,17 +215,17 @@ export function SavedView({
         chips={
           <>
             <WarnChip
-              tone={a?.enabled && !retired && group?.enabled !== false ? "ok" : "plain"}
-              label={retired ? "retired" : a?.enabled ? (group?.enabled === false ? "on, group off" : "on") : "off"}
+              tone={on ? "ok" : "plain"}
+              label={retired ? "retired" : groupOff ? "on, group off" : on ? "on" : "off"}
               title="Its switch"
             >
               {retired
                 ? "It was retired, so it takes no new trade."
-                : a?.enabled
-                  ? group?.enabled === false
-                    ? "Its own switch is on and its group's is off, so it does not trade on paper."
-                    : "Its own switch is on, so it trades on paper from its start date."
-                  : "Its own switch is off, so it does not trade on paper."}{" "}
+                : groupOff
+                  ? "Its own switch is on and its group's is off, so it does not trade on paper."
+                  : on
+                    ? "Its own switch is on, so it trades on paper from its start date."
+                    : "Its own switch is off, so it does not trade on paper."}{" "}
               Switches are on the Groups tab.
             </WarnChip>
             <span className="chip">{a?.start ? `${a.start > etToday() ? "starts" : "since"} ${shortDay(a.start)}` : "no start date"}</span>

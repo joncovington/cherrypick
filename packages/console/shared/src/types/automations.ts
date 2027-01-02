@@ -157,6 +157,9 @@ export interface AutomationsLine {
   drawdown: number;
   /** The running net after each closed trade, in exit order. */
   curve: Array<{ x: string; y: number }>;
+  /** The points of `curve` its largest fall runs between, `start` null where it fell from the zero before
+   *  the first trade; null where it never fell. Only a group's line carries it. */
+  fall?: { start: number | null; end: number } | null;
   /** Closed trades that settled with a far leg at its floor (the ledger's `floor_settled`), counted inside `net`. */
   floorSettled: number;
   /** Net without them: null when every closed trade is one. */
@@ -223,6 +226,8 @@ export interface GroupsEditMember {
   from: string | null;
   verdict: AutomationVerdict;
   symbol: string | null;
+  /** What it trades in a few words ("Iron condor"); null with no legs. Absent from an older module. */
+  structure?: string | null;
   shipped: boolean;
   forward: boolean;
   /** The start switching it on now gives it: today while its entry is more than the stream lead away, else
@@ -444,7 +449,10 @@ export interface BuilderAutomation {
   /** The strategy whose settings write its legs, or null. `exact`: they write its expiry too, so the form
    *  may change it by its settings. */
   strategy?: BuilderStrategyMatch | null;
+  /** Off too while its group is off; `state` says which. */
   enabled: boolean;
+  /** The state the Groups page gives it; null from an older module. */
+  state?: AutomationState | null;
   note: string | null;
   start: string | null;
   register: { item: number; verdict: string } | null;
@@ -1308,6 +1316,8 @@ export interface AutomationsGroupUnit {
   members: string[];
   /** Its members' closed trades stacked as sized, in the performance page's line. */
   line: AutomationsLine;
+  /** What its members hold open, at the middle price; null where they hold nothing. */
+  open?: AutomationsOpenMark | null;
   /** Net and drawdown as shares of the allocation each trade's session carried, added (never compounded);
    *  `since` the first session counted, `changes` the dates the budget changed. Null without one. */
   against_allocation: { net: number | null; drawdown: number | null; since?: string | null; changes?: string[] } | null;
@@ -1347,7 +1357,7 @@ export interface AutomationsGroupUnit {
 /** `GET /api/automations/groups/read`: every group as a unit, and the automations in none as one line. */
 export interface AutomationsGroupsRead {
   groups: AutomationsGroupUnit[];
-  ungrouped: { members: string[]; line: AutomationsLine };
+  ungrouped: { members: string[]; line: AutomationsLine; open?: AutomationsOpenMark | null };
   error: string | null;
 }
 

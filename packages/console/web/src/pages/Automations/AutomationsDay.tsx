@@ -472,14 +472,14 @@ function NextCard({ doc }: { doc: AutomationsDay }) {
 
 /** Where the picked automation sits under the list (a tablet, a phone), a press brings its graph into view. Counted,
  *  so pressing the one already picked goes there too. Side by side, nothing moves. */
-function usePickJump(): () => void {
+export function usePickJump(): () => void {
   const [presses, press] = useState(0);
   const seen = useRef(0);
   useEffect(() => {
     if (presses === seen.current) return;
     seen.current = presses;
-    const list = document.querySelector(".ad-layout .pk-names");
-    const pick = document.querySelector(".ad-layout .pk-trade");
+    const list = document.querySelector(".pk-layout .pk-names");
+    const pick = document.querySelector(".pk-layout .pk-trade");
     if (list === null || pick === null || pick.getBoundingClientRect().left > list.getBoundingClientRect().left + 8) return;
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     pick.scrollIntoView({ block: "start", behavior: still ? "auto" : "smooth" });

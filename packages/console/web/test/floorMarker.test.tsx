@@ -12,7 +12,6 @@ import type {
   GroupsEditView,
 } from "@console/shared";
 import { AutomationsCosts, AutomationsPerformancePage, ClosedStructures } from "../src/pages/Automations/AutomationsPages";
-import { GroupUnitBody } from "../src/pages/Automations/GroupUnit";
 import { PremiumCard } from "../src/pages/Automations/AutomationDid";
 import { DrawdownCard } from "../src/pages/Automations/AutomationRecord";
 import { GroupsFlow } from "../src/pages/Automations/AutomationsGroups";
@@ -151,18 +150,6 @@ describe("a group (#1742)", () => {
     together: null,
   });
 
-  it("puts the count and the P&L without them in the net tile's foot, and flags the drawdown", () => {
-    const out = html(<GroupUnitBody g={unit(COMBINED)} />);
-    expect(out).toContain("no allocation set; 1 settled at a floor, P&amp;L without it $300.00");
-    expect(out).toContain(`${FLAG}`);
-    expect(out).toContain("largest fall of the members&#x27; running net; counts 1 trade settled at a floor");
-    expect(out).toContain("⚑ 1 floor</button>");
-  });
-
-  it("flags nothing for a measured group", () => {
-    expect(html(<GroupUnitBody g={unit(MEASURED)} />)).not.toContain("⚑");
-  });
-
   const m = (name: string): GroupsEditMember => ({
     name,
     enabled: true,
@@ -181,27 +168,34 @@ describe("a group (#1742)", () => {
     groups: [{ name: "demo-group", enabled: true, members: [m("demo-floor"), m("demo-ok")] }],
     ungrouped: [],
   };
-  const seeded = () => {
+  const seeded = (l: AutomationsLine = COMBINED) => {
     const c = new QueryClient();
     c.setQueryData(["automations-performance"], PERF);
+    c.setQueryData(["automations-group-units"], {
+      groups: [unit(l)],
+      ungrouped: { members: [], line: line({ trades: 0, net: 0, netPriced: null }) },
+      error: null,
+    });
     return c;
   };
 
-  it("chips the group's net, all, and names its net without them in the index note", () => {
+  it("chips the group in the list of every group, with its P&L without the floor", () => {
     const out = html(<GroupsFlow view={VIEW} />, seeded(), "/automations/groups");
-    expect(out.match(/class="chip chip-warn modelled-chip"/g)?.length).toBe(1);
-    expect(out).toContain("⚑ 1 trade settled at a floor");
-    expect(out).toContain("demo-group: $300.00 without it.");
-    // On the name, the first column, so it shows however the table scrolls.
-    expect(out).toMatch(/>demo-group<\/a> <span class="chip chip-warn modelled-chip"/);
+    expect(out.match(/⚑ 1 at a floor · P&amp;L without it \$300\.00/g)).toHaveLength(1);
   });
 
-  it("chips the floored member's net, all, and gives the members' P&L without it", () => {
+  it("chips the group's own net, the floored automation's row and its card, and no other row", () => {
     const out = html(<GroupsFlow view={VIEW} />, seeded(), "/automations/groups?group=demo-group");
-    expect(out.match(/class="chip chip-warn modelled-chip"/g)?.length).toBe(1);
-    expect(out).toContain("⚑ 1 trade of demo-floor settled at a floor");
-    expect(out).toMatch(/>demo-floor<\/a> <span class="chip chip-warn modelled-chip"/);
-    expect(out).toContain("P&amp;L without it is $300.00.");
+    expect(out.match(/⚑ 1 at a floor · P&amp;L without it \$300\.00/g)).toHaveLength(1);
+    expect(out.match(/class="chip chip-warn modelled-chip"/g)).toHaveLength(1);
+    // The picked one holds nothing but the floored trade, so there is no measured close to give.
+    expect(out).toContain("no measured close without it");
+  });
+
+  it("flags nothing for a measured group", () => {
+    const c = seeded(MEASURED);
+    c.setQueryData(["automations-performance"], { ...PERF, arms: { "demo-ok": MEASURED } });
+    expect(html(<GroupsFlow view={VIEW} />, c, "/automations/groups?group=demo-group")).not.toContain("⚑");
   });
 });
 
@@ -258,11 +252,9 @@ describe("the other modelled kinds (#1936)", () => {
       refused: { cap: 0, share: 0, unknown: 0, latest: [] },
       together: null,
     };
-    const unit = html(<GroupUnitBody g={g} />);
-    expect(unit).toContain("⚑ 1 stand-in · 1 bounded</button>");
-    expect(unit).toContain("no allocation set<"); // the net tile's floor foot: no floor, no figure
     const c = new QueryClient();
     c.setQueryData(["automations-performance"], KINDS);
+    c.setQueryData(["automations-group-units"], { groups: [g], ungrouped: { members: [], line: MEASURED }, error: null });
     const view: GroupsEditView = {
       today: "2026-11-18",
       next_session: "2026-11-19",
@@ -287,13 +279,12 @@ describe("the other modelled kinds (#1936)", () => {
       ungrouped: [],
     };
     const index = html(<GroupsFlow view={view} />, c, "/automations/groups");
-    expect(index).toMatch(/>demo-group<\/a> <span class="chip chip-warn modelled-chip"[^>]*>⚑<span class="modelled-chip-word"> bounded/);
-    expect(index).toContain("⚑ 1 trade closed beyond the stored band");
+    expect(index).toMatch(/class="chip chip-warn modelled-chip"[^>]*>⚑<span class="modelled-chip-word"> stand-in · bounded/);
     expect(index).not.toContain("without");
     const members = html(<GroupsFlow view={view} />, c, "/automations/groups?group=demo-group");
-    expect(members).toMatch(/>demo-band<\/a> <span class="chip chip-warn modelled-chip"/);
-    expect(members).toContain("⚑ 1 trade of demo-band closed beyond the stored band");
-    expect(members).not.toContain("without");
+    expect(members.match(/class="chip chip-warn modelled-chip"/g)).toHaveLength(1);
+    expect(members).toContain("counts 1 trade closed on a stand-in quote and 1 trade closed beyond the stored band");
+    expect(members).not.toContain("P&amp;L without");
   });
 
   it("chips each kind on its history row, counts each under the table, and keeps the totals chip to the floor", () => {

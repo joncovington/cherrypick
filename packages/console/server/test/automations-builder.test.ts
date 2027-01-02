@@ -72,6 +72,11 @@ describe("the automation builder read", () => {
     expect([older!.structure, older!.strategy]).toEqual([null, null]);
   });
 
+  it("keeps the state the module gives it, and none it does not know", () => {
+    const state = (v: unknown) => shapeBuilder({ automations: [{ ...ROW, state: v }] })[0]!.state;
+    expect([state("off_group"), state("retired"), state("asleep"), state(undefined)]).toEqual(["off_group", "retired", null, null]);
+  });
+
   it("keeps the windows a run may take and each need's reason, end and monthly alternative", () => {
     const window = { key: "vendor-mid-spx-to36:2025-12-02:2026-11-16", start: "2025-12-02", end: "2026-11-16", source: "vendor-mid-spx-to36",
       licensed: true, density: 0.99, thin: false, holds: "SPX every expiry 29-36 days out" }; // prettier-ignore

@@ -3,9 +3,9 @@ most risk it held at once against its cap, the entries its cap or a member's sha
 closely its members' results move together. Pure over the ledger's rows and the config.
 
 - **The group's line** is `analytics`' line over its members' closed trades, stacked as sized, with the
-  running net after each one (`curve`), so the console's performance and costs pages can show a group as
-  they show an automation. Membership is the config's now: an automation moved between groups takes its
-  history with it.
+  running net after each one (`curve`) and the stretch of it that was the drawdown (`fall`), so the
+  console's performance and costs pages can show a group as they show an automation. Membership is the
+  config's now: an automation moved between groups takes its history with it.
 - **Against its allocation**: the net and the drawdown as a share of the allocation, each trade's net
   read against the allocation the group carried on the session it closed (`config.budget_at`) and the
   shares added, never compounded (the configured figure, a group's allocation being fixed). With one
@@ -40,14 +40,27 @@ from . import config as config_mod
 NO_GROUP = None
 
 
+def largest_fall(running: list[float]) -> dict | None:
+    """The points of `running` the largest fall runs between, as `analytics.drawdown` measures it: {"start":
+    the index it fell from, None where that is the zero before the first trade, "end"}; None where it never
+    fell."""
+    peak, at, worst, best = 0.0, None, 0.0, None
+    for i, v in enumerate(running):
+        if v > peak:
+            peak, at = v, i
+        if round(peak - v, 2) > worst:
+            worst, best = round(peak - v, 2), {"start": at, "end": i}
+    return best
+
+
 def line(rows: list[dict]) -> dict:
-    """`analytics`' line with the running net after each closed trade, in exit order."""
+    """`analytics`' line with the running net after each closed trade, in exit order, and its largest fall."""
     ordered = sorted(rows, key=lambda r: (r["exit_session"] or "", r["entry_session"], r["arm"]))
     run, curve = 0.0, []
     for r in ordered:
         run += float(r["net_pnl"])
         curve.append({"x": r["exit_session"], "y": round(run, 2)})
-    return {**analytics._line(ordered), "curve": curve}
+    return {**analytics._line(ordered), "curve": curve, "fall": largest_fall([p["y"] for p in curve])}
 
 
 def peak_risk(positions: list[dict]) -> dict | None:

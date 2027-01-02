@@ -423,31 +423,57 @@ describe("one automation's page", () => {
     expect(out).not.toContain("changes staged");
   });
 
-  it("reads what a group holds at its mark where nothing has closed, never a green $0 (#1742)", () => {
-    const held = { "iron-condor-1345": { positions: 2, marked: -1107.5 } };
-    const arms = { "iron-condor-1345": line({}) };
-    const page = (url: string) =>
-      html(
-        <Routes>
-          <Route path="automations/groups" element={<AutomationsGroupsPage />} />
-        </Routes>,
-        client(VIEW, arms, held),
-        url,
-      );
-    expect(page("/automations/groups")).toContain("open -$1,107.50 marked");
-    expect(page("/automations/groups?group=default")).toContain("open -$1,107.50 marked");
-    expect(page("/automations/groups")).not.toContain("$0.00");
-    const unmarked = html(
+  /** The groups pages at `url`, each group's figures as the server sends them. */
+  const groups = (
+    url: string,
+    view: GroupsEditView,
+    arms: Record<string, AutomationsLine>,
+    open: Record<string, AutomationsOpenMark>,
+    unit: { line: AutomationsLine; open: AutomationsOpenMark | null },
+  ) => {
+    const c = client(view, arms, open);
+    c.setQueryData(["automations-group-units"], {
+      groups: [
+        {
+          name: "default",
+          members: [],
+          member_risk: [],
+          against_allocation: null,
+          risk: null,
+          refused: { cap: 0, share: 0, unknown: 0, latest: [] },
+          together: null,
+          ...unit,
+        },
+      ],
+      ungrouped: { members: [], line: line({}), open: null },
+      error: null,
+    });
+    return html(
       <Routes>
         <Route path="automations/groups" element={<AutomationsGroupsPage />} />
       </Routes>,
-      client(VIEW, arms, { "iron-condor-1345": { positions: 1, marked: null } }),
-      "/automations/groups",
+      c,
+      url,
     );
-    expect(unmarked).toContain("open · 1 not marked yet");
+  };
+  const cell = (out: string, label: string) =>
+    [...out.matchAll(new RegExp(`data-label="${label}">(.*?)</a>`, "g"))].map((x) => x[1]!.split("data-label")[0]!);
+
+  it("reads what a group holds at its mark where nothing has closed, never a $0 (#1742)", () => {
+    const held = { "iron-condor-1345": { positions: 2, marked: -1107.5 } };
+    const arms = { "iron-condor-1345": line({}) };
+    for (const url of ["/automations/groups", "/automations/groups?group=default"]) {
+      const out = groups(url, VIEW, arms, held, { line: line({}), open: { positions: 2, marked: -1107.5 } });
+      expect(out).toContain("-$1,107.50");
+      expect(out).not.toContain("$0.00");
+    }
+    const unmarked = { positions: 1, marked: null };
+    const out = groups("/automations/groups", VIEW, arms, { "iron-condor-1345": unmarked }, { line: line({}), open: unmarked });
+    expect(cell(out, "Open now")[0]).toContain("n/r");
+    expect(out).not.toContain("$0.00");
   });
 
-  it("keeps a group's closed net where a member has closed a trade, and reads the held mark only where none has (#1742)", () => {
+  it("keeps closed net and what is open in columns of their own, for the group and each automation (#1742)", () => {
     const view: GroupsEditView = {
       ...VIEW,
       groups: [{ name: "default", enabled: false, members: [m("closed-one"), m("held-one")] }],
@@ -455,21 +481,13 @@ describe("one automation's page", () => {
     };
     const arms = { "closed-one": line({ trades: 2, net: 50 }), "held-one": line({}) };
     const open = { "closed-one": { positions: 1, marked: 7.25 }, "held-one": { positions: 1, marked: -3 } };
-    const page = (url: string) =>
-      html(
-        <Routes>
-          <Route path="automations/groups" element={<AutomationsGroupsPage />} />
-        </Routes>,
-        client(view, arms, open),
-        url,
-      );
-    const index = page("/automations/groups");
-    expect(index).toContain("$50.00"); // the group's net: the one member that closed
-    expect(index).not.toContain("open $7.25 marked");
-    const members = page("/automations/groups?group=default");
-    expect(members).toContain("$50.00");
-    expect(members).toContain("open -$3.00 marked");
-    expect(members).not.toContain("open $7.25 marked");
+    const unit = { line: line({ trades: 2, net: 50 }), open: { positions: 2, marked: 4.25 } };
+    const index = groups("/automations/groups", view, arms, open, unit);
+    expect(cell(index, "Closed net")[0]).toContain("$50.00");
+    expect(cell(index, "Open now")[0]).toContain("$4.25");
+    const members = groups("/automations/groups?group=default", view, arms, open, unit);
+    expect(members).toMatch(/data-label="Open now">.{0,60}\$7\.25.*data-label="Closed net">.{0,60}\$50\.00/);
+    expect(members).toMatch(/data-label="Open now">.{0,60}-\$3\.00/);
   });
 
   it("marks the groups tab on the rail", () => {

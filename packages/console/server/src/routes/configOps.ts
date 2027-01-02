@@ -4,6 +4,7 @@ import type { ConsoleConfig } from "../config.js";
 import { callConfigCli, statusForCode, type BridgeOk, type BridgeRequest, type BridgeResult } from "../services/configBridge.js";
 import { readLockStatus } from "../services/liveLock.js";
 import { backtestResultsOn, getFeatures, getPageFeatures, invalidateFeatures } from "../services/featuresBridge.js";
+import { invalidateGroupUnits } from "../readers/automationGroupsRead.js";
 import { invalidateAutomationsBuilder } from "../services/automationsBuilderBridge.js";
 import { invalidateAutomationReadiness } from "../readers/automationReadiness.js";
 import { invalidateAutomationGroups } from "../services/automationsGroupsBridge.js";
@@ -474,6 +475,7 @@ export function registerConfigRoutes(app: FastifyInstance, config: ConsoleConfig
       });
     }
     invalidateAutomationGroups();
+    invalidateGroupUnits();
     invalidateAutomationsBuilder();
     invalidateAutomationReadiness();
     const moved = Array.isArray(result["moved"]) ? (result["moved"] as string[]) : [];

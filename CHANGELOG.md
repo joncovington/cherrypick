@@ -25,6 +25,11 @@ beyond the latest release.
   rule in plain words and whether that part was backtested; to change one you work on a copy. "Today, live" is now
   **Would it enter now?**, and lists what each rule read, which one stops it, and which were not reached. A draft you
   leave is offered back until you reload the page.
+- **The automation groups page says what trades and why not.** It opens with how many automations trade now and what
+  stops each of the rest. Open a group, now named in the page's title, to see how it is doing against its money, its
+  budget and limits, each automation with its own switch, and whether they win and lose on the same days. Press an
+  automation and it answers in one word: yes, not yet or no. The builder's start page also shows retired automations,
+  and ones whose group is off, as such from the first look.
 - **Data jobs can say why they failed.** A fetch can now tell the suite that its source is down, that only part of the
   data came, or that the data can no longer be had, and the suite waits, retries or stops asking to match. Six use it: the
   market files, the index bars, the SEC filings, Yahoo's closes, the check against them, and the broker stage

@@ -31,14 +31,28 @@ export function limitCount(text: string): number | undefined | null {
   return Number.isInteger(n) && n > 0 ? n : null;
 }
 
+/** The limits' names, and the same-bet rule's choices, until the module's words (`words.GROUP_LIMITS`) load:
+ *  the same words, so a raw key is never shown. */
+const LIMIT_NAMES: Record<LimitKey, string> = { per_day: "Entries a day", max_open: "Most open", exclude: "Same bet" };
+const SAME_BET: Record<string, string> = {
+  "": "allowed",
+  same_side: "one per symbol and side",
+  same_side_expiry: "one per symbol, side and expiry",
+};
+
+/** A limit's label, as its row reads it. */
+export function limitName(k: LimitKey, w: LimitWords): string {
+  return w?.[k]?.label ?? LIMIT_NAMES[k];
+}
+
 /** A limit's label in lower case, as a sentence or the change list reads it. */
 export function limitLabel(k: LimitKey, w: LimitWords): string {
-  return (w?.[k]?.label ?? k).toLowerCase();
+  return limitName(k, w).toLowerCase();
 }
 
 /** A limit's value as the change list shows it: blank reads "any", no same-bet rule its "allowed". */
 export function limitValue(k: LimitKey, v: number | string | undefined, w: LimitWords): string {
-  if (k === "exclude") return w?.exclude?.choices?.[String(v ?? "")] ?? (v === undefined ? "allowed" : String(v));
+  if (k === "exclude") return w?.exclude?.choices?.[String(v ?? "")] ?? SAME_BET[String(v ?? "")] ?? String(v);
   return v === undefined ? "any" : String(v);
 }
 
@@ -46,12 +60,7 @@ export function limitValue(k: LimitKey, v: number | string | undefined, w: Limit
  *  rule), else its sentence with the value put in. */
 function sentence(k: LimitKey, v: number | string, w: LimitWords): string {
   const words = w?.[k];
-  return words?.values?.[k]?.[String(v)] ?? words?.sentence.replace(`{${k}}`, String(v)) ?? `${k} ${String(v)}`;
-}
-
-/** Each limit `b` sets, as its sentence; none set reads as nothing. */
-export function limitSentences(b: Partial<GroupBudget> | undefined, w: LimitWords): string[] {
-  return LIMIT_KEYS.filter((k) => b?.[k] !== undefined).map((k) => sentence(k, b![k]!, w));
+  return words?.values?.[k]?.[String(v)] ?? words?.sentence.replace(`{${k}}`, String(v)) ?? `${limitLabel(k, w)} ${limitValue(k, v, w)}`;
 }
 
 /** Whether any limit differs between `a` and `b`. */
@@ -65,8 +74,8 @@ export function pendingWords(today: GroupBudget | undefined, pending: GroupBudge
   const was = today ?? {};
   const parts: string[] = [];
   if (was.allocation !== pending.allocation)
-    parts.push(pending.allocation === undefined ? "no allocation" : `allocation ${money(pending.allocation)}`);
-  if (was.max_risk !== pending.max_risk) parts.push(pending.max_risk === undefined ? "no max risk" : `max risk ${money(pending.max_risk)}`);
+    parts.push(pending.allocation === undefined ? "no money set" : `money ${money(pending.allocation)}`);
+  if (was.max_risk !== pending.max_risk) parts.push(pending.max_risk === undefined ? "no risk cap" : `risk cap ${money(pending.max_risk)}`);
   if (JSON.stringify(was.shares ?? {}) !== JSON.stringify(pending.shares ?? {})) {
     const n = Object.keys(pending.shares ?? {}).length;
     parts.push(n === 0 ? "no shares" : `${String(n)} share${n === 1 ? "" : "s"}`);

@@ -1,3 +1,4 @@
+import { useParams, useSearchParams } from "react-router-dom";
 import { ChangesSlide } from "../../components/changes/ChangesSlide";
 import { useAutomations, useAutomationsPerformance } from "../../lib/api";
 import { PaperLiveBadge } from "../../components/shell/PaperLiveBadge";
@@ -12,7 +13,7 @@ import {
   AutomationsToday,
 } from "../../pages/Automations/AutomationsPages";
 import { AutomationsTodayHead } from "../../pages/Automations/AutomationsDay";
-import { AutomationsGroupsPage } from "../../pages/Automations/AutomationsGroups";
+import { AutomationsGroupsHead, AutomationsGroupsPage, groupLeaf } from "../../pages/Automations/AutomationsGroups";
 import { AutomationsEntriesPage } from "../../pages/Automations/AutomationEntries";
 import { AutomationsVsBacktestPage } from "../../pages/Automations/AutomationsVsBacktest";
 import { AutomationsBuilderHead, BuilderPage } from "../../pages/Builder/BuilderPage";
@@ -31,6 +32,9 @@ const LABEL = Object.fromEntries(AUTOMATIONS_SLIDES.map((s) => [s.id, s.label]))
 export function AutomationsLightbox({ slide }: { slide: string }) {
   const { data, isLoading } = useAutomations();
   const perf = useAutomationsPerformance();
+  // An automation's own page sits under the groups tab, with the address of its own.
+  const { name } = useParams();
+  const [params] = useSearchParams();
   const iteration = data?.lastIteration ?? null;
   const loopState = iteration === null ? "no-data" : iteration.ageSeconds < 900 ? "live" : "idle";
 
@@ -42,7 +46,12 @@ export function AutomationsLightbox({ slide }: { slide: string }) {
       render: () => <AutomationsToday data={data} loading={isLoading} />,
     },
     { id: "builder", label: LABEL.builder, head: () => <AutomationsBuilderHead />, render: () => <BuilderPage /> },
-    { id: "groups", label: LABEL.groups, render: () => <AutomationsGroupsPage /> },
+    {
+      id: "groups",
+      label: LABEL.groups,
+      head: name === undefined ? () => <AutomationsGroupsHead /> : undefined,
+      render: () => <AutomationsGroupsPage />,
+    },
     { id: "positions", label: LABEL.positions, render: () => <AutomationsPositions data={data} /> },
     { id: "history", label: LABEL.history, render: () => <AutomationsHistory data={data} /> },
     { id: "decisions", label: LABEL.decisions, render: () => <AutomationsDecisions /> },
@@ -59,6 +68,7 @@ export function AutomationsLightbox({ slide }: { slide: string }) {
       module="automations"
       slide={slide}
       slides={slides}
+      leaf={slide === "groups" && name === undefined ? groupLeaf(params) : undefined}
       badge={<PaperLiveBadge mode="paper" />}
       loopPill={
         <LoopPill

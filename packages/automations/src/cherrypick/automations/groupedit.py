@@ -67,7 +67,7 @@ from cherrypick.core import calendar as cal
 from cherrypick.core import signallib
 
 from . import arms as arms_mod
-from . import budgets, feed
+from . import budgets, enrollment, feed, strategies
 from . import config as config_mod
 from . import sketch as sketch_mod
 
@@ -194,10 +194,10 @@ def view(config: dict, today: date | datetime | None = None) -> dict:
     max_risk?, shares?, members: [...]}], "ungrouped": [...]}, each automation as {name, enabled (its own
     switch), start (its own), state, from (the date a `waiting` one starts), on_from (the start a switch
     on now gives it: `start_for`, or a later start it has, or its own with a forward rule), earliest (the
-    first date its own start may be set to: `start_for`), verdict, symbol,
-    shipped, forward}; each group's `on_from` is the start switching it on now gives, its members switched on
-    as they are (`_group_start`). `next_session` is when a budget change starts. `today` is a date, a
-    datetime, or None for now (`_clock`)."""
+    first date its own start may be set to: `start_for`), verdict, symbol, structure (what it trades in a
+    few words), shipped, forward}; each group's `on_from` is the start switching it on now gives, its
+    members switched on as they are (`_group_start`). `next_session` is when a budget change starts. `today`
+    is a date, a datetime, or None for now (`_clock`)."""
     when = today if today is not None else now_et()
     today, first = _clock(when)
     lead = int(config_mod.defaults(config)["stream_lead_minutes"])
@@ -220,6 +220,7 @@ def view(config: dict, today: date | datetime | None = None) -> dict:
             "from": start_from,
             "verdict": (arm.get("register") or {}).get("verdict"),
             "symbol": arm.get("symbol"),
+            "structure": enrollment.structure_name(arm, strategies.recognize(arm)),
             "shipped": name in arms_mod.ARMS,
             "forward": arm.get("forward") is not None,
             "on_from": _on_from(arm, when, lead),
