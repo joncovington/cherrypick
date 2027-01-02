@@ -122,6 +122,7 @@ import { readAutomationReadingFor } from "../readers/automationReading.js";
 import { readAllAutomationReadings } from "../readers/automationReadings.js";
 import { readAutomationEntriesFor, readAutomationsEntries } from "../readers/automationEntries.js";
 import { SESSION, readAutomationsDay } from "../readers/automationsDay.js";
+import { readAutomationsOpen } from "../readers/automationsOpen.js";
 import { readAutomationConditionsFor } from "../readers/automationConditions.js";
 import { readGroupUnits } from "../readers/automationGroupsRead.js";
 import { readAutomationsReadiness } from "../readers/automationReadiness.js";
@@ -719,6 +720,8 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
     if (date !== null && !SESSION.test(date)) return reply.code(400).send({ error: "date: YYYY-MM-DD" });
     return readAutomationsDay(date);
   });
+  // Everything the automations hold now: worth, strikes, paths, what would end each, and what they can lose.
+  app.get("/api/automations/open", async () => readAutomationsOpen());
   // Each automation's readiness to be switched on: three warnings, never a refusal (the automations
   // package answers them from the backtest package's finished runs).
   app.get("/api/automations/readiness", async () => readAutomationsReadiness());

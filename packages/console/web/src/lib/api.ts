@@ -79,6 +79,7 @@ import type {
   SessionsAhead,
   AutomationsEntries,
   AutomationsDay,
+  AutomationsOpen,
   ChangesModule,
   ModuleChanges,
   AutomationsGroupsRead,
@@ -2413,6 +2414,17 @@ export function useAutomationsDay(date: string | null) {
     queryKey: ["automations-day", date],
     queryFn: () =>
       getJson<AutomationsDay>(date === null ? "/api/automations/day" : `/api/automations/day?date=${encodeURIComponent(date)}`),
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+    placeholderData: (prev) => prev,
+  });
+}
+
+/** Everything the automations hold now. */
+export function useAutomationsOpen() {
+  return useQuery<AutomationsOpen>({
+    queryKey: ["automations-open"],
+    queryFn: () => getJson<AutomationsOpen>("/api/automations/open"),
     staleTime: 30_000,
     refetchInterval: 60_000,
     placeholderData: (prev) => prev,

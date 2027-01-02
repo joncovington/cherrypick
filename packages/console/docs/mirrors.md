@@ -154,6 +154,11 @@ a mirror with a test against the module itself. These are the current ones.
   refused before a process starts. `server/test/automations-day.test.ts` pins the shape and, last,
   runs the module's own `day.read` over a ledger the paper loop's own test world writes (this checkout's
   source), skipping visibly when Python cannot.
+- **What the automations hold is bridged** (`readers/automationsOpen.ts`, memoised 30 s):
+  `python -m cherrypick.automations.cli open` gives Automations' `positions` tab every open trade with its net after
+  entry costs, its path, what would end it, and the sums by automation and by day. The reader only turns the keys to
+  camelCase; a failure is `{ok: false, error}`, never an empty book. `server/test/automations-open.test.ts` runs the
+  module's own `openread.read` over a ledger the paper loop's test world writes, skipping visibly when Python cannot.
 - **The ticker tape's symbol list** (`readers/tape.ts`, `requestedSymbols`) reads the stream request files as
   the streamer does: `core.streamrequests.union_symbols` plus the non-option part of `union_legs`, without
   running a `leg_sources` query. `server/test/tape-requests-mirror.test.ts` runs core's own functions (this

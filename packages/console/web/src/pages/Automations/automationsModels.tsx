@@ -94,35 +94,6 @@ export function dailyCurve(line: AutomationsLine): Array<{ x: string; y: number 
   return [...last.entries()].map(([x, y]) => ({ x, y }));
 }
 
-/** An open structure as a trade card: the order that opened it, then where it stands now. */
-export function openModel(p: AutomationsPosition): TradeCardModel {
-  const spot = p.mark?.spot ?? null;
-  const mid = p.entryMid;
-  const price = mid === null ? "—" : `${Math.abs(mid).toFixed(2)} ${mid >= 0 ? "cr" : "db"}`;
-  return {
-    key: p.positionId,
-    symbol: p.symbol,
-    spot: spot === null ? null : spot.toFixed(2),
-    shape: `${p.arm} · ${shapeWords(p.legs)} · exp ${p.expiration}`,
-    chips: <span className="chip">open</span>,
-    // An open structure's headline is what it is worth now before costs: the cash in plus the mark.
-    cash: p.unrealised,
-    side: [`entered at ${price} at mid${p.quantity > 1 ? ` × ${String(p.quantity)}` : ""}`, `entered ${p.entrySession}`],
-    bar: null,
-    hideBar: true,
-    barTitle: "",
-    label: p.mark?.value == null ? "no usable mark yet" : `marked ${p.mark.ts === "" ? "" : p.mark.ts.slice(11, 16)}`.trim(),
-    open: { date: p.entrySession, price },
-    legs: chainLegs(p.legs, p.quantity, p.expiration),
-    after: [
-      `now · close at mid ${p.mark?.value == null ? "—" : fmtCash(p.mark.value)}`,
-      `entry ${fmtCash(p.entryValue)}`,
-      p.capital === null ? "max loss not recorded" : `max loss ${money(p.capital)}`,
-    ],
-    foot: [`unrealised ${fmtCash(p.unrealised)}`, "entry + mark, before any cost"],
-  };
-}
-
 /** The open marks of several automations added: undefined when none holds a position, and unmarked when any one is. */
 export function sumOpen(list: Array<AutomationsOpenMark | undefined>): AutomationsOpenMark | undefined {
   const held = list.filter((o): o is AutomationsOpenMark => o !== undefined);

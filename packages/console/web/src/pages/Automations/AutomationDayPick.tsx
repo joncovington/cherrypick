@@ -15,8 +15,8 @@ import { Lead } from "../Live/PortfolioCards";
 import { Cash, Cost, Foot, More } from "../Meic/SummarySlide";
 import { automationHref, modelledOf } from "./automationsModels";
 
-const RIGHT: Record<string, string> = { P: "put", C: "call" };
-const strikeText = (k: number | null) => (k === null ? "n/r" : String(k));
+export const RIGHT: Record<string, string> = { P: "put", C: "call" };
+export const strikeText = (k: number | null) => (k === null ? "n/r" : String(k));
 const sold = (v: AutomationDayPosition): AutomationDayLeg[] => v.legs.filter((l) => (l.side ?? 0) < 0 && !l.far);
 
 /* --- the graph ------------------------------------------------------------------------------ */
@@ -165,7 +165,7 @@ const endedRows = (v: AutomationDayPosition, e: Ended, exit: string, net: string
   { label: net, value: <Cash v={e.net} />, total: true },
 ];
 
-function Legs({ v }: { v: AutomationDayPosition }) {
+export function Legs({ v }: { v: Pick<AutomationDayPosition, "legs" | "quantity" | "expiration"> }) {
   return (
     <ul className="ad-legs">
       {v.legs.map((l, i) => {

@@ -36,6 +36,10 @@ beyond the latest release.
   budget and limits, each automation with its own switch, and whether they win and lose on the same days. Press an
   automation and it answers in one word: yes, not yet or no. The builder's start page also shows retired automations,
   and ones whose group is off, as such from the first look.
+- **The automations positions page shows everything open in one place.** It opens with the net of every open trade after
+  entry fees and entry slippage, and the most they can lose. Each trade's strikes are drawn on a line with the price, so
+  you can see which are close to a strike they sold. Pick one to see its price and its net since it opened, what it
+  holds, and what would end it. Below, the most they can lose by automation and by the day each one closes or rolls.
 - **Data jobs can say why they failed.** A fetch can now tell the suite that its source is down, that only part of the
   data came, or that the data can no longer be had, and the suite waits, retries or stops asking to match. Nine use
   it: the market files, the index bars, the SEC filings, Yahoo's closes, the check against them, the broker stage
