@@ -244,6 +244,39 @@ def _split(row: dict[str, Any], parts: list[tuple[str, float]]) -> list[tuple[st
     return out
 
 
+def _whose(book: _Book, group: list[dict[str, Any]]) -> tuple[dict[str, str], set[str]]:
+    """({contract: the trade an order closes it for}, the trades it cannot be told between). The trade most of
+    the order's contracts belong to is the one it closes; trades alike in every contract go oldest first. A
+    contract closed in full needs no choice."""
+    wanted: dict[str, float] = {}
+    for r in group:
+        wanted[r["symbol"]] = wanted.get(r["symbol"], 0.0) + _qty(r)
+    holders = {sym: book.holders(sym, q) for sym, q in wanted.items()}
+    reach: dict[str, int] = {}
+    for held in holders.values():
+        for t in held:
+            reach[t] = reach.get(t, 0) + 1
+    chosen: dict[str, str] = {}
+    doubtful: set[str] = set()
+    for sym, held in holders.items():
+        if len(held) < 2 or sum(held.values()) <= abs(wanted[sym]) + EPS:
+            continue
+        most = max(reach[t] for t in held)
+        best = [t for t in book.trades if t in held and reach[t] == most]  # oldest first
+        alike = len({frozenset(book.symbols(t)) for t in held}) == 1
+        enough = held[best[0]] >= abs(wanted[sym]) - EPS or len(held) == 2
+        if alike or (len(best) == 1 and enough):
+            chosen[sym] = best[0]
+        else:
+            doubtful |= set(held)
+    return chosen, doubtful
+
+
+def _mark(unclear: dict[str, dict[str, str]], trades: Any, why: str, day: str) -> None:
+    for t in trades:
+        unclear.setdefault(t, {"why": why, "from": day})
+
+
 def build(
     rows: list[dict[str, Any]],
     ledger: dict[str, Any] | None,
@@ -253,8 +286,8 @@ def build(
     entry_closes: dict[str, dict[str, float]] | None = None,
     own_legs: bool = False,
 ) -> dict[str, Any]:
-    """{records, buckets, history_from, and for the audit: rolls, unclear, closing_from, held}: one account's
-    history as trade records.
+    """{records, buckets, history_from, rolls, unclear, closing_from, options_ended}: one account's history as
+    trade records, the last four for the audit alone.
 
     `own_legs` is the audit's reading, never the stored records': an order closing a contract two trades
     hold closes the lots of the trade whose other legs it closes too, not the oldest. Where nothing in the
@@ -262,7 +295,7 @@ def build(
 
     `rolls` is each trade a hand order closed lots of while opening new ones: the day and the gross P&L of
     those lots, null when the history does not hold all of their openings. `closing_from` is the day each
-    trade first closed anything, `held` the contracts it still holds."""
+    trade first closed anything, `options_ended` the day the last option of one that holds none was closed."""
     index = _ledger_index(ledger)
     book = _Book()
     buckets = {
@@ -329,7 +362,8 @@ def build(
 
     cash_rows: list[dict[str, Any]] = []
     rolls: list[dict[str, Any]] = []
-    unclear: dict[str, str] = {}
+    unclear: dict[str, dict[str, str]] = {}
+    option_closed: dict[str, str] = {}
     closing_from: dict[str, str] = {}
     for group in groups:
         head = group[0]
@@ -354,12 +388,10 @@ def build(
         opening: list[dict[str, Any]] = []
         closed_pnl: dict[str, float] = {}
         unmatched = False
-        # How many of the contracts this order closes each trade holds: the whole of one trade names it.
-        reach: dict[str, int] = {}
-        if own_legs and not own:
-            for sym, q in {(r["symbol"], _qty(r) > 0): _qty(r) for r in group}.items():
-                for t in book.holders(sym[0], q):
-                    reach[t] = reach.get(t, 0) + 1
+        chosen, doubtful = _whose(book, group) if own_legs and not own else ({}, set())
+        if doubtful:
+            day = str(_et_day(head.get("executed_at")))
+            _mark(unclear, doubtful, "a contract two trades held was closed for one", day)
         for r in group:
             if r.get("transaction_sub_type") in CASH_ONLY:
                 cash_rows.append(r)
@@ -371,23 +403,13 @@ def build(
                 continue
             closes_lots = any(lot[1] * q < 0 for lot in book.lots[sym])
             if closes_lots:
-                chosen = None
-                holders = book.holders(sym, q)
-                if reach and len(holders) > 1 and sum(holders.values()) > abs(q) + EPS:
-                    most = max(reach[t] for t in holders)
-                    best = [t for t in holders if reach[t] == most]
-                    left = abs(q) - holders[best[0]]
-                    if len(best) == 1 and (left <= EPS or len(holders) == 2):
-                        chosen = best[0]
-                    elif len({frozenset(book.symbols(t)) for t in holders}) > 1:
-                        unclear |= dict.fromkeys(holders, "a contract two trades held was closed for one")
                 opened_for: list[float] = []
                 parts = book.close(
                     sym,
                     q,
                     opened_for=opened_for,
                     prefer=own
-                    or chosen
+                    or chosen.get(sym)
                     or (
                         book.find(closed_by_row[id(opt)][0][0])
                         if opt is not None and id(opt) in closed_by_row and closed_by_row[id(opt)][0][0]
@@ -400,6 +422,8 @@ def build(
                 for (t, take), cash in zip(parts, opened_for, strict=False):
                     closed_pnl[t] = closed_pnl.get(t, 0.0) + cash + unit * take
                     closing_from.setdefault(t, str(_et_day(r.get("executed_at"))))
+                    if _occ(sym):
+                        option_closed[t] = str(_et_day(r.get("executed_at")))
                 if opt is not None and id(opt) in closed_by_row:
                     target = next((t for t, _ in closed_by_row[id(opt)] if t), None)
                     for t, _ in parts:
@@ -413,7 +437,8 @@ def build(
             elif opt is not None and id(opt) in closed_by_row:
                 target = next((t for t, _ in closed_by_row[id(opt)] if t), None)
                 if len(took := {t for t, _ in closed_by_row[id(opt)] if t}) > 1:
-                    unclear |= dict.fromkeys(took, "one assignment delivered the shares of two trades")
+                    day = str(_et_day(r.get("executed_at")))
+                    _mark(unclear, took, "one assignment delivered the shares of two trades", day)
                 if target:
                     book.open(sym, target, q, _f(r.get("value")) or 0.0)
                     put(target, r, _f(r.get("value")) or 0.0, _fee(r))
@@ -436,17 +461,13 @@ def build(
             tid = own
         elif closed_into:
             tid = book.find(closed_into[0])
-            for t in closed_into:
-                rolls.append(
-                    {
-                        "trade": t,
-                        "order_id": oid,
-                        "day": str(_et_day(head.get("executed_at"))),
-                        "closed_pnl_gross": None if unmatched else round(closed_pnl[t], 2),
-                    }
-                )
+            day = str(_et_day(head.get("executed_at")))
+            for t in [*closed_into, *sorted(doubtful - set(closed_into))]:
+                unknown = unmatched or doubtful
+                pnl = None if unknown else round(closed_pnl[t], 2)
+                rolls.append({"trade": t, "order_id": oid, "day": day, "closed_pnl_gross": pnl})
             if len(closed_into) > 1:
-                unclear |= dict.fromkeys(closed_into, "one order rolled two trades at once")
+                _mark(unclear, closed_into, "one order rolled two trades at once", day)
         else:
             tid = f"hand:{account}:{oid or head.get('id')}"
             book.trade(tid, account=account, origin="hand", position=None, arm=None)
@@ -500,7 +521,11 @@ def build(
         "rolls": [{**r, "trade": book.find(r["trade"])} for r in rolls],
         "unclear": {book.find(t): why for t, why in unclear.items()},
         "closing_from": {t: day for t, day in closing_from.items() if book.find(t) == t},
-        "held": {t: sorted(book.symbols(t)) for t in still_open},
+        "options_ended": {
+            t: day
+            for t, day in option_closed.items()
+            if book.find(t) == t and not any(_occ(x) for x in book.symbols(t))
+        },
         "buckets": buckets,
         "kept": kept[0],
     }

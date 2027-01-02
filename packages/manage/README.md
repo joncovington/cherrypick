@@ -1035,7 +1035,8 @@ Each order gets five checks, never one grade:
 - **Stop:** the broker's gross cash at the close against the loss the plan allowed, with no tolerance
   (`at_close`, `past_by`). `past_sessions` lists the days it was still held past its stop at that day's last mark.
 - **Last day:** the closing day against the plan's. An open trade past its day is `overdue`.
-  A put on a name you wheel reads `review only`, and one whose options are gone but left shares reads `shares held`.
+  It counts to the day the options were gone: shares an assignment left are no part of it. A put on a name you wheel
+  reads `review only`.
 - **Rolls:** each order that closed some of its contracts and opened new ones, and whether the contracts it closed
   had lost money, first in, first out.
 
@@ -1052,11 +1053,12 @@ or rolled, its plan no longer prices what is held, so those days, and days with 
 **Two trades on one contract.** An order that closes it along with one trade's other legs closes that trade's, even
 when the other is older. (`trades` closes the oldest first, so the two can split the same cash differently.) When
 nothing in the order says whose it was, or one order or assignment closed both and carried on as one, neither gets a
-stop or last-day verdict.
+stop or last-day verdict, or a figure for its money.
 
 **Totals** are kept apart by `timing`, so a plan added afterwards is never counted with one made
 at entry, and an order a loop has claimed is left out and counted. `past_stop_by` sums
-only orders judged by their own plans, since a joined trade's loss is already in theirs.
+only orders judged by their own plans. A joined trade's loss can show on more than one of its orders, so those past its
+stop are counted in `past_on_joined_trade` instead.
 
 ## The closing order each trade would get
 
