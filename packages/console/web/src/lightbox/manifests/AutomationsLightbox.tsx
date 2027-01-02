@@ -13,6 +13,7 @@ import {
   AutomationsToday,
 } from "../../pages/Automations/AutomationsPages";
 import { AutomationsTodayHead } from "../../pages/Automations/AutomationsDay";
+import { AutomationsPositionsHead } from "../../pages/Automations/AutomationsOpen";
 import { AutomationsGroupsHead, AutomationsGroupsPage, groupLeaf } from "../../pages/Automations/AutomationsGroups";
 import { AutomationsEntriesPage } from "../../pages/Automations/AutomationEntries";
 import { AutomationsVsBacktestPage } from "../../pages/Automations/AutomationsVsBacktest";
@@ -52,7 +53,12 @@ export function AutomationsLightbox({ slide }: { slide: string }) {
       head: name === undefined ? () => <AutomationsGroupsHead /> : undefined,
       render: () => <AutomationsGroupsPage />,
     },
-    { id: "positions", label: LABEL.positions, render: () => <AutomationsPositions data={data} /> },
+    {
+      id: "positions",
+      label: LABEL.positions,
+      head: () => <AutomationsPositionsHead />,
+      render: () => <AutomationsPositions data={data} />,
+    },
     { id: "history", label: LABEL.history, render: () => <AutomationsHistory data={data} /> },
     { id: "decisions", label: LABEL.decisions, render: () => <AutomationsDecisions /> },
     { id: "entries", label: LABEL.entries, render: () => <AutomationsEntriesPage /> },

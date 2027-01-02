@@ -159,6 +159,17 @@ where a delta or percent leg lands: `sketch.legs_at` at two drawing units must a
 when one member has no bound. The groups view carries it, each member's `shape` and each group's
 `budget` (today, a change waiting, whether a change is dated).
 
+**Everything held now** (`openread.py`; `cli open`, the console's positions tab). Over the ledger
+read-only, each open position at its last usable mark, whatever session it is from (`older` when it is
+from an earlier session than the newest of them all, or more than `MISSED_MARKS` mark intervals behind it): what it has made since
+it opened (the day read's unrealized), its `net` (that less its entry fees and slippage, before the
+unknown cost of closing), its path mark by mark, and how far the newest price of its symbol is from
+passing the nearest strike it sold. `ends` reads the rules it was entered under in the engine's own measure:
+the first target and the first stop in dollars since it opened, and each other rule in words.
+`next_exit` is the day read's, `overdue` once its time is `LATE_MIN` minutes past. The totals, by automation
+and by the day a dated rule acts, add up to the whole. A position with no usable mark is in what they can
+lose and in no money total; one past its expiry's close is listed in `expired` and in neither.
+
 **Groups as a unit** (`groupread.py`, pure; `cli groups-read`). Each group's members' closed trades
 stacked (`analytics`' line with its running net and where its largest fall starts and ends), the net and drawdown as shares of the
 allocation each trade's session carried (`config.budget_at`, the configured figure), added, never compounded, the most `capital` open at once against its `max_risk` and each member's against its

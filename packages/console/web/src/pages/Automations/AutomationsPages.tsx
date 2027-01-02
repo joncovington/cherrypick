@@ -31,11 +31,10 @@ import { TimeLineChart } from "../../components/chart/TimeLineChart";
 import { SERIES_COLORS } from "../../components/Charts";
 import { DecisionsCard } from "../../components/DecisionsCard";
 import { MeasurementBreaks } from "../../components/MeasurementBreaks";
-import { ListViewContext, ViewSwitch, useViewChoice } from "../../components/ViewSwitch";
 import { GuideLink } from "../../components/GuideLink";
 import { useAutomationsHistory, useGroupUnits } from "../../lib/api";
 import { fmtCash, fmtMoney, fmtNum } from "../../lib/format";
-import { TradeCard, TradeCards } from "../Live/TradeCard";
+import { TradeCard } from "../Live/TradeCard";
 import {
   automationHref,
   closedModel,
@@ -43,12 +42,12 @@ import {
   floorFoot,
   dailyCurve,
   netOrOpen,
-  openModel,
   openWords,
   shapeWords,
   sumOpen,
 } from "./automationsModels";
 import { AutomationsDayView } from "./AutomationsDay";
+import { AutomationsOpenView } from "./AutomationsOpen";
 import { ByToggle, groupHref, groupRows, useBy, type By } from "./GroupUnit";
 
 /**
@@ -134,43 +133,10 @@ export function AutomationsToday({ data }: { data: AutomationsPayload | undefine
   return <AutomationsDayView />;
 }
 
+/** Positions: everything held now (`AutomationsOpenView`, the module's `cli open`). */
 export function AutomationsPositions({ data }: { data: AutomationsPayload | undefined }) {
-  const [view, setView] = useViewChoice("automations-open", "cards");
   if (data !== undefined && !data.dbPresent) return absentCard();
-  const open = (data?.positions ?? []).filter((p) => p.status === "open");
-  const arms = [...new Set(open.map((p) => p.arm))].sort();
-  return (
-    <div className="pf-layout">
-      <Section concept="stand" tag="the book" question="Which structures are open, arm by arm?">
-        <OpenTable positions={data?.positions ?? []} loading={data === undefined} />
-      </Section>
-      <Section concept="add" tag="the orders" question="What was opened, and where does each stand?">
-        {arms.length === 0 ? (
-          <Card title="open structures as orders" className="lv-12" collapseKey="automations-open-empty">
-            <p className="muted">no structure open</p>
-          </Card>
-        ) : (
-          arms.map((arm, i) => (
-            <Card
-              key={arm}
-              title={`arm ${arm}`}
-              className="lv-12"
-              controls={i === 0 ? <ViewSwitch view={view} onChange={setView} /> : undefined}
-              help={oneNote(
-                "Open structures as orders",
-                "The order chain",
-                "Each structure is drawn as the order that opened it: every leg, sold to open or bought to open, at the strike the arm placed it, then where it stands now. It closes on the arm's own exit or at the expiry's posted close.",
-              )}
-            >
-              <ListViewContext.Provider value={view}>
-                <TradeCards models={open.filter((p) => p.arm === arm).map(openModel)} />
-              </ListViewContext.Provider>
-            </Card>
-          ))
-        )}
-      </Section>
-    </div>
-  );
+  return <AutomationsOpenView />;
 }
 
 const MONEY = tradeMoneyColumns<AutomationsHistoryRow>("the whole structure at the mid per share: a credit or a debit");

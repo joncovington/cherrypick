@@ -1361,6 +1361,28 @@ first with a trade.
   chip of each kind on its row and on the trade. The day's figures count them, and the floor's chip gives the
   realized net without them.
 
+**Automations' `positions` tab** (`pages/Automations/AutomationsOpen.tsx`, its graphs in `OpenGraphs.tsx`, words and
+places in `lib/automationsOpen.ts`, over `GET /api/automations/open` → `readers/automationsOpen.ts` →
+`python -m cherrypick.automations.cli open`) is everything held now. Every figure is the module's `openread.read`.
+`?auto=` narrows the list to one automation, `?order=` sorts it, `?trade=` is the trade picked; a trade the filter
+leaves out falls back to the first in the list. The other cards always cover everything held.
+
+- **What is open, and what is it worth now?** The net of everything open: what it has made since it opened less entry
+  fees and entry slippage, at the middle price, before the unknown cost of closing. The rows beside it add up to it,
+  and their "Since they opened" is the figure the today tab calls open, which counts that day's prices only. Chips
+  carry the trades late to close or roll, the ones waiting to settle (in no figure), the ones with no price (out of
+  the money, in what they can lose), the rolled ones, the ones whose price is well behind the newest (each says when
+  it was priced), and when the prices are from, dated when that is not today.
+- **Where is each price against its strikes?** One list, soonest to end first. Each row draws its strikes on a line
+  shared by every trade on its symbol, with the price now and at entry, and says how far the nearest sold strike is.
+  Beside it, the picked trade: its symbol's price against the strikes it sold and its net, on the same days, from the
+  loop's own marks (a night, a mark without that figure and a missed stretch break the line); its legs; the rows to its net; and
+  what would end it, a target and a stop as a move since it opened. On a tablet or a phone, picking a trade brings
+  that card into view. Below, the most they can lose by automation.
+- **When does each one end?** The most they can lose by the day each trade's dated rule closes or rolls it, or it
+  expires. A rolled trade starts at its last roll, and says rolled rather than opened.
+- Made-up states: `tools/states/automations-positions-*.json`.
+
 **A summary slide is a module's own.** MEIC's summary slide is the pattern — one-read payload
 computed server-side to the cent, presentation arithmetic only in the component, money in the
 suite's one layout, tone from a number's sign — and each module's summary carries its own KPIs in

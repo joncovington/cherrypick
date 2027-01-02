@@ -20,9 +20,9 @@ vi.mock("../src/lib/prefs", () => ({
   getPref: () => undefined,
 }));
 
-const { AutomationsToday, AutomationsPositions, AutomationsPerformancePage, AutomationsCosts, AutomationsHelp, HISTORY_DEFS } =
+const { AutomationsToday, AutomationsPerformancePage, AutomationsCosts, AutomationsHelp, HISTORY_DEFS } =
   await import("../src/pages/Automations/AutomationsPages");
-const { closedModel, closedOn, dailyCurve, howEnded, openModel, openWords, shapeWords, sumOpen } =
+const { closedModel, closedOn, dailyCurve, howEnded, openWords, shapeWords, sumOpen } =
   await import("../src/pages/Automations/automationsModels");
 const { AUTOMATIONS_SLIDES, NAV_DECL, resolveSlide } = await import("../src/lightbox/navGroups");
 const { isModuleVisible } = await import("../src/lib/visibility");
@@ -183,16 +183,6 @@ describe("automations' tabs", () => {
     expect(html(<AutomationsToday data={{ ...payload(), dbPresent: false }} loading={false} />)).toContain("has not run on this machine");
   });
 
-  it("draw an open structure with every leg in the order chain, sold and bought", () => {
-    const out = html(<AutomationsPositions data={payload()} />);
-    expect(out).toContain("pos-chain");
-    expect(out).toContain("arm zz_custom_arm");
-    expect(out).toContain(">STO<");
-    expect(out).toContain(">BTO<");
-    for (const strike of ["5890P", "5900P", "6100C", "6110C"]) expect(out).toContain(`2 2026-11-13 ${strike}`);
-    expect(out).toContain("+$90.00"); // unrealised: 260 credit less the 170 it would cost to close
-  });
-
   it("show each arm's net and drawdown, the stacked line apart from them, and stress and mid as context", () => {
     const out = html(<AutomationsPerformancePage perf={perf} />);
     expect(out).toContain("alpha");
@@ -235,14 +225,6 @@ describe("automations' models", () => {
       { x: "2026-11-04", y: -157.1 },
       { x: "2026-11-05", y: 50.7 },
     ]);
-  });
-
-  it("puts an open structure's unrealised on its card and every leg in its chain", () => {
-    const m = openModel(position());
-    expect(m.cash).toBe(90);
-    expect(m.legs).toHaveLength(4);
-    expect(m.legs.filter((l) => l.buy)).toHaveLength(2);
-    expect(m.legs[0]!.text).toBe("2 2026-11-13 5900P");
   });
 
   it("words a holding period's close", () => {

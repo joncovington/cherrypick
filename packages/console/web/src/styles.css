@@ -32772,6 +32772,310 @@ button.ad-trow:hover {
   }
 }
 
+/* Automations > positions: everything held now, each price against its strikes on one line per symbol, the picked trade's
+   two graphs on the same days, and what they can lose. Built on today's list and trade (`pk-`, `ad-`). */
+.pk-layout .ao-layout .pf-row > .card:is(.pk-names, .pk-dropped) {
+  grid-column: 1 / span 7;
+}
+.pk-layout .ao-layout .pf-row > .card.pk-trade {
+  grid-column: 8 / -1;
+}
+.ao-layout .pf-unit {
+  white-space: nowrap;
+}
+.ao-two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-24);
+  align-items: start;
+}
+.ao-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-24);
+  margin: 32px 0 0;
+}
+.ao-facts :is(dt, dd) {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+}
+.ao-facts dt + dd {
+  color: var(--text);
+  font-family: var(--num-face);
+  font-size: var(--fs-16);
+  font-weight: var(--fw-strong);
+}
+.ao-none {
+  max-width: 60ch;
+  margin: 16px 0 24px;
+  color: var(--text-muted);
+  font-size: var(--fs-13);
+}
+.ao-controls {
+  margin-bottom: 16px;
+}
+.ao-controls > .pk-sort {
+  max-width: 260px;
+  margin-left: 0;
+}
+.ao-list .pk-row {
+  grid-template-columns: 136px minmax(0, 1fr) 96px 52px 88px;
+  gap: var(--sp-16);
+}
+.ao-list button.pk-row {
+  min-height: 64px;
+  padding-block: 8px;
+  font-family: var(--text-face);
+}
+.ao-list .pk-row > :nth-child(4) {
+  text-align: right;
+}
+.ao-list button.pk-row > b,
+.ao-list .ao-name b,
+.ao-when {
+  font-family: var(--num-face);
+}
+.ao-list button.pk-row > b small {
+  display: block;
+  font-family: var(--text-face);
+  font-weight: 400;
+}
+.ao-list .pk-row > .ao-name b {
+  font-size: var(--fs-12);
+}
+.ao-name :is(a, b) {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.ao-near {
+  white-space: nowrap;
+}
+.ao-near.is-past {
+  color: var(--warn);
+}
+.ao-when em {
+  display: none;
+  color: var(--text-muted);
+  font-family: var(--text-face);
+  font-style: normal;
+}
+.ao-when small {
+  font-family: var(--text-face);
+}
+.ao-strikes {
+  display: block;
+  min-width: 0;
+}
+.ao-strikes > small {
+  margin-top: 2px;
+  font-family: var(--num-face);
+}
+.ao-ruler {
+  position: relative;
+  display: block;
+  height: 18px;
+  background: linear-gradient(var(--track), var(--track)) 0 50% / 100% 2px no-repeat;
+}
+.ao-ruler > i {
+  position: absolute;
+}
+.ao-ruler > .ao-span {
+  top: 7px;
+  height: 4px;
+  border-radius: var(--r-bar);
+  background: color-mix(in srgb, var(--accent-text) 36%, var(--surface));
+}
+.ao-ruler > :is(.ao-sold, .ao-bought) {
+  top: 3px;
+  width: 3px;
+  height: 12px;
+  margin-left: -1px;
+  background: var(--warn);
+}
+.ao-ruler > .ao-bought {
+  background: var(--text-muted);
+}
+.ao-ruler > .ao-was {
+  top: 5px;
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 2px var(--text-muted);
+}
+.ao-ruler > .ao-now {
+  top: 0;
+  width: 2px;
+  height: 18px;
+  margin-left: -1px;
+  background: var(--text);
+}
+.ad-layout .mt-legend i.ao-key:is(.is-sold, .is-bought) {
+  width: 3px;
+  height: 12px;
+  border-radius: 0;
+  background: var(--warn);
+}
+.ad-layout .mt-legend i.ao-key.is-bought {
+  background: var(--text-muted);
+}
+.ad-layout .mt-legend i.ao-key.is-now {
+  width: 2px;
+  height: 14px;
+  border-radius: 0;
+  background: var(--text);
+}
+.ad-layout .mt-legend i.ao-key.is-was {
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px var(--text-muted);
+}
+.ad-layout .mt-legend i.ao-key.is-net {
+  width: 14px;
+  height: 2px;
+  margin-bottom: 3px;
+  border-radius: 0;
+  background: var(--accent-text);
+}
+.ao-graphs h4 {
+  margin: 28px 0 12px;
+  font-size: var(--fs-12);
+  font-weight: var(--fw-strong);
+}
+.ao-plot,
+.ao-days {
+  margin-right: 76px;
+}
+.ao-plot {
+  height: 170px;
+}
+.ao-plot.is-net {
+  height: 140px;
+}
+.ao-plot.is-net polyline {
+  stroke: var(--accent-text);
+}
+.ao-night {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid var(--border);
+}
+.ao-zero {
+  position: absolute;
+  right: 0;
+  left: 0;
+  border-top: 1px solid var(--border-strong);
+}
+.ao-label {
+  position: absolute;
+  left: calc(100% + 8px);
+  transform: translateY(-50%);
+  color: var(--text-muted);
+  font-family: var(--num-face);
+  font-size: var(--fs-11);
+  white-space: nowrap;
+}
+.ao-label.is-strike {
+  color: var(--warn);
+  font-size: var(--fs-12);
+  font-weight: var(--fw-strong);
+}
+.ao-days span,
+.ao-days span:first-child {
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.ao-risks {
+  margin-top: 24px;
+}
+.ao-risks ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ao-risk {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 72px 92px;
+  align-items: center;
+  gap: var(--sp-16);
+  font-size: var(--fs-12);
+}
+.ao-risk-head {
+  padding-bottom: 8px;
+  color: var(--text-muted);
+}
+li.ao-risk {
+  min-height: 56px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+.ao-risk > :nth-child(n + 3) {
+  text-align: right;
+}
+.ao-risk :is(b, a) {
+  color: var(--text);
+  font-family: var(--num-face);
+  font-weight: var(--fw-strong);
+}
+.ao-risk small {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--fs-11);
+}
+@container pf (max-width: 860px) {
+  .pk-layout .ao-layout .pf-row > .card:is(.pk-names, .pk-dropped, .pk-trade) {
+    grid-column: 1 / -1;
+  }
+}
+@container pf (max-width: 620px) {
+  .ao-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ao-list .pk-row-head {
+    display: none;
+  }
+  .ao-list button.pk-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--sp-4) var(--sp-12);
+    padding-block: 14px;
+  }
+  .ao-list .ao-strikes {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    margin-top: 6px;
+  }
+  .ao-list .ao-near {
+    grid-row: 3;
+  }
+  .ao-list .ao-when {
+    grid-row: 3;
+    grid-column: 2;
+  }
+  .ao-list .ao-when em {
+    display: inline;
+  }
+  .ao-list .ao-when small {
+    display: none;
+  }
+  .ao-list button.pk-row > b {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .ao-risk {
+    grid-template-columns: minmax(0, 1fr) 64px 84px;
+    gap: var(--sp-8) var(--sp-12);
+  }
+  .ao-risk-head > :nth-child(2) {
+    display: none;
+  }
+  .ao-risk > .ep-bar {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+
 /* Automations > groups: every group in a list, and one group with its results, its budget, its automations beside the
    picked one, and how they move together. Built on the income lists' layout (`pk-`) and the builder's find box. */
 .ag-layout {

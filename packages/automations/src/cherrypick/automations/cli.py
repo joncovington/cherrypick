@@ -22,6 +22,9 @@ is read-only.
                decision in words and its positions, the money per automation and for the book, the
                estimated settlement of a position past its expiry's close that has not settled, and the
                next session (`day.read`). The console's today page
+    open       everything held now: each trade's net after entry costs, its price against the strikes it
+               sold, its path since it opened, what would end it, and the most they can lose by automation
+               and by closing day (`openread.read`). The console's positions page
     replay     run a replay record file again and say where the decisions differ
     ahead      one automation's next sessions (--name): what its weekdays, event skips and event exits
                do there, its filter gates in words, and its record on each kind of day (`core.ahead`)
@@ -393,6 +396,30 @@ def cmd_day(args) -> int:
         conn.close()
 
 
+def cmd_open(args) -> int:
+    """Everything held now (`openread.read`). The ledger read-only; no ledger holds nothing."""
+    from cherrypick.core.clock import minute_of_day, now_et
+
+    from . import db, openread
+
+    try:
+        config = config_mod.load_config(args.config)
+        arms = config_mod.load_arms(config)
+        every = float(config_mod.defaults(config)["mark_interval_minutes"])
+    except ValueError as exc:
+        return _print({"ok": False, "error": f"arms: {exc}"})
+    if not Path(db.resolve_path(args.db)).exists():
+        return _print({"ok": True, "absent": True, "trades": []})
+    now = now_et()
+    conn = db.connect_ro(args.db)
+    try:
+        return _print(
+            openread.read(arms, conn, today=now.date(), now_minute=minute_of_day(now), mark_minutes=every)
+        )
+    finally:
+        conn.close()
+
+
 def cmd_replay(args) -> int:
     from . import events, record
 
@@ -664,6 +691,7 @@ def main(argv=None) -> int:
     p.add_argument("--name")
     p.add_argument("--run-reasons", dest="run_reasons")
     p.set_defaults(fn=cmd_entries)
+    sub.add_parser("open").set_defaults(fn=cmd_open)
     p = sub.add_parser("day")
     p.add_argument("--date", help="YYYY-MM-DD; default today, or the latest session the ledger holds")
     p.set_defaults(fn=cmd_day)
