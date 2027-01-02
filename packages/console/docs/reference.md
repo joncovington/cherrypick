@@ -25,7 +25,7 @@ Detail moved out of CLAUDE.md's Data rules. The rules there outrank it.
   after-view, and the save bar lists who starts and who stops by it with the check's `cautions` as they
   are; the page derives no state. Figures stay as saved until a save. The add list leaves out a retired
   automation. Every on/off is the one sliding switch (`Toggle.tsx`); a retired automation's is locked
-  (`LockedSwitch`). A group that has run shows its budget read-only until "Change from" the next
+  (`LockedSwitch`). A group that has run shows its budget read-only until "Change the budget from" the next
   trading day: the module dates the change (`budget_changes`) and gives the suggested money
   (`budgets.suggested`). Its "Suggested amounts" box holds that and the backtest's
   (`/api/automations/groups/budget`,

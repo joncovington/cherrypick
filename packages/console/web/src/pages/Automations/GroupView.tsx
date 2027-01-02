@@ -168,15 +168,15 @@ function Doing({
 function switchWords(
   spec: GroupSpec,
   was: GroupSpec | undefined,
-  info: GroupsEditGroup | undefined,
+  /** The group after the save, by the module's check; undefined until it answers. */
+  then: GroupsEditGroup | undefined,
   empty: boolean,
   today: string,
-  next: string,
 ): string {
   if (empty)
     return spec.enabled ? "no automation is left in it, so it cannot stay on" : "add an automation first, then it can be switched on";
   if (!spec.enabled) return was?.enabled ? "nothing in it will enter; what it holds is still managed" : "nothing in it enters";
-  if (!was?.enabled) return `on from ${shortDay(laterOf(spec.start, info?.on_from ?? next))}, once you save`;
+  if (!was?.enabled) return then?.start === undefined ? "on once you save" : `on from ${shortDay(then.start)}, once you save`;
   return spec.start !== undefined && spec.start > today ? `its automations trade from ${shortDay(spec.start)}` : "its automations trade";
 }
 
@@ -232,7 +232,15 @@ export function GroupView({ group, ...props }: GroupProps & { group: string }) {
             disabled={empty && !spec.enabled}
             onChange={(on) => change({ ...spec, enabled: on })}
           />
-          <span>{switchWords(spec, was, info, empty, view.today, view.next_session)}</span>
+          <span>
+            {switchWords(
+              spec,
+              was,
+              props.next?.groups.find((g) => g.name === target),
+              empty,
+              view.today,
+            )}
+          </span>
           {empty ? (
             <button type="button" className="btn" onClick={() => edit({ ...draft, groups: withoutKey(draft.groups, target!) })}>
               Delete the group

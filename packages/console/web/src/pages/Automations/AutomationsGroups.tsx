@@ -10,7 +10,7 @@
  * the check returned. Paper only: nothing here places an order.
  */
 import { useEffect, useState } from "react";
-import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import type { AutomationState, AutomationsLine, AutomationsOpenMark, GroupsChange, GroupsEditView } from "@console/shared";
 import { CardHelpButton } from "../../components/CardHelp";
@@ -192,15 +192,19 @@ function NewGroup({ draft, edit }: { draft: GroupsChange; edit: (d: GroupsChange
   );
 }
 
-function GroupsCard({ view, draft, edit, reads }: GroupProps) {
+export function GroupsCard({ view, draft, edit, reads }: GroupProps) {
   const rows = placement(view, draft);
   const row = (name: string | null) => {
     const spec = name === null ? undefined : draft.groups[name];
     const was = view.groups.find((g) => g.name === name);
     const unit = reads.units?.groups.find((g) => g.name === name);
     const fig: { line: AutomationsLine; open?: AutomationsOpenMark | null } | undefined = name === null ? reads.units?.ungrouped : unit;
-    const states = rows.filter((r) => r.now === name).map((r) => r.m.state);
-    const empty = states.length === 0;
+    // As saved, like the card above; what the draft moves is counted beside it.
+    const states = rows.filter((r) => r.was === name).map((r) => r.m.state);
+    const joining = rows.filter((r) => r.now === name && r.was !== name).length;
+    const leaving = rows.filter((r) => r.was === name && r.now !== name).length;
+    const empty = !rows.some((r) => r.now === name);
+    const moves = [joining > 0 ? `${joining} joining` : null, leaving > 0 ? `${leaving} leaving` : null].filter((x) => x !== null);
     const kinds = lineKinds(fig?.line);
     const budget = spec !== undefined && (spec.allocation !== undefined || spec.max_risk !== undefined);
     const limits = spec !== undefined && (spec.per_day !== undefined || spec.max_open !== undefined || spec.exclude !== undefined);
@@ -236,14 +240,12 @@ function GroupsCard({ view, draft, edit, reads }: GroupProps) {
             <b>{name ?? "in no group"}</b>
             <small>{sub}</small>
           </span>
-          {empty ? (
-            <span className="muted">no automation</span>
+          {states.length === 0 ? (
+            <span className="muted">{moves.length > 0 ? moves.join(", ") : "no automation"}</span>
           ) : (
             <span>
               <Mix states={states} />
-              <small>
-                {count(states, "on")} of {states.length} trading
-              </small>
+              <small>{[`${count(states, "on")} of ${states.length} trading`, ...moves].join(", ")}</small>
             </span>
           )}
           {name === null ? (
@@ -326,7 +328,7 @@ function GroupsCard({ view, draft, edit, reads }: GroupProps) {
 /* --- the tab --------------------------------------------------------------------------------- */
 
 /** Where a link to one automation in a group leads once that automation sits in another; null when it is right. */
-function rightGroup(view: GroupsEditView, draft: GroupsChange, group: string, automation: string | null): string | null {
+export function rightGroup(view: GroupsEditView, draft: GroupsChange, group: string, automation: string | null): string | null {
   const r = automation === null ? undefined : placement(view, draft).find((x) => x.m.name === automation);
   if (r === undefined || [r.was, r.now].some((g) => (g ?? NO_GROUP) === group)) return null;
   return groupAddress(r.now, r.m.name);
@@ -334,7 +336,9 @@ function rightGroup(view: GroupsEditView, draft: GroupsChange, group: string, au
 
 export function GroupsFlow({ view, onSaved }: { view: GroupsEditView; onSaved?: () => void }) {
   const [params] = useSearchParams();
+  const navigate = useNavigate();
   const group = params.get("group");
+  const automation = params.get("automation");
   const [draft, setDraft] = useState<GroupsChange>(() => startDraft(view));
   const [saved, setSaved] = useState<string | null>(null);
   const reads = useGroupReads();
@@ -346,9 +350,22 @@ export function GroupsFlow({ view, onSaved }: { view: GroupsEditView; onSaved?: 
   };
   const staged = changeItems(view, draft, null, words).length > 0;
   const check = useLiveCheck(view, draft, staged);
-  const props: GroupProps = { view, draft, edit, after: afterMap(check), staged, checked: check !== null, reads };
-  const right = group === null ? null : rightGroup(view, draft, group, params.get("automation"));
-  if (right !== null) return <Navigate to={right} replace />;
+  const props: GroupProps = {
+    view,
+    draft,
+    edit,
+    after: afterMap(check),
+    staged,
+    checked: check !== null,
+    next: check?.after ?? null,
+    reads,
+  };
+  // Only on arriving at an address: a change undone here must not turn the page to another group.
+  useEffect(() => {
+    const right = group === null ? null : rightGroup(view, draft, group, automation);
+    if (right !== null) void navigate(right, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [group, automation]);
   return (
     <Layout>
       <div className="ag-layout">

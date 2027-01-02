@@ -369,7 +369,7 @@ beside the budget:
   bearish, a calendar or an even-winged iron condor neutral, and neutral matches neutral.
 
 Each blank limit means any. A refusal is recorded under its own rule, worded "the group's entries a day",
-"the group's most open" or "the same bet", and the `groups` drill-in counts each. Once a group has run, its
+"the group's most open" or "the same bet", and the group's page counts each. Once a group has run, its
 budget and limits are read-only, so its record keeps the budget each session ran on: a change is dated and
 starts from the next session. A backtest replays one symbol, so a group spanning symbols counts only that
 symbol's members there.

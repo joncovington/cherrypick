@@ -19,7 +19,6 @@ import { automationHref } from "./automationsModels";
 import {
   addable,
   keepIn,
-  laterOf,
   mayTrade,
   moveTo,
   removeFromGroup,
@@ -45,6 +44,8 @@ export interface GroupProps {
   staged: boolean;
   /** The check has answered what is staged, whether or not it can be saved. */
   checked: boolean;
+  /** The groups as the check says they would be after the staged change; null until it answers. */
+  next: GroupsEditView | null;
   reads: GroupReads;
 }
 
@@ -175,7 +176,9 @@ export function MemberList({
   const traded = mine.some((r) => (reads.lines[r.m.name]?.trades ?? 0) > 0 || (reads.open[r.m.name]?.positions ?? 0) > 0);
   const risk = traded && target !== null;
   const shape = risk ? "is-risk" : traded ? "is-plain" : "is-off";
-  const ready = mine.filter((r) => r.m.state === "off_group").length;
+  // While the group is off: those the draft leaves in it, and of them the ones with their own switch on.
+  const held = target !== null && draft.groups[target]?.enabled === false ? mine.filter((r) => r.now === target && !r.m.retired) : [];
+  const ready = held.filter((r) => r.on).length;
   const closed = mine.some((r) => lineKinds(reads.lines[r.m.name]).length > 0);
   return (
     <Card
@@ -186,7 +189,7 @@ export function MemberList({
       warnings={
         ready > 0 ? (
           <span className="chip" title="Their own switches are on, so they start with the group.">
-            {ready} of {view.groups.find((g) => g.name === target)?.members.filter((m) => !m.retired).length ?? ready} ready to start
+            {ready} of {held.length} ready to start
           </span>
         ) : undefined
       }
@@ -356,6 +359,19 @@ export function nextChance(day: AutomationsDay | undefined, name: string): strin
 const unknown = (name: string, staged: boolean, checked: boolean, after: After): Unknown =>
   !staged || after.has(name) ? null : checked ? "refused" : "asking";
 
+/** An automation's first day: the one it waits for, else the later of its own and its group's. Both are the module's,
+ *  as it gave them for what is staged. */
+export function firstDay(m: Pick<GroupsEditMember, "from" | "start">, group: { start?: string } | undefined): string | null {
+  return (
+    m.from ??
+    [m.start, group?.start]
+      .filter((d): d is string => typeof d === "string")
+      .sort()
+      .pop() ??
+    null
+  );
+}
+
 /** Whether it trades, in one word, and why: the module's state, before and after what is staged. */
 export function answer(
   saved: GroupsEditMember,
@@ -405,6 +421,7 @@ export function MemberCard({
   after,
   staged,
   checked,
+  next,
   reads,
   r,
   unit,
@@ -419,15 +436,12 @@ export function MemberCard({
   const spec = r.now === null ? undefined : draft.groups[r.now];
   const saved = r.now === null ? undefined : startDraft(view).groups[r.now];
   const own = draft.starts?.[name];
-  const start = own ?? (r.on !== m.enabled && r.on ? (m.on_from ?? view.next_session) : (m.from ?? m.start));
-  const info = view.groups.find((g) => g.name === r.now);
-  const groupStart = spec?.enabled && saved && !saved.enabled ? laterOf(spec.start, info?.on_from ?? view.next_session) : spec?.start;
-  const first =
-    [start, groupStart]
-      .filter((d): d is string => typeof d === "string")
-      .sort()
-      .pop() ?? null;
-  const come = first === null || first <= view.today;
+  const notKnown = unknown(name, staged, checked, after);
+  const first = firstDay(
+    now,
+    (next ?? view).groups.find((g) => g.name === r.now),
+  );
+  const come = now.state !== "waiting" && (first === null || first <= view.today);
   const earliest = m.earliest ?? view.next_session;
   const locked =
     m.forward && m.start !== null && m.start <= view.today
@@ -496,9 +510,25 @@ export function MemberCard({
         </Need>
         {m.retired ? null : (
           <Need
-            state={come ? "ok" : "wait"}
-            title={first === null ? "No first day set" : come ? "Its first day has come" : "Its first day is still to come"}
-            small={first === null ? "it may enter on its next day" : shortDay(first)}
+            state={notKnown === null && come ? "ok" : "wait"}
+            title={
+              notKnown !== null
+                ? "Its first day"
+                : !come
+                  ? "Its first day is still to come"
+                  : first === null
+                    ? "No first day set"
+                    : "Its first day has come"
+            }
+            small={
+              notKnown !== null
+                ? whatHappens(now, notKnown)
+                : first !== null
+                  ? shortDay(first)
+                  : come
+                    ? "it may enter on its next day"
+                    : undefined
+            }
           />
         )}
       </ul>

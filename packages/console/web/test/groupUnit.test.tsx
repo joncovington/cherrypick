@@ -61,7 +61,7 @@ const UNIT: AutomationsGroupUnit = {
 };
 
 /** One group's page on a made-up read of it. */
-const shown = (over: Partial<AutomationsGroupUnit> = {}, perf?: AutomationsPerformance, words?: Record<string, string>) => {
+const shown = (over: Partial<AutomationsGroupUnit> = {}, perf?: AutomationsPerformance, words?: Record<string, string>, dated = false) => {
   const view = {
     today: "2026-11-18",
     next_session: "2026-11-19",
@@ -73,6 +73,7 @@ const shown = (over: Partial<AutomationsGroupUnit> = {}, perf?: AutomationsPerfo
         allocation: 10000,
         max_risk: 2000,
         shares: { a: 60, b: 40 },
+        ...(dated ? { budget: { today: { allocation: 10000 }, pending: null, dated, history: [] } } : {}),
         members: ["a", "b"].map((name) => ({ name, enabled: true, start: null, state: "on", from: null, verdict: null, symbol: "XYZ" })),
       },
     ],
@@ -177,6 +178,13 @@ describe("a group as one", () => {
   it("writes a link of nothing without a sign", () => {
     const pairs = [{ ...UNIT.together!.pairs[0]!, zero_filled: -0.001 }];
     expect(shown({ together: { ...UNIT.together!, pairs } })).toContain("b and a: 0.00 over");
+  });
+
+  it("lets a running group's first day be changed while its budget is fixed", () => {
+    const out = shown({}, undefined, undefined, true);
+    expect(out).toContain("fixed while it runs");
+    expect(out).toContain('id="grp-default-start"');
+    expect(out).not.toContain('id="grp-default-allocation"');
   });
 
   it("says so when fewer than two have closed a trade", () => {

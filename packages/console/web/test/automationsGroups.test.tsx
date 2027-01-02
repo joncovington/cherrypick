@@ -20,9 +20,10 @@ import {
   switchOwn,
   whatHappens,
 } from "../src/pages/Automations/groupDraft";
-import { AutomationsGroupsHead, GroupsFlow, groupLeaf } from "../src/pages/Automations/AutomationsGroups";
+import { AutomationsGroupsHead, GroupsCard, GroupsFlow, groupLeaf, rightGroup } from "../src/pages/Automations/AutomationsGroups";
 import { SaveBar } from "../src/pages/Automations/GroupSaveBar";
-import { answer, nextChance } from "../src/pages/Automations/GroupMembers";
+import { GroupView } from "../src/pages/Automations/GroupView";
+import { type GroupProps, answer, firstDay, nextChance } from "../src/pages/Automations/GroupMembers";
 import { amount } from "../src/pages/Automations/groupParts";
 import { RetiredSection, retiredWords } from "../src/pages/Automations/RetiredSection";
 import fs from "node:fs";
@@ -333,7 +334,7 @@ describe("a group's budget", () => {
     expect(out).toContain("<dt>Money</dt><dd>$10,000</dd>");
     expect(out).toContain("changes Nov 19");
     expect(out).toContain("money $12,000");
-    expect(out).toContain("Change from Nov 19");
+    expect(out).toContain("Change the budget from Nov 19");
     expect(out).toContain("fixed while it runs");
     expect(out).not.toContain('id="grp-default-allocation"');
   });
@@ -461,6 +462,92 @@ describe("the bar of changes that wait", () => {
       html(<SaveBar view={VIEW} draft={d} edit={() => {}} check={null} saved={saved} onSaved={() => {}} />);
     expect(still(null)).toBe("");
     expect(still("Saved 2 changes.")).toContain('role="status">Saved 2 changes.');
+  });
+});
+
+describe("a page with changes that wait", () => {
+  // `soon` waits in `later`, whose first day is next week; `running` has been on for a while.
+  const view: GroupsEditView = {
+    ...VIEW,
+    groups: [
+      { name: "later", enabled: true, start: "2026-11-25", members: [m("soon", { state: "waiting", from: "2026-11-25" })] },
+      { name: "off-one", enabled: false, on_from: "2026-11-18", members: [m("held"), m("held-too")] },
+      { name: "running", enabled: true, start: "2026-11-02", members: [m("old", { state: "on" })] },
+    ],
+  };
+  const props = (draft: GroupsChange, next: GroupsEditView | null, checked = next !== null): GroupProps => ({
+    view,
+    draft,
+    edit: () => {},
+    staged: true,
+    checked,
+    next,
+    after: afterMap(next === null ? null : { ok: true, after: next }),
+    reads: { units: undefined, unitsState: "wait", unitsError: null, lines: {}, open: {}, linesState: "wait" },
+  });
+  const moved = moveTo(startDraft(view), "soon", "later", "later", "running");
+
+  it("gives the first day the module gave for the change, never the one the automation leaves behind", () => {
+    const next = {
+      ...view,
+      groups: [
+        { ...view.groups[0]!, members: [] },
+        view.groups[1]!,
+        { ...view.groups[2]!, members: [...view.groups[2]!.members, m("soon", { state: "on" })] },
+      ],
+    };
+    const at = "/automations/groups?group=running&automation=soon";
+    const out = html(<GroupView group="running" {...props(moved, next)} />, at);
+    expect(out).toContain("<b>Its first day has come</b><small>Nov 2</small>");
+    expect(out).not.toContain("Nov 25");
+    // Until the module answers, no day is named.
+    const asked = html(<GroupView group="running" {...props(moved, null)} />, at);
+    expect(asked).toContain("<b>Its first day</b><small>asking…</small>");
+    expect(html(<GroupView group="running" {...props(moved, null, true)} />, at)).toContain("<small>cannot be saved yet</small>");
+  });
+
+  it("reads a first day as the one waited for, else the later of its own and its group's", () => {
+    expect(firstDay({ from: "2026-11-25", start: null }, { start: "2026-11-02" })).toBe("2026-11-25");
+    expect(firstDay({ from: null, start: "2026-11-05" }, { start: "2026-11-02" })).toBe("2026-11-05");
+    expect(firstDay({ from: null, start: null }, undefined)).toBeNull();
+  });
+
+  it("says when a group switched on starts only once the module has, by its date", () => {
+    const d = startDraft(view);
+    const on = { ...d, groups: { ...d.groups, "off-one": { enabled: true } } };
+    const at = "/automations/groups?group=off-one";
+    expect(html(<GroupView group="off-one" {...props(on, null)} />, at)).toContain("<span>on once you save</span>");
+    const next = { ...view, groups: view.groups.map((g) => (g.name === "off-one" ? { ...g, enabled: true, start: "2026-11-19" } : g)) };
+    expect(html(<GroupView group="off-one" {...props(on, next)} />, at)).toContain("on from Nov 19, once you save");
+  });
+
+  it("counts who is ready to start out of those the draft leaves in the group", () => {
+    const at = "/automations/groups?group=off-one";
+    const into = moveTo(startDraft(view), "soon", "later", "later", "off-one");
+    expect(html(<GroupView group="off-one" {...props(into, null)} />, at)).toContain(">3 of 3 ready to start</span>");
+    const r = placement(view, startDraft(view)).find((x) => x.m.name === "held")!;
+    const out = removeFromGroup(startDraft(view), r);
+    expect(html(<GroupView group="off-one" {...props(out, null)} />, at)).toContain(">1 of 1 ready to start</span>");
+    expect(html(<GroupView group="_none" {...props(out, null)} />, "/automations/groups?group=_none")).not.toContain("ready to start");
+  });
+
+  it("keeps the list of groups as saved, with what moves counted beside it", () => {
+    const into = moveTo(startDraft(view), "old", "running", "running", "off-one");
+    const out = html(<GroupsCard {...props(into, null)} />);
+    expect(out).toContain("<small>0 of 2 trading, 1 joining</small>");
+    expect(out).toContain("<small>1 of 1 trading, 1 leaving</small>");
+  });
+
+  it("sends a link to the group an automation is in, and leaves one to where it was or goes alone", () => {
+    const d = startDraft(view);
+    expect(rightGroup(view, d, "running", "soon")).toBe("/automations/groups?group=later&automation=soon");
+    expect(rightGroup(view, moved, "running", "soon")).toBeNull();
+    expect(rightGroup(view, moved, "later", "soon")).toBeNull();
+    expect(rightGroup(view, d, "running", "no-such")).toBeNull();
+    // The page asks only on arriving, so undoing a move never turns it to another group.
+    const src = fs.readFileSync(path.join(__dirname, "../src/pages/Automations/AutomationsGroups.tsx"), "utf-8");
+    expect(src.match(/rightGroup\(/g)).toHaveLength(2);
+    expect(src).toContain("}, [group, automation]);");
   });
 });
 

@@ -30,7 +30,7 @@ export function setGroupsReadCaller(fn?: Caller): void {
   memo.clear();
 }
 
-/** Forget the memoised read, so a save's moves and budgets show at once. */
+/** Forget the memoized read, so a save's moves and budgets show at once. */
 export function invalidateGroupUnits(): void {
   memo.clear();
 }

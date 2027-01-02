@@ -234,6 +234,20 @@ export function GroupBudget({
   const suggested = info?.suggested?.allocation ?? null;
   const peak = unit?.risk ?? null;
   const id = (k: string) => `grp-${name}-${k}`;
+  // Its own date, not a part of the budget: open whether or not the budget is.
+  const firstDay = (
+    <Field id={id("start")} label="First day" about={ABOUT.start}>
+      <input
+        id={id("start")}
+        className="ctl"
+        type="date"
+        value={spec.start ?? ""}
+        onChange={(e) => set("start", e.currentTarget.value === "" ? undefined : e.currentTarget.value)}
+      />
+      {spec.start === undefined ? <span>as soon as it is on</span> : null}
+      {wasChip(was !== undefined && was.start !== spec.start, was?.start === undefined ? "none" : shortDay(was.start))}
+    </Field>
+  );
   return (
     <Card
       title="Budget and limits"
@@ -279,9 +293,10 @@ export function GroupBudget({
               })),
             ]}
           />
+          <div className="ag-form">{firstDay}</div>
           <div className="pk-buttons">
             <button type="button" className="btn" onClick={() => setUnlocked(true)}>
-              Change from {shortDay(nextSession)}
+              Change the budget from {shortDay(nextSession)}
             </button>
           </div>
         </>
@@ -328,17 +343,7 @@ export function GroupBudget({
             </select>
             {wasChip(was !== undefined && was.exclude !== spec.exclude, limitValue("exclude", was?.exclude, words))}
           </Field>
-          <Field id={id("start")} label="First day" about={ABOUT.start}>
-            <input
-              id={id("start")}
-              className="ctl"
-              type="date"
-              value={spec.start ?? ""}
-              onChange={(e) => set("start", e.currentTarget.value === "" ? undefined : e.currentTarget.value)}
-            />
-            {spec.start === undefined ? <span>as soon as it is on</span> : null}
-            {wasChip(was !== undefined && was.start !== spec.start, was?.start === undefined ? "none" : shortDay(was.start))}
-          </Field>
+          {firstDay}
         </div>
       )}
       {info === undefined ? null : (

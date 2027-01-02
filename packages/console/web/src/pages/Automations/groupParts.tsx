@@ -156,7 +156,7 @@ export function Box({ kick, title, onClose, children }: { kick: string; title: s
   );
 }
 
-/** One labelled line of a form. */
+/** One labeled line of a form. */
 export function Field({ id, label, about, children }: { id?: string; label: string; about?: string; children: ReactNode }) {
   return (
     <div className="ag-field">
