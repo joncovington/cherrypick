@@ -33,6 +33,7 @@ import json
 import sys
 from pathlib import Path
 
+from cherrypick.core import clock as _clock
 from cherrypick.core.jsonio import write_json_atomic
 
 from cherrypick.manage import entrydelta as _entrydelta
@@ -175,7 +176,9 @@ def cmd_entry_plans(args) -> dict:
         result = _evaluate.evaluate(snapshot, rules, warnings)
         if not result.get("ok"):
             return {"ok": False, "error": result.get("error") or "the snapshot could not be evaluated"}
-        done = _entryplan.backfill(snapshot, result, rules, target, source, apply=args.apply)
+        done = _entryplan.backfill(
+            snapshot, result, rules, target, source, made_on=_clock.today_iso(), apply=args.apply
+        )
         if done is None:
             return {"ok": False, "error": "entry_plan.enabled is off"}
         out |= {

@@ -38,7 +38,6 @@ import copy
 import hashlib
 import json
 from collections import Counter
-from collections.abc import Iterator
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -217,17 +216,21 @@ def _build(
     rules: dict[str, Any],
     rules_hash: str,
     *,
-    backfill: bool = False,
+    backfill: str | None = None,
 ) -> dict[str, Any]:
     """One order's record. `account` is its positions in the snapshot, `judged` its evaluation. A
-    `backfill` takes no quote and no net liq: today's say nothing of its entry."""
+    `backfill`, the day one is run, takes no quote and no net liq: today's say nothing of its entry."""
     name, oid = rec["underlying"], str(rows[0]["order_id"])
     chain = _chains.from_orders([rows[0]["order_id"]], rows, [])
     (order,) = chain["orders"]
     opened = date.fromisoformat(rec["opened"])
     timing = _timing(rows, snapshot, float(rules["entry_plan"]["max_gap_seconds"]))
     if backfill:
-        timing |= {"timing": "backfill", "late_reason": "made from its fills after the trade was open"}
+        timing |= {
+            "timing": "backfill",
+            "late_reason": "made from its fills after the trade was open",
+            "made_on": backfill,
+        }
     metrics = (snapshot.get("metrics") or {}).get(name) or {}
 
     held = {
@@ -282,6 +285,8 @@ def _build(
             at = {"last": sum(leg["strike"] for leg in options) / len(options)}
         else:
             at = {}
+        if backfill:  # a report's date is no quote, and an earnings trade is out the day after it
+            at |= {k: metrics.get(k) for k in ("earnings_date", "earnings_time")}
         trade = _evaluate.evaluate_trade(
             name,
             raw,
@@ -290,6 +295,7 @@ def _build(
             None,
             judged_by,
             chain,
+            seen=snapshot.get("earnings_trades_seen") if backfill else None,
             broker_greeks=snapshot.get("broker_greeks") if quoted else None,
             trade_id=(joined or {}).get("trade_id"),
             div_yield=_pmcc._yield(
@@ -348,7 +354,7 @@ def _build(
             "grouped_by": joined.get("grouped_by"),
             "orders": len(joined["trade_ident"]["orders"]),
             "whole": whole,
-            "exit_levels": copy.deepcopy(joined["exit_levels"]),
+            "exit_levels": None if backfill else copy.deepcopy(joined["exit_levels"]),
         }
         if joined
         else None,
@@ -405,9 +411,11 @@ def _load(path: Path) -> dict[str, Any] | None:
 
 def _openings(
     snapshot: dict[str, Any], out: dict[str, Any]
-) -> Iterator[tuple[str, dict[str, Any], list[dict[str, Any]], bool]]:
-    """(account, trade record, fills, still filling) for each order placed by hand that opened lots and
-    closed none. An account with no readable history or ledger gives none and is named in `errors`."""
+) -> tuple[set[str], list[tuple[str, dict[str, Any], list[dict[str, Any]], bool]]]:
+    """The accounts that could be read, and (account, trade record, fills, still filling) for each order
+    placed by hand that opened lots and closed none. An account with no readable history or ledger gives
+    none and is named in `errors`."""
+    read, found = set(), []
     built = _traderecord.from_snapshot(snapshot)
     for key, block in built["accounts"].items():
         error = block.get("error") or "; ".join(block.get("ledger_errors") or [])
@@ -416,6 +424,7 @@ def _openings(
         if error:
             out["errors"][f"****{str(key)[-4:]}"] = error
             continue
+        read.add(key)
         view = _history(snapshot, key)
         rows = _order_rows(view.get("account_transactions") or [])
         filling = {
@@ -426,7 +435,8 @@ def _openings(
         for rec in block["records"]:
             oid = rec["id"].rsplit(":", 1)[-1]
             if rec["origin"] == "hand" and oid in rows and not any(_chains._closes(r) for r in rows[oid]):
-                yield key, rec, rows[oid], oid in filling
+                found.append((key, rec, rows[oid], oid in filling))
+    return read, found
 
 
 def _add(
@@ -438,7 +448,7 @@ def _add(
     rules: dict[str, Any],
     source: str | None,
     *,
-    backfill: bool = False,
+    backfill: str | None = None,
 ) -> None:
     """Build one order's record into the store. One order's failure never costs another's."""
     key, rec, rows, _ = found
@@ -478,7 +488,8 @@ def record(
         return {**out, "errors": {"store": f"{path.name} cannot be read; nothing was recorded"}}
     before = json.dumps(store, sort_keys=True)
     store["since"] = store["since"] or snapshot["session"]
-    for found in _openings(snapshot, out):
+    read, openings = _openings(snapshot, out)
+    for found in openings:
         _, rec, rows, filling = found
         if (rec["opened"] or "") < store["since"]:
             continue
@@ -496,11 +507,7 @@ def record(
     ledger = _traderecord._ledger_index(snapshot.get("live_ledger_positions"))
     for have in store["records"].values():
         order = have["order"]
-        if (
-            f"****{str(order['account'])[-4:]}" not in out["errors"]
-            and have["claimed"] is None
-            and order["order_id"] in ledger
-        ):
+        if order["account"] in read and have["claimed"] is None and order["order_id"] in ledger:
             have["claimed"] = {"loop": ledger[order["order_id"]][0], "session": snapshot["session"]}
             out["claimed"] += 1
     if not started or json.dumps(store, sort_keys=True) != before:
@@ -515,6 +522,7 @@ def backfill(
     path: Path,
     rules_source: str | None = None,
     *,
+    made_on: str,
     apply: bool = False,
 ) -> dict[str, Any] | None:
     """A record for each hand trade still open that the store lacks, made after the fact: priced from its
@@ -530,7 +538,7 @@ def backfill(
             "records": [],
             "errors": {"store": f"{path.name} cannot be read; nothing was recorded"},
         }
-    for found in _openings(snapshot, out):
+    for found in _openings(snapshot, out)[1]:
         _, rec, _, filling = found
         if rec["status"] != "open" or rec["id"] in store["records"]:
             continue
@@ -539,9 +547,13 @@ def backfill(
         if filling:
             out["waiting"] += 1
             continue
-        _add(store, out, found, snapshot, result, rules, rules_source, backfill=True)
+        _add(store, out, found, snapshot, result, rules, rules_source, backfill=made_on)
     if apply and out["added"]:
-        write_json_atomic(path, store)
+        # Read again at the last moment: an evaluation may have saved a plan while these were made.
+        now = _load(path) or store
+        for part in ("rules", "records"):
+            now[part] = {**store[part], **now[part]}
+        write_json_atomic(path, now)
     return {**out, "records": [store["records"][rid] for rid in out["added"]]}
 
 
