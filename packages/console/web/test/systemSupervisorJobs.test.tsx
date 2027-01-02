@@ -25,6 +25,9 @@ function job(id: string, over: Partial<SupervisorJob> = {}): SupervisorJob {
     lastExitCode: 0,
     lastExitAt: null,
     lastExitRequested: false,
+    lastExitClass: null,
+    lastExitStep: null,
+    lastExitFailed: false,
     consecutiveFailures: 0,
     backoffUntil: null,
     nextRun: null,
@@ -87,6 +90,29 @@ describe("the supervisor's jobs table", () => {
     expect(rows(html).sort()).toEqual(["meic-paper", "streamer"]);
     expect(html).toContain("jobs needing attention");
     expect(html).toContain("2 of 4");
+  });
+
+  it("shows why a job ended in the suite's word, the code and step on hover, and a bare code without one", () => {
+    const html = render(
+      payload([
+        job("morning-data", {
+          state: "failing",
+          level: "warn",
+          lastExitCode: 65,
+          lastExitClass: "source down",
+          lastExitStep: "fundamentals-sec",
+          lastExitFailed: true,
+        }),
+        job("reconcile", { state: "failing", level: "warn", lastExitCode: 3, lastExitFailed: true }),
+      ]),
+    );
+    expect(html).toMatch(/class="pnl-neg" title="fundamentals-sec · exit 65 · [^"]*">source down ·/);
+    expect(html).toMatch(/class="pnl-neg" title="[^"]*">exit 3 ·/);
+  });
+
+  it("keeps a job that only waits out of the ones needing attention", () => {
+    const waiting = job("market-files", { state: "waiting", level: "unknown", lastExitCode: 75, lastExitClass: "source down" });
+    expect(render(payload([waiting]))).toContain("No job needs attention.");
   });
 
   it("says when no job needs attention, never an empty table", () => {

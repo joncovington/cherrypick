@@ -350,10 +350,11 @@ function jobMatches(j: SupervisorJob, f: (typeof JOB_FILTERS)[number]): boolean 
 
 function lastExit(j: SupervisorJob): ReactNode {
   if (j.lastExitCode === null) return <span className="muted">—</span>;
-  const cls = j.lastExitCode === 0 || j.lastExitRequested ? "muted" : "pnl-neg";
+  const code = `exit ${String(j.lastExitCode)}`;
+  const about = [j.lastExitStep, j.lastExitClass !== null ? code : null, et(j.lastExitAt)].filter((x) => x !== null).join(" · ");
   return (
-    <span className={cls} title={et(j.lastExitAt)}>
-      {j.lastExitRequested ? "requested" : `exit ${String(j.lastExitCode)}`} · {agoIso(j.lastExitAt)} ago
+    <span className={j.lastExitFailed ? "pnl-neg" : "muted"} title={about}>
+      {j.lastExitRequested ? "requested" : (j.lastExitClass ?? code)} · {agoIso(j.lastExitAt)} ago
     </span>
   );
 }
@@ -507,7 +508,7 @@ export function SupervisorTab() {
           title={`jobs · ${String(problems)} need attention`}
           wide
           filter={jobFilter}
-          note="The supervisor's own registry, rewritten every pass. A daily or monthly job's next fire is not recorded, only its schedule and the last day it fired. Hover a state for why a job is disabled, an error for its full text."
+          note="The supervisor's own registry, rewritten every pass. A daily or monthly job's next fire is not recorded, only its schedule and the last day it fired. A job waiting for a source that is down is not a failure: it tries again until its window ends. Hover a state for why a job is disabled, a last exit for its code and step, an error for its full text."
         >
           <div className="table-scroll">
             <table className="data-table system-jobs">
@@ -542,7 +543,12 @@ export function SupervisorTab() {
                     <td>
                       <span
                         className={LEVEL_CHIP[j.level]}
-                        title={j.enabledReason ?? (j.backoffUntil !== null ? `backoff until ${et(j.backoffUntil)}` : undefined)}
+                        title={
+                          j.enabledReason ??
+                          (j.backoffUntil === null
+                            ? undefined
+                            : `${j.state === "waiting" ? "tries again at" : "backoff until"} ${et(j.backoffUntil)}`)
+                        }
                       >
                         {j.state}
                       </span>

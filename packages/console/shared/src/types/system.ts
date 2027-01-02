@@ -63,7 +63,7 @@ export interface SupervisorJob {
   enabled: boolean;
   enabledReason: string | null;
   schedule: string | null;
-  /** held / running / backoff / failing / disabled / outside window / idle — from the registry row. */
+  /** held / running / waiting / backoff / failing / disabled / outside window / idle — from the registry row. */
   state: string;
   level: SystemLevel;
   runningPid: number | null;
@@ -73,6 +73,14 @@ export interface SupervisorJob {
   lastExitAt: string | null;
   /** The last exit was a requested stop or restart, not a failure. */
   lastExitRequested: boolean;
+  /** The suite's word for a non-zero last exit ("source down"), for a job whose exit codes mean
+   *  something (`core.exitcodes`); a pipeline's is the word of the step that failed. */
+  lastExitClass: string | null;
+  /** The pipeline step the last exit is about. */
+  lastExitStep: string | null;
+  /** The last exit is a failure: not zero, not asked for, not data lost for good, and not a source still
+   *  being waited for. */
+  lastExitFailed: boolean;
   consecutiveFailures: number;
   backoffUntil: string | null;
   /** Interval jobs only: the registry does not record a daily job's next fire. */

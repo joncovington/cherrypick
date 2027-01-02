@@ -5,7 +5,7 @@
  * Verdicts are the suite's, not the console's: a tile takes its level from the watchdog finding
  * for that subsystem, or from the suite's own rule where it has one (the supervisor heartbeat,
  * `orchestrator/supersnap.py`). A job row's level only colours facts the registry recorded — a
- * hold, a backoff, a non-zero exit that was not a requested stop.
+ * hold, a backoff, a non-zero exit that was neither a requested stop, nor lost data, nor a wait.
  */
 
 import fs from "node:fs";
@@ -126,16 +126,47 @@ function readWatchdog(config: ConsoleConfig): Watchdog {
 
 // --------------------------------------------------------------------------- supervisor
 
+/** What a job's non-zero exit meant, in the suite's own words (`core.exitcodes.CLASSES`). Read from the
+ *  word the registry holds, never from the number: other jobs use 2 and 3 for their own things. */
+const WAITING = ["source down", "not posted yet"];
+const LOST = "lost";
+
+interface LastExit {
+  class: string | null;
+  step: string | null;
+  waiting: boolean;
+  failed: boolean;
+}
+
+function readLastExit(row: Record<string, unknown>): LastExit {
+  const exit = num(row["last_exit_code"]);
+  if (exit === null || exit === 0 || row["last_exit_requested"] === true) {
+    return { class: null, step: null, waiting: false, failed: false };
+  }
+  const own = str(row["last_exit_class"]);
+  // The supervisor sets the time of the next try while it waits, and clears it when the window is over:
+  // then the same word is a failure.
+  const trying = num(row["backoff_until"]) !== null || num(row["running_pid"]) !== null;
+  const waiting = own !== null && WAITING.includes(own) && trying && row["missed"] == null;
+  if (waiting || own === LOST) return { class: own, step: null, waiting, failed: false };
+  // A pipeline's own word only says whether it will be tried again; why it failed is its step's.
+  const run = (row["steps"] ?? {}) as Record<string, unknown>;
+  const steps = (Array.isArray(run["steps"]) ? run["steps"] : []) as Array<Record<string, unknown>>;
+  const down = steps.filter((s) => s["status"] === "failed");
+  const step = down.find((s) => s["id"] === run["failed_step"]) ?? down[0];
+  return { class: str(step?.["class"]) ?? own, step: str(step?.["id"]), waiting: false, failed: true };
+}
+
 function jobState(row: Record<string, unknown>, held: boolean, now: number): { state: string; level: SystemLevel } {
   const failures = num(row["consecutive_failures"]) ?? 0;
   const backoff = num(row["backoff_until"]);
-  const exit = num(row["last_exit_code"]);
-  const requested = row["last_exit_requested"] === true;
+  const exit = readLastExit(row);
   if (held) return { state: "held", level: "warn" };
   if (num(row["running_pid"]) !== null) return { state: "running", level: "ok" };
   if (row["enabled"] === false) return { state: "disabled", level: "unknown" };
+  if (exit.waiting) return { state: "waiting", level: "unknown" };
   if (backoff !== null && backoff * 1000 > now) return { state: "backoff", level: failures >= 3 ? "critical" : "warn" };
-  if (failures > 0 || (exit !== null && exit !== 0 && !requested)) {
+  if (failures > 0 || exit.failed) {
     return { state: "failing", level: failures >= 3 ? "critical" : "warn" };
   }
   const resident = str(row["resident_state"]);
@@ -181,6 +212,7 @@ function readJobs(
   const now = Date.now();
   const jobs = Object.entries(rows).map(([id, row]): SupervisorJob => {
     const { state: s, level } = jobState(row, holds.has(id) || row["held"] != null, now);
+    const exit = readLastExit(row);
     const restart = row["last_restart"] as Record<string, unknown> | null | undefined;
     const stderr = path.join(config.paths.cherrypick, "logs", "jobs", `${id}.stderr.log`);
     return {
@@ -197,6 +229,9 @@ function readJobs(
       lastExitCode: num(row["last_exit_code"]),
       lastExitAt: str(row["last_exit_at"]),
       lastExitRequested: row["last_exit_requested"] === true,
+      lastExitClass: exit.class,
+      lastExitStep: exit.step,
+      lastExitFailed: exit.failed,
       consecutiveFailures: num(row["consecutive_failures"]) ?? 0,
       backoffUntil: epochIso(row["backoff_until"]),
       nextRun: str(row["next_run"]),
@@ -433,7 +468,10 @@ export function readSystemHealth(config: ConsoleConfig): SystemHealthPayload {
         ? [`${String(sup.jobs.filter((j) => j.runningPid !== null).length)} running now`]
         : attention
             .slice(0, 3)
-            .map((j) => `${j.id}: ${j.state}${j.lastExitCode !== null && j.lastExitCode !== 0 ? ` (exit ${String(j.lastExitCode)})` : ""}`),
+            .map(
+              (j) =>
+                `${j.id}: ${j.state}${j.lastExitCode !== null && j.lastExitCode !== 0 ? ` (${j.lastExitClass ?? `exit ${String(j.lastExitCode)}`})` : ""}`,
+            ),
     source: "supervisor job registry",
   });
 
